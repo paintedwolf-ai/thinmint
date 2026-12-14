@@ -17,11 +17,14 @@ the relevant source. Treat scanned projects as untrusted input.
 
 ## One rule language across adapters
 
-- **YAML defines detection policy.** Express relationships, exclusions,
-  severity and evidence requirements in shared rules. Use one typed compiler
-  and evaluator for built-in and explicitly supplied YAML. Reject invalid
-  rules with locations and actionable diagnostics. Never auto-load rules
-  from a scanned checkout.
+- **Use one query language with YAML and JSON syntax.** Accept either format
+  for predicates and rules, including mixed bundles. Normalize both into one
+  typed plan. Reject invalid input with source locations. Never auto-load
+  policy from a scanned checkout.
+- **Compose named predicates.** Express reusable relationships with typed
+  parameters. Predicates can call other predicates and must preserve unknown
+  results. Only rules emit findings, request evidence and assign priority.
+  A new detector over existing facts should require no Go changes.
 - **Adapters describe facts.** Parse language syntax and framework semantics
   into common facts about declarations, values, calls, assertions, branches
   and effects. Keep matcher names and argument conventions in adapters.
