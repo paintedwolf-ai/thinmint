@@ -21,6 +21,7 @@ type snapshot struct {
 	files    map[string]string
 	selected map[string]bool
 	bad      map[string]bool
+	tracked  map[string]bool
 	digest   string
 	warnings []string
 	lower    func(string) []*graph.Test
@@ -119,6 +120,8 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 	}
 	var inputs []file
 	tracked := map[string]bool{}
+	s.tracked = tracked
+	h := sha256.New()
 	for _, entry := range strings.Split(list, "\x00") {
 		header, path, ok := strings.Cut(entry, "\t")
 		if !ok || excluded(path) {
@@ -134,6 +137,7 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 			return nil, fmt.Errorf("unmerged index entry %q", path)
 		}
 		tracked[path] = true
+		fmt.Fprintf(h, "%d:%s", len(path), path)
 		if graph.Language(path) == "" {
 			continue
 		}
@@ -197,7 +201,6 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := sha256.New()
 	for _, f := range inputs {
 		if f.warning != "" {
 			s.bad[f.path] = true

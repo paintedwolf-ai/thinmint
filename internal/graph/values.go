@@ -86,6 +86,10 @@ func (f *frame) resolve(x term) *Value {
 		}
 		v.Args = append(v.Args, f.resolve(arg))
 	}
+	if f.budget < 0 {
+		v.Unknown = true
+		return f.add(v)
+	}
 	v.Deps = slices.Clone(v.Args)
 	if f.u.lang == "go" && x.kind == "expression" && x.name == "&" && len(x.args) == 1 && x.args[0].kind == "id" {
 		// An address may escape in a field or a call. Invalidate only
@@ -115,6 +119,9 @@ func (f *frame) resolve(x term) *Value {
 		}
 		f.call(v)
 		v.Tracked, _ = trackedRead(v, f.p.tracked)
+		if v.Tracked != "" && !slices.Contains(f.test.Dependencies, v.Tracked) {
+			f.test.Dependencies = append(f.test.Dependencies, v.Tracked)
+		}
 	}
 	return f.add(v)
 }

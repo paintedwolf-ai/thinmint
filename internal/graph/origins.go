@@ -8,6 +8,9 @@ import (
 // The adapter recognizes only known read, conversion and path operations.
 // Resolution uses the tracked path index and never opens the subject file.
 func relativePath(v *Value) (string, bool) {
+	if v == nil || v.Unknown {
+		return "", false
+	}
 	if value, ok := v.StringValue(); ok {
 		return value, value != "" && !filepath.IsAbs(value)
 	}
@@ -18,13 +21,16 @@ func relativePath(v *Value) (string, bool) {
 		case "__dirname":
 			return ".", true
 		case "resolve", "parent":
+			if len(v.Args) != 1 {
+				return "", false
+			}
 			base, ok := relativePath(v.Args[0])
 			if v.Name == "parent" {
 				base = filepath.Dir(base)
 			}
 			return base, ok
 		case "join":
-			if v.Args[0].Kind == "text" {
+			if len(v.Args) != 2 || v.Args[0].Kind == "text" {
 				return "", false
 			}
 			base, ok := relativePath(v.Args[0])

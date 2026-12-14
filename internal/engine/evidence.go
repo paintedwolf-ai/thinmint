@@ -161,7 +161,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if f.Witness == nil {
 			f.Witness = &Witness{m.Rule.Witness, f.Evidence, "Scope limited to the matched graph relations."}
 		}
-		f.ID = digest(g.ID, m.Rule.ID, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
+		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {
 			continue
 		}

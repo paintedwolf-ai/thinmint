@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/paintedwolf-ai/thin/internal/engine"
 )
@@ -31,13 +32,26 @@ func requestsRedaction(args []string) bool {
 	})
 }
 
+// Keep control sequences from a checkout or policy out of terminals.
+func terminal(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			fmt.Fprintf(&b, "\\u%04x", r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
 		if requestsRedaction(os.Args) {
 			err = errors.New("request failed (details withheld)")
 		}
-		fmt.Fprintln(os.Stderr, "thin:", err)
+		fmt.Fprintln(os.Stderr, "thin:", terminal(err.Error()))
 		os.Exit(2)
 	}
 }
@@ -164,28 +178,28 @@ func run(args []string) error {
 		}
 	default:
 		for _, g := range r.Groups {
-			fmt.Printf("[%s] %s:%d %s\n", g.Severity, g.Declaration.Path, g.Declaration.Line, g.Test)
+			fmt.Printf("[%s] %s:%d %s\n", g.Severity, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 			for _, f := range g.Findings {
 				note := ""
 				if f.Rule.Observation {
 					note = " (observation)"
 				}
-				fmt.Printf("  %s %s%s · %s\n    %s\n", f.Rule.ID, f.Rule.Title, note, strings.Join(strings.Fields(f.Evidence), " "), f.ID)
+				fmt.Printf("  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 				if f.Witness != nil && f.Witness.Value != f.Evidence {
 					fmt.Printf("    %s %q\n", f.Witness.Type, f.Witness.Value)
 				}
 				if o.Explain != "" {
-					fmt.Println("   ", f.Rule.Risk, f.Rule.Advice)
+					fmt.Println("   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
 					for _, s := range f.Proof {
-						fmt.Printf("    %s:%d %s %v = %s\n", s.Span.File, s.Span.Line, s.Op, s.Args, s.Truth)
+						fmt.Printf("    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
 					}
 					for _, s := range f.Related {
-						fmt.Printf("    %s:%d\n", s.Path, s.Line)
+						fmt.Printf("    %s:%d\n", terminal(s.Path), s.Line)
 					}
 				}
 			}
 			for _, reason := range g.Reasons {
-				fmt.Println("   ", reason)
+				fmt.Println("   ", terminal(reason))
 			}
 		}
 	}

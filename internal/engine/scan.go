@@ -141,7 +141,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 					paired = pairTests(old.lower(from), tests)
 				}
-				part := &Report{Run: Run{Before: map[string]int{}, Languages: map[string]int{}}}
+				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
 				part.analyze(p, o, current, old, tests, paired)
 				reports[i] = part
 			}
@@ -368,11 +368,15 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	r.Groups = append(r.Groups, g)
 }
 func changed(a, b *snapshot, old, t *graph.Test) bool {
-	if old == nil || old.Path != t.Path || a.files[t.Path] != b.files[t.Path] {
+	if old != nil && old.Path != t.Path || a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path] {
 		return true
 	}
-	for _, p := range slices.Concat(t.Dependencies, old.Dependencies) {
-		if a.files[p] != b.files[p] {
+	deps := t.Dependencies
+	if old != nil {
+		deps = slices.Concat(deps, old.Dependencies)
+	}
+	for _, p := range deps {
+		if a.files[p] != b.files[p] || a.tracked[p] != b.tracked[p] {
 			return true
 		}
 	}
