@@ -101,6 +101,10 @@ func (s source) term(n *node, d int) term {
 		if n.NamedChildCount() == 1 {
 			return s.term(n.NamedChild(0), d+1)
 		}
+	case "type_conversion_expression":
+		t.kind = "call"
+		t.name = s.text(field(n, "type"))
+		t.args = []term{s.term(field(n, "operand"), d+1)}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		t.kind = "call"
