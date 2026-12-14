@@ -18,6 +18,8 @@ type unit struct {
 	unknown, broken, skipped bool
 }
 type event struct {
+	bare     bool
+	variant  string
 	at       location
 	op, name string
 	args     []term

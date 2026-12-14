@@ -1,10 +1,5 @@
 package analyze
 
-import (
-	"path/filepath"
-	"strings"
-)
-
 type flow struct {
 	vars    map[string]term
 	helpers map[string]*unit
@@ -19,7 +14,7 @@ func (f flow) resolve(t term) term {
 			return v
 		}
 	}
-	if t.kind == "call" {
+	if t.kind == "call" || t.kind == "path" {
 		args := make([]term, len(t.args))
 		for i, a := range t.args {
 			args[i] = f.resolve(a)
@@ -44,6 +39,10 @@ func (f flow) run(u *unit, c *candidate, via *location) {
 				continue
 			}
 			value := f.resolve(e.args[0])
+			if value.origin == nil {
+				origin := value.at
+				value.origin = &origin
+			}
 			if value.size(4096) {
 				f.vars[e.name] = value
 			} else {
@@ -80,7 +79,7 @@ func (f flow) run(u *unit, c *candidate, via *location) {
 			if via != nil {
 				expanded.at = *via
 			}
-			c.observations = append(c.observations, inspect(e, expanded, f.tracked))
+			c.observations = append(c.observations, c.catalog.inspect(e, expanded, f.tracked))
 		}
 	}
 }
@@ -101,29 +100,4 @@ func (t term) size(limit int) bool {
 		return true
 	}
 	return consume(t)
-}
-
-func trackedRead(v term, tracked map[string]bool) (string, location) {
-	for v.kind == "call" && len(v.args) > 0 {
-		switch v.name {
-		case "string", "str", "bytes", "String", "[]byte", "await":
-			v = v.args[0]
-			continue
-		case "os.ReadFile", "ioutil.ReadFile", "fs.readFileSync", "readFileSync", "readFile", "fs.readFile", "std::fs::read_to_string", "fs::read_to_string", ".read_text", ".read_bytes":
-			path := v.args[0]
-			if path.kind == "call" && (path.name == "Path" || path.name == "pathlib.Path") && len(path.args) == 1 {
-				path = path.args[0]
-			}
-			name, ok := path.stringValue()
-			if !ok || filepath.IsAbs(name) {
-				return "", location{}
-			}
-			p := filepath.ToSlash(filepath.Join(filepath.Dir(v.at.Path), name))
-			if !strings.HasPrefix(p, "../") && tracked[p] {
-				return p, v.at
-			}
-		}
-		break
-	}
-	return "", location{}
 }

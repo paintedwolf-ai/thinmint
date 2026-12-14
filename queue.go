@@ -53,7 +53,7 @@ func printQueue(items []item, explain bool) {
 		}
 		fmt.Printf("[%s] %s:%d  %s  (%d recognized checks%s)\n", t.Severity, t.Path, t.Line, t.Test, t.Checks, note)
 		for _, f := range t.Evidence {
-			fmt.Printf("  %d  %s  %s [%s]  %s\n    %s\n", f.Line, f.Rule, analyze.Rules[f.Rule].Title, f.Verdict, f.Expression, f.Evidence)
+			fmt.Printf("  %d  %s  %s [%s]  %s\n    %s\n", f.Line, f.Rule, f.Title, f.Verdict, f.Expression, f.Evidence)
 			if len(f.Slice.Predicates) > 0 {
 				fmt.Println("    " + f.Slice.String())
 			}

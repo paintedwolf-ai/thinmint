@@ -22,7 +22,7 @@ func sarif(r analyze.Report) error {
 	return json.NewEncoder(os.Stdout).Encode(object{"version": "2.1.0", "runs": []object{run}})
 }
 func htmlReport(r analyze.Report) error {
-	t, err := template.New("report").Funcs(template.FuncMap{"title": func(id string) string { return analyze.Rules[id].Title }}).Parse(page)
+	t, err := template.New("report").Parse(page)
 	if err != nil {
 		return err
 	}
@@ -44,9 +44,9 @@ article.high{border-color:#ba5726}article.medium{border-color:#ac8024}select{pad
 <p>Review candidates by severity. Each test includes its matched assertions and the calls supplying their operands.</p>
 <input type="search" aria-label="Filter findings" placeholder="Filter by path, test, rule or verdict">
 <select aria-label="Severity"><option value="">All severities</option><option>high</option><option>medium</option><option>low</option></select> <output>{{len .Items}}</output> tests
-{{range .Items}}<article class="{{.Severity}}"><h2>{{.Severity}} · {{.Test}}</h2><small>{{.Path}}:{{.Line}} · {{.Checks}} checks{{if .Incomplete}} · unresolved calls{{end}}</small>{{range .Evidence}}<h3>{{.Rule}} · {{title .Rule}} · {{.Verdict}}</h3>
+{{range .Items}}<article class="{{.Severity}}"><h2>{{.Severity}} · {{.Test}}</h2><small>{{.Path}}:{{.Line}} · {{.Checks}} checks{{if .Incomplete}} · unresolved calls{{end}}</small>{{range .Evidence}}<h3>{{.Rule}} · {{.Title}} · {{.Verdict}}</h3>
 <small>{{.Path}}:{{.Line}} · {{.Test}}</small><code>{{.Expression}}</code><p>{{.Evidence}}</p><small>{{.Slice}}</small>
-<details><summary>Review evidence and alternatives</summary><code>{{.Observed}}</code><p>{{.Checks}} recognized checks</p><p>{{.Counterexample}}</p><p>{{.Recommendation}}</p>
+<details><summary>Review evidence and alternatives</summary><code>{{.Observed}}</code><p>{{.Checks}} recognized checks</p>{{if not .Witness}}<p>{{.Counterexample}}</p>{{end}}<p>{{.Recommendation}}</p>
 {{range .Related}}<code>{{.}}</code>{{end}}</details>{{end}}</article>{{end}}
 <script>const search=document.querySelector('input'), level=document.querySelector('select');
 function filter(){let n=0;for(const a of document.querySelectorAll('article')){a.hidden=!!(level.value&&a.className!==level.value)||!a.textContent.toLowerCase().includes(search.value.toLowerCase());if(!a.hidden)n++}document.querySelector('output').value=n}search.oninput=filter;level.onchange=filter;</script></html>`

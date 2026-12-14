@@ -8,6 +8,8 @@ import (
 // A term retains the exact source spelling. Only named operand positions enter
 // the analysis. Opaque expressions can never supply a guessed binding.
 type term struct {
+	origin          *location
+	receiver        string
 	kind, raw, name string
 	args            []term
 	at              location
@@ -85,8 +87,28 @@ func (s source) term(n *node, d int) term {
 		return t
 	}
 	switch kind(n) {
+	case "selector_expression", "member_expression", "field_expression":
+		if obj := n.NamedChild(0); kind(obj) == "identifier" {
+			t.receiver = s.text(obj)
+		}
 	case "identifier":
 		t.kind = "id"
+		if s.lang == "py" && t.raw == "__file__" || (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && t.raw == "__dirname" {
+			t.kind, t.name = "path", t.raw
+		}
+	case "attribute":
+		if obj := n.NamedChild(0); kind(obj) == "identifier" {
+			t.receiver = s.text(obj)
+		}
+		if s.lang == "py" && s.text(field(n, "attribute")) == "parent" {
+			t.kind, t.name = "path", "parent"
+			t.args = []term{s.term(field(n, "object"), d+1)}
+		}
+	case "binary_operator":
+		if s.lang == "py" && s.text(field(n, "operator")) == "/" {
+			t.kind, t.name = "path", "join"
+			t.args = s.terms([]*node{field(n, "left"), field(n, "right")}, d+1)
+		}
 	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
 	case "int_literal", "integer", "integer_literal", "number":
@@ -105,10 +127,20 @@ func (s source) term(n *node, d int) term {
 		fn := field(n, "function")
 		t.kind = "call"
 		t.name = s.text(fn)
+		switch kind(fn) {
+		case "selector_expression", "member_expression", "attribute", "field_expression":
+			if obj := fn.NamedChild(0); kind(obj) == "identifier" {
+				t.receiver = s.text(obj)
+			}
+		}
 		t.args = s.terms(children(field(n, "arguments")), d+1)
 		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
 			obj := fn.NamedChild(0)
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			if s.lang == "py" && method == "resolve" && len(t.args) == 0 {
+				t.kind, t.name = "path", "resolve"
+				t.args = []term{s.term(obj, d+1)}
+			}
 			switch method {
 			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
 				t.name = "." + method
@@ -184,7 +216,8 @@ func (s source) predicate(n *node, neg bool) event {
 			if neg {
 				return plain
 			}
-			plain.name = v.name
+			plain.name = "variant"
+			plain.variant = map[string]string{".is_some": "Some", ".is_ok": "Ok"}[v.name]
 			plain.args = v.args
 		}
 	case "true", "false":

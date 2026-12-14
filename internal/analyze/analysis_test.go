@@ -7,6 +7,10 @@ import (
 
 func analyzeFiles(t *testing.T, files map[string]string) Report {
 	t.Helper()
+	return analyzeWith(t, Default, files)
+}
+func analyzeWith(t *testing.T, catalog *Catalog, files map[string]string) Report {
+	t.Helper()
 	p := parsers{}
 	defer p.close()
 	var units []unit
@@ -28,7 +32,7 @@ func analyzeFiles(t *testing.T, files map[string]string) Report {
 		tree.Close()
 	}
 	var r Report
-	r.evaluate(units, tracked)
+	catalog.evaluate(&r, units, tracked)
 	return r
 }
 func ids(r Report) []string {
@@ -121,7 +125,7 @@ def test_negative():
     msg = render("abc")
     assert "abc" not in msg
 `})
-	if !slices.Equal(ids(r), []string{"T201", "T201", "T301"}) || r.Findings[0].Test != "test_echo" {
+	if !slices.Equal(ids(r), []string{"T201", "T201", "T301", "T306"}) || r.Findings[0].Test != "test_echo" {
 		t.Fatalf("%+v", r)
 	}
 }

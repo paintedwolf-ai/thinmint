@@ -19,7 +19,7 @@ const usage = `thin scans tracked test files without executing them.
   thin clusters [options] [paths...]
   thin explain RULE path:line
   thin review --model MODEL [options] [paths...]
-  thin rules
+  thin rules [--json]
 
 Run in a Git checkout. Use --help after a command for options.
 The default report identifies thin checks and changes. Use --all to include observations.`
@@ -39,13 +39,20 @@ func run(args []string) error {
 	args = args[1:]
 	switch cmd {
 	case "rules":
+		if len(args) == 1 && args[0] == "--json" {
+			_, err := os.Stdout.Write(analyze.Definitions())
+			return err
+		}
+		if len(args) != 0 {
+			return fmt.Errorf("usage: thin rules [--json]")
+		}
 		var ids []string
-		for id := range analyze.Rules {
+		for id := range analyze.Default.Rules {
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			r := analyze.Rules[id]
+			r := analyze.Default.Rules[id]
 			fmt.Printf("%s  %s\n  %s\n", id, r.Title, r.Advice)
 		}
 		return nil
@@ -54,6 +61,7 @@ func run(args []string) error {
 		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	patterns := fs.String("patterns", "", "use this JSON catalog instead of built-in patterns")
 	format := fs.String("format", "text", "text, json, jsonl, sarif or html")
 	minimum := fs.String("severity", "low", "minimum severity: high, medium or low")
 	all := fs.Bool("all", false, "include observations and structural clusters")
@@ -71,6 +79,17 @@ func run(args []string) error {
 			return nil
 		}
 		return err
+	}
+	catalog := analyze.Default
+	if *patterns != "" {
+		data, err := os.ReadFile(*patterns)
+		if err != nil {
+			return err
+		}
+		catalog, err = analyze.Compile(data)
+		if err != nil {
+			return err
+		}
 	}
 	paths := fs.Args()
 	var target string
@@ -95,13 +114,13 @@ func run(args []string) error {
 	selected := map[string]bool{}
 	if *rules != "" {
 		for _, k := range strings.Split(*rules, ",") {
-			if _, ok := analyze.Rules[k]; !ok {
+			if _, ok := catalog.Rules[k]; !ok {
 				return fmt.Errorf("unknown rule %s", k)
 			}
 			selected[k] = true
 		}
 	}
-	report, err := analyze.Scan(paths, *changed)
+	report, err := catalog.Scan(paths, *changed)
 	if err != nil {
 		return err
 	}

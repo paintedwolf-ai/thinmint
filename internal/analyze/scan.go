@@ -31,7 +31,8 @@ func git(args ...string) ([]byte, error) {
 	}
 	return v, nil
 }
-func Scan(paths []string, base string) (Report, error) {
+func Scan(paths []string, base string) (Report, error) { return Default.Scan(paths, base) }
+func (catalog *Catalog) Scan(paths []string, base string) (Report, error) {
 	var report Report
 	tracked := map[string]bool{}
 	data, err := git("ls-files", "-z", "--cached")
@@ -139,7 +140,7 @@ func Scan(paths []string, base string) (Report, error) {
 				}
 				b.units = s.discover(root)
 				if base != "" && b.warning == "" {
-					b.diff, b.warning = changes(p, base, s, b.units)
+					b.diff, b.warning = catalog.changes(p, base, s, b.units)
 				}
 				tree.Close()
 			}
@@ -159,10 +160,10 @@ func Scan(paths []string, base string) (Report, error) {
 		units = append(units, b.units...)
 		report.Findings = append(report.Findings, b.diff...)
 	}
-	report.evaluate(units, tracked)
+	catalog.evaluate(&report, units, tracked)
 	return report, nil
 }
-func (report *Report) evaluate(units []unit, tracked map[string]bool) {
+func (catalog *Catalog) evaluate(report *Report, units []unit, tracked map[string]bool) {
 	helpers := map[string]*unit{}
 	for i := range units {
 		u := &units[i]
@@ -176,6 +177,7 @@ func (report *Report) evaluate(units []unit, tracked map[string]bool) {
 		}
 	}
 	groups := map[string][]member{}
+	replacements := families{}
 	for i := range units {
 		u := &units[i]
 		if strings.HasPrefix(u.name, "@") {
@@ -186,7 +188,7 @@ func (report *Report) evaluate(units []unit, tracked map[string]bool) {
 			continue
 		}
 		report.Tests++
-		c := candidate{u: u}
+		c := candidate{u: u, catalog: catalog}
 		f := flow{helpers: helpers, vars: map[string]term{}, active: map[string]bool{}, tracked: tracked, scope: u.scope}
 		f.run(u, &c, nil)
 		report.Checks += c.checks
@@ -194,8 +196,10 @@ func (report *Report) evaluate(units []unit, tracked map[string]bool) {
 			report.Unrecognized++
 		}
 		assess(report, groups, c)
+		replacements.inspect(report, c)
 	}
-	clusters(report, groups)
+	catalog.clusters(report, groups)
+	replacements.compare(report)
 	sort.SliceStable(report.Findings, func(i, j int) bool {
 		a, b := report.Findings[i], report.Findings[j]
 		if a.Path != b.Path {

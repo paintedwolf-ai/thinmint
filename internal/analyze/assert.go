@@ -41,6 +41,7 @@ func (s source) check(name string, args []*node) event {
 		x.args = s.terms(args[:1], 0)
 	case "toHaveBeenCalled", "toHaveBeenCalledOnce", "toHaveBeenCalledTimes", "toHaveBeenCalledWith", "assert_called", "assert_called_once", "assert_called_with", "assert_not_called":
 		x.name = "interaction"
+		x.bare = name == "toHaveBeenCalled" || name == "assert_called"
 		x.args = s.terms(args, 0)
 	}
 	if name == "NotContains" || name == "assertNotIn" {
@@ -86,6 +87,10 @@ func (s source) extract(u *unit, n, body *node) bool {
 		u.events = append(u.events, e)
 	}
 	switch n.Kind() {
+	case "update_expression", "inc_statement", "dec_statement":
+		if arg := n.NamedChild(0); kind(arg) == "identifier" {
+			add(event{op: "bind", name: s.text(arg), args: []term{{}}})
+		}
 	case "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
@@ -195,7 +200,7 @@ func (s source) extract(u *unit, n, body *node) bool {
 			add(s.check(method, args))
 			return false
 		case method == "assert_called" || method == "assert_called_with" || method == "assert_not_called" || method == "assert_called_once":
-			add(event{op: "check", name: "interaction"})
+			add(event{op: "check", name: "interaction", bare: method == "assert_called"})
 			return false
 		}
 		if kind(n.Parent()) == "expression_statement" || n.Id() == body.Id() {
