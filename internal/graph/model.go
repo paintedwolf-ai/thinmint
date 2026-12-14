@@ -39,10 +39,10 @@ type Check struct {
 
 type Value struct {
 	Span
-	Kind, Raw, Name, Type, Tracked string
-	Args, Deps                     []*Value
-	Origin                         *Operation
-	Unknown, Killed                bool
+	Kind, Raw, Name, Type, Tracked    string
+	Args, Deps                        []*Value
+	Origin                            *Operation
+	Unknown, Killed, Used, Reversible bool
 }
 
 type Operation struct {

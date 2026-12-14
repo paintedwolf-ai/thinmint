@@ -40,7 +40,13 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		t.name = map[string]string{"await_expression": "await", "try_expression": "?"}[kind(n)]
 		t.args = s.terms(children(n), d+1)
-	case "array", "array_expression", "list", "tuple", "object", "dictionary", "composite_literal", "literal_value", "literal_element", "pair", "keyed_element", "field_initializer", "struct_expression":
+	case "pair", "keyed_element", "field_initializer":
+		t.kind = "pair"
+		t.args = s.terms(children(n), d+1)
+		if len(t.args) > 0 {
+			t.name = trim(t.args[0].raw)
+		}
+	case "array", "array_expression", "list", "tuple", "object", "dictionary", "composite_literal", "literal_value", "literal_element", "struct_expression":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension", "as_expression", "non_null_expression":
@@ -48,6 +54,9 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(field(n, "operator"))
 		t.args = s.terms(children(n), d+1)
 	case "selector_expression", "member_expression", "field_expression":
+		if n.NamedChildCount() < 2 {
+			return t
+		}
 		t.kind = "member"
 		t.args = []term{s.term(n.NamedChild(0), d+1)}
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
@@ -108,6 +117,10 @@ func (s source) term(n *node, d int) term {
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
 			if s.lang == "py" && method == "resolve" && len(t.args) == 0 {
 				t.kind, t.name = "path", "resolve"
+				t.args = []term{s.term(obj, d+1)}
+			}
+			if s.lang == "py" && (method == "encode" || method == "decode") && len(t.args) == 0 {
+				t.name = "." + method
 				t.args = []term{s.term(obj, d+1)}
 			}
 			switch method {

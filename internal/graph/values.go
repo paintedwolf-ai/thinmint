@@ -66,6 +66,7 @@ func (f *frame) resolve(x term) *Value {
 	}
 	if x.kind == "id" {
 		if v := f.vars[x.raw]; v != nil {
+			v.Used = true
 			if x.typ != "" {
 				v.Type = x.typ
 			}
@@ -88,10 +89,20 @@ func (f *frame) resolve(x term) *Value {
 			v.Deps = append(v.Deps, receiver)
 		}
 	}
+	if x.kind == "member" && len(v.Args) > 0 {
+		for _, p := range v.Args[0].Args {
+			if p.Kind == "pair" && p.Name == x.name && len(p.Args) == 2 {
+				v.Deps = append(v.Deps, p.Args[1])
+			}
+		}
+	}
 	if x.kind == "id" {
 		f.vars[x.raw] = v
 	}
 	if x.kind == "call" {
+		if len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0].Type == "text" {
+			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
+		}
 		f.call(v)
 		v.Tracked, _ = trackedRead(v, f.p.tracked)
 	}
@@ -132,7 +143,9 @@ func (f *frame) call(v *Value) {
 	o.Production = !TestFile(target.Path) || target.lang == "rs"
 	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
-		f.test.unknown("incomplete call summary")
+		if !o.Production {
+			f.test.unknown("incomplete call summary")
+		}
 		return
 	}
 	f.targets++
@@ -149,12 +162,18 @@ func (f *frame) call(v *Value) {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
+	seenEffects := map[*Effect]bool{}
 	for _, sub := range f.test.Operations[first:] {
 		if sub.Unknown {
 			o.Unknown = true
 		}
 		if !sub.Pure {
-			o.Effects = append(o.Effects, sub.Effects...)
+			for _, e := range sub.Effects {
+				if !seenEffects[e] {
+					o.Effects = append(o.Effects, e)
+					seenEffects[e] = true
+				}
+			}
 		}
 	}
 	if len(child.ret) > 0 {
@@ -252,7 +271,12 @@ func (f *frame) write(e event) {
 	}
 	v := f.resolve(x)
 	if f.caller != nil {
-		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: v, Escapes: true})
+		target := v
+		if x.receiver != "" && f.vars[x.receiver] != nil {
+			target = f.vars[x.receiver]
+		}
+		local := slices.Contains(f.caller.Arguments, target)
+		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})
 	}
 	if e.op == "invalidate" {
 		f.invalid[x.raw] = true
@@ -264,7 +288,7 @@ func (f *frame) write(e event) {
 		for _, arg := range e.args[1:] {
 			f.resolve(arg)
 		}
-		if x.receiver != "" && f.vars[x.receiver] != nil {
+		if x.receiver != "" && f.vars[x.receiver] != nil && f.caller == nil {
 			f.vars[x.receiver].Unknown = true
 		}
 	}

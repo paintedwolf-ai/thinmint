@@ -37,6 +37,7 @@ func (r route) fork() route {
 }
 
 type walker struct {
+	work    int
 	slots   int
 	limited bool
 }
@@ -64,6 +65,11 @@ func guardValue(v *Value) (bool, bool) {
 }
 func (w *walker) execute(block []instruction, states []route, catch bool) []route {
 	for _, i := range block {
+		w.work += len(states)
+		if w.work > 20000 {
+			w.limited = true
+			return nil
+		}
 		var next []route
 		for _, r := range states {
 			if r.exit != "" {
@@ -179,6 +185,9 @@ func (w *walker) finish(cleanup []instruction, r route, catch bool) []route {
 	return states
 }
 func (t *Test) routes(block []instruction) {
+	if t.Incomplete || t.Skipped {
+		return
+	}
 	w := walker{slots: 255}
 	initial := route{guards: map[*Value]bool{}}
 	for _, r := range w.execute(block, []route{initial}, false) {

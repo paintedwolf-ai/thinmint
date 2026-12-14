@@ -157,7 +157,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		return
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
-	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken) {
+	// Complex production control remains opaque until its full effects can
+	// be summarized. Never inline an arbitrary application into a test.
+	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && complexBody(body)) {
 		u.unknown = true
 		b.result = append(b.result, u)
 		return
@@ -261,4 +263,21 @@ func (s source) rows(n *node) [][]term {
 		}
 	}
 	return rows
+}
+
+func complexBody(body *node) bool {
+	stmts := children(body)
+	if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
+		stmts = children(stmts[0])
+	}
+	if len(stmts) > 64 {
+		return true
+	}
+	for _, stmt := range stmts {
+		switch kind(stmt) {
+		case "if_statement", "for_statement", "while_statement", "switch_statement", "match_expression", "try_statement", "switch_expression", "expression_switch_statement", "go_statement", "defer_statement":
+			return true
+		}
+	}
+	return false
 }

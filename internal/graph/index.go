@@ -80,12 +80,16 @@ func (s source) imports(root *node) map[string]string {
 				return true
 			})
 		case "import_from_statement":
-			base := s.text(field(stmt, "module_name"))
+			moduleName := field(stmt, "module_name")
+			if moduleName == nil {
+				continue
+			}
+			base := s.text(moduleName)
 			if strings.HasPrefix(base, "..") {
 				continue
 			}
 			for _, x := range children(stmt) {
-				if x.Id() == field(stmt, "module_name").Id() {
+				if x.Id() == moduleName.Id() {
 					continue
 				}
 				orig, local := s.text(x), s.text(x)
