@@ -1,0 +1,31 @@
+schema: thin.rules/v1
+rules:
+- id: T621
+  title: Empty iteration bypass
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.paths
+    as: route
+    where:
+      all:
+      - call:
+        - path.unchecked_success
+        - test
+        - route
+      - exists:
+          from: route.visits
+          as: visit
+          where:
+            all:
+            - compare:
+              - eq
+              - visit.iterations
+              - 0
+            - call:
+              - loop.checks_element
+              - visit.loop
+  witness: feasible_path
+  risk: An empty input can skip every relevant assertion.
+  advice: Check whether this operation must return any results.

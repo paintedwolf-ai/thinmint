@@ -1,0 +1,211 @@
+package engine
+
+import (
+	"fmt"
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"slices"
+)
+
+// One arena per root. Pointer equality preserves aliases without equating
+// separately evaluated expressions that happen to have the same spelling.
+type arena struct {
+	nodes   map[any]*node
+	byID    map[string]*node
+	answers map[string]answer
+	n       int
+	limited bool
+}
+type checkPair struct{ a, b *graph.Check }
+type casePair struct{ a, b *graph.Test }
+type change struct {
+	before, after  *graph.Test
+	removed, added []*graph.Check
+	alternatives   []*graph.Value
+}
+
+func newArena() *arena {
+	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, answers: map[string]answer{}}
+}
+func (a *arena) make(kind string, x any) *node {
+	a.n++
+	n := &node{Type: kind, ID: fmt.Sprintf("%s%d", kind, a.n), Fields: fields{}, Data: x}
+	a.byID[n.ID] = n
+	a.nodes[x] = n
+	return n
+}
+func (a *arena) field(n *node, k string, v any) {
+	if child := a.wrap(v); child != nil {
+		n.Fields[k] = child
+	}
+}
+func many[T any](a *arena, v []*T) []*node {
+	var out []*node
+	for _, x := range v {
+		if w := a.wrap(x); w != nil {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+func incomplete(n *node, names ...string) {
+	if n.Incomplete == nil {
+		n.Incomplete = map[string]bool{}
+	}
+	for _, k := range names {
+		n.Incomplete[k] = true
+	}
+}
+func (a *arena) wrap(x any) *node {
+	if n := a.nodes[x]; n != nil {
+		return n
+	}
+	var n *node
+	switch v := x.(type) {
+	case *graph.Value:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Value", v)
+		n.Fields["arguments"] = many(a, v.Args)
+		n.Fields["dependencies"] = many(a, v.Deps)
+		a.field(n, "origin", v.Origin)
+		if v.Unknown {
+			incomplete(n, "dependencies", "arguments")
+		}
+	case *graph.Check:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Check", v)
+		n.Fields["operands"] = many(a, v.Operands)
+		if len(v.Operands) > 0 {
+			a.field(n, "subject", v.Operands[0])
+		}
+		if len(v.Operands) > 1 {
+			a.field(n, "expected", v.Operands[1])
+		}
+		if v.Kind == "condition" {
+			incomplete(n, "operands")
+		}
+	case *graph.Operation:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Operation", v)
+		n.Fields["arguments"] = many(a, v.Arguments)
+		n.Fields["results"] = many(a, v.Results)
+		n.Fields["effects"] = many(a, v.Effects)
+		if v.Unknown {
+			incomplete(n, "effects")
+		}
+	case *graph.Effect:
+		n = a.make("Effect", v)
+		a.field(n, "subject", v.Subject)
+	case *graph.Path:
+		n = a.make("Path", v)
+		n.Fields["checks"] = many(a, v.Checks)
+		n.Fields["visits"] = many(a, v.Visits)
+		n.Fields["operations"] = many(a, v.Operations)
+		if v.Unknown {
+			incomplete(n, "checks", "operations", "visits")
+		}
+	case *graph.Visit:
+		n = a.make("LoopVisit", v)
+		a.field(n, "loop", v.Loop)
+		if v.Iterations >= 0 {
+			n.Fields["iterations"] = v.Iterations
+		}
+	case *graph.Loop:
+		n = a.make("Loop", v)
+		a.field(n, "element", v.Element)
+		n.Fields["checks"] = many(a, v.Checks)
+	case *graph.Test:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Test", v)
+		n.Fields["checks"] = many(a, v.Checks)
+		n.Fields["values"] = many(a, v.Values)
+		n.Fields["operations"] = many(a, v.Operations)
+		n.Fields["parameters"] = many(a, v.Parameters)
+		n.Fields["loops"] = many(a, v.Loops)
+		n.Fields["paths"] = many(a, v.Paths)
+		if v.Incomplete {
+			incomplete(n, "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
+		}
+		var pairs []*node
+	outer:
+		for i, left := range v.Checks {
+			for _, right := range v.Checks[i+1:] {
+				if len(pairs) >= 4096 {
+					incomplete(n, "pairs")
+					a.limited = true
+					break outer
+				}
+				if len(left.Operands) == 0 || len(right.Operands) == 0 || left.Operands[0] != right.Operands[0] {
+					continue
+				}
+				p := a.make("CheckPair", &checkPair{left, right})
+				p.Fields["left"], p.Fields["right"] = a.wrap(left), a.wrap(right)
+				pairs = append(pairs, p)
+			}
+		}
+		n.Fields["pairs"] = pairs
+	}
+	return n
+}
+func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
+	var cases, pairs []*node
+	for _, t := range tests {
+		c := a.make("Case", &struct{ t *graph.Test }{t})
+		c.Data = t
+		c.Fields["checks"] = many(a, t.Checks)
+		c.Fields["parameters"] = many(a, t.Parameters)
+		c.Fields["operations"] = many(a, t.Operations)
+		if t.Incomplete {
+			incomplete(c, "checks", "operations", "parameters")
+		}
+		for _, other := range cases {
+			if len(pairs) >= 4096 {
+				a.limited = true
+				break
+			}
+			pair := a.make("CasePair", &casePair{other.Data.(*graph.Test), t})
+			pair.Fields["left"], pair.Fields["right"] = other, c
+			pairs = append(pairs, pair)
+		}
+		cases = append(cases, c)
+	}
+	return cases, pairs
+}
+func (a *arena) family(tests []*graph.Test) *node {
+	n := a.make("Family", &tests)
+	n.Fields["cases"], n.Fields["pairs"] = a.cases(tests)
+	if a.limited {
+		incomplete(n, "pairs")
+	}
+	return n
+}
+func (a *arena) revision(c *change) fields {
+	n := a.make("Change", c)
+	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
+	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
+	n.Fields["values"] = many(a, c.alternatives)
+	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
+	if c.before.Incomplete || c.after.Incomplete {
+		incomplete(n, "added", "removed", "pairs")
+	}
+	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
+}
+func deps(v *graph.Value) []*graph.Value {
+	if v == nil {
+		return nil
+	}
+	if len(v.Deps) == 0 {
+		return v.Args
+	}
+	if len(v.Args) == 0 {
+		return v.Deps
+	}
+	return slices.Concat(v.Deps, v.Args)
+}

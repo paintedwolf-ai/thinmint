@@ -1,0 +1,24 @@
+schema: thin.rules/v1
+rules:
+- id: T306
+  scope: test
+  title: Empty output passes
+  severity: medium
+  observation: true
+  select:
+    from: test.values
+    as: result
+    where:
+      all:
+      - call:
+        - value.exclusions_only
+        - test
+        - result
+      - fact:
+        - accepts
+        - test
+        - result
+        - empty
+  witness: typed_value
+  risk: All relevant exclusions still hold when the content disappears.
+  advice: Check whether required content survives.

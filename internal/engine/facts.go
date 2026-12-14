@@ -1,0 +1,279 @@
+package engine
+
+import (
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
+	"slices"
+	"strings"
+)
+
+func truth(v bool) query.Truth {
+	if v {
+		return query.True
+	}
+	return query.False
+}
+func depends(from, on *graph.Value) query.Truth {
+	seen := map[*graph.Value]bool{}
+	todo := []*graph.Value{from}
+	result := query.False
+	for len(todo) > 0 {
+		if len(seen) > 4096 {
+			return query.Unknown
+		}
+		v := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if v == nil || seen[v] {
+			continue
+		}
+		if v == on {
+			return query.True
+		}
+		seen[v] = true
+		if v.Unknown {
+			result = query.Unknown
+		}
+		todo = append(todo, deps(v)...)
+	}
+	return result
+}
+func (a *arena) fact(name string, x []any) query.Truth {
+	if name == "contains" {
+		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
+	}
+	if name == "same" {
+		return truth(x[0] == x[1])
+	}
+	n := x[0].(*node)
+	var other any
+	if len(x) > 1 {
+		if w, ok := x[1].(*node); ok {
+			other = w.Data
+		}
+	}
+	switch v := n.Data.(type) {
+	case *graph.Test:
+		switch name {
+		case "skipped":
+			return truth(v.Skipped)
+		case "accepts":
+			mode := x[2].(string)
+			ans, ok := replacement(v, other.(*graph.Value), mode)
+			if ok {
+				a.answers[x[1].(*node).ID+mode] = ans
+				return query.True
+			}
+			return query.Unknown
+		case "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
+			return compareCases(v, other.(*graph.Test), name)
+		}
+	case *graph.Value:
+		return valueFact(name, v, other)
+	case *graph.Check:
+		switch name {
+		case "same_spelling":
+			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
+		case "positive_constant":
+			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
+		case "reachable":
+			return truth(v.Kind != "condition")
+		case "presence":
+			return truth(v.Kind == "present" || v.Kind == "variant")
+		case "truthiness":
+			return truth(v.Kind == "truthy")
+		case "membership":
+			return truth(v.Kind == "contains" || v.Kind == "excludes")
+		case "equality":
+			return truth(v.Kind == "equal")
+		case "interaction", "excludes":
+			return truth(v.Kind == name)
+		case "implies":
+			return implies(v, other.(*graph.Check))
+		case "paired":
+			return truth(checkKey(v, false) == checkKey(other.(*graph.Check), false))
+		case "independently_constrains", "observes_effect", "verifies_invocation":
+			return relation(v, other.(*graph.Operation), name)
+		}
+	case *graph.Effect:
+		if name == "escapes" {
+			return truth(v.Escapes)
+		}
+		return truth(v.Subject != nil || v.Escapes)
+	case *graph.Operation:
+		switch name {
+		case "mock_setup":
+			return truth(v.MockSetup || strings.HasPrefix(v.Target, "mock:"))
+		case "production":
+			return truth(v.Production)
+		case "overwrites":
+			return truth(other.(*graph.Value).Killed && slices.Contains(v.Results, other.(*graph.Value)))
+		case "same_target":
+			w := other.(*graph.Operation)
+			if v.Target == "" || w.Target == "" {
+				return query.Unknown
+			}
+			return truth(v.Target == w.Target)
+		case "same_inputs":
+			return truth(valuesKey(v.Arguments, false) == valuesKey(other.(*graph.Operation).Arguments, false))
+		case "same_state":
+			if v.Pure && other.(*graph.Operation).Pure {
+				return query.True
+			}
+			return query.Unknown
+		}
+		if v.Unknown {
+			return query.Unknown
+		}
+		switch name {
+		case "pure":
+			return truth(v.Pure)
+		case "total":
+			return truth(v.Total)
+		case "transforms":
+			return truth(v.Transforms)
+		}
+	case *graph.Path:
+		if v.Unknown {
+			return query.Unknown
+		}
+		switch name {
+		case "successful":
+			return truth(v.Successful)
+		case "early_return":
+			return truth(v.EarlyReturn)
+		case "conditional":
+			return truth(v.Conditional)
+		case "caught_failure":
+			return truth(v.CaughtFailure)
+		}
+	case *casePair:
+		mode := x[1].(string)
+		var value answer
+		var ok bool
+		switch mode {
+		case "constant":
+			value, ok = common([]*graph.Test{v.a, v.b})
+		case "swapped":
+			value, ok = swapped(v)
+		}
+		if ok {
+			a.answers[n.ID+mode] = value
+			return query.True
+		}
+	case *change:
+		val, ok := literal(other.(*graph.Value))
+		if !ok {
+			return query.Unknown
+		}
+		t := v.after
+		if name == "accepts_before" {
+			t = v.before
+		}
+		d, ok := requirements(t)
+		if ok {
+			return d.replay(val)
+		}
+	}
+	return query.Unknown
+}
+func valueFact(name string, v *graph.Value, other any) query.Truth {
+	if name == "depends_on" {
+		return depends(v, other.(*graph.Value))
+	}
+	if name == "tracked_read" {
+		return truth(v.Tracked != "")
+	}
+	if v.Unknown {
+		return query.Unknown
+	}
+	x, lit := literal(v)
+	switch name {
+	case "literal":
+		return truth(lit)
+	case "immutable":
+		return truth(lit || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+	case "text":
+		return truth(v.Type == "text" || v.Kind == "text")
+	case "empty_value":
+		return truth(lit && x.empty())
+	case "boolean":
+		return truth(v.Kind == "bool" || v.Type == "bool")
+	case "member":
+		return truth(v.Kind == "member")
+	case "used":
+		return truth(v.Used)
+	case "identity_projection":
+		return truth(v.Reversible && len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0] == other.(*graph.Value))
+	case "killed":
+		return truth(v.Killed)
+	case "projects_from":
+		return truth(v.Kind == "member" && slices.Contains(deps(v), other.(*graph.Value)))
+	case "same_origin":
+		w := other.(*graph.Value)
+		return truth(v == w || v.Origin != nil && v.Origin == w.Origin)
+	case "same_value":
+		w := other.(*graph.Value)
+		y, ok := literal(w)
+		if v == w || ok && lit {
+			return truth(v == w || x == y)
+		}
+		return query.Unknown
+	}
+	return query.Unknown
+}
+func relation(c *graph.Check, op *graph.Operation, name string) query.Truth {
+	if len(c.Operands) == 0 || c.Kind == "condition" {
+		return query.Unknown
+	}
+	var sources []*graph.Value
+	switch name {
+	case "observes_effect":
+		for _, e := range op.Effects {
+			if e.Subject == nil || e.Escapes {
+				return query.Unknown
+			}
+			sources = append(sources, e.Subject)
+		}
+	case "verifies_invocation":
+		if c.Kind != "interaction" {
+			return query.False
+		}
+		sources = op.Arguments
+	default:
+		sources = op.Results
+	}
+	if len(sources) == 0 {
+		return query.Unknown
+	}
+	hits := 0
+	for _, arg := range c.Operands {
+		for _, src := range sources {
+			d := depends(arg, src)
+			if d == query.Unknown {
+				return d
+			}
+			if d == query.True {
+				hits++
+				break
+			}
+		}
+	}
+	if name == "independently_constrains" {
+		return truth(hits > 0 && (len(c.Operands) == 1 || hits < len(c.Operands)))
+	}
+	return truth(hits > 0)
+}
+func valuesKey(vs []*graph.Value, shape bool) string {
+	var keys []string
+	for _, v := range vs {
+		k := v.Key()
+		if shape {
+			k = v.Shape()
+		}
+		keys = append(keys, k)
+	}
+	return strings.Join(keys, "\x00")
+}
+func checkKey(c *graph.Check, shape bool) string {
+	return c.Kind + "\x00" + valuesKey(c.Operands, shape)
+}

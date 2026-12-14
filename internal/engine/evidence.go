@@ -1,0 +1,170 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
+)
+
+func location(x any) graph.Span {
+	switch v := x.(type) {
+	case *graph.Test:
+		return v.Span
+	case *graph.Value:
+		return v.Span
+	case *graph.Check:
+		return v.Span
+	case *graph.Operation:
+		return v.Span
+	case *graph.Effect:
+		return v.Span
+	case *graph.Loop:
+		return v.Span
+	case *graph.Visit:
+		return v.Loop.Span
+	case *casePair:
+		return v.b.Span
+	case *checkPair:
+		return v.b.Span
+	case *graph.Path:
+		if len(v.Steps) > 0 {
+			return v.Steps[0]
+		}
+	}
+	return graph.Span{}
+}
+func clip(s string) string {
+	if len(s) <= 4096 {
+		return s
+	}
+	return strings.ToValidUTF8(s[:4096], "") + "…"
+}
+func evidence(x any) string {
+	switch v := x.(type) {
+	case *graph.Check:
+		return clip(v.Expr)
+	case *graph.Value:
+		if v.Tracked != "" {
+			return "Tracked input " + v.Tracked
+		}
+		return clip(v.Key())
+	case *graph.Operation:
+		return clip(v.Name + "(" + strings.Join(strings.Split(valuesKey(v.Arguments, false), "\x00"), ", ") + ")")
+	case *graph.Test:
+		return v.Name
+	case *checkPair:
+		return clip(v.a.Expr + " → " + v.b.Expr)
+	case *casePair:
+		return clip(v.a.Name + " → " + v.b.Name)
+	case *graph.Path:
+		var events []string
+		for _, i := range v.Visits {
+			events = append(events, fmt.Sprintf("loop at line %d ran %d times", i.Loop.Line, i.Iterations))
+		}
+		if v.EarlyReturn {
+			events = append(events, "early return")
+		}
+		if v.CaughtFailure {
+			events = append(events, "caught failure")
+		}
+		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
+		return strings.Join(events, ", ")
+	}
+	return ""
+}
+
+func (r *Report) collect(g *Group, a *arena, result query.Result) {
+	r.Run.Unknown += result.Unknown
+	for _, d := range result.Diagnostics {
+		r.cut(g, d)
+	}
+	for _, m := range result.Matches {
+		data := m.Subject.Data
+		f := Finding{Rule: m.Rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		if f.Span.Path == "" {
+			f.Span = g.Declaration
+		}
+		related := func(s graph.Span) {
+			if s.Path == "" || s == f.Span || slices.Contains(f.Related, s) {
+				return
+			}
+			if len(f.Related) < 128 {
+				f.Related = append(f.Related, s)
+			} else {
+				f.Omitted++
+			}
+		}
+		switch v := data.(type) {
+		case *graph.Path:
+			for _, step := range v.Steps {
+				related(step)
+			}
+		case *checkPair:
+			related(v.a.Span)
+		case *casePair:
+			related(v.a.Span)
+		case *graph.Check:
+			for _, op := range v.Operands {
+				if op.Tracked != "" {
+					f.Evidence += " in " + op.Tracked
+				}
+				related(op.Span)
+			}
+		}
+		for _, step := range m.Proof {
+			for _, arg := range step.Args {
+				if n := a.byID[arg]; n != nil {
+					related(location(n.Data))
+				}
+			}
+			if step.Truth != query.True {
+				continue
+			}
+			if (step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+				k := len(step.Args)
+				if x, ok := a.answers[step.Args[k-2]+step.Args[k-1]]; ok {
+					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
+				}
+			}
+		}
+		if m.Rule.Scope == "change" {
+			for key := range a.nodes {
+				if c, ok := key.(*change); ok {
+					related(c.before.Span)
+					if len(c.removed) > 0 {
+						f.Evidence += ". Removed " + clip(c.removed[0].Expr)
+						related(c.removed[0].Span)
+					}
+					if len(c.added) > 0 {
+						f.Evidence += ". Added " + clip(c.added[0].Expr)
+						related(c.added[0].Span)
+					}
+					if val, ok := data.(*graph.Value); ok {
+						if x, ok := literal(val); ok {
+							f.Witness = &Witness{x.Kind, x.Raw, "Accepted by current checks and rejected by the base."}
+						}
+					}
+				}
+			}
+		}
+		if m.Rule.Witness == "typed_value" && f.Witness == nil {
+			r.Run.Unknown++
+			continue
+		}
+		if f.Evidence == "" {
+			f.Evidence = m.Rule.Risk
+		}
+		if f.Witness == nil {
+			f.Witness = &Witness{m.Rule.Witness, f.Evidence, "Scope limited to the matched graph relations."}
+		}
+		f.ID = digest(g.ID, m.Rule.ID, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
+		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {
+			continue
+		}
+		g.Findings = append(g.Findings, f)
+	}
+}

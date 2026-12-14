@@ -1,0 +1,39 @@
+schema: thin.rules/v1
+rules:
+- id: T611
+  title: Disconnected operation
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.operations
+    as: op
+    where:
+      all:
+      - fact:
+        - production
+        - op
+      - fact:
+        - pure
+        - op
+      - fact:
+        - total
+        - op
+      - every:
+          from: op.results
+          as: result
+          where:
+            call:
+            - value.unobserved
+            - test
+            - result
+      - exists:
+          from: test.checks
+          as: check
+          where:
+            fact:
+            - reachable
+            - check
+  witness: effect_trace
+  risk: All results of this operation can be discarded without affecting a check.
+  advice: Identify which observable property the operation should guarantee.

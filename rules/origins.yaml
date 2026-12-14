@@ -1,0 +1,207 @@
+schema: thin.rules/v1
+rules:
+- id: T602
+  title: Mock echo
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - call:
+        - oracle.mock_return
+        - item
+      - every:
+          from: test.checks
+          as: c
+          where:
+            call:
+            - oracle.mock_return
+            - c
+  witness: paired_slice
+  risk: The stub dictates the checked value.
+  advice: Verify the routing decision or arguments.
+- id: T603
+  title: Fixture field
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      call:
+      - oracle.copied_field
+      - item
+  witness: paired_slice
+  risk: The fixture already supplies this field.
+  advice: Verify a computed property.
+- id: T604
+  title: Self-derived answer
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact:
+        - equality
+        - item
+      - not:
+          fact:
+          - same
+          - item.subject
+          - item.expected
+      - fact:
+        - identity_projection
+        - item.expected
+        - item.subject
+  witness: paired_slice
+  risk: The expected operand reproduces the observed value.
+  advice: Compute an independent expectation.
+- id: T605
+  title: Copied oracle
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact:
+        - equality
+        - item
+      - not:
+          fact:
+          - same
+          - item.subject
+          - item.expected
+      - fact:
+        - same_target
+        - item.subject.origin
+        - item.expected.origin
+      - fact:
+        - same_state
+        - item.subject.origin
+        - item.expected.origin
+      - fact:
+        - same_inputs
+        - item.subject.origin
+        - item.expected.origin
+  witness: paired_slice
+  risk: Both answers use the same pure implementation.
+  advice: Use a separate reference or an invariant.
+- id: T612
+  title: Overwritten result
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.operations
+    as: item
+    where:
+      all:
+      - fact:
+        - production
+        - item
+      - fact:
+        - pure
+        - item
+      - fact:
+        - total
+        - item
+      - call:
+        - effect.killed
+        - test
+        - item
+  witness: effect_trace
+  risk: The checked value has replaced the operation result.
+  advice: Observe the result before overwriting it.
+- id: T613
+  title: Unchecked write
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.operations
+    as: item
+    where:
+      all:
+      - fact:
+        - production
+        - item
+      - exists:
+          from: item.effects
+          as: e
+          where:
+            fact:
+            - observable
+            - e
+      - every:
+          from: test.checks
+          as: c
+          where:
+            exists:
+              from: item.results
+              as: r
+              where:
+                fact:
+                - same
+                - c.subject
+                - r
+      - not:
+          call:
+          - effect.verified_write
+          - test
+          - item
+  witness: effect_trace
+  risk: The return status can pass without the expected write.
+  advice: Read back the affected state.
+- id: T622
+  title: Conditional bypass
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.paths
+    as: item
+    where:
+      all:
+      - fact:
+        - conditional
+        - item
+      - not:
+          fact:
+          - early_return
+          - item
+      - call:
+        - path.unchecked_success
+        - test
+        - item
+  witness: feasible_path
+  risk: A successful branch avoids every assertion.
+  advice: Check the fallback branch.
+- id: T624
+  title: Caught failure
+  scope: test
+  severity: high
+  observation: true
+  select:
+    from: test.paths
+    as: item
+    where:
+      all:
+      - fact:
+        - caught_failure
+        - item
+      - fact:
+        - successful
+        - item
+  witness: feasible_path
+  risk: A caught failure can end in success.
+  advice: Verify expected failures or rethrow the exception.
