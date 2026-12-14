@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
+
 	"slices"
 	"strings"
 	"testing"
@@ -236,7 +236,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := build(t, sources...)
-	if !reflect.DeepEqual(p.Eval("unit", graph(false, True), facts).Matches[0].Rule.ID, "Sample") {
+	if r := p.Eval("unit", graph(false, True), facts); len(r.Matches) != 1 || r.Matches[0].Rule.ID != "Sample" {
 		t.Fatal("failed to link")
 	}
 	if err := os.Symlink(filepath.Join(d, "a.JSON"), filepath.Join(d, "alias.json")); err != nil {
@@ -267,5 +267,94 @@ func BenchmarkPredicates(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		p.Eval("unit", roots, facts)
+	}
+}
+
+func TestCacheIndependentProofs(t *testing.T) {
+	selector := rule("{call: [scope.some, block]}")
+	second := Source{"second.yaml", bytes.Replace(selector.Data, []byte("Sample"), []byte("Other"), 1)}
+	p := build(t, Source{"library.yml", []byte(predYAML)}, selector, second)
+	statuses := make([]Truth, 600)
+	for i := range statuses {
+		statuses[i] = False
+	}
+	statuses[599] = True
+	yes := graph(false, statuses...)
+	no := graph(false, False)
+	for i := 0; i < 8; i++ {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			for j := 0; j < 8; j++ {
+				r := p.Eval("unit", yes, facts)
+				if len(r.Matches) != 2 || len(r.Diagnostics) > 0 {
+					t.Fatal(r)
+				}
+				for _, m := range r.Matches {
+					if len(m.Proof) != 4 || m.Proof[0].Args[0] != "i599" {
+						t.Fatalf("lost decisive operand: %+v", m.Proof)
+					}
+				}
+				if outcome(p.Eval("unit", no, facts)) != False {
+					t.Fatal("a prior context supplied evidence")
+				}
+			}
+		})
+	}
+}
+
+func TestTransitiveCostAndCycles(t *testing.T) {
+	var text strings.Builder
+	text.WriteString("schema: thin.rules/v1\npredicates:\n")
+	text.WriteString("- name: ex.first\n  params: [{item: Item}]\n  where: {fact: [active, item]}\n")
+	name := "ex.first"
+	for i := 0; i < 12; i++ {
+		next := fmt.Sprintf("ex.index%d", i)
+		fmt.Fprintf(&text, "- name: %s\n  params: [{item: Item}]\n  where: {all: [{call: [%s, item]}, {call: [%s, item]}]}\n", next, name, name)
+		name = next
+	}
+	if _, err := Compile([]Source{{"large.yml", []byte(text.String())}}, toy); err == nil {
+		t.Fatal("exponential expansion accepted")
+	}
+	for _, s := range []string{
+		strings.Replace(predYAML, "fact: [active, value]", "not: {call: [scope.marked, value]}", 1),
+		strings.Replace(predYAML, "value: Item", `"value:bad": Item`, 1),
+	} {
+		if _, err := Compile([]Source{{"cycle.yml", []byte(s)}}, toy); err == nil {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestCountArgumentAndMembership(t *testing.T) {
+	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{"count.yml", []byte(`schema: thin.rules/v1
+predicates:
+  - name: checks.two
+    params: [{total: Count}]
+    where: {compare: [eq, total, 2]}
+`)})
+	roots := graph(false, False)
+	if outcome(p.Eval("unit", roots, facts)) != True {
+		t.Fatal("count was lost in call")
+	}
+	p = build(t, rule("{not: {fact: [contains, program.blocks, program.entry]}}"))
+	program := roots["program"].(*Node)
+	program.Incomplete = map[string]bool{"blocks": true}
+	if outcome(p.Eval("unit", roots, facts)) != Unknown {
+		t.Fatal("partial root set must remain incomplete")
+	}
+	program.Fields["entry"] = &Node{Type: "Block", ID: "other"}
+	if len(p.Eval("unit", roots, facts).Matches) != 0 {
+		t.Fatal("absence from partial set established membership negation")
+	}
+	delete(program.Incomplete, "blocks")
+	if outcome(p.Eval("unit", roots, facts)) != True {
+		t.Fatal("independent absent block")
+	}
+}
+
+func TestSourceLocations(t *testing.T) {
+	s := strings.Replace(predJSON, "active", "unregistered", 1)
+	if _, err := Compile([]Source{{"a.json", []byte(s)}, {"b.yaml", rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:13:") {
+		t.Fatal(err)
 	}
 }

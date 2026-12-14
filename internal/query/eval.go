@@ -3,13 +3,39 @@ package query
 import (
 	"fmt"
 	"strconv"
+	"sync"
 )
 
 type frame [8]any
+
+// Compact comparable keys avoid allocating interface tuples on every
+// predicate invocation. Signatures fix one type per position.
 type key struct {
-	pred *expression
-	args frame // predicates accept only nodes and counts
+	pred   *expression
+	args   [8]*Node
+	counts [8]int32
 }
+
+func callKey(body *expression, args []any) (key, bool) {
+	k := key{pred: body}
+	for i, arg := range args {
+		switch x := arg.(type) {
+		case *Node:
+			k.args[i] = x
+		case int:
+			if x < 0 || x > 2147483647 {
+				return k, false
+			}
+			k.counts[i] = int32(x)
+		default:
+			return k, false
+		}
+	}
+	return k, true
+}
+
+var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
+
 type memo struct {
 	truth Truth
 	cost  int
@@ -100,6 +126,10 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 			res.Unknown++
 			res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
 		}
+	}
+	if e.cache != nil {
+		clear(e.cache) // drop all references to this graph before returning storage
+		memoPool.Put(e.cache)
 	}
 	return res
 }
@@ -222,7 +252,10 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 				t := e.test(body, &child)
 				return e.record(x.name, x.span, args, t)
 			}
-			k := key{body, child}
+			k, ok := callKey(body, args)
+			if !ok {
+				return Unknown
+			}
 			if m, ok := e.cache[k]; ok {
 				e.budget -= m.cost
 				if e.budget < 0 {
@@ -234,7 +267,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			t := e.test(body, &child)
 			if t != Unknown && e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
-					e.cache = map[key]memo{}
+					e.cache = memoPool.Get().(map[key]memo)
 				}
 				e.cache[k] = memo{t, b - e.budget}
 			}
@@ -244,7 +277,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			e.scratch = new(frame)
 		}
 		copy(e.scratch[:], args)
-		t := e.fact(x.name, e.scratch[:len(args)])
+		t := e.fact(x.name, e.scratch[:len(args):len(args)])
 		if t != True && t != False || incomplete && (x.name != "contains" || t != True) {
 			t = Unknown
 		}
@@ -291,6 +324,7 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 	if x.op == "count" {
 		matches = map[*Node]bool{}
 	}
+	cut := e.truncated
 	for _, item := range items {
 		if !e.visit() {
 			return Unknown, 0
@@ -300,6 +334,12 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			continue
 		}
 		f[x.slot] = item
+		// A late existential match or universal refutation can supersede
+		// thousands of irrelevant steps. Keep space for the decisive item.
+		if e.tracing && len(e.proof)-start >= maxSteps/2 {
+			e.proof = e.proof[:start+maxSteps/2]
+			e.truncated = true
+		}
 		pos := len(e.proof)
 		t := e.test(x.args[1], f)
 		if t == Unknown {
@@ -312,7 +352,8 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			}
 			continue
 		}
-		if (x.op == "every") == (t == False) {
+		if (x.op == "every" && t == False) || (x.op != "every" && t == True) {
+			e.truncated = cut || len(e.proof) == maxSteps
 			e.proof = e.proof[:start+copy(e.proof[start:], e.proof[pos:])]
 			if x.op == "none" {
 				t = False
