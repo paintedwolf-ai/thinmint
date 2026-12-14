@@ -7,6 +7,10 @@ import (
 
 func analyzeFiles(t *testing.T, files map[string]string) Report {
 	t.Helper()
+	return analyzeWith(t, Default, files)
+}
+func analyzeWith(t *testing.T, catalog *Catalog, files map[string]string) Report {
+	t.Helper()
 	p := parsers{}
 	defer p.close()
 	var units []unit
@@ -28,7 +32,7 @@ func analyzeFiles(t *testing.T, files map[string]string) Report {
 		tree.Close()
 	}
 	var r Report
-	r.evaluate(units, tracked)
+	catalog.evaluate(&r, units, tracked)
 	return r
 }
 func ids(r Report) []string {
@@ -57,7 +61,7 @@ func TestArtifact(t *testing.T) {
  raw, _ := os.ReadFile(file)
  check(t, string(raw))
 }`})
-	if !slices.Equal(ids(r), []string{"T101"}) || r.Findings[0].Test != "TestSource" || r.Findings[0].Line != 8 {
+	if !slices.Equal(ids(r), []string{"T101", "T201"}) || r.Findings[0].Test != "TestSource" || r.Findings[0].Line != 8 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -89,7 +93,7 @@ func TestAssertionScope(t *testing.T) {
  test("copy",()=>{expect(error.message).toBe("wrong argument")})
  test("echo",()=>{const out = format("ABC");expect(out).toContain("ABC")})
  `})
-	if !slices.Equal(ids(r), []string{"T201", "T301", "T302", "T303", "T304"}) {
+	if !slices.Equal(ids(r), []string{"T301", "T302", "T304", "T304"}) {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -121,7 +125,61 @@ def test_negative():
     msg = render("abc")
     assert "abc" not in msg
 `})
-	if !slices.Equal(ids(r), []string{"T301"}) || r.Findings[0].Test != "test_echo" {
+	if !slices.Equal(ids(r), []string{"T201", "T201", "T301", "T306"}) || r.Findings[0].Test != "test_echo" {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSeverityFollowsOperandsAcrossLanguages(t *testing.T) {
+	cases := map[string]string{
+		"a_test.go": `package p
+func TestRender(t *testing.T) { out := render("ok"); if !strings.Contains(out,"ok"){t.Fatal(out)} }`,
+		"test_a.py": "def test_render():\n    out = render('ok')\n    assert 'ok' in out\n",
+		"a.test.js": `it("render",()=>{ const out=render("ok"); expect(out).toContain("ok") })`,
+		"a.spec.ts": `test("render",()=>{ const out:string=render("ok"); expect(out).toContain("ok") })`,
+		"lib.rs":    `#[test] fn render_test(){let out = render("ok");assert!(out.contains("ok"));}`,
+	}
+	for path, code := range cases {
+		t.Run(path, func(t *testing.T) {
+			r := analyzeFiles(t, map[string]string{path: code})
+			if len(r.Findings) != 1 || r.Findings[0].Rule != "T301" || r.Findings[0].Severity != "high" || r.Findings[0].Slice.Depth != 1 {
+				t.Fatalf("%+v", r)
+			}
+		})
+	}
+}
+func TestReviewSeparatesChecksFromWholeTests(t *testing.T) {
+	r := analyzeFiles(t, map[string]string{"test_review.py": `
+def test_mixed():
+    result = format("one")
+    assert "one" in result
+    assert result.kind == 4
+def test_membership():
+    text = read()
+    assert "word" in text
+    assert "forbidden" not in text
+def test_counter():
+    calls = 0
+    calls += 1
+    assert calls == 1
+def test_literal():
+    assert True
+def test_incident_123():
+    # regression 123
+    assert prompt_cache_key(foo) == "key"
+`})
+	if !slices.Equal(ids(r), []string{"T201", "T201", "T301", "T405"}) {
+		t.Fatalf("%+v", r)
+	}
+	for _, f := range r.Findings {
+		if f.Test == "test_mixed" && (f.Severity != "low" || f.Verdict != "thin-assertion") {
+			t.Fatal(f)
+		}
+		if f.Test == "test_membership" && f.Verdict != "membership-only" {
+			t.Fatal(f)
+		}
+		if f.Test == "test_literal" && f.Severity != "high" {
+			t.Fatal(f)
+		}
 	}
 }

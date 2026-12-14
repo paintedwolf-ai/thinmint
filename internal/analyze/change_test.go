@@ -31,6 +31,10 @@ func TestWorkingTreeComparison(t *testing.T) {
 	}
 	run("init", "-q")
 	examples := map[string][2]string{
+		"test_missing.py": {"def test_case():\n    assert x == 1\n    assert y == 2\n", "def test_case():\n    assert y == 2\n"},
+		"test_smaller.py": {"def test_case():\n    assert 'abc' in out\n    assert x == 1\n", "def test_case():\n    assert x == 1\n    assert 'b' in out\n"},
+		"test_reorder.py": {"def test_case():\n    assert x == 1\n    assert y == 2\n", "def test_case():\n    assert y == 2\n    assert x == 1\n"},
+
 		"api_test.go": {`package p
  func TestRead(t *testing.T) {if result != "abc" { t.Fatal(result) }}`, `package p
  func TestRead(t *testing.T) {if result == nil { t.Fatal(result) }}`},
@@ -68,7 +72,22 @@ func TestWorkingTreeComparison(t *testing.T) {
 		}
 	}
 	slices.Sort(changed)
-	if !slices.Equal(changed, []string{"T501", "T501", "T501", "T501", "T501", "T502", "T503"}) {
+	if !slices.Equal(changed, []string{"T501", "T501", "T501", "T501", "T501", "T501", "T502", "T503", "T504"}) {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMembershipWideningNeedsASharedOperandAndASatisfyingExample(t *testing.T) {
+	old := event{name: "equal", args: []term{{kind: "id", raw: "status"}, {kind: "text", raw: `"ready"`}}}
+	for _, tc := range []struct{ receiver, part, want string }{
+		{"status", `"ready"`, `"ready!"`},
+		{"status", `"read"`, `"ready!"`},
+		{"status", `"gone"`, ""},
+		{"message", `"ready"`, ""},
+	} {
+		next := event{name: "contains", args: []term{{kind: "id", raw: tc.receiver}, {kind: "text", raw: tc.part}}}
+		if got := witness(old, next); got != tc.want {
+			t.Fatalf("receiver=%s, part=%s: got %q", tc.receiver, tc.part, got)
+		}
 	}
 }

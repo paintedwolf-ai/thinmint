@@ -2,7 +2,7 @@ package analyze
 
 import (
 	"fmt"
-	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -25,7 +25,7 @@ func indexTests(units []unit) map[string]*snapshot {
 		}
 		item := &snapshot{unit: u}
 		for _, e := range u.events {
-			if e.op == "check" && len(e.args) > 0 {
+			if e.op == "check" {
 				item.checks = append(item.checks, e)
 			}
 		}
@@ -34,30 +34,86 @@ func indexTests(units []unit) map[string]*snapshot {
 	return out
 }
 
-var (
-	presence = regexp.MustCompile(`(?i)(?:toBeDefined|toBeTruthy|assertIsNotNone|notnil|notempty|is_some\(\)|is_ok\(\)|\bis not None|[!=]=\s*(?:nil|null|undefined)|\.toHaveProperty)`)
-	operand  = regexp.MustCompile(`^[!\s]*([A-Za-z_][\w.]*)`)
-)
-
-func operandOf(e event) string {
-	v := e.args[0]
-	if e.name == "Equal" && len(e.args) > 1 {
-		v = e.args[1]
-	}
-	m := operand.FindStringSubmatch(v)
-	if m == nil {
+func witness(old, now event) string {
+	if old.name != "equal" && old.name != "contains" || len(old.args) != 2 || len(now.args) == 0 {
 		return ""
 	}
-	return strings.TrimSuffix(strings.TrimSuffix(m[1], ".is_some"), ".is_ok")
-}
-func expression(e event) string { return compact(e.name + "(" + strings.Join(e.args, ", ") + ")") }
-func weak(e event) bool {
-	if presence.MatchString(expression(e)) {
-		return true
+	if old.args[0].raw != now.args[0].raw {
+		return ""
 	}
-	return (e.name == "assert" || e.name == "failIf") && ident.MatchString(strings.TrimPrefix(e.args[0], "!"))
+	expected := old.args[1]
+	if old.name == "contains" {
+		if now.name != "contains" || len(now.args) != 2 {
+			return ""
+		}
+		oldText, was := expected.stringValue()
+		newText, is := now.args[1].stringValue()
+		if was && is && oldText != newText && strings.Contains(oldText, newText) {
+			return strconv.Quote(newText)
+		}
+		return ""
+	}
+	if expected.kind == "call" && len(expected.args) == 1 {
+		if now.name == "variant" && expected.name == now.variant {
+			return expected.name + " with a different payload"
+		}
+	}
+	if value, ok := expected.stringValue(); ok {
+		switch now.name {
+		case "truthy":
+			if value == "" {
+				return ""
+			}
+		case "present":
+		case "contains":
+			if len(now.args) != 2 {
+				return ""
+			}
+			part, ok := now.args[1].stringValue()
+			if !ok || !strings.Contains(value, part) {
+				return ""
+			}
+		default:
+			return ""
+		}
+		return strconv.Quote(value + "!")
+	}
+	if expected.kind == "number" && (now.name == "truthy" || now.name == "present") {
+		v, _ := strconv.ParseInt(expected.raw, 10, 64)
+		if v == 0 && now.name == "truthy" {
+			return ""
+		}
+		if v == 1 {
+			return "2"
+		}
+		return "1"
+	}
+	return ""
 }
-func compareSnapshots(before, after []unit) []Finding {
+
+// Compare multisets so that moved checks cancel without relying on position.
+func residual(before, after []event) (removed, added []event) {
+	counts := map[string]int{}
+	for _, e := range after {
+		counts[e.expr]++
+	}
+	for _, e := range before {
+		if counts[e.expr] > 0 {
+			counts[e.expr]--
+			continue
+		}
+		removed = append(removed, e)
+	}
+	for _, e := range after {
+		if counts[e.expr] > 0 {
+			added = append(added, e)
+			counts[e.expr]--
+		}
+	}
+	return
+}
+
+func (catalog *Catalog) compareSnapshots(before, after []unit) []Finding {
 	old, current := indexTests(before), indexTests(after)
 	var findings []Finding
 	for name, b := range old {
@@ -65,45 +121,42 @@ func compareSnapshots(before, after []unit) []Finding {
 		if a == nil || b == nil || b.unit.skipped || len(b.checks) == 0 {
 			continue
 		}
-		add := func(id string, at location, left, right string) {
-			rule := Rules[id]
-			findings = append(findings, Finding{location: at, Language: a.unit.lang, Rule: id, Confidence: "medium", Test: name, Expression: right, Observed: left, Checks: len(a.checks), Evidence: "Base: " + left, Counterexample: rule.Risk, Recommendation: rule.Advice})
+		removed, added := residual(b.checks, a.checks)
+		facts := facts{"active": !a.unit.skipped, "skipped": a.unit.skipped, "no_checks": len(a.checks) == 0, "has_checks": len(a.checks) > 0, "strict_subset": len(removed) > 0 && len(added) == 0}
+		var example string
+		if len(removed) == 1 && len(added) == 1 && !a.unit.skipped {
+			example = witness(removed[0], added[0])
+			facts["weaker"] = example != ""
 		}
-		if a.unit.skipped {
-			add("T503", a.unit.location, "active test with recognized checks", "skip marker added")
+		rule := catalog.selectRule("change", facts)
+		if rule == nil {
 			continue
 		}
-		if len(a.checks) == 0 {
-			add("T502", a.unit.location, fmt.Sprintf("%d direct checks including %s", len(b.checks), expression(b.checks[0])), "no direct check recognized")
-			continue
+		f := Finding{Title: rule.Title, Severity: rule.Severity, location: a.unit.location, TestLine: a.unit.Line, Language: a.unit.lang, Rule: rule.ID, Verdict: "changed", Test: name, Checks: len(a.checks), Counterexample: rule.Risk, Recommendation: rule.Advice}
+		switch {
+		case a.unit.skipped:
+			f.Observed, f.Expression = "active test with recognized checks", "skip marker added"
+		case example != "":
+			f.location = added[0].at
+			f.Observed, f.Expression = removed[0].expr, added[0].expr
+			f.Verdict = "thinner-assertion"
+			f.Counterexample = "Accepted by the new predicate and excluded by the old one: " + example
+		default:
+			f.Observed = fmt.Sprintf("%d direct checks", len(b.checks))
+			if len(removed) > 0 {
+				f.Observed += " including " + removed[0].expr
+			}
+			f.Expression = fmt.Sprintf("%d direct checks remain", len(a.checks))
 		}
-		for _, e := range b.checks {
-			if !equality.MatchString(expression(e)) || weak(e) {
-				continue
-			}
-			key := operandOf(e)
-			if key == "" {
-				continue
-			}
-			var match *event
-			for _, other := range a.checks {
-				if operandOf(other) != key {
-					continue
-				}
-				if !weak(other) {
-					match = nil
-					break
-				}
-				match = &other
-			}
-			if match != nil {
-				add("T501", match.at, expression(e), expression(*match))
-			}
+		f.Evidence = "Base: " + f.Observed
+		if example != "" {
+			f.Evidence += ". " + f.Counterexample
 		}
+		findings = append(findings, f)
 	}
 	return findings
 }
-func changes(p parsers, base string, s source, current []unit) ([]Finding, string) {
+func (catalog *Catalog) changes(p parsers, base string, s source, current []unit) ([]Finding, string) {
 	spec := base + ":./" + s.path
 	data, err := git("show", spec)
 	if err != nil {
@@ -125,5 +178,5 @@ func changes(p parsers, base string, s source, current []unit) ([]Finding, strin
 	if tree.RootNode().HasError() {
 		return nil, s.path + ": incomplete base parse, skipped comparison"
 	}
-	return compareSnapshots(prev.discover(tree.RootNode()), current), ""
+	return catalog.compareSnapshots(prev.discover(tree.RootNode()), current), ""
 }
