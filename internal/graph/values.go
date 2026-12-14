@@ -43,6 +43,9 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.Parameters = append(t.Parameters, v)
 		if i < len(u.params) {
 			f.vars[u.params[i]] = v
+			if strings.Contains(u.params[i], ".") && strings.HasSuffix(u.name, "/"+u.params[i]) {
+				v.Used = true
+			}
 		}
 	}
 	if row != nil && len(row) != len(u.params) {
@@ -64,7 +67,7 @@ func (f *frame) resolve(x term) *Value {
 		f.test.unknown("instruction budget")
 		return &Value{Unknown: true}
 	}
-	if x.kind == "id" {
+	if x.kind == "id" || x.kind == "member" {
 		if v := f.vars[x.raw]; v != nil {
 			v.Used = true
 			if x.typ != "" {
@@ -254,7 +257,7 @@ func (f *frame) bind(e event) {
 					break
 				}
 			}
-			if !aliased && len(f.controls) == 0 {
+			if !aliased && !old.Used && len(f.controls) == 0 {
 				old.Killed = true
 			}
 		}

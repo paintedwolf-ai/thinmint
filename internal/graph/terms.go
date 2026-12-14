@@ -46,7 +46,16 @@ func (s source) term(n *node, d int) term {
 		if len(t.args) > 0 {
 			t.name = trim(t.args[0].raw)
 		}
-	case "array", "array_expression", "list", "tuple", "object", "dictionary", "composite_literal", "literal_value", "literal_element", "struct_expression":
+	case "literal_element":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+	case "composite_literal":
+		if body := field(n, "body"); body != nil {
+			t.kind = "collection"
+			t.args = s.terms(children(body), d+1)
+		}
+	case "array", "array_expression", "list", "tuple", "object", "dictionary", "literal_value", "struct_expression":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension", "as_expression", "non_null_expression":

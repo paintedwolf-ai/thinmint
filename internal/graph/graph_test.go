@@ -3,6 +3,7 @@ package graph
 import (
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 )
 
@@ -175,5 +176,90 @@ func TestA(t *testing.T){msg:="yes";if string([]byte(msg))!=msg{t.Fatal()}}`)
 	v := r.Checks[0].Operands[0]
 	if v.Kind != "member" || len(v.Deps) != 2 || v.Deps[1].Raw != `"test"` {
 		t.Fatal(v)
+	}
+}
+
+func TestTableRecordSlots(t *testing.T) {
+	ts := tests(t, map[string]string{"a_test.go": `package p
+func TestTable(t *testing.T){
+ cases := []struct {name string; arg int; other int}{{name:"one",arg:1,other:2},{name:"two",arg:2,other:3}}
+ for _,tc:=range cases{t.Run(tc.name,func(t *testing.T){if tc.arg==1{t.Fatal()}})}
+}`})
+	for _, r := range ts {
+		if r.Name == "TestTable" {
+			continue
+		}
+		if len(r.Parameters) != 3 || !r.Parameters[1].Used || r.Parameters[2].Used {
+			t.Fatalf("%+v", r)
+		}
+	}
+	if len(ts) != 3 {
+		t.Fatal(len(ts))
+	}
+}
+
+func TestParallelSnapshots(t *testing.T) {
+	i := new(Index)
+	var wg sync.WaitGroup
+	for n := range 24 {
+		path := fmt.Sprintf("lib%d/test_a.py", n)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := i.Add(path, []byte("def test_case():\n    assert run() == 4\n")); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	for range 3 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			count := 0
+			i.Tests(nil, func(r *Test) { count++; r.Values[0].Raw = "mutation" })
+			if count != 24 {
+				t.Errorf("visited %d", count)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestUncertainScopes(t *testing.T) {
+	for path, source := range map[string]string{
+		"test_a.py": "def test_a():\n    run()\n    assert 1 == 1\n",
+		"lib.rs":    `#[test] fn test_a(){unknown_macro!(run());}`,
+		"a.test.js": `it('case',()=>{const expect = () => 1; expect(3).toBe(3)})`,
+	} {
+		r := one(t, path, source)
+		if !r.Incomplete || len(r.Reasons) == 0 {
+			t.Fatal(r)
+		}
+		for _, p := range r.Paths {
+			if p.Successful {
+				t.Fatal("unresolved successful path")
+			}
+		}
+	}
+}
+
+func TestTruncatedSource(t *testing.T) {
+	for path, source := range map[string]string{
+		"test_a.py": "from lib import wrap\ndef test_a():\n    assert wrap(1) == 1\n",
+		"lib.rs":    `#[test] fn test_a(){assert_eq!(f("x"),"x");}`,
+		"a.test.js": `it('case',()=>{expect(3).toBe(3)})`,
+		"a_test.go": `package p
+func TestA(t *testing.T){ if x() != 4 { t.Fatal() } }`,
+	} {
+		for end := range len(source) {
+			var i Index
+			_ = i.Add(path, []byte(source[:end]))
+			i.Tests(nil, func(r *Test) {
+				if r.Path != path {
+					t.Fatal(r)
+				}
+			})
+		}
 	}
 }

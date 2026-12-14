@@ -46,14 +46,21 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			if b.count > 20000 {
 				break
 			}
-			if name, body, test := b.function(c); test && kind(c) == "call_expression" && b.lang == "go" {
+			if b.goTable(c, u, events) {
+				continue
+			}
+			probe := c
+			if kind(c) == "expression_statement" {
+				probe = c.NamedChild(0)
+			}
+			if name, body, test := b.function(probe); test && kind(probe) == "call_expression" && b.lang == "go" {
 				var setup []event
 				for _, x := range events {
 					if x.op == "bind" {
 						setup = append(setup, x)
 					}
 				}
-				b.collect(c, body, u.name+"/"+name, true, setup)
+				b.collect(probe, body, u.name+"/"+name, true, setup)
 				continue
 			}
 			events = append(events, sub(c)...)
