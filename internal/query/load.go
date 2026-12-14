@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -68,6 +68,11 @@ func Load(path string) ([]Source, error) {
 		f, err := os.Open(name)
 		if err != nil {
 			return nil, err
+		}
+		after, err := f.Stat()
+		if err != nil || !os.SameFile(info, after) {
+			f.Close()
+			return nil, fmt.Errorf("%s: module changed while loading", name)
 		}
 		data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
 		f.Close()
@@ -140,9 +145,9 @@ func (s *syntax) text(value string) {
 
 type reader struct {
 	Source
-	nodes int
-	lines []int
-	d     *json.Decoder
+	nodes             int
+	offset, line, col int
+	d                 *json.Decoder
 }
 
 func (r *reader) at(line, col, depth int) *syntax {
@@ -159,12 +164,7 @@ func (r *reader) parse() *syntax {
 		pos.fail("invalid module encoding, extension or size")
 	}
 	if strings.ToLower(filepath.Ext(r.Name)) == ".json" {
-		r.lines = []int{0}
-		for i, b := range r.Data {
-			if b == '\n' {
-				r.lines = append(r.lines, i+1)
-			}
-		}
+		r.line, r.col = 1, 1
 		r.d = json.NewDecoder(bytes.NewReader(r.Data))
 		r.d.UseNumber()
 		root := r.jsonNode(1)
@@ -243,8 +243,18 @@ func (r *reader) jsonPos(depth int) *syntax {
 	for i < len(r.Data) && strings.ContainsRune(" \r\n\t,:", rune(r.Data[i])) {
 		i++
 	}
-	line := sort.Search(len(r.lines), func(j int) bool { return r.lines[j] > i })
-	return r.at(line, utf8.RuneCount(r.Data[r.lines[line-1]:i])+1, depth)
+	// Decoder offsets are monotone. Do not rescan a minified JSON line per token.
+	for r.offset < i {
+		ch, size := utf8.DecodeRune(r.Data[r.offset:])
+		r.offset += size
+		if ch == '\n' {
+			r.line++
+			r.col = 1
+		} else {
+			r.col++
+		}
+	}
+	return r.at(r.line, r.col, depth)
 }
 
 // encoding/json would otherwise replace an unpaired UTF-16 surrogate with U+FFFD.

@@ -12,17 +12,19 @@ type key struct {
 }
 type memo struct {
 	truth Truth
-	proof []Step
 	cost  int
 }
 
 type evaluation struct {
-	plan   *Plan
-	roots  map[string]any
-	fact   func(string, []any) Truth
-	cache  map[key]memo
-	proof  []Step
-	budget int
+	plan      *Plan
+	roots     map[string]any
+	fact      func(string, []any) Truth
+	cache     map[key]memo
+	proof     []Step
+	budget    int
+	tracing   bool
+	truncated bool
+	scratch   *frame
 }
 
 const maxVisits = 10000
@@ -30,10 +32,13 @@ const maxSteps = 256
 
 // Eval runs an immutable plan on a single root. The host must supply stable,
 // snapshot-local nodes and side-effect-free relations for the duration of Eval.
+// The fact callback consumes a borrowed argument slice valid for one call only.
+// Graph IDs must be unique per type and each identity has one canonical pointer.
 func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any) Truth) Result {
 	e := evaluation{plan: p, roots: roots, fact: fact}
 	var res Result
-	for _, r := range p.Rules {
+	for i := range p.Rules {
+		r := &p.Rules[i]
 		if r.Scope != scope {
 			continue
 		}
@@ -74,8 +79,18 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 			seen[v] = true
 			hits++
 			if hits <= 32 {
-				proof := append([]Step(nil), e.proof...)
-				res.Matches = append(res.Matches, Match{r, v, proof})
+				// Only replay reportable matches to materialize evidence. Keep the
+				// original tuple budget independent of proof construction.
+				trace := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, scratch: e.scratch}
+				if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
+					res.Unknown++
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+					continue
+				}
+				if trace.truncated {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
+				}
+				res.Matches = append(res.Matches, Match{*r, v, trace.proof})
 			}
 		}
 		if hits > 32 {
@@ -126,7 +141,11 @@ func describeArg(x any) string {
 	return "?"
 }
 func (e *evaluation) record(op string, at Span, args []any, t Truth) Truth {
+	if !e.tracing {
+		return t
+	}
 	if len(e.proof) >= maxSteps {
+		e.truncated = true
 		return t
 	}
 	ids := make([]string, len(args))
@@ -177,7 +196,8 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		t, _ := e.quantify(x, f)
 		return t
 	case "fact", "call":
-		args := make([]any, len(x.args))
+		var child frame
+		args := child[:len(x.args)]
 		incomplete := false
 		for i, a := range x.args {
 			if a.op == "substitute" {
@@ -197,29 +217,34 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			args[i] = v
 		}
 		if x.op == "call" {
-			var child frame
-			copy(child[:], args)
 			body := e.plan.predicates[x.name]
+			if e.tracing {
+				t := e.test(body, &child)
+				return e.record(x.name, x.span, args, t)
+			}
 			k := key{body, child}
 			if m, ok := e.cache[k]; ok {
 				e.budget -= m.cost
 				if e.budget < 0 {
 					return Unknown
 				}
-				e.proof = append(e.proof, m.proof[:min(len(m.proof), maxSteps-len(e.proof))]...)
-				return e.record(x.name, x.span, args, m.truth)
+				return m.truth
 			}
-			at, b := len(e.proof), e.budget
+			b := e.budget
 			t := e.test(body, &child)
-			if t != Unknown && e.budget >= 0 && len(e.cache) < 512 && len(e.proof) < maxSteps && len(e.proof)-at <= 32 {
+			if t != Unknown && e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
 					e.cache = map[key]memo{}
 				}
-				e.cache[k] = memo{t, append([]Step(nil), e.proof[at:]...), b - e.budget}
+				e.cache[k] = memo{t, b - e.budget}
 			}
 			return e.record(x.name, x.span, args, t)
 		}
-		t := e.fact(x.name, args)
+		if e.scratch == nil {
+			e.scratch = new(frame)
+		}
+		copy(e.scratch[:], args)
+		t := e.fact(x.name, e.scratch[:len(args)])
 		if t != True && t != False || incomplete && (x.name != "contains" || t != True) {
 			t = Unknown
 		}

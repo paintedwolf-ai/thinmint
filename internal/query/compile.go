@@ -94,6 +94,8 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
 	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
 	total := 0
+	src = slices.Clone(src)
+	sort.Slice(src, func(i, j int) bool { return src[i].Name < src[j].Name })
 	for _, f := range src {
 		total += len(f.Data)
 		if total > maxBundle {
@@ -218,6 +220,9 @@ func (c *compiler) define(s *syntax, kind string) {
 		var sig []string
 		for _, param := range s.get("params").items() {
 			k, v := param.single()
+			if !variable.MatchString(k) {
+				param.fail("invalid parameter name %q", k)
+			}
 			typ := v.str()
 			if _, ok := c.reg.Fields[typ]; !ok && typ != "Count" {
 				param.fail("unknown parameter type %s", typ)
@@ -344,6 +349,9 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		if !ok {
 			v.fail("unknown %s %s", op, e.name)
 		}
+		if len(sig) > 8 {
+			v.fail("a fact or predicate supports at most eight operands")
+		}
 		if len(sig) != len(a)-1 {
 			v.fail("%s needs %d operands", e.name, len(sig))
 		}
@@ -360,6 +368,9 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			}
 			ref, typ := b.ref(x)
 			if want == "T" || want == "[]T" {
+				if typ == "Count" {
+					x.fail("%s requires node operands", e.name)
+				}
 				if generic == "" {
 					generic = strings.TrimPrefix(typ, "[]")
 				}
