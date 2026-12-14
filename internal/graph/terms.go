@@ -1,0 +1,271 @@
+package graph
+
+import (
+	"strconv"
+	"strings"
+)
+
+func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
+func children(n *node) []*node {
+	var out []*node
+	if n != nil {
+		for i := uint(0); i < n.NamedChildCount(); i++ {
+			c := n.NamedChild(i)
+			switch kind(c) {
+			case "comment", "line_comment", "block_comment":
+				continue
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+func (s source) terms(nodes []*node, d int) []term {
+	var out []term
+	for _, n := range nodes {
+		out = append(out, s.term(n, d))
+	}
+	return out
+}
+func (s source) term(n *node, d int) term {
+	if n == nil {
+		return term{}
+	}
+	t := term{raw: s.text(n), at: s.span(n)}
+	if d > 16 || len(t.raw) > 4096 {
+		return t
+	}
+	switch kind(n) {
+	case "await_expression", "try_expression":
+		t.kind = "call"
+		t.name = map[string]string{"await_expression": "await", "try_expression": "?"}[kind(n)]
+		t.args = s.terms(children(n), d+1)
+	case "pair", "keyed_element", "field_initializer":
+		t.kind = "pair"
+		t.args = s.terms(children(n), d+1)
+		if len(t.args) > 0 {
+			t.name = trim(t.args[0].raw)
+		}
+	case "literal_element":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+	case "composite_literal":
+		if body := field(n, "body"); body != nil {
+			t.kind = "collection"
+			t.args = s.terms(children(body), d+1)
+		}
+	case "array", "array_expression", "list", "tuple", "object", "dictionary", "literal_value", "struct_expression":
+		t.kind = "collection"
+		t.args = s.terms(children(n), d+1)
+	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension", "as_expression", "non_null_expression":
+		t.kind = "expression"
+		t.name = s.text(field(n, "operator"))
+		t.args = s.terms(children(n), d+1)
+	case "selector_expression", "member_expression", "field_expression":
+		if n.NamedChildCount() < 2 {
+			return t
+		}
+		t.kind = "member"
+		t.args = []term{s.term(n.NamedChild(0), d+1)}
+		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
+		if obj := n.NamedChild(0); kind(obj) == "identifier" {
+			t.receiver = s.text(obj)
+		}
+	case "identifier":
+		t.kind = "id"
+		if s.lang == "py" && t.raw == "__file__" || (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && t.raw == "__dirname" {
+			t.kind, t.name = "path", t.raw
+		}
+	case "attribute":
+		t.kind = "member"
+		t.args = []term{s.term(n.NamedChild(0), d+1)}
+		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
+		if obj := n.NamedChild(0); kind(obj) == "identifier" {
+			t.receiver = s.text(obj)
+		}
+		if s.lang == "py" && s.text(field(n, "attribute")) == "parent" {
+			t.kind, t.name = "path", "parent"
+			t.args = []term{s.term(field(n, "object"), d+1)}
+		}
+	case "binary_operator":
+		t.kind = "expression"
+		t.name = s.text(field(n, "operator"))
+		t.args = s.terms(children(n), d+1)
+		if s.lang == "py" && s.text(field(n, "operator")) == "/" {
+			t.kind, t.name = "path", "join"
+			t.args = s.terms([]*node{field(n, "left"), field(n, "right")}, d+1)
+		}
+	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
+		t.kind = "text"
+	case "int_literal", "integer", "integer_literal", "number":
+		if _, err := strconv.ParseInt(t.raw, 10, 64); err == nil {
+			t.kind = "number"
+		}
+	case "true", "false":
+		t.kind = "bool"
+	case "nil", "null", "none", "undefined":
+		t.kind = "null"
+	case "parenthesized_expression", "expression_list":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+	case "type_conversion_expression":
+		t.kind = "call"
+		t.name = s.text(field(n, "type"))
+		t.args = []term{s.term(field(n, "operand"), d+1)}
+	case "call", "call_expression":
+		fn := field(n, "function")
+		t.kind = "call"
+		t.name = s.text(fn)
+		switch kind(fn) {
+		case "selector_expression", "member_expression", "attribute", "field_expression":
+			if obj := fn.NamedChild(0); kind(obj) == "identifier" {
+				t.receiver = s.text(obj)
+			}
+		}
+		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
+			obj := fn.NamedChild(0)
+			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			if s.lang == "py" && method == "resolve" && len(t.args) == 0 {
+				t.kind, t.name = "path", "resolve"
+				t.args = []term{s.term(obj, d+1)}
+			}
+			if s.lang == "py" && (method == "encode" || method == "decode") && len(t.args) == 0 {
+				t.name = "." + method
+				t.args = []term{s.term(obj, d+1)}
+			}
+			switch method {
+			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
+				t.name = "." + method
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			}
+		}
+	}
+	return t
+}
+func (s source) predicate(n *node, neg bool) event {
+	plain := event{op: "check", name: "condition"}
+	if n == nil {
+		return plain
+	}
+	plain.expr = s.text(n)
+	for n != nil {
+		if kind(n) == "parenthesized_expression" {
+			n = n.NamedChild(0)
+			continue
+		}
+		if kind(n) == "unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
+			switch s.text(n.Child(0)) {
+			case "!", "not":
+				neg = !neg
+				n = n.NamedChild(0)
+				continue
+			}
+		}
+		break
+	}
+	if n == nil {
+		return plain
+	}
+	switch kind(n) {
+	case "binary_expression", "comparison_operator":
+		operands := children(n)
+		if len(operands) != 2 {
+			return plain
+		}
+		op := s.text(field(n, "operator"))
+		if op == "" && n.ChildCount() == 3 {
+			op = s.text(n.Child(1))
+		}
+		a, b := s.term(operands[0], 0), s.term(operands[1], 0)
+		switch {
+		case op == "<" || op == ">" || op == "<=" || op == ">=":
+			plain.name = map[string]string{"<": "lt", ">": "gt", "<=": "le", ">=": "ge"}[op]
+			if neg {
+				plain.name = map[string]string{"lt": "ge", "le": "gt", "ge": "lt", "gt": "le"}[plain.name]
+			}
+			plain.args = []term{a, b}
+		case op == "not in" && !neg || op == "in" && neg:
+			plain.name = "excludes"
+			plain.args = []term{b, a}
+		case op == "in" && !neg:
+			plain.name = "contains"
+			plain.args = []term{b, a}
+		case (op == "==" || op == "===") && !neg || (op == "!=" || op == "!==") && neg:
+			plain.name = "equal"
+			plain.args = []term{a, b}
+		case (op == "is not" || op == "!=" || op == "!==") && !neg || (op == "==" || op == "===") && neg:
+			plain.name = "not_equal"
+			plain.args = []term{a, b}
+			if b.kind == "null" {
+				plain.name = "present"
+				plain.args = []term{a}
+			}
+		}
+	case "call", "call_expression":
+		v := s.term(n, 0)
+		plain.args = []term{v}
+		if !neg {
+			plain.name = "truthy"
+		}
+		switch v.name {
+		case "strings.Contains", "bytes.Contains", ".contains", ".includes":
+			if len(v.args) == 2 {
+				plain.name = "contains"
+				if neg {
+					plain.name = "excludes"
+				}
+				plain.args = v.args
+				if v.name == "strings.Contains" {
+					plain.args[0].typ = "text"
+				}
+				if v.name == "bytes.Contains" {
+					plain.args[0].typ = "collection"
+				}
+			}
+		case ".is_some", ".is_ok":
+			if neg {
+				return plain
+			}
+			plain.name = "variant"
+			plain.variant = map[string]string{".is_some": "Some", ".is_ok": "Ok"}[v.name]
+			plain.args = v.args
+		}
+	case "true", "false":
+		if neg {
+			plain.variant = "negated"
+		}
+		plain.name = "constant"
+		plain.args = []term{s.term(n, 0)}
+	case "identifier":
+		plain.args = []term{s.term(n, 0)}
+		if !neg {
+			plain.name = "truthy"
+			plain.args = []term{s.term(n, 0)}
+		}
+	}
+	if plain.name == "condition" && len(plain.args) == 0 {
+		plain.args = []term{s.term(n, 0)}
+	}
+	return plain
+}
+
+// Separate conjuncts only when every operand must hold for success.
+// A failure on (A || B) requires both !A and !B to pass.
+func (s source) predicates(n *node, neg bool, add func(event)) {
+	if kind(n) == "parenthesized_expression" {
+		s.predicates(n.NamedChild(0), neg, add)
+		return
+	}
+	if kind(n) == "binary_expression" || kind(n) == "boolean_operator" {
+		op := s.text(field(n, "operator"))
+		if neg && op == "||" || !neg && (op == "&&" || op == "and") {
+			s.predicates(field(n, "left"), neg, add)
+			s.predicates(field(n, "right"), neg, add)
+			return
+		}
+	}
+	add(s.predicate(n, neg))
+}

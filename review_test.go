@@ -1,0 +1,157 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"unicode"
+
+	"github.com/paintedwolf-ai/thin/internal/engine"
+)
+
+func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
+	files := map[string]string{
+		"test_read.py": "def test_read():\n    assert 'ready' in Path('notes.md').read_text()\n",
+		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
+	}
+	r := scanRevisions(t, files, map[string]string{"notes.md": "ready"})
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || !slices.Contains(r.Inventory[0].Rules, "T101") {
+		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Inventory, r.Groups)
+	}
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove("notes.md"); err != nil {
+		t.Fatal(err)
+	}
+	// A tracked read depends on index membership, even if absent from disk.
+	after, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before.Groups, after.Groups) {
+		t.Error("read evidence should use the index only")
+	}
+}
+
+func TestExternalRuleIdentityAndReview(t *testing.T) {
+	dir, err := filepath.Abs("examples/early-return")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := compile(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := "def test_items():\n    rows = search()\n    if len(rows) == 0:\n        return\n    for item in rows:\n        assert item == 'wolf'\n"
+	files := map[string]string{"test_a.py": code, "test_b.py": code}
+	scanRevisions(t, files, files)
+	opts := engine.Options{Severity: "low", Workers: 1}
+	hidden, err := engine.Scan(p, opts)
+	if err != nil || len(hidden.Groups) != 0 || hidden.Run.Observations != 2 {
+		t.Fatalf("observation policy: %v %+v", err, hidden)
+	}
+	opts.Rules = []string{"Study01"}
+	a, err := engine.Scan(p, opts)
+	if err != nil || len(a.Groups) != 2 {
+		t.Fatalf("explicit rule: %v %+v", err, a)
+	}
+	opts.Workers = 6
+	b, err := engine.Scan(p, opts)
+	if err != nil || !reflect.DeepEqual(a, b) {
+		t.Fatalf("parallel result changed: %v", err)
+	}
+	opts.Limit = 1
+	limited, err := engine.Scan(p, opts)
+	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || len(limited.Inventory) != 2 {
+		t.Fatalf("partial group or inventory: %v %+v", err, limited)
+	}
+	opts.Explain = a.Groups[1].Findings[0].ID
+	explained, err := engine.Scan(p, opts)
+	if err != nil || len(explained.Groups) != 1 || explained.Groups[0].ID != a.Groups[1].ID {
+		t.Fatalf("explanation: %v %+v", err, explained)
+	}
+	// Change the predicate while keeping the same selected path and rule ID.
+	dst := t.TempDir()
+	rule, err := os.ReadFile(filepath.Join(dir, "rule.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dst, "rule.yaml"), rule, 0600); err != nil {
+		t.Fatal(err)
+	}
+	helper, err := os.ReadFile(filepath.Join(dir, "helper.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mod struct {
+		Schema     string           `json:"schema"`
+		Predicates []map[string]any `json:"predicates"`
+	}
+	if err = json.Unmarshal(helper, &mod); err != nil {
+		t.Fatal(err)
+	}
+	mod.Predicates[0]["where"] = map[string]any{"fact": []string{"same", "subject", "subject"}}
+	helper, err = json.Marshal(mod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dst, "helper.json"), helper, 0600); err != nil {
+		t.Fatal(err)
+	}
+	other, err := compile(dst, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = engine.Scan(other, opts); err == nil {
+		t.Fatal("reused an explanation across different policy semantics")
+	}
+	opts.Explain = ""
+	if changed, err := engine.Scan(other, opts); err != nil || len(changed.Groups) != 1 {
+		t.Fatalf("changed helper did not select the original path: %v", err)
+	}
+}
+
+func TestTerminalAndRedactionBoundaries(t *testing.T) {
+	for _, arg := range []string{"--redact", "-redact", "-redact=true", "--redact=1"} {
+		if !requestsRedaction([]string{"scan", arg, "--bad"}) {
+			t.Errorf("diagnostic exposure with %s", arg)
+		}
+	}
+	for _, r := range terminal("שלום\x1b]8;;url\a\n\r\t\u202e\u009b") {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			t.Fatalf("unsafe terminal code point %U", r)
+		}
+	}
+}
+
+func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
+	files := map[string]string{
+		"test_cases.py": "def test_dup():\n    assert 'ready' in Path('notes.md').read_text()\n\ndef test_dup():\n    assert 2 == 2\n",
+		"notes.md":      "ready",
+	}
+	scanRevisions(t, files, files)
+	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Inventory) != 1 || r.Inventory[0].Line != 1 || slices.Contains(r.Inventory[0].Rules, "T101") {
+		t.Fatalf("wrong impacted declarations: %+v", r.Inventory)
+	}
+}

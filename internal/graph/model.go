@@ -1,0 +1,125 @@
+// Package graph lowers inert source into typed values and control paths.
+// Object identity is scoped to one test invocation. No parser nodes escape Add.
+package graph
+
+import (
+	"slices"
+	"strings"
+)
+
+// Positions are one-based. Byte offsets are zero-based and half-open.
+type Span struct {
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	Start  int    `json:"start"`
+	End    int    `json:"end"`
+}
+
+type Test struct {
+	Span
+	Name, Lang            string
+	Skipped, Incomplete   bool
+	Reasons, Dependencies []string
+	Checks                []*Check
+	Values                []*Value
+	Operations            []*Operation
+	Loops                 []*Loop
+	Paths                 []*Path
+	Parameters            []*Value
+}
+
+type Check struct {
+	Span
+	Kind, Expr, Variant string
+	Bare                bool
+	Operands, Controls  []*Value
+	Original            []string
+}
+
+type Value struct {
+	Span
+	Kind, Raw, Name, Type, Tracked    string
+	Args, Deps                        []*Value
+	Origin                            *Operation
+	Unknown, Killed, Used, Reversible bool
+}
+
+type Operation struct {
+	Span
+	Name, Target                                            string
+	Results, Arguments                                      []*Value
+	Effects                                                 []*Effect
+	Production, Pure, Total, Transforms, MockSetup, Unknown bool
+}
+
+type Effect struct {
+	Span
+	Kind    string
+	Subject *Value
+	Escapes bool
+}
+type Path struct {
+	Checks                                                       []*Check
+	Visits                                                       []*Visit
+	Operations                                                   []*Operation
+	Successful, EarlyReturn, CaughtFailure, Conditional, Unknown bool
+	Steps                                                        []Span
+}
+type Visit struct {
+	Loop       *Loop
+	Iterations int
+}
+type Loop struct {
+	Span
+	Element *Value
+	Checks  []*Check
+}
+
+func (t *Test) unknown(reason string) {
+	t.Incomplete = true
+	if !slices.Contains(t.Reasons, reason) {
+		t.Reasons = append(t.Reasons, reason)
+	}
+}
+
+func (v *Value) StringValue() (string, bool) {
+	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
+		return "", false
+	}
+	q := v.Raw[0]
+	if (q != 34 && q != 39 && q != 96) || v.Raw[len(v.Raw)-1] != q {
+		return "", false
+	}
+	s := v.Raw[1 : len(v.Raw)-1]
+	return s, !strings.ContainsAny(s, "\\\r\n") && !strings.Contains(s, "${") && !strings.Contains(s, string(q))
+}
+func (v *Value) Key() string   { return v.format(false) }
+func (v *Value) Shape() string { return v.format(true) }
+func (v *Value) format(shape bool) string {
+	var b strings.Builder
+	var add func(*Value, int)
+	add = func(x *Value, depth int) {
+		if x == nil || b.Len() > 4096 || depth > 16 {
+			return
+		}
+		if shape && (x.Kind == "number" || x.Kind == "bool" || x.Kind == "text") {
+			b.WriteString("<" + x.Kind + ">")
+			return
+		}
+		if x.Kind != "call" {
+			b.WriteString(x.Raw)
+			return
+		}
+		b.WriteString(x.Name + "(")
+		for i, a := range x.Args {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			add(a, depth+1)
+		}
+		b.WriteByte(')')
+	}
+	add(v, 0)
+	return b.String()
+}

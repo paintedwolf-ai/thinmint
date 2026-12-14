@@ -1,0 +1,40 @@
+schema: thin.rules/v1
+predicates:
+  - name: value.observes
+    params: [{check: Check}, {value: Value}]
+    where:
+      exists:
+        from: check.operands
+        as: operand
+        where:
+          fact: [depends_on, operand, value]
+
+  - name: value.unobserved
+    params: [{suite_case: Test}, {value: Value}]
+    where:
+      none:
+        from: suite_case.checks
+        as: check
+        where:
+          call: [value.observes, check, value]
+
+  - name: value.exclusions_only
+    params: [{suite_case: Test}, {value: Value}]
+    where:
+      every:
+        from: suite_case.checks
+        as: check
+        where:
+          all:
+            - fact: [excludes, check]
+            - fact: [same, check.subject, value]
+            - call: [value.observes, check, value]
+
+  - name: value.feeds
+    params: [{producer: Operation}, {value: Value}]
+    where:
+      exists:
+        from: producer.results
+        as: result
+        where:
+          fact: [depends_on, value, result]

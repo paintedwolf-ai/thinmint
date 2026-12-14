@@ -1,0 +1,17 @@
+schema: thin.rules/v1
+rules:
+- id: T623
+  title: Early return avoids all checks
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.paths
+    as: route
+    where:
+      all:
+      - fact: [early_return, route]
+      - call: [path.unchecked_success, test, route]
+  witness: feasible_path
+  risk: The test can return successfully before any check runs.
+  advice: Verify whether this branch should fail or skip explicitly.

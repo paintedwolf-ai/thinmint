@@ -1,0 +1,196 @@
+schema: thin.rules/v1
+rules:
+- id: T501
+  title: A weaker assertion
+  scope: change
+  severity: high
+  observation: true
+  select:
+    from: change.values
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - exists:
+            from: change.removed
+            as: r
+            where:
+              fact: [equality, r]
+        - call: [revision.admitted, change, item]
+  witness: revision_pair
+  risk: A result rejected before is accepted now.
+  advice: Check for a lost behavioral distinction.
+- id: T502
+  title: Checks disappeared
+  scope: change
+  severity: medium
+  observation: true
+  select:
+    from: change.pairs
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - not:
+            fact: [skipped, after]
+        - exists:
+            from: before.checks
+            as: c
+            where:
+              fact: [same, c, c]
+        - not:
+            exists:
+              from: after.checks
+              as: c
+              where:
+                fact: [same, c, c]
+  witness: revision_pair
+  risk: All recognized checks disappeared.
+  advice: Check for verification in a helper.
+- id: T503
+  title: New skip
+  scope: change
+  severity: medium
+  observation: true
+  select:
+    from: change.pairs
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - exists:
+            from: before.checks
+            as: c
+            where:
+              fact: [same, c, c]
+        - fact: [skipped, after]
+  witness: revision_pair
+  risk: The revised test can skip the operation.
+  advice: Review the reason for skipping.
+- id: T504
+  title: Some checks disappeared
+  scope: change
+  severity: medium
+  observation: true
+  select:
+    from: change.pairs
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - not:
+            fact: [skipped, after]
+        - exists:
+            from: after.checks
+            as: c
+            where:
+              fact: [same, c, c]
+        - exists:
+            from: change.removed
+            as: c
+            where:
+              fact: [same, c, c]
+        - not:
+            exists:
+              from: change.values
+              as: candidate
+              where:
+                call: [revision.admitted, change, candidate]
+        - not:
+            exists:
+              from: change.added
+              as: c
+              where:
+                fact: [same, c, c]
+  witness: revision_pair
+  risk: Checks were removed without replacements.
+  advice: Review the removed property.
+- id: T651
+  title: Expected result loses independence
+  scope: change
+  severity: medium
+  observation: true
+  select:
+    from: change.pairs
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - not:
+            fact: [skipped, after]
+        - exists:
+            from: change.removed
+            as: prior
+            where:
+              exists:
+                from: change.added
+                as: now
+                where:
+                  fact: [lost_oracle, prior, now]
+  witness: revision_pair
+  risk: The two operands now share a source.
+  advice: Restore an independent comparison.
+- id: T652
+  title: New successful bypass
+  scope: change
+  severity: high
+  observation: true
+  select:
+    from: change.pairs
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - exists:
+          from: before.paths
+          as: route
+          where:
+            fact: [successful, route]
+      - exists:
+          from: before.checks
+          as: prior
+          where:
+            fact: [same, prior, prior]
+      - exists:
+          from: after.checks
+          as: now
+          where:
+            fact: [same, now, now]
+      - call: [revision.lost, before, after]
+  witness: revision_pair
+  risk: An unchecked path to success appeared.
+  advice: Check the new control flow.
+- id: T653
+  title: Lost distinction
+  scope: change
+  severity: high
+  observation: true
+  select:
+    from: change.values
+    as: item
+    where:
+      all:
+      - not:
+          fact: [skipped, before]
+      - all:
+        - not:
+            exists:
+              from: change.removed
+              as: r
+              where:
+                fact: [equality, r]
+        - call: [revision.admitted, change, item]
+  witness: revision_pair
+  risk: The changed predicates admit a previously excluded result.
+  advice: Review the counterexample.

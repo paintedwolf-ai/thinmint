@@ -1,0 +1,269 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thin/internal/engine"
+)
+
+// Scan real base blobs and working files. The analyzer never executes these
+// inputs. Tests use a private Git configuration and no external hooks.
+func scanRevisions(t *testing.T, base, working map[string]string, rules ...string) *engine.Report {
+	t.Helper()
+	dir := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
+	t.Setenv("GIT_WORK_TREE", dir)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, ".git", "index"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid"}, args...)...)
+		data, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, data)
+		}
+		return strings.TrimSpace(string(data))
+	}
+	write := func(files map[string]string) {
+		for name, content := range files {
+			if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", "--all")
+	}
+	git("init", "--quiet")
+	write(base)
+	git("commit", "--quiet", "-m", "base")
+	id := git("rev-parse", "HEAD")
+	write(working)
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(plan, engine.Options{Base: "HEAD", Severity: "low", Rules: rules, All: true, Workers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Base != id {
+		t.Fatalf("wrong source revision %q, expected %q", r.Run.Base, id)
+	}
+	return r
+}
+
+func TestRevisionProtections(t *testing.T) {
+	base := map[string]string{
+		"lib.py": "def compute(x):\n    return x+1\n",
+		"test_changes.py": `from lib import compute
+
+def test_strict():
+    assert compute(4) == 5
+def test_all():
+    assert compute(3) == 4
+def test_skip():
+    assert compute(1) == 2
+def test_partial():
+    assert compute(1) == 2
+    assert compute(4) == 5
+def test_oracle():
+    assert compute(2) == 3
+def test_return():
+    assert compute(2) == 3
+def test_interval():
+    x = compute(3)
+    assert 3 < x
+    assert x < 10
+def test_reordered():
+    assert compute(1) == 2
+    assert compute(4) == 5
+def test_move():
+    assert compute(1) == 2
+def test_incomparable():
+    assert compute(1) == 2
+def test_changed_input():
+    assert compute(1) == 2
+def test_stronger():
+    assert compute(1) >= 2
+def test_added_echo():
+    assert compute(3) == 4
+def test_opaque():
+    assert compute(3) == 4
+`,
+		"test_text.py": "def test_substring():\n    assert render() == 'good'\n",
+	}
+	working := map[string]string{
+		"test_changes.py": `from lib import compute
+
+def test_strict():
+    assert compute(4) is not None
+def test_all():
+    pass
+@pytest.mark.skip
+def test_skip():
+    assert compute(1) == 2
+def test_partial():
+    assert compute(1) == 2
+def test_oracle():
+    assert compute(2) == compute(2)
+def test_return():
+    if bypass:
+        return
+    assert compute(2) == 3
+def test_interval():
+    x = compute(3)
+    assert 3 <= x
+    assert x < 10
+def test_reordered():
+    assert compute(4) == 5
+    assert compute(1) == 2
+def verify(value):
+    assert value == 2
+def test_move():
+    verify(compute(1))
+def test_incomparable():
+    assert compute(1) == 42
+def test_changed_input():
+    assert compute(2) >= 2
+def test_stronger():
+    assert compute(1) == 2
+def test_added_echo():
+    assert compute(3) == 4
+    assert compute(3) == compute(3)
+def test_opaque():
+    external_verify(compute(3))
+`,
+		"test_text.py": "def test_substring():\n    assert 'oo' in render()\n",
+	}
+	r := scanRevisions(t, base, working, "T501", "T502", "T503", "T504", "T651", "T652", "T653")
+	want := map[string]string{"test_strict": "T501", "test_all": "T502", "test_skip": "T503", "test_partial": "T504", "test_oracle": "T651", "test_return": "T652", "test_interval": "T653", "test_substring": "T501"}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if want[g.Test] != f.Rule.ID || f.Witness == nil || len(f.Related) == 0 {
+				t.Errorf("%s: unexpected finding %+v", g.Test, f)
+				continue
+			}
+			delete(want, g.Test)
+			switch g.Test {
+			case "test_strict":
+				v, e := strconv.Atoi(f.Witness.Value)
+				if e != nil || v == 5 {
+					t.Error(f.Witness)
+				}
+			case "test_interval":
+				v, e := strconv.Atoi(f.Witness.Value)
+				if e != nil || v != 3 {
+					t.Error(f.Witness)
+				}
+			case "test_substring":
+				v := f.Witness.Value
+				if v == "good" || !strings.Contains(v, "oo") {
+					t.Error(f.Witness)
+				}
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("missing %v, inventory %+v", want, r.Inventory)
+	}
+}
+
+func TestRevisionDependencyImpact(t *testing.T) {
+	r := scanRevisions(t, map[string]string{
+		"test_consumer.py": "from checks import verify\ndef test_dirty():\n    verify(run())\n",
+		"checks.py":        "def verify(x):\n    assert x == 3\n",
+		"test_other.py":    "def test_unrelated():\n    assert run() == 3\n",
+	}, map[string]string{"checks.py": "def verify(x):\n    assert x >= 2\n"}, "T501")
+	if len(r.Inventory) != 1 || r.Inventory[0].Declaration != "test_dirty" || !slices.Contains(r.Inventory[0].Rules, "T501") {
+		t.Fatalf("impact: %+v", r.Inventory)
+	}
+}
+
+// Integer predicates with thresholds 1 and 2 are constant on the two
+// exterior intervals, so [0,3] covers every possible truth assignment.
+func TestRevisionIntegerDifferential(t *testing.T) {
+	type predicate struct {
+		op  string
+		run func(int, int) bool
+	}
+	ops := []predicate{
+		{"==", func(a, b int) bool { return a == b }},
+		{"!=", func(a, b int) bool { return a != b }},
+		{">", func(a, b int) bool { return a > b }},
+		{">=", func(a, b int) bool { return a >= b }},
+		{"<", func(a, b int) bool { return a < b }},
+		{"<=", func(a, b int) bool { return a <= b }},
+	}
+	var before, after strings.Builder
+	want := map[string]string{}
+	replay := map[string]func(int) bool{}
+	for _, l := range ops {
+		for _, r := range ops {
+			for a := 1; a <= 2; a++ {
+				for b := 1; b <= 2; b++ {
+					name := "test_integer_" + strconv.Itoa(len(replay))
+					head := "def " + name + "():\n    assert result() "
+					before.WriteString(head + l.op + " " + strconv.Itoa(a) + "\n")
+					after.WriteString(head + r.op + " " + strconv.Itoa(b) + "\n")
+					lost, gained := false, false
+					for v := 0; v <= 3; v++ {
+						old, next := l.run(v, a), r.run(v, b)
+						lost = lost || old && !next
+						gained = gained || !old && next
+					}
+					if gained && !lost {
+						want[name] = "T653"
+						if l.op == "==" {
+							want[name] = "T501"
+						}
+					}
+					replay[name] = func(v int) bool { return !l.run(v, a) && r.run(v, b) }
+				}
+			}
+		}
+	}
+	report := scanRevisions(t, map[string]string{"test_integer.py": before.String()}, map[string]string{"test_integer.py": after.String()}, "T501", "T653")
+	for _, g := range report.Groups {
+		for _, f := range g.Findings {
+			v, err := strconv.Atoi(f.Witness.Value)
+			if err != nil || want[g.Test] != f.Rule.ID || !replay[g.Test](v) {
+				t.Fatalf("unexpected %s, wanted %q: %s %s", g.Test, want[g.Test], f.Rule.ID, f.Evidence)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) > 0 || report.Run.Tests != len(replay) {
+		t.Fatalf("missing %v in %d of %d tests", want, report.Run.Tests, len(replay))
+	}
+}
+
+func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
+	r := scanRevisions(t, map[string]string{
+		"test_broken.py": "def test_old():\n    assert result() == 3\ninvalid (\n",
+		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n    assert x <= 6\n",
+	}, map[string]string{
+		"test_broken.py": "def test_old():\n    assert result() >= 2\n",
+		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
+	}, "T501", "T502", "T504", "T653")
+	if r.Run.Complete || len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
+		t.Fatalf("expected a single supported change, run %+v, inventory %+v", r.Run, r.Inventory)
+	}
+}

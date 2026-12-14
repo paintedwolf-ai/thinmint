@@ -1,0 +1,380 @@
+package query
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// An ordinary graph with no test vocabulary also exercises the public host boundary.
+var toy = Registry{
+	Fields: map[string]map[string]string{
+		"Program": {"blocks": "[]Block", "entry": "Block"},
+		"Block":   {"visited": "[]Item", "limit": "Count"},
+		"Item":    {},
+	},
+	Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
+	Facts:     map[string][]string{"contains": {"[]T", "T"}, "same": {"T", "T"}, "active": {"Item"}},
+	Witnesses: map[string][]string{"trace": {"Block"}},
+}
+
+const predYAML = `schema: thin.rules/v1
+predicates:
+  - name: scope.some
+    params: [{body: Block}]
+    where:
+      exists:
+        from: body.visited
+        as: block
+        where:
+          call: [scope.marked, block]
+  - name: scope.marked
+    params: [{value: Item}]
+    where:
+      fact: [active, value]
+`
+const predJSON = `{
+  "schema": "thin.rules/v1",
+  "predicates": [
+   {"name":"scope.marked","params":[{"value":"Item"}],"where":{"fact":["active","value"]}},
+   {"name":"scope.some","params":[{"body":"Block"}],"where":{"exists":{
+      "from":"body.visited","as":"block","where":{"call":["scope.marked","block"]}
+   }}}
+  ]
+}`
+
+func rule(where string) Source {
+	return Source{"rule.yaml", []byte(`schema: thin.rules/v1
+rules:
+  - id: Sample
+    title: Find an active item
+    scope: unit
+    severity: low
+    risk: The block contains an active item.
+    advice: Inspect item state.
+    witness: trace
+    select:
+      from: program.blocks
+      as: block
+      where: ` + where + "\n")}
+}
+
+func build(t testing.TB, s ...Source) *Plan {
+	t.Helper()
+	p, err := Compile(s, toy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func graph(incomplete bool, status ...Truth) map[string]any {
+	nodes := make([]*Node, len(status))
+	for i, s := range status {
+		nodes[i] = &Node{Type: "Item", ID: strconvID(i), Data: s}
+	}
+	b := &Node{Type: "Block", ID: "b", Fields: map[string]any{"visited": nodes, "limit": 2}, Incomplete: map[string]bool{"visited": incomplete}}
+	return map[string]any{"program": &Node{Type: "Program", ID: "p", Fields: map[string]any{"blocks": []*Node{b}, "entry": b}}}
+}
+func strconvID(i int) string { return fmt.Sprintf("i%d", i) }
+func facts(name string, args []any) Truth {
+	switch name {
+	case "active":
+		return args[0].(*Node).Data.(Truth)
+	case "contains":
+		if slices.Contains(args[0].([]*Node), args[1].(*Node)) {
+			return True
+		}
+		return False
+	case "same":
+		if args[0] == args[1] {
+			return True
+		}
+		return False
+	}
+	return Unknown
+}
+func outcome(r Result) Truth {
+	if len(r.Matches) > 0 {
+		return True
+	}
+	if r.Unknown > 0 {
+		return Unknown
+	}
+	return False
+}
+
+func TestModuleEquivalence(t *testing.T) {
+	y := rule("{call: [scope.some, block]}")
+	j := Source{"unit.json", []byte(`{"schema":"thin.rules/v1","rules":[{
+ "id":"Sample","title":"Find an active item","scope":"unit","severity":"low","risk":"The block contains an active item.",
+ "advice":"Inspect item state.","witness":"trace","observation":false,
+ "select":{"from":"program.blocks","as":"block","where":{"call":["scope.some","block"]}}
+ }]}`)}
+	var digest string
+	for _, pair := range [][]Source{{y, {"p.yml", []byte(predYAML)}}, {j, {"p.yml", []byte(predYAML)}}, {{"p.json", []byte(predJSON)}, y}, {{"p.json", []byte(predJSON)}, j}} {
+		p := build(t, pair...)
+		if digest != "" && p.Digest != digest {
+			t.Fatal("equivalent plans hashed differently")
+		}
+		digest = p.Digest
+		r := p.Eval("unit", graph(false, False, True), facts)
+		if len(r.Matches) != 1 || r.Matches[0].Subject.ID != "b" {
+			t.Fatal(r)
+		}
+		steps := r.Matches[0].Proof
+		if len(steps) != 4 || steps[0].Args[0] != "i1" || steps[0].Span.Line == 0 || steps[3].Span.File != r.Matches[0].Rule.Span.File {
+			t.Fatal(steps)
+		}
+		if v := p.Eval("unit", graph(false, False), facts); outcome(v) != False {
+			t.Fatal(v)
+		}
+		if v := p.Eval("unit", graph(true, False), facts); outcome(v) != Unknown {
+			t.Fatal(v)
+		}
+		for kind, id := range map[string]string{"predicates": "scope.marked", "rules": "Sample"} {
+			if _, err := p.Describe(kind, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestQuantification(t *testing.T) {
+	programs := map[string]*Plan{}
+	for _, op := range []string{"exists", "every", "none"} {
+		programs[op] = build(t, rule("{"+op+": {from: block.visited, as: item, where: {fact: [active, item]}}}"))
+	}
+	for _, c := range []struct {
+		items               []Truth
+		partial             bool
+		exists, every, none Truth
+	}{
+		{nil, false, False, False, True},
+		{nil, true, Unknown, Unknown, Unknown},
+		{[]Truth{True}, false, True, True, False},
+		{[]Truth{False}, false, False, False, True},
+		{[]Truth{False, True}, true, True, False, False},
+		{[]Truth{Unknown, True}, false, True, Unknown, False},
+		{[]Truth{False, Unknown}, false, Unknown, False, Unknown},
+		{[]Truth{False, Unknown, True}, false, True, False, False},
+		{[]Truth{False}, true, Unknown, False, Unknown},
+		{[]Truth{True}, true, True, Unknown, False},
+	} {
+		for name, want := range map[string]Truth{"exists": c.exists, "every": c.every, "none": c.none} {
+			r := programs[name].Eval("unit", graph(c.partial, c.items...), facts)
+			if got := outcome(r); got != want {
+				t.Errorf("%s %+v got %s want %s", name, c, got, want)
+			}
+		}
+	}
+}
+func TestCountAndUnknown(t *testing.T) {
+	p := build(t, rule("{compare: [eq, block.limit, {count: {from: block.visited, as: item, where: {fact: [active, item]}}}]}"))
+	r := graph(false, True, True)
+	if outcome(p.Eval("unit", r, facts)) != True {
+		t.Fatal("count failed")
+	}
+	items := r["program"].(*Node).Fields["entry"].(*Node).Fields["visited"].([]*Node)
+	items[1] = items[0]
+	if outcome(p.Eval("unit", r, facts)) != False {
+		t.Fatal("duplicate inflated count")
+	}
+	if outcome(p.Eval("unit", graph(true, True, True), facts)) != Unknown {
+		t.Fatal("count accepted incomplete input")
+	}
+}
+
+func TestRejection(t *testing.T) {
+	bad := func(s Source) {
+		t.Helper()
+		if _, err := Compile([]Source{s}, toy); err == nil {
+			t.Fatalf("accepted invalid source: %s", s.Data)
+		}
+	}
+	for _, expr := range []string{
+		"{call: [missing.fn, block]}", "{fact: [active, block]}", "{fact: [active, block.visited]}", "{fact: [same, block, program]}", "{fact: [active, item]}", "{fact: [active]}", "{fact: [same, block.visited, block.visited]}",
+		"{every: {from: block.visited, as: block, where: {fact: [active, block]}}}", "{any: []}", "{not: {}}",
+		"{compare: [eq, 0x2, 2]}", "{compare: [eq, 0.5, 1]}", "{compare: [eq, true, 1]}", "{compare: [eq, -1, 1]}", "{compare: [eq, 012, 1]}", "{compare: [eq, 2147483648, 1]}", "{compare: [eq, 2, 2], not: false}",
+	} {
+		bad(rule(expr))
+	}
+	valid := string(rule("{compare: [eq, 2, 2]}").Data)
+	for _, s := range []string{
+		valid + "---\n{}", valid + "    title: twice", valid + "    unknown_key: x", valid + "    <<: {}",
+		strings.Replace(valid, "Sample", "&label Sample", 1), strings.Replace(valid, "Sample", "!!str Sample", 1),
+		strings.Replace(valid, "Sample", "! Sample", 1),
+		strings.Replace(valid, "Inspect item state.", "2026-12-14t23:21:00z", 1),
+		strings.Replace(valid, "Sample", "yes", 1), strings.Replace(valid, "Sample", "2026-12-14", 1),
+		strings.Replace(valid, "Sample", "null", 1), strings.Replace(valid, "Sample", "\x24{value}", 1),
+		"%YAML 1.1\n---\n" + valid,
+		strings.Replace(predYAML, "fact: [active, value]", "not: {call: [scope.marked, value]}", 1),
+		strings.Replace(predYAML, "value: Item", "value: Ghost", 1),
+	} {
+		bad(Source{"bad.yml", []byte(s)})
+	}
+	for _, s := range []string{
+		predJSON + "{}", strings.Replace(predJSON, `"schema"`, `"schema":"x","sch\u0065ma"`, 1),
+		strings.Replace(predJSON, "scope.some", `\ud800`, 1), strings.Replace(predJSON, "scope.some", `\udf00`, 1),
+	} {
+		bad(Source{"bad.json", []byte(s)})
+	}
+}
+func TestLoad(t *testing.T) {
+	d := t.TempDir()
+	for name, v := range map[string][]byte{"a.JSON": []byte(predJSON), "b.yml": rule("{call: [scope.some, block]}").Data, "skip.md": nil} {
+		if err := os.WriteFile(filepath.Join(d, name), v, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources, err := Load(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := build(t, sources...)
+	if r := p.Eval("unit", graph(false, True), facts); len(r.Matches) != 1 || r.Matches[0].Rule.ID != "Sample" {
+		t.Fatal("failed to link")
+	}
+	if err := os.Symlink(filepath.Join(d, "a.JSON"), filepath.Join(d, "alias.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Load(d); err == nil {
+		t.Fatal("accepted symlink")
+	}
+	if !json.Valid(toy.Schema()) || bytes.Equal(toy.Schema(), Registry{}.Schema()) {
+		t.Fatal("schema does not reflect vocabulary")
+	}
+}
+func TestLimits(t *testing.T) {
+	p := build(t, rule("{none: {from: block.visited, as: item, where: {fact: [active, item]}}}"))
+	statuses := make([]Truth, maxVisits+1)
+	for i := range statuses {
+		statuses[i] = False
+	}
+	r := p.Eval("unit", graph(false, statuses...), facts)
+	if outcome(r) != Unknown || len(r.Diagnostics) != 1 {
+		t.Fatal(r)
+	}
+}
+func BenchmarkPredicates(b *testing.B) {
+	p := build(b, rule("{call: [scope.some, block]}"), Source{"p.yml", []byte(predYAML)})
+	roots := graph(false, False, False, False, False)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		p.Eval("unit", roots, facts)
+	}
+}
+
+func TestCacheIndependentProofs(t *testing.T) {
+	selector := rule("{call: [scope.some, block]}")
+	second := Source{"second.yaml", bytes.Replace(selector.Data, []byte("Sample"), []byte("Other"), 1)}
+	p := build(t, Source{"library.yml", []byte(predYAML)}, selector, second)
+	statuses := make([]Truth, 600)
+	for i := range statuses {
+		statuses[i] = False
+	}
+	statuses[599] = True
+	yes := graph(false, statuses...)
+	no := graph(false, False)
+	for i := 0; i < 8; i++ {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			for j := 0; j < 8; j++ {
+				r := p.Eval("unit", yes, facts)
+				if len(r.Matches) != 2 || len(r.Diagnostics) > 0 {
+					t.Fatal(r)
+				}
+				for _, m := range r.Matches {
+					if len(m.Proof) != 4 || m.Proof[0].Args[0] != "i599" {
+						t.Fatalf("lost decisive operand: %+v", m.Proof)
+					}
+				}
+				if outcome(p.Eval("unit", no, facts)) != False {
+					t.Fatal("a prior context supplied evidence")
+				}
+			}
+		})
+	}
+}
+
+func TestTransitiveCostAndCycles(t *testing.T) {
+	var text strings.Builder
+	text.WriteString("schema: thin.rules/v1\npredicates:\n")
+	text.WriteString("- name: ex.first\n  params: [{item: Item}]\n  where: {fact: [active, item]}\n")
+	name := "ex.first"
+	for i := 0; i < 12; i++ {
+		next := fmt.Sprintf("ex.index%d", i)
+		fmt.Fprintf(&text, "- name: %s\n  params: [{item: Item}]\n  where: {all: [{call: [%s, item]}, {call: [%s, item]}]}\n", next, name, name)
+		name = next
+	}
+	if _, err := Compile([]Source{{"large.yml", []byte(text.String())}}, toy); err == nil {
+		t.Fatal("exponential expansion accepted")
+	}
+	for _, s := range []string{
+		strings.Replace(predYAML, "fact: [active, value]", "not: {call: [scope.marked, value]}", 1),
+		strings.Replace(predYAML, "value: Item", `"value:bad": Item`, 1),
+	} {
+		if _, err := Compile([]Source{{"cycle.yml", []byte(s)}}, toy); err == nil {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestCountArgumentAndMembership(t *testing.T) {
+	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{"count.yml", []byte(`schema: thin.rules/v1
+predicates:
+  - name: checks.two
+    params: [{total: Count}]
+    where: {compare: [eq, total, 2]}
+`)})
+	roots := graph(false, False)
+	if outcome(p.Eval("unit", roots, facts)) != True {
+		t.Fatal("count was lost in call")
+	}
+	p = build(t, rule("{not: {fact: [contains, program.blocks, program.entry]}}"))
+	program := roots["program"].(*Node)
+	program.Incomplete = map[string]bool{"blocks": true}
+	if outcome(p.Eval("unit", roots, facts)) != Unknown {
+		t.Fatal("partial root set must remain incomplete")
+	}
+	program.Fields["entry"] = &Node{Type: "Block", ID: "other"}
+	if len(p.Eval("unit", roots, facts).Matches) != 0 {
+		t.Fatal("absence from partial set established membership negation")
+	}
+	delete(program.Incomplete, "blocks")
+	if outcome(p.Eval("unit", roots, facts)) != True {
+		t.Fatal("independent absent block")
+	}
+}
+
+func TestSourceLocations(t *testing.T) {
+	s := strings.Replace(predJSON, "active", "unregistered", 1)
+	if _, err := Compile([]Source{{"a.json", []byte(s)}, {"b.yaml", rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:13:") {
+		t.Fatal(err)
+	}
+}
+
+func TestDescriptionPreservesMetadataWithoutDisplayControls(t *testing.T) {
+	src := rule("{fact: [same, block, block]}")
+	const title = "left\u202eright\U000e0001"
+	src.Data = []byte(strings.Replace(string(src.Data), "Find an active item", title, 1))
+	plan := build(t, src)
+	out, err := plan.Describe("rules", "Sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(out, "\u202e\U000e0001") {
+		t.Fatal("raw formatting controls in catalog output")
+	}
+	_, body, ok := strings.Cut(out, "\n{")
+	var meta struct{ Title string }
+	if !ok || json.Unmarshal([]byte("{"+body), &meta) != nil || meta.Title != title {
+		t.Fatalf("metadata did not round-trip: %q", out)
+	}
+}

@@ -1,0 +1,111 @@
+package graph
+
+import "encoding/binary"
+
+// Pack parser-owned event trees before indexing. Most support bodies are
+// never queried. Keep only a pointer-free byte stream for each body and
+// materialize a short-lived tree on demand. This is an in-process format,
+// never read from external input.
+type packed []byte
+
+func (b *packed) count(i int) { *b = binary.AppendUvarint(*b, uint64(i)) }
+func (b *packed) number() int {
+	n, k := binary.Uvarint(*b)
+	*b = (*b)[k:]
+	return int(n)
+}
+func (b *packed) text(s *string, write bool) {
+	if write {
+		b.count(len(*s))
+		*b = append(*b, *s...)
+		return
+	}
+	n := b.number()
+	*s = string((*b)[:n])
+	*b = (*b)[n:]
+}
+func (b *packed) span(s *Span, path string, write bool) {
+	if write {
+		b.count(s.Start)
+		b.count(s.End)
+		b.count(s.Line)
+		b.count(s.Column)
+	} else {
+		s.Start = b.number()
+		s.End = b.number()
+		s.Line = b.number()
+		s.Column = b.number()
+		if s.Line > 0 {
+			s.Path = path
+		}
+	}
+}
+func (b *packed) flag(v *bool, write bool) {
+	if write {
+		*b = binary.AppendUvarint(*b, 0)
+		if *v {
+			(*b)[len(*b)-1] = 1
+		}
+	} else {
+		*v = b.number() != 0
+	}
+}
+func (b *packed) terms(args *[]term, path string, write bool) {
+	if write {
+		b.count(len(*args))
+	} else if n := b.number(); n != 0 {
+		*args = make([]term, n)
+	}
+	for i := range *args {
+		x := &(*args)[i]
+		b.span(&x.at, path, write)
+		b.text(&x.kind, write)
+		b.text(&x.raw, write)
+		b.text(&x.name, write)
+		b.text(&x.receiver, write)
+		b.text(&x.typ, write)
+		b.terms(&x.args, path, write)
+	}
+}
+func (b *packed) events(events *[]event, path string, write bool) {
+	if write {
+		b.count(len(*events))
+	} else if n := b.number(); n != 0 {
+		*events = make([]event, n)
+	}
+	for i := range *events {
+		x := &(*events)[i]
+		b.span(&x.at, path, write)
+		b.text(&x.op, write)
+		b.text(&x.name, write)
+		b.text(&x.expr, write)
+		b.text(&x.variant, write)
+		b.flag(&x.bare, write)
+		b.flag(&x.declare, write)
+		if write {
+			b.count(len(x.names))
+		} else if n := b.number(); n != 0 {
+			x.names = make([]string, n)
+		}
+		for j := range x.names {
+			b.text(&x.names[j], write)
+		}
+		b.terms(&x.args, path, write)
+		b.events(&x.body, path, write)
+		b.events(&x.other, path, write)
+		b.events(&x.cleanup, path, write)
+	}
+}
+func (u *unit) pack() {
+	if len(u.events) > 0 {
+		u.body.events(&u.events, u.Path, true)
+		u.events = nil
+	}
+}
+func (u *unit) instructions() []event {
+	var result []event
+	if b := u.body; len(b) != 0 {
+		b.events(&result, u.Path, false)
+	}
+	return result
+}

@@ -1,0 +1,164 @@
+schema: thin.rules/v1
+predicates:
+- name: check.present
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [presence, c]
+    - fact: [truthiness, c]
+- name: check.search
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [membership, c]
+    - fact: [literal, c.expected]
+- name: check.echo
+  params: [{c: Check}]
+  where:
+    all:
+    - call: [check.search, c]
+    - not:
+        fact: [excludes, c]
+    - exists:
+        from: c.subject.arguments
+        as: arg
+        where:
+          fact: [same_value, arg, c.expected]
+- name: check.literal_input
+  params: [{c: Check}]
+  where:
+    exists:
+      from: c.subject.arguments
+      as: arg
+      where:
+        fact: [literal, arg]
+- name: check.on_result
+  params: [{c: Check}, {v: Value}]
+  where:
+    any:
+    - fact: [same, c.subject, v]
+    - fact: [projects_from, c.subject, v]
+- name: check.guard
+  params: [{c: Check}, {v: Value}]
+  where:
+    all:
+    - call: [check.present, c]
+    - fact: [same, c.subject, v]
+- name: check.equal_constant
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [equality, c]
+    - fact: [literal, c.subject]
+    - fact: [literal, c.expected]
+    - fact: [direct_operands, c]
+    - fact: [same_value, c.subject, c.expected]
+- name: check.positive
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [membership, c]
+    - not:
+        fact: [excludes, c]
+- name: value.input
+  params: [{t: Test}, {v: Value}]
+  where:
+    all:
+    - exists:
+        from: t.checks
+        as: c
+        where:
+          fact: [same, c.subject, v]
+    - fact: [accepts, t, v, argument]
+- name: path.any_bypass
+  params: [{t: Test}]
+  where:
+    exists:
+      from: t.paths
+      as: p
+      where:
+        call: [path.unchecked_success, t, p]
+- name: oracle.shared_transform
+  params: [{op: Operation}, {lhs: Value}, {rhs: Value}]
+  where:
+    all:
+    - fact: [transforms, op]
+    - call: [value.feeds, op, lhs]
+    - call: [value.feeds, op, rhs]
+- name: oracle.independent
+  params: [{t: Test}, {op: Operation}]
+  where:
+    exists:
+      from: t.checks
+      as: c
+      where:
+        fact: [independently_constrains, c, op]
+- name: oracle.mock_return
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [equality, c]
+    - fact: [mock_setup, c.subject.origin]
+    - exists:
+        from: c.subject.dependencies
+        as: dep
+        where:
+          fact: [same_value, dep, c.expected]
+- name: oracle.copied_field
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [equality, c]
+    - fact: [member, c.subject]
+    - exists:
+        from: c.subject.dependencies
+        as: d
+        where:
+          all:
+          - fact: [literal, d]
+          - fact: [same_value, d, c.expected]
+- name: effect.verified_write
+  params: [{t: Test}, {op: Operation}]
+  where:
+    exists:
+      from: t.checks
+      as: c
+      where:
+        fact: [observes_effect, c, op]
+- name: effect.killed
+  params: [{t: Test}, {op: Operation}]
+  where:
+    every:
+      from: op.results
+      as: r
+      where:
+        all:
+        - fact: [killed, r]
+        - call: [value.unobserved, t, r]
+- name: constraint.equivalent
+  params: [{a: Check}, {b: Check}]
+  where:
+    all:
+    - fact: [implies, a, b]
+    - fact: [implies, b, a]
+- name: family.compatible
+  params: [{p: CasePair}]
+  where:
+    all:
+    - fact: [same_operation, p.left, p.right]
+    - fact: [same_setup, p.left, p.right]
+    - fact: [distinct_inputs, p.left, p.right]
+- name: revision.lost
+  params: [{old: Test}, {new: Test}]
+  where:
+    all:
+    - not:
+        call: [path.any_bypass, old]
+    - call: [path.any_bypass, new]
+- name: revision.admitted
+  params: [{revision: Change}, {v: Value}]
+  where:
+    all:
+    - fact: [accepts_after, revision, v]
+    - not:
+        fact: [accepts_before, revision, v]

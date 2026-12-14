@@ -1,0 +1,449 @@
+package graph
+
+import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type analysis struct {
+	p       *program
+	test    *Test
+	active  map[*unit]bool
+	budget  int
+	targets int
+}
+
+type frame struct {
+	*analysis
+	u        *unit
+	vars     map[string]*Value
+	mocks    map[string]*Value
+	invalid  map[string]bool
+	controls []*Value
+	caller   *Operation
+	ret      []*Value
+	steps    []instruction
+}
+
+func (p *program) lower(u *unit, row []term, name string) *Test {
+	t := &Test{Span: u.Span, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
+	if u.broken {
+		t.unknown("parse error")
+		return t
+	}
+	if u.unknown {
+		t.unknown("unsupported declaration")
+	}
+	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}}
+	for i, arg := range row {
+		v := f.resolve(arg)
+		t.Parameters = append(t.Parameters, v)
+		if i < len(u.params) {
+			f.vars[u.params[i]] = v
+			if strings.Contains(u.params[i], ".") && strings.HasSuffix(u.name, "/"+u.params[i]) {
+				v.Used = true
+			}
+		}
+	}
+	if row != nil && len(row) != len(u.params) {
+		t.unknown("parameter arity")
+	}
+	f.run(u.instructions())
+	t.routes(f.steps)
+	slices.Sort(t.Dependencies)
+	return t
+}
+func (a *analysis) add(v *Value) *Value {
+	a.test.Values = append(a.test.Values, v)
+	return v
+}
+
+func (f *frame) resolve(x term) *Value {
+	f.budget--
+	if f.budget < 0 {
+		f.test.unknown("instruction budget")
+		return &Value{Unknown: true}
+	}
+	if x.kind == "id" || x.kind == "member" {
+		if v := f.vars[x.raw]; v != nil {
+			v.Used = true
+			if x.typ != "" {
+				v.Type = x.typ
+			}
+			return v
+		}
+	}
+	v := &Value{Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
+	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
+		v.Type = x.kind
+	}
+	for _, arg := range x.args {
+		if f.budget < 0 {
+			break
+		}
+		v.Args = append(v.Args, f.resolve(arg))
+	}
+	if f.budget < 0 {
+		v.Unknown = true
+		return f.add(v)
+	}
+	v.Deps = slices.Clone(v.Args)
+	if f.u.lang == "go" && x.kind == "expression" && x.name == "&" && len(x.args) == 1 && x.args[0].kind == "id" {
+		// An address may escape in a field or a call. Invalidate only
+		// subsequent loads of that storage, preserving earlier copies.
+		name := x.args[0].raw
+		f.invalid[name] = true
+		f.vars[name] = f.add(&Value{Span: x.at, Kind: "id", Raw: name, Unknown: true, Deps: v.Deps})
+	}
+	if x.receiver != "" && x.kind == "call" {
+		if receiver := f.vars[x.receiver]; receiver != nil {
+			v.Deps = append(v.Deps, receiver)
+		}
+	}
+	if x.kind == "member" && len(v.Args) > 0 {
+		for _, p := range v.Args[0].Args {
+			if p.Kind == "pair" && p.Name == x.name && len(p.Args) == 2 {
+				v.Deps = append(v.Deps, p.Args[1])
+			}
+		}
+	}
+	if x.kind == "id" {
+		f.vars[x.raw] = v
+	}
+	if x.kind == "call" {
+		if len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0].Type == "text" {
+			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
+		}
+		f.call(v)
+		v.Tracked, _ = trackedRead(v, f.p.tracked)
+		if v.Tracked != "" && !slices.Contains(f.test.Dependencies, v.Tracked) {
+			f.test.Dependencies = append(f.test.Dependencies, v.Tracked)
+		}
+	}
+	return f.add(v)
+}
+
+func (f *frame) call(v *Value) {
+	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
+	v.Origin = o
+	f.test.Operations = append(f.test.Operations, o)
+	f.steps = append(f.steps, instruction{at: v.Span, operation: o})
+	if mock := f.mocks[v.Name]; mock != nil {
+		v.Deps = append(v.Deps, mock)
+		o.Target = "mock:" + v.Name
+		return
+	}
+	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
+		if v.Name == "len" {
+			v.Type = "number"
+		}
+		if v.Name == "string" || v.Name == "str" || v.Name == "String" {
+			v.Type = "text"
+		}
+		if v.Name == "await" {
+			o.Unknown = true
+		}
+		return
+	}
+	target := f.p.resolve(f.u, v.Name)
+	if target == nil {
+		o.Unknown = true
+		return
+	}
+	if !slices.Contains(f.test.Dependencies, target.Path) {
+		f.test.Dependencies = append(f.test.Dependencies, target.Path)
+	}
+	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
+	o.Production = !TestFile(target.Path) || target.lang == "rs"
+	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
+		o.Unknown = true
+		if !o.Production {
+			f.test.unknown("incomplete call summary")
+		}
+		return
+	}
+	f.targets++
+	f.active[target] = true
+	defer delete(f.active, target)
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
+	for i, name := range target.params {
+		child.vars[name] = v.Args[i]
+	}
+	first := len(f.test.Operations)
+	checks := len(f.test.Checks)
+	body := target.instructions()
+	child.run(body)
+	if len(f.test.Checks) > checks {
+		// Helper returns resume the caller rather than terminating the test.
+		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
+	}
+	seenEffects := map[*Effect]bool{}
+	for _, sub := range f.test.Operations[first:] {
+		if sub.Unknown {
+			o.Unknown = true
+		}
+		if !sub.Pure {
+			for _, e := range sub.Effects {
+				if !seenEffects[e] {
+					o.Effects = append(o.Effects, e)
+					seenEffects[e] = true
+				}
+			}
+		}
+	}
+	if len(child.ret) > 0 {
+		v.Deps = append(v.Deps, child.ret[0])
+		if v.Type == "" {
+			v.Type = child.ret[0].Type
+		}
+		if child.ret[0].Kind == "expression" || child.ret[0].Kind == "call" {
+			o.Transforms = true
+		}
+		for _, r := range child.ret[1:] {
+			o.Results = append(o.Results, f.add(&Value{Span: v.Span, Origin: o, Kind: "slot", Deps: []*Value{r}, Type: r.Type}))
+		}
+	}
+	straight := len(body) > 0 && len(child.ret) > 0
+	for _, e := range body {
+		if e.op != "return" && e.op != "bind" {
+			straight = false
+		}
+		for _, arg := range e.args {
+			if !totalExpr(arg) {
+				straight = false
+			}
+		}
+	}
+	o.Pure = !o.Unknown && len(o.Effects) == 0 && checks == len(f.test.Checks) && straight
+	o.Total = o.Pure
+}
+
+func totalExpr(t term) bool {
+	switch t.kind {
+	case "number", "id", "text", "bool", "null":
+		return true
+	case "expression":
+		switch t.name {
+		case "+", "-", "*", "==", "!=":
+		default:
+			return false
+		}
+		for _, a := range t.args {
+			if !totalExpr(a) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func (f *frame) bind(e event) {
+	var values []*Value
+	for _, x := range e.args {
+		values = append(values, f.resolve(x))
+	}
+	if len(values) == 1 && len(e.names) > 1 && values[0].Origin != nil {
+		o := values[0].Origin
+		for len(o.Results) < len(e.names) {
+			o.Results = append(o.Results, f.add(&Value{Span: e.at, Origin: o, Kind: "slot", Unknown: true}))
+		}
+		values = o.Results
+	}
+	for i, name := range e.names {
+		if name == "_" {
+			continue
+		}
+		v := &Value{Span: e.at, Raw: name, Kind: "id", Unknown: true}
+		if i < len(values) {
+			v = values[i]
+		} else {
+			f.add(v)
+		}
+		if old := f.vars[name]; old != nil && !e.declare && old != v {
+			aliased := false
+			for n, ref := range f.vars {
+				if n != name && ref == old {
+					aliased = true
+					break
+				}
+			}
+			if !aliased && !old.Used && len(f.controls) == 0 {
+				old.Killed = true
+			}
+		}
+		if f.invalid[name] {
+			v = f.add(&Value{Span: e.at, Raw: name, Kind: "id", Unknown: true, Deps: []*Value{v}})
+		}
+		f.vars[name] = v
+	}
+}
+
+func (f *frame) write(e event) {
+	x := e.args[0]
+	if x.kind == "expression_list" && len(x.args) > 0 {
+		x = x.args[0]
+	}
+	v := f.resolve(x)
+	if f.caller != nil {
+		target := v
+		if x.receiver != "" && f.vars[x.receiver] != nil {
+			target = f.vars[x.receiver]
+		}
+		local := slices.Contains(f.caller.Arguments, target)
+		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})
+	}
+	if e.op == "invalidate" {
+		f.invalid[x.raw] = true
+		f.test.unknown("captured assignment")
+	}
+	if x.kind == "id" {
+		f.vars[x.raw] = f.add(&Value{Span: e.at, Kind: "id", Raw: x.raw, Deps: []*Value{v}, Unknown: true})
+	} else {
+		for _, arg := range e.args[1:] {
+			f.resolve(arg)
+		}
+		if x.receiver != "" && f.vars[x.receiver] != nil && f.caller == nil {
+			f.vars[x.receiver].Unknown = true
+		}
+	}
+}
+
+func (f *frame) check(e event) {
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant}
+	for _, arg := range e.args {
+		c.Original = append(c.Original, arg.raw)
+		c.Operands = append(c.Operands, f.resolve(arg))
+	}
+	if e.name == "condition" {
+		f.test.unknown("unmodeled assertion")
+	}
+	f.test.Checks = append(f.test.Checks, c)
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+}
+
+func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
+	b := *f
+	b.steps = nil
+	b.vars = maps.Clone(f.vars)
+	b.mocks = maps.Clone(f.mocks)
+	if guard != nil {
+		b.controls = append(slices.Clone(f.controls), guard)
+	}
+	if binding != "" {
+		b.vars[binding] = element
+	}
+	b.run(body)
+	// A block-local declaration shadows the outer binding only inside the
+	// branch. Assignments in Python, by contrast, have function scope.
+	if f.u.lang != "py" {
+		for _, e := range body {
+			if e.declare {
+				for _, name := range e.names {
+					b.vars[name] = f.vars[name]
+				}
+			}
+		}
+		if binding != "" {
+			b.vars[binding] = f.vars[binding]
+		}
+	}
+	return &b
+}
+
+func (f *frame) join(left, right *frame) {
+	// Preserve the same visitation order when multiple names need joins.
+	for _, key := range slices.Sorted(maps.Keys(f.vars)) {
+		old := f.vars[key]
+		a, b := left.vars[key], right.vars[key]
+		if a == old && b == old {
+			continue
+		}
+		if a == b {
+			f.vars[key] = a
+			continue
+		}
+		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
+	}
+	for name, original := range f.mocks {
+		if left.mocks[name] != original || right.mocks[name] != original {
+			delete(f.mocks, name)
+		}
+	}
+}
+
+func (f *frame) run(events []event) {
+	for _, e := range events {
+		f.budget--
+		if f.budget <= 0 {
+			f.test.unknown("instruction budget")
+			return
+		}
+		inst := instruction{op: e.op, at: e.at}
+		switch e.op {
+		case "bind":
+			f.bind(e)
+			continue
+		case "write", "invalidate":
+			f.write(e)
+			continue
+		case "mock":
+			v := &Value{Span: e.at, Kind: "call", Name: e.name, Raw: e.name}
+			if len(e.args) > 0 {
+				arg := f.resolve(e.args[0])
+				f.mocks[e.name] = arg
+				v.Args = []*Value{arg}
+			}
+			o := &Operation{Span: e.at, Name: e.name, MockSetup: true, Arguments: v.Args, Results: []*Value{v}}
+			v.Origin = o
+			f.add(v)
+			f.test.Operations = append(f.test.Operations, o)
+			continue
+		case "eval":
+			v := f.resolve(e.args[0])
+			if v.Origin == nil || v.Origin.Unknown {
+				f.test.unknown("unresolved call")
+			}
+			continue
+		case "check":
+			f.check(e)
+			continue
+		case "return":
+			for _, x := range e.args {
+				f.ret = append(f.ret, f.resolve(x))
+			}
+		case "if":
+			inst.guard = f.resolve(e.args[0])
+			left, right := f.branch(e.body, inst.guard, "", nil), f.branch(e.other, inst.guard, "", nil)
+			inst.body, inst.other = left.steps, right.steps
+			f.join(left, right)
+		case "loop":
+			inst.guard = f.resolve(e.args[0])
+			l := &Loop{Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			inst.loop = l
+			f.test.Loops = append(f.test.Loops, l)
+			n := len(f.test.Checks)
+			child := f.branch(e.body, inst.guard, e.name, l.Element)
+			inst.body = child.steps
+			l.Checks = f.test.Checks[n:]
+			f.join(child, f)
+			inst.unknown = e.variant != ""
+		case "try", "defer":
+			inst.body = f.branch(e.body, nil, "", nil).steps
+			inst.other = f.branch(e.other, nil, "", nil).steps
+			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
+			inst.catches = e.name == "catch"
+			inst.unknown = e.variant != ""
+		case "unknown":
+			f.test.unknown(e.name)
+			inst.unknown = true
+		}
+		f.steps = append(f.steps, inst)
+		if strings.Contains(" return throw skip fail break continue ", " "+e.op+" ") {
+			return
+		}
+	}
+}

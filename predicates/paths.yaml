@@ -1,0 +1,27 @@
+schema: thin.rules/v1
+predicates:
+  - name: path.bypasses
+    params: [{route: Path}, {check: Check}]
+    where:
+      not:
+        fact: [contains, route.checks, check]
+
+  - name: path.unchecked_success
+    params: [{suite_case: Test}, {route: Path}]
+    where:
+      all:
+        - fact: [successful, route]
+        - every:
+            from: suite_case.checks
+            as: check
+            where:
+              call: [path.bypasses, route, check]
+
+  - name: loop.checks_element
+    params: [{loop: Loop}]
+    where:
+      exists:
+        from: loop.checks
+        as: check
+        where:
+          call: [value.observes, check, loop.element]

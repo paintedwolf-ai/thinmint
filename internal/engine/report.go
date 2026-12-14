@@ -1,0 +1,63 @@
+package engine
+
+import (
+	"github.com/paintedwolf-ai/thin/internal/evaluation"
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
+)
+
+type Report struct {
+	Run       Run               `json:"run"`
+	Groups    []*Group          `json:"groups"`
+	Inventory []evaluation.Unit `json:"-"`
+}
+type Run struct {
+	Schema          string         `json:"schema"`
+	Version         string         `json:"version"`
+	OperatorVersion string         `json:"operator_version"`
+	Source          string         `json:"source_digest"`
+	Base            string         `json:"base,omitempty"`
+	Catalog         string         `json:"catalog_digest"`
+	Files           int            `json:"files"`
+	Support         int            `json:"support_files"`
+	Tests           int            `json:"tests"`
+	Checks          int            `json:"checks"`
+	Skipped         int            `json:"skipped"`
+	Unrecognized    int            `json:"unrecognized"`
+	Unresolved      int            `json:"unresolved_tests"`
+	Unknown         int            `json:"unknown_relations"`
+	Truncated       int            `json:"truncated"`
+	Complete        bool           `json:"complete"`
+	Warnings        []string       `json:"warnings"`
+	Languages       map[string]int `json:"languages"`
+	Before          map[string]int `json:"before_filter"`
+	After           map[string]int `json:"after_filter"`
+	Observations    int            `json:"observations"`
+}
+type Group struct {
+	ID          string     `json:"id"`
+	Test        string     `json:"test"`
+	Language    string     `json:"language"`
+	Declaration graph.Span `json:"declaration"`
+	Severity    string     `json:"severity"`
+	Checks      int        `json:"checks"`
+	Reasons     []string   `json:"limitations,omitempty"`
+	Findings    []Finding  `json:"findings"`
+}
+type Finding struct {
+	ID       string       `json:"id"`
+	Rule     query.Rule   `json:"rule"`
+	Evidence string       `json:"evidence"`
+	Span     graph.Span   `json:"span"`
+	Related  []graph.Span `json:"related,omitempty"`
+	Omitted  int          `json:"omitted,omitempty"`
+	Witness  *Witness     `json:"witness,omitempty"`
+	Proof    []query.Step `json:"proof,omitempty"`
+}
+type Witness struct {
+	Type        string `json:"type"`
+	Value       string `json:"value"`
+	Assumptions string `json:"assumptions"`
+}
+
+var Version = "local"

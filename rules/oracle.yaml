@@ -1,0 +1,19 @@
+schema: thin.rules/v1
+rules:
+- id: T601
+  title: Shared transformation
+  scope: assertion
+  severity: medium
+  observation: true
+  select:
+    from: test.operations
+    as: producer
+    where:
+      all:
+      - fact: [equality, assertion]
+      - call: [oracle.shared_transform, producer, actual, expected]
+      - not:
+          call: [oracle.independent, test, producer]
+  witness: paired_slice
+  risk: A defect in the common computation can affect both answers.
+  advice: Derive an independent expected value or state a separate invariant.

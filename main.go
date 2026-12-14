@@ -1,186 +1,216 @@
-// Thin is a read-only, advisory test review tool.
 package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
-	"sort"
-	"strconv"
+	"runtime/debug"
+	"slices"
 	"strings"
+	"unicode"
 
-	"github.com/paintedwolf-ai/thin/internal/analyze"
+	"github.com/paintedwolf-ai/thin/internal/engine"
 )
 
-const usage = `thin scans tracked test files without executing them.
+const usage = `Thin · review test behavior without running project code
 
-  thin scan [options] [paths...]
-  thin clusters [options] [paths...]
-  thin explain RULE path:line
-  thin review --model MODEL [options] [paths...]
-  thin rules [--json]
+thin scan [options] [paths...]
+thin explain [options] FINDING_ID
+thin rules [show ID | validate PATH | schema | reference]
+thin predicates [show NAME]
 
-Run in a Git checkout. Use --help after a command for options.
-The default report identifies thin checks and changes. Use --all to include observations.`
+Use --rules-file PATH with a file or directory of YAML and JSON modules.
+Run thin scan --help for options. Use --all to inspect uncalibrated observations.`
+
+func requestsRedaction(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		key, _, _ := strings.Cut(arg, "=")
+		return key == "-redact" || key == "--redact"
+	})
+}
+
+// Keep control sequences from a checkout or policy out of terminals.
+func terminal(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			fmt.Fprintf(&b, "\\u%04x", r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "thin:", err)
+	err := run(os.Args[1:])
+	if err != nil {
+		if requestsRedaction(os.Args) {
+			err = errors.New("request failed (details withheld)")
+		}
+		fmt.Fprintln(os.Stderr, "thin:", terminal(err.Error()))
 		os.Exit(2)
 	}
 }
 func run(args []string) error {
-	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		fmt.Println(usage)
 		return nil
 	}
 	cmd := args[0]
-	args = args[1:]
-	switch cmd {
-	case "rules":
-		if len(args) == 1 && args[0] == "--json" {
-			_, err := os.Stdout.Write(analyze.Definitions())
-			return err
-		}
-		if len(args) != 0 {
-			return fmt.Errorf("usage: thin rules [--json]")
-		}
-		var ids []string
-		for id := range analyze.Default.Rules {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			r := analyze.Default.Rules[id]
-			fmt.Printf("%s  %s\n  %s\n", id, r.Title, r.Advice)
-		}
-		return nil
-	case "scan", "explain", "clusters", "review":
-	default:
-		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
+	if !slices.Contains([]string{"rules", "predicates", "scan", "explain"}, cmd) {
+		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	patterns := fs.String("patterns", "", "use this JSON catalog instead of built-in patterns")
-	format := fs.String("format", "text", "text, json, jsonl, sarif or html")
-	minimum := fs.String("severity", "low", "minimum severity: high, medium or low")
-	all := fs.Bool("all", false, "include observations and structural clusters")
-	changed := fs.String("changed", "", "limit to tracked files changed from a Git revision")
-	rules := fs.String("rules", "", "comma-separated rule IDs")
-	limit := fs.Int("limit", 0, "maximum tests (0 for all)")
-	var model, endpoint string
-	if cmd == "review" {
-		fs.StringVar(&model, "model", "", "model name on an OpenAI-compatible server")
-		fs.StringVar(&endpoint, "endpoint", "http://127.0.0.1:11434/v1/chat/completions", "loopback chat completions URL")
-		*limit = 5
+	var o engine.Options
+	path := fs.String("rules-file", "", "YAML/JSON bundle path")
+	format := fs.String("format", "text", "text, json, jsonl, html, inventory or sarif")
+	mask := fs.Bool("redact", false, "hide private evidence")
+	fs.BoolVar(&o.All, "all", false, "include observations")
+	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
+	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")
+	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
+	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
+	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
+	if requestsRedaction(args) {
+		fs.SetOutput(io.Discard)
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
 		}
 		return err
 	}
-	catalog := analyze.Default
-	if *patterns != "" {
-		data, err := os.ReadFile(*patterns)
-		if err != nil {
-			return err
-		}
-		catalog, err = analyze.Compile(data)
-		if err != nil {
-			return err
-		}
-	}
-	paths := fs.Args()
-	var target string
-	if cmd == "explain" {
-		if len(paths) != 2 {
-			return fmt.Errorf("expected RULE path:line")
-		}
-		*rules = paths[0]
-		target = strings.TrimPrefix(paths[1], "./")
-		paths = nil
-
-	}
-	if levels[*minimum] == 0 {
-		return fmt.Errorf("invalid severity %q", *minimum)
-	}
-	if *limit < 0 {
-		return fmt.Errorf("negative limit")
-	}
-	if cmd == "review" && (model == "" || *limit == 0 || *limit > 50 || *format != "text") {
-		return fmt.Errorf("review requires --model NAME, text format and --limit 1..50")
-	}
-	selected := map[string]bool{}
-	if *rules != "" {
-		for _, k := range strings.Split(*rules, ",") {
-			if _, ok := catalog.Rules[k]; !ok {
-				return fmt.Errorf("unknown rule %s", k)
-			}
-			selected[k] = true
+	rest := fs.Args()
+	if cmd == "rules" && len(rest) == 1 {
+		switch rest[0] {
+		case "schema":
+			fmt.Print(string(engine.Registry().Schema()))
+			return nil
+		case "reference":
+			fmt.Print(engine.Registry().Reference())
+			return nil
 		}
 	}
-	report, err := catalog.Scan(paths, *changed)
+	validate := cmd == "rules" && len(rest) == 2 && rest[0] == "validate"
+	if validate {
+		if *path != "" || rest[1] == "" {
+			return errors.New("specify one validation path")
+		}
+		*path = rest[1]
+	}
+	plan, err := compile(*path, validate)
 	if err != nil {
 		return err
 	}
-	filtered := []analyze.Finding{}
-	for _, f := range report.Findings {
-		if len(selected) > 0 && !selected[f.Rule] {
-			continue
+	if validate {
+		if *mask {
+			return errors.New("inspection unavailable under redaction")
 		}
-		if !*all && len(selected) == 0 && cmd != "clusters" && (f.Verdict == "observation" || f.Verdict == "cluster") {
-			continue
+		fmt.Printf("%d rules, %d predicates, digest %s\n", len(plan.Rules), len(plan.Predicates), plan.Digest)
+		return nil
+	}
+	if cmd == "rules" || cmd == "predicates" {
+		var id string
+		if len(rest) == 2 && rest[0] == "show" {
+			id = rest[1]
+		} else if len(rest) > 0 {
+			return errors.New(usage)
 		}
-		if cmd == "clusters" && f.Verdict != "cluster" {
-			continue
+		if *mask {
+			return errors.New("inspection unavailable under redaction")
 		}
-		if target != "" && f.Path+":"+strconv.Itoa(f.Line) != target {
-			continue
+		out, err := plan.Describe(cmd, id)
+		if err == nil {
+			fmt.Print(out)
 		}
-		filtered = append(filtered, f)
+		return err
 	}
-	if target != "" && len(filtered) == 0 {
-		return fmt.Errorf("no matching finding at %s", target)
-	}
-	items := queue(filtered)
-	kept := items[:0]
-	for _, item := range items {
-		if levels[item.Severity] >= levels[*minimum] {
-			kept = append(kept, item)
+	if cmd == "explain" {
+		if len(rest) < 1 {
+			return errors.New("expected a finding ID")
 		}
+		o.Explain = rest[0]
+		rest = rest[1:]
 	}
-	items = kept
-	total := len(items)
-	if *limit > 0 && total > *limit {
-		items = items[:*limit]
+	if !slices.Contains([]string{"text", "json", "jsonl", "html", "inventory", "sarif"}, *format) {
+		return fmt.Errorf("invalid format")
 	}
-	filtered = nil
-	for _, t := range items {
-		filtered = append(filtered, t.Evidence...)
+	o.Paths = rest
+	r, err := engine.Scan(plan, o)
+	if err != nil {
+		return err
 	}
-	report.Findings = append([]analyze.Finding{}, filtered...)
-	report.Flagged = len(items)
-	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d without recognized checks, %d skipped, %d file warnings, showing %d/%d flagged tests (%d matches)\n", report.Files, report.Tests, report.Checks, report.Unrecognized, report.Skipped, len(report.Warnings), len(items), total, len(filtered))
-	if *format == "text" && len(report.Warnings) > 0 {
-		fmt.Fprintln(os.Stderr, report.Warnings[0], "(use --format json for all warnings)")
+	if *mask {
+		redact(r)
 	}
-	if cmd == "review" {
-		return review(filtered[:min(len(filtered), *limit)], model, endpoint)
+	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
+	if !o.All && len(o.Rules) == 0 && o.Explain == "" && r.Run.Observations > 0 {
+		fmt.Fprintln(os.Stderr, "Use --all to include observational candidates.")
 	}
+	enc := json.NewEncoder(os.Stdout)
 	switch *format {
-	case "jsonl":
-		return rows(filtered)
 	case "json":
-		return json.NewEncoder(os.Stdout).Encode(report)
-	case "sarif":
-		return sarif(report)
+		return enc.Encode(r)
+	case "inventory":
+		for _, u := range r.Inventory {
+			if err := enc.Encode(u); err != nil {
+				return err
+			}
+		}
 	case "html":
-		return htmlReport(report)
-	case "text":
-		printQueue(items, target != "")
+		return htmlReport(r)
+	case "sarif":
+		return sarif(r)
+	case "jsonl":
+		if err := enc.Encode(r.Run); err != nil {
+			return err
+		}
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				if err := enc.Encode(map[string]any{"group_id": g.ID, "test": g.Test, "declaration": g.Declaration, "finding": f}); err != nil {
+					return err
+				}
+			}
+		}
 	default:
-		return fmt.Errorf("unknown format %s", *format)
+		for _, g := range r.Groups {
+			fmt.Printf("[%s] %s:%d %s\n", g.Severity, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+			for _, f := range g.Findings {
+				note := ""
+				if f.Rule.Observation {
+					note = " (observation)"
+				}
+				fmt.Printf("  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+				if f.Witness != nil && f.Witness.Value != f.Evidence {
+					fmt.Printf("    %s %q\n", f.Witness.Type, f.Witness.Value)
+				}
+				if o.Explain != "" {
+					fmt.Println("   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+					for _, s := range f.Proof {
+						fmt.Printf("    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+					}
+					for _, s := range f.Related {
+						fmt.Printf("    %s:%d\n", terminal(s.Path), s.Line)
+					}
+				}
+			}
+			for _, reason := range g.Reasons {
+				fmt.Println("   ", terminal(reason))
+			}
+		}
 	}
 	return nil
+}
+func init() {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				engine.Version = s.Value
+			}
+		}
+	}
 }

@@ -1,0 +1,117 @@
+schema: thin.rules/v1
+rules:
+- id: T308
+  title: One response across cases
+  scope: family
+  severity: medium
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      all:
+      - call: [family.compatible, item]
+      - fact: [accepts_pair, item, constant]
+  witness: case_matrix
+  risk: One fixed response satisfies the family.
+  advice: Check distinctions between different inputs.
+- id: T402
+  title: Repeated expressions
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      fact: [same_expression, item.left, item.right]
+  witness: case_matrix
+  risk: These assertions share syntax.
+  advice: Compare setup and independent contracts.
+- id: T403
+  title: Literal variants
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      all:
+      - fact: [same_shape, item.left, item.right]
+      - not:
+          fact: [same_expression, item.left, item.right]
+  witness: case_matrix
+  risk: Only literal syntax differs in these assertions.
+  advice: Check whether these cases exercise distinct behavior.
+- id: T642
+  title: Equivalent slices
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      all:
+      - fact: [same_slice, item.left, item.right]
+      - fact: [same_expression, item.left, item.right]
+      - fact: [same_operation, item.left, item.right]
+  witness: case_matrix
+  risk: The resolved slices match.
+  advice: Consider whether different state or setup matters.
+- id: T643
+  title: Repeated property
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      all:
+      - call: [family.compatible, item]
+      - fact: [same_slice, item.left, item.right]
+  witness: case_matrix
+  risk: The modeled cases exercise the same property.
+  advice: Check partition boundaries.
+- id: T644
+  title: Interchangeable cases
+  scope: family
+  severity: medium
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      all:
+      - call: [family.compatible, item]
+      - fact: [accepts_pair, item, swapped]
+  witness: case_matrix
+  risk: The cases accept two interchangeable outputs.
+  advice: Check which output belongs to which case.
+- id: T641
+  title: Unused parameter
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.parameters
+    as: item
+    where:
+      all:
+      - call: [value.unobserved, test, item]
+      - none:
+          from: test.operations
+          as: op
+          where:
+            exists:
+              from: op.arguments
+              as: arg
+              where:
+                fact: [depends_on, arg, item]
+      - not:
+          fact: [used, item]
+  witness: source_span
+  risk: The row varies an unused input.
+  advice: Exercise the parameter in the behavior.

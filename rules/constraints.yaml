@@ -1,0 +1,101 @@
+schema: thin.rules/v1
+rules:
+- id: T307
+  title: Unchanged argument
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.values
+    as: item
+    where:
+      all:
+      - exists:
+          from: test.checks
+          as: c
+          where:
+            call: [check.positive, c]
+      - not:
+          every:
+            from: test.checks
+            as: c
+            where:
+              call: [check.echo, c]
+      - call: [value.input, test, item]
+  witness: typed_value
+  risk: Returning a supplied argument passes.
+  advice: Check selection or transformation.
+- id: T309
+  title: Identity example
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.values
+    as: item
+    where:
+      all:
+      - every:
+          from: test.checks
+          as: c
+          where:
+            fact: [equality, c]
+      - call: [value.input, test, item]
+  witness: typed_value
+  risk: An input already equals the required output.
+  advice: Check complementary examples that change the input.
+- id: T631
+  title: Equivalent checks
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.pairs
+    as: item
+    where:
+      call: [constraint.equivalent, item.left, item.right]
+  witness: implication
+  risk: These checks accept the same values.
+  advice: Check for a missing independent property.
+- id: T632
+  title: Implied check
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.pairs
+    as: item
+    where:
+      all:
+      - any:
+        - fact: [implies, item.left, item.right]
+        - fact: [implies, item.right, item.left]
+      - not:
+          call: [constraint.equivalent, item.left, item.right]
+  witness: implication
+  risk: One check adds no restriction.
+  advice: Consider a distinct boundary or property.
+- id: T633
+  title: Degenerate result
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.values
+    as: item
+    where:
+      all:
+      - every:
+          from: test.checks
+          as: c
+          where:
+            all:
+            - fact: [same, c.subject, item]
+            - not:
+                fact: [membership, c]
+            - not:
+                fact: [equality, c]
+      - fact: [accepts, test, item, constant]
+  witness: typed_value
+  risk: A simple constant satisfies the constraints.
+  advice: Check the intended boundary.
