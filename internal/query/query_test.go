@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
 	"slices"
 	"strings"
 	"testing"
@@ -209,6 +208,8 @@ func TestRejection(t *testing.T) {
 	for _, s := range []string{
 		valid + "---\n{}", valid + "    title: twice", valid + "    unknown_key: x", valid + "    <<: {}",
 		strings.Replace(valid, "Sample", "&label Sample", 1), strings.Replace(valid, "Sample", "!!str Sample", 1),
+		strings.Replace(valid, "Sample", "! Sample", 1),
+		strings.Replace(valid, "Inspect item state.", "2026-12-14t23:21:00z", 1),
 		strings.Replace(valid, "Sample", "yes", 1), strings.Replace(valid, "Sample", "2026-12-14", 1),
 		strings.Replace(valid, "Sample", "null", 1), strings.Replace(valid, "Sample", "\x24{value}", 1),
 		"%YAML 1.1\n---\n" + valid,

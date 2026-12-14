@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -127,6 +126,10 @@ func (s *syntax) put(key string, v *syntax) {
 	s.object[key] = v
 }
 
+// A timestamp with a lowercase timezone is not resolved by every YAML
+// decoder. Make the scalar profile independent of that resolution choice.
+var timestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}([Tt ]+[0-9]{1,2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([ ]*([Zz]|[+-][0-9]{1,2}(:[0-9]{2})?))?)?$`)
+
 var decimal = regexp.MustCompile("^(0|[1-9][0-9]*)$")
 
 func (s *syntax) count(value string) {
@@ -193,7 +196,7 @@ func (r *reader) parse() *syntax {
 }
 func (r *reader) yamlNode(n *yaml.Node, depth int) *syntax {
 	s := r.at(n.Line, n.Column, depth)
-	if n.Anchor != "" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
+	if n.Anchor != "" || n.Tag == "!" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
 		s.fail("anchors, aliases and tags are forbidden")
 	}
 	switch n.Kind {
@@ -216,6 +219,9 @@ func (r *reader) yamlNode(n *yaml.Node, depth int) *syntax {
 		switch n.ShortTag() {
 		case "!!str":
 			if n.Style == 0 {
+				if timestamp.MatchString(n.Value) {
+					s.fail("quote timestamps")
+				}
 				switch strings.ToLower(n.Value) {
 				case "yes", "no", "y", "n", "on", "off":
 					s.fail("quote ambiguous text")
