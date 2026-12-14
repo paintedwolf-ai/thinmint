@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 )
 
 func dependencies(root *expression) (calls, facts []string) {
@@ -98,11 +100,23 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 			slices.Sort(refs)
 			list("Callers", refs)
 		}
-		enc := json.NewEncoder(&buf)
+		var raw strings.Builder
+		enc := json.NewEncoder(&raw)
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		if err := enc.Encode(p.raw[id]); err != nil {
 			return "", err
+		}
+		// Keep JSON round-trippable without allowing directional overrides
+		// or control characters in user-supplied metadata to affect display.
+		for _, r := range raw.String() {
+			if r != '\n' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf)) {
+				for _, u := range utf16.Encode([]rune{r}) {
+					fmt.Fprintf(&buf, "\\u%04x", u)
+				}
+			} else {
+				buf.WriteRune(r)
+			}
 		}
 	}
 	return buf.String(), nil

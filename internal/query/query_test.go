@@ -359,3 +359,22 @@ func TestSourceLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDescriptionPreservesMetadataWithoutDisplayControls(t *testing.T) {
+	src := rule("{fact: [same, block, block]}")
+	const title = "left\u202eright\U000e0001"
+	src.Data = []byte(strings.Replace(string(src.Data), "Find an active item", title, 1))
+	plan := build(t, src)
+	out, err := plan.Describe("rules", "Sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(out, "\u202e\U000e0001") {
+		t.Fatal("raw formatting controls in catalog output")
+	}
+	_, body, ok := strings.Cut(out, "\n{")
+	var meta struct{ Title string }
+	if !ok || json.Unmarshal([]byte("{"+body), &meta) != nil || meta.Title != title {
+		t.Fatalf("metadata did not round-trip: %q", out)
+	}
+}
