@@ -37,6 +37,9 @@ func (idx *Index) Add(path string, data []byte) error {
 	defer tree.Close()
 	root := tree.RootNode()
 	m := module{defs: s.discover(root), imports: s.imports(root)}
+	for i := range m.defs {
+		m.defs[i].pack()
+	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	if idx.files == nil {

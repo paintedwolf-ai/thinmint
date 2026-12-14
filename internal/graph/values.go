@@ -48,7 +48,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	if row != nil && len(row) != len(u.params) {
 		t.unknown("parameter arity")
 	}
-	f.run(u.events)
+	f.run(u.instructions())
 	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
@@ -157,7 +157,8 @@ func (f *frame) call(v *Value) {
 	}
 	first := len(f.test.Operations)
 	checks := len(f.test.Checks)
-	child.run(target.events)
+	body := target.instructions()
+	child.run(body)
 	if len(f.test.Checks) > checks {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
@@ -188,8 +189,8 @@ func (f *frame) call(v *Value) {
 			o.Results = append(o.Results, f.add(&Value{Span: v.Span, Origin: o, Kind: "slot", Deps: []*Value{r}, Type: r.Type}))
 		}
 	}
-	straight := len(target.events) > 0 && len(child.ret) > 0
-	for _, e := range target.events {
+	straight := len(body) > 0 && len(child.ret) > 0
+	for _, e := range body {
 		if e.op != "return" && e.op != "bind" {
 			straight = false
 		}
