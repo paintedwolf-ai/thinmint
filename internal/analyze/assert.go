@@ -1,25 +1,92 @@
 package analyze
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
-var (
-	failure  = regexp.MustCompile(`\.((Fatal|Error)f?|FailNow|Fail)\s*\(`)
-	ident    = regexp.MustCompile(`^[A-Za-z_]\w*$`)
-	matcher  = regexp.MustCompile(`(?s)^expect(?:\.soft)?\((.*)\)((?:\.(?:not|resolves|rejects))*)\.(to\w+)$`)
-	goAssert = regexp.MustCompile(`^(?:assert|require)\.(\w+)$`)
-	mockCall = regexp.MustCompile(`\.(?:mock(?:ReturnValue|ResolvedValue|Implementation)(?:Once)?|Return|returns|resolves)\s*\(`)
-)
-
-func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
-func (s source) extract(u *unit, n *node) bool {
-	add := func(op, name string, args ...string) {
-		u.events = append(u.events, event{location{s.path, line(n)}, op, name, args})
+// Framework adapters select positional operands before discarding messages.
+func (s source) check(name string, args []*node) event {
+	x := event{op: "check", name: "condition"}
+	if len(args) == 0 {
+		return x
+	}
+	switch name {
+	case "assert", "assertTrue", "True", "ok", "debug_assert":
+		return s.predicate(args[0], false)
+	case "assertFalse", "False":
+		return s.predicate(args[0], true)
+	case "Equal", "Equalf":
+		if len(args) > 1 {
+			x.name = "equal"
+			x.args = s.terms([]*node{args[1], args[0]}, 0)
+		}
+	case "toBe", "toEqual", "toStrictEqual", "assertEqual", "assert_eq", "debug_assert_eq", "equal", "strictEqual", "deepStrictEqual":
+		if len(args) > 1 {
+			x.name = "equal"
+			x.args = s.terms(args[:2], 0)
+		}
+	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains":
+		if len(args) > 1 {
+			x.name = "contains"
+			x.args = s.terms(args[:2], 0)
+		}
+	case "assertIn", "assertNotIn":
+		if len(args) > 1 {
+			x.name = "contains"
+			x.args = s.terms([]*node{args[1], args[0]}, 0)
+		}
+	case "toBeDefined", "assertIsNotNone", "NotNil", "NotNilf":
+		x.name = "present"
+		x.args = s.terms(args[:1], 0)
+	case "toBeTruthy":
+		x.name = "truthy"
+		x.args = s.terms(args[:1], 0)
+	case "toHaveBeenCalled", "toHaveBeenCalledOnce", "toHaveBeenCalledTimes", "toHaveBeenCalledWith", "assert_called", "assert_called_once", "assert_called_with", "assert_not_called":
+		x.name = "interaction"
+		x.args = s.terms(args, 0)
+	}
+	if name == "NotContains" || name == "assertNotIn" {
+		x.name = "excludes"
+	}
+	return x
+}
+func (s source) rustCheck(n *node, name string) event {
+	// Rust exposes token trees for macro bodies. Reparse operands as an argument
+	// list in the Rust grammar rather than splitting on commas.
+	group := n.NamedChild(n.NamedChildCount() - 1)
+	raw := s.text(group)
+	if len(raw) < 2 {
+		return event{op: "check", name: "condition"}
+	}
+	data := []byte("fn thin(){observe(" + raw[1:len(raw)-1] + ");}")
+	sub := source{s.path, "rs", data}
+	p := parsers{}
+	defer p.close()
+	tree, err := p.parse(sub)
+	if err != nil {
+		return event{op: "check", name: "condition"}
+	}
+	defer tree.Close()
+	var out = event{op: "check", name: "condition"}
+	if !tree.RootNode().HasError() {
+		traverse(tree.RootNode(), func(c *node) bool {
+			if kind(c) == "call_expression" {
+				out = sub.check(name, children(field(c, "arguments")))
+				return false
+			}
+			return true
+		})
+	}
+	return out
+}
+func (s source) extract(u *unit, n, body *node) bool {
+	add := func(e event) {
+		e.at = location{s.path, line(n)}
+		if e.expr == "" {
+			e.expr = s.text(n)
+		}
+		u.events = append(u.events, e)
 	}
 	switch n.Kind() {
-	case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator", "var_spec", "let_declaration":
+	case "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
 			l = field(n, "name")
@@ -28,137 +95,126 @@ func (s source) extract(u *unit, n *node) bool {
 			}
 			r = field(n, "value")
 		}
-		lhs := strings.TrimSpace(strings.Split(s.text(l), ",")[0])
+		if kind(l) == "expression_list" {
+			l = l.NamedChild(0)
+		}
 		if kind(r) == "expression_list" {
 			r = r.NamedChild(0)
 		}
-		if r != nil {
-			if strings.HasSuffix(lhs, ".return_value") {
-				add("mock", strings.TrimSuffix(lhs, ".return_value"), s.text(r))
+		if kind(l) == "identifier" && r != nil {
+			direct := true
+			for p := n.Parent(); p != nil && p.Id() != body.Id(); p = p.Parent() {
+				switch p.Kind() {
+				case "statement_list", "lexical_declaration", "variable_declaration", "expression_statement", "var_declaration":
+				default:
+					direct = false
+				}
 			}
-			if ident.MatchString(lhs) && lhs != "_" {
-				add("bind", lhs, s.text(r))
+			v := s.term(r, 0)
+			if !direct || n.Kind() == "augmented_assignment" {
+				v = term{}
 			}
+			add(event{op: "bind", name: s.text(l), args: []term{v}})
 		}
 	case "if_statement":
-		if s.lang == "go" {
-			block := field(n, "consequence")
-			if block != nil && failure.MatchString(s.text(block)) {
-				for i := uint(0); i < block.NamedChildCount(); i++ {
-					stmt := block.NamedChild(i)
-					if stmt.Kind() == "statement_list" {
-						for j := uint(0); j < stmt.NamedChildCount(); j++ {
-							v := stmt.NamedChild(j)
-							if v.Kind() == "expression_statement" && failure.MatchString(s.text(v)) {
-								add("check", "failIf", s.text(field(n, "condition")))
-								break
-							}
-						}
-					}
-					if stmt.Kind() == "expression_statement" && failure.MatchString(s.text(stmt)) {
-						add("check", "failIf", s.text(field(n, "condition")))
-						break
-					}
+		if s.lang != "go" {
+			return true
+		}
+		block := field(n, "consequence")
+		stmts := children(block)
+		if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
+			stmts = children(stmts[0])
+		}
+		for _, stmt := range stmts {
+			if kind(stmt) != "expression_statement" {
+				continue
+			}
+			fn := field(stmt.NamedChild(0), "function")
+			if kind(fn) != "selector_expression" {
+				continue
+			}
+			switch s.text(field(fn, "field")) {
+			case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
+				if s.text(field(fn, "operand")) == "t" {
+					s.predicates(field(n, "condition"), true, add)
+					return true
 				}
 			}
 		}
 	case "assert_statement":
-		if n.NamedChildCount() > 0 {
-			add("check", "assert", s.text(n.NamedChild(0)))
-		}
+		s.predicates(n.NamedChild(0), false, add)
 		return false
 	case "macro_invocation":
-		fn := s.text(field(n, "macro"))
-		if strings.HasPrefix(fn, "assert") || strings.HasPrefix(fn, "debug_assert") {
-			a := n.NamedChild(n.NamedChildCount() - 1)
-			if kind(a) == "token_tree" {
-				add("check", fn, splitArgs(s.text(a)[1:len(s.text(a))-1])...)
-			}
+		name := s.text(field(n, "macro"))
+		switch name {
+		case "assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq", "debug_assert_ne":
+			add(s.rustCheck(n, name))
+		default:
+			u.unknown = true
 		}
 		return false
 	case "call", "call_expression":
-		fn := s.text(field(n, "function"))
-		a := field(n, "arguments")
-		if fn == "" || a == nil {
-			return true
-		}
-		if m := matcher.FindStringSubmatch(fn); m != nil {
-			observed := splitArgs(m[1])
-			if len(observed) > 0 {
-				add("check", m[2]+"."+m[3], append([]string{observed[0]}, s.arguments(a)...)...)
+		fn := field(n, "function")
+		name := s.text(fn)
+		args := children(field(n, "arguments"))
+		if kind(fn) == "member_expression" {
+			obj := field(fn, "object")
+			negative := kind(obj) == "member_expression" && s.text(field(obj, "property")) == "not"
+			if negative {
+				obj = field(obj, "object")
 			}
-			return false
-		}
-		if m := goAssert.FindStringSubmatch(fn); m != nil && s.lang == "go" {
-			args := s.arguments(a)
-			if len(args) > 1 {
-				add("check", m[1], args[1:]...)
+			if kind(obj) == "call_expression" && s.text(field(obj, "function")) == "expect" {
+				observed := children(field(obj, "arguments"))
+				if len(observed) > 0 {
+					check := s.check(s.text(field(fn, "property")), append(observed[:1], args...))
+					if negative {
+						if check.name == "contains" {
+							check.name = "excludes"
+						} else {
+							check.name = "condition"
+							check.args = nil
+						}
+					}
+					add(check)
+				}
+				return false
 			}
+		}
+		prefix, method, _ := strings.Cut(name, ".")
+		switch {
+		case s.lang == "go" && (prefix == "assert" || prefix == "require") && len(args) > 0:
+			add(s.check(method, args[1:]))
+			return false
+		case prefix == "self" && strings.HasPrefix(method, "assert"):
+			add(s.check(method, args))
+			return false
+		case name == "assert" || prefix == "assert" && method != "":
+			if method == "" {
+				method = name
+			}
+			add(s.check(method, args))
+			return false
+		case method == "assert_called" || method == "assert_called_with" || method == "assert_not_called" || method == "assert_called_once":
+			add(event{op: "check", name: "interaction"})
 			return false
 		}
-		if strings.HasPrefix(fn, "self.assert") || strings.HasPrefix(fn, "assert.") || fn == "assert" {
-			add("check", strings.TrimPrefix(fn, "self."), s.arguments(a)...)
-			return false
-		}
-		if strings.Contains(fn, ".assert_called") || strings.HasSuffix(fn, ".assert_not_called") {
-			add("check", "interaction", fn)
-			return false
-		}
-		if mockCall.MatchString(s.text(n)) {
-			add("mock", strings.Split(fn, ".")[0], s.arguments(a)...)
-		}
-		if ident.MatchString(fn) && fn != "expect" && fn != "string" && fn != "len" {
-			add("call", fn, s.arguments(a)...)
+		if kind(n.Parent()) == "expression_statement" || n.Id() == body.Id() {
+			switch name {
+			case "t.Fatal", "t.Fatalf", "t.Error", "t.Errorf", "t.Fail", "t.FailNow", "t.Helper", "t.Parallel":
+				return false
+			}
+			if kind(fn) == "identifier" {
+				add(event{op: "call", name: name, args: s.terms(args, 0)})
+			} else {
+				u.unknown = true
+			}
 		}
 	case "return_statement", "return_expression":
 		if n.NamedChildCount() == 1 {
-			add("return", "", s.text(n.NamedChild(0)))
+			add(event{op: "return", args: []term{s.term(n.NamedChild(0), 0)}})
 		}
 	case "string", "raw_string_literal", "interpreted_string_literal", "string_literal", "template_string":
 		return false
 	}
 	return true
-}
-
-// Split macro operands while retaining nested calls and quoted commas.
-func splitArgs(v string) []string {
-	var out []string
-	start, level := 0, 0
-	var quote rune
-	escape := false
-	for i, c := range v {
-		if quote != 0 {
-			if escape {
-				escape = false
-			} else if c == '\\' {
-				escape = true
-			} else if c == quote {
-				quote = 0
-			}
-			continue
-		}
-		switch c {
-		case '"', 39, 96:
-			quote = c
-		case '(', '[', '{':
-			level++
-		case ')', ']', '}':
-			if level == 0 {
-				if tail := strings.TrimSpace(v[start:i]); tail != "" {
-					out = append(out, tail)
-				}
-				return out
-			}
-			level--
-		case ',':
-			if level == 0 {
-				out = append(out, strings.TrimSpace(v[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	if tail := strings.TrimSpace(v[start:]); tail != "" {
-		out = append(out, tail)
-	}
-	return out
 }

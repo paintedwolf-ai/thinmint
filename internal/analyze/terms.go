@@ -1,0 +1,218 @@
+package analyze
+
+import (
+	"strconv"
+	"strings"
+)
+
+// A term retains the exact source spelling. Only named operand positions enter
+// the analysis. Opaque expressions can never supply a guessed binding.
+type term struct {
+	kind, raw, name string
+	args            []term
+	at              location
+}
+
+func (t term) key() string {
+	if t.kind == "call" {
+		a := []string{}
+		for _, v := range t.args {
+			a = append(a, v.key())
+		}
+		return t.name + "(" + strings.Join(a, ", ") + ")"
+	}
+	return t.raw
+}
+func (t term) stringValue() (string, bool) {
+	if t.kind != "text" || len(t.raw) < 2 {
+		return "", false
+	}
+	q := t.raw[0]
+	if (q != 34 && q != 39 && q != 96) || t.raw[len(t.raw)-1] != q {
+		return "", false
+	}
+	v := t.raw[1 : len(t.raw)-1]
+	if strings.ContainsAny(v, "\\\r\n") || strings.Contains(v, "${") || strings.Contains(v, string(q)) {
+		return "", false
+	}
+	return v, true
+}
+func (t term) literal() bool {
+	_, ok := t.stringValue()
+	return ok || t.kind == "number" || t.kind == "bool"
+}
+func (t term) shape() string {
+	if t.literal() {
+		return "<" + t.kind + ">"
+	}
+	if t.kind != "call" {
+		return t.key()
+	}
+	var parts []string
+	for _, a := range t.args {
+		parts = append(parts, a.shape())
+	}
+	return t.name + "(" + strings.Join(parts, ",") + ")"
+}
+func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
+func children(n *node) []*node {
+	var out []*node
+	if n != nil {
+		for i := uint(0); i < n.NamedChildCount(); i++ {
+			c := n.NamedChild(i)
+			switch kind(c) {
+			case "comment", "line_comment", "block_comment":
+				continue
+			}
+			out = append(out, c)
+		}
+	}
+	return out
+}
+func (s source) terms(nodes []*node, d int) []term {
+	var out []term
+	for _, n := range nodes {
+		out = append(out, s.term(n, d))
+	}
+	return out
+}
+func (s source) term(n *node, d int) term {
+	if n == nil {
+		return term{}
+	}
+	t := term{raw: s.text(n), at: location{s.path, line(n)}}
+	if d > 16 {
+		return t
+	}
+	switch kind(n) {
+	case "identifier":
+		t.kind = "id"
+	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
+		t.kind = "text"
+	case "int_literal", "integer", "integer_literal", "number":
+		if _, err := strconv.ParseInt(t.raw, 10, 64); err == nil {
+			t.kind = "number"
+		}
+	case "true", "false":
+		t.kind = "bool"
+	case "nil", "null", "none", "undefined":
+		t.kind = "null"
+	case "parenthesized_expression", "expression_list":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+	case "call", "call_expression":
+		fn := field(n, "function")
+		t.kind = "call"
+		t.name = s.text(fn)
+		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
+			obj := fn.NamedChild(0)
+			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			switch method {
+			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
+				t.name = "." + method
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			}
+		}
+	}
+	return t
+}
+func (s source) predicate(n *node, neg bool) event {
+	plain := event{op: "check", name: "condition"}
+	if n == nil {
+		return plain
+	}
+	plain.expr = s.text(n)
+	for n != nil {
+		if kind(n) == "parenthesized_expression" {
+			n = n.NamedChild(0)
+			continue
+		}
+		if kind(n) == "unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
+			switch s.text(n.Child(0)) {
+			case "!", "not":
+				neg = !neg
+				n = n.NamedChild(0)
+				continue
+			}
+		}
+		break
+	}
+	if n == nil {
+		return plain
+	}
+	switch kind(n) {
+	case "binary_expression", "comparison_operator":
+		operands := children(n)
+		if len(operands) != 2 {
+			return plain
+		}
+		op := s.text(field(n, "operator"))
+		if op == "" && n.ChildCount() == 3 {
+			op = s.text(n.Child(1))
+		}
+		a, b := s.term(operands[0], 0), s.term(operands[1], 0)
+		switch {
+		case op == "not in" && !neg || op == "in" && neg:
+			plain.name = "excludes"
+			plain.args = []term{b, a}
+		case op == "in" && !neg:
+			plain.name = "contains"
+			plain.args = []term{b, a}
+		case (op == "==" || op == "===") && !neg || (op == "!=" || op == "!==") && neg:
+			plain.name = "equal"
+			plain.args = []term{a, b}
+		case (op == "is not" || op == "!=" || op == "!==") && !neg || (op == "==" || op == "===") && neg:
+			if b.kind == "null" {
+				plain.name = "present"
+				plain.args = []term{a}
+			}
+		}
+	case "call", "call_expression":
+		v := s.term(n, 0)
+		switch v.name {
+		case "strings.Contains", "bytes.Contains", ".contains", ".includes":
+			if len(v.args) == 2 {
+				plain.name = "contains"
+				if neg {
+					plain.name = "excludes"
+				}
+				plain.args = v.args
+			}
+		case ".is_some", ".is_ok":
+			if neg {
+				return plain
+			}
+			plain.name = v.name
+			plain.args = v.args
+		}
+	case "true", "false":
+		plain.name = "constant"
+		plain.args = []term{s.term(n, 0)}
+	case "identifier":
+		if !neg {
+			plain.name = "truthy"
+			plain.args = []term{s.term(n, 0)}
+		}
+	}
+	return plain
+}
+
+// Separate conjuncts only when every operand must hold for success.
+// A failure on (A || B) requires both !A and !B to pass.
+func (s source) predicates(n *node, neg bool, add func(event)) {
+	if kind(n) == "parenthesized_expression" {
+		s.predicates(n.NamedChild(0), neg, add)
+		return
+	}
+	if kind(n) == "binary_expression" || kind(n) == "boolean_operator" {
+		op := s.text(field(n, "operator"))
+		if neg && op == "||" || !neg && (op == "&&" || op == "and") {
+			s.predicates(field(n, "left"), neg, add)
+			s.predicates(field(n, "right"), neg, add)
+			return
+		}
+	}
+	add(s.predicate(n, neg))
+}

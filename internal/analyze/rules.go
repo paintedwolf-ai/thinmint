@@ -2,200 +2,104 @@ package analyze
 
 import (
 	"fmt"
-	"regexp"
-	"slices"
 	"strings"
 )
 
 type Finding struct {
+	Severity   string `json:"severity"`
+	Slice      Slice  `json:"slice"`
+	TestLine   int    `json:"test_line"`
+	Incomplete bool   `json:"unresolved_calls,omitempty"`
 	location
-	Observed       string   `json:"expanded_expression"`
-	Checks         int      `json:"recognized_checks"`
-	Language       string   `json:"language"`
 	Rule           string   `json:"rule"`
-	Confidence     string   `json:"confidence"`
+	Verdict        string   `json:"verdict"`
 	Test           string   `json:"test"`
+	Language       string   `json:"language"`
+	Checks         int      `json:"recognized_checks"`
 	Expression     string   `json:"expression"`
+	Observed       string   `json:"resolved_operands"`
 	Evidence       string   `json:"evidence"`
 	Counterexample string   `json:"counterexample"`
 	Recommendation string   `json:"recommendation"`
 	Related        []string `json:"related,omitempty"`
 }
 type observation struct {
-	at                                                  location
-	expr, detail, rule, level, subject, shape, expanded string
+	e                      event
+	id, detail, key, shape string
+	thin                   bool
 }
 type candidate struct {
 	u            *unit
 	checks       int
 	observations []observation
+	unknown      bool
 }
 
 func where(l location) string { return fmt.Sprintf("%s:%d", l.Path, l.Line) }
-func compact(v string) string {
-	v = strings.Join(strings.Fields(v), " ")
-	if len(v) > 320 {
-		return string([]rune(v)[:min(len([]rune(v)), 320)]) + "…"
+func inspect(original, e event, tracked map[string]bool) observation {
+	o := observation{e: e}
+	if original.at != e.at {
+		o.detail = "Assertion in helper " + where(original.at) + ". "
 	}
-	return v
-}
-
-var number = regexp.MustCompile(`\b[0-9]+(?:\.[0-9]+)?\b`)
-
-func shape(v string) string {
-	return number.ReplaceAllString(literal.ReplaceAllString(v, "#"), "#")
-}
-
-var (
-	simpleComparison = regexp.MustCompile(`^([^=!<>]+?)\s*(?:==|!=)\s*([^=!<>]+)$`)
-	scalar           = regexp.MustCompile(`(?i)(?:queryselector|getby|findby|\.current|\.get\(|document\.|screen\.|render\(|time\.|\.load\(|\.now\()`)
-	search           = regexp.MustCompile(`(?i)(?:\b(?:contains|assertcontains|toContain|assertIn|includes)\b|\s+in\s+)`)
-
-	containment = regexp.MustCompile(`(?i)(?:\b(?:[a-z]*contains?|hasprefix|hassuffix|indexof|includes|matchstring|startswith|endswith|assertin|assertnotin|assertregex|tomatch|tohaveTextContent)\b|\s(?:not )?in\s)`)
-	equality    = regexp.MustCompile(`(?:==|!=|\b(?:Equalf?|NotEqual|assertEqual|assertNotEqual|assert_eq|assert_ne|strictEqual|equal|toEqual|toStrictEqual|toBe|toMatchObject)\b)`)
-	prompt      = regexp.MustCompile(`(?i)(?:prompt|system_message|systemInstruction|instructions\b)`)
-	prose       = regexp.MustCompile(`(?i)(?:\.error\(\)|\.message\b|\.stderr\b|\.textcontent\b|\.innertext\b|bytext\(|tohavetext|tothrow|assertraisesregex|str\(err)`)
-	display     = regexp.MustCompile(`(?i)(?:\.innerhtml|\.outerhtml|\.classname\b|tohaveclass|tohavestyle|tobevisible\(.*class|\.style\.)`)
-	existence   = regexp.MustCompile(`(?i)\b(?:hasattr|hasownproperty|fieldbyname|methodbyname|tohaveproperty|tobedefined|tobeinthedocument|assertisnotnone)\b`)
-	interaction = regexp.MustCompile(`(?i)interaction|tohavebeen(?:called|lastcalled|nthcalled)|assert_called|assert_not_called|assertnumberofcalls|assertcalled`)
-	internal    = regexp.MustCompile(`(?i)(?:methodbyname|fieldbyname|getattr|hasattr)\s*\(`)
-	generated   = regexp.MustCompile(`(?:\b(?:String|string|str|bytes|len|Error|Errorf|Contains|HasPrefix|HasSuffix|ToLower|TrimSpace|Sprintf|Join|Path|ReadFile|read_text|readFileSync|includes|contains|unwrap|expect|clone|to_string|assert|Equal|NotEqual|True|False)\b)$`)
-)
-
-func subject(v string) string {
-	for _, m := range callName.FindAllStringSubmatch(literal.ReplaceAllString(v, ""), -1) {
-		if !generated.MatchString(m[1]) {
-			return m[1]
+	set := func(id, detail string, thin bool) observation { o.id = id; o.detail += detail; o.thin = thin; return o }
+	if e.name == "constant" {
+		return set("T405", "The assertion condition is a literal.", true)
+	}
+	if e.name == "interaction" {
+		return set("T304", "The assertion checks an invocation.", false)
+	}
+	if len(e.args) == 0 {
+		return o
+	}
+	a := e.args[0]
+	if e.name == "truthy" || e.name == "present" || e.name == ".is_some" || e.name == ".is_ok" {
+		return set("T103", "Predicate: "+e.name, false)
+	}
+	if len(e.args) != 2 {
+		return o
+	}
+	b := e.args[1]
+	if a.kind == "call" || b.kind == "call" {
+		o.key = e.name + "(" + a.key() + ", " + b.key() + ")"
+		o.shape = e.name + "(" + a.shape() + ", " + b.shape() + ")"
+	}
+	if e.name == "equal" {
+		if original.args[0].kind == "id" && original.args[0].raw == original.args[1].raw {
+			return set("T404", "Same identifier on both sides: "+original.args[0].raw, true)
+		}
+		if a.kind == "call" && a.key() == b.key() {
+			return set("T302", "Both operands resolve to "+a.key()+".", false)
 		}
 	}
-	return ""
-}
-func inspect(f flow, e event) observation {
-	args := e.args
-	if len(args) > 2 {
-		args = args[:2]
+	if original.args[0].literal() && original.args[1].literal() {
+		return set("T405", "Both operands are literal syntax.", true)
 	}
-	if e.name == "assert" || e.name == "failIf" || e.name == "True" || e.name == "False" || e.name == "assertTrue" || e.name == "assertFalse" {
-		args = args[:1]
+	if e.name != "contains" && e.name != "excludes" {
+		return o
 	}
-	expr := e.name + "(" + strings.Join(args, ", ") + ")"
-	expanded := make([]string, len(args))
-	for i, a := range args {
-		expanded[i] = f.expand(a)
+	if path, at := trackedRead(a, tracked); path != "" {
+		return set("T101", "Membership in text from a read at "+where(at)+" matching tracked path "+path+".", true)
 	}
-	v := strings.Join(expanded, ", ")
-	a := observation{at: e.at, expr: compact(expr), expanded: compact(v), level: "medium"}
-	a.subject = subject(v)
-	a.shape = e.name + ":" + shape(v)
-	clean := literal.ReplaceAllString(expr, "")
-	code := literal.ReplaceAllString(e.name+" "+v, "")
-	// Inspect the selected field, not unrelated prose inside the setup.
-	surface := clean
-	for _, arg := range args {
-		if ident.MatchString(arg) && len(f.vars[arg]) < 128 {
-			surface += " " + literal.ReplaceAllString(f.vars[arg], "")
-		}
+	value, ok := b.stringValue()
+	if !ok {
+		return o
 	}
-	lits := literal.FindAllString(strings.Join(args, " "), -1)
-	hasText := false
-	for _, l := range lits {
-		if len(trim(l)) > 1 {
-			hasText = true
-		}
-	}
-	compare := containment.MatchString(clean) || equality.MatchString(clean)
-	set := func(id, detail string) observation { a.rule = id; a.detail = detail; return a }
-	if interaction.MatchString(clean) {
-		return set("T304", "The check observes calls to a collaborator.")
-	}
-	if identical(args, clean) {
-		a.level = "high"
-		return set("T404", "Both operands are the same directly referenced value.")
-	}
-	if equality.MatchString(clean) && !scalar.MatchString(code) && !strings.Contains(clean, "&&") && !strings.Contains(clean, "||") {
-		operands := args
-		if len(args) == 1 {
-			if m := simpleComparison.FindStringSubmatch(args[0]); m != nil {
-				operands = []string{strings.TrimSpace(m[1]), strings.TrimSpace(m[2])}
-			}
-		}
-		if len(operands) == 2 {
-			lhs, rhs := f.expand(operands[0]), f.expand(operands[1])
-			if lhs == rhs && len(lhs) < 240 && subject(lhs) != "" {
-				if !ident.MatchString(operands[0]) || !ident.MatchString(operands[1]) {
-					a.level = "low"
-				}
-				return set("T302", "Both operands trace to "+compact(lhs)+". Check for intentional observations at different times.")
+	if e.name == "contains" && a.kind == "call" {
+		for _, arg := range a.args {
+			if v, literal := arg.stringValue(); literal && v == value {
+				return set("T301", fmt.Sprintf("Argument %s at %s is also the membership operand.", arg.raw, where(arg.at)), true)
 			}
 		}
 	}
-	if containment.MatchString(clean) {
-		if p := f.sourceFile(e.at.Path, v); p != "" {
-			a.level = "high"
-			return set("T101", "A textual check reads tracked implementation "+p+".")
-		}
-	}
-	if internal.MatchString(clean) && hasText {
-		return set("T102", "Reflection selects a member by its literal name.")
-	}
-	if existence.MatchString(clean) {
-		return set("T103", "The assertion checks presence or definition.")
-	}
-	if display.MatchString(surface) && hasText {
-		return set("T203", "The check depends on a rendering or styling detail.")
-	}
-	for _, l := range lits {
-		if len(trim(l)) < 3 {
-			continue
-		}
-		for name, value := range f.mocks {
-			if strings.TrimSpace(value) == l && (strings.Contains(code, name+"(") || strings.Contains(clean, name+"(")) {
-				return set("T303", "Mock "+name+" supplies the asserted value "+l+".")
-			}
-		}
-	}
-	if strings.HasPrefix(e.name, ".") && len(args) > 1 && !literal.MatchString(args[1]) && !strings.Contains(clean, "ByText(") {
-		hasText = false
-	}
-	if hasText && (compare || prose.MatchString(surface)) {
-		if prompt.MatchString(surface) {
-			return set("T202", "A literal is checked against prompt-related text.")
-		}
-		if prose.MatchString(surface) {
-			return set("T201", "A literal is checked against human-facing text.")
-		}
-	}
-	if search.MatchString(clean) && !strings.Contains(clean, "||") && !strings.Contains(clean, "&&") && len(lits) == 1 && len(trim(lits[0])) >= 3 && a.subject != "" {
-		for i, arg := range args {
-			if expanded[i] == arg || len(expanded[i]) > 512 || strings.Contains(arg, "=>") {
-				continue
-			}
-			if strings.Count(expanded[i], lits[0]) > strings.Count(arg, lits[0]) && directArgument(expanded[i], a.subject, lits[0]) {
-				if !strings.Contains(clean, "not in") && !strings.Contains(clean, ".not.") && !strings.Contains(clean, "Not") && !(e.name == "failIf" && !strings.HasPrefix(strings.TrimSpace(arg), "!")) {
-					return set("T301", "The producer "+a.subject+" receives the same literal "+lits[0]+" that the assertion searches for.")
-				}
-			}
-		}
-	}
-	return a
+	return set("T201", "Searches for literal "+b.raw+".", false)
 }
-func directArgument(expr, subject, want string) bool {
-	_, tail, found := strings.Cut(expr, subject+"(")
-	return found && slices.Contains(splitArgs(tail), want)
-}
-
-func identical(args []string, clean string) bool {
-	if len(args) == 2 && equality.MatchString(clean) {
-		return args[0] == args[1] && ident.MatchString(args[0])
+func (c candidate) finding(o observation, verdict string) Finding {
+	r := Rules[o.id]
+	trace := c.slice()
+	var terms []string
+	for _, a := range o.e.args {
+		trace.trace(a, 0)
+		terms = append(terms, a.key())
 	}
-	if len(args) != 1 {
-		return false
-	}
-	for _, op := range []string{"==", "!="} {
-		a, b, ok := strings.Cut(args[0], op)
-		if ok && strings.TrimSpace(a) == strings.TrimSpace(b) && ident.MatchString(strings.TrimSpace(a)) {
-			return true
-		}
-	}
-	return false
+	return Finding{Severity: c.severity(o.id), Slice: trace, location: o.e.at, TestLine: c.u.Line, Incomplete: c.unknown, Rule: o.id, Verdict: verdict, Language: c.u.lang, Checks: c.checks, Test: c.u.name, Expression: o.e.expr, Observed: strings.Join(terms, ", "), Evidence: o.detail, Counterexample: r.Risk, Recommendation: r.Advice}
 }

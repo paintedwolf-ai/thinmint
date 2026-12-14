@@ -72,3 +72,18 @@ func TestWorkingTreeComparison(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestMembershipWideningNeedsASharedOperandAndASatisfyingExample(t *testing.T) {
+	old := event{name: "equal", args: []term{{kind: "id", raw: "status"}, {kind: "text", raw: `"ready"`}}}
+	for _, tc := range []struct{ receiver, part, want string }{
+		{"status", `"ready"`, `"ready!"`},
+		{"status", `"read"`, `"ready!"`},
+		{"status", `"gone"`, ""},
+		{"message", `"ready"`, ""},
+	} {
+		next := event{name: "contains", args: []term{{kind: "id", raw: tc.receiver}, {kind: "text", raw: tc.part}}}
+		if got := witness(old, next); got != tc.want {
+			t.Fatalf("receiver=%s, part=%s: got %q", tc.receiver, tc.part, got)
+		}
+	}
+}

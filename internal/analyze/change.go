@@ -2,7 +2,7 @@ package analyze
 
 import (
 	"fmt"
-	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -25,7 +25,7 @@ func indexTests(units []unit) map[string]*snapshot {
 		}
 		item := &snapshot{unit: u}
 		for _, e := range u.events {
-			if e.op == "check" && len(e.args) > 0 {
+			if e.op == "check" {
 				item.checks = append(item.checks, e)
 			}
 		}
@@ -34,28 +34,50 @@ func indexTests(units []unit) map[string]*snapshot {
 	return out
 }
 
-var (
-	presence = regexp.MustCompile(`(?i)(?:toBeDefined|toBeTruthy|assertIsNotNone|notnil|notempty|is_some\(\)|is_ok\(\)|\bis not None|[!=]=\s*(?:nil|null|undefined)|\.toHaveProperty)`)
-	operand  = regexp.MustCompile(`^[!\s]*([A-Za-z_][\w.]*)`)
-)
-
-func operandOf(e event) string {
-	v := e.args[0]
-	if e.name == "Equal" && len(e.args) > 1 {
-		v = e.args[1]
-	}
-	m := operand.FindStringSubmatch(v)
-	if m == nil {
+func witness(old, now event) string {
+	if old.name != "equal" || len(old.args) != 2 || len(now.args) == 0 {
 		return ""
 	}
-	return strings.TrimSuffix(strings.TrimSuffix(m[1], ".is_some"), ".is_ok")
-}
-func expression(e event) string { return compact(e.name + "(" + strings.Join(e.args, ", ") + ")") }
-func weak(e event) bool {
-	if presence.MatchString(expression(e)) {
-		return true
+	if old.args[0].raw != now.args[0].raw {
+		return ""
 	}
-	return (e.name == "assert" || e.name == "failIf") && ident.MatchString(strings.TrimPrefix(e.args[0], "!"))
+	expected := old.args[1]
+	if expected.kind == "call" && len(expected.args) == 1 {
+		if (now.name == ".is_some" && expected.name == "Some") || (now.name == ".is_ok" && expected.name == "Ok") {
+			return expected.name + " with a different payload"
+		}
+	}
+	if value, ok := expected.stringValue(); ok {
+		switch now.name {
+		case "truthy":
+			if value == "" {
+				return ""
+			}
+		case "present":
+		case "contains":
+			if len(now.args) != 2 {
+				return ""
+			}
+			part, ok := now.args[1].stringValue()
+			if !ok || !strings.Contains(value, part) {
+				return ""
+			}
+		default:
+			return ""
+		}
+		return strconv.Quote(value + "!")
+	}
+	if expected.kind == "number" && (now.name == "truthy" || now.name == "present") {
+		v, _ := strconv.ParseInt(expected.raw, 10, 64)
+		if v == 0 && now.name == "truthy" {
+			return ""
+		}
+		if v == 1 {
+			return "2"
+		}
+		return "1"
+	}
+	return ""
 }
 func compareSnapshots(before, after []unit) []Finding {
 	old, current := indexTests(before), indexTests(after)
@@ -67,37 +89,24 @@ func compareSnapshots(before, after []unit) []Finding {
 		}
 		add := func(id string, at location, left, right string) {
 			rule := Rules[id]
-			findings = append(findings, Finding{location: at, Language: a.unit.lang, Rule: id, Confidence: "medium", Test: name, Expression: right, Observed: left, Checks: len(a.checks), Evidence: "Base: " + left, Counterexample: rule.Risk, Recommendation: rule.Advice})
+			findings = append(findings, Finding{Severity: candidate{}.severity(id), location: at, TestLine: a.unit.Line, Language: a.unit.lang, Rule: id, Verdict: "changed", Test: name, Expression: right, Observed: left, Checks: len(a.checks), Evidence: "Base: " + left, Counterexample: rule.Risk, Recommendation: rule.Advice})
 		}
 		if a.unit.skipped {
 			add("T503", a.unit.location, "active test with recognized checks", "skip marker added")
 			continue
 		}
 		if len(a.checks) == 0 {
-			add("T502", a.unit.location, fmt.Sprintf("%d direct checks including %s", len(b.checks), expression(b.checks[0])), "no direct check recognized")
+			add("T502", a.unit.location, fmt.Sprintf("%d direct checks including %s", len(b.checks), b.checks[0].expr), "no direct check recognized")
 			continue
 		}
-		for _, e := range b.checks {
-			if !equality.MatchString(expression(e)) || weak(e) {
-				continue
-			}
-			key := operandOf(e)
-			if key == "" {
-				continue
-			}
-			var match *event
-			for _, other := range a.checks {
-				if operandOf(other) != key {
-					continue
-				}
-				if !weak(other) {
-					match = nil
-					break
-				}
-				match = &other
-			}
-			if match != nil {
-				add("T501", match.at, expression(e), expression(*match))
+		if len(a.checks) == 1 && len(b.checks) == 1 {
+			before, after := b.checks[0], a.checks[0]
+			if example := witness(before, after); example != "" {
+				add("T501", after.at, before.expr, after.expr)
+				last := &findings[len(findings)-1]
+				last.Verdict = "thinner-assertion"
+				last.Counterexample = "Accepted by the new predicate and excluded by the old one: " + example
+				last.Evidence += ". " + last.Counterexample
 			}
 		}
 	}

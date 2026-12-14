@@ -12,31 +12,30 @@ type location struct {
 }
 type unit struct {
 	location
-	name, lang, scope               string
-	params                          []string
-	events                          []event
-	incident, loop, broken, skipped bool
+	name, lang, scope        string
+	params                   []string
+	events                   []event
+	unknown, broken, skipped bool
 }
 type event struct {
 	at       location
 	op, name string
-	args     []string
+	args     []term
+	expr     string
 }
 
 var (
-	skipMarker = regexp.MustCompile(`(?:\.skip\b|\.todo\b|^xit$|^xtest$|#\[ignore|@(?:unittest\.|pytest\.mark\.)?skip)`)
-	marker     = regexp.MustCompile(`(?i)regression|\brepro(?:duce[rs]?)?\b|\b(?:issue|bug|fixes|pr)\s*#?\d+|#\d{3,}`)
-	testAttr   = regexp.MustCompile(`#\[(?:[\w:]+::)?(?:test|rstest)(?:\(|\])`)
-	jsTest     = regexp.MustCompile(`^(?:(?:xit|xtest|it|test)(?:\.(?:skip|only|concurrent|each|todo|serial|fixme))*(?:\(.*\))?|\w+\.test)$`)
-	subtest    = regexp.MustCompile(`^\w+\.Run$`)
-	goTest     = regexp.MustCompile(`^Test(?:[^a-z]|$)`)
+	testAttr = regexp.MustCompile(`#\[(?:[\w:]+::)?(?:test|rstest)(?:\(|\])`)
+	jsTest   = regexp.MustCompile(`^(?:(?:xit|xtest|it|test)(?:\.(?:skip|only|concurrent|each|todo|serial|fixme))*(?:\(.*\))?|\w+\.test)$`)
+	subtest  = regexp.MustCompile(`^\w+\.Run$`)
+	goTest   = regexp.MustCompile(`^Test(?:[^a-z]|$)`)
 )
 
 func (s source) preceding(n *node) string {
 	var a []string
 	for p := n.PrevNamedSibling(); p != nil && p.EndPosition().Row+1 >= n.StartPosition().Row; p = p.PrevNamedSibling() {
 		switch p.Kind() {
-		case "comment", "line_comment", "block_comment", "attribute_item":
+		case "attribute_item":
 			a = append(a, s.text(p))
 		default:
 			return strings.Join(a, " ")
@@ -44,18 +43,6 @@ func (s source) preceding(n *node) string {
 		n = p
 	}
 	return strings.Join(a, " ")
-}
-func (s source) arguments(n *node) []string {
-	var args []string
-	if n != nil {
-		for i := uint(0); i < n.NamedChildCount(); i++ {
-			c := n.NamedChild(i)
-			if c.Kind() != "comment" {
-				args = append(args, s.text(c))
-			}
-		}
-	}
-	return args
 }
 func (s source) params(n *node) []string {
 	p := field(n, "parameters")
@@ -91,7 +78,7 @@ func (s source) function(n *node) (string, *node, bool) {
 	case "function_definition":
 		return name, body, strings.HasPrefix(name, "test")
 	case "function_item":
-		return name, body, testAttr.MatchString(s.preceding(n)) || strings.Contains("/"+s.path, "/tests/") && strings.HasPrefix(name, "test_")
+		return name, body, testAttr.MatchString(s.preceding(n))
 	case "call_expression":
 		fn := s.text(field(n, "function"))
 		if s.lang == "go" {
@@ -120,7 +107,12 @@ func (s source) discover(root *node) []unit {
 	var result []unit
 	scope := s.path
 	if s.lang == "go" {
-		scope = filepath.Dir(s.path) + ":" + s.text(root.NamedChild(0))
+		for _, decl := range children(root) {
+			if kind(decl) == "package_clause" {
+				scope = filepath.Dir(s.path) + ":" + s.text(decl)
+				break
+			}
+		}
 	}
 	var collect func(*node, string, []event)
 	collect = func(n *node, prefix string, setup []event) {
@@ -131,13 +123,31 @@ func (s source) discover(root *node) []unit {
 		if test && prefix != "" {
 			name = prefix + "/" + name
 		}
-		u := unit{location: location{s.path, line(n)}, scope: scope, lang: s.lang, params: s.params(n), incident: marker.MatchString(name + " " + s.preceding(n)), broken: body.HasError()}
+		u := unit{location: location{s.path, line(n)}, scope: scope, lang: s.lang, params: s.params(n), broken: body.HasError()}
 		if test {
 			u.name = name
 			fn := s.text(field(n, "function"))
-			u.skipped = skipMarker.MatchString(fn) || s.lang == "rs" && skipMarker.MatchString(s.preceding(n))
+			switch fn {
+			case "it.skip", "test.skip", "xit", "xtest", "it.todo", "test.todo":
+				u.skipped = true
+			}
+			if s.lang == "rs" {
+				u.skipped = strings.Contains(s.preceding(n), "#[ignore]")
+			}
 			if s.lang == "py" && kind(n.Parent()) == "decorated_definition" {
-				u.skipped = skipMarker.MatchString(string(s.data[n.Parent().StartByte():n.StartByte()]))
+				for _, dec := range children(n.Parent()) {
+					if kind(dec) != "decorator" {
+						continue
+					}
+					item := dec.NamedChild(0)
+					if kind(item) == "call" {
+						item = field(item, "function")
+					}
+					switch s.text(item) {
+					case "pytest.mark.skip", "unittest.skip", "pytest.mark.skipif":
+						u.skipped = true
+					}
+				}
 			}
 		} else {
 			u.name = "@" + name
@@ -153,7 +163,7 @@ func (s source) discover(root *node) []unit {
 				if _, nested, ok := s.function(c); ok && nested != nil {
 					var bindings []event
 					for _, e := range u.events {
-						if e.op == "bind" || e.op == "mock" {
+						if e.op == "bind" {
 							bindings = append(bindings, e)
 						}
 					}
@@ -161,16 +171,14 @@ func (s source) discover(root *node) []unit {
 					return false
 				}
 			case "comment", "line_comment":
-				u.incident = u.incident || marker.MatchString(s.text(c))
 				return false
-			case "for_statement", "for_in_statement", "while_statement", "for_expression":
-				u.loop = true
+
 			case "function_definition", "function_item":
 				return false
 			}
-			return s.extract(&u, c)
+			return s.extract(&u, c, body)
 		})
-		if test || len(u.events) > 0 {
+		if test || len(u.events) > 0 || u.unknown {
 			result = append(result, u)
 		}
 	}

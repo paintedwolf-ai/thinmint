@@ -22,7 +22,7 @@ const usage = `thin scans tracked test files without executing them.
   thin rules
 
 Run in a Git checkout. Use --help after a command for options.
-Confidence ranks evidence for a pattern. Review the contract before removing a check.`
+The default report identifies thin checks and changes. Use --all to include observations.`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -55,10 +55,11 @@ func run(args []string) error {
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	format := fs.String("format", "text", "text, json, jsonl, sarif or html")
-	confidence := fs.String("confidence", "medium", "minimum evidence level: high, medium or low")
+	minimum := fs.String("severity", "low", "minimum severity: high, medium or low")
+	all := fs.Bool("all", false, "include observations and structural clusters")
 	changed := fs.String("changed", "", "limit to tracked files changed from a Git revision")
 	rules := fs.String("rules", "", "comma-separated rule IDs")
-	limit := fs.Int("limit", 0, "maximum findings (0 for all)")
+	limit := fs.Int("limit", 0, "maximum tests (0 for all)")
 	var model, endpoint string
 	if cmd == "review" {
 		fs.StringVar(&model, "model", "", "model name on an OpenAI-compatible server")
@@ -80,11 +81,13 @@ func run(args []string) error {
 		*rules = paths[0]
 		target = strings.TrimPrefix(paths[1], "./")
 		paths = nil
-		*confidence = "low"
+
 	}
-	levels := map[string]int{"low": 1, "medium": 2, "high": 3}
-	if levels[*confidence] == 0 || *limit < 0 {
-		return fmt.Errorf("invalid confidence or limit")
+	if levels[*minimum] == 0 {
+		return fmt.Errorf("invalid severity %q", *minimum)
+	}
+	if *limit < 0 {
+		return fmt.Errorf("negative limit")
 	}
 	if cmd == "review" && (model == "" || *limit == 0 || *limit > 50 || *format != "text") {
 		return fmt.Errorf("review requires --model NAME, text format and --limit 1..50")
@@ -104,10 +107,13 @@ func run(args []string) error {
 	}
 	filtered := []analyze.Finding{}
 	for _, f := range report.Findings {
-		if len(selected) > 0 && !selected[f.Rule] || levels[f.Confidence] < levels[*confidence] {
+		if len(selected) > 0 && !selected[f.Rule] {
 			continue
 		}
-		if cmd == "clusters" && len(f.Related) == 0 {
+		if !*all && len(selected) == 0 && cmd != "clusters" && (f.Verdict == "observation" || f.Verdict == "cluster") {
+			continue
+		}
+		if cmd == "clusters" && f.Verdict != "cluster" {
 			continue
 		}
 		if target != "" && f.Path+":"+strconv.Itoa(f.Line) != target {
@@ -118,18 +124,30 @@ func run(args []string) error {
 	if target != "" && len(filtered) == 0 {
 		return fmt.Errorf("no matching finding at %s", target)
 	}
-	sort.SliceStable(filtered, func(i, j int) bool { return levels[filtered[i].Confidence] > levels[filtered[j].Confidence] })
-	total := len(filtered)
-	if *limit > 0 && total > *limit {
-		filtered = filtered[:*limit]
+	items := queue(filtered)
+	kept := items[:0]
+	for _, item := range items {
+		if levels[item.Severity] >= levels[*minimum] {
+			kept = append(kept, item)
+		}
 	}
-	report.Findings = filtered
-	fmt.Fprintf(os.Stderr, "%d files considered, %d tests, %d checks, %d without recognized checks, %d skipped tests, %d file warnings, showing %d/%d findings\n", report.Files, report.Tests, report.Checks, report.Unrecognized, report.Skipped, len(report.Warnings), len(filtered), total)
+	items = kept
+	total := len(items)
+	if *limit > 0 && total > *limit {
+		items = items[:*limit]
+	}
+	filtered = nil
+	for _, t := range items {
+		filtered = append(filtered, t.Evidence...)
+	}
+	report.Findings = append([]analyze.Finding{}, filtered...)
+	report.Flagged = len(items)
+	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d without recognized checks, %d skipped, %d file warnings, showing %d/%d flagged tests (%d matches)\n", report.Files, report.Tests, report.Checks, report.Unrecognized, report.Skipped, len(report.Warnings), len(items), total, len(filtered))
 	if *format == "text" && len(report.Warnings) > 0 {
 		fmt.Fprintln(os.Stderr, report.Warnings[0], "(use --format json for all warnings)")
 	}
 	if cmd == "review" {
-		return review(filtered, model, endpoint)
+		return review(filtered[:min(len(filtered), *limit)], model, endpoint)
 	}
 	switch *format {
 	case "jsonl":
@@ -141,16 +159,7 @@ func run(args []string) error {
 	case "html":
 		return htmlReport(report)
 	case "text":
-		for _, f := range filtered {
-			fmt.Printf("%s:%d  %s  %s [%s]  %s\n  %s\n  %s\n", f.Path, f.Line, f.Rule, analyze.Rules[f.Rule].Title, f.Confidence, f.Test, f.Expression, f.Evidence)
-			if target != "" {
-				fmt.Printf("  Expanded: %s (%d recognized checks)\n", f.Observed, f.Checks)
-				fmt.Printf("  Possible failure: %s\n  Review: %s\n", f.Counterexample, f.Recommendation)
-			}
-			for _, v := range f.Related {
-				fmt.Println("    ↳", v)
-			}
-		}
+		printQueue(items, target != "")
 	default:
 		return fmt.Errorf("unknown format %s", *format)
 	}
