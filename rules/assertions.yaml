@@ -10,12 +10,8 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - membership
-        - item
-      - fact:
-        - tracked_read
-        - item.subject
+      - fact: [membership, item]
+      - fact: [tracked_read, item.subject]
   witness: source_span
   risk: A comment or unrelated occurrence can satisfy this search.
   advice: Exercise the behavior or inspect parsed structure.
@@ -29,19 +25,13 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - check.present
-        - item
-      - call:
-        - check.literal_input
-        - item
+      - call: [check.present, item]
+      - call: [check.literal_input, item]
       - every:
           from: test.checks
           as: c
           where:
-            call:
-            - check.present
-            - c
+            call: [check.present, c]
   witness: source_span
   risk: Only presence is checked.
   advice: Consider whether an unrelated value would pass.
@@ -55,16 +45,12 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - check.search
-        - item
+      - call: [check.search, item]
       - every:
           from: test.checks
           as: c
           where:
-            call:
-            - check.search
-            - c
+            call: [check.search, c]
   witness: source_span
   risk: Fragments may occur in unrelated output.
   advice: Check their structure or association.
@@ -82,33 +68,21 @@ rules:
           from: test.checks
           as: a
           where:
-            call:
-            - check.guard
-            - a
-            - item
+            call: [check.guard, a, item]
       - exists:
           from: test.checks
           as: b
           where:
-            call:
-            - check.search
-            - b
+            call: [check.search, b]
       - every:
           from: test.checks
           as: c
           where:
             all:
             - any:
-              - call:
-                - check.present
-                - c
-              - call:
-                - check.search
-                - c
-            - call:
-              - check.on_result
-              - c
-              - item
+              - call: [check.present, c]
+              - call: [check.search, c]
+            - call: [check.on_result, c, item]
   witness: source_span
   risk: Rejection and wording may allow the wrong cause.
   advice: Check the structured reason if one exists.
@@ -126,13 +100,8 @@ rules:
           from: test.checks
           as: c
           where:
-            call:
-            - check.echo
-            - c
-      - call:
-        - value.input
-        - test
-        - item
+            call: [check.echo, c]
+      - call: [value.input, test, item]
   witness: typed_value
   risk: One supplied argument can pass unchanged.
   advice: Verify the required transformation.
@@ -146,17 +115,9 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - equality
-        - item
-      - fact:
-        - same_inputs
-        - item.subject.origin
-        - item.expected.origin
-      - fact:
-        - same_target
-        - item.subject.origin
-        - item.expected.origin
+      - fact: [equality, item]
+      - fact: [same_inputs, item.subject.origin, item.expected.origin]
+      - fact: [same_target, item.subject.origin, item.expected.origin]
   witness: source_span
   risk: Both calls could be wrong together.
   advice: Check for intentional stability.
@@ -170,16 +131,12 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - interaction
-        - item
+      - fact: [interaction, item]
       - every:
           from: test.checks
           as: c
           where:
-            fact:
-            - interaction
-            - c
+            fact: [interaction, c]
   witness: source_span
   risk: Only invocation is observed.
   advice: Check whether the invocation is the contract.
@@ -193,20 +150,11 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - equality
-        - item
-      - fact:
-        - same
-        - item.subject
-        - item.expected
-      - fact:
-        - immutable
-        - item.subject
+      - fact: [equality, item]
+      - fact: [same, item.subject, item.expected]
+      - fact: [immutable, item.subject]
       - not:
-          fact:
-          - literal
-          - item.subject
+          fact: [literal, item.subject]
   witness: source_span
   risk: The same value supplies both operands.
   advice: Compare with an independent result.
@@ -220,12 +168,8 @@ rules:
     as: item
     where:
       any:
-      - call:
-        - check.equal_constant
-        - item
-      - fact:
-        - positive_constant
-        - item
+      - call: [check.equal_constant, item]
+      - fact: [positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Check the computed result.
@@ -239,20 +183,11 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - equality
-        - item
-      - fact:
-        - same_origin
-        - item.subject
-        - item.expected
-      - fact:
-        - immutable
-        - item.subject
+      - fact: [equality, item]
+      - fact: [same_origin, item.subject, item.expected]
+      - fact: [immutable, item.subject]
       - not:
-          fact:
-          - same_spelling
-          - item
+          fact: [same_spelling, item]
   witness: source_span
   risk: The values share a producer.
   advice: Check whether the aliases diverge.
@@ -266,18 +201,23 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - check.positive
-        - item
-      - fact:
-        - text
-        - item.subject
-      - fact:
-        - text
-        - item.expected
-      - fact:
-        - empty_value
-        - item.expected
+      - call: [check.positive, item]
+      - fact: [text, item.subject]
+      - fact: [text, item.expected]
+      - fact: [empty_value, item.expected]
   witness: source_span
   risk: Every string contains empty text.
   advice: Check a meaningful part or the full result.
+- id: T310
+  title: Membership repeats an input
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      call: [check.echo, item]
+  witness: source_span
+  risk: This check searches the result for an argument supplied to the call. Other checks may still constrain the result.
+  advice: Check a property that distinguishes correct output from an echo.

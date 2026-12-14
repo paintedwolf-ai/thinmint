@@ -2,13 +2,15 @@ package engine
 
 import (
 	"fmt"
-	"github.com/paintedwolf-ai/thin/internal/graph"
 	"slices"
+
+	"github.com/paintedwolf-ai/thin/internal/graph"
 )
 
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
+	reach   map[*graph.Value]closure
 	nodes   map[any]*node
 	byID    map[string]*node
 	answers map[string]answer
@@ -134,10 +136,12 @@ func (a *arena) wrap(x any) *node {
 			incomplete(n, "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
 		}
 		var pairs []*node
+		visited := 0
 	outer:
 		for i, left := range v.Checks {
 			for _, right := range v.Checks[i+1:] {
-				if len(pairs) >= 4096 {
+				visited++
+				if visited > 4096 {
 					incomplete(n, "pairs")
 					a.limited = true
 					break outer

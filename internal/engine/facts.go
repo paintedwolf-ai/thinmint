@@ -1,10 +1,11 @@
 package engine
 
 import (
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
 )
 
 func truth(v bool) query.Truth {
@@ -13,29 +14,49 @@ func truth(v bool) query.Truth {
 	}
 	return query.False
 }
-func depends(from, on *graph.Value) query.Truth {
-	seen := map[*graph.Value]bool{}
-	todo := []*graph.Value{from}
-	result := query.False
-	for len(todo) > 0 {
-		if len(seen) > 4096 {
-			return query.Unknown
-		}
-		v := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if v == nil || seen[v] {
-			continue
-		}
-		if v == on {
-			return query.True
-		}
-		seen[v] = true
-		if v.Unknown {
-			result = query.Unknown
-		}
-		todo = append(todo, deps(v)...)
+
+type closure struct {
+	seen      map[*graph.Value]bool
+	otherwise query.Truth
+}
+
+// Many rules ask about the same operand. Traverse each backward slice once.
+func (a *arena) depends(from, on *graph.Value) query.Truth {
+	if from == on {
+		return query.True
 	}
-	return result
+	if a.reach == nil {
+		a.reach = make(map[*graph.Value]closure)
+	}
+	c, ok := a.reach[from]
+	if !ok {
+		c = closure{map[*graph.Value]bool{}, query.False}
+		todo := []*graph.Value{from}
+		for len(todo) > 0 {
+			if len(c.seen) >= 4096 {
+				c.otherwise = query.Unknown
+				break
+			}
+			v := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			if v == nil || c.seen[v] {
+				continue
+			}
+			c.seen[v] = true
+			if v.Unknown {
+				c.otherwise = query.Unknown
+			}
+			todo = append(todo, v.Deps...)
+			todo = append(todo, v.Args...)
+		}
+		if len(a.reach) < 256 {
+			a.reach[from] = c
+		}
+	}
+	if c.seen[on] {
+		return query.True
+	}
+	return c.otherwise
 }
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
@@ -68,9 +89,19 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
-		return valueFact(name, v, other)
+		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "direct_operands":
+			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
+				return query.Unknown
+			}
+			for i, operand := range v.Operands {
+				if v.Original[i] != operand.Raw {
+					return query.False
+				}
+			}
+			return query.True
 		case "same_spelling":
 			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
 		case "positive_constant":
@@ -89,10 +120,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == name)
 		case "implies":
 			return implies(v, other.(*graph.Check))
+		case "lost_oracle":
+			return lostOracle(v, other.(*graph.Check))
 		case "paired":
 			return truth(checkKey(v, false) == checkKey(other.(*graph.Check), false))
 		case "independently_constrains", "observes_effect", "verifies_invocation":
-			return relation(v, other.(*graph.Operation), name)
+			return a.relation(v, other.(*graph.Operation), name)
 		}
 	case *graph.Effect:
 		if name == "escapes" {
@@ -165,20 +198,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if !ok {
 			return query.Unknown
 		}
-		t := v.after
-		if name == "accepts_before" {
-			t = v.before
-		}
-		d, ok := requirements(t)
-		if ok {
-			return d.replay(val)
-		}
+		return v.replay(val, name == "accepts_before")
 	}
 	return query.Unknown
 }
-func valueFact(name string, v *graph.Value, other any) query.Truth {
+func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "depends_on" {
-		return depends(v, other.(*graph.Value))
+		return a.depends(v, other.(*graph.Value))
 	}
 	if name == "tracked_read" {
 		return truth(v.Tracked != "")
@@ -207,7 +233,7 @@ func valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "killed":
 		return truth(v.Killed)
 	case "projects_from":
-		return truth(v.Kind == "member" && slices.Contains(deps(v), other.(*graph.Value)))
+		return truth((v.Kind == "member" || v.Kind == "call" && len(v.Args) == 0) && slices.Contains(deps(v), other.(*graph.Value)))
 	case "same_origin":
 		w := other.(*graph.Value)
 		return truth(v == w || v.Origin != nil && v.Origin == w.Origin)
@@ -221,7 +247,7 @@ func valueFact(name string, v *graph.Value, other any) query.Truth {
 	}
 	return query.Unknown
 }
-func relation(c *graph.Check, op *graph.Operation, name string) query.Truth {
+func (a *arena) relation(c *graph.Check, op *graph.Operation, name string) query.Truth {
 	if len(c.Operands) == 0 || c.Kind == "condition" {
 		return query.Unknown
 	}
@@ -247,8 +273,11 @@ func relation(c *graph.Check, op *graph.Operation, name string) query.Truth {
 	}
 	hits := 0
 	for _, arg := range c.Operands {
+		if name == "observes_effect" && slices.Contains(op.Results, arg) {
+			continue
+		}
 		for _, src := range sources {
-			d := depends(arg, src)
+			d := a.depends(arg, src)
 			if d == query.Unknown {
 				return d
 			}

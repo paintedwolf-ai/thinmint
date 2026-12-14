@@ -87,6 +87,13 @@ func (f *frame) resolve(x term) *Value {
 		v.Args = append(v.Args, f.resolve(arg))
 	}
 	v.Deps = slices.Clone(v.Args)
+	if f.u.lang == "go" && x.kind == "expression" && x.name == "&" && len(x.args) == 1 && x.args[0].kind == "id" {
+		// An address may escape in a field or a call. Invalidate only
+		// subsequent loads of that storage, preserving earlier copies.
+		name := x.args[0].raw
+		f.invalid[name] = true
+		f.vars[name] = f.add(&Value{Span: x.at, Kind: "id", Raw: name, Unknown: true, Deps: v.Deps})
+	}
 	if x.receiver != "" && x.kind == "call" {
 		if receiver := f.vars[x.receiver]; receiver != nil {
 			v.Deps = append(v.Deps, receiver)

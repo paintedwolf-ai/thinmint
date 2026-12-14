@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/paintedwolf-ai/thin/internal/evaluation"
 	"github.com/paintedwolf-ai/thin/internal/graph"
@@ -69,12 +71,118 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
-	paired := pairTests(old, current)
+	r.analyzeFiles(p, o, current, old)
+	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if a.Severity != b.Severity {
+			return levels[b.Severity] - levels[a.Severity]
+		}
+		if a.Declaration.Path != b.Declaration.Path {
+			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
+		}
+		return a.Declaration.Start - b.Declaration.Start
+	})
+	if o.Limit > 0 && len(r.Groups) > o.Limit {
+		r.Groups = r.Groups[:o.Limit]
+	}
+	for _, g := range r.Groups {
+		r.Run.After[g.Severity]++
+	}
+	r.Run.Complete = len(r.Run.Warnings) == 0 && r.Run.Truncated == 0 && r.Run.Unresolved == 0
+	if o.Explain != "" && len(r.Groups) == 0 {
+		return nil, fmt.Errorf("unknown or stale finding ID")
+	}
+	return r, nil
+}
+
+func uniquePaths(s *snapshot) map[string]string {
+	m := map[string]string{}
+	if s != nil {
+		for path, h := range s.files {
+			if _, ok := m[h]; ok {
+				m[h] = ""
+			} else {
+				m[h] = path
+			}
+		}
+	}
+	return m
+}
+
+// Retain only one file's graphs per worker, including for revision comparisons.
+// Combine reports in path order so scheduling never affects output.
+func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
+	paths := slices.Sorted(maps.Keys(current.selected))
+	reports := make([]*Report, len(paths))
+	workers := o.Workers
+	if workers == 0 {
+		workers = min(6, runtime.GOMAXPROCS(0))
+	}
+	var left, right map[string]string
+	if old != nil {
+		left, right = uniquePaths(old), uniquePaths(current)
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				path := paths[i]
+				tests := current.lower(path)
+				if len(tests) == 0 {
+					continue
+				}
+				var paired map[*graph.Test]*graph.Test
+				if old != nil {
+					from := path
+					if _, ok := old.files[path]; !ok && right[current.files[path]] == path {
+						from = left[current.files[path]]
+					}
+					paired = pairTests(old.lower(from), tests)
+				}
+				part := &Report{Run: Run{Before: map[string]int{}, Languages: map[string]int{}}}
+				part.analyze(p, o, current, old, tests, paired)
+				reports[i] = part
+			}
+		}()
+	}
+	for i := range paths {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	for _, part := range reports {
+		if part == nil {
+			continue
+		}
+		a, b := &r.Run, part.Run
+		a.Tests += b.Tests
+		a.Checks += b.Checks
+		a.Skipped += b.Skipped
+		a.Unrecognized += b.Unrecognized
+		a.Unresolved += b.Unresolved
+		a.Unknown += b.Unknown
+		a.Truncated += b.Truncated
+		a.Observations += b.Observations
+		a.Warnings = append(a.Warnings, b.Warnings...)
+		for k, v := range b.Before {
+			a.Before[k] += v
+		}
+		for k, v := range b.Languages {
+			a.Languages[k] += v
+		}
+		r.Inventory = append(r.Inventory, part.Inventory...)
+		r.Groups = append(r.Groups, part.Groups...)
+	}
+}
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, paired map[*graph.Test]*graph.Test) {
+
 	groups := map[*graph.Test]*Group{}
 	selected := map[*graph.Test]bool{}
 	counts := map[string]int{}
 	families := map[string][]*graph.Test{}
-	for _, t := range current.tests {
+	for _, t := range tests {
 		if key := bucket(t); key != "" {
 			families[key] = append(families[key], t)
 		}
@@ -99,7 +207,11 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			r.Run.Unrecognized++
 		}
 		r.Run.Checks += len(t.Checks)
-		key := digest(t.Path, t.Name)
+		identity := t.Path
+		if prev != nil {
+			identity = prev.Path
+		}
+		key := digest(identity, t.Name)
 		counts[key]++
 		label := t.Name
 		if label == "" {
@@ -150,8 +262,15 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		a := newArena()
 		family := a.family(tests)
 		result := p.Eval("family", fields{"family": family}, a.fact)
+		members := map[string][]graph.Span{}
 		seen := map[string]bool{}
 		result.Matches = slices.DeleteFunc(result.Matches, func(m query.Match) bool {
+			if pair, ok := m.Subject.Data.(*casePair); ok {
+				if !selected[pair.a] && !selected[pair.b] {
+					return true
+				}
+				members[m.Rule.ID] = append(members[m.Rule.ID], pair.a.Span, pair.b.Span)
+			}
 			if seen[m.Rule.ID] {
 				return true
 			}
@@ -167,33 +286,26 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			seen[m.Rule.ID] = true
 			return false
 		})
+		start := len(g.Findings)
 		r.collect(g, a, result)
+		for i := start; i < len(g.Findings); i++ {
+			f := &g.Findings[i]
+			for _, span := range members[f.Rule.ID] {
+				if span != f.Span && !slices.Contains(f.Related, span) {
+					if len(f.Related) < 128 {
+						f.Related = append(f.Related, span)
+					} else {
+						f.Omitted++
+					}
+				}
+			}
+		}
 	}
-	for _, t := range current.tests {
+	for _, t := range tests {
 		if g := groups[t]; g != nil {
 			r.include(g, t, current.files[t.Path], o)
 		}
 	}
-	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
-		if a.Severity != b.Severity {
-			return levels[b.Severity] - levels[a.Severity]
-		}
-		if a.Declaration.Path != b.Declaration.Path {
-			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
-		}
-		return a.Declaration.Start - b.Declaration.Start
-	})
-	if o.Limit > 0 && len(r.Groups) > o.Limit {
-		r.Groups = r.Groups[:o.Limit]
-	}
-	for _, g := range r.Groups {
-		r.Run.After[g.Severity]++
-	}
-	r.Run.Complete = len(r.Run.Warnings) == 0 && r.Run.Truncated == 0 && r.Run.Unresolved == 0
-	if o.Explain != "" && len(r.Groups) == 0 {
-		return nil, fmt.Errorf("unknown or stale finding ID")
-	}
-	return r, nil
 }
 func (r *Report) cut(g *Group, reason string) {
 	r.Run.Truncated++
@@ -203,7 +315,7 @@ func (r *Report) cut(g *Group, reason string) {
 func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	var before string
 	unit := evaluation.Unit{Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
-	if t.Incomplete {
+	if t.Incomplete || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
 	if t.Skipped {
@@ -248,6 +360,9 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 		if a.Rule.Severity != b.Rule.Severity {
 			return levels[b.Rule.Severity] - levels[a.Rule.Severity]
 		}
+		if a.Rule.ID == b.Rule.ID {
+			return strings.Compare(a.ID, b.ID)
+		}
 		return strings.Compare(a.Rule.ID, b.Rule.ID)
 	})
 	r.Groups = append(r.Groups, g)
@@ -263,31 +378,23 @@ func changed(a, b *snapshot, old, t *graph.Test) bool {
 	}
 	return false
 }
-func pairTests(a, b *snapshot) map[*graph.Test]*graph.Test {
-	out := map[*graph.Test]*graph.Test{}
-	if a == nil {
-		return out
-	}
-	index := func(s *snapshot) map[string]*graph.Test {
+func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
+	index := func(tests []*graph.Test) map[string]*graph.Test {
 		m := map[string]*graph.Test{}
-		for _, t := range s.tests {
-			for _, k := range []string{digest(t.Path, t.Name), digest(s.files[t.Path], t.Name)} {
-				if _, ok := m[k]; ok {
-					m[k] = nil
-				} else {
-					m[k] = t
-				}
+		for _, t := range tests {
+			if _, ok := m[t.Name]; ok {
+				m[t.Name] = nil
+			} else {
+				m[t.Name] = t
 			}
 		}
 		return m
 	}
+	out := map[*graph.Test]*graph.Test{}
 	left, right := index(a), index(b)
-	for _, t := range b.tests {
-		for _, k := range []string{digest(t.Path, t.Name), digest(b.files[t.Path], t.Name)} {
-			if right[k] == t && left[k] != nil {
-				out[t] = left[k]
-				break
-			}
+	for k, t := range right {
+		if t != nil && left[k] != nil {
+			out[t] = left[k]
 		}
 	}
 	return out

@@ -24,10 +24,17 @@ thin predicates [show NAME]
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Run thin scan --help for options. Use --all to inspect uncalibrated observations.`
 
+func requestsRedaction(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		key, _, _ := strings.Cut(arg, "=")
+		return key == "-redact" || key == "--redact"
+	})
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
-		if slices.Contains(os.Args, "--redact") {
+		if requestsRedaction(os.Args) {
 			err = errors.New("request failed (details withheld)")
 		}
 		fmt.Fprintln(os.Stderr, "thin:", err)
@@ -54,7 +61,7 @@ func run(args []string) error {
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
-	if *mask || slices.Contains(args, "--redact") {
+	if requestsRedaction(args) {
 		fs.SetOutput(io.Discard)
 	}
 	if err := fs.Parse(args[1:]); err != nil {
@@ -86,6 +93,9 @@ func run(args []string) error {
 		return err
 	}
 	if validate {
+		if *mask {
+			return errors.New("inspection unavailable under redaction")
+		}
 		fmt.Printf("%d rules, %d predicates, digest %s\n", len(plan.Rules), len(plan.Predicates), plan.Digest)
 		return nil
 	}

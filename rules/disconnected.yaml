@@ -10,30 +10,19 @@ rules:
     as: op
     where:
       all:
-      - fact:
-        - production
-        - op
-      - fact:
-        - pure
-        - op
-      - fact:
-        - total
-        - op
+      - fact: [production, op]
+      - fact: [pure, op]
+      - fact: [total, op]
       - every:
           from: op.results
           as: result
           where:
-            call:
-            - value.unobserved
-            - test
-            - result
+            call: [value.unobserved, test, result]
       - exists:
           from: test.checks
           as: check
           where:
-            fact:
-            - reachable
-            - check
+            fact: [reachable, check]
   witness: effect_trace
   risk: All results of this operation can be discarded without affecting a check.
   advice: Identify which observable property the operation should guarantee.

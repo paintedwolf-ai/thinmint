@@ -10,16 +10,12 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - oracle.mock_return
-        - item
+      - call: [oracle.mock_return, item]
       - every:
           from: test.checks
           as: c
           where:
-            call:
-            - oracle.mock_return
-            - c
+            call: [oracle.mock_return, c]
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
@@ -32,9 +28,7 @@ rules:
     from: test.checks
     as: item
     where:
-      call:
-      - oracle.copied_field
-      - item
+      call: [oracle.copied_field, item]
   witness: paired_slice
   risk: The fixture already supplies this field.
   advice: Verify a computed property.
@@ -48,18 +42,10 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - equality
-        - item
+      - fact: [equality, item]
       - not:
-          fact:
-          - same
-          - item.subject
-          - item.expected
-      - fact:
-        - identity_projection
-        - item.expected
-        - item.subject
+          fact: [same, item.subject, item.expected]
+      - fact: [identity_projection, item.expected, item.subject]
   witness: paired_slice
   risk: The expected operand reproduces the observed value.
   advice: Compute an independent expectation.
@@ -73,26 +59,12 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - equality
-        - item
+      - fact: [equality, item]
       - not:
-          fact:
-          - same
-          - item.subject
-          - item.expected
-      - fact:
-        - same_target
-        - item.subject.origin
-        - item.expected.origin
-      - fact:
-        - same_state
-        - item.subject.origin
-        - item.expected.origin
-      - fact:
-        - same_inputs
-        - item.subject.origin
-        - item.expected.origin
+          fact: [same, item.subject, item.expected]
+      - fact: [same_target, item.subject.origin, item.expected.origin]
+      - fact: [same_state, item.subject.origin, item.expected.origin]
+      - fact: [same_inputs, item.subject.origin, item.expected.origin]
   witness: paired_slice
   risk: Both answers use the same pure implementation.
   advice: Use a separate reference or an invariant.
@@ -106,19 +78,10 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - production
-        - item
-      - fact:
-        - pure
-        - item
-      - fact:
-        - total
-        - item
-      - call:
-        - effect.killed
-        - test
-        - item
+      - fact: [production, item]
+      - fact: [pure, item]
+      - fact: [total, item]
+      - call: [effect.killed, test, item]
   witness: effect_trace
   risk: The checked value has replaced the operation result.
   advice: Observe the result before overwriting it.
@@ -132,16 +95,12 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - production
-        - item
+      - fact: [production, item]
       - exists:
           from: item.effects
           as: e
           where:
-            fact:
-            - observable
-            - e
+            fact: [observable, e]
       - every:
           from: test.checks
           as: c
@@ -150,15 +109,9 @@ rules:
               from: item.results
               as: r
               where:
-                fact:
-                - same
-                - c.subject
-                - r
+                fact: [same, c.subject, r]
       - not:
-          call:
-          - effect.verified_write
-          - test
-          - item
+          call: [effect.verified_write, test, item]
   witness: effect_trace
   risk: The return status can pass without the expected write.
   advice: Read back the affected state.
@@ -172,17 +125,10 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - conditional
-        - item
+      - fact: [conditional, item]
       - not:
-          fact:
-          - early_return
-          - item
-      - call:
-        - path.unchecked_success
-        - test
-        - item
+          fact: [early_return, item]
+      - call: [path.unchecked_success, test, item]
   witness: feasible_path
   risk: A successful branch avoids every assertion.
   advice: Check the fallback branch.
@@ -196,12 +142,8 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - caught_failure
-        - item
-      - fact:
-        - successful
-        - item
+      - fact: [caught_failure, item]
+      - fact: [successful, item]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.

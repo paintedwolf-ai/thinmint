@@ -303,3 +303,22 @@ func TestBlockScope(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapedStorage(t *testing.T) {
+	for _, allocation := range []string{"obj:=Thing{Status:&zero}; *clone(obj).Status=1", "write(&zero)", "pointer:=&zero; zero=0; *pointer=1"} {
+		r := one(t, "a_test.go", fmt.Sprintf(`package p
+func TestA(t *testing.T){
+ zero:=0; copy:=zero
+ %s
+ if zero!=0 { t.Fatal() }
+ if copy!=0 { t.Fatal() }
+}`, allocation))
+		if len(r.Checks) != 2 {
+			t.Fatalf("checks: %+v", r)
+		}
+		load, copy := r.Checks[0].Operands[0], r.Checks[1].Operands[0]
+		if !load.Unknown || copy.Unknown || copy.Kind != "number" || load == copy {
+			t.Fatalf("%s: load=%+v copy=%+v", allocation, load, copy)
+		}
+	}
+}

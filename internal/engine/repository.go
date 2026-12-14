@@ -2,7 +2,6 @@ package engine
 
 import (
 	"bufio"
-
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -24,7 +23,7 @@ type snapshot struct {
 	bad      map[string]bool
 	digest   string
 	warnings []string
-	tests    []*graph.Test
+	lower    func(string) []*graph.Test
 	support  int
 }
 
@@ -208,7 +207,7 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
-	index.Tests(tracked, func(t *graph.Test) { s.tests = append(s.tests, t) })
+	s.lower = index.Lowerer(tracked)
 	slices.Sort(s.warnings)
 	return s, nil
 }

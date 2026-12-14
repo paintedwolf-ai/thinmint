@@ -10,25 +10,10 @@ rules:
     as: producer
     where:
       all:
-      - fact:
-        - transforms
-        - producer
-      - call:
-        - value.feeds
-        - producer
-        - actual
-      - call:
-        - value.feeds
-        - producer
-        - expected
-      - none:
-          from: test.checks
-          as: check
-          where:
-            fact:
-            - independently_constrains
-            - check
-            - producer
+      - fact: [equality, assertion]
+      - call: [oracle.shared_transform, producer, actual, expected]
+      - not:
+          call: [oracle.independent, test, producer]
   witness: paired_slice
   risk: A defect in the common computation can affect both answers.
   advice: Derive an independent expected value or state a separate invariant.

@@ -10,13 +10,8 @@ rules:
     as: route
     where:
       all:
-      - fact:
-        - early_return
-        - route
-      - call:
-        - path.unchecked_success
-        - test
-        - route
+      - fact: [early_return, route]
+      - call: [path.unchecked_success, test, route]
   witness: feasible_path
   risk: The test can return successfully before any check runs.
   advice: Verify whether this branch should fail or skip explicitly.

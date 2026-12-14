@@ -2,8 +2,9 @@
 package engine
 
 import (
-	"github.com/paintedwolf-ai/thin/internal/query"
 	"strings"
+
+	"github.com/paintedwolf-ai/thin/internal/query"
 )
 
 type node = query.Node
@@ -44,7 +45,7 @@ func Registry() query.Registry {
 	}
 	add("member used", "Value")
 	add("identity_projection", "Value", "Value")
-	add("same_spelling positive_constant", "Check")
+	add("direct_operands same_spelling positive_constant", "Check")
 	add("same", "T", "T")
 	add("contains", "[]T", "T")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
@@ -55,7 +56,7 @@ func Registry() query.Registry {
 	add("overwrites", "Operation", "Value")
 	add("escapes observable", "Effect")
 	add("successful early_return conditional caught_failure", "Path")
-	add("implies paired", "Check", "Check")
+	add("implies paired lost_oracle", "Check", "Check")
 	add("independently_constrains observes_effect verifies_invocation", "Check", "Operation")
 	add("accepts", "Test", "Value", "Substitute")
 	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")

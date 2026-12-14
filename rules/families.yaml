@@ -10,13 +10,8 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - family.compatible
-        - item
-      - fact:
-        - accepts_pair
-        - item
-        - constant
+      - call: [family.compatible, item]
+      - fact: [accepts_pair, item, constant]
   witness: case_matrix
   risk: One fixed response satisfies the family.
   advice: Check distinctions between different inputs.
@@ -29,10 +24,7 @@ rules:
     from: family.pairs
     as: item
     where:
-      fact:
-      - same_expression
-      - item.left
-      - item.right
+      fact: [same_expression, item.left, item.right]
   witness: case_matrix
   risk: These assertions share syntax.
   advice: Compare setup and independent contracts.
@@ -46,15 +38,9 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - same_shape
-        - item.left
-        - item.right
+      - fact: [same_shape, item.left, item.right]
       - not:
-          fact:
-          - same_expression
-          - item.left
-          - item.right
+          fact: [same_expression, item.left, item.right]
   witness: case_matrix
   risk: Only literal syntax differs in these assertions.
   advice: Check whether these cases exercise distinct behavior.
@@ -68,18 +54,9 @@ rules:
     as: item
     where:
       all:
-      - fact:
-        - same_slice
-        - item.left
-        - item.right
-      - fact:
-        - same_expression
-        - item.left
-        - item.right
-      - fact:
-        - same_operation
-        - item.left
-        - item.right
+      - fact: [same_slice, item.left, item.right]
+      - fact: [same_expression, item.left, item.right]
+      - fact: [same_operation, item.left, item.right]
   witness: case_matrix
   risk: The resolved slices match.
   advice: Consider whether different state or setup matters.
@@ -93,13 +70,8 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - family.compatible
-        - item
-      - fact:
-        - same_slice
-        - item.left
-        - item.right
+      - call: [family.compatible, item]
+      - fact: [same_slice, item.left, item.right]
   witness: case_matrix
   risk: The modeled cases exercise the same property.
   advice: Check partition boundaries.
@@ -113,13 +85,8 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - family.compatible
-        - item
-      - fact:
-        - accepts_pair
-        - item
-        - swapped
+      - call: [family.compatible, item]
+      - fact: [accepts_pair, item, swapped]
   witness: case_matrix
   risk: The cases accept two interchangeable outputs.
   advice: Check which output belongs to which case.
@@ -133,10 +100,7 @@ rules:
     as: item
     where:
       all:
-      - call:
-        - value.unobserved
-        - test
-        - item
+      - call: [value.unobserved, test, item]
       - none:
           from: test.operations
           as: op
@@ -145,14 +109,9 @@ rules:
               from: op.arguments
               as: arg
               where:
-                fact:
-                - depends_on
-                - arg
-                - item
+                fact: [depends_on, arg, item]
       - not:
-          fact:
-          - used
-          - item
+          fact: [used, item]
   witness: source_span
   risk: The row varies an unused input.
   advice: Exercise the parameter in the behavior.

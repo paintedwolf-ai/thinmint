@@ -51,6 +51,7 @@ predicates:
     - fact: [equality, c]
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
+    - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
 - name: check.positive
   params: [{c: Check}]

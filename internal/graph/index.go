@@ -137,10 +137,25 @@ func (p *program) resolve(caller *unit, name string) *unit {
 
 // Tests visits one independent graph per declaration or statically expanded row.
 func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
-	p := program{files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	lower := idx.Lowerer(tracked)
 	var paths []string
-	for path, m := range idx.files {
+	for path := range idx.files {
 		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		for _, t := range lower(path) {
+			visit(t)
+		}
+	}
+}
+
+// Lowerer shares the frozen definition index across independent file analyses.
+func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
+	p := program{files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+
+	for _, m := range idx.files {
+
 		for i := range m.defs {
 			u := &m.defs[i]
 			if u.test {
@@ -154,8 +169,9 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 			}
 		}
 	}
-	sort.Strings(paths)
-	for _, path := range paths {
+	return func(path string) []*Test {
+		var tests []*Test
+		visit := func(t *Test) { tests = append(tests, t) }
 		m := p.files[path]
 		for i := range m.defs {
 			u := &m.defs[i]
@@ -170,5 +186,6 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 				visit(p.lower(u, row, u.name+"["+strconv.Itoa(index)+"]"))
 			}
 		}
+		return tests
 	}
 }

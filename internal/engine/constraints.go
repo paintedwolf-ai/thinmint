@@ -57,8 +57,29 @@ func (p constraint) eval(x answer) query.Truth {
 	case "present":
 		return query.True
 	case "truthy":
-		if x.Kind == "bool" {
-			return truth(x.Raw == "true")
+		switch x.Kind {
+		case "bool", "number", "text":
+			return truth(!x.empty())
+		}
+		return query.Unknown
+	case "length":
+		if p.want.Kind != "number" {
+			return query.Unknown
+		}
+		switch x.Kind {
+		case "text":
+			// ASCII has identical byte, code point and UTF-16 lengths.
+			for _, ch := range x.Raw {
+				if ch > 127 {
+					return query.Unknown
+				}
+			}
+			return truth(int64(len(x.Raw)) == p.want.int())
+		case "collection":
+			var items []string
+			if json.Unmarshal([]byte(x.Raw), &items) == nil {
+				return truth(int64(len(items)) == p.want.int())
+			}
 		}
 		return query.Unknown
 	case "contains", "excludes":
@@ -120,28 +141,39 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		return nil, constraint{}, false
 	}
 	want, ok := literal(c.Operands[1])
-	if !ok && c.Kind == "equal" {
+	op := c.Kind
+	if !ok {
+		switch op {
+		case "equal", "not_equal":
+		case "gt", "ge", "lt", "le":
+			op = map[string]string{"gt": "lt", "ge": "le", "lt": "gt", "le": "ge"}[op]
+		default:
+			return nil, constraint{}, false
+		}
 		want, ok = literal(v)
 		v = c.Operands[1]
 	}
-	return v, constraint{c.Kind, want}, ok
+	return v, constraint{op, want}, ok
 }
 func implies(a, b *graph.Check) query.Truth {
 	x, l, ok := lower(a)
 	y, r, ok2 := lower(b)
-	if !ok || !ok2 || x != y || x.Unknown {
+	if !ok || !ok2 || x != y || x.Unknown || len(a.Controls)+len(b.Controls) > 0 {
 		return query.Unknown
 	}
 	if l.op == "equal" {
+		if x.Type != "" && x.Type != l.want.Kind {
+			return query.Unknown
+		}
 		return r.eval(l.want)
 	}
 	if l.op == r.op && l.op == "contains" && x.Type == "text" {
 		return r.eval(l.want)
 	}
-	if l.op == r.op && l.op == "excludes" && x.Type == "text" && l.want.Raw != "" {
+	if l.op == r.op && l.op == "excludes" && x.Type == "text" && l.want.Kind == "text" && r.want.Kind == "text" && l.want.Raw != "" {
 		return truth(strings.Contains(r.want.Raw, l.want.Raw))
 	}
-	if l.want.Kind == "number" && r.want.Kind == "number" {
+	if l.want.Kind == "number" && r.want.Kind == "number" && l.op != "length" && r.op != "length" {
 		// These representatives partition the entire signed integer line at
 		// each predicate boundary, including singleton equality classes.
 		sat := false
@@ -184,11 +216,25 @@ type domain struct {
 }
 
 func requirements(t *graph.Test) (domain, bool) {
-	var d domain
-	if t == nil || t.Skipped || len(t.Checks) == 0 || len(t.Checks) > 256 {
+	return requirementsWithType(t, "")
+}
+
+// For a paired revision, a previously established result type constrains the
+// candidate even when the new checks (e.g. presence) no longer name a type.
+func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
+	d := domain{kind: typHint}
+	if t == nil || t.Skipped || t.Incomplete || len(t.Checks) == 0 || len(t.Checks) > 256 {
 		return d, false
 	}
+	for _, route := range t.Paths {
+		if route.Unknown || !route.Successful || len(route.Checks) != len(t.Checks) || route.CaughtFailure {
+			return d, false
+		}
+	}
 	for _, c := range t.Checks {
+		if len(c.Controls) != 0 {
+			return d, false
+		}
 		v, p, ok := lower(c)
 		if !ok || v == nil || v.Unknown {
 			return d, false
@@ -201,7 +247,7 @@ func requirements(t *graph.Test) (domain, bool) {
 		}
 		d.subject = v
 		typ := v.Type
-		if typ == "" && p.op != "contains" && p.op != "excludes" {
+		if typ == "" && p.op != "contains" && p.op != "excludes" && p.op != "length" {
 			typ = p.want.Kind
 		}
 		if typ != "" && d.kind != "" && typ != d.kind {
@@ -211,6 +257,9 @@ func requirements(t *graph.Test) (domain, bool) {
 			d.kind = typ
 		}
 		d.checks = append(d.checks, p)
+	}
+	if d.kind == "" && len(d.checks) == 1 && d.checks[0].op == "truthy" {
+		d.kind = "bool"
 	}
 	return d, d.kind != ""
 }
@@ -245,7 +294,11 @@ func candidates(ds ...domain) []answer {
 					parts = append(parts, p.want.Raw)
 				}
 			case "number":
-				out = append(out, boundaries(p.want.int())...)
+				if p.op == "length" && p.want.int() >= 0 && p.want.int() <= 256 {
+					out = append(out, answer{"text", strings.Repeat("a", int(p.want.int()))})
+				} else {
+					out = append(out, boundaries(p.want.int())...)
+				}
 			}
 		}
 	}
