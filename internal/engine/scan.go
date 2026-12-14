@@ -139,7 +139,18 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					if _, ok := old.files[path]; !ok && right[current.files[path]] == path {
 						from = left[current.files[path]]
 					}
-					paired = pairTests(old.lower(from), tests)
+					previous := old.lower(from)
+					paired = pairTests(previous, tests)
+					// Byte-identical files preserve declaration order and spans, even
+					// when different test callbacks share the same display name.
+					if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
+						for j, t := range tests {
+							prior := previous[j]
+							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End {
+								paired[t] = prior
+							}
+						}
+					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
 				part.analyze(p, o, current, old, tests, paired)

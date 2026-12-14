@@ -88,7 +88,7 @@ func run(args []string) error {
 	if cmd == "rules" && len(rest) == 1 {
 		switch rest[0] {
 		case "schema":
-			fmt.Println(string(engine.Registry().Schema()))
+			fmt.Print(string(engine.Registry().Schema()))
 			return nil
 		case "reference":
 			fmt.Print(engine.Registry().Reference())

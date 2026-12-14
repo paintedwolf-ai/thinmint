@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -130,5 +131,27 @@ func TestTerminalAndRedactionBoundaries(t *testing.T) {
 		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
 			t.Fatalf("unsafe terminal code point %U", r)
 		}
+	}
+}
+
+func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
+	files := map[string]string{
+		"test_cases.py": "def test_dup():\n    assert 'ready' in Path('notes.md').read_text()\n\ndef test_dup():\n    assert 2 == 2\n",
+		"notes.md":      "ready",
+	}
+	scanRevisions(t, files, files)
+	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Inventory) != 1 || r.Inventory[0].Line != 1 || slices.Contains(r.Inventory[0].Rules, "T101") {
+		t.Fatalf("wrong impacted declarations: %+v", r.Inventory)
 	}
 }

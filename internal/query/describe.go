@@ -65,7 +65,7 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 		if kind == "predicates" {
 			i, _ := slices.BinarySearchFunc(p.Predicates, id, func(p Predicate, k string) int { return strings.Compare(p.Name, k) })
 			pred := p.Predicates[i]
-			fmt.Fprintf(&buf, "%s(%s)  %s:%d:%d\n", id, strings.Join(pred.Params, ", "), pred.Span.File, pred.Span.Line, pred.Span.Column)
+			fmt.Fprintf(&buf, "%s(%s)  %q:%d:%d\n", id, strings.Join(pred.Params, ", "), pred.Span.File, pred.Span.Line, pred.Span.Column)
 		} else {
 			i, _ := slices.BinarySearchFunc(p.Rules, id, func(r Rule, k string) int { return strings.Compare(r.ID, k) })
 			r := p.Rules[i]
@@ -73,7 +73,7 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 			if r.Observation {
 				level += " observation"
 			}
-			fmt.Fprintf(&buf, "%s  [%s] %s  %s:%d:%d\n", id, level, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
+			fmt.Fprintf(&buf, "%s  [%s] %q  %q:%d:%d\n", id, level, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
 		}
 		list := func(label string, values []string) {
 			if len(values) > 0 {
