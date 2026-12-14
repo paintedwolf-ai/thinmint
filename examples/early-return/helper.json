@@ -1,0 +1,25 @@
+{
+  "schema": "thin.rules/v1",
+  "predicates": [
+    {
+      "name": "trial.checks_items",
+      "params": [
+        {
+          "subject": "Test"
+        }
+      ],
+      "where": {
+        "exists": {
+          "from": "subject.loops",
+          "as": "loop",
+          "where": {
+            "call": [
+              "loop.checks_element",
+              "loop"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

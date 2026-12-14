@@ -322,3 +322,19 @@ func TestA(t *testing.T){
 		}
 	}
 }
+
+func TestPartialPathsCannotResolveTrackedReads(t *testing.T) {
+	leaf := &Value{Kind: "text", Raw: "'notes.md'"}
+	parent := &Value{Kind: "path", Name: "__dirname"}
+	for _, v := range []*Value{
+		{Kind: "path", Name: "join", Args: []*Value{parent}},
+		{Kind: "path", Name: "resolve"},
+		{Kind: "path", Name: "parent"},
+		{Kind: "path", Name: "join", Args: []*Value{parent, leaf}, Unknown: true},
+	} {
+		read := &Value{Kind: "call", Name: ".read_text", Args: []*Value{v}}
+		if name, _ := trackedRead(read, map[string]bool{"notes.md": true}); name != "" {
+			t.Fatal(name)
+		}
+	}
+}
