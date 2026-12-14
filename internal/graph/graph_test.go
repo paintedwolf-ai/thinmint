@@ -263,3 +263,43 @@ func TestA(t *testing.T){ if x() != 4 { t.Fatal() } }`,
 		}
 	}
 }
+
+func TestBranchProvenance(t *testing.T) {
+	r := one(t, "test_a.py", `def verify(input):
+    assert input == 1
+def test_control():
+    x = produce()
+    allowed = accept(x)
+    mock.return_value = 1
+    if allowed:
+        verify(x)
+        mock.return_value = 2
+    assert mock() == 1
+`)
+	if len(r.Checks) != 2 || len(r.Checks[0].Controls) != 1 || !depends(r.Checks[0].Controls[0], r.Checks[0].Operands[0]) {
+		t.Fatalf("control edges on helper call %+v", r)
+	}
+	c := r.Checks[1]
+	if len(c.Controls) != 0 || !c.Operands[0].Origin.Unknown {
+		t.Fatalf("conditional setup leaked to join %+v", c)
+	}
+}
+
+func TestBlockScope(t *testing.T) {
+	for _, c := range []struct {
+		declaration string
+		join        bool
+	}{{"let ", false}, {"", true}} {
+		r := one(t, "a.test.ts", fmt.Sprintf(`it("branch",()=>{
+			let result=run()
+			if(flag){ %sresult=other(); expect(result).toBe(1) }
+			expect(result).toBe(2)
+		})`, c.declaration))
+		before := r.Operations[0].Results[0]
+		inside := r.Checks[0].Operands[0]
+		after := r.Checks[1].Operands[0]
+		if inside == before || depends(after, inside) != c.join || !depends(after, before) {
+			t.Fatalf("branch %q: before=%v, inside=%v, after=%v", c.declaration, before, inside, after)
+		}
+	}
+}

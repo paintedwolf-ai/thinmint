@@ -154,7 +154,7 @@ func (f *frame) call(v *Value) {
 	f.targets++
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}, caller: o}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
 	for i, name := range target.params {
 		child.vars[name] = v.Args[i]
 	}
@@ -299,7 +299,7 @@ func (f *frame) write(e event) {
 }
 
 func (f *frame) check(e event) {
-	c := &Check{Span: e.at, Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant}
 	for _, arg := range e.args {
 		c.Original = append(c.Original, arg.raw)
 		c.Operands = append(c.Operands, f.resolve(arg))
@@ -323,11 +323,27 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 		b.vars[binding] = element
 	}
 	b.run(body)
+	// A block-local declaration shadows the outer binding only inside the
+	// branch. Assignments in Python, by contrast, have function scope.
+	if f.u.lang != "py" {
+		for _, e := range body {
+			if e.declare {
+				for _, name := range e.names {
+					b.vars[name] = f.vars[name]
+				}
+			}
+		}
+		if binding != "" {
+			b.vars[binding] = f.vars[binding]
+		}
+	}
 	return &b
 }
 
 func (f *frame) join(left, right *frame) {
-	for key, old := range f.vars {
+	// Preserve the same visitation order when multiple names need joins.
+	for _, key := range slices.Sorted(maps.Keys(f.vars)) {
+		old := f.vars[key]
 		a, b := left.vars[key], right.vars[key]
 		if a == old && b == old {
 			continue
@@ -337,6 +353,11 @@ func (f *frame) join(left, right *frame) {
 			continue
 		}
 		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
+	}
+	for name, original := range f.mocks {
+		if left.mocks[name] != original || right.mocks[name] != original {
+			delete(f.mocks, name)
+		}
 	}
 }
 

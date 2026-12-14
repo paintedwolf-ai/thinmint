@@ -33,7 +33,7 @@ type Check struct {
 	Span
 	Kind, Expr, Variant string
 	Bare                bool
-	Operands            []*Value
+	Operands, Controls  []*Value
 	Original            []string
 }
 
