@@ -182,9 +182,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			u.projection = b.projectText(body, u.params)
 		}
 	}
-	if test && b.lang == "go" {
+	if b.lang == "go" {
 		args := children(field(body.Parent(), "parameters"))
-		if len(args) > 0 && b.text(field(args[0], "type")) == "*testing.T" {
+		if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
 			u.testingParam = b.text(field(args[0], "name"))
 		}
 	}

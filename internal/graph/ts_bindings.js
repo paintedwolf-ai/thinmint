@@ -36,19 +36,25 @@ for (const {lang,source} of files) {
        d.parent.flags & ts.NodeFlags.Const && d.end<expr.pos) return binding(d.initializer,depth+1);
   }
   const calls=[];
-  let start=0, offset=0;
   function visit(n){
     if(ts.isCallExpression(n)){
       const ref=binding(n.expression);
       if(ref && !ref.namespace){
-        const pos=n.getStart(file);
-        offset+=Buffer.byteLength(source.slice(start,pos));start=pos;
-        calls.push([offset,ref.name]);
+        calls.push([n.getStart(file),n.end,ref.name]);
       }
     }
     ts.forEachChild(n,visit);
   }
   visit(file);
-  result.push(calls);
+  // A chain may contain several calls starting at the same offset.
+  // Convert both UTF-16 bounds in one pass over the source.
+  const offsets=new Map();
+  let start=0, offset=0;
+  for(const pos of calls.flatMap(([a,b])=>[a,b]).sort((a,b)=>a-b)){
+    offset+=Buffer.byteLength(source.slice(start,pos));
+    start=pos;
+    offsets.set(pos,offset);
+  }
+  result.push(calls.map(([a,b,ref])=>[offsets.get(a),offsets.get(b),ref]));
 }
 process.stdout.write(JSON.stringify(result));

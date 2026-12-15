@@ -73,7 +73,7 @@ func (f *frame) callTarget(v *Value) *unit {
 	}
 	m := f.p.files[f.u.Path]
 	if m.tsTargets != nil {
-		if ref, ok := m.tsTargets[v.Start]; ok {
+		if ref, ok := m.tsTargets[tsCall{v.Start, v.End}]; ok {
 			return f.p.resolve(f.u, ref)
 		}
 		if _, imported := m.imports[alias]; imported {

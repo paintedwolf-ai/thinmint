@@ -120,6 +120,9 @@ func (f *frame) resolve(x term) *Value {
 		}
 	}
 	if x.kind == "id" {
+		if f.caller == nil && f.u.testingParam != "" && x.raw == f.u.testingParam {
+			v.testingHandle = true
+		}
 		f.capturedReads(v)
 		if f.p.globals[f.u.scope+"\x00"+x.raw] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
@@ -150,12 +153,6 @@ func (f *frame) resolve(x term) *Value {
 	return f.add(v)
 }
 
-func (f *frame) testHandle() string {
-	if f.u.helper && f.caller != nil && len(f.caller.Arguments) > 0 {
-		return f.caller.Arguments[0].Raw
-	}
-	return f.u.handle()
-}
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
@@ -203,8 +200,7 @@ func (f *frame) call(v *Value) {
 		return
 	}
 	if target.helper {
-		handle := f.u.handle()
-		if handle == "" || len(v.Args) == 0 || v.Args[0].Unknown || v.Args[0].Kind != "id" || v.Args[0].Raw != f.testHandle() {
+		if len(v.Args) == 0 || v.Args[0].Unknown || !v.Args[0].testingHandle {
 			o.Unknown = true
 			f.test.unknownAt("unresolved helper handle", v.Span)
 			return

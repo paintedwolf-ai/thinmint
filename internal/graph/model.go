@@ -52,6 +52,7 @@ type Read struct {
 	Source string
 }
 type Value struct {
+	testingHandle  bool
 	ShapeKind      ShapeKind
 	MemberCall     bool
 	textView       bool

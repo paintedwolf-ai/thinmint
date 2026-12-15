@@ -18,6 +18,8 @@ import (
 //go:embed ts_bindings.js
 var tsBridge string
 
+type tsCall struct{ start, end int }
+
 type tsInput struct {
 	Lang   string `json:"lang"`
 	Source string `json:"source"`
@@ -125,14 +127,14 @@ func (idx *Index) BindTypeScript() error {
 		for j, calls := range results {
 			path := names[first+j]
 			m := idx.files[path]
-			m.tsTargets = map[int]string{}
+			m.tsTargets = map[tsCall]string{}
 			for _, pair := range calls {
-				var start int
+				var site tsCall
 				var ref string
-				if len(pair) != 2 || json.Unmarshal(pair[0], &start) != nil || json.Unmarshal(pair[1], &ref) != nil || start < 0 || start >= len(batch[j].Source) {
+				if len(pair) != 3 || json.Unmarshal(pair[0], &site.start) != nil || json.Unmarshal(pair[1], &site.end) != nil || json.Unmarshal(pair[2], &ref) != nil || site.start < 0 || site.end <= site.start || site.end > len(batch[j].Source) || ref == "" || m.tsTargets[site] != "" {
 					return errors.New("invalid TypeScript binding")
 				}
-				m.tsTargets[start] = ref
+				m.tsTargets[site] = ref
 			}
 			idx.files[path] = m
 		}

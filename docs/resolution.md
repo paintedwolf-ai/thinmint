@@ -12,3 +12,7 @@ The scan uses only the tracked snapshot for project definitions. The source inde
 Supply `--typescript /absolute/trusted/typescript/lib/typescript.js` at the checkout root to use an existing, trusted installation and a trusted Node executable on PATH. Both tools must reside outside the scanned checkout. The compiler is executable code. Verify its origin before opting in. No tools are downloaded or auto-selected from the project.
 
 The bridge runs in a new temporary directory with an empty environment, synthetic file names, and an in-memory TypeScript host. It uses the checker for lexical import identities and immutable alias chains up to eight links. It does not read project configuration, plugins or dependency declarations. Files with relative imports are passed on stdin in batches. Each file is limited to 512 KiB and the snapshot to 64 MiB of eligible inputs. Each process has a 512 MiB V8 old-space limit and an 8 MiB output limit. A 60-second timeout applies to the whole pass per snapshot. A failed tool or invalid output stops the scan. Unsupported syntax and unresolved symbols remain opaque.
+
+The TypeScript binding key includes both UTF-8 byte offsets of the call expression. A method invoked on a returned object and the call that produced that object can start at the same position. Only the matching span receives the resolved import.
+
+An active Go test handle travels as a value through helper calls, including functions that return setup data. Passing a different object with a familiar parameter name cannot establish a testing assertion.

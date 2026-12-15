@@ -106,3 +106,16 @@ func TestRows(parent *testing.T){
 		t.Fatal(py)
 	}
 }
+
+func TestReturningHelperPropagatesOnlyActiveHandle(t *testing.T) {
+	for _, arg := range []string{"active", "other"} {
+		u := one(t, "q_test.go", `package q
+import "testing"
+func expect(tb testing.TB,n int){tb.Helper();if n!=3{tb.Fatal()}}
+func load(label string,h *testing.T) int {expect(h,read());return 2}
+func TestA(active *testing.T){v:=load("key",`+arg+`);if v!=2{active.Fatal()}}`)
+		if (len(u.Checks) == 2) != (arg == "active") || u.Incomplete != (arg == "other") {
+			t.Fatalf("%s: %+v", arg, u)
+		}
+	}
+}

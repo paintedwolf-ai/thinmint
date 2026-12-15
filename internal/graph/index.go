@@ -25,7 +25,7 @@ type module struct {
 	classes        map[int]classScope
 	bases          map[string]string
 	tsSource       string
-	tsTargets      map[int]string
+	tsTargets      map[tsCall]string
 	exports        map[string]string
 	qualifiers     map[int]string
 	bindingFailure string
