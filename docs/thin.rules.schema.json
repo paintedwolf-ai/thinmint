@@ -425,6 +425,32 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "check_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -550,6 +576,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "direct_observation"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "direct_operands"
                 },
                 {
@@ -660,10 +699,49 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "error_result"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "escapes"
                 },
                 {
                   "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "establishes"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
+                  ]
                 }
               ],
               "type": "array"
@@ -735,6 +813,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "independent_expectation"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -981,6 +1072,19 @@
               "prefixItems": [
                 {
                   "const": "observable"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "observations_complete"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1653,10 +1757,12 @@
                 "Change",
                 "Check",
                 "CheckPair",
+                "ConstraintObservation",
                 "Effect",
                 "Family",
                 "Loop",
                 "LoopVisit",
+                "Loss",
                 "Observation",
                 "Operation",
                 "Output",
@@ -1737,6 +1843,7 @@
             "effect_trace",
             "feasible_path",
             "implication",
+            "observation_trace",
             "paired_slice",
             "revision_pair",
             "source_span",

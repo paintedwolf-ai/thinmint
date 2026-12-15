@@ -12,6 +12,13 @@ import (
 
 func location(x any) graph.Span {
 	switch v := x.(type) {
+	case *loss:
+		return location(v.after[0])
+	case *constraintObservation:
+		if v.check != nil {
+			return v.check.Span
+		}
+		return v.operation.Span
 	case *graph.Summary:
 		return v.Span
 	case *graph.Output:
@@ -53,6 +60,13 @@ func clip(s string) string {
 }
 func evidence(x any) string {
 	switch v := x.(type) {
+	case *loss:
+		return clip(v.evidence())
+	case *constraintObservation:
+		if v.check != nil {
+			return clip(evidence(v.operation) + " → " + v.check.Expr)
+		}
+		return evidence(v.operation)
 	case *observation:
 		return clip(v.checks[0].Expr)
 	case *[]*graph.Test:
@@ -104,6 +118,20 @@ func evidence(x any) string {
 	return ""
 }
 
+func observationSites(o *constraintObservation, related func(graph.Span)) {
+	related(o.operation.Span)
+	if o.check != nil {
+		related(o.check.Span)
+		related(o.check.CallSite)
+	}
+	if o.result != nil {
+		related(o.result.Span)
+	}
+	if o.expected != nil {
+		related(o.expected.Span)
+	}
+}
+
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectRelated(g, a, result, nil)
 }
@@ -132,6 +160,19 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			related(s)
 		}
 		switch v := data.(type) {
+		case *loss:
+			observationSites(v.before, related)
+			for _, o := range v.after {
+				observationSites(o, related)
+			}
+			f.Witness = &Witness{"revision_pair", v.candidate, "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
+		case *constraintObservation:
+			observationSites(v, related)
+			trace := v.kind
+			if v.check != nil {
+				trace += ", independent expectation = " + string(v.independent)
+			}
+			f.Witness = &Witness{"observation_trace", trace, "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
 		case *observation:
 			related(v.result.Span)
 			for _, c := range v.checks {
@@ -161,8 +202,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
 					related(location(n.Data))
-					if check, ok := n.Data.(*graph.Check); ok {
-						related(check.CallSite)
+					switch item := n.Data.(type) {
+					case *graph.Check:
+						related(item.CallSite)
+					case *constraintObservation:
+						observationSites(item, related)
 					}
 				}
 			}

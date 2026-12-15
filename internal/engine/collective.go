@@ -114,5 +114,8 @@ func (r *Report) compareRows(p *query.Plan, tests []*graph.Test, groups map[*gra
 			r.cut(group, "table slice limit")
 		}
 		r.collect(group, a, p.Eval("table", fields{"tables": []*node{family}}, a.fact))
+		if a.observationLimit {
+			r.cut(group, "observation limit")
+		}
 	}
 }

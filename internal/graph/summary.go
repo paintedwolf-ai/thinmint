@@ -16,6 +16,7 @@ type transfer struct {
 	returns []int
 	uses    uint64
 	guard   int
+	arity   int
 }
 type register struct {
 	term   term
@@ -31,7 +32,7 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 	if len(params) > 64 || len(body) == 0 || len(body) > 64 {
 		return nil
 	}
-	t := &transfer{guard: -1}
+	t := &transfer{guard: -1, arity: len(params)}
 	names := make(map[string]int)
 	for i, name := range params {
 		if _, exists := names[name]; exists || name == "" {
@@ -167,13 +168,13 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 
 func (t *transfer) apply(f *frame, o *Operation) {
 	vals := make([]*Value, len(t.values))
-	copy(vals, o.Arguments)
+	copy(vals[:t.arity], o.Arguments)
 	for i, arg := range o.Arguments {
 		if t.uses&(1<<i) != 0 {
 			arg.Used = true
 		}
 	}
-	for i := len(o.Arguments); i < len(t.values); i++ {
+	for i := t.arity; i < len(t.values); i++ {
 		r := t.values[i]
 		x := r.term
 		v := &Value{Span: x.at, Kind: x.kind, Name: x.name, Raw: x.raw, Type: x.typ}
@@ -211,7 +212,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 	for _, i := range t.returns {
 		f.ret = append(f.ret, vals[i])
 		out := &Output{Span: vals[i].Span, Complete: true}
-		if i < len(o.Arguments) && t.write == nil {
+		if i < t.arity && t.write == nil {
 			out.Identity = vals[i]
 			out.Span = s.Span
 		}

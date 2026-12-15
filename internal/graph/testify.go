@@ -34,7 +34,16 @@ func (b *builder) testify(u *unit, n *node, name string) (event, bool) {
 			return event{op: "unknown", name: "unmodeled assertion"}, true
 		}
 		e = event{op: "check", name: "length", args: b.terms(args[:2], 0)}
-	case "Equal", "Equalf", "Contains", "Containsf", "NotContains", "True", "False", "Error", "Errorf", "NotNil", "NotNilf", "Panics":
+	case "IsType", "IsTypef", "NotEqual", "NotEqualf":
+		if len(args) < 2 {
+			return event{op: "unknown", name: "unmodeled assertion"}, true
+		}
+		e = typeCheck(b.term(args[1], 0), b.term(args[0], 0), false)
+		if method == "NotEqual" || method == "NotEqualf" {
+			e.name = "not_equal"
+			e.nullExclusion()
+		}
+	case "Equal", "Equalf", "NotContainsf", "Contains", "Containsf", "NotContains", "True", "False", "Error", "Errorf", "NotNil", "NotNilf", "Panics":
 		e = b.check(method, args)
 	default:
 		return event{op: "check", name: "condition"}, true

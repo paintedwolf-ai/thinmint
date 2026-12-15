@@ -42,6 +42,16 @@ func (a *arena) binding(data any) string {
 			return ""
 		}
 		v = x.Operands[0]
+	case *loss:
+		v = x.after[0].result
+	case *constraintObservation:
+		if x.result == nil {
+			if n := a.nodes[x.operation]; n != nil {
+				return n.ID
+			}
+			return ""
+		}
+		v = x.result
 	case *observation:
 		v = x.result
 	}

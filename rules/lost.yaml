@@ -1,0 +1,19 @@
+schema: thin.rules/v1
+rules:
+- id: T654
+  title: Lost exact result
+  scope: change
+  severity: high
+  observation: true
+  select:
+    from: change.losses
+    as: item
+    where:
+      exists:
+        from: item.after
+        as: current
+        where:
+          call: [revision.reduced_result, item.before, current]
+  witness: revision_pair
+  risk: The revised checks admit a different result for the same call.
+  advice: Check the content or order that distinguished the earlier result.

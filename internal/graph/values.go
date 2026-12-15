@@ -106,6 +106,7 @@ func (f *frame) resolve(x term) *Value {
 		name := x.args[0].raw
 		f.invalid[name] = true
 		f.vars[name] = f.add(&Value{Span: x.at, Kind: "id", Raw: name, Unknown: true, Deps: v.Deps})
+		v.addressed = f.vars[name]
 	}
 	if x.receiver != "" && x.kind == "call" {
 		if receiver := f.vars[x.receiver]; receiver != nil {
@@ -159,6 +160,11 @@ func (f *frame) resolve(x term) *Value {
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
+	for _, arg := range v.Args {
+		if arg.addressed != nil {
+			arg.addressed.PossibleWriter = o
+		}
+	}
 	defer func() {
 		if !o.Pure {
 			if o.Configuration == nil {
@@ -527,6 +533,9 @@ func (f *frame) run(events []event) {
 			inst.operation = op
 		case "eval":
 			v := f.resolve(e.args[0])
+			if v.Origin != nil && v.Span == e.args[0].at {
+				v.Origin.Discarded = true
+			}
 			if v.Origin == nil || v.Origin.Unknown {
 				reason := "unresolved call"
 				if v.Origin != nil {

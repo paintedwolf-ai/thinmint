@@ -93,3 +93,32 @@ def test_parent():
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
+	files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n"}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := r.Breakdown()
+	totals := b.Languages["py"]["python-test"]
+	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.ClosedOperations != 2 || len(b.Observations) != 2 {
+		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
+	}
+	redact(r)
+	kinds := map[string]bool{}
+	for _, o := range r.Breakdown().Observations {
+		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path || o.Check.Path == "test_readout.py" || o.Test == "test_readout" {
+			t.Fatalf("inconsistent redacted trace %+v", o)
+		}
+		kinds[o.Kind] = true
+	}
+	if !kinds["cardinality"] || !kinds["equality"] {
+		t.Fatalf("expected both operations, got %v", kinds)
+	}
+}

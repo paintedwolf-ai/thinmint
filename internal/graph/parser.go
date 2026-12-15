@@ -19,6 +19,7 @@ type source struct {
 	path, lang string
 	data       []byte
 	bindings   *jsBindings
+	pyShadow   map[string]bool
 }
 
 func (s source) text(n *node) string {

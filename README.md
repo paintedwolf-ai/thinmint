@@ -30,7 +30,7 @@ From the root of a Git project, run the following commands.
 (umask 077 && "$THIN" scan --all --format html > "$HOME/thin-review.html")
 ```
 
-**Use `--all` on this build.** All 66 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+**Use `--all` on this build.** All 69 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
 Text and HTML group repeated evidence on one binding. Machine output preserves individual findings. See [review grouping](docs/analysis.md#repeated-evidence) and [diagnostic stages](docs/diagnostics.md#reading-the-stage-breakdown).
 
@@ -61,7 +61,7 @@ BUNDLE="$PWD/examples/early-return"
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. Thin never discovers policy from a scanned checkout.
 
-Explore [assertion slices](docs/slices.md), [mirrored calculations and stubs](docs/mirrors.md), and [equivalent cases and empty inputs](docs/domains.md).
+Explore [operation observations](docs/operation-observations.md), [assertion slices](docs/slices.md), [mirrored calculations and stubs](docs/mirrors.md), and [equivalent cases and empty inputs](docs/domains.md).
 
 Thin can follow [summarized functions](docs/summaries.md) and [try replacement answers](docs/substitutions.md) against multiple checks or cases. A [custom rule](docs/counterexamples.md) can combine several candidate answers for one result. For example, a length check can admit a sequence containing two copies of the first item.
 

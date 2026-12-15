@@ -40,3 +40,9 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 | modeled | No limitation was reported. Thin can still miss an important weakness. |
 
 The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations Thin never discovered require comparison with an independent source inventory.
+
+## Operation evidence
+
+The diagnostics report includes [operation observations](operation-observations.md) even for quiet tests. Each row identifies the declaration, producing call and optional check. A check can link to multiple calls. The row's `complete` flag describes the set of uses of this particular call. An `uncertain` link is a possible connection only.
+
+Within each language and framework, compare `traced_checks` to `checks` for distinct recognized checks with at least one link, including possible links. Compare `closed_operations` to `operations` for local completeness. `execution_only` counts closed discarded calls without a modeled check. The `independent`, `dependent` and `unknown` counts cover individual links with a check. They can exceed the number of assertions in total. None of these counts measures correctness.
