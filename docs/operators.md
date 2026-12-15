@@ -27,7 +27,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `Path`  checks []Check, operations []Operation, visits []LoopVisit
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  checks []Check, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, subjects []Value, values []Value
+- `Test`  arguments []Value, checks []Check, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, results []Value, subjects []Value, values []Value
 - `Value`  arguments []Value, dependencies []Value, origin Operation
 
 ## Operand choices
@@ -36,9 +36,14 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `EffectSubstitute(omit_write)`
 - `ErrorSubstitute(preserve_message)`
 - `FamilySubstitute(argument, constant, empty, success, tied_arguments, fixed_branch, toggle_boundary)`
+- `IterationSubstitute(empty)`
 - `ObservationSubstitute(membership, zero_size, constant, argument, empty, success)`
+- `OutcomeSubstitute(wrong_failure, unrelated)`
 - `PairSubstitute(constant, swapped)`
 - `ScalarSubstitute(argument, constant, empty, success)`
+- `SequenceSubstitute(first_only, duplicate, reversed, empty, discard_previous)`
+- `StateSubstitute(unchanged, discard_previous)`
+- `TextSubstitute(identity, first_only, duplicate, reversed, empty)`
 
 ## Native facts
 
@@ -49,12 +54,18 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_effect(Test, Operation, EffectSubstitute)`
 - `accepts_error(Test, Value, ErrorSubstitute)`
 - `accepts_family(Family, FamilySubstitute)`
+- `accepts_iteration(Loop, IterationSubstitute)`
 - `accepts_messages(Family, ErrorSubstitute)`
 - `accepts_observation(Observation, ObservationSubstitute)`
+- `accepts_outcome(Test, Value, OutcomeSubstitute)`
 - `accepts_pair(CasePair, PairSubstitute)`
 - `accepts_result(Test, Value, ScalarSubstitute)`
+- `accepts_sequence(Test, Value, SequenceSubstitute)`
+- `accepts_state(Test, Value, StateSubstitute)`
+- `accepts_text(Test, Value, TextSubstitute)`
 - `alternatives(Test, Value)`
 - `boolean(Value)`
+- `boundary(Check)`
 - `call_free(Slice)`
 - `caught_failure(Path)`
 - `collection(Value)`
@@ -101,6 +112,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `overwrites(Operation, Value)`
 - `paired(Check, Check)`
 - `pattern(Check)`
+- `pattern_message(Check)`
 - `positive_constant(Check)`
 - `presence(Check)`
 - `production(Operation)`
@@ -123,6 +135,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `same_value(Value, Value)`
 - `same_view(Value, Value)`
 - `scalar_projection(Operation, Value)`
+- `sequence(Value)`
 - `size(Value)`
 - `skipped(Test)`
 - `strict_subset(Case, Case)`
@@ -148,4 +161,4 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `paired_slice(Value, Operation, Check, CheckPair)`
 - `revision_pair(CasePair, Change, Check, Value)`
 - `source_span(Check, Value, Operation, CheckPair)`
-- `typed_value(Value, Check, Observation)`
+- `typed_value(Loop, Value, Check, Observation)`

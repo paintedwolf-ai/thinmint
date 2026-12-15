@@ -158,6 +158,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
 	u.probe = b.membershipProbe(&u, body)
+	if !u.broken {
+		u.goResults = b.goResults(n)
+	}
 	u.helper = !test && b.testingHelper(n)
 	if b.lang == "js" || b.lang == "ts" || b.lang == "tsx" {
 		if test {

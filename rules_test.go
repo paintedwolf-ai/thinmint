@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+
 	"os"
 	"os/exec"
 	"slices"
@@ -20,16 +21,16 @@ type rulePair struct {
 	id, path, base, weak, control string
 }
 
+func pythonCase(body string) string {
+	return "from lib import bump, tag, enable, allowed, choose\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+}
+func example(id, weak, control string) rulePair {
+	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
+}
 func rulePairs() []rulePair {
-	py := func(body string) string {
-		return "from lib import bump, tag, enable, allowed, choose\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
-	}
-	example := func(id, weak, control string) rulePair {
-		return rulePair{id, "test_" + id + ".py", "", py(weak), py(control)}
-	}
 	revision := func(id, base, weak, control string) rulePair {
 		c := example(id, weak, control)
-		c.base = py(base)
+		c.base = pythonCase(base)
 		return c
 	}
 	family := func(id, first, weak, control string) rulePair {
@@ -111,6 +112,11 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 	pairs = append(pairs, circularPairs()...)
 	pairs = append(pairs, alternativePairs()...)
 	pairs = append(pairs, observationPairs()...)
+	pairs = append(pairs, sequencePairs()...)
+	pairs = append(pairs, statePairs()...)
+
+	pairs = append(pairs, textPairs()...)
+
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
@@ -164,6 +170,23 @@ func TestBuiltinRulePairs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exerciseRulePairs(t, p, rulePairs())
+}
+
+func TestContractAuditPairs(t *testing.T) {
+	p, err := compile(contractAudit, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairs := failurePairs()
+	pairs = append(pairs, example("T692", "assert ready()\nrows=fetch()\nfor row in rows:\n    assert row==1", "assert ready()\nrows=fetch()\nassert len(rows)>0\nfor row in rows:\n    assert row==1"))
+	exerciseRulePairs(t, p, pairs)
+}
+
+const contractAudit = "examples/contract-audit"
+
+func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
+	t.Helper()
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +249,7 @@ def enable(obj):
     obj.active=True
     return True
 `)
-	pairs := rulePairs()
+
 	for _, c := range pairs {
 		base := c.base
 		if base == "" {

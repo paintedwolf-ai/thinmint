@@ -17,6 +17,8 @@ type Span struct {
 }
 
 type Test struct {
+	opaqueUntil int
+	HasWrites   bool
 	Framework   string
 	ReasonSites map[string]Span
 	Span
@@ -47,6 +49,7 @@ type Read struct {
 	Source string
 }
 type Value struct {
+	ShapeKind      ShapeKind
 	MemberCall     bool
 	textView       bool
 	epoch          int
@@ -81,6 +84,7 @@ type Output struct {
 }
 
 type Operation struct {
+	goResults     []string
 	Membership    *Membership
 	Summary       *Summary
 	Returned      *Value
@@ -94,6 +98,8 @@ type Operation struct {
 }
 
 type Effect struct {
+	Field  string
+	Stored *Value
 	Span
 	Kind    string
 	Subject *Value
@@ -111,6 +117,7 @@ type Visit struct {
 	Iterations int
 }
 type Loop struct {
+	Tail       bool
 	Items      bool
 	Collection *Span
 	Span
@@ -121,6 +128,11 @@ type Loop struct {
 func (t *Test) unknown(reason string) { t.unknownAt(reason, t.Span) }
 func (t *Test) unknownAt(reason string, site Span) {
 	t.Incomplete = true
+	if site.Path != t.Path || site.End == 0 {
+		t.opaqueUntil = t.End
+	} else {
+		t.opaqueUntil = max(t.opaqueUntil, site.End)
+	}
 	if !slices.Contains(t.Reasons, reason) {
 		t.Reasons = append(t.Reasons, reason)
 		if t.ReasonSites == nil {

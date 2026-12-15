@@ -67,6 +67,11 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.text(&x.name, write)
 		b.text(&x.receiver, write)
 		b.flag(&x.memberCall, write)
+		if write {
+			b.count(int(x.shape))
+		} else {
+			x.shape = ShapeKind(b.number())
+		}
 		b.text(&x.typ, write)
 		b.terms(&x.args, path, write)
 	}

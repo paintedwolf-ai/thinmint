@@ -35,6 +35,7 @@ func (s source) term(n *node, d int) term {
 	if d > 16 || len(t.raw) > 4096 {
 		return t
 	}
+	t.shape = s.shape(n)
 	switch kind(n) {
 	case "range_expression":
 		if ends := children(n); len(ends) == 2 {
@@ -72,9 +73,14 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "array", "array_expression", "list", "tuple", "object", "dictionary", "literal_value", "struct_expression":
+	case "array", "array_expression", "list", "tuple", "object", "dictionary", "literal_value":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
+	case "struct_expression":
+		if body := field(n, "body"); body != nil {
+			t.kind = "collection"
+			t.args = s.terms(children(body), d+1)
+		}
 	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
@@ -191,11 +197,20 @@ func (s source) term(n *node, d int) term {
 				t.name = "." + method
 				t.args = []term{s.term(obj, d+1)}
 			}
+			if s.boundaryMethod(method) && len(t.args) == 1 {
+				t.name = "." + method
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			}
 			switch method {
 			case "strip", "lower", "upper", "casefold", "trim", "to_lowercase", "to_uppercase", "unwrap", "expect":
 				if s.lang == "py" || s.lang == "rs" {
 					t.name = "." + method
 					t.args = append([]term{s.term(obj, d+1)}, t.args...)
+				}
+			case "is_err":
+				if s.lang == "rs" && len(t.args) == 0 {
+					t.name = ".is_err"
+					t.args = []term{s.term(obj, d+1)}
 				}
 			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
 				t.name = "." + method
@@ -279,6 +294,9 @@ func (s source) predicate(n *node, neg bool) event {
 			}
 			return plain
 		}
+		if boundary, ok := s.textBoundary(v, neg); ok {
+			return boundary
+		}
 		switch v.name {
 		case "re.search", "re.match", "re.fullmatch":
 			if s.lang == "py" && len(v.args) >= 2 {
@@ -302,7 +320,17 @@ func (s source) predicate(n *node, neg bool) event {
 					plain.args[0].typ = "collection"
 				}
 			}
+		case ".is_err":
+			if s.lang == "rs" && !neg && len(v.args) == 1 {
+				plain.name = "variant"
+				plain.variant = "Err"
+				plain.args = v.args
+			}
 		case ".is_some", ".is_ok":
+			if s.lang == "rs" && neg && v.name == ".is_ok" && len(v.args) == 1 {
+				plain.name, plain.variant, plain.args = "variant", "Err", v.args
+				return plain
+			}
 			if neg {
 				return plain
 			}

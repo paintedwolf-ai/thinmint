@@ -88,6 +88,15 @@ func (p constraint) eval(x answer) query.Truth {
 			}
 		}
 		return query.Unknown
+	case "prefix", "not_prefix", "suffix", "not_suffix":
+		if x.Kind != "text" || p.want.Kind != "text" {
+			return query.Unknown
+		}
+		test := strings.HasPrefix
+		if strings.HasSuffix(p.op, "suffix") {
+			test = strings.HasSuffix
+		}
+		return truth(test(x.Raw, p.want.Raw) != strings.HasPrefix(p.op, "not_"))
 	case "contains", "excludes":
 		hit := false
 		switch x.Kind {

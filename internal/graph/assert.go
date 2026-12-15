@@ -10,6 +10,14 @@ func (s source) check(name string, args []*node) event {
 	}
 	switch name {
 	case "assert", "assertTrue", "True", "ok", "debug_assert":
+		if (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && len(args) == 2 && kind(args[1]) == "regex" {
+			c := s.predicate(args[0], false)
+			if c.name == "truthy" {
+				c.variant = "pattern_message"
+				c.expr = ""
+			}
+			return c
+		}
 		return s.predicate(args[0], false)
 	case "assertFalse", "False":
 		return s.predicate(args[0], true)
@@ -65,7 +73,16 @@ func (s source) check(name string, args []*node) event {
 			x.name = map[string]string{"toBeGreaterThan": "gt", "toBeGreaterThanOrEqual": "ge", "toBeLessThan": "lt", "toBeLessThanOrEqual": "le", "toHaveLength": "length"}[name]
 			x.args = s.terms(args[:2], 0)
 		}
+	case "Error", "Errorf":
+		if s.lang == "go" {
+			x.name = "present"
+			x.variant = "error"
+			x.args = s.terms(args[:1], 0)
+		}
 	case "toThrow", "toThrowError", "throws", "assertRaises", "Panics":
+		if len(args) == 1 && ((s.lang == "go" && name == "Panics") || ((s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && name != "assertRaises" && name != "Panics")) {
+			return s.failureExit(args[0])
+		}
 		x.name = "throws"
 		x.args = s.terms(args, 0)
 	case "assert_ne", "debug_assert_ne", "notEqual", "assertNotEqual":
@@ -74,6 +91,9 @@ func (s source) check(name string, args []*node) event {
 			x.args = s.terms(args[:2], 0)
 		}
 	case "toBeDefined", "assertIsNotNone", "NotNil", "NotNilf":
+		if name == "toBeDefined" {
+			x.variant = "defined"
+		}
 		x.name = "present"
 		x.args = s.terms(args[:1], 0)
 	case "toBeTruthy":

@@ -1,0 +1,23 @@
+schema: thin.rules/v1
+rules:
+- id: T692
+  title: An empty final result skips the element checks
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.loops
+    as: item
+    where:
+      all:
+      - fact: [accepts_iteration, item, empty]
+      - exists:
+          from: item.checks
+          as: check
+          where:
+            all:
+            - fact: [equality, check]
+            - call: [value.observes, check, item.element]
+  witness: typed_value
+  risk: A successful empty response at this call site bypasses the final element checks while leaving earlier observations intact.
+  advice: When results are required, verify an expected member or count outside the loop.
