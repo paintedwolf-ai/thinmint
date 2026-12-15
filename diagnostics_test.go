@@ -48,7 +48,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 			}
 		}
 		row := b.Languages["go"]["testing"]
-		if row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != 6 {
+		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != 6 {
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {
@@ -64,5 +64,32 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 				t.Fatal("diagnostic leaked source metadata", err)
 			}
 		}
+	}
+}
+
+func TestDiagnosticsSeparateUnknownRolesAndEffects(t *testing.T) {
+	files := map[string]string{"test_roles.py": `def test_effect():
+    prepare()
+    assert compute() == 3
+def test_role():
+    assert lambda: value
+def test_parent():
+    pass
+`}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, d := range r.Breakdown().Affected {
+		got[d.Test] = d.Stage
+	}
+	if !reflect.DeepEqual(got, map[string]string{"test_effect": "incomplete_graph", "test_role": "assertion_roles", "test_parent": "no_checks"}) {
+		t.Fatalf("%v", got)
 	}
 }

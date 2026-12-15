@@ -32,6 +32,8 @@ From the root of a Git project, run the following commands.
 
 **Use `--all` on this build.** All 66 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
+Text and HTML group repeated evidence on one binding. Machine output preserves individual findings. See [review grouping](docs/analysis.md#repeated-evidence) and [diagnostic stages](docs/diagnostics.md#reading-the-stage-breakdown).
+
 Use `thin explain FINDING_ID` with the same checkout, policy and revision options to inspect a finding. Place options before positional arguments. For example, use `thin explain --changed HEAD FINDING_ID` for a comparison. IDs incorporate the policy digest. Redacted IDs are local to one report.
 
 ### Practical scope

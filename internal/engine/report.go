@@ -48,6 +48,7 @@ type Group struct {
 	Findings    []Finding  `json:"findings"`
 }
 type Finding struct {
+	Binding  string       `json:"binding,omitempty"`
 	ID       string       `json:"id"`
 	Rule     query.Rule   `json:"rule"`
 	Evidence string       `json:"evidence"`
