@@ -48,7 +48,7 @@ func (s source) goQualifiers() (uses map[int]string, failure string) {
 	info := types.Info{Uses: map[*ast.Ident]types.Object{}}
 	cfg := types.Config{Importer: lexicalImports{}, DisableUnusedImportCheck: true, Error: func(error) {}}
 	// Do not retain or format errors containing project source.
-	_, _ = cfg.Check("thin/local", fs, []*ast.File{file}, &info)
+	_, _ = cfg.Check("thinmint/local", fs, []*ast.File{file}, &info)
 	uses = map[int]string{}
 	for id, o := range info.Uses {
 		if pkg, ok := o.(*types.PkgName); ok {

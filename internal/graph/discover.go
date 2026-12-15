@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"crypto/sha256"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -170,6 +171,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		return
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
+	if test {
+		start := u.Start
+		if b.lang == "py" && kind(n.Parent()) == "decorated_definition" {
+			start = int(n.Parent().StartByte())
+		}
+		if b.lang == "rs" {
+			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
+				start = int(p.StartByte())
+			}
+		}
+		u.fingerprint = sha256.Sum256(b.data[start:u.End])
+	}
 	u.probe = b.membershipProbe(&u, body)
 	if !u.broken {
 		u.goResults = b.goResults(n)

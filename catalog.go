@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 //go:embed rules predicates

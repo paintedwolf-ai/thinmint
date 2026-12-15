@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {

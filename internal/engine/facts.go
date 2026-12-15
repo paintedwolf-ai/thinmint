@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func truth(v bool) query.Truth {
@@ -152,6 +152,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			ans, ok := omitWrite(v, other.(*graph.Operation))
 			if ok {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
+				return query.True
+			}
+			return query.Unknown
+		case "accepts_iteration":
+			l := other.(*graph.Loop)
+			if proof, ok := a.constantIteration(v, l); ok {
+				if a.iterations == nil {
+					a.iterations = map[*graph.Loop]iterationProof{}
+				}
+				a.iterations[l] = proof
 				return query.True
 			}
 			return query.Unknown

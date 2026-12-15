@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Text candidates are derived from concrete literals only. No string from

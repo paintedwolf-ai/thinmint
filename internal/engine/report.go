@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 type Report struct {
@@ -38,6 +38,7 @@ type Run struct {
 	Observations    int            `json:"observations"`
 }
 type Group struct {
+	Change      string `json:"change,omitempty"`
 	trace       *operationTrace
 	ID          string     `json:"id"`
 	Test        string     `json:"test"`
@@ -49,15 +50,18 @@ type Group struct {
 	Findings    []Finding  `json:"findings"`
 }
 type Finding struct {
-	Binding  string       `json:"binding,omitempty"`
-	ID       string       `json:"id"`
-	Rule     query.Rule   `json:"rule"`
-	Evidence string       `json:"evidence"`
-	Span     graph.Span   `json:"span"`
-	Related  []graph.Span `json:"related,omitempty"`
-	Omitted  int          `json:"omitted,omitempty"`
-	Witness  *Witness     `json:"witness,omitempty"`
-	Proof    []query.Step `json:"proof,omitempty"`
+	ReplayScope     string `json:"replay_scope,omitempty"`
+	iterationTarget string
+	loopKeys        []string
+	Binding         string       `json:"binding,omitempty"`
+	ID              string       `json:"id"`
+	Rule            query.Rule   `json:"rule"`
+	Evidence        string       `json:"evidence"`
+	Span            graph.Span   `json:"span"`
+	Related         []graph.Span `json:"related,omitempty"`
+	Omitted         int          `json:"omitted,omitempty"`
+	Witness         *Witness     `json:"witness,omitempty"`
+	Proof           []query.Step `json:"proof,omitempty"`
 }
 type Witness struct {
 	Type        string `json:"type"`

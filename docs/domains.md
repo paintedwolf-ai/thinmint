@@ -61,7 +61,7 @@ additional distinctions.
 
 - T645 requires identical stimuli and strict inclusion. If one case requires
   `f(3) == 4` and another requires `f(3) > 0`, the latter accepts 1 while
-  the former does not. Thin verifies that every modeled answer admitted
+  the former does not. thinmint verifies that every modeled answer admitted
   by the stricter check passes the weaker check and shows the distinguishing
   answer on the weaker case. Incomparable and equivalent domains do not qualify.
 - T646 pairs static rows from the same declaration. Every changed argument

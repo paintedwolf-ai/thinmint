@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func exampleReport(private string) *engine.Report {
@@ -96,7 +96,7 @@ func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 		t.Fatal(s)
 	}
 	result := s.Runs[0].Results[0]
-	if len(result.Locations) != 1 || result.Locations[0].PhysicalLocation.ArtifactLocation.URI != "./bad%20%231%3F%25.go" || result.PartialFingerprints["thin/v1"] != report.Groups[0].Findings[0].ID || len(result.RelatedLocations) != 1 || len(result.CodeFlows) != 1 || len(result.CodeFlows[0].ThreadFlows) != 1 || len(result.CodeFlows[0].ThreadFlows[0].Locations) != 2 {
+	if len(result.Locations) != 1 || result.Locations[0].PhysicalLocation.ArtifactLocation.URI != "./bad%20%231%3F%25.go" || result.PartialFingerprints["thinmint/v1"] != report.Groups[0].Findings[0].ID || len(result.RelatedLocations) != 1 || len(result.CodeFlows) != 1 || len(result.CodeFlows[0].ThreadFlows) != 1 || len(result.CodeFlows[0].ThreadFlows[0].Locations) != 2 {
 		t.Fatal(result)
 	}
 }

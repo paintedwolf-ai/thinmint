@@ -10,7 +10,7 @@ if !strings.Contains(out, "owner") || !strings.Contains(out, "Sam") {
 }
 ```
 
-Thin can show the text `owner\nSam` as an accepted substitution for `out`. Holding the error fixed, neither search establishes that Sam owns the report. Checking a parsed owner field would protect that distinction. If the purpose is simply to include both words, the observation may be intentional.
+thinmint can show the text `owner\nSam` as an accepted substitution for `out`. Holding the error fixed, neither search establishes that Sam owns the report. Checking a parsed owner field would protect that distinction. If the purpose is simply to include both words, the observation may be intentional.
 
 ## Querying the graph
 
@@ -27,7 +27,7 @@ The query language exposes `values` (including the roots), `leaves` (values with
 For example, this predicate asks whether an operation contributes to the subject independently of the expected value. It composes with the bundled [slice predicates](../predicates/slices.yaml).
 
 ```yaml
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 predicates:
 - name: example.one_side
   params: [{c: Check}, {op: Operation}]
@@ -46,5 +46,5 @@ For JSON, use the same object with string keys and arrays. The [operator referen
 - `slice.disconnected` asks whether a resolved pure, total operation is absent from every modeled assertion slice. T614 additionally follows the same input binding into each check. A mock interaction or observable write can itself be a contract.
 - `accepts_observation` replays constraints on one scalar binding while leaving independent results fixed. T203 allows separate null-status checks. It requires the checks to run together and declines alias uncertainty, indirect constraints or incompatible paths. A witness applies at the shown binding. A string conversion can admit a text candidate that a real serializer would never produce.
 - T103 requires two different modeled answers. Boolean truth and rejection alone can be valid contracts. Early exits remain low priority because a deliberate environment guard can end a test successfully.
-- Thin retains known dependencies through partial projections. Unknown calls and unresolved joins block proofs of absence. Projection traversal is capped at 4,096 distinct values per slice and 65,536 visits per analysis root. Limits appear in diagnostics. Unrecognized syntax, reflection, external state and callbacks can hide additional edges.
-- A named incident or an unusual fixture cannot establish that a test is too specific. Thin reports the actual observation, such as a fragment-only check or a copied expectation. Review whether the underlying invariant needs a broader example.
+- thinmint retains known dependencies through partial projections. Unknown calls and unresolved joins block proofs of absence. Projection traversal is capped at 4,096 distinct values per slice and 65,536 visits per analysis root. Limits appear in diagnostics. Unrecognized syntax, reflection, external state and callbacks can hide additional edges.
+- A named incident or an unusual fixture cannot establish that a test is too specific. thinmint reports the actual observation, such as a fragment-only check or a copied expectation. Review whether the underlying invariant needs a broader example.

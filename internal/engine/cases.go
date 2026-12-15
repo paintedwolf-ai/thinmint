@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func checksKey(t *graph.Test, shape bool) string {

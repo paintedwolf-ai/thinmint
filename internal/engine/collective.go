@@ -3,8 +3,8 @@ package engine
 import (
 	"fmt"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Inclusion requires a proof over the modeled domain and a distinguishing

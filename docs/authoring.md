@@ -10,7 +10,7 @@ def test_label():
 The bundled predicate `check.echo` checks for positive membership, a literal expected value and an argument of the subject with that same value. The following detector works across adapters without naming a framework matcher.
 
 ```yaml
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 rules:
   - id: Review01
     title: An input reappears in the result
@@ -33,16 +33,16 @@ This claim is local to one check. To claim that returning the argument would pas
 
 The [early-return example](../examples/early-return) defines a JSON predicate with one Test parameter. It binds each loop in that test and calls `loop.checks_element`. Its YAML caller requires a path that returns early, succeeds without a check and belongs to a test that checks loop elements. The result is evidence of a possible bypass. It cannot establish why the author allowed the early return.
 
-Use `thin rules --rules-file PATH show ID` or `thin predicates --rules-file PATH show NAME` to inspect resolved definitions. Change the helper in one place to change all callers. Predicates are pure and acyclic. Only rules emit findings.
+Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-file PATH show NAME` to inspect resolved definitions. Change the helper in one place to change all callers. Predicates are pure and acyclic. Only rules emit findings.
 
-- A module declares `schema: thin.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
+- A module declares `schema: thinmint.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
 - Both syntaxes use a restricted JSON-compatible data model. Quote ambiguous YAML scalars. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
 - Pick a root scope from `test`, `assertion`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
 - Compose `fact`, `call`, `all`, `any` and `not`. Quantifiers `exists`, `none` and `every` take selectors. On a complete empty collection only `none` succeeds. Missing facts stay unknown under negation. A known counterexample can still refute a universal. Counts require a complete result.
 - Select a compatible witness type. A source span points to the check. A feasible path lists relevant execution steps. A typed value must pass the supported constraints. Review proof limitations before treating a result as evidence about the whole test.
 - Evaluation bounds include 10,000 visits per rule per root, 32 displayed matches per rule per root and 256 proof steps. Exceeding a limit is reported. Keep joins narrow and put inexpensive necessary conditions first.
 
-Run `thin rules validate PATH` before scanning. The [JSON Schema](thin.rules.schema.json) describes structural syntax. The compiler additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thin rules reference` and `thin rules schema`.
+Run `thinmint rules validate PATH` before scanning. The [JSON Schema](thinmint.rules.schema.json) describes structural syntax. The compiler additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thinmint rules reference` and `thinmint rules schema`.
 
 ### Combining counterevidence
 

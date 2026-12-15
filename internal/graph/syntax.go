@@ -19,6 +19,7 @@ type term struct {
 	args                           []term
 }
 type unit struct {
+	fingerprint      [32]byte
 	trailingMessages bool
 	rebound          bool
 	goResults        []string

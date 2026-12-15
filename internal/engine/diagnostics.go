@@ -4,11 +4,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 type Diagnostic struct {
+	Change      string          `json:"change,omitempty"`
 	Trace       *operationTrace `json:"-"`
 	Stage       string          `json:"stage"`
 	Language    string          `json:"language"`
@@ -26,7 +27,7 @@ type Cause struct {
 }
 
 func (r *Report) recordDiagnostics(g *Group, t *graph.Test) {
-	d := Diagnostic{Trace: g.trace, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete}
+	d := Diagnostic{Change: g.Change, Trace: g.trace, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete}
 	for _, reason := range g.Reasons {
 		site := t.ReasonSites[reason]
 		if site.Path == "" {

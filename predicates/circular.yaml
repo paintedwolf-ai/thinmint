@@ -1,4 +1,4 @@
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 predicates:
 - name: check.affirmative
   params: [{c: Check}]

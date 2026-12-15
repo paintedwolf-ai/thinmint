@@ -29,7 +29,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
 	if u.broken {
 		t.unknown("parse error")
 		return t
@@ -164,6 +164,9 @@ func (f *frame) resolve(x term) *Value {
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
+	if alias, method, ok := strings.Cut(v.Name, "."); f.u.lang == "go" && ok && method == "Contains" && f.p.files[f.u.Path].imports[alias] == "slices" && f.vars[alias] == nil && !slices.Contains(f.u.params, alias) {
+		o.standardContains = true
+	}
 	for _, arg := range v.Args {
 		if arg.addressed != nil {
 			arg.addressed.PossibleWriter = o

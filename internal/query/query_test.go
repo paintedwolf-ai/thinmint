@@ -23,7 +23,7 @@ var toy = Registry{
 	Witnesses: map[string][]string{"trace": {"Block"}},
 }
 
-const predYAML = `schema: thin.rules/v1
+const predYAML = `schema: thinmint.rules/v1
 predicates:
   - name: scope.some
     params: [{body: Block}]
@@ -39,7 +39,7 @@ predicates:
       fact: [active, value]
 `
 const predJSON = `{
-  "schema": "thin.rules/v1",
+  "schema": "thinmint.rules/v1",
   "predicates": [
    {"name":"scope.marked","params":[{"value":"Item"}],"where":{"fact":["active","value"]}},
    {"name":"scope.some","params":[{"body":"Block"}],"where":{"exists":{
@@ -49,7 +49,7 @@ const predJSON = `{
 }`
 
 func rule(where string) Source {
-	return Source{"rule.yaml", []byte(`schema: thin.rules/v1
+	return Source{"rule.yaml", []byte(`schema: thinmint.rules/v1
 rules:
   - id: Sample
     title: Find an active item
@@ -111,7 +111,7 @@ func outcome(r Result) Truth {
 
 func TestModuleEquivalence(t *testing.T) {
 	y := rule("{call: [scope.some, block]}")
-	j := Source{"unit.json", []byte(`{"schema":"thin.rules/v1","rules":[{
+	j := Source{"unit.json", []byte(`{"schema":"thinmint.rules/v1","rules":[{
  "id":"Sample","title":"Find an active item","scope":"unit","severity":"low","risk":"The block contains an active item.",
  "advice":"Inspect item state.","witness":"trace","observation":false,
  "select":{"from":"program.blocks","as":"block","where":{"call":["scope.some","block"]}}
@@ -305,7 +305,7 @@ func TestCacheIndependentProofs(t *testing.T) {
 
 func TestTransitiveCostAndCycles(t *testing.T) {
 	var text strings.Builder
-	text.WriteString("schema: thin.rules/v1\npredicates:\n")
+	text.WriteString("schema: thinmint.rules/v1\npredicates:\n")
 	text.WriteString("- name: ex.first\n  params: [{item: Item}]\n  where: {fact: [active, item]}\n")
 	name := "ex.first"
 	for i := 0; i < 12; i++ {
@@ -327,7 +327,7 @@ func TestTransitiveCostAndCycles(t *testing.T) {
 }
 
 func TestCountArgumentAndMembership(t *testing.T) {
-	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{"count.yml", []byte(`schema: thin.rules/v1
+	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{"count.yml", []byte(`schema: thinmint.rules/v1
 predicates:
   - name: checks.two
     params: [{total: Count}]

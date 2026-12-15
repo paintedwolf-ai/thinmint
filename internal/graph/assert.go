@@ -141,7 +141,7 @@ func (s source) rustOperands(n *node, name string, arity int) event {
 	if len(raw) < 2 || len(raw) > 65536 {
 		return event{op: "check", name: "condition"}
 	}
-	data := []byte("fn thin(){observe(" + raw[1:len(raw)-1] + ");}")
+	data := []byte("fn thinmint(){observe(" + raw[1:len(raw)-1] + ");}")
 	sub := source{path: s.path, lang: "rs", data: data}
 	p := parsers{}
 	defer p.close()
@@ -171,7 +171,7 @@ func (s source) rustOperands(n *node, name string, arity int) event {
 					for i := range args {
 						at := args[i].at
 						base := s.span(group)
-						const prefix = "fn thin(){observe("
+						const prefix = "fn thinmint(){observe("
 						if out.name == "variant" || at.Start < len(prefix) || at.End > len(prefix)+len(raw)-2 {
 							args[i].at = base
 						} else {

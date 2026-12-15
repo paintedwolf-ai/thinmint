@@ -8,10 +8,15 @@ const (
 	unknownShape ShapeKind = iota
 	SequenceLiteral
 	IndexAccess
+	sharedReference
 )
 
 func (s source) shape(n *node) ShapeKind {
 	switch kind(n) {
+	case "reference_expression":
+		if s.lang == "rs" && n.NamedChildCount() == 1 {
+			return sharedReference
+		}
 	case "list":
 		return SequenceLiteral
 	case "array_expression":
@@ -42,4 +47,32 @@ func (s source) shape(n *node) ShapeKind {
 		return IndexAccess
 	}
 	return unknownShape
+}
+
+// MembershipOperands normalizes the direction of a positive membership
+// check. A borrowed value in Rust still denotes the checked result.
+func MembershipOperands(c *Check) (container, item *Value) {
+	switch {
+	case c.Kind == "contains" && len(c.Operands) == 2:
+		container, item = c.Operands[0], c.Operands[1]
+	case c.Kind == "truthy" && len(c.Operands) == 1:
+		op := c.Operands[0].Origin
+		if op != nil && op.standardContains && len(op.Arguments) == 2 {
+			container, item = op.Arguments[0], op.Arguments[1]
+		}
+	}
+	if item != nil && item.ShapeKind == sharedReference && len(item.Args) == 1 {
+		item = item.Args[0]
+	}
+	return
+}
+
+// A dynamic source need not be nonempty. This only rules out bounds
+// that cannot exercise two inputs even in principle.
+func (l *Loop) MayRepeat() bool {
+	if len(l.Element.Deps) != 1 {
+		return false
+	}
+	n := iterations(l.Element.Deps[0])
+	return n != once && n != empty
 }

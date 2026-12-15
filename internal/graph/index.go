@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -20,6 +22,7 @@ type Index struct {
 	files      map[string]module
 }
 type module struct {
+	contextHash    [32]byte
 	collections    map[string]Span
 	globals        []string
 	classes        map[int]classScope
@@ -82,6 +85,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	if TestFile(path) {
 		m.framework = s.framework(root)
+		m.hashContext(data)
 	}
 	for i := range m.defs {
 		m.defs[i].pack()
@@ -293,4 +297,37 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 		}
 		return tests
 	}
+}
+
+// Keep shared setup separate from declaration bytes. A sibling edit
+// can shift every later span without changing its contents.
+func (m *module) hashContext(data []byte) {
+	h := sha256.New()
+	add := func(data []byte) {
+		if gap := bytes.TrimSpace(data); len(gap) > 0 {
+			fmt.Fprintf(h, "%d:", len(gap))
+			h.Write(gap)
+		}
+	}
+	var spans []Span
+	for i := range m.defs {
+		if u := &m.defs[i]; u.test {
+			spans = append(spans, u.Span)
+		}
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	pos := 0
+	for i, u := range spans {
+		// Outer tests can own nested declarations. Retain the setup that
+		// precedes their callbacks as shared file context.
+		if i+1 < len(spans) && spans[i+1].End <= u.End {
+			continue
+		}
+		if u.Start > pos {
+			add(data[pos:u.Start])
+		}
+		pos = max(pos, u.End)
+	}
+	add(data[pos:])
+	copy(m.contextHash[:], h.Sum(nil))
 }

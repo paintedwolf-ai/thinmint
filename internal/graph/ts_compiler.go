@@ -82,7 +82,7 @@ func (idx *Index) BindTypeScript() error {
 	if err != nil {
 		return fmt.Errorf("Node: %w", err)
 	}
-	dir, err := os.MkdirTemp("", "thin-bindings-")
+	dir, err := os.MkdirTemp("", "thinmint-bindings-")
 	if err != nil {
 		return err
 	}

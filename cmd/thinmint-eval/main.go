@@ -1,4 +1,4 @@
-// Command thin-eval samples private scanner inventories for blinded human review.
+// Command thinmint-eval samples private scanner inventories for blinded human review.
 package main
 
 import (
@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 )
 
 func decode[T any](name string) ([]T, error) {
@@ -78,11 +78,11 @@ func run(args []string, out io.Writer) error {
 			return enc.Encode(result)
 		}
 	}
-	return fmt.Errorf("usage: thin-eval sample PLAN | blind PLAN | score PLAN FIRST SECOND")
+	return fmt.Errorf("usage: thinmint-eval sample PLAN | blind PLAN | score PLAN FIRST SECOND")
 }
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "thin-eval:", err)
+		fmt.Fprintln(os.Stderr, "thinmint-eval:", err)
 		os.Exit(2)
 	}
 }

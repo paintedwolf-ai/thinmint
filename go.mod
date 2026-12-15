@@ -1,4 +1,4 @@
-module github.com/paintedwolf-ai/thin
+module github.com/paintedwolf-ai/thinmint
 
 go 1.23.0
 

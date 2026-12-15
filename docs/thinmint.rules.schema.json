@@ -228,6 +228,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "accepts_iteration"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "accepts_literal"
                 },
                 {
@@ -1844,7 +1860,7 @@
       "type": "array"
     },
     "schema": {
-      "const": "thin.rules/v1"
+      "const": "thinmint.rules/v1"
     }
   },
   "required": [

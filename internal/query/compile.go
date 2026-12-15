@@ -13,8 +13,8 @@ import (
 	"strings"
 )
 
-const SchemaVersion = "thin.rules/v1"
-const OperatorVersion = "thin.ops/v1"
+const SchemaVersion = "thinmint.rules/v1"
+const OperatorVersion = "thinmint.ops/v1"
 
 var (
 	ruleID    = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]*$")

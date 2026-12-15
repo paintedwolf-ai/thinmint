@@ -99,7 +99,7 @@ func (s source) variantCheck(args []*node) (event, bool) {
 	if len(raw) < 3 {
 		return event{}, false
 	}
-	sub := source{lang: "rs", path: s.path, data: []byte("fn thin(){observe(" + raw[1:len(raw)-1] + ");}")}
+	sub := source{lang: "rs", path: s.path, data: []byte("fn thinmint(){observe(" + raw[1:len(raw)-1] + ");}")}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(sub)

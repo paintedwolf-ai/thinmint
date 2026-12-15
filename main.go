@@ -12,18 +12,20 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-const usage = `Thin · review test behavior without running project code
+const usage = `thinmint · No relation to the cookie
 
-thin scan [options] [paths...]
-thin explain [options] FINDING_ID
-thin rules [show ID | validate PATH | schema | reference]
-thin predicates [show NAME]
+Review test behavior without running project code.
+
+thinmint scan [options] [paths...]
+thinmint explain [options] FINDING_ID
+thinmint rules [show ID | validate PATH | schema | reference]
+thinmint predicates [show NAME]
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
-Run thin scan --help for options. Use --all to inspect uncalibrated observations.`
+Run thinmint scan --help for options. Use --all to inspect uncalibrated observations.`
 
 func requestsRedaction(args []string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool {
@@ -51,7 +53,7 @@ func main() {
 		if requestsRedaction(os.Args) {
 			err = errors.New("request failed (details withheld)")
 		}
-		fmt.Fprintln(os.Stderr, "thin:", terminal(err.Error()))
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
 		os.Exit(2)
 	}
 }
@@ -74,6 +76,7 @@ func run(args []string) error {
 	fs.BoolVar(&o.All, "all", false, "include observations")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")
+	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
@@ -179,14 +182,18 @@ func run(args []string) error {
 		}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
-				if err := enc.Encode(map[string]any{"group_id": g.ID, "test": g.Test, "declaration": g.Declaration, "finding": f}); err != nil {
+				if err := enc.Encode(map[string]any{"group_id": g.ID, "change": g.Change, "test": g.Test, "declaration": g.Declaration, "finding": f}); err != nil {
 					return err
 				}
 			}
 		}
 	default:
 		for _, g := range r.Groups {
-			fmt.Printf("[%s] %s:%d %s\n", g.Severity, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+			label := g.Severity
+			if g.Change != "" {
+				label += " · " + g.Change
+			}
+			fmt.Printf("[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 			for _, f := range g.Reviews() {
 				note := ""
 				if f.Rule.Observation {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestJointReplacementScope(t *testing.T) {

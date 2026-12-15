@@ -14,7 +14,7 @@ func TestTypeScriptCallIdentity(t *testing.T) {
 			t.Run(ext+suffix, func(t *testing.T) {
 				name := "client.test." + ext
 				source := `import {make} from "./factory";it("🦊",()=>{const build=make; expect(build(2)` + suffix + `).toBe(3)})`
-				idx := Index{TypeScript: os.Getenv("THIN_TEST_TYPESCRIPT")}
+				idx := Index{TypeScript: os.Getenv("THINMINT_TEST_TYPESCRIPT")}
 				for path, code := range map[string]string{name: source, "factory." + ext: "export function make(n){return n+1}"} {
 					if err := idx.Add(path, []byte(code)); err != nil {
 						t.Fatal(err)

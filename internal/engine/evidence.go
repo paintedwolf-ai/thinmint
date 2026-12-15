@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func location(x any) graph.Span {
@@ -146,16 +146,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
-		related := func(s graph.Span) {
-			if s.Path == "" || s == f.Span || slices.Contains(f.Related, s) {
-				return
-			}
-			if len(f.Related) < 128 {
-				f.Related = append(f.Related, s)
-			} else {
-				f.Omitted++
-			}
-		}
+		related := f.addSite
 		for _, s := range extra {
 			related(s)
 		}
@@ -212,6 +203,25 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Truth != query.True {
 				continue
+			}
+			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
+				l := a.byID[step.Args[1]].Data.(*graph.Loop)
+				if proof, ok := a.iterations[l]; ok {
+					f.Witness = &Witness{proof.Kind, proof.Raw, proof.assumption}
+					f.Evidence = clip(proof.operation + " can give the same answer for every item")
+					f.ReplayScope = "loop"
+					f.iterationTarget = proof.target
+					if proof.target == "" {
+						f.Witness.Assumptions += " The call target is unresolved, so companion tests could not be compared."
+					}
+					f.loopKeys = []string{step.Args[1]}
+					for _, c := range l.Checks {
+						related(c.Span)
+					}
+					for _, span := range proof.sites {
+						related(span)
+					}
+				}
 			}
 			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
@@ -320,6 +330,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			f.Witness = &Witness{m.Rule.Witness, f.Evidence, "Scope limited to the matched graph relations."}
 		}
 		if path, ok := data.(*graph.Path); ok && len(path.Visits) > 0 {
+			for _, visit := range path.Visits {
+				if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
+					f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
+				}
+			}
 			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 		}
 		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
@@ -327,5 +342,16 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			continue
 		}
 		g.Findings = append(g.Findings, f)
+	}
+}
+
+func (f *Finding) addSite(s graph.Span) {
+	if s.Path == "" || s == f.Span || slices.Contains(f.Related, s) {
+		return
+	}
+	if len(f.Related) < 128 {
+		f.Related = append(f.Related, s)
+	} else {
+		f.Omitted++
 	}
 }

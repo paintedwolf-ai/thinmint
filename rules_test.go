@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Each pair changes the premise of one rule. Other rules are free to match
@@ -30,7 +30,8 @@ func example(id, weak, control string) rulePair {
 func rulePairs() []rulePair {
 	revision := func(id, base, weak, control string) rulePair {
 		c := example(id, weak, control)
-		c.base = pythonCase(base)
+		// Keep semantically identical revision controls in the direct edit set.
+		c.base = strings.Replace(pythonCase(base), "def test_case", "def  test_case", 1)
 		return c
 	}
 	family := func(id, first, weak, control string) rulePair {
@@ -235,10 +236,18 @@ def enable(obj):
 			if weak {
 				src = c.weak
 			}
-			// The leading newline keeps identical controls in the changed set.
-			write(c.path, "\n"+src)
+			write(c.path, src)
 		}
 		git("add", ".")
+		// Scope static controls to this checkout without comparing unrelated
+		// example families across files.
+		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", All: true, Workers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !full.Run.Complete {
+			t.Fatalf("incomplete: %+v", full.Run)
+		}
 		report, err := engine.Scan(p, engine.Options{Severity: "low", All: true, Base: "HEAD", Workers: 2})
 		if err != nil {
 			t.Fatal(err)
@@ -253,12 +262,16 @@ def enable(obj):
 		}
 		for _, c := range pairs {
 			t.Run(fmt.Sprintf("%s/%s/weak=%v", c.id, c.path, weak), func(t *testing.T) {
-				if !slices.ContainsFunc(report.Inventory, func(u evaluation.Unit) bool { return u.Path == c.path }) {
+				selected := report
+				if c.base == "" {
+					selected = full
+				}
+				if !slices.ContainsFunc(selected.Inventory, func(u evaluation.Unit) bool { return u.Path == c.path }) {
 					t.Fatalf("test not analyzed: %s", c.path)
 				}
 				var hits []string
 				found := false
-				for _, g := range report.Groups {
+				for _, g := range selected.Groups {
 					if g.Declaration.Path != c.path {
 						continue
 					}
