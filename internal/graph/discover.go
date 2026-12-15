@@ -158,9 +158,16 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
 	u.helper = !test && b.testingHelper(n)
+	if test && b.lang == "go" {
+		args := children(field(body.Parent(), "parameters"))
+		if len(args) > 0 && b.text(field(args[0], "type")) == "*testing.T" {
+			u.testingParam = b.text(field(args[0], "name"))
+		}
+	}
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.
-	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && !u.helper && complexBody(body)) {
+	guarded := !test && !b.tests && !u.helper && guardedReturns(body)
+	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && !u.helper && !guarded && complexBody(body)) {
 		u.unknown = true
 		b.result = append(b.result, u)
 		return
@@ -223,6 +230,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		}
 		if len(u.rows) != 0 {
 			b.parameterUses(&u, body, "")
+			b.titleUses(&u, field(n, "arguments"))
 		}
 		setup = append(slices.Clone(setup), b.hooks...)
 	}
@@ -245,6 +253,17 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				}
 				u.events = append(u.events, event{op: "return", at: b.span(last), args: []term{b.term(last, 0)}})
 			}
+		}
+	}
+	if guarded {
+		// Keep only closed, exhaustive alternatives. An unsupported arm must
+		// not fall back to lowering a partial production branch into the test.
+		plan := compileTransfer(u.lang, u.params, u.events)
+		if plan == nil || plan.guard < 0 {
+			u.unknown = true
+			u.events = nil
+		} else {
+			u.transfer = func() *transfer { return plan }
 		}
 	}
 	if u.helper && !b.tests {

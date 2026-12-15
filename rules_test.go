@@ -22,7 +22,7 @@ type rulePair struct {
 
 func rulePairs() []rulePair {
 	py := func(body string) string {
-		return "from lib import bump, tag, enable\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+		return "from lib import bump, tag, enable, allowed, choose\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 	}
 	example := func(id, weak, control string) rulePair {
 		return rulePair{id, "test_" + id + ".py", "", py(weak), py(control)}
@@ -38,7 +38,25 @@ func rulePairs() []rulePair {
 		c.control += "\ndef test_second():\n    " + control + "\n"
 		return c
 	}
+	const errorsTable = `package p
+func TestValidate(t *testing.T) {
+ for _,tc:=range []struct{name,input,want string}{
+ {name:"left",input:"x",want:"absent"},
+ {name:"right",input:"y",want:"invalid"},
+ }{t.Run(tc.name,func(t *testing.T){
+ err:=validate(tc.input)
+ if err==nil||%s{t.Fatal()}
+ })}
+}`
 	pairs := []rulePair{
+		family("T647", "assert allowed(2)==True", "assert allowed(3)==True", "assert allowed(0)==False"),
+		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
+		{"T649", "test_ignored.py", "", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
+		{"T205", "message_test.go", "", `package p
+func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(err.Error(),"denied"){t.Fatal()}}`, `package p
+func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(err.Error(),"denied"){t.Fatal()};if err!=denied{t.Fatal()}}`},
+		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=root.querySelector("a");expect(root.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=root.querySelector("a");expect(a).not.toBeNull();expect(root.querySelector("a")).toBe(a)})`},
+		{"T206", "errors_test.go", "", fmt.Sprintf(errorsTable, "!strings.Contains(err.Error(),tc.want)"), fmt.Sprintf(errorsTable, "err.Error()!=tc.want")},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T101", "assert 'return' in Path('lib.py').read_text()", "assert 'return' in Path('missing.py').read_text()"),
 		example("T103", "assert tag('a')", "assert tag('a') == 'a!'"),
@@ -89,6 +107,7 @@ func rulePairs() []rulePair {
 		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
 	pairs = append(pairs, universalPairs()...)
+	pairs = append(pairs, collectivePairs()...)
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
@@ -185,6 +204,12 @@ func TestBuiltinRulePairs(t *testing.T) {
 
 def tag(text):
     return str(text+'!')
+
+def allowed(n):
+    return n!=0
+
+def choose(a,b):
+    return a
 
 def enable(obj):
     obj.active=True

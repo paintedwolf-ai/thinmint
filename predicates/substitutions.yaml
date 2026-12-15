@@ -1,0 +1,30 @@
+schema: thin.rules/v1
+predicates:
+- name: output.independent
+  params: [{out: Output}, {input: Value}]
+  where:
+    all:
+    - fact: [resolved_output, out]
+    - not:
+        fact: [contains, out.inputs, input]
+- name: operation.ignores
+  params: [{operation: Operation}, {param: Value}]
+  where:
+    all:
+    - fact: [production, operation]
+    - fact: [pure, operation]
+    - fact: [summarized, operation.summary]
+    - fact: [contains, operation.arguments, param]
+    - every:
+        from: operation.summary.outputs
+        as: out
+        where:
+          call: [output.independent, out, param]
+- name: family.varied
+  params: [{group: Family}]
+  where:
+    exists:
+      from: group.pairs
+      as: item
+      where:
+        call: [family.compatible, item]

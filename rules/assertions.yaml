@@ -88,6 +88,13 @@ rules:
               - call: [check.present, c]
               - call: [check.search, c]
             - call: [check.on_result, c, item]
+      - none:
+          from: test.checks
+          as: check
+          where:
+            all:
+            - fact: [joint_path, test]
+            - fact: [message_of, check.subject, item]
   witness: source_span
   risk: Rejection and wording may allow the wrong cause.
   advice: Check the structured reason if one exists.

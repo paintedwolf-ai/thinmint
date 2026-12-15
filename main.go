@@ -69,6 +69,8 @@ func run(args []string) error {
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	format := fs.String("format", "text", "text, json, jsonl, html, inventory, diagnostics or sarif")
 	mask := fs.Bool("redact", false, "hide private evidence")
+	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
+	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
 	fs.BoolVar(&o.All, "all", false, "include observations")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")

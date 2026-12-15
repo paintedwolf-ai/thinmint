@@ -15,7 +15,7 @@
 | Go | `_test.go`, testing functions, subtests, keyed table rows, failure branches, selected assert and require calls | No general package loader, interface dispatch or build-tag evaluation |
 | Python | Test functions, pytest cases, assertions, selected unittest checks and mock calls | No fixture execution, dynamic attributes or general import machinery |
 | JavaScript | Test callbacks, expect chains, selected assert methods and static rows | Dynamic registration, aliases and asynchronous failure behavior can be unresolved |
-| TypeScript | The same test forms with a separate TypeScript grammar | No type checker, project resolution or transpilation |
+| TypeScript | The same test forms with a separate TypeScript grammar | Optional [checker-assisted bindings](resolution.md) without project configuration or transpilation |
 | TSX | The same checks in files parsed with the TSX grammar | No component rendering or DOM execution |
 | Rust | Test attributes, assertion macros and selected variants | No macro expansion, crate build or trait solving |
 
@@ -26,7 +26,7 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 - **Value flow.** Aliases can share an identity. Separate calls have distinct results. Helper summaries follow available definitions and selected local imports. Dynamic dispatch, recursion, escaped state, callbacks and incomplete code can interrupt the analysis.
 - **Paths.** A modeled path can include a zero-iteration visit, a conditional return or a caught failure. Static feasibility is relative to the graph. A production invariant unknown to Thin may exclude that path at runtime.
 - **Alternative results.** Thin replays typed candidates on the supported checks, including simple integer bounds, membership, equality and length. It declines unsupported combinations, including ambiguous mixed subjects. Finding an accepted result demonstrates a limitation of the checks. Failure to construct one does not prove the checks sufficient.
-- **Families.** Comparisons are file-local and grouped by producer shape. A repeated expression can be intentional when setup differs. A common response must satisfy all represented cases. Large families and pair enumerations are bounded. Inspect the member spans and the omitted count.
+- **Families.** [Family comparisons](domains.md) group resolved scalar calls by production definition and other calls by producer shape. Full scans also compare isolated calls with identical inputs across files. A repeated expression can be intentional when setup differs. A common response must satisfy all represented cases. Large families and pair enumerations are bounded. Inspect the member spans and the omitted count.
 - **Changes.** A claim about lost protection requires comparable base evidence. A source change can affect helper callers and tracked-read membership. Unresolved imports and ambiguous renames can hide impacts. A paired before/after comparison is local to the modeled checks.
 - **Partial scans.** An unresolved declaration may still support an assertion-local finding. A warning, an unknown fact, a limit or a missing declaration is a reason to inspect the source. Do not infer a clean bill of health from an empty report.
 

@@ -27,8 +27,5 @@ predicates:
   params: [{p: CasePair}]
   where:
     all:
-    - fact: [same_operation, p.left, p.right]
-    - fact: [same_setup, p.left, p.right]
-    - not:
-        fact: [distinct_inputs, p.left, p.right]
+    - call: [family.identical_stimulus, p]
     - fact: [equivalent_domain, p.left, p.right]

@@ -96,11 +96,35 @@ func (a *arena) wrap(x any) *node {
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}
+	case *graph.Summary:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Summary", v)
+		n.Fields["outputs"] = many(a, v.Outputs)
+		n.Fields["guards"] = many(a, v.Guards)
+		n.Fields["checks"] = many(a, v.Checks)
+		n.Fields["effects"] = many(a, v.Effects)
+		if !v.Complete {
+			incomplete(n, "outputs", "guards", "checks", "effects")
+		}
+	case *graph.Output:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Output", v)
+		n.Fields["inputs"] = many(a, v.Inputs)
+		a.field(n, "identity", v.Identity)
+		a.field(n, "result", v.Result)
+		if !v.Complete {
+			incomplete(n, "inputs")
+		}
 	case *graph.Operation:
 		if v == nil {
 			return nil
 		}
 		n = a.make("Operation", v)
+		a.field(n, "summary", v.Summary)
 		a.field(n, "returned", v.Returned)
 		a.field(n, "configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)

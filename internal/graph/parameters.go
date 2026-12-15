@@ -82,3 +82,30 @@ func (s source) parameterUses(u *unit, root *node, record string) {
 		}
 	}
 }
+
+// Jest and Vitest consume positional row values in the format string.
+// Escaped percent signs and the two row counters consume no argument.
+func (s source) titleUses(u *unit, args *node) {
+	if s.lang != "js" && s.lang != "ts" && s.lang != "tsx" || args == nil || args.NamedChildCount() == 0 {
+		return
+	}
+	title := args.NamedChild(0)
+	if kind(title) != "string" && kind(title) != "template_string" {
+		return
+	}
+	text := s.text(title)
+	pos := 0
+	for i := 0; i+1 < len(text) && pos < len(u.paramUses); i++ {
+		if text[i] != '%' {
+			continue
+		}
+		i++
+		switch text[i] {
+		case 's', 'd', 'i', 'f', 'j', 'o', 'p':
+			if u.paramUses[pos] == paramAbsent {
+				u.paramUses[pos] = paramReferenced
+			}
+			pos++
+		}
+	}
+}

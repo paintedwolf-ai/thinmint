@@ -101,8 +101,8 @@ func (p *program) manifest(dir string) string {
 }
 
 // Resolve an unshadowed package selector only inside the caller's module.
-// Ordinary imported production calls and ambiguous definitions remain opaque.
-func (f *frame) importedCheck(alias, symbol string) *unit {
+// Production calls also require compiler confirmation of the qualifier.
+func (f *frame) importedTarget(alias, symbol string, compiler bool) *unit {
 	if !token.IsExported(symbol) || f.vars[alias] != nil || slices.Contains(f.u.params, alias) {
 		return nil
 	}
@@ -122,11 +122,46 @@ func (f *frame) importedCheck(alias, symbol string) *unit {
 	}
 	key := dir + ":package " + path.Base(target) + "\x00" + symbol
 	candidate := f.p.defs[key]
-	if candidate == nil || !candidate.helper || candidate.unknown || candidate.broken || TestFile(candidate.Path) || f.p.files[candidate.Path].imports["testing"] != "testing" {
+	if candidate == nil || candidate.broken || TestFile(candidate.Path) {
+		return nil
+	}
+	if candidate.helper {
+		if candidate.unknown || f.p.files[candidate.Path].imports["testing"] != "testing" {
+			return nil
+		}
+	} else if !compiler {
 		return nil
 	}
 	if !slices.Contains(f.test.Dependencies, manifest) {
 		f.test.Dependencies = append(f.test.Dependencies, manifest)
 	}
 	return candidate
+}
+
+// Package variables may be populated during initialization or by other
+// tests. Their iteration bounds cannot be derived from the local body.
+func (s source) goGlobals(root *node) []string {
+	var scope string
+	var names []string
+	for _, n := range children(root) {
+		if kind(n) == "package_clause" {
+			scope = path.Dir(s.path) + ":" + s.text(n)
+			continue
+		}
+		if kind(n) != "var_declaration" && kind(n) != "const_declaration" {
+			continue
+		}
+		traverse(n, func(d *node) bool {
+			if kind(d) != "var_spec" && kind(d) != "const_spec" {
+				return true
+			}
+			for i := uint(0); i < d.ChildCount(); i++ {
+				if d.FieldNameForChild(uint32(i)) == "name" {
+					names = append(names, scope+"\x00"+s.text(d.Child(i)))
+				}
+			}
+			return false
+		})
+	}
+	return names
 }

@@ -73,6 +73,10 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	}
 	switch v := n.Data.(type) {
+	case *graph.Summary:
+		return truth(v.Complete)
+	case *graph.Output:
+		return truth(v.Complete)
 	case *projection:
 		if len(n.Fields["operations"].([]*node)) > 0 {
 			return query.False
@@ -113,6 +117,27 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return a.consistent(v, other.(*graph.Value), ans)
+		case "accepts_comparison":
+			if a.bothMissing(v, other.(*graph.Check)) {
+				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}
+				return query.True
+			}
+			return query.Unknown
+		case "accepts_effect", "accepts_error":
+			mode := x[2].(string)
+			var ans answer
+			var ok bool
+			switch mode {
+			case "omit_write":
+				ans, ok = omitWrite(v, other.(*graph.Operation))
+			case "preserve_message":
+				ans, ok = preserveMessage(v, other.(*graph.Value))
+			}
+			if ok {
+				a.answers[name+":"+x[1].(*node).ID+mode] = ans
+				return query.True
+			}
+			return query.Unknown
 		case "accepts", "accepts_result":
 			mode := x[2].(string)
 			replace := replacement
@@ -121,11 +146,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			ans, ok := replace(v, other.(*graph.Value), mode)
 			if ok {
-				a.answers[x[1].(*node).ID+mode] = ans
+				a.answers[name+":"+x[1].(*node).ID+mode] = ans
 				return query.True
 			}
 			return query.Unknown
-		case "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
+		case "strict_subset":
+			return a.strictSubset(n, x[1].(*node))
+		case "varying_input", "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
 			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
@@ -237,9 +264,24 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.CaughtFailure)
 		}
 	case *[]*graph.Test:
-		if name == "shared_constant" {
-			if ans, ok := common(*v); ok {
-				a.answers[n.ID+name] = ans
+		if name == "accepts_messages" {
+			if ans, ok := commonMessage(*v); ok {
+				a.answers[name+":"+n.ID+x[1].(string)] = ans
+				return query.True
+			}
+			return query.Unknown
+		}
+		if name == "accepts_family" {
+			mode := x[1].(string)
+			if prior, seen := a.answers[name+":"+n.ID+mode]; seen {
+				if prior.Kind == "" {
+					return query.Unknown
+				}
+				return query.True
+			}
+			a.answers[name+":"+n.ID+mode] = answer{}
+			if ans, ok := familyReplacement(*v, mode); ok {
+				a.answers[name+":"+n.ID+mode] = ans
 				return query.True
 			}
 		}
@@ -254,7 +296,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			value, ok = swapped(v)
 		}
 		if ok {
-			a.answers[n.ID+mode] = value
+			a.answers[name+":"+n.ID+mode] = value
 			return query.True
 		}
 	case *change:
@@ -269,6 +311,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "depends_on" {
 		return a.depends(v, other.(*graph.Value))
+	}
+	if name == "same_view" {
+		return truth(graph.SameView(v, other.(*graph.Value)))
+	}
+	if name == "message_of" {
+		return truth(graph.MessageOf(v, other.(*graph.Value)))
 	}
 	if name == "tracked_read" {
 		return truth(v.Tracked != "")
@@ -290,6 +338,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "bool" || v.Type == "bool")
 	case "null_literal":
 		return truth(v.Kind == "null")
+	case "nullable_lookup":
+		return truth(graph.NullableLookup(v))
 	case "collection":
 		return truth(v.Kind == "collection")
 	case "member":

@@ -145,7 +145,7 @@ func (r Registry) Reference() string {
 		title string
 		sets  map[string][]string
 	}{
-		{"Native facts", r.Facts}, {"Witnesses and allowed subjects", r.Witnesses},
+		{"Operand choices", r.Choices}, {"Native facts", r.Facts}, {"Witnesses and allowed subjects", r.Witnesses},
 	} {
 		fmt.Fprintf(&b, "\n## %s\n\n", group.title)
 		for _, name := range slices.Sorted(maps.Keys(group.sets)) {
@@ -183,8 +183,8 @@ func (r Registry) Schema() []byte {
 	for _, name := range slices.Sorted(maps.Keys(r.Facts)) {
 		operands := []any{obj{"const": name}}
 		for _, typ := range r.Facts[name] {
-			if typ == "Substitute" {
-				operands = append(operands, enum("empty", "argument", "constant", "swapped"))
+			if choices, ok := r.Choices[typ]; ok {
+				operands = append(operands, enum(choices...))
 			} else {
 				operands = append(operands, ref("path"))
 			}

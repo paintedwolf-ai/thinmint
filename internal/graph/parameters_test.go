@@ -7,6 +7,7 @@ import (
 
 func TestRowAccessOutsideOrdinaryArguments(t *testing.T) {
 	for _, c := range []struct{ path, used, idle string }{
+		{"title.test.ts", "it.each(['x','y'])('case %s', (key)=>{expect(ok).toBe(true)})", "it.each(['x','y'])('case %%s', (key)=>{expect(ok).toBe(true)})"},
 		{"test_rows.py", "@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert f'/dir/{key}' == expected\n", "@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert '/dir/{key}' == expected\n"},
 		{"rows.test.ts", "it.each(['x','y'])('case', (key:string)=>{expect(`/dir/${key}`).toBe(expected)})", "it.each(['x','y'])('case', (key:string)=>{expect('/dir/${key}').toBe(expected)})"},
 		{"rows.test.tsx", "it.each(['x','y'])('case', key=>{expect(<View value={key}/>).toBe(expected)})", "it.each(['x','y'])('case', key=>{expect(<View value='key'/>).toBe(expected)})"},

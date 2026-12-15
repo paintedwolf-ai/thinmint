@@ -12,6 +12,14 @@ type fields = map[string]any
 
 func Registry() query.Registry {
 	r := query.Registry{
+		Choices: map[string][]string{
+			"ScalarSubstitute":     {"argument", "constant", "empty", "success"},
+			"FamilySubstitute":     {"argument", "constant", "empty", "success"},
+			"PairSubstitute":       {"constant", "swapped"},
+			"EffectSubstitute":     {"omit_write"},
+			"ComparisonSubstitute": {"both_missing"},
+			"ErrorSubstitute":      {"preserve_message"},
+		},
 		Fields: map[string]map[string]string{
 			"Test":      {"subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Check":     {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
@@ -21,7 +29,9 @@ func Registry() query.Registry {
 			"Loop":      {"element": "Value", "checks": "[]Check"},
 			"Value":     {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
 			"Slice":     {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
-			"Operation": {"returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
+			"Summary":   {"outputs": "[]Output", "guards": "[]Value", "checks": "[]Check", "effects": "[]Effect"},
+			"Output":    {"inputs": "[]Value", "identity": "Value", "result": "Value"},
+			"Operation": {"summary": "Summary", "returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":    {"subject": "Value"},
 			"Family":    {"cases": "[]Case", "pairs": "[]CasePair"},
 			"Case":      {"checks": "[]Check", "parameters": "[]Value", "operations": "[]Operation"},
@@ -31,7 +41,8 @@ func Registry() query.Registry {
 		Scopes: map[string]map[string]string{
 			"assertion": {"test": "Test", "actual": "Value", "expected": "Value", "assertion": "Check"},
 			"test":      {"test": "Test"},
-			"family":    {"family": "Family"},
+			"table":     {"tables": "[]Family"},
+			"family":    {"family": "Family", "families": "[]Family"},
 			"change":    {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{},
@@ -48,7 +59,11 @@ func Registry() query.Registry {
 	add("call_free", "Slice")
 	add("returned_expression configured_value", "Operation", "Value")
 	add("universal empty_input", "Check")
+	add("summarized", "Summary")
+	add("resolved_output", "Output")
+	add("strict_subset varying_input", "Case", "Case")
 	add("equivalent_domain", "Case", "Case")
+	add("same_view message_of", "Value", "Value")
 	add("member used collection null_literal", "Value")
 	add("identity_projection", "Value", "Value")
 	add("direct_operands same_spelling positive_constant", "Check")
@@ -67,11 +82,16 @@ func Registry() query.Registry {
 	add("scalar_projection", "Operation", "Value")
 	add("consistent", "Test", "Value", "Value")
 	add("alternatives file_constant", "Test", "Value")
-	add("accepts accepts_result", "Test", "Value", "Substitute")
-	add("shared_constant", "Family")
+	add("accepts accepts_result", "Test", "Value", "ScalarSubstitute")
+	add("accepts_messages", "Family", "ErrorSubstitute")
+	add("accepts_family", "Family", "FamilySubstitute")
+	add("accepts_effect", "Test", "Operation", "EffectSubstitute")
+	add("accepts_comparison", "Test", "Check", "ComparisonSubstitute")
+	add("nullable_lookup", "Value")
+	add("accepts_error", "Test", "Value", "ErrorSubstitute")
 	add("nonexact", "Case")
 	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
-	add("accepts_pair", "CasePair", "Substitute")
+	add("accepts_pair", "CasePair", "PairSubstitute")
 	add("complete skipped joint_path", "Test")
 	add("accepts_before accepts_after", "Change", "Value")
 	return r

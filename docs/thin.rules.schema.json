@@ -119,10 +119,10 @@
                 },
                 {
                   "enum": [
-                    "empty",
                     "argument",
                     "constant",
-                    "swapped"
+                    "empty",
+                    "success"
                   ]
                 }
               ],
@@ -162,6 +162,108 @@
             },
             {
               "items": false,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "const": "accepts_comparison"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "both_missing"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "const": "accepts_effect"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "omit_write"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "const": "accepts_error"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "preserve_message"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "accepts_family"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "argument",
+                    "constant",
+                    "empty",
+                    "success"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "accepts_messages"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "preserve_message"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -172,8 +274,6 @@
                 },
                 {
                   "enum": [
-                    "empty",
-                    "argument",
                     "constant",
                     "swapped"
                   ]
@@ -196,10 +296,10 @@
                 },
                 {
                   "enum": [
-                    "empty",
                     "argument",
                     "constant",
-                    "swapped"
+                    "empty",
+                    "success"
                   ]
                 }
               ],
@@ -678,6 +778,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "message_of"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -708,6 +824,19 @@
               "prefixItems": [
                 {
                   "const": "null_literal"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "nullable_lookup"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -876,6 +1005,19 @@
               "prefixItems": [
                 {
                   "const": "reachable"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "resolved_output"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1093,7 +1235,7 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "scalar_projection"
+                  "const": "same_view"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1106,10 +1248,13 @@
             },
             {
               "items": false,
-              "minItems": 2,
+              "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "shared_constant"
+                  "const": "scalar_projection"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1132,10 +1277,39 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "strict_subset"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
                   "const": "successful"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "summarized"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1239,6 +1413,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "varying_input"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "verifies_invocation"
                 },
                 {
@@ -1285,8 +1475,10 @@
                 "Loop",
                 "LoopVisit",
                 "Operation",
+                "Output",
                 "Path",
                 "Slice",
+                "Summary",
                 "Test",
                 "Value",
                 "Count"
@@ -1338,6 +1530,7 @@
             "assertion",
             "change",
             "family",
+            "table",
             "test"
           ]
         },

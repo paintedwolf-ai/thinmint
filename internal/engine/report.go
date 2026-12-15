@@ -13,6 +13,8 @@ type Report struct {
 	Inventory   []evaluation.Unit `json:"-"`
 }
 type Run struct {
+	TypeScript      bool           `json:"typescript"`
+	Compiler        bool           `json:"compiler"`
 	Schema          string         `json:"schema"`
 	Version         string         `json:"version"`
 	OperatorVersion string         `json:"operator_version"`

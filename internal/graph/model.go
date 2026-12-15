@@ -47,6 +47,8 @@ type Read struct {
 	Source string
 }
 type Value struct {
+	textView       bool
+	epoch          int
 	iterationBound cardinality
 	Reads          []Read
 	Span
@@ -56,7 +58,29 @@ type Value struct {
 	Unknown, Killed, Used, Reversible bool
 }
 
+// Summary binds a definition's transfer to one invocation. Positive facts
+// can survive an incomplete transfer, but absence is then inconclusive.
+type Summary struct {
+	Span
+	Outputs  []*Output
+	Guards   []*Value
+	Checks   []*Check
+	Effects  []*Effect
+	Complete bool
+}
+
+// Output separates result dependence from argument evaluation. Inputs include
+// guard dependencies. Identity is set only for an unchanged formal parameter.
+type Output struct {
+	Span
+	Result   *Value
+	Inputs   []*Value
+	Identity *Value
+	Complete bool
+}
+
 type Operation struct {
+	Summary       *Summary
 	Returned      *Value
 	Configuration *Operation
 	AsyncResponse bool

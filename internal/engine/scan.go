@@ -15,6 +15,8 @@ import (
 )
 
 type Options struct {
+	TypeScript              string
+	Compiler                bool
 	Diagnostics             bool
 	Paths                   []string
 	Workers, Limit          int
@@ -53,10 +55,10 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{Schema: "thin.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thin.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var old *snapshot
 	if base != "" {
-		old, e = snapshotOf(base, nil, o.Workers)
+		old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript)
 		if e != nil {
 			return nil, e
 		}
@@ -64,7 +66,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	current, e := snapshotOf("", o.Paths, o.Workers)
+	current, e := snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript)
 	if e != nil {
 		return nil, e
 	}
@@ -109,11 +111,12 @@ func uniquePaths(s *snapshot) map[string]string {
 	return m
 }
 
-// Retain only one file's graphs per worker, including for revision comparisons.
+// Retain only isolated scalar cases for cross-file comparison on full scans.
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
+	pending := make([][]pendingCase, len(paths))
 	workers := o.Workers
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
@@ -154,7 +157,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
-				part.analyze(p, o, current, old, tests, paired)
+				pending[i] = part.analyze(p, o, current, old, tests, paired)
 				reports[i] = part
 			}
 		}()
@@ -164,6 +167,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	close(jobs)
 	wg.Wait()
+	r.finishFamilies(p, o, current, pending)
 	for _, part := range reports {
 		if part == nil {
 			continue
@@ -189,11 +193,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		r.Groups = append(r.Groups, part.Groups...)
 	}
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, paired map[*graph.Test]*graph.Test) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, paired map[*graph.Test]*graph.Test) []pendingCase {
 
 	domains := fileDomains(tests)
 	groups := map[*graph.Test]*Group{}
-	selected := map[*graph.Test]bool{}
+	var pending []pendingCase
 	counts := map[string]int{}
 	families := map[string][]*graph.Test{}
 	for _, t := range tests {
@@ -204,7 +208,6 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		if !current.selected[t.Path] || old != nil && !changed(old, current, prev, t) {
 			continue
 		}
-		selected[t] = true
 		if current.bad[t.Path] {
 			t.Incomplete = true
 			t.Reasons = append(t.Reasons, "incomplete source")
@@ -266,59 +269,18 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(families)) {
-		tests := families[key]
-		if len(tests) < 2 {
-			continue
-		}
-		i := slices.IndexFunc(tests, func(t *graph.Test) bool { return selected[t] })
-		if i < 0 {
-			continue
-		}
-		g := groups[tests[i]]
-		if len(tests) > 91 {
-			r.cut(g, "family exceeds pair limit")
-			continue
-		}
-		a := newArena()
-		family := a.family(tests)
-		if a.sliceLimit {
-			r.cut(g, "family slice limit")
-		}
-		result := p.Eval("family", fields{"family": family}, a.fact)
-		// Never attach evidence to an unrelated first member of the bucket.
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(g, a, result)
-		for i, m := range matches {
-			if m.Subject == nil {
-				continue
-			}
-			var related []graph.Span
-			anchor := g
-			if pair, ok := m.Subject.Data.(*casePair); ok {
-				anchor = groups[pair.a]
-				if anchor == nil {
-					anchor = groups[pair.b]
-				}
-				if anchor == nil {
-					continue
-				}
-				related = foldDuplicates(m, pair, matches[i+1:], groups)
-			} else if member, ok := m.Subject.Data.(*graph.Test); ok {
-				anchor = groups[member]
-				if anchor == nil {
-					continue
-				}
-			}
-			r.collectRelated(anchor, a, query.Result{Matches: []query.Match{m}}, related)
-		}
-	}
+	r.compareFamilies(p, families, groups, false)
+	r.compareRows(p, tests, groups)
 	for _, t := range tests {
 		if g := groups[t]; g != nil {
+			if old == nil && len(o.Paths) == 0 && isolated(t) && producer(t).Origin.Production {
+				pending = append(pending, r.deferCase(t, g, o))
+				continue
+			}
 			r.include(g, t, current.files[t.Path], o)
 		}
 	}
+	return pending
 }
 func (r *Report) cut(g *Group, reason string) {
 	r.Run.Truncated++

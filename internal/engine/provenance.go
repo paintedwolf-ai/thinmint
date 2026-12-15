@@ -189,8 +189,14 @@ func (a *arena) resultReplacement(t *graph.Test, v *graph.Value, mode string) (a
 		if len(c.Operands) == 0 {
 			return answer{}, false
 		}
-		if c.Operands[0] == v {
-			projected.Checks = append(projected.Checks, c)
+		if graph.SameView(c.Operands[0], v) {
+			if len(projected.Checks) == 0 && c.Operands[0] != v {
+				return answer{}, false
+			}
+			copy := *c
+			copy.Operands = slices.Clone(c.Operands)
+			copy.Operands[0] = v
+			projected.Checks = append(projected.Checks, &copy)
 			continue
 		}
 		for _, arg := range c.Operands {
