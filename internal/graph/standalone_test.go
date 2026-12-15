@@ -119,3 +119,19 @@ func TestA(active *testing.T){v:=load("key",`+arg+`);if v!=2{active.Fatal()}}`)
 		}
 	}
 }
+
+func TestGoHelperSuccessPredicate(t *testing.T) {
+	const pre = `package q
+import "testing"
+func ensure(_ testing.TB, condition bool){if !condition{panic("bad")}}
+func verify(tb testing.TB,err error,info ...any){tb.Helper();if err==nil{return};msg:=format(info...);tb.Fatalf("%s",msg)}
+func TestA(t *testing.T){ensure(t,ok());verify(t,run());verify(t,send(),"label")}`
+	u := one(t, "q_test.go", pre)
+	if len(u.Checks) != 3 || u.Checks[0].Operands[0].Name != "ok" || u.Checks[1].Kind != "equal" || u.Checks[2].Operands[0].Name != "send" {
+		t.Fatalf("%+v", u)
+	}
+	u = one(t, "q_test.go", pre+"\nfunc panic(s string){}")
+	if len(u.Checks) != 2 || !u.Incomplete {
+		t.Fatal(u)
+	}
+}

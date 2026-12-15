@@ -44,3 +44,21 @@ func TestOpaqueIterationIsNotEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestIterationOverFixedPythonInputs(t *testing.T) {
+	for _, s := range []string{"{'one': 1}.items()", "'red blue'.split()", "enumerate([1,2])", "zip([1,2], [3,4])", "zip(rows,[2])"} {
+		u := one(t, "test_rows.py", "rows=[1,2]\ndef test_items():\n for item in "+s+":\n  assert item\n")
+		if len(u.Loops) != 1 || len(u.Paths) == 0 {
+			t.Fatal(s, u)
+		}
+		for _, p := range u.Paths {
+			if p.Successful && len(p.Checks) == 0 {
+				t.Fatal(s, "spurious bypass")
+			}
+		}
+	}
+	u := one(t, "test_rows.py", "def test_items():\n for item in zip(fetch(), [1,2]):\n  assert item\n")
+	if len(u.Paths) != 2 {
+		t.Fatal("dynamic input must retain empty alternative", u)
+	}
+}

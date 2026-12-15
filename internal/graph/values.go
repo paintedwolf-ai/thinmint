@@ -134,6 +134,9 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
+		if f.u.lang == "py" {
+			f.pythonIteration(v, x)
+		}
 		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
 			if !slices.Contains(f.test.Dependencies, source) {
@@ -215,7 +218,7 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
-	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
+	if target.unknown || target.broken || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
 			f.test.unknownAt("incomplete call summary", v.Span)
@@ -420,6 +423,10 @@ func (f *frame) check(e event) {
 	f.recordCheck(e, ops)
 }
 func (f *frame) recordCheck(e event, ops []*Value) {
+	if f.u.lang == "go" && len(e.names) == 1 && e.names[0] == "panic" && (f.p.resolve(f.u, "panic") != nil || f.p.globals[f.u.scope+"\x00panic"]) {
+		f.test.unknownAt("shadowed panic", e.at)
+		return
+	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
 	if f.caller != nil {
 		c.CallSite = f.caller.Span

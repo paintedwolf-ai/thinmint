@@ -277,7 +277,12 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
 	} else if !u.broken {
-		bodyEvents := b.block(&u, body, 0)
+		var bodyEvents []event
+		if guard, ok := b.guardHelper(&u, n, body); ok {
+			bodyEvents = []event{guard}
+		} else {
+			bodyEvents = b.block(&u, body, 0)
+		}
 		if test && b.bindings != nil && b.bindings.web != nil {
 			rendered := false
 			for _, e := range bodyEvents {

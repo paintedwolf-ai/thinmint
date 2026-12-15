@@ -123,7 +123,7 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 			}
 			names[e.names[0]] = refs[0]
 		case "check":
-			if e.name == "condition" {
+			if e.name == "condition" || e.name == "chain" {
 				return nil
 			}
 			t.checks = append(t.checks, checkSite{e, refs})

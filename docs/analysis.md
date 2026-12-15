@@ -69,3 +69,7 @@ See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
 ## Local evidence after opaque setup
 
 A direct call with literal inputs can have a closed set of observations even when earlier calls have unknown effects. Thin requires a straight sequence of checks on that fresh result with literal comparison operands. Writes, unknown cleanup, other potentially interfering calls and branches prevent the local proof. The test remains incomplete. The example describes the checks if reached and gives no assurance that setup succeeds.
+
+For Go testing helpers, Thin also recognizes a direct panic guard and a successful return followed by unconditional fatal reporting. Optional variadic arguments may supply diagnostics when the guard is independent of that parameter. The check comes from the helper body. A local package named assert does not imply Testify semantics.
+
+For ordinary Python iteration, Thin carries bounds through a directly observed mapping view, literal split, enumerate and positional zip inputs. A fixed collection supplied to zip cannot prevent a shorter dynamic sibling. Module-level collection contents can change outside the test. An opaque bound does not establish an empty path.
