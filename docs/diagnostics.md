@@ -21,3 +21,5 @@ Keep the full report private. Redaction pseudonymizes file paths, declaration na
 ## Go helper boundaries
 
 Thin reads tracked `go.mod` files as support inputs and uses a leading module directive to resolve same-module package imports, including explicit aliases. A supported imported assertion helper is an exported function with a first parameter of type `testing.TB` or `*testing.T`, no return values and a body lowered to checks, optionally using `Helper()`. Thin binds arguments at each call and attributes the underlying checks to the helper's source. The package name must match the last import path component. Nested modules, ambiguous definitions, shadowed aliases and unsupported bodies remain opaque. Thin never invokes the Go toolchain in a scanned project or fetches its modules.
+
+With [optional compiler bindings](resolution.md), Thin can also resolve selected production calls. A new binding can expose another unsupported operation. Compare unresolved counts and observed checks together when comparing modes.

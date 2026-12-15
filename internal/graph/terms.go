@@ -78,6 +78,9 @@ func (s source) term(n *node, d int) term {
 	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
+		if kind(n) == "comparison_operator" && n.ChildCount() == 3 && t.name == "" {
+			t.name = s.text(n.Child(1))
+		}
 		if kind(n) == "subscript" && s.lang == "py" && kind(field(n, "subscript")) == "slice" {
 			t.name = "slice"
 		}
@@ -253,6 +256,9 @@ func (s source) predicate(n *node, neg bool) event {
 		if !neg {
 			plain.name = "truthy"
 		}
+		if neg && v.kind == "call" {
+			plain.name = "falsy"
+		}
 		if v.kind == "quantifier" {
 			if neg {
 				plain.name = "falsy"
@@ -296,7 +302,10 @@ func (s source) predicate(n *node, neg bool) event {
 		}
 		plain.name = "constant"
 		plain.args = []term{s.term(n, 0)}
-	case "identifier":
+	case "identifier", "attribute", "member_expression", "field_expression", "selector_expression":
+		if neg {
+			plain.name = "falsy"
+		}
 		plain.args = []term{s.term(n, 0)}
 		if !neg {
 			plain.name = "truthy"

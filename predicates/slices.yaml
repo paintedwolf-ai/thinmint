@@ -13,11 +13,7 @@ predicates:
 - name: slice.reads
   params: [{s: Slice}, {op: Operation}]
   where:
-    exists:
-      from: s.operations
-      as: contributor
-      where:
-        fact: [same, contributor, op]
+    fact: [contains, s.operations, op]
 - name: slice.fragment_only
   params: [{t: Test}, {result: Value}]
   where:
@@ -30,14 +26,14 @@ predicates:
         where:
           all:
           - call: [check.positive, c]
-          - fact: [same, c.subject, result]
+          - fact: [same_view, c.subject, result]
     - every:
         from: t.checks
         as: c
         where:
           any:
           - all:
-            - fact: [same, c.subject, result]
+            - fact: [same_view, c.subject, result]
             - call: [check.search, c]
           - all:
             - fact: [equality, c]

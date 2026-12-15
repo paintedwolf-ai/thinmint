@@ -37,7 +37,7 @@ Use `thin rules --rules-file PATH show ID` or `thin predicates --rules-file PATH
 
 - A module declares `schema: thin.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
 - Both syntaxes use a restricted JSON-compatible data model. Quote ambiguous YAML scalars. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
-- Pick a root scope from `test`, `assertion`, `family` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
+- Pick a root scope from `test`, `assertion`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
 - Compose `fact`, `call`, `all`, `any` and `not`. Quantifiers `exists`, `none` and `every` take selectors. On a complete empty collection only `none` succeeds. Missing facts stay unknown under negation. A known counterexample can still refute a universal. Counts require a complete result.
 - Select a compatible witness type. A source span points to the check. A feasible path lists relevant execution steps. A typed value must pass the supported constraints. Review proof limitations before treating a result as evidence about the whole test.
 - Evaluation bounds include 10,000 visits per rule per root, 32 displayed matches per rule per root and 256 proof steps. Exceeding a limit is reported. Keep joins narrow and put inexpensive necessary conditions first.
@@ -48,4 +48,6 @@ Run `thin rules validate PATH` before scanning. The [JSON Schema](thin.rules.sch
 
 Use `complete(test)` when a claim needs the entire declaration. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
 
-For numeric comparisons, `alternatives(test, item)` requires two distinct admissible values. `file_constant(test, item)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `shared_constant(family)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
+For numeric comparisons, `alternatives(test, item)` requires two distinct admissible values. `file_constant(test, item)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
+
+See [replacement strategies](substitutions.md) for the distinction between a pair, a whole family and an expanded table.

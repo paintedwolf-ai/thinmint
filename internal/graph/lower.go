@@ -238,6 +238,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			b.collect(n, body, u.name+"/"+title, true, nil)
 			return nil
 		}
+		if base, method, ok := strings.Cut(name, "."); ok && base != "" && base == u.testingParam && (method == "Parallel" || method == "Setenv") {
+			args := children(field(n, "arguments"))
+			if method == "Parallel" && len(args) == 0 || method == "Setenv" && len(args) == 2 {
+				add(event{op: "framework", name: name, args: b.terms(args, 0)})
+				return events
+			}
+		}
 		switch u.testMethod(name) {
 		case "t.Skip", "t.Skipf", "t.SkipNow", "pytest.skip", "self.skipTest":
 			u.skipped = true

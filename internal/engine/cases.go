@@ -63,6 +63,8 @@ func compareCases(a, b *graph.Test, op string) query.Truth {
 	}
 	x, y := producer(a), producer(b)
 	switch op {
+	case "varying_input":
+		return varyingInput(a, b)
 	case "equivalent_domain":
 		left, ok := requirements(a)
 		right, valid := requirements(b)
@@ -114,6 +116,11 @@ func bucket(t *graph.Test) string {
 	v := producer(t)
 	if v == nil || v.Kind != "call" || t.Skipped {
 		return ""
+	}
+	// Resolved scalar calls can appear under aliases. Keep argument
+	// literals out of this key so a family spans distinct inputs.
+	if v.Origin != nil && v.Origin.Production && v.Origin.Target != "" && equalInputs(v.Origin, v.Origin) == query.True {
+		return t.Path + "\x00target\x00" + v.Origin.Target
 	}
 	return t.Path + "\x00" + v.Shape()
 }

@@ -6,14 +6,19 @@ rules:
   severity: medium
   observation: true
   select:
-    from: family.pairs
-    as: item
+    from: families
+    as: group
     where:
       all:
-      - call: [family.compatible, item]
-      - fact: [nonexact, item.left]
-      - fact: [nonexact, item.right]
-      - fact: [shared_constant, family]
+      - exists:
+          from: group.pairs
+          as: item
+          where:
+            all:
+            - call: [family.compatible, item]
+            - fact: [nonexact, item.left]
+            - fact: [nonexact, item.right]
+      - fact: [accepts_family, group, constant]
   witness: case_matrix
   risk: One fixed response satisfies the family.
   advice: Check distinctions between different inputs.
@@ -116,3 +121,29 @@ rules:
   witness: source_span
   risk: The row varies an unused input.
   advice: Exercise the parameter in the behavior.
+- id: T645
+  title: A stronger case subsumes this result contract
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      call: [family.subsumed, item]
+  witness: case_matrix
+  risk: For identical inputs one case admits every modeled answer the other accepts, plus the displayed counterexample.
+  advice: Review the weaker case for a boundary or output that its stronger peer does not cover.
+- id: T646
+  title: Varying inputs admit the same interchangeable answers
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: family.pairs
+    as: item
+    where:
+      call: [family.undistinguished_rows, item]
+  witness: case_matrix
+  risk: These rows pass different inputs into the same operation but impose equivalent constraints and accept either displayed answer.
+  advice: Verify the expected relation between the changing input and the result if the cases should distinguish outputs.

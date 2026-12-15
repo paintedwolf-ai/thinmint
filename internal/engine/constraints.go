@@ -56,6 +56,12 @@ func (p constraint) eval(x answer) query.Truth {
 	switch p.op {
 	case "present":
 		return query.True
+	case "falsy":
+		switch x.Kind {
+		case "bool", "number", "text":
+			return truth(x.empty())
+		}
+		return query.Unknown
 	case "truthy":
 		switch x.Kind {
 		case "bool", "number", "text":
@@ -134,7 +140,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
-	if len(c.Operands) == 1 && (c.Kind == "present" || c.Kind == "truthy") {
+	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "truthy") {
 		return v, constraint{op: c.Kind}, true
 	}
 	if len(c.Operands) != 2 {
@@ -258,7 +264,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 		}
 		d.checks = append(d.checks, p)
 	}
-	if d.kind == "" && len(d.checks) == 1 && d.checks[0].op == "truthy" {
+	if d.kind == "" && len(d.checks) == 1 && (d.checks[0].op == "truthy" || d.checks[0].op == "falsy") {
 		d.kind = "bool"
 	}
 	return d, d.kind != ""
@@ -316,6 +322,21 @@ func candidates(ds ...domain) []answer {
 	}
 	return out
 }
+func (d domain) booleanResult() bool {
+	if d.kind != "bool" {
+		return false
+	}
+	if d.subject.Type == "bool" {
+		return true
+	}
+	for _, c := range d.checks {
+		if c.want.Kind == "bool" {
+			return true
+		}
+	}
+	return false
+}
+
 func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
 	d, ok := requirements(t)
 	if !ok || v != d.subject {
@@ -332,6 +353,11 @@ func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
 				values = append(values, x)
 			}
 		}
+	case "success":
+		if !d.booleanResult() {
+			return answer{}, false
+		}
+		values = []answer{{"bool", "true"}}
 	case "empty", "constant":
 		values = candidates(d)
 	default:

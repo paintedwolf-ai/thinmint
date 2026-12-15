@@ -358,9 +358,9 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		generic := ""
 		for i, want := range sig {
 			x := a[i+1]
-			if want == "Substitute" {
+			if choices, ok := b.c.reg.Choices[want]; ok {
 				sub := x.str()
-				if !slices.Contains([]string{"empty", "argument", "constant", "swapped"}, sub) {
+				if !slices.Contains(choices, sub) {
 					x.fail("invalid substitute %s", sub)
 				}
 				e.args = append(e.args, &expression{op: "substitute", name: sub, span: x.Span})

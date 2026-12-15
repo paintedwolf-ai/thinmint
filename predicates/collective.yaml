@@ -1,0 +1,26 @@
+schema: thin.rules/v1
+predicates:
+- name: family.identical_stimulus
+  params: [{p: CasePair}]
+  where:
+    all:
+    - fact: [same_operation, p.left, p.right]
+    - fact: [same_setup, p.left, p.right]
+    - not:
+        fact: [distinct_inputs, p.left, p.right]
+- name: family.subsumed
+  params: [{p: CasePair}]
+  where:
+    all:
+    - call: [family.identical_stimulus, p]
+    - any:
+      - fact: [strict_subset, p.left, p.right]
+      - fact: [strict_subset, p.right, p.left]
+- name: family.undistinguished_rows
+  params: [{p: CasePair}]
+  where:
+    all:
+    - call: [family.compatible, p]
+    - fact: [varying_input, p.left, p.right]
+    - fact: [equivalent_domain, p.left, p.right]
+    - fact: [accepts_pair, p, swapped]

@@ -12,6 +12,10 @@ import (
 
 func location(x any) graph.Span {
 	switch v := x.(type) {
+	case *graph.Summary:
+		return v.Span
+	case *graph.Output:
+		return v.Span
 	case *projection:
 		return v.check.Span
 	case *graph.Test:
@@ -47,6 +51,8 @@ func clip(s string) string {
 }
 func evidence(x any) string {
 	switch v := x.(type) {
+	case *[]*graph.Test:
+		return fmt.Sprintf("%d cases", len(*v))
 	case *graph.Check:
 		return clip(v.Expr)
 	case *graph.Value:
@@ -61,6 +67,9 @@ func evidence(x any) string {
 	case *checkPair:
 		return clip(v.a.Expr + " → " + v.b.Expr)
 	case *casePair:
+		if v.a.Path != v.b.Path {
+			return clip(v.a.Path + " / " + v.a.Name + " → " + v.b.Path + " / " + v.b.Name)
+		}
 		return clip(v.a.Name + " → " + v.b.Name)
 	case *graph.Path:
 		var events []string
@@ -133,9 +142,15 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Truth != query.True {
 				continue
 			}
-			if step.Op == "shared_constant" && len(step.Args) == 1 {
-				if x, ok := a.answers[step.Args[0]+step.Op]; ok {
+			if w := a.relationEvidence(step); w != nil {
+				f.Witness = w
+			}
+			if (step.Op == "accepts_messages" || step.Op == "accepts_family") && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against all modeled cases in this family."}
+					if step.Op == "accepts_messages" {
+						f.Witness.Assumptions = "The same displayed message satisfies every modeled row at this call site. Error identity is unobserved."
+					}
 					if n := a.byID[step.Args[0]]; n != nil {
 						if members, ok := n.Data.(*[]*graph.Test); ok {
 							for _, member := range *members {
@@ -150,10 +165,19 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
-			if (step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts_error" || step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
-				if x, ok := a.answers[step.Args[k-2]+step.Args[k-1]]; ok {
+				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
+					if step.Op == "accepts_comparison" {
+						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
+					}
+					if step.Op == "accepts_error" {
+						f.Witness.Assumptions = "Hold the displayed message fixed while changing the rejection reason. No modeled check inspects a separate cause."
+					}
+					if step.Op == "accepts_effect" {
+						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
+					}
 					if step.Op == "accepts_result" {
 						f.Witness.Assumptions = "Replayed on checks of this binding, holding independent results fixed."
 					}

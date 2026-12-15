@@ -92,7 +92,13 @@ func workingFile(path string) ([]byte, error) {
 	}
 	return b, nil
 }
-func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
+func snapshotOf(base string, paths []string, workers int, compiler bool, ts string) (*snapshot, error) {
+	if ts != "" {
+		prefix, err := git("rev-parse", "--show-prefix")
+		if err != nil || prefix != "\n" && prefix != "" {
+			return nil, fmt.Errorf("--typescript requires the checkout root")
+		}
+	}
 	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
 	var list string
 	var err error
@@ -159,7 +165,7 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 		}
 		inputs = append(inputs, it)
 	}
-	var index graph.Index
+	index := graph.Index{Compiler: compiler, TypeScript: ts}
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
@@ -210,6 +216,9 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
+	if err := index.BindTypeScript(); err != nil {
+		return nil, err
+	}
 	s.lower = index.Lowerer(tracked)
 	slices.Sort(s.warnings)
 	return s, nil

@@ -41,6 +41,25 @@ func (s source) check(name string, args []*node) event {
 			x.name = "contains"
 			x.args = s.terms([]*node{args[1], args[0]}, 0)
 		}
+	case "assertLess", "assertLessEqual", "assertGreater", "assertGreaterEqual":
+		if len(args) >= 2 {
+			x.name = map[string]string{"assertLess": "lt", "assertLessEqual": "le", "assertGreater": "gt", "assertGreaterEqual": "ge"}[name]
+			x.args = s.terms(args[:2], 0)
+		}
+	case "assertIsNone", "toBeNull":
+		x.name = "equal"
+		x.args = []term{s.term(args[0], 0), {kind: "null", at: s.span(args[0])}}
+	case "assertIs", "assertIsNot":
+		if len(args) >= 2 {
+			x.name = "identity"
+			if name == "assertIsNot" {
+				x.name = "nonidentity"
+			}
+			x.args = s.terms(args[:2], 0)
+		}
+	case "toBeFalsy":
+		x.name = "falsy"
+		x.args = s.terms(args[:1], 0)
 	case "toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual", "toHaveLength":
 		if len(args) > 1 {
 			x.name = map[string]string{"toBeGreaterThan": "gt", "toBeGreaterThanOrEqual": "ge", "toBeLessThan": "lt", "toBeLessThanOrEqual": "le", "toHaveLength": "length"}[name]
@@ -127,7 +146,14 @@ func (s source) call(n *node, add func(event)) bool {
 			if len(observed) > 0 {
 				check := s.check(s.text(field(fn, "property")), append(observed[:1], args...))
 				if negative {
-					if check.name == "pattern" {
+					if check.name == "interaction" {
+						check.variant = "negated"
+					} else if s.text(field(fn, "property")) == "toBeNull" && check.name == "equal" {
+						check.name = "present"
+						check.args = check.args[:1]
+					} else if check.name == "equal" {
+						check.name = "not_equal"
+					} else if check.name == "pattern" {
 						check.variant = "negated"
 					} else if check.name == "contains" {
 						check.name = "excludes"

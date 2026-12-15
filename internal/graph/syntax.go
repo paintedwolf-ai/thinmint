@@ -16,8 +16,10 @@ type term struct {
 	args                           []term
 }
 type unit struct {
-	helper bool
-	body   packed
+	testingParam string
+	transfer     func() *transfer
+	helper       bool
+	body         packed
 	Span
 	name, lang, scope              string
 	params                         []string

@@ -119,6 +119,9 @@ func (f *frame) resolve(x term) *Value {
 		}
 	}
 	if x.kind == "id" {
+		if f.p.globals[f.u.scope+"\x00"+x.raw] && !slices.Contains(f.u.params, x.raw) {
+			v.Name = "captured"
+		}
 		f.vars[x.raw] = v
 	}
 	if x.kind == "call" {
@@ -166,6 +169,11 @@ func (f *frame) call(v *Value) {
 		return
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
+		if f.u.lang == "go" && v.Name == "string" && f.vars[v.Name] == nil && !slices.Contains(f.u.params, v.Name) && f.p.resolve(f.u, v.Name) == nil {
+			v.textView = true
+			v.epoch = f.state
+			o.Pure = true
+		}
 		if v.Name == "len" {
 			v.Type = "number"
 		}
@@ -181,10 +189,7 @@ func (f *frame) call(v *Value) {
 		}
 		return
 	}
-	target := f.p.resolve(f.u, v.Name)
-	if prefix, symbol, ok := strings.Cut(v.Name, "."); ok && f.u.lang == "go" {
-		target = f.importedCheck(prefix, symbol)
-	}
+	target := f.callTarget(v)
 	if target == nil {
 		o.Unknown = true
 		return
@@ -202,6 +207,7 @@ func (f *frame) call(v *Value) {
 		return
 	}
 	f.targets++
+	o.Summary = &Summary{Span: target.Span}
 	f.active[target] = true
 	defer delete(f.active, target)
 	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
@@ -210,9 +216,26 @@ func (f *frame) call(v *Value) {
 	}
 	first := len(f.test.Operations)
 	checks := len(f.test.Checks)
-	body := target.instructions()
-	child.run(body)
-	captureLoopBound(v, child.ret, body)
+	var body []event
+	plan := target.transfer()
+	if plan != nil && f.budget <= len(plan.values)+len(plan.checks) {
+		o.Unknown = true
+		f.test.unknownAt("instruction budget", v.Span)
+		return
+	}
+	if plan != nil {
+		f.budget -= len(plan.values) + len(plan.checks)
+		plan.apply(child, o)
+		v.iterationBound = opaque
+		if len(child.ret) == 1 && plan.guard < 0 {
+			v.iterationBound = iterations(child.ret[0])
+		}
+	} else {
+		body = target.instructions()
+		child.run(body)
+		captureLoopBound(v, child.ret, body)
+	}
+	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
 	if len(f.test.Checks) > checks {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
@@ -243,9 +266,13 @@ func (f *frame) call(v *Value) {
 			o.Results = append(o.Results, f.add(&Value{Span: v.Span, Origin: o, Kind: "slot", Deps: []*Value{r}, Type: r.Type}))
 		}
 	}
-	straight := len(body) > 0 && len(child.ret) > 0
+	o.Summary.Effects = o.Effects
+	for i, out := range o.Summary.Outputs {
+		out.Result = o.Results[i]
+	}
+	straight := (len(body) > 0 || o.Summary.Complete && plan.guard < 0 && len(plan.checks) == 0) && len(child.ret) > 0
 	for _, e := range body {
-		if e.op != "return" && e.op != "bind" {
+		if e.op != "return" && (e.op != "bind" || !e.declare && target.lang != "py") {
 			straight = false
 		}
 		for _, arg := range e.args {
@@ -355,10 +382,16 @@ func (f *frame) write(e event) {
 }
 
 func (f *frame) check(e event) {
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant}
+	var ops []*Value
+	for _, arg := range e.args {
+		ops = append(ops, f.resolve(arg))
+	}
+	f.recordCheck(e, ops)
+}
+func (f *frame) recordCheck(e event, ops []*Value) {
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
 	for _, arg := range e.args {
 		c.Original = append(c.Original, arg.raw)
-		c.Operands = append(c.Operands, f.resolve(arg))
 	}
 	if e.name == "condition" {
 		f.test.unknownAt("unmodeled assertion", e.at)
@@ -436,6 +469,18 @@ func (f *frame) run(events []event) {
 		case "mock":
 			f.setupMock(e)
 			continue
+		case "framework":
+			// Scheduling and environment changes are effects, not opaque assertions.
+			if recv := f.vars[f.u.testingParam]; recv != nil && (recv.Kind != "id" || recv.Raw != f.u.testingParam || recv.Unknown) {
+				f.test.unknownAt("shadowed test receiver", e.at)
+			}
+			op := &Operation{Span: e.at, Name: e.name, Effects: []*Effect{{Span: e.at, Kind: "framework", Escapes: true}}}
+			for _, arg := range e.args {
+				op.Arguments = append(op.Arguments, f.resolve(arg))
+			}
+			f.test.Operations = append(f.test.Operations, op)
+			f.state++
+			inst.operation = op
 		case "eval":
 			v := f.resolve(e.args[0])
 			if v.Origin == nil || v.Origin.Unknown {
@@ -459,6 +504,9 @@ func (f *frame) run(events []event) {
 			}
 		case "if":
 			inst.guard = f.resolve(e.args[0])
+			if f.caller != nil {
+				f.caller.Summary.Guards = append(f.caller.Summary.Guards, inst.guard)
+			}
 			left, right := f.branch(e.body, inst.guard, "", nil), f.branch(e.other, inst.guard, "", nil)
 			inst.body, inst.other = left.steps, right.steps
 			f.join(left, right)

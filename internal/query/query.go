@@ -4,6 +4,7 @@
 package query
 
 type Registry struct {
+	Choices   map[string][]string
 	Fields    map[string]map[string]string
 	Scopes    map[string]map[string]string
 	Facts     map[string][]string

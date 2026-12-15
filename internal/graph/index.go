@@ -11,14 +11,27 @@ import (
 
 // Index retains Go-owned facts only. Add files concurrently, then call Tests.
 type Index struct {
-	mu    sync.Mutex
-	files map[string]module
+	// Compiler enables optional, source-only compiler bindings before Add.
+	Compiler   bool
+	TypeScript string
+	tsSize     int
+	tsOverflow bool
+	mu         sync.Mutex
+	files      map[string]module
 }
 type module struct {
-	modulePath string
-	framework  string
-	defs       []unit
-	imports    map[string]string
+	globals        []string
+	classes        map[int]classScope
+	bases          map[string]string
+	tsSource       string
+	tsTargets      map[int]string
+	exports        map[string]string
+	qualifiers     map[int]string
+	bindingFailure string
+	modulePath     string
+	framework      string
+	defs           []unit
+	imports        map[string]string
 }
 
 func (idx *Index) Add(path string, data []byte) error {
@@ -43,6 +56,28 @@ func (idx *Index) Add(path string, data []byte) error {
 	defer tree.Close()
 	root := tree.RootNode()
 	m := module{defs: s.discover(root), imports: s.imports(root)}
+	if lang == "rs" {
+		s.rustScopes(root, &m)
+	}
+	if lang == "py" {
+		s.pythonClasses(root, &m)
+	}
+	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
+		m.qualifiers, m.bindingFailure = s.goQualifiers()
+	}
+	if lang == "js" || lang == "ts" || lang == "tsx" {
+		m.exports = s.jsExports(root)
+		if idx.TypeScript != "" && len(m.imports) > 0 && !root.HasError() {
+			if len(data) > 512<<10 {
+				m.bindingFailure = "TypeScript binding byte limit"
+			} else {
+				m.tsSource = string(data)
+			}
+		}
+	}
+	if lang == "go" {
+		m.globals = s.goGlobals(root)
+	}
 	if TestFile(path) {
 		m.framework = s.framework(root)
 	}
@@ -60,6 +95,11 @@ func (idx *Index) store(path string, m module) {
 	defer idx.mu.Unlock()
 	if idx.files == nil {
 		idx.files = map[string]module{}
+	}
+	idx.tsSize += len(m.tsSource)
+	if idx.tsSize > 64<<20 {
+		idx.tsOverflow = true
+		m.tsSource = ""
 	}
 	idx.files[path] = m
 }
@@ -82,11 +122,30 @@ func (s source) imports(root *node) map[string]string {
 	for _, stmt := range children(root) {
 		switch kind(stmt) {
 		case "import_statement":
+			if s.lang == "py" {
+				for _, part := range children(stmt) {
+					key, alias := s.text(part), s.text(part)
+					if kind(part) == "aliased_import" {
+						key = s.text(field(part, "name"))
+						alias = s.text(field(part, "alias"))
+					}
+					if !strings.Contains(alias, ".") {
+						add(alias, strings.ReplaceAll(key, ".", "/")+".py", "*")
+					}
+				}
+				continue
+			}
 			path := trim(s.text(field(stmt, "source")))
 			if !strings.HasPrefix(path, ".") {
 				continue
 			}
 			traverse(stmt, func(n *node) bool {
+				if kind(n) == "namespace_import" && n.NamedChildCount() == 1 {
+					add(s.text(n.NamedChild(0)), path, "*")
+				}
+				if kind(n) == "identifier" && kind(n.Parent()) == "import_clause" {
+					add(s.text(n), path, "default")
+				}
 				if kind(n) == "import_specifier" {
 					orig := s.text(field(n, "name"))
 					local := s.text(field(n, "alias"))
@@ -123,13 +182,25 @@ func (s source) imports(root *node) map[string]string {
 }
 
 type program struct {
+	globals map[string]bool
 	files   map[string]module
 	defs    map[string]*unit
 	tracked map[string]bool
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
-	key, imported := p.files[caller.Path].imports[name]
+	if caller.lang == "rs" {
+		return p.rustTarget(caller, name)
+	}
+	imports := p.files[caller.Path].imports
+	key, imported := imports[name]
+	if prefix, symbol, ok := strings.Cut(name, "."); ok && strings.HasSuffix(imports[prefix], "\x00*") {
+		key = strings.TrimSuffix(imports[prefix], "*") + symbol
+		imported = true
+	}
+	if !imported && caller.lang == "py" && strings.Contains(name, ".") {
+		return p.pythonMethod(caller, name)
+	}
 	if caller.lang == "go" || !imported {
 		return p.defs[caller.scope+"\x00"+name]
 	}
@@ -139,7 +210,14 @@ func (p *program) resolve(caller *unit, name string) *unit {
 	}
 	var found *unit
 	for _, ext := range []string{"", ".ts", ".js", ".tsx", ".jsx", "/index.ts", "/index.js"} {
-		candidate := path + ext + "\x00" + symbol
+		sym := symbol
+		if exports := p.files[path+ext].exports; exports != nil {
+			sym = exports[symbol]
+			if sym == "" {
+				continue
+			}
+		}
+		candidate := path + ext + "\x00" + sym
 		if u, ok := p.defs[candidate]; ok {
 			if u == nil || found != nil {
 				return nil
@@ -167,9 +245,12 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
-	p := program{files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	p := program{globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
 
 	for _, m := range idx.files {
+		for _, name := range m.globals {
+			p.globals[name] = true
+		}
 
 		for i := range m.defs {
 			u := &m.defs[i]

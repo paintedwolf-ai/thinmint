@@ -6,7 +6,7 @@ rules:
   severity: medium
   observation: true
   select:
-    from: test.operations
+    from: assertion.actual_slice.operations
     as: producer
     where:
       all:

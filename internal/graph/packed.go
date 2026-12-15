@@ -1,6 +1,9 @@
 package graph
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"sync"
+)
 
 // Pack parser-owned event trees before indexing. Most support bodies are
 // never queried. Keep only a pointer-free byte stream for each body and
@@ -97,6 +100,9 @@ func (b *packed) events(events *[]event, path string, write bool) {
 	}
 }
 func (u *unit) pack() {
+	if !u.test && !u.unknown && !u.broken && u.transfer == nil {
+		u.transfer = sync.OnceValue(func() *transfer { return compileTransfer(u.lang, u.params, u.instructions()) })
+	}
 	if len(u.events) > 0 {
 		u.body.events(&u.events, u.Path, true)
 		u.events = nil

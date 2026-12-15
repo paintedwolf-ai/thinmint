@@ -48,9 +48,9 @@ def test_right():
     assert scale(1)>0
 `, nil, []string{"T633", "T308", "T403", "T643"}},
 		{"literal", `def test_left():
-    assert scale(3)==6
+    assert scale(17)==34
 def test_right():
-    assert scale(4)==8
+    assert scale(18)==36
 `, nil, []string{"T402", "T403", "T642", "T643", "T644", "T308"}},
 		{"exact", `def test_left():
     assert scale(3)==6
