@@ -238,7 +238,10 @@
                     "argument",
                     "constant",
                     "empty",
-                    "success"
+                    "success",
+                    "tied_arguments",
+                    "fixed_branch",
+                    "toggle_boundary"
                   ]
                 }
               ],
@@ -257,6 +260,29 @@
                 {
                   "enum": [
                     "preserve_message"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "accepts_observation"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "membership",
+                    "zero_size",
+                    "constant",
+                    "argument",
+                    "empty",
+                    "success"
                   ]
                 }
               ],
@@ -700,6 +726,48 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "isolated_result"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "item_iteration"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "iterated_membership"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "joint_path"
                 },
                 {
@@ -756,6 +824,19 @@
               "prefixItems": [
                 {
                   "const": "member"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "member_call"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1267,6 +1348,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "size"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "skipped"
                 },
                 {
@@ -1362,6 +1456,19 @@
               "prefixItems": [
                 {
                   "const": "transforms"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "true_literal"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1474,6 +1581,7 @@
                 "Family",
                 "Loop",
                 "LoopVisit",
+                "Observation",
                 "Operation",
                 "Output",
                 "Path",

@@ -66,6 +66,7 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.text(&x.raw, write)
 		b.text(&x.name, write)
 		b.text(&x.receiver, write)
+		b.flag(&x.memberCall, write)
 		b.text(&x.typ, write)
 		b.terms(&x.args, path, write)
 	}

@@ -51,3 +51,5 @@ Use `complete(test)` when a claim needs the entire declaration. For a local clai
 For numeric comparisons, `alternatives(test, item)` requires two distinct admissible values. `file_constant(test, item)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
 
 See [replacement strategies](substitutions.md) for the distinction between a pair, a whole family and an expanded table.
+
+For result-level selectors, see [observation groups](observations.md). [Competing behaviors](alternatives.md) illustrates replay over multiple cases.

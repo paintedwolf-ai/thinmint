@@ -1,0 +1,55 @@
+schema: thin.rules/v1
+rules:
+- id: T660
+  title: Lookup supplies its own positive cases
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [complete, test]
+      - call: [check.affirmative, item]
+      - exists:
+          from: test.loops
+          as: cycle
+          where:
+            all:
+            - call: [loop.own_lookup, cycle, item]
+            - every:
+                from: test.checks
+                as: c
+                where:
+                  call: [loop.own_lookup, cycle, c]
+  witness: paired_slice
+  risk: The predicate consults the collection that supplies every checked example. Removing an entry can remove its test input too.
+  advice: Derive cases independently and include an input that must be rejected.
+- id: T661
+  title: Membership in the iterated collection
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [complete, test]
+      - fact: [membership, item]
+      - fact: [collection, item.subject]
+      - none:
+          from: test.operations
+          as: op
+          where:
+            not:
+              fact: [pure, op]
+      - exists:
+          from: test.loops
+          as: cycle
+          where:
+            call: [loop.own_member, cycle, item]
+  witness: paired_slice
+  risk: The collection supplies both the element and its membership check. Missing entries never reach this assertion.
+  advice: Compare with independently derived expected members.

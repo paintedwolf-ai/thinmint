@@ -30,7 +30,7 @@ From the root of a Git project, run the following commands.
 (umask 077 && "$THIN" scan --all --format html > "$HOME/thin-review.html")
 ```
 
-**Use `--all` on this build.** All 58 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+**Use `--all` on this build.** All 65 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
 Use `thin explain FINDING_ID` with the same checkout, policy and revision options to inspect a finding. Place options before positional arguments. For example, use `thin explain --changed HEAD FINDING_ID` for a comparison. IDs incorporate the policy digest. Redacted IDs are local to one report.
 
@@ -62,6 +62,8 @@ The [mixed-format example](examples/early-return) finds an early return that can
 Explore [assertion slices](docs/slices.md), [mirrored calculations and stubs](docs/mirrors.md), and [equivalent cases and empty inputs](docs/domains.md).
 
 Thin can follow [summarized functions](docs/summaries.md) and [try replacement answers](docs/substitutions.md) against multiple checks or cases. For example, it can show a single error message that passes a table of different invalid inputs.
+
+Thin also follows [tracked text through helpers](docs/source.md), identifies [circular registry checks](docs/circular.md), and compares [competing implementations](docs/alternatives.md). [Observation groups](docs/observations.md) isolate the checks on each output, so a strong check of one serialization can coexist with a weak check of another.
 
 For optional [compiler-assisted bindings](docs/resolution.md), add `--compiler` for Go or `--typescript /absolute/trusted/typescript/lib/typescript.js` for JavaScript and TypeScript. The latter executes an external compiler using Node. Supply trusted tools outside the scanned checkout. Use matching options for scans and explanations.
 

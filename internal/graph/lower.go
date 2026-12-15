@@ -161,6 +161,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if b.lang == "rs" {
 			left, right = field(n, "pattern"), field(n, "value")
 		}
+		if b.itemIteration(n, left) {
+			e.expr = "items"
+		}
 		names := unpack(left)
 		if len(names) > 0 {
 			e.name = b.text(names[len(names)-1])

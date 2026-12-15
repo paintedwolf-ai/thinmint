@@ -25,10 +25,12 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 
 - **Value flow.** Aliases can share an identity. Separate calls have distinct results. Helper summaries follow available definitions and selected local imports. Dynamic dispatch, recursion, escaped state, callbacks and incomplete code can interrupt the analysis.
 - **Paths.** A modeled path can include a zero-iteration visit, a conditional return or a caught failure. Static feasibility is relative to the graph. A production invariant unknown to Thin may exclude that path at runtime.
-- **Alternative results.** Thin replays typed candidates on the supported checks, including simple integer bounds, membership, equality and length. It declines unsupported combinations, including ambiguous mixed subjects. Finding an accepted result demonstrates a limitation of the checks. Failure to construct one does not prove the checks sufficient.
+- **Alternative results.** Thin replays typed candidates on the supported checks, including simple integer bounds, membership, equality and length. It declines unsupported combinations, including ambiguous mixed subjects. [Observation groups](observations.md) support separate claims when one result can be isolated. Finding an accepted result demonstrates a limitation of the checks. Failure to construct one does not prove the checks sufficient.
 - **Families.** [Family comparisons](domains.md) group resolved scalar calls by production definition and other calls by producer shape. Full scans also compare isolated calls with identical inputs across files. A repeated expression can be intentional when setup differs. A common response must satisfy all represented cases. Large families and pair enumerations are bounded. Inspect the member spans and the omitted count.
 - **Changes.** A claim about lost protection requires comparable base evidence. A source change can affect helper callers and tracked-read membership. Unresolved imports and ambiguous renames can hide impacts. A paired before/after comparison is local to the modeled checks.
 - **Partial scans.** An unresolved declaration may still support an assertion-local finding. A warning, an unknown fact, a limit or a missing declaration is a reason to inspect the source. Do not infer a clean bill of health from an empty report.
+
+[Competing behaviors](alternatives.md) use resolved scalar summaries. [Circular inputs](circular.md) connect collection declarations to a lookup and its test inputs. Each guide lists the supported adapter forms and limitations.
 
 ## Extending the analyzer
 
@@ -46,6 +48,6 @@ First express the relationship in the [predicate library](../predicates) using e
 
 **Parameters.** An AST reference in a template substitution, callback, record initializer or cleanup counts as use. A whole record passed to an unknown consumer makes its field use uncertain. This protects against an unused-parameter claim without implying that the parameter affects an assertion.
 
-**Source text.** The tracked-read relation follows supported text projections such as trimming, slicing and regex captures. Node.js path resolution includes named path imports, module constants and bounded maps over literal file lists. All mapped files must resolve. Parsing a document into structured values ends the raw-text relationship. Related locations identify read sites. A source-search finding can coexist with a separate behavioral check.
+**[Source text](source.md).** The tracked-read relation follows supported text projections such as trimming, slicing and regex captures. Node.js path resolution includes named path imports, module constants and bounded maps over literal file lists. All mapped files must resolve. Parsing a document into structured values ends the raw-text relationship. Related locations identify read sites. A source-search finding can coexist with a separate behavioral check.
 
 [Assertion slices](slices.md) describe how to follow dependencies, compare the actual and expected sides, and inspect a result substitution. See also [mirrored calculations and stubs](mirrors.md), [equivalent domains and quantifiers](domains.md), and [diagnostics](diagnostics.md).

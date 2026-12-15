@@ -50,18 +50,25 @@ func (s source) javascriptRead(n, fn *node, t *term, depth int) {
 	switch t.name {
 	case "readFileSync", "fs.readFileSync", "readFile", "fs.readFile":
 	default:
-		return
+		if s.moduleBindings(n).ops[t.name] == "" {
+			return
+		}
+		t.kind, t.name = "path", "node."+s.bindings.ops[t.name]
 	}
 	if len(t.args) == 0 {
 		return
 	}
 	bindings := s.moduleBindings(n)
 	ops, constants := bindings.ops, bindings.constants
-	budget := 64
+	if bindings.expanding == nil {
+		limit := 64
+		bindings.expanding = &limit
+		defer func() { bindings.expanding = nil }()
+	}
 	var expand func(*term)
 	expand = func(arg *term) {
-		budget--
-		if budget < 0 {
+		*bindings.expanding--
+		if *bindings.expanding < 0 {
 			return
 		}
 		if arg.kind == "id" {
@@ -79,18 +86,14 @@ func (s source) javascriptRead(n, fn *node, t *term, depth int) {
 				return
 			}
 			arg.args = []term{s.term(decl, depth+1)}
-			expand(&arg.args[0])
-			return
-		}
-		if op := ops[arg.name]; op != "" && arg.kind == "call" {
-			arg.kind = "path"
-			arg.name = "node." + op
-			for i := range arg.args {
-				expand(&arg.args[i])
+			if arg.args[0].kind == "id" {
+				expand(&arg.args[0])
 			}
 		}
 	}
-	expand(&t.args[0])
+	for i := range t.args {
+		expand(&t.args[i])
+	}
 }
 
 func (f *frame) mapRead(x term) *Value {
@@ -128,6 +131,8 @@ func (f *frame) mapRead(x term) *Value {
 type jsBindings struct {
 	ops       map[string]string
 	constants map[string]*node
+	captured  map[uint]term
+	expanding *int
 }
 
 func (s source) moduleBindings(n *node) *jsBindings {
@@ -156,7 +161,7 @@ func (s source) moduleBindings(n *node) *jsBindings {
 					if local == "" {
 						local = name
 					}
-					if (mod == "node:url" || mod == "url") && name == "fileURLToPath" || (mod == "node:path" || mod == "path") && (name == "join" || name == "dirname") {
+					if (mod == "node:url" || mod == "url") && name == "fileURLToPath" || (mod == "node:path" || mod == "path") && (name == "join" || name == "dirname" || name == "resolve") {
 						ops[local] = name
 					}
 				}
@@ -173,6 +178,6 @@ func (s source) moduleBindings(n *node) *jsBindings {
 			}
 		}
 	}
-	*s.bindings = jsBindings{ops, constants}
+	s.bindings.ops, s.bindings.constants = ops, constants
 	return s.bindings
 }

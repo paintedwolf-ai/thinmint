@@ -108,6 +108,9 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 	}
 	pairs = append(pairs, universalPairs()...)
 	pairs = append(pairs, collectivePairs()...)
+	pairs = append(pairs, circularPairs()...)
+	pairs = append(pairs, alternativePairs()...)
+	pairs = append(pairs, observationPairs()...)
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
@@ -207,6 +210,14 @@ def tag(text):
 
 def allowed(n):
     return n!=0
+
+def below(x,y):
+    return x<y
+
+def capped(x,y):
+    if x<y:
+        return x
+    return y
 
 def choose(a,b):
     return a

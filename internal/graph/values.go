@@ -84,7 +84,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
+	v := &Value{MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
 	}
@@ -119,6 +119,7 @@ func (f *frame) resolve(x term) *Value {
 		}
 	}
 	if x.kind == "id" {
+		f.capturedReads(v)
 		if f.p.globals[f.u.scope+"\x00"+x.raw] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
 		}
@@ -129,7 +130,7 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
-		if source, site := trackedRead(v, f.p.tracked); source != "" {
+		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
 			if !slices.Contains(f.test.Dependencies, source) {
 				f.test.Dependencies = append(f.test.Dependencies, source)
@@ -197,8 +198,11 @@ func (f *frame) call(v *Value) {
 	if !slices.Contains(f.test.Dependencies, target.Path) {
 		f.test.Dependencies = append(f.test.Dependencies, target.Path)
 	}
+	f.project(target, v)
+	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
+	o.Membership = f.lookup(target, o)
 	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
@@ -264,6 +268,14 @@ func (f *frame) call(v *Value) {
 		}
 		for _, r := range child.ret[1:] {
 			o.Results = append(o.Results, f.add(&Value{Span: v.Span, Origin: o, Kind: "slot", Deps: []*Value{r}, Type: r.Type}))
+		}
+	}
+	if len(child.ret) == 1 && len(child.ret[0].Reads) > 0 && len(v.Reads) == 0 {
+		// Preserve text through simple helpers even when a read itself is
+		// effectful. A branch must go through the all-return projection.
+		linear := plan != nil && plan.guard < 0 || len(body) > 0 && body[len(body)-1].op == "return" && !slices.ContainsFunc(body[:len(body)-1], func(e event) bool { return e.op != "bind" })
+		if linear {
+			v.Reads = child.ret[0].Reads
 		}
 	}
 	o.Summary.Effects = o.Effects
@@ -512,7 +524,8 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			l := &Loop{Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			l := &Loop{Items: e.expr == "items" && f.u.lang != "go", Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
 			n := len(f.test.Checks)
