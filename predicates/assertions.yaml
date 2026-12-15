@@ -101,12 +101,15 @@ predicates:
   where:
     all:
     - fact: [equality, c]
-    - fact: [mock_setup, c.subject.origin]
-    - exists:
-        from: c.subject.dependencies
-        as: dep
-        where:
-          fact: [same_value, dep, c.expected]
+    - any:
+      - call: [oracle.configured, c.subject, c.expected]
+      - call: [oracle.configured, c.expected, c.subject]
+- name: oracle.configured
+  params: [{result: Value}, {reference: Value}]
+  where:
+    all:
+    - fact: [mock_setup, result.origin.configuration]
+    - fact: [configured_value, result.origin, reference]
 - name: oracle.copied_field
   params: [{c: Check}]
   where:

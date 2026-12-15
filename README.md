@@ -30,7 +30,7 @@ From the root of a Git project, run the following commands.
 (umask 077 && "$THIN" scan --all --format html > "$HOME/thin-review.html")
 ```
 
-**Use `--all` on this build.** All 44 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+**Use `--all` on this build.** All 50 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
 Use `thin explain FINDING_ID` with the same checkout, policy and revision options to inspect a finding. Place options before positional arguments. For example, use `thin explain --changed HEAD FINDING_ID` for a comparison. IDs incorporate the policy digest. Redacted IDs are local to one report.
 
@@ -38,7 +38,8 @@ Use `thin explain FINDING_ID` with the same checkout, policy and revision option
 
 - Use `--severity medium` to show medium and high groups, `--limit N` to limit whole groups, and `--workers 1` through `--workers 6` to set concurrency. Supply paths after the flags to restrict reported declarations. The analyzer still reads support definitions.
 - `--changed REV` reads committed blobs without checking them out. It includes modified test files and recognized changes in dependencies. It pairs unique declarations by path and name or an unambiguous whole-file move. Added and ambiguous declarations cannot establish a weakening. A deleted test has no current declaration to report.
-- Output formats are `text`, `json`, `jsonl`, `html`, `sarif` and `inventory`. JSONL starts with a run record. Inventory emits one record per selected declaration for [local evaluation](docs/evaluation.md). Keep reports private. `--redact` removes source payloads and replaces names and paths with run-local tokens. Rule IDs and positions remain visible.
+- Use [diagnostics](docs/diagnostics.md) to group unresolved analysis by language, framework and cause and locate affected declarations, including quiet tests.
+- Output formats are `text`, `json`, `jsonl`, `html`, `sarif`, `diagnostics` and `inventory`. JSONL starts with a run record. Inventory emits one record per selected declaration for [local evaluation](docs/evaluation.md). Keep reports private. `--redact` removes source payloads and replaces names and paths with run-local tokens. Rule IDs and positions remain visible.
 - Exit status 0 includes findings and partial scans. Fatal requests exit 2. Read the counts on stderr and inspect JSON `run.warnings`, `run.complete`, `run.unknown_relations` and individual limitations. Missing information can suppress a finding.
 - Thin reads tracked working files, including staged additions. It skips untracked files, vendor, third_party, node_modules, testdata, target and .venv directories. Nonregular entries, parse loss and source files over 4 MiB generate warnings. Use a stable checkout.
 
@@ -57,6 +58,8 @@ BUNDLE="$PWD/examples/early-return"
 ```
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. Thin never discovers policy from a scanned checkout.
+
+Explore [assertion slices](docs/slices.md), [mirrored calculations and stubs](docs/mirrors.md), and [equivalent cases and empty inputs](docs/domains.md).
 
 Read the [authoring guide](docs/authoring.md), [operator reference](docs/operators.md), [schema](docs/thin.rules.schema.json) and [language support and limits](docs/analysis.md).
 

@@ -47,3 +47,5 @@ First express the relationship in the [predicate library](../predicates) using e
 **Parameters.** An AST reference in a template substitution, callback, record initializer or cleanup counts as use. A whole record passed to an unknown consumer makes its field use uncertain. This protects against an unused-parameter claim without implying that the parameter affects an assertion.
 
 **Source text.** The tracked-read relation follows supported text projections such as trimming, slicing and regex captures. Node.js path resolution includes named path imports, module constants and bounded maps over literal file lists. All mapped files must resolve. Parsing a document into structured values ends the raw-text relationship. Related locations identify read sites. A source-search finding can coexist with a separate behavioral check.
+
+[Assertion slices](slices.md) describe how to follow dependencies, compare the actual and expected sides, and inspect a result substitution. See also [mirrored calculations and stubs](mirrors.md), [equivalent domains and quantifiers](domains.md), and [diagnostics](diagnostics.md).

@@ -1,0 +1,13 @@
+schema: thin.rules/v1
+predicates:
+- name: oracle.mirrors
+  params: [{result: Value}, {reference: Value}]
+  where:
+    all:
+    - fact: [production, result.origin]
+    - fact: [returned_expression, result.origin, reference]
+    - exists:
+        from: result.origin.arguments
+        as: input
+        where:
+          fact: [depends_on, result.origin.returned, input]

@@ -10,13 +10,15 @@ import (
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
-	domains map[string][]domain
-	reach   map[*graph.Value]closure
-	nodes   map[any]*node
-	byID    map[string]*node
-	answers map[string]answer
-	n       int
-	limited bool
+	edges      int
+	sliceLimit bool
+	domains    map[string][]domain
+	reach      map[*graph.Value]closure
+	nodes      map[any]*node
+	byID       map[string]*node
+	answers    map[string]answer
+	n          int
+	limited    bool
 }
 type checkPair struct{ a, b *graph.Check }
 type casePair struct{ a, b *graph.Test }
@@ -81,11 +83,15 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Check", v)
 		n.Fields["operands"] = many(a, v.Operands)
+		n.Fields["controls"] = many(a, v.Controls)
+		n.Fields["slice"] = a.project(v, "all", slices.Concat(v.Operands, v.Controls))
 		if len(v.Operands) > 0 {
 			a.field(n, "subject", v.Operands[0])
+			n.Fields["actual_slice"] = a.project(v, "subject", v.Operands[0:1])
 		}
 		if len(v.Operands) > 1 {
 			a.field(n, "expected", v.Operands[1])
+			n.Fields["expected_slice"] = a.project(v, "expected", v.Operands[1:2])
 		}
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
@@ -95,6 +101,8 @@ func (a *arena) wrap(x any) *node {
 			return nil
 		}
 		n = a.make("Operation", v)
+		a.field(n, "returned", v.Returned)
+		a.field(n, "configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
@@ -128,13 +136,25 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
+		var subjects []*node
+		seen := map[*graph.Value]bool{}
+		for _, c := range v.Checks {
+			if len(c.Operands) > 0 && !seen[c.Operands[0]] {
+				seen[c.Operands[0]] = true
+				subjects = append(subjects, a.wrap(c.Operands[0]))
+			}
+			if c.Kind == "condition" {
+				incomplete(n, "subjects")
+			}
+		}
+		n.Fields["subjects"] = subjects
 		n.Fields["values"] = many(a, v.Values)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["paths"] = many(a, v.Paths)
 		if v.Incomplete {
-			incomplete(n, "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
+			incomplete(n, "subjects", "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
 		}
 		var pairs []*node
 		visited := 0

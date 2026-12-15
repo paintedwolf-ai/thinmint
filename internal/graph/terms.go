@@ -148,6 +148,9 @@ func (s source) term(n *node, d int) term {
 		t.args = []term{s.term(field(n, "operand"), d+1)}
 	case "call", "call_expression":
 		fn := field(n, "function")
+		if q, ok := s.quantifier(n, fn, d); ok {
+			return q
+		}
 		t.kind = "call"
 		t.name = s.text(fn)
 		switch kind(fn) {
@@ -249,6 +252,12 @@ func (s source) predicate(n *node, neg bool) event {
 		plain.args = []term{v}
 		if !neg {
 			plain.name = "truthy"
+		}
+		if v.kind == "quantifier" {
+			if neg {
+				plain.name = "falsy"
+			}
+			return plain
 		}
 		switch v.name {
 		case "re.search", "re.match", "re.fullmatch":

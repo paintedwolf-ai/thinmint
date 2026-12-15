@@ -183,6 +183,30 @@
             },
             {
               "items": false,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "const": "accepts_result"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "empty",
+                    "argument",
+                    "constant",
+                    "swapped"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -215,7 +239,49 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "call_free"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "caught_failure"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "collection"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "complementary"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -242,6 +308,22 @@
               "prefixItems": [
                 {
                   "const": "conditional"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "configured_value"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -347,6 +429,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "empty_input"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "empty_value"
                 },
                 {
@@ -361,6 +456,22 @@
               "prefixItems": [
                 {
                   "const": "equality"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "equivalent_domain"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -489,6 +600,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "joint_path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "killed"
                 },
                 {
@@ -571,6 +695,19 @@
               "prefixItems": [
                 {
                   "const": "nonexact"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "null_literal"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -739,6 +876,22 @@
               "prefixItems": [
                 {
                   "const": "reachable"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "returned_expression"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1060,6 +1213,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "universal"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "used"
                 },
                 {
@@ -1120,6 +1286,7 @@
                 "LoopVisit",
                 "Operation",
                 "Path",
+                "Slice",
                 "Test",
                 "Value",
                 "Count"

@@ -67,7 +67,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var o engine.Options
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
-	format := fs.String("format", "text", "text, json, jsonl, html, inventory or sarif")
+	format := fs.String("format", "text", "text, json, jsonl, html, inventory, diagnostics or sarif")
 	mask := fs.Bool("redact", false, "hide private evidence")
 	fs.BoolVar(&o.All, "all", false, "include observations")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
@@ -136,9 +136,10 @@ func run(args []string) error {
 		o.Explain = rest[0]
 		rest = rest[1:]
 	}
-	if !slices.Contains([]string{"text", "json", "jsonl", "html", "inventory", "sarif"}, *format) {
+	if !slices.Contains([]string{"text", "json", "jsonl", "html", "inventory", "diagnostics", "sarif"}, *format) {
 		return fmt.Errorf("invalid format")
 	}
+	o.Diagnostics = *format == "diagnostics"
 	o.Paths = rest
 	r, err := engine.Scan(plan, o)
 	if err != nil {
@@ -147,11 +148,16 @@ func run(args []string) error {
 	if *mask {
 		redact(r)
 	}
+	enc := json.NewEncoder(os.Stdout)
+	if o.Diagnostics {
+		b := r.Breakdown()
+		fmt.Fprintf(os.Stderr, "%d tests, %d unresolved, %d with no recognized checks, %d warnings, showing %d affected declarations\n", r.Run.Tests, r.Run.Unresolved, r.Run.Unrecognized, len(r.Run.Warnings), len(b.Affected))
+		return enc.Encode(b)
+	}
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
 	if !o.All && len(o.Rules) == 0 && o.Explain == "" && r.Run.Observations > 0 {
 		fmt.Fprintln(os.Stderr, "Use --all to include observational candidates.")
 	}
-	enc := json.NewEncoder(os.Stdout)
 	switch *format {
 	case "json":
 		return enc.Encode(r)

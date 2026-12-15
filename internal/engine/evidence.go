@@ -12,6 +12,8 @@ import (
 
 func location(x any) graph.Span {
 	switch v := x.(type) {
+	case *projection:
+		return v.check.Span
 	case *graph.Test:
 		return v.Span
 	case *graph.Value:
@@ -148,10 +150,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
-			if (step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+			if (step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Args[k-2]+step.Args[k-1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
+					if step.Op == "accepts_result" {
+						f.Witness.Assumptions = "Replayed on checks of this binding, holding independent results fixed."
+					}
 				}
 			}
 		}

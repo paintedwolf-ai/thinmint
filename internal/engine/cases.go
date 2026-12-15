@@ -20,6 +20,9 @@ func producer(t *graph.Test) *graph.Value {
 	if len(t.Checks) == 0 || len(t.Checks[0].Operands) == 0 {
 		return nil
 	}
+	if v, _, ok := lower(t.Checks[0]); ok && v != nil && v.Origin != nil {
+		return v
+	}
 	return t.Checks[0].Operands[0]
 }
 
@@ -60,6 +63,19 @@ func compareCases(a, b *graph.Test, op string) query.Truth {
 	}
 	x, y := producer(a), producer(b)
 	switch op {
+	case "equivalent_domain":
+		left, ok := requirements(a)
+		right, valid := requirements(b)
+		if !ok || !valid || left.kind != right.kind {
+			return query.Unknown
+		}
+		values := candidates(left, right)
+		// Bidirectional inclusion, not just a shared witness. An empty
+		// candidate set or unsupported operation proves nothing.
+		if preserves(left, right, values) && preserves(right, left, values) {
+			return query.True
+		}
+		return query.Unknown
 	case "same_expression":
 		return truth(checksKey(a, false) == checksKey(b, false))
 	case "same_shape":

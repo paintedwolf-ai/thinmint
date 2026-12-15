@@ -189,6 +189,15 @@ func redact(r *engine.Report) {
 	for i, s := range r.Run.Warnings {
 		r.Run.Warnings[i] = token("warning", s)
 	}
+	for i := range r.Diagnostics {
+		d := &r.Diagnostics[i]
+		d.Test = token("test", d.Test)
+		d.Declaration.Path = path(d.Declaration.Path)
+		for j := range d.Causes {
+			c := &d.Causes[j]
+			c.Site.Path = path(c.Site.Path)
+		}
+	}
 	for i := range r.Inventory {
 		u := &r.Inventory[i]
 		u.SourceHash = token("digest", u.SourceHash)

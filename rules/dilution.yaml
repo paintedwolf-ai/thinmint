@@ -1,0 +1,19 @@
+schema: thin.rules/v1
+rules:
+- id: T634
+  title: One boundary implies the whole set of checks
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [complete, test]
+      - fact: [ordering, item]
+      - call: [constraint.dominates, test, item]
+      - fact: [alternatives, test, item.subject]
+  witness: source_span
+  risk: One comparison implies all the others and multiple results still pass.
+  advice: Exercise an independent boundary or expected value.

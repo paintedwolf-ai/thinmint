@@ -29,13 +29,14 @@ rules:
       all:
       - call: [check.present, item]
       - call: [check.literal_input, item]
+      - fact: [alternatives, test, item.subject]
       - every:
           from: test.checks
           as: c
           where:
             call: [check.present, c]
   witness: source_span
-  risk: Only presence is checked.
+  risk: Multiple distinct answers pass the same presence checks.
   advice: Consider whether an unrelated value would pass.
 - id: T201
   title: Literal membership
@@ -48,6 +49,8 @@ rules:
     where:
       all:
       - call: [check.search, item]
+      - not:
+          call: [slice.fragment_only, test, item.subject]
       - every:
           from: test.checks
           as: c
@@ -62,7 +65,7 @@ rules:
   severity: low
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: item
     where:
       all:
@@ -94,7 +97,7 @@ rules:
   severity: high
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: item
     where:
       all:

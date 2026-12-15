@@ -6,7 +6,7 @@ rules:
   severity: medium
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: result
     where:
       all:

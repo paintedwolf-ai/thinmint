@@ -275,7 +275,7 @@ func (d domain) replay(x answer) query.Truth {
 	return query.True
 }
 func candidates(ds ...domain) []answer {
-	out := []answer{{"text", ""}, {"bool", "false"}, {"bool", "true"}, {"collection", "[]"}, number(0), number(1)}
+	out := []answer{{"text", ""}, {"bool", "false"}, {"bool", "true"}, {"collection", "[]"}, number(0), number(1), number(2), {"text", "a"}, {"text", "b"}}
 	var parts []string
 	size := 0
 	for _, d := range ds {

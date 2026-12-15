@@ -1,0 +1,56 @@
+schema: thin.rules/v1
+predicates:
+- name: slice.literals
+  params: [{s: Slice}]
+  where:
+    all:
+    - every:
+        from: s.leaves
+        as: leaf
+        where:
+          fact: [literal, leaf]
+    - fact: [call_free, s]
+- name: slice.reads
+  params: [{s: Slice}, {op: Operation}]
+  where:
+    exists:
+      from: s.operations
+      as: contributor
+      where:
+        fact: [same, contributor, op]
+- name: slice.fragment_only
+  params: [{t: Test}, {result: Value}]
+  where:
+    all:
+    - fact: [text, result]
+    - fact: [joint_path, t]
+    - exists:
+        from: t.checks
+        as: c
+        where:
+          all:
+          - call: [check.positive, c]
+          - fact: [same, c.subject, result]
+    - every:
+        from: t.checks
+        as: c
+        where:
+          any:
+          - all:
+            - fact: [same, c.subject, result]
+            - call: [check.search, c]
+          - all:
+            - fact: [equality, c]
+            - fact: [null_literal, c.expected]
+- name: slice.disconnected
+  params: [{t: Test}, {op: Operation}]
+  where:
+    all:
+    - fact: [production, op]
+    - fact: [pure, op]
+    - fact: [total, op]
+    - none:
+        from: t.checks
+        as: c
+        where:
+          call: [slice.reads, c.slice, op]

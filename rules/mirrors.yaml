@@ -1,0 +1,19 @@
+schema: thin.rules/v1
+rules:
+- id: T606
+  title: Mirrored computation
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [equality, item]
+      - any:
+        - call: [oracle.mirrors, item.subject, item.expected]
+        - call: [oracle.mirrors, item.expected, item.subject]
+  witness: paired_slice
+  risk: The assertion repeats the function's calculation. Both can share a mistaken formula.
+  advice: Check a separately derived result or an independent property.

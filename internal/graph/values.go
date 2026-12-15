@@ -20,7 +20,7 @@ type frame struct {
 	*analysis
 	u        *unit
 	vars     map[string]*Value
-	mocks    map[string]*Value
+	mocks    map[*Value]*Value
 	invalid  map[string]bool
 	controls []*Value
 	caller   *Operation
@@ -29,7 +29,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{Span: u.Span, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
+	t := &Test{Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
 	if u.broken {
 		t.unknown("parse error")
 		return t
@@ -38,7 +38,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.unknown("unsupported declaration")
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
-	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}}
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
@@ -133,6 +133,14 @@ func (f *frame) resolve(x term) *Value {
 			}
 		}
 	}
+	if x.kind == "quantifier" {
+		// Unknown callback effects can invalidate a prior observation.
+		f.state++
+		if f.shadowedQuantifier(x.name) {
+			v.Unknown = true
+			f.test.unknown("shadowed quantifier")
+		}
+	}
 	propagateReads(v)
 	return f.add(v)
 }
@@ -142,14 +150,19 @@ func (f *frame) call(v *Value) {
 	v.Origin = o
 	defer func() {
 		if !o.Pure {
+			if o.Configuration == nil {
+				clear(f.mocks)
+			}
 			f.state++
 		}
 	}()
 	f.test.Operations = append(f.test.Operations, o)
 	f.steps = append(f.steps, instruction{at: v.Span, operation: o})
-	if mock := f.mocks[v.Name]; mock != nil {
+	if mock := f.mocks[f.vars[v.Name]]; mock != nil {
 		v.Deps = append(v.Deps, mock)
 		o.Target = "mock:" + v.Name
+		o.Configuration = mock.Origin
+		o.AsyncResponse = mock.Origin.AsyncResponse
 		return
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
@@ -160,11 +173,18 @@ func (f *frame) call(v *Value) {
 			v.Type = "text"
 		}
 		if v.Name == "await" {
-			o.Unknown = true
+			if source := v.Args[0].Origin; source != nil && source.Configuration != nil {
+				o.Configuration = source.Configuration
+			} else {
+				o.Unknown = true
+			}
 		}
 		return
 	}
 	target := f.p.resolve(f.u, v.Name)
+	if prefix, symbol, ok := strings.Cut(v.Name, "."); ok && f.u.lang == "go" {
+		target = f.importedCheck(prefix, symbol)
+	}
 	if target == nil {
 		o.Unknown = true
 		return
@@ -173,18 +193,18 @@ func (f *frame) call(v *Value) {
 		f.test.Dependencies = append(f.test.Dependencies, target.Path)
 	}
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
-	o.Production = !TestFile(target.Path) || target.lang == "rs"
+	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
-			f.test.unknown("incomplete call summary")
+			f.test.unknownAt("incomplete call summary", v.Span)
 		}
 		return
 	}
 	f.targets++
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[string]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
 	for i, name := range target.params {
 		child.vars[name] = v.Args[i]
 	}
@@ -233,6 +253,9 @@ func (f *frame) call(v *Value) {
 				straight = false
 			}
 		}
+	}
+	if straight && !o.Unknown && len(child.ret) == 1 {
+		o.Returned = child.ret[0]
 	}
 	o.Pure = !o.Unknown && len(o.Effects) == 0 && checks == len(f.test.Checks) && straight
 	o.Total = o.Pure
@@ -300,6 +323,7 @@ func (f *frame) bind(e event) {
 }
 
 func (f *frame) write(e event) {
+	clear(f.mocks)
 	f.state++
 	x := e.args[0]
 	if x.kind == "expression_list" && len(x.args) > 0 {
@@ -316,7 +340,7 @@ func (f *frame) write(e event) {
 	}
 	if e.op == "invalidate" {
 		f.invalid[x.raw] = true
-		f.test.unknown("captured assignment")
+		f.test.unknownAt("captured assignment", e.at)
 	}
 	if x.kind == "id" {
 		f.vars[x.raw] = f.add(&Value{Span: e.at, Kind: "id", Raw: x.raw, Deps: []*Value{v}, Unknown: true})
@@ -337,7 +361,7 @@ func (f *frame) check(e event) {
 		c.Operands = append(c.Operands, f.resolve(arg))
 	}
 	if e.name == "condition" {
-		f.test.unknown("unmodeled assertion")
+		f.test.unknownAt("unmodeled assertion", e.at)
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
@@ -387,9 +411,9 @@ func (f *frame) join(left, right *frame) {
 		}
 		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
 	}
-	for name, original := range f.mocks {
-		if left.mocks[name] != original || right.mocks[name] != original {
-			delete(f.mocks, name)
+	for receiver, original := range f.mocks {
+		if left.mocks[receiver] != original || right.mocks[receiver] != original {
+			delete(f.mocks, receiver)
 		}
 	}
 }
@@ -410,26 +434,20 @@ func (f *frame) run(events []event) {
 			f.write(e)
 			continue
 		case "mock":
-			v := &Value{Span: e.at, Kind: "call", Name: e.name, Raw: e.name}
-			if len(e.args) > 0 {
-				arg := f.resolve(e.args[0])
-				f.mocks[e.name] = arg
-				v.Args = []*Value{arg}
-			}
-			o := &Operation{Span: e.at, Name: e.name, MockSetup: true, Arguments: v.Args, Results: []*Value{v}}
-			v.Origin = o
-			defer func() {
-				if !o.Pure {
-					f.state++
-				}
-			}()
-			f.add(v)
-			f.test.Operations = append(f.test.Operations, o)
+			f.setupMock(e)
 			continue
 		case "eval":
 			v := f.resolve(e.args[0])
 			if v.Origin == nil || v.Origin.Unknown {
-				f.test.unknown("unresolved call")
+				reason := "unresolved call"
+				if v.Origin != nil {
+					if v.Origin.Target != "" {
+						reason = "opaque call body"
+					} else if strings.Contains(v.Name, ".") {
+						reason = "unresolved qualified call"
+					}
+				}
+				f.test.unknownAt(reason, e.at)
 			}
 			continue
 		case "check":
@@ -462,7 +480,7 @@ func (f *frame) run(events []event) {
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
 		case "unknown":
-			f.test.unknown(e.name)
+			f.test.unknownAt(e.name, e.at)
 			inst.unknown = true
 		}
 		f.steps = append(f.steps, inst)

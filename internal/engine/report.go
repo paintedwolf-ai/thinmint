@@ -7,9 +7,10 @@ import (
 )
 
 type Report struct {
-	Run       Run               `json:"run"`
-	Groups    []*Group          `json:"groups"`
-	Inventory []evaluation.Unit `json:"-"`
+	Diagnostics []Diagnostic      `json:"-"`
+	Run         Run               `json:"run"`
+	Groups      []*Group          `json:"groups"`
+	Inventory   []evaluation.Unit `json:"-"`
 }
 type Run struct {
 	Schema          string         `json:"schema"`
