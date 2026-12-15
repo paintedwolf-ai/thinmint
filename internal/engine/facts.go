@@ -78,6 +78,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Output:
 		return truth(v.Complete)
 	case *graph.Loop:
+		if name == "accepts_iteration" {
+			if v.Tail {
+				return query.True
+			}
+			return query.Unknown
+		}
 		return truth(v.Items)
 	case *observation:
 		if name == "isolated_result" {
@@ -98,6 +104,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		return query.True
 	case *graph.Test:
+		if spec, ok := valueStrategies[name]; ok {
+			mode := x[2].(string)
+			if ans, valid := spec.replay(v, other.(*graph.Value), mode); valid {
+				a.answers[name+":"+n.ID+":"+x[1].(*node).ID+":"+mode] = ans
+				return query.True
+			}
+			return query.Unknown
+		}
 		switch name {
 		case "nonexact":
 			d, ok := requirements(v)
@@ -195,6 +209,10 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind != "condition")
 		case "presence":
 			return truth(v.Kind == "present" || v.Kind == "variant")
+		case "pattern_message":
+			return truth(v.Variant == "pattern_message")
+		case "boundary":
+			return truth(v.Kind == "prefix" || v.Kind == "suffix")
 		case "ordering":
 			return truth(v.Kind == "gt" || v.Kind == "ge" || v.Kind == "lt" || v.Kind == "le")
 		case "truthiness":
@@ -350,6 +368,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(lit && x.empty())
 	case "true_literal":
 		return truth(lit && x.Kind == "bool" && x.Raw == "true")
+	case "sequence":
+		return truth(v.ShapeKind == graph.SequenceLiteral)
 	case "member_call":
 		return truth(v.MemberCall)
 	case "size":

@@ -111,6 +111,11 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 	pairs = append(pairs, circularPairs()...)
 	pairs = append(pairs, alternativePairs()...)
 	pairs = append(pairs, observationPairs()...)
+	pairs = append(pairs, sequencePairs()...)
+	pairs = append(pairs, statePairs()...)
+	pairs = append(pairs, failurePairs()...)
+	pairs = append(pairs, textPairs()...)
+	pairs = append(pairs, example("T692", "assert ready()\nrows=fetch()\nfor row in rows:\n    assert row==1", "assert ready()\nrows=fetch()\nassert len(rows)>0\nfor row in rows:\n    assert row==1"))
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})

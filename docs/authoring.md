@@ -53,3 +53,5 @@ For numeric comparisons, `alternatives(test, item)` requires two distinct admiss
 See [replacement strategies](substitutions.md) for the distinction between a pair, a whole family and an expanded table.
 
 For result-level selectors, see [observation groups](observations.md). [Competing behaviors](alternatives.md) illustrates replay over multiple cases.
+
+See [combining counterexamples](counterexamples.md) for a rule that tries two substitutions on one binding.

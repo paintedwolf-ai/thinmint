@@ -11,12 +11,14 @@ type event struct {
 	bare, declare           bool
 }
 type term struct {
+	shape                          ShapeKind
 	memberCall                     bool
 	at                             Span
 	kind, raw, name, receiver, typ string
 	args                           []term
 }
 type unit struct {
+	goResults    []string
 	captured     map[string]term
 	projection   *readProjection
 	probe        *probe

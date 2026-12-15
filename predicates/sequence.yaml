@@ -1,0 +1,20 @@
+schema: thin.rules/v1
+predicates:
+- name: sequence.supplied
+  params: [{v: Value}]
+  where:
+    exists:
+      from: v.arguments
+      as: input
+      where:
+        fact: [sequence, input]
+- name: sequence.membership
+  params: [{t: Test}, {v: Value}]
+  where:
+    exists:
+      from: t.checks
+      as: check
+      where:
+        all:
+        - fact: [same, check.subject, v]
+        - call: [check.positive, check]

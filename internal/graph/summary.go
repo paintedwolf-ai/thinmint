@@ -11,6 +11,7 @@ import (
 // indices and definition-local source facts survive between invocations.
 type transfer struct {
 	write   *event
+	stored  int
 	values  []register
 	checks  []checkSite
 	returns []int
@@ -99,7 +100,8 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 			if index != 0 || len(e.args) != 2 || e.args[0].kind != "member" || e.args[0].receiver == "" {
 				return nil
 			}
-			if _, ok := names[e.args[0].receiver]; !ok || bind(e.args[1]) < 0 {
+			t.stored = bind(e.args[1])
+			if _, ok := names[e.args[0].receiver]; !ok || t.stored < 0 {
 				return nil
 			}
 			t.write = &e
@@ -195,7 +197,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 	if t.write != nil {
 		target := f.vars[t.write.args[0].receiver]
 		target.Used = true
-		o.Effects = append(o.Effects, &Effect{Span: t.write.at, Kind: "write", Subject: target})
+		o.Effects = append(o.Effects, &Effect{Span: t.write.at, Kind: "write", Subject: target, Field: t.write.args[0].name, Stored: vals[t.stored]})
 		f.state++
 	}
 	if t.guard >= 0 {

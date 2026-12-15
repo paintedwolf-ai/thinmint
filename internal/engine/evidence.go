@@ -60,6 +60,11 @@ func evidence(x any) string {
 	case *graph.Check:
 		return clip(v.Expr)
 	case *graph.Value:
+		if v.Kind == "slot" && v.Origin != nil {
+			if i := slices.Index(v.Origin.Results, v); i >= 0 {
+				return clip(fmt.Sprintf("result %d of %s", i+1, evidence(v.Origin)))
+			}
+		}
 		if v.Tracked != "" {
 			return "Tracked input " + v.Tracked
 		}
@@ -75,6 +80,10 @@ func evidence(x any) string {
 			return clip(v.a.Path + " / " + v.a.Name + " → " + v.b.Path + " / " + v.b.Name)
 		}
 		return clip(v.a.Name + " → " + v.b.Name)
+	case *graph.Loop:
+		if len(v.Element.Deps) > 0 {
+			return evidence(v.Element.Deps[0])
+		}
 	case *graph.Path:
 		var events []string
 		for _, i := range v.Visits {
@@ -142,6 +151,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				related(op.Span)
 			}
 		}
+		var substitutions, assumptions []string
 		for _, step := range m.Proof {
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
@@ -150,6 +160,40 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Truth != query.True {
 				continue
+			}
+			if spec, ok := valueStrategies[step.Op]; ok && len(step.Args) == 3 {
+				if x, valid := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; valid {
+					substitutions = append(substitutions, step.Args[2]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
+					if !slices.Contains(assumptions, spec.assumption) {
+						assumptions = append(assumptions, spec.assumption)
+					}
+					f.Witness = &Witness{x.Kind, x.Raw, spec.assumption}
+					if input := a.byID[step.Args[1]]; input != nil {
+						for _, arg := range input.Data.(*graph.Value).Args {
+							related(arg.Span)
+						}
+					}
+					if target := a.byID[step.Args[0]]; target != nil {
+						if step.Op == "accepts_state" {
+							for _, op := range target.Data.(*graph.Test).Operations {
+								for _, effect := range op.Effects {
+									related(effect.Span)
+								}
+							}
+						}
+						for _, c := range target.Data.(*graph.Test).Checks {
+							related(c.Span)
+						}
+					}
+				}
+			}
+			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
+				loop := a.byID[step.Args[0]].Data.(*graph.Loop)
+				f.Witness = &Witness{"empty iterable", "[]", "Assume execution reaches the final loop with a successful empty result. Earlier setup and sibling status checks remain unchanged."}
+				related(loop.Element.Deps[0].Span)
+				for _, c := range loop.Checks {
+					related(c.Span)
+				}
 			}
 			if step.Op == "iterated_membership" {
 				a.membershipSites(step.Args, related)
@@ -206,6 +250,14 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
+		}
+		if len(substitutions) > 1 {
+			values := strings.Join(substitutions, "\n")
+			if len(values) > 16384 {
+				r.cut(g, "combined replacement evidence exceeds limit")
+				continue
+			}
+			f.Witness = &Witness{"alternatives", values, "Each example passes separately. " + strings.Join(assumptions, " ")}
 		}
 		if m.Rule.Scope == "change" {
 			for key := range a.nodes {

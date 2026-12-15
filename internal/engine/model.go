@@ -175,11 +175,12 @@ func (a *arena) wrap(x any) *node {
 		a.observations(n, v)
 		n.Fields["values"] = many(a, v.Values)
 		n.Fields["operations"] = many(a, v.Operations)
+		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["paths"] = many(a, v.Paths)
 		if v.Incomplete {
-			incomplete(n, "subjects", "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
 		}
 		var pairs []*node
 		visited := 0
@@ -204,6 +205,31 @@ func (a *arena) wrap(x any) *node {
 	}
 	return n
 }
+
+// Preserve evaluation order and one entry per binding even when several
+// operations share an argument.
+func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
+	seen := map[*graph.Value]bool{}
+	for _, op := range t.Operations {
+		for _, v := range op.Arguments {
+			if v != nil && !seen[v] {
+				seen[v] = true
+				args = append(args, a.wrap(v))
+			}
+		}
+	}
+	clear(seen)
+	for _, op := range t.Operations {
+		for _, v := range op.Results {
+			if v != nil && !seen[v] {
+				seen[v] = true
+				results = append(results, a.wrap(v))
+			}
+		}
+	}
+	return args, results
+}
+
 func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 	var cases, pairs []*node
 	for _, t := range tests {

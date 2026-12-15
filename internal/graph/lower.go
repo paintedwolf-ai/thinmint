@@ -25,6 +25,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		u.unknown = true
 		return nil
 	}
+	if depth == 0 && u.test {
+		if check, ok := b.capturedFailure(n); ok {
+			return []event{check}
+		}
+	}
 	at := b.span(n)
 	e := event{at: at}
 	var events []event
@@ -193,6 +198,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 	case "with_statement":
+		if check, ok := b.broadContext(n); ok {
+			add(check)
+			return events
+		}
 		if n.NamedChildCount() > 0 {
 			traverse(n.NamedChild(0), func(c *node) bool {
 				fn := b.text(field(c, "function"))

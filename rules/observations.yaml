@@ -10,6 +10,7 @@ rules:
     as: group
     where:
       all:
+      - fact: [joint_path, test]
       - call: [observation.fragments, group]
       - not:
           fact: [tracked_read, group.result]

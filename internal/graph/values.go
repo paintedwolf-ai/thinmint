@@ -58,6 +58,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	}
 	f.run(u.instructions())
 	t.routes(f.steps)
+	t.markTail(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -84,7 +85,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
+	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
 	}
@@ -203,6 +204,7 @@ func (f *frame) call(v *Value) {
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	o.Membership = f.lookup(target, o)
+	o.goResults = target.goResults
 	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
@@ -362,6 +364,9 @@ func (f *frame) bind(e event) {
 }
 
 func (f *frame) write(e event) {
+	if f.caller == nil {
+		f.test.HasWrites = true
+	}
 	clear(f.mocks)
 	f.state++
 	x := e.args[0]

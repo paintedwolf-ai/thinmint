@@ -13,6 +13,7 @@ type fields = map[string]any
 func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
+			"IterationSubstitute":   {"empty"},
 			"ObservationSubstitute": {"membership", "zero_size", "constant", "argument", "empty", "success"},
 			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
 			"FamilySubstitute":      {"argument", "constant", "empty", "success", "tied_arguments", "fixed_branch", "toggle_boundary"},
@@ -23,7 +24,7 @@ func Registry() query.Registry {
 		},
 		Fields: map[string]map[string]string{
 			"Observation": {"result": "Value", "checks": "[]Check", "others": "[]Check"},
-			"Test":        {"observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
+			"Test":        {"arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Check":       {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
 			"CheckPair":   {"left": "Check", "right": "Check"},
 			"Path":        {"checks": "[]Check", "visits": "[]LoopVisit", "operations": "[]Operation"},
@@ -49,7 +50,7 @@ func Registry() query.Registry {
 		},
 		Facts: map[string][]string{},
 		Witnesses: map[string][]string{
-			"source_span": {"Check", "Value", "Operation", "CheckPair"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path"}, "typed_value": {"Value", "Check", "Observation"}, "paired_slice": {"Value", "Operation", "Check", "CheckPair"}, "implication": {"CheckPair"}, "case_matrix": {"Case", "CasePair", "Family"}, "revision_pair": {"CasePair", "Change", "Check", "Value"},
+			"source_span": {"Check", "Value", "Operation", "CheckPair"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path"}, "typed_value": {"Loop", "Value", "Check", "Observation"}, "paired_slice": {"Value", "Operation", "Check", "CheckPair"}, "implication": {"CheckPair"}, "case_matrix": {"Case", "CasePair", "Family"}, "revision_pair": {"CasePair", "Change", "Check", "Value"},
 		},
 	}
 	add := func(names string, types ...string) {
@@ -57,10 +58,15 @@ func Registry() query.Registry {
 			r.Facts[name] = types
 		}
 	}
+	for name, spec := range valueStrategies {
+		r.Choices[spec.operand] = append([]string(nil), spec.modes...)
+		add(name, "Test", "Value", spec.operand)
+	}
+	add("accepts_iteration", "Loop", "IterationSubstitute")
 	add("item_iteration", "Loop")
 	add("iterated_membership", "Operation", "Loop")
 	add("true_literal", "Value")
-	add("member_call size", "Value")
+	add("member_call size sequence", "Value")
 	add("isolated_result", "Observation")
 	add("accepts_observation", "Observation", "ObservationSubstitute")
 	add("complementary", "Check", "Value")
@@ -78,7 +84,7 @@ func Registry() query.Registry {
 	add("same", "T", "T")
 	add("contains", "[]T", "T")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
-	add("ordering reachable excludes equality presence membership pattern truthiness interaction", "Check")
+	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction", "Check")
 	add("literal immutable tracked_read killed text empty_value boolean", "Value")
 	add("production pure total transforms mock_setup", "Operation")
 	add("same_target same_inputs same_state", "Operation", "Operation")

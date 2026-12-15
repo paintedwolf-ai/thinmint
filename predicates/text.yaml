@@ -1,0 +1,16 @@
+schema: thin.rules/v1
+predicates:
+- name: text.boundary
+  params: [{group: Observation}]
+  where:
+    exists:
+      from: group.checks
+      as: c
+      where:
+        fact: [boundary, c]
+- name: text.interchangeable
+  params: [{t: Test}, {result: Value}]
+  where:
+    all:
+    - fact: [accepts_text, t, result, reversed]
+    - fact: [accepts_text, t, result, duplicate]

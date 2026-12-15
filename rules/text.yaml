@@ -1,0 +1,48 @@
+schema: thin.rules/v1
+rules:
+- id: T689
+  title: Unchanged text satisfies a boundary check
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.observations
+    as: group
+    where:
+      all:
+      - call: [text.boundary, group]
+      - fact: [accepts_text, test, group.result, identity]
+  witness: typed_value
+  risk: Returning a supplied string unchanged passes the observed checks, including the prefix or suffix.
+  advice: Include an input whose boundary must change.
+- id: T690
+  title: Reordered and duplicated fragments both pass
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.observations
+    as: group
+    where:
+      all:
+      - fact: [joint_path, test]
+      - call: [observation.fragments, group]
+      - not:
+          fact: [tracked_read, group.result]
+      - call: [text.interchangeable, test, group.result]
+  witness: typed_value
+  risk: Under text semantics, both reversing the searched fragments and repeating the entire sequence pass the checks on this binding.
+  advice: If order or multiplicity matters, verify the complete sequence.
+- id: T691
+  title: Pattern used as a failure message
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [pattern_message, item]
+  witness: source_span
+  risk: The assertion receives a regular expression as its message. A truthy subject passes without matching the pattern.
+  advice: Apply the pattern to the subject and check the match result.
