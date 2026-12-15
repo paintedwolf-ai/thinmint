@@ -127,3 +127,41 @@ func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}
 		}
 	}
 }
+
+func TestOpaqueLoopInputAndResolvedCompanions(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module demo.local/check",
+		"palette/paint.go": `package palette
+var inputs=[]int{1,2}
+const Zero=0
+func Inputs()[]int{return append([]int(nil),inputs...)}
+func Colors()[]string{return []string{"blue","red"}}
+func Paint(x int)string{if x==1{return "red"};return "blue"}`,
+		"palette/specific_test.go": `package palette
+func TestMappings(t *testing.T){
+ if Paint(1)!="red"{t.Fatal()}
+ if Paint(2)!="blue"{t.Fatal()}
+}`,
+		"palette/range_test.go": `package palette_test
+import ("slices";p "demo.local/check/palette")
+func TestRange(t *testing.T){
+ colors:=p.Colors()
+ for _,x:=range p.Inputs(){
+  if x==p.Zero {continue}
+  if !slices.Contains(colors,p.Paint(x)){t.Fatal()}
+ }
+}`,
+	}
+	scanRevisions(t, files, files)
+	for _, compiler := range []bool{false, true} {
+		r := scanCurrent(t, engine.Options{Compiler: compiler, Rules: []string{"T309"}})
+		if len(r.Groups) != 1 {
+			t.Fatal(compiler, r.Inventory)
+		}
+		f := r.Groups[0].Findings[0]
+		linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
+		if linked != compiler || f.ReplayScope != "loop" || f.Witness.Type != "member" {
+			t.Fatal(compiler, f)
+		}
+	}
+}

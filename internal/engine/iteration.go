@@ -71,7 +71,10 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 				}
 			}
 			for _, guard := range other.Controls {
-				if a.depends(guard, result) != query.False {
+				// An opaque input evaluated before this call cannot consume its
+				// return value in the modeled iteration. Keep explicit dependencies.
+				earlier := guard.Path == result.Path && guard.End <= result.Start
+				if dependency := a.depends(guard, result); dependency == query.True || dependency == query.Unknown && !earlier {
 					return proof, false
 				}
 			}
