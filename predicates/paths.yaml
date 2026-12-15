@@ -44,3 +44,18 @@ predicates:
                 - fact: [literal, check.expected]
                 - not:
                     fact: [accepts_literal, check, route.constant]
+
+  - name: path.checked_success
+    params: [{t: Test}]
+    where:
+      exists:
+        from: t.paths
+        as: path
+        where:
+          all:
+          - fact: [successful, path]
+          - exists:
+              from: path.checks
+              as: c
+              where:
+                fact: [contains, t.checks, c]

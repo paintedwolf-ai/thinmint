@@ -136,6 +136,8 @@ func (s source) rustScopes(root *node, m *module) {
 		}
 		for _, child := range children(body) {
 			switch kind(child) {
+			case "const_item", "static_item":
+				m.globals = append(m.globals, scope+"\x00"+s.text(field(child, "name")))
 			case "function_item":
 				if u := byStart[int(child.StartByte())]; u != nil {
 					u.scope = scope
@@ -173,27 +175,27 @@ func (s source) rustScopes(root *node, m *module) {
 	}
 	walk(root, s.path, 0)
 }
-func (p *program) rustTarget(u *unit, name string) *unit {
+func (p *program) rustKey(u *unit, name string) string {
 	scope := u.scope
 	imports := p.files[u.Path].imports
 	key := scope + "\x00" + name
 	if ref, ok := imports[key]; ok {
 		name = ref
-	} else if target, ok := p.defs[key]; ok {
-		return target
+	} else if _, ok := p.defs[key]; ok || p.globals[key] {
+		return key
 	} else if !strings.Contains(name, "::") && imports[scope+"\x00*"] != "" {
 		name = "super::" + name
 	}
 	for strings.HasPrefix(name, "super::") {
 		if scope == u.Path {
-			return nil
+			return ""
 		}
 		i := strings.LastIndex(scope, "::")
 		if i < 0 {
-			return nil
+			return ""
 		}
 		scope = scope[:i]
 		name = strings.TrimPrefix(name, "super::")
 	}
-	return p.defs[scope+"\x00"+name]
+	return scope + "\x00" + name
 }

@@ -11,7 +11,7 @@ import (
 
 // Build both an accepted reference and a distinct accepted replacement.
 // Neither value is a prediction of the real implementation's output.
-func sequenceReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
+func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, bool) {
 	if v.Kind != "call" || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "collection" {
 		return answer{}, false
 	}
@@ -27,45 +27,17 @@ func sequenceReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bo
 			return answer{}, false
 		}
 	}
-	if mode == "duplicate" && typ == "slice" && (len(v.Args) != 1 || v.Args[0].ShapeKind != graph.SequenceLiteral) {
+	if typ == "slice" && (len(v.Args) != 1 || v.Args[0].ShapeKind != graph.SequenceLiteral) {
 		return repeatedSlice(t, v)
 	}
-	if len(v.Args) < 1 || len(v.Args) > 2 {
+	if len(v.Args) != 1 {
 		return answer{}, false
 	}
 	source, ok := sequenceItems(v.Args[0])
-	if !ok {
+	if !ok || len(source) < 2 {
 		return answer{}, false
 	}
-	var candidate []answer
-	if mode == "discard_previous" {
-		if len(v.Args) != 2 {
-			return answer{}, false
-		}
-		right, ok := sequenceItems(v.Args[1])
-		if !ok || source[0].Kind != right[0].Kind || !slices.ContainsFunc(source, func(x answer) bool { return !slices.Contains(right, x) }) {
-			return answer{}, false
-		}
-		candidate = right
-		source = append(source, right...)
-	} else {
-		if len(v.Args) != 1 || len(source) < 2 {
-			return answer{}, false
-		}
-		switch mode {
-		case "first_only":
-			candidate = source[:1]
-		case "empty":
-			candidate = []answer{}
-		case "duplicate":
-			candidate = slices.Repeat(source[:1], len(source))
-		case "reversed":
-			candidate = slices.Clone(source)
-			slices.Reverse(candidate)
-		default:
-			return answer{}, false
-		}
-	}
+	candidate := slices.Repeat(source[:1], len(source))
 	if slices.Equal(source, candidate) || !sequencePasses(t, v, source) || !sequencePasses(t, v, candidate) {
 		return answer{}, false
 	}

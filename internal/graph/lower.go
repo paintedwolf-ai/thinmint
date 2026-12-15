@@ -74,7 +74,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "update_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
-	case "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
+	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
 			l = field(n, "name")
@@ -121,7 +121,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			return events
 		}
 		e.op = "bind"
-		e.declare = kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
+		e.declare = kind(n) == "const_item" || kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
 		for _, lhs := range unpack(l) {
 			if kind(lhs) != "identifier" {
 				e.op = "write"
@@ -206,6 +206,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.variant = "unknown"
 		}
 		input := b.term(right, 0)
+		if b.lang == "rs" {
+			input.iterSource = b.iterSource(right)
+		}
 		if input.kind == "id" && (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") {
 			input.name = b.enclosingBound(n, input.raw)
 		}

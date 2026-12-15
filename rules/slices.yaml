@@ -6,12 +6,12 @@ rules:
   severity: low
   observation: true
   select:
-    from: test.subjects
+    from: test.observations
     as: item
     where:
       all:
-      - call: [slice.fragment_only, test, item]
-      - fact: [accepts_result, test, item, constant]
+      - call: [slice.fragment_only, test, item.result]
+      - fact: [accepts_observation, item, constant]
   witness: typed_value
   risk: The displayed fixed text passes every modeled fragment check for this example.
   advice: If order or association matters, verify which record owns each value.

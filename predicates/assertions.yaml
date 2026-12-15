@@ -201,3 +201,31 @@ predicates:
     all:
     - call: [family.compatible, p]
     - fact: [accepts_pair, p, swapped]
+- name: check.guarded_message
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - exists:
+        from: c.controls
+        as: guard
+        where:
+          exists:
+            from: c.subject.dependencies
+            as: source
+            where:
+              all:
+              - fact: [message_of, c.subject, source]
+              - fact: [depends_on, guard, source]
+    - exists:
+        from: t.paths
+        as: path
+        where:
+          fact: [successful, path]
+    - every:
+        from: t.paths
+        as: path
+        where:
+          any:
+          - not:
+              fact: [successful, path]
+          - fact: [contains, path.checks, c]

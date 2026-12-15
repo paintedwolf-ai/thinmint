@@ -17,15 +17,13 @@ select:
     - fact: [accepts_family, group, success]
 ```
 
-The same selector can be written in JSON. Each fact takes a typed strategy. The compiler rejects a strategy that belongs to another fact.
+The same selector can be written in JSON. Facts with more than one substitution take a typed strategy. The compiler rejects a strategy that belongs to another fact.
 
 | Fact | Strategies | Question |
 | --- | --- | --- |
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
-| `accepts_result(test, value, …)` | constant, argument, success, empty | Can this result change while independent results stay fixed? |
-| `accepts_observation(group, …)` | constant, argument, success, empty, membership, zero_size | Which alternatives pass the checks on [one output](observations.md)? |
-| `accepts_text(test, value, …)` | identity, first_only, duplicate, reversed, empty | Which [text alternatives](counterexamples.md) survive direct checks? |
-| `accepts_sequence(test, value, …)` | first_only, duplicate, reversed, empty, discard_previous | Can a [sequence](sequence.md) lose elements or change order? |
+| `accepts_observation(group, …)` | constant, argument, success, empty, membership, zero_size, identity, duplicate, reversed | Which [alternatives](counterexamples.md) pass the checks on [one output](observations.md)? |
+| `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
 | `accepts_pair(pair, …)` | constant, swapped | Can two cases share an answer or exchange answers? |
 | `accepts_family(group, …)` | constant, argument, success, empty | Does one strategy work for every modeled invocation of the resolved function? |
 | `accepts_effect(test, op, …)` | omit_write | Does the checked return survive omission of a summarized write? |

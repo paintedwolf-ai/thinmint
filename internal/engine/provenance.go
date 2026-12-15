@@ -175,39 +175,6 @@ func independentSlot(arg, v *graph.Value) bool {
 	return arg.Kind == "slot" && arg.Origin != nil && arg.Path == v.Path && (arg.Origin == v.Origin || arg.End <= v.Start)
 }
 
-// Project constraints onto one binding. Reject indirect uses, missing paths
-// and ambiguous data flow. Independent checks keep their original answers.
-func (a *arena) resultReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
-	if t.Incomplete || t.Skipped || v.Unknown || len(t.Checks) > 256 || (v.Type != "text" && v.Type != "number" && v.Type != "bool") {
-		return answer{}, false
-	}
-	if !jointPath(t) {
-		return answer{}, false
-	}
-	var projected graph.Test
-	for _, c := range t.Checks {
-		if len(c.Operands) == 0 {
-			return answer{}, false
-		}
-		if graph.SameView(c.Operands[0], v) {
-			if len(projected.Checks) == 0 && c.Operands[0] != v {
-				return answer{}, false
-			}
-			copy := *c
-			copy.Operands = slices.Clone(c.Operands)
-			copy.Operands[0] = v
-			projected.Checks = append(projected.Checks, &copy)
-			continue
-		}
-		for _, arg := range c.Operands {
-			if !independentSlot(arg, v) && a.depends(arg, v) != query.False {
-				return answer{}, false
-			}
-		}
-	}
-	return replacement(&projected, v, mode)
-}
-
 // Check whether all modeled checks run together, without an optional
 // branch, exception or loop that may bypass one of them.
 func jointPath(t *graph.Test) bool {

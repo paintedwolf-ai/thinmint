@@ -11,22 +11,15 @@ import (
 
 // Text candidates are derived from concrete literals only. No string from
 // the target is evaluated as a regular expression or interpolated template.
-func textReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
-	if v == nil || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "text" || len(t.Checks) > 256 {
-		return answer{}, false
-	}
-	o := &observation{test: t, result: v}
-	a := newArena()
-	if a.isolatedResult(o) != query.True {
+func textReplacement(o *observation, mode string) (answer, bool) {
+	v := o.result
+	if v == nil || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "text" {
 		return answer{}, false
 	}
 	var checks []constraint
 	var parts []string
 	size := 0
-	for _, c := range t.Checks {
-		if len(c.Operands) == 0 || !graph.SameView(c.Operands[0], v) {
-			continue
-		}
+	for _, c := range o.checks {
 		_, p, ok := lower(c)
 		if !ok {
 			return answer{}, false
@@ -39,9 +32,6 @@ func textReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) 
 			parts = append(parts, p.want.Raw)
 		}
 		checks = append(checks, p)
-	}
-	if len(checks) == 0 {
-		return answer{}, false
 	}
 	replay := func(s string) (answer, bool) {
 		x := answer{"text", s}
@@ -56,28 +46,13 @@ func textReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) 
 		return x, true
 	}
 	switch mode {
-	case "identity", "first_only":
-		if len(v.Origin.Arguments) != 1 {
-			return answer{}, false
-		}
-		for _, arg := range v.Origin.Arguments {
-			s, ok := graph.TextArgument(arg)
-			if !ok || s == "" || arg.Unknown {
-				continue
-			}
-			if mode == "first_only" {
-				first, _, split := strings.Cut(s, "\n")
-				if !split || first == "" || len(first)+1 == len(s) {
-					continue
-				}
-				s = first
-			}
-			if x, ok := replay(s); ok {
-				return x, true
+	case "identity":
+		if len(v.Origin.Arguments) == 1 {
+			arg := v.Origin.Arguments[0]
+			if s, ok := graph.TextArgument(arg); ok && s != "" && !arg.Unknown {
+				return replay(s)
 			}
 		}
-	case "empty":
-		return replay("")
 	case "duplicate", "reversed":
 		if len(parts) < 2 || parts[0] == parts[len(parts)-1] {
 			return answer{}, false

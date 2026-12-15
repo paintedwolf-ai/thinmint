@@ -253,6 +253,9 @@
                   "enum": [
                     "membership",
                     "zero_size",
+                    "identity",
+                    "duplicate",
+                    "reversed",
                     "constant",
                     "argument",
                     "empty",
@@ -283,31 +286,7 @@
             },
             {
               "items": false,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "const": "accepts_result"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "argument",
-                    "constant",
-                    "empty",
-                    "success"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 4,
+              "minItems": 3,
               "prefixItems": [
                 {
                   "const": "accepts_sequence"
@@ -317,40 +296,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "first_only",
-                    "duplicate",
-                    "reversed",
-                    "empty",
-                    "discard_previous"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "const": "accepts_text"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "identity",
-                    "first_only",
-                    "duplicate",
-                    "reversed",
-                    "empty"
-                  ]
                 }
               ],
               "type": "array"
@@ -1503,19 +1448,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "sequence"
                 },
                 {
                   "$ref": "#/$defs/path"

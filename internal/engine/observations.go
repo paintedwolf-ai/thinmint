@@ -108,6 +108,10 @@ func (a *arena) observe(o *observation, mode string) (answer, bool) {
 		return answer{}, false
 	}
 	v := o.result
+	switch mode {
+	case "identity", "duplicate", "reversed":
+		return textReplacement(o, mode)
+	}
 	var projected graph.Test
 	for _, c := range o.checks {
 		copy := *c

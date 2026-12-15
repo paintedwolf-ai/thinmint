@@ -38,11 +38,9 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `EffectSubstitute(omit_write)`
 - `FamilySubstitute(argument, constant, empty, success)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
-- `ObservationSubstitute(membership, zero_size, constant, argument, empty, success)`
+- `ObservationSubstitute(membership, zero_size, identity, duplicate, reversed, constant, argument, empty, success)`
 - `PairSubstitute(constant, swapped)`
 - `ScalarSubstitute(argument, constant, empty, success)`
-- `SequenceSubstitute(first_only, duplicate, reversed, empty, discard_previous)`
-- `TextSubstitute(identity, first_only, duplicate, reversed, empty)`
 
 ## Native facts
 
@@ -55,9 +53,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_literal(Check, Value)`
 - `accepts_observation(Observation, ObservationSubstitute)`
 - `accepts_pair(CasePair, PairSubstitute)`
-- `accepts_result(Test, Value, ScalarSubstitute)`
-- `accepts_sequence(Test, Value, SequenceSubstitute)`
-- `accepts_text(Test, Value, TextSubstitute)`
+- `accepts_sequence(Test, Value)`
 - `alternatives(Test, Value)`
 - `boolean(Value)`
 - `boundary(Check)`
@@ -137,7 +133,6 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `same_value(Value, Value)`
 - `same_view(Value, Value)`
 - `scalar_projection(Operation, Value)`
-- `sequence(Value)`
 - `size(Value)`
 - `skipped(Test)`
 - `strict_subset(Case, Case)`

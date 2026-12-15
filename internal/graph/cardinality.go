@@ -118,6 +118,16 @@ func iterations(v *Value) cardinality {
 		if v.Origin != nil && v.Origin.Target != "" {
 			return opaque
 		}
+		// Opaque calls can use a range to select the visited elements.
+		// Without a transfer, neither a missing bound nor a supplied
+		// interval establishes the cardinality of that selection.
+		if lang == "rs" && v.MemberCall {
+			for _, arg := range v.Args {
+				if arg.Unknown || arg.Kind == "interval" {
+					return opaque
+				}
+			}
+		}
 		// A variadic expansion might supply no elements. Explicit append
 		// arguments contribute one element each, even to an empty slice.
 		if lang == "go" && v.Name == "append" && len(v.Args) > 1 {
@@ -178,6 +188,28 @@ func (s source) enclosingBound(loop *node, name string) string {
 				}
 			}
 		}
+	}
+	return ""
+}
+
+// Resolve only cardinality-preserving iterator views on a named fixture.
+// Leave the call itself intact for dependency and effect analysis.
+func (s source) iterSource(n *node) string {
+	for depth := 0; depth < 8 && kind(n) == "call_expression"; depth++ {
+		fn := field(n, "function")
+		if kind(fn) != "field_expression" || len(children(field(n, "arguments"))) != 0 {
+			break
+		}
+		n = field(fn, "value")
+		switch s.text(field(fn, "field")) {
+		case "copied", "cloned", "enumerate":
+			continue
+		case "iter", "chars":
+			if kind(n) == "identifier" {
+				return s.text(n)
+			}
+		}
+		break
 	}
 	return ""
 }

@@ -9,8 +9,8 @@ predicates:
       where:
         fact: [boundary, c]
 - name: text.interchangeable
-  params: [{t: Test}, {result: Value}]
+  params: [{group: Observation}]
   where:
     all:
-    - fact: [accepts_text, t, result, reversed]
-    - fact: [accepts_text, t, result, duplicate]
+    - fact: [accepts_observation, group, reversed]
+    - fact: [accepts_observation, group, duplicate]
