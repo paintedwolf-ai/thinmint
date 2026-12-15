@@ -43,3 +43,9 @@ Use `thin rules --rules-file PATH show ID` or `thin predicates --rules-file PATH
 - Evaluation bounds include 10,000 visits per rule per root, 32 displayed matches per rule per root and 256 proof steps. Exceeding a limit is reported. Keep joins narrow and put inexpensive necessary conditions first.
 
 Run `thin rules validate PATH` before scanning. The [JSON Schema](thin.rules.schema.json) describes structural syntax. The compiler additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thin rules reference` and `thin rules schema`.
+
+### Combining counterevidence
+
+Use `complete(test)` when a claim needs the entire declaration. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
+
+For numeric comparisons, `alternatives(test, item)` requires two distinct admissible values. `file_constant(test, item)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `shared_constant(family)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.

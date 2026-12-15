@@ -23,4 +23,5 @@ type unit struct {
 	events                         []event
 	test, skipped, broken, unknown bool
 	rows                           [][]term
+	paramUses                      []paramUse
 }

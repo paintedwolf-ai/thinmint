@@ -83,6 +83,9 @@ predicates:
   where:
     all:
     - fact: [transforms, op]
+    - fact: [pure, op]
+    - fact: [scalar_projection, op, lhs]
+    - fact: [scalar_projection, op, rhs]
     - call: [value.feeds, op, lhs]
     - call: [value.feeds, op, rhs]
 - name: oracle.independent
@@ -162,3 +165,36 @@ predicates:
     - fact: [accepts_after, revision, v]
     - not:
         fact: [accepts_before, revision, v]
+- name: oracle.repeated_call
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [equality, c]
+    - not:
+        fact: [same, c.subject.origin, c.expected.origin]
+    - fact: [same_target, c.subject.origin, c.expected.origin]
+    - fact: [same_state, c.subject.origin, c.expected.origin]
+    - fact: [same_inputs, c.subject.origin, c.expected.origin]
+    - none:
+        from: t.checks
+        as: other
+        where:
+          all:
+          - not:
+              fact: [same, c, other]
+          - any:
+            - fact: [independently_constrains, other, c.subject.origin]
+            - fact: [independently_constrains, other, c.expected.origin]
+- name: family.same_contract
+  params: [{p: CasePair}]
+  where:
+    all:
+    - fact: [same_operation, p.left, p.right]
+    - fact: [same_setup, p.left, p.right]
+    - fact: [same_slice, p.left, p.right]
+- name: family.unpinned
+  params: [{p: CasePair}]
+  where:
+    all:
+    - call: [family.compatible, p]
+    - fact: [accepts_pair, p, swapped]

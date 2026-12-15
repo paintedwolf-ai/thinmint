@@ -10,7 +10,9 @@ rules:
     as: item
     where:
       all:
-      - fact: [membership, item]
+      - any:
+        - fact: [membership, item]
+        - fact: [pattern, item]
       - fact: [tracked_read, item.subject]
   witness: source_span
   risk: A comment or unrelated occurrence can satisfy this search.
@@ -114,10 +116,7 @@ rules:
     from: test.checks
     as: item
     where:
-      all:
-      - fact: [equality, item]
-      - fact: [same_inputs, item.subject.origin, item.expected.origin]
-      - fact: [same_target, item.subject.origin, item.expected.origin]
+      call: [oracle.repeated_call, test, item]
   witness: source_span
   risk: Both calls could be wrong together.
   advice: Check for intentional stability.
@@ -217,7 +216,9 @@ rules:
     from: test.checks
     as: item
     where:
-      call: [check.echo, item]
+      all:
+      - call: [check.echo, item]
+      - fact: [consistent, test, item.subject, item.expected]
   witness: source_span
   risk: This check searches the result for an argument supplied to the call. Other checks may still constrain the result.
   advice: Check a property that distinguishes correct output from an echo.

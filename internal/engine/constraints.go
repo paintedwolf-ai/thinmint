@@ -158,7 +158,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 func implies(a, b *graph.Check) query.Truth {
 	x, l, ok := lower(a)
 	y, r, ok2 := lower(b)
-	if !ok || !ok2 || x != y || x.Unknown || len(a.Controls)+len(b.Controls) > 0 {
+	if !ok || !ok2 || x != y || x.Unknown || a.State != b.State || len(a.Controls)+len(b.Controls) > 0 {
 		return query.Unknown
 	}
 	if l.op == "equal" {
@@ -297,7 +297,15 @@ func candidates(ds ...domain) []answer {
 				if p.op == "length" && p.want.int() >= 0 && p.want.int() <= 256 {
 					out = append(out, answer{"text", strings.Repeat("a", int(p.want.int()))})
 				} else {
-					out = append(out, boundaries(p.want.int())...)
+					n := p.want.int()
+					out = append(out, boundaries(n)...)
+					// Two interior points distinguish an open interval from a singleton.
+					if n < math.MaxInt64-1 {
+						out = append(out, number(n+2))
+					}
+					if n > math.MinInt64+1 {
+						out = append(out, number(n-2))
+					}
 				}
 			}
 		}
@@ -348,6 +356,9 @@ func common(tests []*graph.Test) (answer, bool) {
 		}
 		ds = append(ds, d)
 	}
+	return commonAnswer(ds)
+}
+func commonAnswer(ds []domain) (answer, bool) {
 outer:
 	for _, x := range candidates(ds...) {
 		if len(x.Raw) > 4096 {

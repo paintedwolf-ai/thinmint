@@ -1,7 +1,7 @@
 schema: thin.rules/v1
 rules:
 - id: T621
-  title: Empty iteration bypass
+  title: Checks depend on a nonempty iteration
   scope: test
   severity: medium
   observation: true
@@ -22,5 +22,5 @@ rules:
               - 0
             - call: [loop.checks_element, visit.loop]
   witness: feasible_path
-  risk: An empty input can skip every relevant assertion.
+  risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.

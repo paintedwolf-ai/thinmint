@@ -51,6 +51,9 @@ func (w *walker) fork(r route) (route, bool) {
 	return r.fork(), true
 }
 func guardValue(v *Value) (bool, bool) {
+	if v == nil || v.Unknown {
+		return false, false
+	}
 	if v.Kind == "bool" {
 		return strings.EqualFold(v.Raw, "true"), true
 	}
@@ -132,17 +135,17 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				next = append(next, w.execute(sub, []route{r}, catch)...)
 				continue
 			case "loop":
-				collection := i.guard
-				literal := collection.Kind == "collection"
-				if !literal || len(collection.Args) == 0 {
+				bound := iterations(i.guard)
+				r.Unknown = r.Unknown || bound == opaque
+				if bound != once && bound != multiple {
 					if empty, ok := w.fork(r); ok {
 						empty.Visits = append(empty.Visits, &Visit{Loop: i.loop})
 						next = append(next, empty)
 					}
 				}
-				if !literal || len(collection.Args) > 0 {
+				if bound != empty {
 					r.Visits = append(r.Visits, &Visit{Loop: i.loop, Iterations: 1})
-					if literal && len(collection.Args) > 1 {
+					if bound == multiple {
 						r.Unknown = true
 					}
 					for _, branch := range w.execute(i.body, []route{r}, catch) {

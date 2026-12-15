@@ -189,6 +189,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 }
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, paired map[*graph.Test]*graph.Test) {
 
+	domains := fileDomains(tests)
 	groups := map[*graph.Test]*Group{}
 	selected := map[*graph.Test]bool{}
 	counts := map[string]int{}
@@ -235,6 +236,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		groups[t] = g
 		if !t.Skipped {
 			a := newArena()
+			a.domains = domains
 			root := a.wrap(t)
 			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
 			for _, c := range t.Checks {
@@ -273,43 +275,32 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		a := newArena()
 		family := a.family(tests)
 		result := p.Eval("family", fields{"family": family}, a.fact)
-		members := map[string][]graph.Span{}
-		seen := map[string]bool{}
-		result.Matches = slices.DeleteFunc(result.Matches, func(m query.Match) bool {
-			if pair, ok := m.Subject.Data.(*casePair); ok {
-				if !selected[pair.a] && !selected[pair.b] {
-					return true
-				}
-				members[m.Rule.ID] = append(members[m.Rule.ID], pair.a.Span, pair.b.Span)
-			}
-			if seen[m.Rule.ID] {
-				return true
-			}
-			for _, s := range m.Proof {
-				if s.Op == "accepts_pair" && s.Truth == query.True && len(s.Args) > 1 && s.Args[1] == "constant" {
-					ans, ok := common(tests)
-					if !ok {
-						return true
-					}
-					a.answers[m.Subject.ID+"constant"] = ans
-				}
-			}
-			seen[m.Rule.ID] = true
-			return false
-		})
-		start := len(g.Findings)
+		// Never attach evidence to an unrelated first member of the bucket.
+		matches := result.Matches
+		result.Matches = nil
 		r.collect(g, a, result)
-		for i := start; i < len(g.Findings); i++ {
-			f := &g.Findings[i]
-			for _, span := range members[f.Rule.ID] {
-				if span != f.Span && !slices.Contains(f.Related, span) {
-					if len(f.Related) < 128 {
-						f.Related = append(f.Related, span)
-					} else {
-						f.Omitted++
-					}
+		for i, m := range matches {
+			if m.Subject == nil {
+				continue
+			}
+			var related []graph.Span
+			anchor := g
+			if pair, ok := m.Subject.Data.(*casePair); ok {
+				anchor = groups[pair.a]
+				if anchor == nil {
+					anchor = groups[pair.b]
+				}
+				if anchor == nil {
+					continue
+				}
+				related = foldDuplicates(m, pair, matches[i+1:], groups)
+			} else if member, ok := m.Subject.Data.(*graph.Test); ok {
+				anchor = groups[member]
+				if anchor == nil {
+					continue
 				}
 			}
+			r.collectRelated(anchor, a, query.Result{Matches: []query.Match{m}}, related)
 		}
 	}
 	for _, t := range tests {

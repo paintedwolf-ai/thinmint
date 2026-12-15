@@ -31,9 +31,12 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_after(Change, Value)`
 - `accepts_before(Change, Value)`
 - `accepts_pair(CasePair, Substitute)`
+- `alternatives(Test, Value)`
 - `boolean(Value)`
 - `caught_failure(Path)`
+- `complete(Test)`
 - `conditional(Path)`
+- `consistent(Test, Value, Value)`
 - `contains([]T, T)`
 - `depends_on(Value, Value)`
 - `direct_operands(Check)`
@@ -43,6 +46,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `equality(Check)`
 - `escapes(Effect)`
 - `excludes(Check)`
+- `file_constant(Test, Value)`
 - `identity_projection(Value, Value)`
 - `immutable(Value)`
 - `implies(Check, Check)`
@@ -54,10 +58,13 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `member(Value)`
 - `membership(Check)`
 - `mock_setup(Operation)`
+- `nonexact(Case)`
 - `observable(Effect)`
 - `observes_effect(Check, Operation)`
+- `ordering(Check)`
 - `overwrites(Operation, Value)`
 - `paired(Check, Check)`
+- `pattern(Check)`
 - `positive_constant(Check)`
 - `presence(Check)`
 - `production(Operation)`
@@ -76,6 +83,8 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `same_state(Operation, Operation)`
 - `same_target(Operation, Operation)`
 - `same_value(Value, Value)`
+- `scalar_projection(Operation, Value)`
+- `shared_constant(Family)`
 - `skipped(Test)`
 - `successful(Path)`
 - `text(Value)`

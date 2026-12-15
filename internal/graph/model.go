@@ -30,6 +30,8 @@ type Test struct {
 }
 
 type Check struct {
+	// State changes at a possible write or effectful call.
+	State int
 	Span
 	Kind, Expr, Variant string
 	Bare                bool
@@ -37,7 +39,14 @@ type Check struct {
 	Original            []string
 }
 
+// Read connects a derived value to its static read site and tracked input.
+type Read struct {
+	At     Span
+	Source string
+}
 type Value struct {
+	iterationBound cardinality
+	Reads          []Read
 	Span
 	Kind, Raw, Name, Type, Tracked    string
 	Args, Deps                        []*Value

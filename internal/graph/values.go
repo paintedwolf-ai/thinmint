@@ -13,6 +13,7 @@ type analysis struct {
 	active  map[*unit]bool
 	budget  int
 	targets int
+	state   int
 }
 
 type frame struct {
@@ -41,10 +42,14 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
-		if i < len(u.params) {
+		if i < len(u.params) && i < len(u.paramUses) {
 			f.vars[u.params[i]] = v
-			if strings.Contains(u.params[i], ".") && strings.HasSuffix(u.name, "/"+u.params[i]) {
+			switch u.paramUses[i] {
+			case paramReferenced:
 				v.Used = true
+			case paramOpaque:
+				v.Unknown = true
+				t.unknown("ambiguous row binding")
 			}
 		}
 	}
@@ -75,6 +80,9 @@ func (f *frame) resolve(x term) *Value {
 			}
 			return v
 		}
+	}
+	if x.kind == "map-read" {
+		return f.mapRead(x)
 	}
 	v := &Value{Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
@@ -118,17 +126,25 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
-		v.Tracked, _ = trackedRead(v, f.p.tracked)
-		if v.Tracked != "" && !slices.Contains(f.test.Dependencies, v.Tracked) {
-			f.test.Dependencies = append(f.test.Dependencies, v.Tracked)
+		if source, site := trackedRead(v, f.p.tracked); source != "" {
+			v.Reads = []Read{{site, source}}
+			if !slices.Contains(f.test.Dependencies, source) {
+				f.test.Dependencies = append(f.test.Dependencies, source)
+			}
 		}
 	}
+	propagateReads(v)
 	return f.add(v)
 }
 
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
+	defer func() {
+		if !o.Pure {
+			f.state++
+		}
+	}()
 	f.test.Operations = append(f.test.Operations, o)
 	f.steps = append(f.steps, instruction{at: v.Span, operation: o})
 	if mock := f.mocks[v.Name]; mock != nil {
@@ -176,6 +192,7 @@ func (f *frame) call(v *Value) {
 	checks := len(f.test.Checks)
 	body := target.instructions()
 	child.run(body)
+	captureLoopBound(v, child.ret, body)
 	if len(f.test.Checks) > checks {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
@@ -283,6 +300,7 @@ func (f *frame) bind(e event) {
 }
 
 func (f *frame) write(e event) {
+	f.state++
 	x := e.args[0]
 	if x.kind == "expression_list" && len(x.args) > 0 {
 		x = x.args[0]
@@ -321,6 +339,7 @@ func (f *frame) check(e event) {
 	if e.name == "condition" {
 		f.test.unknown("unmodeled assertion")
 	}
+	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
 	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
 }
@@ -399,6 +418,11 @@ func (f *frame) run(events []event) {
 			}
 			o := &Operation{Span: e.at, Name: e.name, MockSetup: true, Arguments: v.Args, Results: []*Value{v}}
 			v.Origin = o
+			defer func() {
+				if !o.Pure {
+					f.state++
+				}
+			}()
 			f.add(v)
 			f.test.Operations = append(f.test.Operations, o)
 			continue

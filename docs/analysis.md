@@ -33,3 +33,17 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 ## Extending the analyzer
 
 First express the relationship in the [predicate library](../predicates) using existing facts. Add a primitive only when the graph exposes a relation the query language cannot express. Keep its type signature and implementation together in the engine. Extend adapters for missing facts and verify both polarities across the affected languages. Severity, advice and the decision to emit belong in [rules](../rules). Never dispatch by rule ID in an adapter or the evaluator.
+
+## What qualifies as evidence
+
+**A replaceable result.** For a numeric boundary check, Thin looks for the result of a resolved production operation. It requires more than one accepted value and replays a proposed constant against compatible, directly modeled checks of that definition in the same file. Replacing an assertion predicate with true, or replacing a length operator with a convenient number, would test the assertion machinery itself. Neither is evidence for T633. The analysis cannot establish what other files or unsupported checks require.
+
+**An independent check.** An echo observation replays the input against other modeled checks on that result, including aliases. An unrelated assertion need not disprove the echo. An independent equality on the same value can. Implication requires a complete test and a shared state between checks. Writes and potentially effectful calls invalidate that comparison.
+
+**Comparable behavior.** Repeated calls require a resolved, pure computation over known scalar inputs. A comparison with shared setup alone cannot establish a circular oracle. Case comparisons require compatible operations, check constraints and isolated setup. Different expected values can distinguish two cases even when their assertion syntax is identical. Complex setup, captured state and unknown helpers can prevent a comparison. Read family findings as claims about the indicated cases.
+
+**Iteration.** The path model distinguishes fixed empty inputs, one item, multiple items, symbolic inputs and unsupported bounds. It understands supported literals, integer ranges and simple helper returns. A nonempty bound rules out the empty branch. A symbolic-input witness is conditional on the iterable being empty. Thin does not execute a fixture, prove that a registry can be empty, or assume an opaque helper has an empty result.
+
+**Parameters.** An AST reference in a template substitution, callback, record initializer or cleanup counts as use. A whole record passed to an unknown consumer makes its field use uncertain. This protects against an unused-parameter claim without implying that the parameter affects an assertion.
+
+**Source text.** The tracked-read relation follows supported text projections such as trimming, slicing and regex captures. Node.js path resolution includes named path imports, module constants and bounded maps over literal file lists. All mapped files must resolve. Parsing a document into structured values ends the raw-text relationship. Related locations identify read sites. A source-search finding can coexist with a separate behavioral check.

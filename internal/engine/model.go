@@ -10,6 +10,7 @@ import (
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
+	domains map[string][]domain
 	reach   map[*graph.Value]closure
 	nodes   map[any]*node
 	byID    map[string]*node
