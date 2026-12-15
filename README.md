@@ -85,3 +85,8 @@ go build ./...
 ```
 
 Use inert examples where one semantic change distinguishes a weak check from a useful one. Review candidates and quiet cases on a separate local corpus. thinmint is an advisory utility and does not install a CI gate.
+
+## License and contributions
+
+thinmint is licensed under the [Apache License, Version 2.0](LICENSE).
+Contributors must [sign off their commits](CONTRIBUTING.md) under the Developer Certificate of Origin.
