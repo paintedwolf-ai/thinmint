@@ -73,3 +73,9 @@ A direct call with literal inputs can have a closed set of observations even whe
 For Go testing helpers, Thin also recognizes a direct panic guard and a successful return followed by unconditional fatal reporting. Optional variadic arguments may supply diagnostics when the guard is independent of that parameter. The check comes from the helper body. A local package named assert does not imply Testify semantics.
 
 For ordinary Python iteration, Thin carries bounds through a directly observed mapping view, literal split, enumerate and positional zip inputs. A fixed collection supplied to zip cannot prevent a shorter dynamic sibling. Module-level collection contents can change outside the test. An opaque bound does not establish an empty path.
+
+## Repeated evidence
+
+Text and offline HTML show one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. The other finding IDs remain visible. Use explain with any individual ID for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
+
+JSON, JSONL and SARIF keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.

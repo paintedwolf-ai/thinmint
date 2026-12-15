@@ -187,7 +187,7 @@ func run(args []string) error {
 	default:
 		for _, g := range r.Groups {
 			fmt.Printf("[%s] %s:%d %s\n", g.Severity, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
-			for _, f := range g.Findings {
+			for _, f := range g.Reviews() {
 				note := ""
 				if f.Rule.Observation {
 					note = " (observation)"
@@ -195,6 +195,12 @@ func run(args []string) error {
 				fmt.Printf("  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 				if f.Witness != nil && f.Witness.Value != f.Evidence {
 					fmt.Printf("    %s %q\n", f.Witness.Type, f.Witness.Value)
+				}
+				for _, extra := range f.Additional {
+					fmt.Printf("    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
+				}
+				if f.Witness != nil && f.Witness.Assumptions != "" {
+					fmt.Println("   ", terminal(f.Witness.Assumptions))
 				}
 				if o.Explain != "" {
 					fmt.Println("   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))

@@ -25,3 +25,18 @@ Thin reads tracked `go.mod` files as support inputs and uses a leading module di
 With [optional compiler bindings](resolution.md), Thin can also resolve selected production calls. A new binding can expose another unsupported operation. Compare unresolved counts and observed checks together when comparing modes.
 
 The inventory tier also includes declarations with no recognized checks or query limitations. In contrast, the run's unresolved count measures incomplete lowering. Keep the counts separate. For example, a setup-only parent with no checks can have a complete graph. Use the affected declaration and reason sites to inspect the binding that blocked a claim. Independent local findings can coexist with an incomplete graph.
+
+## Reading the stage breakdown
+
+Each language and framework row has a `stages` map. Its counts partition the declarations, including ones with no limitations. The affected entries also carry their individual `stage`. Thin chooses the first applicable category in the following order.
+
+| Stage | Interpretation |
+| --- | --- |
+| skipped | The declaration is skipped or could not be parsed safely. |
+| no_checks | Thin has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
+| assertion_roles | At least one assertion has unresolved semantics. |
+| incomplete_graph | A check is visible but a call, setup or another graph edge remains incomplete. |
+| analysis_limit | Graph construction succeeded but subsequent analysis recorded a limitation. |
+| modeled | No limitation was reported. Thin can still miss an important weakness. |
+
+The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations Thin never discovered require comparison with an independent source inventory.

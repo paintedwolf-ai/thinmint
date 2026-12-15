@@ -8,6 +8,7 @@ import (
 )
 
 type Diagnostic struct {
+	Stage       string     `json:"stage"`
 	Language    string     `json:"language"`
 	Framework   string     `json:"framework"`
 	Test        string     `json:"test"`
@@ -49,10 +50,27 @@ func (r *Report) recordDiagnostics(g *Group, t *graph.Test) {
 	if d.Checks == 0 && !d.Skipped {
 		d.Causes = append(d.Causes, Cause{"no recognized check", d.Declaration})
 	}
+	// This is the earliest observable gap in the graph. It does not
+	// attribute the absence of any particular detector match.
+	switch {
+	case d.Skipped:
+		d.Stage = "skipped"
+	case d.Checks == 0:
+		d.Stage = "no_checks"
+	case slices.ContainsFunc(t.Checks, func(c *graph.Check) bool { return c.Kind == "condition" }):
+		d.Stage = "assertion_roles"
+	case d.Unresolved:
+		d.Stage = "incomplete_graph"
+	case len(d.Causes) > 0:
+		d.Stage = "analysis_limit"
+	default:
+		d.Stage = "modeled"
+	}
 	r.Diagnostics = append(r.Diagnostics, d)
 }
 
 type Totals struct {
+	Stages       map[string]int `json:"stages"`
 	Tests        int            `json:"tests"`
 	Unresolved   int            `json:"unresolved_tests"`
 	Unrecognized int            `json:"unrecognized"`
@@ -77,10 +95,11 @@ func (r *Report) Breakdown() Breakdown {
 		}
 		row := byFramework[d.Framework]
 		if row == nil {
-			row = &Totals{Reasons: map[string]int{}}
+			row = &Totals{Reasons: map[string]int{}, Stages: map[string]int{}}
 			byFramework[d.Framework] = row
 		}
 		row.Tests++
+		row.Stages[d.Stage]++
 		if d.Skipped {
 			row.Skipped++
 		}

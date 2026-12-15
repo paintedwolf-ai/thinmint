@@ -136,3 +136,9 @@ on the same tree. Retain median wall time, peak resident memory, diagnostic
 and truncation counts, output hashes and toolchain versions. Investigate any
 loss of recognized input, divergent worker results or a doubling of baseline
 costs. Do not hide missing cases to improve timing.
+
+## Comparing two versions
+
+Freeze a sampling frame independently of both analyzers. Include skipped, undiscovered, unresolved and quiet declarations. Keep related packages, forks and copies in a single lineage. Use older tuning examples for development and reserve fresh projects for independent review. Keep revision pairs separate from ordinary scans.
+
+First label the intended distinction without exposing either version's results. Then verify that each witness actually identifies it. A different problem in the same test earns no credit. Report changes to recognition, supported evidence, missed issues and review burden separately. Calculate the paired change in actionable cases per 100 sampled declarations within each lineage and give each lineage equal weight. Resample whole lineages together across versions. Report any lost opportunities, disagreement and unsupported strata alongside the aggregate. An inconclusive comparison cannot justify promotion.

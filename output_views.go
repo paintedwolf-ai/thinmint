@@ -62,12 +62,15 @@ Base {{.Run.Base}}{{end}}</pre>
 <h2>{{.Severity}} · {{.Test}}</h2>
 <small>{{.Declaration.Path}}:{{.Declaration.Line}} · {{.Language}} · {{.Checks}} checks</small>
 {{range .Reasons}}<p>Limit · {{.}}</p>{{end}}
-{{range .Findings}}<section>
+{{range .Reviews}}<section>
 <h3>{{.Rule.ID}} · {{.Rule.Title}}</h3>
 <small>{{.Rule.Scope}} · {{.Rule.Severity}}{{if .Rule.Observation}} · observation{{end}} · {{.Span.Path}}:{{.Span.Line}}:{{.Span.Column}}</small>
 <p>{{.Evidence}}</p>
 {{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{end}}
 <p>{{.Rule.Advice}}</p>
+{{range .Additional}}<details><summary>{{.Rule.ID}} · {{.Rule.Title}} · {{.Span.Path}}:{{.Span.Line}}</summary>
+<p>{{.Evidence}}</p>{{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{end}}
+<p>{{.Rule.Advice}}</p><small>Finding {{.ID}}</small>{{range .Related}}<div><code>{{.Path}}:{{.Line}}:{{.Column}}</code></div>{{end}}</details>{{end}}
 <details><summary>Review proof and locations</summary>
 <p>{{.Rule.Risk}}</p>
 <small>Finding {{.ID}}<br>Rule {{.Rule.Span.File}}:{{.Rule.Span.Line}}:{{.Rule.Span.Column}}</small>
@@ -119,7 +122,7 @@ func sarifResult(g *engine.Group, f engine.Finding) properties {
 	if f.Rule.Severity == "high" && !f.Rule.Observation {
 		level = "warning"
 	}
-	props := properties{"group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "scope": f.Rule.Scope, "observation": f.Rule.Observation, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
+	props := properties{"binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "scope": f.Rule.Scope, "observation": f.Rule.Observation, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness
@@ -215,6 +218,9 @@ func redact(r *engine.Report) {
 		for i := range g.Findings {
 			f := &g.Findings[i]
 			f.ID = token("finding", f.ID)
+			if f.Binding != "" {
+				f.Binding = token("binding", g.ID+"."+f.Binding)
+			}
 			f.Span.Path = path(f.Span.Path)
 			for i, s := range f.Related {
 				f.Related[i].Path = path(s.Path)
