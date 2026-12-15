@@ -14,7 +14,7 @@ func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
 			"ObservationKind":       {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
-			"ObservationSubstitute": {"membership", "zero_size", "constant", "argument", "empty", "success"},
+			"ObservationSubstitute": {"membership", "zero_size", "identity", "duplicate", "reversed", "constant", "argument", "empty", "success"},
 			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
 			"FamilySubstitute":      {"argument", "constant", "empty", "success"},
 			"PairSubstitute":        {"constant", "swapped"},
@@ -59,10 +59,7 @@ func Registry() query.Registry {
 			r.Facts[name] = types
 		}
 	}
-	for name, spec := range valueStrategies {
-		r.Choices[spec.operand] = append([]string(nil), spec.modes...)
-		add(name, "Test", "Value", spec.operand)
-	}
+	add("accepts_sequence", "Test", "Value")
 	add("check_kind", "Check", "ObservationKind")
 	add("establishes", "ConstraintObservation", "ObservationKind")
 	add("direct_observation independent_expectation", "ConstraintObservation")
@@ -70,7 +67,7 @@ func Registry() query.Registry {
 	add("item_iteration", "Loop")
 	add("iterated_membership", "Operation", "Loop")
 	add("true_literal", "Value")
-	add("member_call size sequence", "Value")
+	add("member_call size", "Value")
 	add("isolated_result", "Observation")
 	add("accepts_observation", "Observation", "ObservationSubstitute")
 	add("accepts_literal complementary", "Check", "Value")
@@ -100,7 +97,7 @@ func Registry() query.Registry {
 	add("scalar_projection", "Operation", "Value")
 	add("consistent", "Test", "Value", "Value")
 	add("alternatives file_constant", "Test", "Value")
-	add("accepts accepts_result", "Test", "Value", "ScalarSubstitute")
+	add("accepts", "Test", "Value", "ScalarSubstitute")
 	add("accepts_family", "Family", "FamilySubstitute")
 	add("accepts_effect", "Test", "Operation", "EffectSubstitute")
 	add("accepts_comparison", "Test", "Check", "ComparisonSubstitute")

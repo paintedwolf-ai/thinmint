@@ -50,6 +50,8 @@ rules:
       all:
       - call: [check.search, item]
       - not:
+          call: [check.guarded_message, test, item]
+      - not:
           call: [slice.fragment_only, test, item.subject]
       - every:
           from: test.checks

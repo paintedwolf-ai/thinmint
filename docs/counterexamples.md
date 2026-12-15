@@ -1,33 +1,34 @@
 # Combining counterexamples
 
-What if a converter simply returns its input? What if it drops everything after the first line? This test accepts both answers.
+A formatter can include both required fields while swapping their order or printing them twice.
 
 ```python
 def test_convert():
-    result = convert("first\nsecond")
-    assert result.startswith("first")
+    result = convert()
+    assert "start" in result
+    assert "finish" in result
 ```
 
-The following custom rule asks both questions about the **same result**. Each candidate independently has to satisfy the modeled checks. Adding `assert "second" in result` defeats the first-line candidate and prevents this rule from matching. The unchanged input still passes.
+This selector requires both alternatives to pass the checks on the **same result**. Adding an exact comparison to the expected output defeats both alternatives.
 
 ```yaml
 schema: thin.rules/v1
 rules:
 - id: PartialText
-  title: Both unchanged input and the first line pass
+  title: Reversed and repeated fragments pass
   scope: test
   severity: low
   observation: true
   select:
-    from: test.results
-    as: result
+    from: test.observations
+    as: group
     where:
       all:
-      - fact: [accepts_text, test, result, identity]
-      - fact: [accepts_text, test, result, first_only]
+      - fact: [accepts_observation, group, reversed]
+      - fact: [accepts_observation, group, duplicate]
   witness: typed_value
-  risk: The test permits both answers under standard text semantics.
-  advice: Check a transformation on the second line.
+  risk: Reordering and repetition may go undetected.
+  advice: Check the order and number of fields if the contract requires them.
 ```
 
 Save the rule as YAML or the equivalent JSON and use `thin scan --all --rules-file file.yaml`. The adapters supply operations and checks. The shared engine builds candidates and replays constraints. The rule chooses which results and strategies warrant review. A strategy that cannot construct or verify a candidate is inconclusive.
@@ -38,5 +39,5 @@ Use `test.arguments` for supplied values and `test.results` for outputs. These s
 
 - T689 tries the unchanged literal argument of a unary call against prefix or suffix checks. Supported forms include Go strings.HasPrefix and HasSuffix, Python startswith and endswith, JavaScript startsWith and endsWith, and Rust starts_with and ends_with.
 - T690 joins required fragments with newlines, then tries reversing their order and repeating the sequence. Both substitutions must satisfy the constraints, including exclusions. For untyped membership Thin additionally checks sequence interpretations. Order and multiplicity may be immaterial to the contract.
-- Custom rules can also try empty text or the first line of a supplied multiline literal. First-line replay requires nonempty text before and after the first newline. Individual text candidates are limited to 4096 bytes.
+- Individual text candidates are limited to 4096 bytes.
 - T691 identifies a regex literal passed as the diagnostic argument of a JavaScript-style truth assertion. For example, `assert.ok(body, /success/)` accepts any truthy body. Thin examines the argument roles without executing the regex.

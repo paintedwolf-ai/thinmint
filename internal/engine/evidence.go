@@ -213,22 +213,14 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Truth != query.True {
 				continue
 			}
-			if spec, ok := valueStrategies[step.Op]; ok && len(step.Args) == 3 {
-				if x, valid := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; valid {
-					substitutions = append(substitutions, step.Args[2]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
-					if !slices.Contains(assumptions, spec.assumption) {
-						assumptions = append(assumptions, spec.assumption)
+			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
+					f.Witness = &Witness{x.Kind, x.Raw, "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
+					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
+						related(arg.Span)
 					}
-					f.Witness = &Witness{x.Kind, x.Raw, spec.assumption}
-					if input := a.byID[step.Args[1]]; input != nil {
-						for _, arg := range input.Data.(*graph.Value).Args {
-							related(arg.Span)
-						}
-					}
-					if target := a.byID[step.Args[0]]; target != nil {
-						for _, c := range target.Data.(*graph.Test).Checks {
-							related(c.Span)
-						}
+					for _, c := range a.byID[step.Args[0]].Data.(*graph.Test).Checks {
+						related(c.Span)
 					}
 				}
 			}
@@ -238,11 +230,21 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Op == "accepts_observation" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replay only the checks on this result, holding independent results fixed."}
-					if step.Args[1] == "zero_size" {
+					switch step.Args[1] {
+					case "identity", "duplicate", "reversed":
+						f.Witness.Assumptions += " Assume standard string operations on a text result."
+						for _, arg := range a.byID[step.Args[0]].Data.(*observation).result.Args {
+							related(arg.Span)
+						}
+					case "zero_size":
 						f.Witness.Assumptions = "Assume standard size semantics. Both zero and one satisfy every bound on this result."
 					}
 					if x.Kind == "membership" {
 						f.Witness.Assumptions += " The result type is unresolved. The alternatives assume standard substring or sequence membership."
+					}
+					substitutions = append(substitutions, step.Args[1]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
+					if !slices.Contains(assumptions, f.Witness.Assumptions) {
+						assumptions = append(assumptions, f.Witness.Assumptions)
 					}
 				}
 			}
@@ -266,7 +268,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
-			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
@@ -275,9 +277,6 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 					if step.Op == "accepts_effect" {
 						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
-					}
-					if step.Op == "accepts_result" {
-						f.Witness.Assumptions = "Replayed on checks of this binding, holding independent results fixed."
 					}
 				}
 			}

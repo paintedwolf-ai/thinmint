@@ -1,21 +1,5 @@
 schema: thin.rules/v1
 rules:
-- id: T680
-  title: First element alone satisfies the checks
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.results
-    as: item
-    where:
-      all:
-      - fact: [complete, test]
-      - call: [sequence.supplied, item]
-      - fact: [accepts_sequence, test, item, first_only]
-  witness: typed_value
-  risk: The full input and its first element alone pass the result checks.
-  advice: If processing should continue, verify a later element as well.
 - id: T681
   title: Repeating one element satisfies the checks
   scope: test
@@ -27,56 +11,7 @@ rules:
     where:
       all:
       - fact: [complete, test]
-      - fact: [accepts_sequence, test, item, duplicate]
+      - fact: [accepts_sequence, test, item]
   witness: typed_value
   risk: Repeating one element can preserve the checked count while losing distinct values.
   advice: Check that each required element is represented.
-- id: T682
-  title: Reversing distinct elements satisfies membership
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.results
-    as: item
-    where:
-      all:
-      - fact: [complete, test]
-      - call: [sequence.supplied, item]
-      - call: [sequence.membership, test, item]
-      - fact: [accepts_sequence, test, item, reversed]
-  witness: typed_value
-  risk: Both the supplied order and its reversal satisfy the checks.
-  advice: If order matters, verify the relative positions of distinct elements.
-- id: T683
-  title: Discarding all input elements satisfies the checks
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.results
-    as: item
-    where:
-      all:
-      - fact: [complete, test]
-      - call: [sequence.supplied, item]
-      - fact: [accepts_sequence, test, item, empty]
-  witness: typed_value
-  risk: The nonempty input and an empty output satisfy the same checks.
-  advice: Check a required survivor when the operation should retain elements.
-- id: T684
-  title: Keeping only the second sequence satisfies the checks
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.results
-    as: item
-    where:
-      all:
-      - fact: [complete, test]
-      - call: [sequence.supplied, item]
-      - fact: [accepts_sequence, test, item, discard_previous]
-  witness: typed_value
-  risk: A concatenation and the second input alone pass despite a missing element from the first input.
-  advice: If earlier entries should survive, assert their identities after the update.

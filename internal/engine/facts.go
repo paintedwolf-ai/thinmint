@@ -110,14 +110,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		return query.True
 	case *graph.Test:
-		if spec, ok := valueStrategies[name]; ok {
-			mode := x[2].(string)
-			if ans, valid := spec.replay(v, other.(*graph.Value), mode); valid {
-				a.answers[name+":"+n.ID+":"+x[1].(*node).ID+":"+mode] = ans
-				return query.True
-			}
-			return query.Unknown
-		}
 		switch name {
 		case "nonexact":
 			d, ok := requirements(v)
@@ -163,13 +155,15 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
-		case "accepts", "accepts_result":
-			mode := x[2].(string)
-			replace := replacement
-			if name == "accepts_result" {
-				replace = a.resultReplacement
+		case "accepts_sequence":
+			if ans, ok := sequenceReplacement(v, other.(*graph.Value)); ok {
+				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
+				return query.True
 			}
-			ans, ok := replace(v, other.(*graph.Value), mode)
+			return query.Unknown
+		case "accepts":
+			mode := x[2].(string)
+			ans, ok := replacement(v, other.(*graph.Value), mode)
 			if ok {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
 				return query.True
@@ -390,8 +384,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(lit && x.empty())
 	case "true_literal":
 		return truth(lit && x.Kind == "bool" && x.Raw == "true")
-	case "sequence":
-		return truth(v.ShapeKind == graph.SequenceLiteral)
 	case "member_call":
 		return truth(v.MemberCall)
 	case "size":

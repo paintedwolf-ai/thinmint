@@ -11,6 +11,7 @@ type event struct {
 	bare, declare           bool
 }
 type term struct {
+	iterSource                     string
 	shape                          ShapeKind
 	memberCall                     bool
 	at                             Span

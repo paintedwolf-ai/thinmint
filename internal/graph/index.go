@@ -193,7 +193,7 @@ type program struct {
 
 func (p *program) resolve(caller *unit, name string) *unit {
 	if caller.lang == "rs" {
-		return p.rustTarget(caller, name)
+		return p.defs[p.rustKey(caller, name)]
 	}
 	imports := p.files[caller.Path].imports
 	key, imported := imports[name]

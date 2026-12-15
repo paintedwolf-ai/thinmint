@@ -79,3 +79,11 @@ For ordinary Python iteration, Thin carries bounds through a directly observed m
 Text and offline HTML show one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. The other finding IDs remain visible. Use explain with any individual ID for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
 
 JSON, JSONL and SARIF keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
+
+## When a branch can skip a check
+
+T622 requires two successful paths. One executes a check and the other passes without one. A branch that prints diagnostics and then always fails can implement the assertion itself. It cannot serve as the checked success. The unchecked branch must also be free of loop visits. Thin models only the first iteration, so skipping a check on that iteration cannot prove that later iterations skip it.
+
+T621 covers zero iterations separately. For Rust, Thin tracks named local arrays and strings through supported iterator views such as `.iter().copied()` and `.chars()`. Module constants and statics with unavailable contents and opaque methods with unmodeled range selections cannot establish an empty iteration.
+
+T201 omits a message search when the branch depends on the same source and every successful path executes that search. The guard can independently require a failure before the test examines the message.

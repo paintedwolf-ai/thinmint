@@ -62,3 +62,58 @@ func TestIterationOverFixedPythonInputs(t *testing.T) {
 		t.Fatal("dynamic input must retain empty alternative", u)
 	}
 }
+
+func TestRustIterationSources(t *testing.T) {
+	for _, tc := range []struct {
+		setup, source  string
+		empty, checked bool
+	}{
+		{"let data=[1,2];", "data.iter().copied()", false, false},
+		{"let data=[1];", "data.iter()", false, true},
+		{"let data=[];", "data.iter()", true, false},
+		{"const MARKS:&str=\"a\";", "MARKS.chars()", false, true},
+		{"", "SHARED", false, false},
+		{"let SHARED=[];", "SHARED", true, false},
+		{"let data=[1];", "data.iter().filter(keep)", true, true},
+		{"", "fetch().iter()", true, true},
+	} {
+		r := one(t, "items.rs", fmt.Sprintf("static SHARED:[u8;2]=[1,2]; #[test] fn probe(){%s for x in %s {assert!(ok(x));}}", tc.setup, tc.source))
+		empty, checked := false, false
+		for _, p := range r.Paths {
+			if p.Successful {
+				if len(p.Checks) == 0 {
+					empty = true
+				} else {
+					checked = true
+				}
+			}
+		}
+		if empty != tc.empty || checked != tc.checked {
+			t.Errorf("%s %s empty=%t checked=%t %v", tc.setup, tc.source, empty, checked, r.Reasons)
+		}
+	}
+}
+
+func TestUnmodeledIteratorArgument(t *testing.T) {
+	for _, src := range []string{
+		"#[test] fn probe(){for v in collection().drain(..) {assert!(ok(v));}}",
+		"#[test] fn probe(){for v in collection().drain(0..2) {assert!(ok(v));}}",
+	} {
+		g := one(t, "cases.rs", src)
+		if len(g.Loops) != 1 || len(g.Paths) == 0 {
+			t.Fatal(g.Reasons)
+		}
+		for _, p := range g.Paths {
+			if p.Successful && len(p.Checks) == 0 {
+				t.Errorf("unproven empty iteration %s", src)
+			}
+		}
+	}
+}
+
+func TestRustModuleFixtures(t *testing.T) {
+	g := one(t, "cases.rs", `static SOURCE:[i32;2]=[1,2]; mod checks {use super::*; #[test] fn probe(){for v in SOURCE {assert!(ok(v));}}}`)
+	if len(g.Paths) == 0 || !g.Paths[0].Unknown {
+		t.Fatal("module fixture treated as a dynamic source")
+	}
+}

@@ -125,7 +125,11 @@ func (f *frame) resolve(x term) *Value {
 			v.testingHandle = true
 		}
 		f.capturedReads(v)
-		if f.p.globals[f.u.scope+"\x00"+x.raw] && !slices.Contains(f.u.params, x.raw) {
+		key := f.u.scope + "\x00" + x.raw
+		if f.u.lang == "rs" {
+			key = f.p.rustKey(f.u, x.raw)
+		}
+		if f.p.globals[key] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
 		}
 		f.vars[x.raw] = v
@@ -565,6 +569,13 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
+			if name := e.args[0].iterSource; name != "" && inst.guard.Origin != nil && inst.guard.Origin.Target == "" {
+				if input := f.vars[name]; input != nil && (input.Kind == "collection" || input.Kind == "text") {
+					inst.guard.iterationBound = iterations(input)
+				} else if (input == nil && f.p.globals[f.p.rustKey(f.u, name)]) || (input != nil && input.Name == "captured") {
+					inst.guard.iterationBound = opaque
+				}
+			}
 			l := &Loop{Items: e.expr == "items" && f.u.lang != "go", Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l

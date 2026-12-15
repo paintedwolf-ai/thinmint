@@ -129,6 +129,11 @@ rules:
       all:
       - fact: [conditional, item]
       - none:
+          from: item.visits
+          as: visit
+          where:
+            fact: [same, visit, visit]
+      - none:
           from: test.checks
           as: c
           where:
@@ -140,6 +145,7 @@ rules:
       - not:
           fact: [early_return, item]
       - call: [path.unchecked_success, test, item]
+      - call: [path.checked_success, test]
   witness: feasible_path
   risk: A successful branch avoids every assertion.
   advice: Check the fallback branch.
