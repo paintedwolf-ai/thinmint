@@ -1,4 +1,4 @@
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 predicates:
   - name: value.observes
     params: [{check: Check}, {value: Value}]

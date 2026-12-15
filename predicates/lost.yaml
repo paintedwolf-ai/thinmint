@@ -1,4 +1,4 @@
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 predicates:
 - name: revision.reduced_result
   params: [{prior: ConstraintObservation}, {current: ConstraintObservation}]

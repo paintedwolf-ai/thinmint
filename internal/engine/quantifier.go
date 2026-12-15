@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func universal(c *graph.Check) query.Truth {

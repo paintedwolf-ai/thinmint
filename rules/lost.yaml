@@ -1,4 +1,4 @@
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 rules:
 - id: T654
   title: Lost exact result

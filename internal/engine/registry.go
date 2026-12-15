@@ -4,7 +4,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 type node = query.Node
@@ -59,6 +59,7 @@ func Registry() query.Registry {
 			r.Facts[name] = types
 		}
 	}
+	add("accepts_iteration", "Test", "Loop")
 	add("accepts_sequence", "Test", "Value")
 	add("check_kind", "Check", "ObservationKind")
 	add("establishes", "ConstraintObservation", "ObservationKind")

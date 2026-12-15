@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Build both an accepted reference and a distinct accepted replacement.

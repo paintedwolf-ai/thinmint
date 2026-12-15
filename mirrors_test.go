@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
-	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestOracleOrigin(t *testing.T) {

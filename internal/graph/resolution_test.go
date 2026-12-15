@@ -59,7 +59,7 @@ func TestCompilerBinding(t *testing.T) {
 		name, prelude  string
 		compiler, want bool
 	}{
-		{"qualified", "", true, true}, {"default", "", false, false}, {"shadow", "lib:=replacement;", true, false},
+		{"qualified", "", true, true}, {"package member before call", "_ = lib.Value;", true, true}, {"default", "", false, false}, {"shadow", "lib:=replacement;", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resolutionTest(t, &Index{Compiler: tc.compiler}, map[string]string{

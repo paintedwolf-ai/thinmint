@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"strings"
 	"testing"
 )

@@ -4,9 +4,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Reserve the original inventory position. Include the group exactly once,

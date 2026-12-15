@@ -3,8 +3,8 @@
 Run from the root of a tracked project. The diagnostics format emits a single JSON object and works with the bundled policy or an explicit rules file.
 
 ```sh
-thin scan --format diagnostics --redact > diagnostic-summary.json
-thin scan --format diagnostics > local-diagnostics.json
+thinmint scan --format diagnostics --redact > diagnostic-summary.json
+thinmint scan --format diagnostics > local-diagnostics.json
 ```
 
 Read `languages` first. Each language contains framework groups. For example, `languages.go.testing.reasons` counts the declarations affected by each limitation in that group. Select a common cause, then inspect the matching entries in `affected`. Each entry includes the declaration, check count and first known site of each cause, which can be in a helper file. Declaration-level limitations and query limits point to the declaration. Lines and columns are one-based.
@@ -14,32 +14,32 @@ Read `languages` first. Each language contains framework groups. For example, `l
 - `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
 - `reasons` counts each declaration once per cause. Causes overlap. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems, including files where no tests could be recovered.
 
-Framework groups use recognized module imports, with multiple matches joined by `+`. Thin groups Testify, NumPy, Tape, pytest, unittest, Vitest, Playwright, Jest globals, Mocha, Bun and Node test imports. Otherwise it labels the adapter family as `testing`, `python-test`, `js-test` or `rust-test`. The labels are also available in inventory records. They describe source syntax and do not identify which runner actually executed a test.
+Framework groups use recognized module imports, with multiple matches joined by `+`. thinmint groups Testify, NumPy, Tape, pytest, unittest, Vitest, Playwright, Jest globals, Mocha, Bun and Node test imports. Otherwise it labels the adapter family as `testing`, `python-test`, `js-test` or `rust-test`. The labels are also available in inventory records. They describe source syntax and do not identify which runner actually executed a test.
 
 Keep the full report private. Redaction pseudonymizes file paths, declaration names, warnings and digests while preserving the fixed framework taxonomy, cause categories and locations.
 
 ## Go helper boundaries
 
-Thin reads tracked `go.mod` files as support inputs and uses a leading module directive to resolve same-module package imports, including explicit aliases. A supported imported assertion helper is an exported function with a first parameter of type `testing.TB` or `*testing.T`, no return values and a body lowered to checks, optionally using `Helper()`. Thin binds arguments at each call and attributes the underlying checks to the helper's source. The package name must match the last import path component. Nested modules, ambiguous definitions, shadowed aliases and unsupported bodies remain opaque. Thin never invokes the Go toolchain in a scanned project or fetches its modules.
+thinmint reads tracked `go.mod` files as support inputs and uses a leading module directive to resolve same-module package imports, including explicit aliases. A supported imported assertion helper is an exported function with a first parameter of type `testing.TB` or `*testing.T`, no return values and a body lowered to checks, optionally using `Helper()`. thinmint binds arguments at each call and attributes the underlying checks to the helper's source. The package name must match the last import path component. Nested modules, ambiguous definitions, shadowed aliases and unsupported bodies remain opaque. thinmint never invokes the Go toolchain in a scanned project or fetches its modules.
 
-With [optional compiler bindings](resolution.md), Thin can also resolve selected production calls. A new binding can expose another unsupported operation. Compare unresolved counts and observed checks together when comparing modes.
+With [optional compiler bindings](resolution.md), thinmint can also resolve selected production calls. A new binding can expose another unsupported operation. Compare unresolved counts and observed checks together when comparing modes.
 
 The inventory tier also includes declarations with no recognized checks or query limitations. In contrast, the run's unresolved count measures incomplete lowering. Keep the counts separate. For example, a setup-only parent with no checks can have a complete graph. Use the affected declaration and reason sites to inspect the binding that blocked a claim. Independent local findings can coexist with an incomplete graph.
 
 ## Reading the stage breakdown
 
-Each language and framework row has a `stages` map. Its counts partition the declarations, including ones with no limitations. The affected entries also carry their individual `stage`. Thin chooses the first applicable category in the following order.
+Each language and framework row has a `stages` map. Its counts partition the declarations, including ones with no limitations. The affected entries also carry their individual `stage`. thinmint chooses the first applicable category in the following order.
 
 | Stage | Interpretation |
 | --- | --- |
 | skipped | The declaration is skipped or could not be parsed safely. |
-| no_checks | Thin has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
+| no_checks | thinmint has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
 | assertion_roles | At least one assertion has unresolved semantics. |
 | incomplete_graph | A check is visible but a call, setup or another graph edge remains incomplete. |
 | analysis_limit | Graph construction succeeded but subsequent analysis recorded a limitation. |
-| modeled | No limitation was reported. Thin can still miss an important weakness. |
+| modeled | No limitation was reported. thinmint can still miss an important weakness. |
 
-The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations Thin never discovered require comparison with an independent source inventory.
+The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations thinmint never discovered require comparison with an independent source inventory.
 
 ## Operation evidence
 

@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
+	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	observationLimit bool
 	edges            int

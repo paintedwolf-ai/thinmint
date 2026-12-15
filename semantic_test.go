@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 // Keep the expected distinctions in the source fixture. Each file is an

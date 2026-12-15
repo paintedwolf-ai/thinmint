@@ -27,6 +27,7 @@ type Plan struct {
 }
 
 type Unit struct {
+	Change      string   `json:"change,omitempty"`
 	Path        string   `json:"path"`
 	Line        int      `json:"line"`
 	Declaration string   `json:"declaration"`
@@ -154,7 +155,7 @@ func Draw(plan Plan, read func(string) ([]Unit, error)) (Sample, error) {
 				splits[key] = p.Split
 			}
 			declaration := strconv.Itoa(u.Line) + ":" + u.Declaration
-			rank := digest("thin-study-1", p.Repository, p.Revision, u.Path, declaration)
+			rank := digest("thinmint-study-1", p.Repository, p.Revision, u.Path, declaration)
 			if ranks[rank] {
 				return Sample{}, fmt.Errorf("duplicate declaration identity in %q at %s", p.Repository, declaration)
 			}
@@ -162,7 +163,7 @@ func Draw(plan Plan, read func(string) ([]Unit, error)) (Sample, error) {
 			rules := slices.Clone(u.Rules)
 			slices.Sort(rules)
 			rules = slices.Compact(rules)
-			id := digest("thin-case-1", rank, u.SourceHash, plan.Catalog, p.Lineage, p.Split, u.Language, u.Framework)
+			id := digest("thinmint-case-1", rank, u.SourceHash, plan.Catalog, p.Lineage, p.Split, u.Language, u.Framework)
 			fingerprints = append(fingerprints, digest(append([]string{id, u.Tier}, rules...)...))
 			c := Case{id, p.Repository, p.Revision, u.Path, u.Line, u.Declaration, u.Language, u.Framework, u.SourceHash}
 			s := stratum{p.Split, u.Language, u.Tier}

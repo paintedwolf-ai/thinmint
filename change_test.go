@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 // Scan real base blobs and working files. The analyzer never executes these
@@ -225,7 +225,8 @@ func TestRevisionIntegerDifferential(t *testing.T) {
 					name := "test_integer_" + strconv.Itoa(len(replay))
 					head := "def " + name + "():\n    assert result() "
 					before.WriteString(head + l.op + " " + strconv.Itoa(a) + "\n")
-					after.WriteString(head + r.op + " " + strconv.Itoa(b) + "\n")
+					// Exercise equivalent predicates as direct edits too.
+					after.WriteString(head + " " + r.op + " " + strconv.Itoa(b) + "\n")
 					lost, gained := false, false
 					for v := 0; v <= 3; v++ {
 						old, next := l.run(v, a), r.run(v, b)

@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"os"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
-	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func htmlReport(r *engine.Report) error { return writeHTML(os.Stdout, r) }
@@ -19,7 +19,7 @@ const reviewPage = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Thin · Test review</title>
+<title>thinmint · Test review</title>
 <style>
 :root{font:16px/1.5 system-ui,sans-serif;color:#192d32;background:#f1f5f5;--accent:#136452}
 body{max-width:68rem;margin:auto;padding:2rem 1rem}
@@ -39,7 +39,8 @@ input{flex:1;min-width:10rem}
 output{font-variant-numeric:tabular-nums}
 aside{border-left:4px solid #bd7e14;padding:.5rem 1rem;background:#fff4da}
 </style></head><body>
-<h1>Thin · Test review</h1>
+<h1>thinmint · Test review</h1>
+<em>No relation to the cookie</em>
 <p>{{.Run.Tests}} tests · {{.Run.Checks}} checks · {{.Run.Unrecognized}} without recognized checks · {{.Run.Skipped}} skipped</p>
 {{if not .Run.Complete}}<aside>Analysis is incomplete. Review scan details before interpreting missing findings.</aside>{{end}}
 <details><summary>Scan details · {{len .Run.Warnings}} warnings</summary>
@@ -47,7 +48,7 @@ aside{border-left:4px solid #bd7e14;padding:.5rem 1rem;background:#fff4da}
 <p>Languages {{range $k,$v := .Run.Languages}} · {{$k}} {{$v}}{{end}}</p>
 <p>Before filtering {{range $k,$v := .Run.Before}} · {{$k}} {{$v}}{{end}}</p>
 <p>After filtering {{range $k,$v := .Run.After}} · {{$k}} {{$v}}{{end}}</p>
-<pre>Thin {{.Run.Version}} · {{.Run.Schema}} · operators {{.Run.OperatorVersion}}
+<pre>thinmint {{.Run.Version}} · {{.Run.Schema}} · operators {{.Run.OperatorVersion}}
 Source {{.Run.Source}}
 Catalog {{.Run.Catalog}}{{if .Run.Base}}
 Base {{.Run.Base}}{{end}}</pre>
@@ -59,7 +60,7 @@ Base {{.Run.Base}}{{end}}</pre>
 <output aria-live="polite">{{len .Groups}} groups</output></nav>
 <main>
 {{range .Groups}}<article class="{{.Severity}}">
-<h2>{{.Severity}} · {{.Test}}</h2>
+<h2>{{.Severity}}{{with .Change}} · {{.}}{{end}} · {{.Test}}</h2>
 <small>{{.Declaration.Path}}:{{.Declaration.Line}} · {{.Language}} · {{.Checks}} checks</small>
 {{range .Reasons}}<p>Limit · {{.}}</p>{{end}}
 {{range .Reviews}}<section>
@@ -122,14 +123,14 @@ func sarifResult(g *engine.Group, f engine.Finding) properties {
 	if f.Rule.Severity == "high" && !f.Rule.Observation {
 		level = "warning"
 	}
-	props := properties{"binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "scope": f.Rule.Scope, "observation": f.Rule.Observation, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
+	props := properties{"replayScope": f.ReplayScope, "change": g.Change, "binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "scope": f.Rule.Scope, "observation": f.Rule.Observation, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness
 		detail += fmt.Sprintf(" %s %q. %s", f.Witness.Type, f.Witness.Value, f.Witness.Assumptions)
 	}
 	result := properties{"ruleId": f.Rule.ID, "level": level, "message": message(detail + " " + f.Rule.Advice),
-		"locations": []properties{location(f.Span)}, "partialFingerprints": properties{"thin/v1": f.ID}, "properties": props}
+		"locations": []properties{location(f.Span)}, "partialFingerprints": properties{"thinmint/v1": f.ID}, "properties": props}
 	if len(f.Related) > 0 {
 		related := make([]properties, 0, len(f.Related))
 		trail := []properties{{"location": location(f.Span)}}
@@ -157,7 +158,7 @@ func writeSARIF(w io.Writer, r *engine.Report) error {
 			results = append(results, sarifResult(g, f))
 		}
 	}
-	driver := properties{"name": "Thin", "version": r.Run.Version, "rules": rules}
+	driver := properties{"name": "thinmint", "version": r.Run.Version, "rules": rules}
 	notices := []properties{}
 	warn := func(s string) { notices = append(notices, properties{"level": "warning", "message": message(s)}) }
 	if !r.Run.Complete {

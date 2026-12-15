@@ -103,7 +103,7 @@ func (p *program) manifest(dir string) string {
 // Resolve an unshadowed package selector only inside the caller's module.
 // Production calls also require compiler confirmation of the qualifier.
 func (f *frame) importedTarget(alias, symbol string, compiler bool) *unit {
-	if !token.IsExported(symbol) || f.vars[alias] != nil || slices.Contains(f.u.params, alias) {
+	if !token.IsExported(symbol) || !compiler && (f.vars[alias] != nil || slices.Contains(f.u.params, alias)) {
 		return nil
 	}
 	m := f.p.files[f.u.Path]

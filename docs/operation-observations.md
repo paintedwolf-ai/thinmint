@@ -16,7 +16,7 @@ A test selector can iterate `test.constraints`. The same links are available on 
 This example asks whether the only checks of a result constrain its size. It can be saved as a standalone rule file. An empty result can be exactly the intended contract, so this is an exploratory query.
 
 ```yaml
-schema: thin.rules/v1
+schema: thinmint.rules/v1
 rules:
 - id: E100
   title: Size alone
@@ -57,6 +57,6 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 [T700 and T701](../rules/shape.yaml) look for distinct inputs to one production definition checked only for type or presence, and for a result and its fields checked only by type. Both are low-priority leads. Positive and negative cases can legitimately verify availability. T700 excludes declared error results and requires a known input difference. A value check on the same output defeats the type-only claim.
 
-With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. Thin verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
+With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 
 This comparison requires a matched declaration, one direct call with matching supported inputs, complete paths, no modeled writes and a single prior equality. It handles ASCII text and bounded nonempty homogeneous scalar sequences. Reference equality on a sequence cannot prove content equality. Unsupported comparisons, competing producers and unchanged exact constraints suppress the finding. Existing scalar replay takes precedence where it already has a witness.

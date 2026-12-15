@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestDiagnosticsTrackDeclarationsRegardlessOfFindings(t *testing.T) {

@@ -3,7 +3,7 @@ package engine
 import (
 	"slices"
 
-	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // Each projection retains the graph's original object identities. A known

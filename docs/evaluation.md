@@ -1,6 +1,6 @@
 # Local review studies
 
-Thin findings are review suggestions. Use `cmd/thin-eval` locally to measure
+thinmint findings are review suggestions. Use `cmd/thinmint-eval` locally to measure
 how often the queue surfaces a missing behavioral distinction and what it
 misses. No labels, benchmark projects or reports belong in the repository.
 The utility never scans or runs projects. It reads private inventories and
@@ -15,14 +15,14 @@ forks, generated copies, repeated examples and related modules on the same
 side. Include development and holdout examples for each supported language
 and framework. Report missing strata. Do not tune on a disclosed holdout.
 
-Build the two commands from Thin's root into an existing private directory
+Build the two commands from thinmint's root into an existing private directory
 outside any checkout. In this example, `STUDY` and `TARGET` are absolute paths.
 
 ```sh
 umask 077
-go build -o "$STUDY/thin" .
-go build -o "$STUDY/thin-eval" ./cmd/thin-eval
-(cd "$TARGET" && "$STUDY/thin" scan --format inventory > "$STUDY/units.jsonl")
+go build -o "$STUDY/thinmint" .
+go build -o "$STUDY/thinmint-eval" ./cmd/thinmint-eval
+(cd "$TARGET" && "$STUDY/thinmint" scan --format inventory > "$STUDY/units.jsonl")
 ```
 
 Use the full unfiltered inventory. A separate `--all` run can measure
@@ -61,14 +61,14 @@ are errors.
 
 ```sh
 cd "$STUDY"
-./thin-eval sample plan.json > sample.json
-./thin-eval blind plan.json > blind.jsonl
+./thinmint-eval sample plan.json > sample.json
+./thinmint-eval blind plan.json > blind.jsonl
 ```
 
 The sample is private. Only the blind sheet and corresponding source context
 go to reviewers. Hash ordering uses SHA-256 of an ordered tuple with each
 UTF-8 field prefixed by its eight-byte big-endian byte length. Fields are
-`thin-study-1`, repository identity, revision, path and `line:declaration`.
+`thinmint-study-1`, repository identity, revision, path and `line:declaration`.
 Take the first cases in each split, language and tier without replacement.
 Each row records inclusion probability as selected divided by population.
 
@@ -99,7 +99,7 @@ phase compare the reasoning with the scanner evidence. Use one final
 - **uncertain** means evidence is insufficient.
 
 ```sh
-./thin-eval score plan.json first.jsonl second.jsonl > result.json
+./thinmint-eval score plan.json first.jsonl second.jsonl > result.json
 ```
 
 The tool rejects duplicate, missing, foreign or stale cases and identical

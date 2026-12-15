@@ -17,11 +17,12 @@ type Span struct {
 }
 
 type Test struct {
-	LocalResult *Value
-	opaqueUntil int
-	HasWrites   bool
-	Framework   string
-	ReasonSites map[string]Span
+	DeclarationHash, ContextHash [32]byte
+	LocalResult                  *Value
+	opaqueUntil                  int
+	HasWrites                    bool
+	Framework                    string
+	ReasonSites                  map[string]Span
 	Span
 	Name, Lang            string
 	Skipped, Incomplete   bool
@@ -92,13 +93,14 @@ type Output struct {
 }
 
 type Operation struct {
-	Discarded     bool
-	goResults     []string
-	Membership    *Membership
-	Summary       *Summary
-	Returned      *Value
-	Configuration *Operation
-	AsyncResponse bool
+	standardContains bool
+	Discarded        bool
+	goResults        []string
+	Membership       *Membership
+	Summary          *Summary
+	Returned         *Value
+	Configuration    *Operation
+	AsyncResponse    bool
 	Span
 	Name, Target                                            string
 	Results, Arguments                                      []*Value

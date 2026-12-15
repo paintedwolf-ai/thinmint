@@ -9,12 +9,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/paintedwolf-ai/thin/internal/evaluation"
-	"github.com/paintedwolf-ai/thin/internal/graph"
-	"github.com/paintedwolf-ai/thin/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 type Options struct {
+	Direct                  bool
 	TypeScript              string
 	Compiler                bool
 	Diagnostics             bool
@@ -43,6 +44,9 @@ func higher(x, y string) string {
 }
 
 func Scan(p *query.Plan, o Options) (*Report, error) {
+	if o.Direct && o.Base == "" {
+		return nil, fmt.Errorf("--direct requires --changed")
+	}
 	if levels[o.Severity] == 0 || o.Workers < 0 || o.Workers > 6 || o.Limit < 0 {
 		return nil, fmt.Errorf("invalid severity, worker count or limit")
 	}
@@ -55,7 +59,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thin.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var old *snapshot
 	if base != "" {
 		old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript)
@@ -116,6 +120,7 @@ func uniquePaths(s *snapshot) map[string]string {
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
+	companions := make([][]companion, len(paths))
 	pending := make([][]pendingCase, len(paths))
 	workers := o.Workers
 	if workers == 0 {
@@ -137,13 +142,25 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if len(tests) == 0 {
 					continue
 				}
+				for _, t := range tests {
+					companions[i] = append(companions[i], companionCalls(t)...)
+				}
 				var paired map[*graph.Test]*graph.Test
+				var previous []*graph.Test
+				ambiguousMove := false
 				if old != nil {
 					from := path
-					if _, ok := old.files[path]; !ok && right[current.files[path]] == path {
-						from = left[current.files[path]]
+					if _, ok := old.files[path]; !ok {
+						h := current.files[path]
+						if candidate, exists := left[h]; exists && !current.tracked[candidate] {
+							if candidate != "" && right[h] == path {
+								from = candidate
+							} else {
+								ambiguousMove = true
+							}
+						}
 					}
-					previous := old.lower(from)
+					previous = old.lower(from)
 					paired = pairTests(previous, tests)
 					// Byte-identical files preserve declaration order and spans, even
 					// when different test callbacks share the same display name.
@@ -157,7 +174,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, paired)
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
 				reports[i] = part
 			}
 		}()
@@ -192,9 +209,20 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		r.Diagnostics = append(r.Diagnostics, part.Diagnostics...)
 		r.Groups = append(r.Groups, part.Groups...)
 	}
+	r.compareIterationEvidence(companions)
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, paired map[*graph.Test]*graph.Test) []pendingCase {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
 
+	priorNames := map[string]bool{}
+	names := map[string]int{}
+	if old != nil {
+		for _, t := range previous {
+			priorNames[t.Name] = true
+		}
+		for _, t := range tests {
+			names[t.Name]++
+		}
+	}
 	domains := fileDomains(tests)
 	groups := map[*graph.Test]*Group{}
 	var pending []pendingCase
@@ -205,7 +233,18 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			families[key] = append(families[key], t)
 		}
 		prev := paired[t]
-		if !current.selected[t.Path] || old != nil && !changed(old, current, prev, t) {
+		reason := ""
+		if old != nil {
+			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[t.Name] || names[t.Name] > 1)
+		}
+
+		identity := t.Path
+		if prev != nil {
+			identity = prev.Path
+		}
+		key := digest(identity, t.Name)
+		counts[key]++
+		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
 		}
 		if current.bad[t.Path] {
@@ -224,12 +263,6 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			r.Run.Unrecognized++
 		}
 		r.Run.Checks += len(t.Checks)
-		identity := t.Path
-		if prev != nil {
-			identity = prev.Path
-		}
-		key := digest(identity, t.Name)
-		counts[key]++
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -237,7 +270,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		if !t.Skipped {
 			a := newArena()
@@ -301,7 +334,7 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	if o.Diagnostics {
 		r.recordDiagnostics(g, t)
 	}
-	unit := evaluation.Unit{Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
+	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
 	if t.Incomplete || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
@@ -354,21 +387,39 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	})
 	r.Groups = append(r.Groups, g)
 }
-func changed(a, b *snapshot, old, t *graph.Test) bool {
-	if old != nil && old.Path != t.Path || a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path] {
-		return true
+func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
+	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
+	if old != nil {
+		if old.Path != t.Path {
+			return "moved"
+		}
+		if old.DeclarationHash != t.DeclarationHash || old.Skipped != t.Skipped {
+			return "modified"
+		}
+	} else if fileChanged {
+		if ambiguous || a.bad[t.Path] || b.bad[t.Path] {
+			return "ambiguous"
+		}
+		return "added"
 	}
 	deps := t.Dependencies
 	if old != nil {
 		deps = slices.Concat(deps, old.Dependencies)
 	}
 	for _, p := range deps {
-		if a.files[p] != b.files[p] || a.tracked[p] != b.tracked[p] {
-			return true
+		if p == t.Path && old != nil && old.ContextHash == t.ContextHash {
+			continue
+		}
+		if a.files[p] != b.files[p] || a.tracked[p] != b.tracked[p] || a.bad[p] != b.bad[p] {
+			return "dependency"
 		}
 	}
-	return false
+	if fileChanged && (a.bad[t.Path] || b.bad[t.Path] || old.ContextHash != t.ContextHash) {
+		return "file-only"
+	}
+	return ""
 }
+
 func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
 	index := func(tests []*graph.Test) map[string]*graph.Test {
 		m := map[string]*graph.Test{}

@@ -1,6 +1,6 @@
 # Query vocabulary
 
-Schema `thin.rules/v1` using `thin.ops/v1`.
+Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Scopes
 
@@ -50,6 +50,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_comparison(Test, Check, ComparisonSubstitute)`
 - `accepts_effect(Test, Operation, EffectSubstitute)`
 - `accepts_family(Family, FamilySubstitute)`
+- `accepts_iteration(Test, Loop)`
 - `accepts_literal(Check, Value)`
 - `accepts_observation(Observation, ObservationSubstitute)`
 - `accepts_pair(CasePair, PairSubstitute)`
