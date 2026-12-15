@@ -57,27 +57,6 @@ rules:
   witness: paired_slice
   risk: The parameter reaches a pure call but none of its returned values depend on that input.
   advice: Verify whether independence is intentional or the parameter should change the outcome.
-- id: T205
-  title: A different rejection can carry the same message
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.subjects
-    as: item
-    where:
-      all:
-      - exists:
-          from: test.checks
-          as: c
-          where:
-            all:
-            - call: [check.search, c]
-            - fact: [message_of, c.subject, item]
-      - fact: [accepts_error, test, item, preserve_message]
-  witness: typed_value
-  risk: Another failure with this displayed text satisfies the rejection and message checks.
-  advice: Check an independent error type, code or state change when the cause matters.
 - id: T650
   title: Two absent lookups compare equal
   scope: test
@@ -95,16 +74,3 @@ rules:
   witness: typed_value
   risk: If neither lookup finds an object, equality still holds.
   advice: Check presence independently when the same object must survive a change.
-- id: T206
-  title: One message passes different rejection cases
-  scope: table
-  severity: medium
-  observation: true
-  select:
-    from: tables
-    as: group
-    where:
-      fact: [accepts_messages, group, preserve_message]
-  witness: case_matrix
-  risk: The displayed message can be used for every rejection despite different expected fragments.
-  advice: Assert which cause belongs to each invalid input.

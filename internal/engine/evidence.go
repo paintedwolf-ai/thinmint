@@ -86,6 +86,9 @@ func evidence(x any) string {
 		}
 	case *graph.Path:
 		var events []string
+		if v.Guard != nil && v.Guard.Raw != "" {
+			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
+		}
 		for _, i := range v.Visits {
 			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
@@ -133,6 +136,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			related(v.result.Span)
 			for _, c := range v.checks {
 				related(c.Span)
+				related(c.CallSite)
 			}
 		case *graph.Path:
 			for _, step := range v.Steps {
@@ -143,6 +147,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
+			related(v.CallSite)
 			for _, op := range v.Operands {
 				for _, read := range op.Reads {
 					related(read.At)
@@ -156,6 +161,9 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
 					related(location(n.Data))
+					if check, ok := n.Data.(*graph.Check); ok {
+						related(check.CallSite)
+					}
 				}
 			}
 			if step.Truth != query.True {
@@ -174,25 +182,10 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						}
 					}
 					if target := a.byID[step.Args[0]]; target != nil {
-						if step.Op == "accepts_state" {
-							for _, op := range target.Data.(*graph.Test).Operations {
-								for _, effect := range op.Effects {
-									related(effect.Span)
-								}
-							}
-						}
 						for _, c := range target.Data.(*graph.Test).Checks {
 							related(c.Span)
 						}
 					}
-				}
-			}
-			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
-				loop := a.byID[step.Args[0]].Data.(*graph.Loop)
-				f.Witness = &Witness{"empty iterable", "[]", "Assume execution reaches the final loop with a successful empty result. Earlier setup and sibling status checks remain unchanged."}
-				related(loop.Element.Deps[0].Span)
-				for _, c := range loop.Checks {
-					related(c.Span)
 				}
 			}
 			if step.Op == "iterated_membership" {
@@ -212,12 +205,9 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if w := a.relationEvidence(step); w != nil {
 				f.Witness = w
 			}
-			if (step.Op == "accepts_messages" || step.Op == "accepts_family") && len(step.Args) == 2 {
+			if step.Op == "accepts_family" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against all modeled cases in this family."}
-					if step.Op == "accepts_messages" {
-						f.Witness.Assumptions = "The same displayed message satisfies every modeled row at this call site. Error identity is unobserved."
-					}
 					if n := a.byID[step.Args[0]]; n != nil {
 						if members, ok := n.Data.(*[]*graph.Test); ok {
 							for _, member := range *members {
@@ -232,15 +222,12 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
-			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts_error" || step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts_result" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
 					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
 					if step.Op == "accepts_comparison" {
 						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
-					}
-					if step.Op == "accepts_error" {
-						f.Witness.Assumptions = "Hold the displayed message fixed while changing the rejection reason. No modeled check inspects a separate cause."
 					}
 					if step.Op == "accepts_effect" {
 						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."

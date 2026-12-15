@@ -25,3 +25,22 @@ predicates:
         as: check
         where:
           call: [value.observes, check, loop.element]
+
+  - name: path.checked_alternative
+    params: [{route: Path}, {other: Path}]
+    where:
+      all:
+        - fact: [same, route.guard, other.guard]
+        - fact: [successful, other]
+        - not:
+            fact: [equality_branch, other]
+        - exists:
+            from: other.checks
+            as: check
+            where:
+              all:
+                - fact: [equality, check]
+                - fact: [same, check.subject, route.compared]
+                - fact: [literal, check.expected]
+                - not:
+                    fact: [accepts_literal, check, route.constant]

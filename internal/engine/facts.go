@@ -78,12 +78,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Output:
 		return truth(v.Complete)
 	case *graph.Loop:
-		if name == "accepts_iteration" {
-			if v.Tail {
-				return query.True
-			}
-			return query.Unknown
-		}
 		return truth(v.Items)
 	case *observation:
 		if name == "isolated_result" {
@@ -149,16 +143,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
-		case "accepts_effect", "accepts_error":
+		case "accepts_effect":
 			mode := x[2].(string)
-			var ans answer
-			var ok bool
-			switch mode {
-			case "omit_write":
-				ans, ok = omitWrite(v, other.(*graph.Operation))
-			case "preserve_message":
-				ans, ok = preserveMessage(v, other.(*graph.Value))
-			}
+			ans, ok := omitWrite(v, other.(*graph.Operation))
 			if ok {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
 				return query.True
@@ -185,6 +172,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "accepts_literal":
+			subject, predicate, supported := lower(v)
+			candidate, ok := scalarInput(other.(*graph.Value))
+			if !supported || !ok || subject.Unknown || subject.Killed || (subject.Type != "" && subject.Type != candidate.Kind) {
+				return query.Unknown
+			}
+			return predicate.eval(candidate)
 		case "complementary":
 			return truth(complementary(v, other.(*graph.Value)))
 		case "universal":
@@ -286,6 +280,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 		switch name {
+		case "equality_branch":
+			if v.Guard == nil || v.Guard.Unknown {
+				return query.Unknown
+			}
+			switch v.Guard.Name {
+			case "==", "===":
+				return truth(v.TookThen)
+			case "!=", "!==":
+				return truth(!v.TookThen)
+			}
+			return query.Unknown
 		case "successful":
 			return truth(v.Successful)
 		case "early_return":
@@ -296,13 +301,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.CaughtFailure)
 		}
 	case *[]*graph.Test:
-		if name == "accepts_messages" {
-			if ans, ok := commonMessage(*v); ok {
-				a.answers[name+":"+n.ID+x[1].(string)] = ans
-				return query.True
-			}
-			return query.Unknown
-		}
 		if name == "accepts_family" {
 			mode := x[1].(string)
 			if prior, seen := a.answers[name+":"+n.ID+mode]; seen {

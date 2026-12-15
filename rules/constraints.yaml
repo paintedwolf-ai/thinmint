@@ -25,25 +25,6 @@ rules:
   witness: typed_value
   risk: Returning a supplied argument passes.
   advice: Check selection or transformation.
-- id: T309
-  title: Identity example
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.subjects
-    as: item
-    where:
-      all:
-      - every:
-          from: test.checks
-          as: c
-          where:
-            fact: [equality, c]
-      - call: [value.input, test, item]
-  witness: typed_value
-  risk: An input already equals the required output.
-  advice: Check complementary examples that change the input.
 - id: T631
   title: Equivalent checks
   scope: test

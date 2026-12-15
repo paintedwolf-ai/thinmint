@@ -189,6 +189,10 @@ func (s source) term(n *node, d int) term {
 		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
 			obj := fn.NamedChild(0)
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			if s.lang == "py" && len(t.args) == 0 && (kind(obj) == "dictionary" || kind(obj) == "string") && (method == "items" || method == "keys" || method == "values" || method == "split") {
+				t.name = "." + method
+				t.args = []term{s.term(obj, d+1)}
+			}
 			if s.lang == "py" && method == "resolve" && len(t.args) == 0 {
 				t.kind, t.name = "path", "resolve"
 				t.args = []term{s.term(obj, d+1)}

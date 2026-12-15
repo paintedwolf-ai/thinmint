@@ -57,8 +57,8 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.unknown("parameter arity")
 	}
 	f.run(u.instructions())
+	t.LocalResult = t.localResult(f.steps)
 	t.routes(f.steps)
-	t.markTail(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -120,6 +120,9 @@ func (f *frame) resolve(x term) *Value {
 		}
 	}
 	if x.kind == "id" {
+		if f.caller == nil && f.u.testingParam != "" && x.raw == f.u.testingParam {
+			v.testingHandle = true
+		}
 		f.capturedReads(v)
 		if f.p.globals[f.u.scope+"\x00"+x.raw] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
@@ -131,6 +134,9 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
+		if f.u.lang == "py" {
+			f.pythonIteration(v, x)
+		}
 		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
 			if !slices.Contains(f.test.Dependencies, source) {
@@ -196,6 +202,13 @@ func (f *frame) call(v *Value) {
 		o.Unknown = true
 		return
 	}
+	if target.helper {
+		if len(v.Args) == 0 || v.Args[0].Unknown || !v.Args[0].testingHandle {
+			o.Unknown = true
+			f.test.unknownAt("unresolved helper handle", v.Span)
+			return
+		}
+	}
 	if !slices.Contains(f.test.Dependencies, target.Path) {
 		f.test.Dependencies = append(f.test.Dependencies, target.Path)
 	}
@@ -205,7 +218,7 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
-	if target.unknown || target.broken || len(target.params) != len(v.Args) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
+	if target.unknown || target.broken || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
 			f.test.unknownAt("incomplete call summary", v.Span)
@@ -242,7 +255,7 @@ func (f *frame) call(v *Value) {
 		captureLoopBound(v, child.ret, body)
 	}
 	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
-	if len(f.test.Checks) > checks {
+	if len(f.test.Checks) > checks || target.helper {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
@@ -399,6 +412,10 @@ func (f *frame) write(e event) {
 }
 
 func (f *frame) check(e event) {
+	if e.name == "chain" {
+		f.chainedChecks(e)
+		return
+	}
 	var ops []*Value
 	for _, arg := range e.args {
 		ops = append(ops, f.resolve(arg))
@@ -406,7 +423,17 @@ func (f *frame) check(e event) {
 	f.recordCheck(e, ops)
 }
 func (f *frame) recordCheck(e event, ops []*Value) {
+	if f.u.lang == "go" && len(e.names) == 1 && e.names[0] == "panic" && (f.p.resolve(f.u, "panic") != nil || f.p.globals[f.u.scope+"\x00panic"]) {
+		f.test.unknownAt("shadowed panic", e.at)
+		return
+	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
+	if f.caller != nil {
+		c.CallSite = f.caller.Span
+	}
+	if len(e.names) == 1 && e.names[0] == "github.com/stretchr/testify/require" {
+		c.Fatal = true
+	}
 	for _, arg := range e.args {
 		c.Original = append(c.Original, arg.raw)
 	}

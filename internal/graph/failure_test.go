@@ -39,12 +39,12 @@ func TestExceptionMatcherConstraints(t *testing.T) {
 		x := one(t, "test_exc.py", "def test_check():\n    "+tt.src+"\n")
 		found := false
 		for _, check := range x.Checks {
-			if _, ok := ObservedOutcome(check, x.Lang); ok {
+			if check.Kind == "throws" && check.Variant == "any" {
 				found = true
 			}
 		}
 		if found != tt.accept {
-			t.Errorf("%s admitted alternate failure=%v", tt.src, found)
+			t.Errorf("%s observed unrestricted throw=%v", tt.src, found)
 		}
 	}
 }

@@ -74,9 +74,9 @@ func (s source) testingHelper(n *node) bool {
 
 // Keep the framework adapter independent of the helper's parameter spelling.
 func (u *unit) testMethod(name string) string {
-	if u.helper && len(u.params) > 0 {
+	if u.handle() != "" {
 		if recv, method, ok := strings.Cut(name, "."); ok {
-			if recv == u.params[0] {
+			if recv == u.handle() && !u.rebound {
 				return "t." + method
 			}
 			if recv == "t" {
@@ -164,4 +164,85 @@ func (s source) goGlobals(root *node) []string {
 		})
 	}
 	return names
+}
+
+// Recognize a testing helper by its failure path, independent of its name.
+// A successful early return must be followed only by failure diagnostics
+// and an unconditional failure on the active handle.
+func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
+	if !u.helper {
+		return event{}, false
+	}
+	block := func(n *node) []*node {
+		a := children(n)
+		if len(a) == 1 && kind(a[0]) == "statement_list" {
+			return children(a[0])
+		}
+		return a
+	}
+	callee := func(x *node) string {
+		if kind(x) != "expression_statement" || x.NamedChildCount() != 1 {
+			return ""
+		}
+		return b.text(field(x.NamedChild(0), "function"))
+	}
+	a := block(body)
+	if len(a) > 0 && u.testMethod(callee(a[0])) == "t.Helper" {
+		a = a[1:]
+	}
+	if len(a) == 0 || kind(a[0]) != "if_statement" || field(a[0], "initializer") != nil || field(a[0], "alternative") != nil {
+		return event{}, false
+	}
+	branch := block(field(a[0], "consequence"))
+	if len(branch) != 1 {
+		return event{}, false
+	}
+	neg := len(a) == 1
+	if neg {
+		if callee(branch[0]) != "panic" || b.shadow["panic"] {
+			return event{}, false
+		}
+	} else {
+		if kind(branch[0]) != "return_statement" || len(a) > 3 {
+			return event{}, false
+		}
+		if len(a) == 3 {
+			if kind(a[1]) != "short_var_declaration" {
+				return event{}, false
+			}
+			vars := unpack(field(a[1], "left"))
+			if len(vars) != 1 || b.text(vars[0]) == u.handle() {
+				return event{}, false
+			}
+		}
+		switch u.testMethod(callee(a[len(a)-1])) {
+		case "t.Fatal", "t.Fatalf", "t.FailNow":
+		default:
+			return event{}, false
+		}
+	}
+	cond := field(a[0], "condition")
+	params := children(field(decl, "parameters"))
+	if len(params) > 1 && kind(params[len(params)-1]) == "variadic_parameter_declaration" {
+		last := b.text(field(params[len(params)-1], "name"))
+		used := false
+		traverse(cond, func(n *node) bool {
+			if kind(n) == "identifier" && b.text(n) == last {
+				used = true
+			}
+			return !used
+		})
+		if used || len(u.params) < 2 || u.params[len(u.params)-1] != last {
+			return event{}, false
+		}
+		u.params = u.params[:len(u.params)-1]
+		u.trailingMessages = true
+	}
+	check := b.predicate(cond, neg)
+	check.at = b.span(cond)
+	check.expr = b.text(cond)
+	if neg {
+		check.names = []string{"panic"}
+	}
+	return check, true
 }

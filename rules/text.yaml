@@ -25,7 +25,7 @@ rules:
     as: group
     where:
       all:
-      - fact: [joint_path, test]
+      - fact: [isolated_result, group]
       - call: [observation.fragments, group]
       - not:
           fact: [tracked_read, group.result]

@@ -18,14 +18,16 @@ type term struct {
 	args                           []term
 }
 type unit struct {
-	goResults    []string
-	captured     map[string]term
-	projection   *readProjection
-	probe        *probe
-	testingParam string
-	transfer     func() *transfer
-	helper       bool
-	body         packed
+	trailingMessages bool
+	rebound          bool
+	goResults        []string
+	captured         map[string]term
+	projection       *readProjection
+	probe            *probe
+	testingParam     string
+	transfer         func() *transfer
+	helper           bool
+	body             packed
 	Span
 	name, lang, scope              string
 	params                         []string

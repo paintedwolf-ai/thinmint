@@ -7,7 +7,6 @@ type ShapeKind uint8
 const (
 	unknownShape ShapeKind = iota
 	SequenceLiteral
-	RecordLiteral
 	IndexAccess
 )
 
@@ -35,14 +34,9 @@ func (s source) shape(n *node) ShapeKind {
 			}
 		}
 		return SequenceLiteral
-	case "dictionary", "object", "struct_expression":
-		return RecordLiteral
 	case "composite_literal":
-		switch kind(field(n, "type")) {
-		case "slice_type":
+		if kind(field(n, "type")) == "slice_type" {
 			return SequenceLiteral
-		case "map_type", "struct_type":
-			return RecordLiteral
 		}
 	case "index_expression", "subscript_expression", "subscript":
 		return IndexAccess

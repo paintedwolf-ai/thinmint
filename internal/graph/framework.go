@@ -45,7 +45,7 @@ func (s source) framework(root *node) string {
 						n = field(n, "name")
 					}
 					base, _, _ := strings.Cut(s.text(n), ".")
-					if base == "unittest" || base == "pytest" {
+					if base == "unittest" || base == "pytest" || base == "numpy" {
 						add(base)
 					}
 				}
@@ -57,6 +57,9 @@ func (s source) framework(root *node) string {
 				}
 			}
 		}
+	}
+	if s.bindings != nil && s.bindings.web != nil && s.bindings.web.tape {
+		add("tape")
 	}
 	if len(labels) > 0 {
 		slices.Sort(labels)

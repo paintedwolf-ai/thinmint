@@ -110,11 +110,14 @@ func (s source) check(name string, args []*node) event {
 	return x
 }
 func (s source) rustCheck(n *node, name string) event {
+	return s.rustOperands(n, name, 0)
+}
+func (s source) rustOperands(n *node, name string, arity int) event {
 	// Rust exposes token trees for macro bodies. Reparse operands as an argument
 	// list in the Rust grammar rather than splitting on commas.
 	group := n.NamedChild(n.NamedChildCount() - 1)
 	raw := s.text(group)
-	if len(raw) < 2 {
+	if len(raw) < 2 || len(raw) > 65536 {
 		return event{op: "check", name: "condition"}
 	}
 	data := []byte("fn thin(){observe(" + raw[1:len(raw)-1] + ");}")
@@ -130,13 +133,36 @@ func (s source) rustCheck(n *node, name string) event {
 	if !tree.RootNode().HasError() {
 		traverse(tree.RootNode(), func(c *node) bool {
 			if kind(c) == "call_expression" {
-				out = sub.check(name, children(field(c, "arguments")))
+				args := children(field(c, "arguments"))
+				if arity != 0 && len(args) != arity {
+					return false
+				}
+				out = sub.check(name, args)
+				if name == "assert" || name == "debug_assert" {
+					if x, ok := sub.variantCheck(args); ok {
+						out = x
+					}
+				}
 				// Macro operands were parsed in a synthetic context. Never publish
 				// synthetic offsets as source positions.
 				var retarget func([]term)
 				retarget = func(args []term) {
 					for i := range args {
-						args[i].at = s.span(group)
+						at := args[i].at
+						base := s.span(group)
+						const prefix = "fn thin(){observe("
+						if out.name == "variant" || at.Start < len(prefix) || at.End > len(prefix)+len(raw)-2 {
+							args[i].at = base
+						} else {
+							delta := base.Start + 1 - len(prefix)
+							at.Start += delta
+							at.End += delta
+							if at.Line == 1 {
+								at.Column += base.Column - len(prefix)
+							}
+							at.Line += base.Line - 1
+							args[i].at = at
+						}
 						retarget(args[i].args)
 					}
 				}
@@ -152,46 +178,10 @@ func (s source) call(n *node, add func(event)) bool {
 	fn := field(n, "function")
 	name := s.text(fn)
 	args := children(field(n, "arguments"))
-	if kind(fn) == "member_expression" {
-		obj := field(fn, "object")
-		negative := kind(obj) == "member_expression" && s.text(field(obj, "property")) == "not"
-		if negative {
-			obj = field(obj, "object")
-		}
-		if kind(obj) == "member_expression" && (s.text(field(obj, "property")) == "rejects" || s.text(field(obj, "property")) == "resolves") {
-			obj = field(obj, "object")
-		}
-		if kind(obj) == "call_expression" && s.text(field(obj, "function")) == "expect" {
-			observed := children(field(obj, "arguments"))
-			if len(observed) > 0 {
-				check := s.check(s.text(field(fn, "property")), append(observed[:1], args...))
-				if negative {
-					if check.name == "interaction" {
-						check.variant = "negated"
-					} else if s.text(field(fn, "property")) == "toBeNull" && check.name == "equal" {
-						check.name = "present"
-						check.args = check.args[:1]
-					} else if check.name == "equal" {
-						check.name = "not_equal"
-					} else if check.name == "pattern" {
-						check.variant = "negated"
-					} else if check.name == "contains" {
-						check.name = "excludes"
-					} else {
-						check.name = "condition"
-						check.args = nil
-					}
-				}
-				add(check)
-			}
-			return false
-		}
-	}
 	prefix, method, _ := strings.Cut(name, ".")
 	switch {
-	case s.lang == "go" && (prefix == "assert" || prefix == "require") && len(args) > 0:
-		add(s.check(method, args[1:]))
-		return false
+	case s.lang == "go":
+		return true
 	case prefix == "self" && strings.HasPrefix(method, "assert"):
 		add(s.check(method, args))
 		return false

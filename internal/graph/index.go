@@ -25,7 +25,7 @@ type module struct {
 	classes        map[int]classScope
 	bases          map[string]string
 	tsSource       string
-	tsTargets      map[int]string
+	tsTargets      map[tsCall]string
 	exports        map[string]string
 	qualifiers     map[int]string
 	bindingFailure string
@@ -62,6 +62,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	if lang == "py" {
 		s.pythonClasses(root, &m)
+		m.globals = s.pythonCollections(root)
 	}
 	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
 		m.qualifiers, m.bindingFailure = s.goQualifiers()

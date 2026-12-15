@@ -75,7 +75,7 @@ func (s source) function(n *node) (string, *node, bool) {
 			if !subtest.MatchString(fn) {
 				return "", nil, false
 			}
-		} else if s.lang == "rs" || !jsTest.MatchString(fn) {
+		} else if s.lang == "rs" || !jsTest.MatchString(fn) && s.webRole(target, 0) != "tape" {
 			return "", nil, false
 		}
 		a := field(n, "arguments")
@@ -94,17 +94,31 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
+	numpy      map[string]string
+	goPackages map[string]string
+	wrappers   map[string]rustForward
 	source
 	tests  bool
 	scope  string
 	result []unit
-	hooks  []event
 	shadow map[string]bool
 	count  int
 }
 
 func (s source) discover(root *node) []unit {
 	b := builder{source: s, tests: TestFile(s.path), scope: s.path}
+	if b.tests && (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") {
+		s.webIndex(root)
+	}
+	if s.lang == "py" {
+		b.numpy = s.numpyImports(root)
+	}
+	if s.lang == "go" {
+		b.goPackages = s.goImports(root)
+	}
+	if s.lang == "rs" {
+		b.wrappers = s.rustWrappers(root)
+	}
 	if s.lang == "go" {
 		for _, c := range children(root) {
 			if kind(c) == "package_clause" {
@@ -143,7 +157,6 @@ func (s source) discover(root *node) []unit {
 			}
 			switch s.text(field(n, "function")) {
 			case "beforeEach", "afterEach", "beforeAll", "afterAll":
-				b.hooks = append(b.hooks, event{op: "unknown", at: s.span(n), name: "fixture hook"})
 				return false
 			}
 		}
@@ -169,9 +182,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			u.projection = b.projectText(body, u.params)
 		}
 	}
-	if test && b.lang == "go" {
+	if b.lang == "go" {
 		args := children(field(body.Parent(), "parameters"))
-		if len(args) > 0 && b.text(field(args[0], "type")) == "*testing.T" {
+		if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
 			u.testingParam = b.text(field(args[0], "name"))
 		}
 	}
@@ -243,7 +256,14 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			b.parameterUses(&u, body, "")
 			b.titleUses(&u, field(n, "arguments"))
 		}
-		setup = append(slices.Clone(setup), b.hooks...)
+		if b.bindings != nil && b.bindings.web != nil {
+			for p := webScope(n); p != nil; p = webScope(p.Parent()) {
+				if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
+					setup = append(setup, hook)
+					break
+				}
+			}
+		}
 	}
 	prev, count := b.shadow, b.count
 	b.count = 0
@@ -251,10 +271,34 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
+	if b.lang == "py" && len(b.numpy) > 0 {
+		b.pythonLocals(body)
+	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
 	} else if !u.broken {
-		u.events = append(slices.Clone(setup), b.block(&u, body, 0)...)
+		var bodyEvents []event
+		if guard, ok := b.guardHelper(&u, n, body); ok {
+			bodyEvents = []event{guard}
+		} else {
+			bodyEvents = b.block(&u, body, 0)
+		}
+		if test && b.bindings != nil && b.bindings.web != nil {
+			rendered := false
+			for _, e := range bodyEvents {
+				if e.op == "bind" && slices.Contains(e.names, renderedView) {
+					if rendered {
+						setup = append(setup, event{op: "unknown", name: "multiple renders", at: e.at})
+						break
+					}
+					rendered = true
+				}
+			}
+		}
+		if test && b.webRole(field(n, "function"), 0) == "tape" {
+			bodyEvents = tapeCompletion(bodyEvents, u.Span)
+		}
+		u.events = append(slices.Clone(setup), bodyEvents...)
 		if !test && (kind(n) == "arrow_function" && kind(body) != "statement_block" || b.lang == "rs" && body.NamedChildCount() > 0) {
 			last := body
 			if b.lang == "rs" {
