@@ -196,6 +196,17 @@ func redact(r *engine.Report) {
 		d := &r.Diagnostics[i]
 		d.Test = token("test", d.Test)
 		d.Declaration.Path = path(d.Declaration.Path)
+		if d.Trace != nil {
+			for j := range d.Trace.Observations {
+				obs := &d.Trace.Observations[j]
+				obs.Test = d.Test
+				obs.Declaration = d.Declaration
+				obs.Operation.Path = path(obs.Operation.Path)
+				if obs.Check != nil {
+					obs.Check.Path = path(obs.Check.Path)
+				}
+			}
+		}
 		for j := range d.Causes {
 			c := &d.Causes[j]
 			c.Site.Path = path(c.Site.Path)

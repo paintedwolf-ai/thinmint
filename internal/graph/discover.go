@@ -271,7 +271,13 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
-	if b.lang == "py" && len(b.numpy) > 0 {
+	if b.lang == "py" {
+		b.pyShadow = b.shadow
+		for _, name := range []string{"type", "isinstance"} {
+			if _, ok := b.numpy[name]; ok {
+				b.shadow[name] = true
+			}
+		}
 		b.pythonLocals(body)
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
@@ -332,6 +338,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.unknown = true
 	}
 	b.shadow, b.count = prev, count
+	if b.lang == "py" {
+		b.pyShadow = prev
+	}
 	b.result = append(b.result, u)
 }
 

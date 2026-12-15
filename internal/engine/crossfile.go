@@ -104,6 +104,9 @@ func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Tes
 			roots["families"] = []*node{}
 		}
 		result := p.Eval("family", roots, a.fact)
+		if a.observationLimit {
+			r.cut(g, "observation limit")
+		}
 		// Never attach evidence to an unrelated first member of the bucket.
 		matches := result.Matches
 		result.Matches = nil

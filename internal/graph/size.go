@@ -21,6 +21,9 @@ func SizeOf(v *Value) *Value {
 			return v.Args[0]
 		}
 	case "rs":
+		if v.Kind == "call" && v.Name == ".len" && len(v.Args) == 1 {
+			return v.Args[0]
+		}
 		if v.Kind == "call" && strings.HasSuffix(v.Name, ".len") && len(v.Args) == 0 && len(v.Deps) == 1 {
 			return v.Deps[0]
 		}

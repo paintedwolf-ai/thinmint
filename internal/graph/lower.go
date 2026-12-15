@@ -102,6 +102,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(l, 0)}
 			break
 		}
+		// A captured write can happen after an arbitrary call or suspension.
+		if u.test {
+			for _, arg := range unpack(r) {
+				traverse(arg, func(c *node) bool {
+					switch kind(c) {
+					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "assignment_expression", "assignment_statement":
+						if c.NamedChildCount() > 0 {
+							add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
+						}
+					}
+					return true
+				})
+			}
+		}
+		if kind(n) == "variable_declarator" && kind(l) == "object_pattern" {
+			b.webObjectPattern(l, r, add)
+			return events
+		}
 		e.op = "bind"
 		e.declare = kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
 		for _, lhs := range unpack(l) {
@@ -128,29 +146,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(match)
 			}
 		}
-		// A captured write can happen after an arbitrary call or suspension.
-		if u.test {
-			for _, arg := range unpack(r) {
-				traverse(arg, func(c *node) bool {
-					switch kind(c) {
-					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "assignment_expression", "assignment_statement":
-						if c.NamedChildCount() > 0 {
-							add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
-						}
-					}
-					return true
-				})
-			}
-		}
 		typ := strings.TrimSpace(strings.TrimPrefix(b.text(field(n, "type")), ":"))
 		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
 			e.args[0].typ = "text"
 		}
 	case "if_statement", "if_expression", "elif_clause":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
-		if init := field(n, "initializer"); init != nil {
-			events = append(events, sub(init)...)
-		}
+		init := field(n, "initializer")
 		if b.lang == "go" && alt == nil {
 			stmts := children(cons)
 			if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
@@ -160,10 +162,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				fn := b.text(field(stmts[0].NamedChild(0), "function"))
 				switch u.testMethod(fn) {
 				case "t.Fatal", "t.Fatalf", "t.Error", "t.Errorf", "t.Fail", "t.FailNow":
-					b.predicates(cond, true, add)
+					if guard, ok := b.goTypeGuard(init, cond); ok {
+						add(guard)
+						return events
+					}
+					if init != nil {
+						events = append(events, sub(init)...)
+					}
+					if check, ok := b.goComparison(cond); ok {
+						add(check)
+					} else {
+						b.predicates(cond, true, add)
+					}
 					return events
 				}
 			}
+		}
+		if init != nil {
+			events = append(events, sub(init)...)
 		}
 		e.op = "if"
 		e.args = []term{b.term(cond, 0)}

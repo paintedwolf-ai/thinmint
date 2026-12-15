@@ -1,0 +1,229 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
+)
+
+type loss struct {
+	before               *constraintObservation
+	after                []*constraintObservation
+	reference, candidate string
+}
+
+func (l *loss) evidence() string {
+	var kinds []string
+	for _, o := range l.after {
+		if !slices.Contains(kinds, o.kind) {
+			kinds = append(kinds, o.kind)
+		}
+	}
+	return fmt.Sprintf("%s → %s admits %s as well as %s", l.before.kind, strings.Join(kinds, " + "), l.candidate, l.reference)
+}
+
+// Compare a single call and its size projections. The result's local name
+// may change. A second call could introduce effects or ambiguous alignment.
+func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObservation) {
+	if t.Skipped || t.HasWrites || !jointPath(t) {
+		return nil, nil
+	}
+	var result *graph.Value
+	for _, op := range t.Operations {
+		if len(op.Results) != 1 || op.Configuration != nil || len(op.Effects) != 0 || op.MockSetup {
+			return nil, nil
+		}
+		v := op.Results[0]
+		if input := graph.SizeOf(v); input != nil && input == result {
+			continue
+		}
+		if result != nil || v.Kind != "call" || v.MemberCall || v.Unknown || v.Killed || v.Origin != op {
+			return nil, nil
+		}
+		result = v
+	}
+	if result == nil {
+		return nil, nil
+	}
+	info := a.insights(t)[result.Origin]
+	if info == nil || !info.complete {
+		return nil, nil
+	}
+	var observations []*constraintObservation
+	for _, o := range info.observations {
+		if o.check == nil {
+			continue
+		}
+		if o.result != result || !o.direct || o.independent != query.True {
+			return nil, nil
+		}
+		observations = append(observations, o)
+	}
+	if len(observations) != len(t.Checks) {
+		return nil, nil
+	}
+	return result, observations
+}
+
+func (a *arena) lostObservations(c *change) ([]*node, bool) {
+	if len(c.alternatives) != 0 || len(c.removed) == 0 || len(c.added) == 0 {
+		return nil, false
+	}
+	for _, t := range []*graph.Test{c.before, c.after} {
+		if len(t.Checks) > 64 || len(t.Operations) > 65 {
+			a.observationLimit = true
+			return nil, true
+		}
+	}
+	old, prior := a.revisionResult(c.before)
+	now, current := a.revisionResult(c.after)
+	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now) || old.Type != now.Type || !identicalArguments(old, now) {
+		return nil, true
+	}
+	check := prior[0].check
+	if check.Kind != "equal" || len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
+		return nil, false
+	}
+	want := check.Operands[1]
+	if want == old {
+		want = check.Operands[0]
+	}
+	ref, alt, ok := replacementPair(c.after, now, want, check.Variant)
+	if !ok {
+		return nil, true
+	}
+	l := &loss{prior[0], current, ref, alt}
+	n := a.make("Loss", l)
+	a.field(n, "before", l.before)
+	n.Fields["after"] = many(a, l.after)
+	return []*node{n}, false
+}
+
+func identicalArguments(old, now *graph.Value) bool {
+	if len(old.Args) != len(now.Args) {
+		return false
+	}
+	for i, arg := range old.Args {
+		other := now.Args[i]
+		if arg.Killed || other.Killed {
+			return false
+		}
+		if left, ok := scalarInput(arg); ok {
+			if right, ok := scalarInput(other); !ok || left != right {
+				return false
+			}
+			continue
+		}
+		left, ok := sequenceItems(arg)
+		right, valid := sequenceItems(other)
+		if !ok || !valid || !slices.Equal(left, right) {
+			return false
+		}
+	}
+	return true
+}
+
+// The old equality admits only the reference. Both the reference and a
+// distinct replacement must pass every revised check, including retained ones.
+func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (string, string, bool) {
+	if x, ok := literal(want); ok && x.Kind == "text" && len(x.Raw) <= 4096 && (v.Type == "" || v.Type == "text") {
+		if alt, ok := revisedTextAlternative(t, v, x.Raw); ok {
+			expected, _ := json.Marshal(x.Raw)
+			candidate, _ := json.Marshal(alt)
+			return string(expected), string(candidate), len(expected) <= 4096 && len(candidate) <= 4096
+		}
+		return "", "", false
+	}
+	items, ok := sequenceItems(want)
+	if !ok || variant == "reference" || v.Type != "" && v.Type != "collection" {
+		return "", "", false
+	}
+	checks := &graph.Test{}
+	for _, c := range t.Checks {
+		if c.Kind != "present" || len(c.Operands) != 1 || c.Operands[0] != v {
+			checks.Checks = append(checks.Checks, c)
+		}
+	}
+	ref, valid := sequenceWitness(items)
+	if !valid || !sequencePasses(checks, v, items) {
+		return "", "", false
+	}
+	reversed := slices.Clone(items)
+	slices.Reverse(reversed)
+	candidates := [][]answer{reversed, items[:len(items)-1], append(slices.Clone(items), items[0])}
+	for i, x := range items {
+		modified := slices.Clone(items)
+		switch x.Kind {
+		case "bool":
+			modified[i] = answer{"bool", "true"}
+			if x.Raw == "true" {
+				modified[i].Raw = "false"
+			}
+		case "text":
+			modified[i].Raw += "x"
+		case "number":
+			modified[i] = number(0)
+			if x == number(0) {
+				modified[i] = number(1)
+			}
+		}
+		candidates = append(candidates, modified)
+	}
+	for _, candidate := range candidates {
+		if !slices.Equal(items, candidate) && sequencePasses(checks, v, candidate) {
+			alt, valid := sequenceWitness(candidate)
+			return ref.Raw, alt.Raw, valid
+		}
+	}
+	return "", "", false
+}
+
+func revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
+	// Keep byte, code point and UTF-16 lengths identical.
+	for _, ch := range original {
+		if ch > 127 {
+			return "", false
+		}
+	}
+	content, size := domain{kind: "text"}, domain{kind: "number"}
+	for _, c := range t.Checks {
+		subject, p, ok := lower(c)
+		if !ok || subject.Unknown || subject.Killed {
+			return "", false
+		}
+		if p.want.Kind == "number" {
+			if n, ok := scalarInput(c.Operands[1]); !ok || n != p.want {
+				return "", false
+			}
+		}
+		switch {
+		case graph.SizeOf(subject) == v:
+			size.checks = append(size.checks, p)
+		case subject == v:
+			content.checks = append(content.checks, p)
+		default:
+			return "", false
+		}
+	}
+	passes := func(s string) bool {
+		return size.replay(number(int64(len(s)))) == query.True && content.replay(answer{"text", s}) == query.True
+	}
+	if !passes(original) {
+		return "", false
+	}
+	for i := 0; i < min(len(original), 64); i++ {
+		alt := original[:i] + "x" + original[i+1:]
+		if alt == original {
+			alt = original[:i] + "y" + original[i+1:]
+		}
+		if passes(alt) {
+			return alt, true
+		}
+	}
+	alt := original + "x"
+	return alt, passes(alt)
+}

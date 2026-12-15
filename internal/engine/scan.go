@@ -249,6 +249,12 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 				roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
 				r.collect(g, a, p.Eval("assertion", roots, a.fact))
 			}
+			if o.Diagnostics {
+				g.trace = a.operationTrace(t, g)
+			}
+			if a.observationLimit {
+				r.cut(g, "observation limit")
+			}
 			if a.sliceLimit {
 				r.cut(g, "assertion slice limit")
 			}
@@ -260,6 +266,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			if change := delta(prev, t); change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+				if a.observationLimit {
+					r.cut(g, "observation limit")
+				}
 				if a.sliceLimit {
 					r.cut(g, "revision slice limit")
 				}

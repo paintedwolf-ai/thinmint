@@ -1,0 +1,34 @@
+schema: thin.rules/v1
+rules:
+- id: T700
+  title: Distinct inputs checked only for type or presence
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.constraints
+    as: link
+    where:
+      all:
+      - fact: [production, link.operation]
+      - not:
+          fact: [error_result, link.result]
+      - call: [observation.repeated_shape, test, link.operation]
+  witness: observation_trace
+  risk: These calls use different inputs but check only type or presence. They may miss a mix-up between results.
+  advice: If the contract includes content, check a property that distinguishes the intended result.
+- id: T701
+  title: Result and fields checked only by type
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.constraints
+    as: root
+    where:
+      all:
+      - fact: [establishes, root, type]
+      - call: [observation.type_only, root.operation]
+  witness: observation_trace
+  risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
+  advice: If the operation should preserve or transform data, check the resulting values against the input.

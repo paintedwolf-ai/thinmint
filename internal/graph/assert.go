@@ -26,6 +26,10 @@ func (s source) check(name string, args []*node) event {
 			x.name = "equal"
 			x.args = s.terms([]*node{args[1], args[0]}, 0)
 		}
+	case "assertIsInstance", "assertNotIsInstance", "toBeInstanceOf":
+		if len(args) >= 2 && positional(args[:2]) {
+			return typeCheck(s.term(args[0], 0), s.term(args[1], 0), name == "assertNotIsInstance")
+		}
 	case "toBe", "toEqual", "toStrictEqual", "assertEqual", "assert_eq", "debug_assert_eq", "equal", "strictEqual", "deepStrictEqual":
 		if len(args) > 1 {
 			x.name = "equal"
@@ -39,7 +43,7 @@ func (s source) check(name string, args []*node) event {
 			}
 			x.args = s.terms(args[:2], 0)
 		}
-	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains":
+	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains", "NotContainsf":
 		if len(args) > 1 {
 			x.name = "contains"
 			x.args = s.terms(args[:2], 0)
@@ -54,9 +58,12 @@ func (s source) check(name string, args []*node) event {
 			x.name = map[string]string{"assertLess": "lt", "assertLessEqual": "le", "assertGreater": "gt", "assertGreaterEqual": "ge"}[name]
 			x.args = s.terms(args[:2], 0)
 		}
-	case "assertIsNone", "toBeNull":
+	case "assertIsNone", "toBeNull", "toBeUndefined":
 		x.name = "equal"
 		x.args = []term{s.term(args[0], 0), {kind: "null", at: s.span(args[0])}}
+		if name == "toBeUndefined" {
+			x.args[1].raw = "undefined"
+		}
 	case "assertIs", "assertIsNot":
 		if len(args) >= 2 {
 			x.name = "identity"
@@ -85,7 +92,7 @@ func (s source) check(name string, args []*node) event {
 		}
 		x.name = "throws"
 		x.args = s.terms(args, 0)
-	case "assert_ne", "debug_assert_ne", "notEqual", "assertNotEqual":
+	case "assert_ne", "debug_assert_ne", "notEqual", "notStrictEqual", "notDeepStrictEqual", "assertNotEqual":
 		if len(args) > 1 {
 			x.name = "not_equal"
 			x.args = s.terms(args[:2], 0)
@@ -104,7 +111,21 @@ func (s source) check(name string, args []*node) event {
 		x.bare = name == "toHaveBeenCalled" || name == "assert_called"
 		x.args = s.terms(args, 0)
 	}
-	if name == "NotContains" || name == "assertNotIn" {
+	switch x.name {
+	case "equal", "not_equal", "identity", "nonidentity":
+		if len(args) >= 2 && s.lang != "go" && len(x.args) == 2 && x.args[1].kind != "null" {
+			if c, ok := s.projectedType(args[0], args[1], x.name == "not_equal" || x.name == "nonidentity"); ok {
+				return c
+			}
+		}
+	}
+	if name == "toBe" || name == "strictEqual" || name == "notStrictEqual" {
+		x.variant = "reference"
+	}
+	if x.name == "not_equal" || x.name == "nonidentity" {
+		x.nullExclusion()
+	}
+	if name == "NotContains" || name == "NotContainsf" || name == "assertNotIn" {
 		x.name = "excludes"
 	}
 	return x

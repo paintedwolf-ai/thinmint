@@ -79,6 +79,18 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(v.Complete)
 	case *graph.Loop:
 		return truth(v.Items)
+	case *constraintObservation:
+		if v.uncertain {
+			return query.Unknown
+		}
+		switch name {
+		case "establishes":
+			return truth(v.kind == x[1].(string))
+		case "direct_observation":
+			return truth(v.direct)
+		case "independent_expectation":
+			return v.independent
+		}
 	case *observation:
 		if name == "isolated_result" {
 			return a.isolatedResult(v)
@@ -172,6 +184,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "check_kind":
+			if v.Kind == "condition" {
+				return query.Unknown
+			}
+			return truth(observationKind(v) == x[1].(string))
 		case "accepts_literal":
 			subject, predicate, supported := lower(v)
 			candidate, ok := scalarInput(other.(*graph.Value))
@@ -233,6 +250,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(v.Subject != nil || v.Escapes)
 	case *graph.Operation:
 		switch name {
+		case "observations_complete":
+			if n.Incomplete["observations"] {
+				return query.Unknown
+			}
+			return query.True
 		case "iterated_membership":
 			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
@@ -356,6 +378,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	}
 	x, lit := literal(v)
 	switch name {
+	case "error_result":
+		return truth(graph.GoResult(v) == "error")
 	case "literal":
 		return truth(lit)
 	case "immutable":

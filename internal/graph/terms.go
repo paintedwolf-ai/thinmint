@@ -95,6 +95,11 @@ func (s source) term(n *node, d int) term {
 			t.args = s.terms([]*node{field(n, "object"), field(n, "index")}, d+1)
 			break
 		}
+		if (kind(n) == "subscript" || kind(n) == "index_expression") && t.name == "" {
+			if args := children(n); len(args) == 2 && kind(args[1]) != "range_expression" && kind(args[1]) != "slice" {
+				t.name = "index"
+			}
+		}
 		t.args = s.terms(children(n), d+1)
 	case "ternary_expression":
 		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
@@ -132,10 +137,6 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
 		if obj := n.NamedChild(0); kind(obj) == "identifier" {
 			t.receiver = s.text(obj)
-		}
-		if s.lang == "py" && s.text(field(n, "attribute")) == "parent" {
-			t.kind, t.name = "path", "parent"
-			t.args = []term{s.term(field(n, "object"), d+1)}
 		}
 	case "binary_operator":
 		t.kind = "expression"
@@ -211,9 +212,10 @@ func (s source) term(n *node, d int) term {
 					t.name = "." + method
 					t.args = append([]term{s.term(obj, d+1)}, t.args...)
 				}
-			case "is_err":
+			case "is_err", "is_none", "len":
 				if s.lang == "rs" && len(t.args) == 0 {
-					t.name = ".is_err"
+					t.name = "." + method
+					t.receiver = ""
 					t.args = []term{s.term(obj, d+1)}
 				}
 			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
@@ -266,25 +268,47 @@ func (s source) predicate(n *node, neg bool) event {
 				plain.name = map[string]string{"lt": "ge", "le": "gt", "ge": "lt", "gt": "le"}[plain.name]
 			}
 			plain.args = []term{a, b}
-		case op == "not in" && !neg || op == "in" && neg:
-			plain.name = "excludes"
-			plain.args = []term{b, a}
-		case op == "in" && !neg:
+		case op == "not in" || op == "in":
 			plain.name = "contains"
+			if (op == "not in") != neg {
+				plain.name = "excludes"
+			}
 			plain.args = []term{b, a}
-		case (op == "==" || op == "===") && !neg || (op == "!=" || op == "!==") && neg:
+		case op == "instanceof":
+			return typeCheck(a, b, neg)
+		case op == "==" || op == "===" || op == "!=" || op == "!==" || op == "is" || op == "is not":
+			negative := (op == "!=" || op == "!==" || op == "is not") != neg
+			if c, ok := s.projectedType(operands[0], operands[1], negative); ok {
+				return c
+			}
 			plain.name = "equal"
+			if negative {
+				plain.name = "not_equal"
+			}
+			if (op == "is" || op == "is not") && a.kind != "null" && b.kind != "null" {
+				plain.name = "identity"
+				if negative {
+					plain.name = "nonidentity"
+				}
+			}
+			if op == "===" || op == "!==" {
+				plain.variant = "reference"
+			}
 			plain.args = []term{a, b}
-		case (op == "is not" || op == "!=" || op == "!==") && !neg || (op == "==" || op == "===") && neg:
-			plain.name = "not_equal"
-			plain.args = []term{a, b}
-			if b.kind == "null" {
-				plain.name = "present"
-				plain.args = []term{a}
+			if negative {
+				plain.nullExclusion()
 			}
 		}
 	case "call", "call_expression":
 		v := s.term(n, 0)
+		if s.lang == "py" && v.name == "isinstance" && !s.pyShadow[v.name] && len(v.args) == 2 && positional(children(field(n, "arguments"))) {
+			return typeCheck(v.args[0], v.args[1], neg)
+		}
+		if s.lang == "rs" {
+			if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil && len(v.args) == 1 {
+				return typeCheck(v.args[0], s.typeToken(typ), neg)
+			}
+		}
 		plain.args = []term{v}
 		if !neg {
 			plain.name = "truthy"
@@ -324,23 +348,15 @@ func (s source) predicate(n *node, neg bool) event {
 					plain.args[0].typ = "collection"
 				}
 			}
-		case ".is_err":
-			if s.lang == "rs" && !neg && len(v.args) == 1 {
+		case ".is_err", ".is_ok", ".is_some", ".is_none":
+			if s.lang == "rs" && len(v.args) == 1 {
 				plain.name = "variant"
-				plain.variant = "Err"
+				plain.variant = map[string]string{".is_some": "Some", ".is_none": "None", ".is_ok": "Ok", ".is_err": "Err"}[v.name]
+				if neg {
+					plain.variant = map[string]string{"Some": "None", "None": "Some", "Ok": "Err", "Err": "Ok"}[plain.variant]
+				}
 				plain.args = v.args
 			}
-		case ".is_some", ".is_ok":
-			if s.lang == "rs" && neg && v.name == ".is_ok" && len(v.args) == 1 {
-				plain.name, plain.variant, plain.args = "variant", "Err", v.args
-				return plain
-			}
-			if neg {
-				return plain
-			}
-			plain.name = "variant"
-			plain.variant = map[string]string{".is_some": "Some", ".is_ok": "Ok"}[v.name]
-			plain.args = v.args
 		}
 	case "true", "false":
 		if neg {

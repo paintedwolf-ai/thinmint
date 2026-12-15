@@ -38,6 +38,7 @@ type Run struct {
 	Observations    int            `json:"observations"`
 }
 type Group struct {
+	trace       *operationTrace
 	ID          string     `json:"id"`
 	Test        string     `json:"test"`
 	Language    string     `json:"language"`

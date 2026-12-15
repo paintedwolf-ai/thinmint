@@ -1,0 +1,11 @@
+schema: thin.rules/v1
+predicates:
+- name: revision.reduced_result
+  params: [{prior: ConstraintObservation}, {current: ConstraintObservation}]
+  where:
+    all:
+    - fact: [establishes, prior, equality]
+    - any:
+      - fact: [establishes, current, cardinality]
+      - fact: [establishes, current, membership]
+      - fact: [establishes, current, presence]

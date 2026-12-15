@@ -10,15 +10,17 @@ import (
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
-	edges      int
-	sliceLimit bool
-	domains    map[string][]domain
-	reach      map[*graph.Value]closure
-	nodes      map[any]*node
-	byID       map[string]*node
-	answers    map[string]answer
-	n          int
-	limited    bool
+	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
+	observationLimit bool
+	edges            int
+	sliceLimit       bool
+	domains          map[string][]domain
+	reach            map[*graph.Value]closure
+	nodes            map[any]*node
+	byID             map[string]*node
+	answers          map[string]answer
+	n                int
+	limited          bool
 }
 type checkPair struct{ a, b *graph.Check }
 type casePair struct{ a, b *graph.Test }
@@ -119,11 +121,18 @@ func (a *arena) wrap(x any) *node {
 		if !v.Complete {
 			incomplete(n, "inputs")
 		}
+	case *constraintObservation:
+		n = a.make("ConstraintObservation", v)
+		a.field(n, "operation", v.operation)
+		a.field(n, "result", v.result)
+		a.field(n, "expected", v.expected)
+		a.field(n, "check", v.check)
 	case *graph.Operation:
 		if v == nil {
 			return nil
 		}
 		n = a.make("Operation", v)
+		incomplete(n, "observations")
 		a.field(n, "summary", v.Summary)
 		a.field(n, "returned", v.Returned)
 		a.field(n, "configuration", v.Configuration)
@@ -185,6 +194,18 @@ func (a *arena) wrap(x any) *node {
 		a.observations(n, v)
 		n.Fields["values"] = many(a, v.Values)
 		n.Fields["operations"] = many(a, v.Operations)
+		index := a.insights(v)
+		var links []*node
+		for _, op := range v.Operations {
+			links = append(links, many(a, index[op].observations)...)
+			if !index[op].complete {
+				incomplete(n, "constraints")
+			}
+		}
+		n.Fields["constraints"] = links
+		if v.Incomplete {
+			incomplete(n, "constraints")
+		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
@@ -248,6 +269,7 @@ func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 		c.Fields["checks"] = many(a, t.Checks)
 		c.Fields["parameters"] = many(a, t.Parameters)
 		c.Fields["operations"] = many(a, t.Operations)
+		a.insights(t)
 		if t.Incomplete {
 			incomplete(c, "checks", "operations", "parameters")
 		}
@@ -277,6 +299,11 @@ func (a *arena) revision(c *change) fields {
 	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
 	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
 	n.Fields["values"] = many(a, c.alternatives)
+	losses, partial := a.lostObservations(c)
+	n.Fields["losses"] = losses
+	if partial {
+		incomplete(n, "losses")
+	}
 	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
 	if c.before.Incomplete || c.after.Incomplete {
 		incomplete(n, "added", "removed", "pairs")

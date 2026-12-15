@@ -14,20 +14,22 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 
 - `Case`  checks []Check, operations []Operation, parameters []Value
 - `CasePair`  left Case, right Case
-- `Change`  added []Check, after Test, before Test, pairs []CasePair, removed []Check, values []Value
+- `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
 - `Check`  actual_slice Slice, controls []Value, expected Value, expected_slice Slice, operands []Value, slice Slice, subject Value
 - `CheckPair`  left Check, right Check
+- `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
 - `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
+- `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Observation`  checks []Check, others []Check, result Value
-- `Operation`  arguments []Value, configuration Operation, effects []Effect, results []Value, returned Value, summary Summary
+- `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value, summary Summary
 - `Output`  identity Value, inputs []Value, result Value
 - `Path`  checks []Check, compared Value, constant Value, guard Value, operations []Operation, visits []LoopVisit
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  arguments []Value, checks []Check, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, results []Value, subjects []Value, values []Value
+- `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, results []Value, subjects []Value, values []Value
 - `Value`  arguments []Value, dependencies []Value, origin Operation
 
 ## Operand choices
@@ -35,6 +37,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `FamilySubstitute(argument, constant, empty, success)`
+- `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `ObservationSubstitute(membership, zero_size, constant, argument, empty, success)`
 - `PairSubstitute(constant, swapped)`
 - `ScalarSubstitute(argument, constant, empty, success)`
@@ -60,6 +63,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `boundary(Check)`
 - `call_free(Slice)`
 - `caught_failure(Path)`
+- `check_kind(Check, ObservationKind)`
 - `collection(Value)`
 - `complementary(Check, Value)`
 - `complete(Test)`
@@ -68,6 +72,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `consistent(Test, Value, Value)`
 - `contains([]T, T)`
 - `depends_on(Value, Value)`
+- `direct_observation(ConstraintObservation)`
 - `direct_operands(Check)`
 - `distinct_inputs(Case, Case)`
 - `early_return(Path)`
@@ -76,12 +81,15 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `equality(Check)`
 - `equality_branch(Path)`
 - `equivalent_domain(Case, Case)`
+- `error_result(Value)`
 - `escapes(Effect)`
+- `establishes(ConstraintObservation, ObservationKind)`
 - `excludes(Check)`
 - `file_constant(Test, Value)`
 - `identity_projection(Value, Value)`
 - `immutable(Value)`
 - `implies(Check, Check)`
+- `independent_expectation(ConstraintObservation)`
 - `independently_constrains(Check, Operation)`
 - `interaction(Check)`
 - `isolated_result(Observation)`
@@ -100,6 +108,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `null_literal(Value)`
 - `nullable_lookup(Value)`
 - `observable(Effect)`
+- `observations_complete(Operation)`
 - `observes_effect(Check, Operation)`
 - `ordering(Check)`
 - `overwrites(Operation, Value)`
@@ -151,7 +160,8 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `effect_trace(Operation, Effect)`
 - `feasible_path(Path)`
 - `implication(CheckPair)`
+- `observation_trace(ConstraintObservation)`
 - `paired_slice(Value, Operation, Check, CheckPair)`
-- `revision_pair(CasePair, Change, Check, Value)`
+- `revision_pair(Loss, CasePair, Change, Check, Value)`
 - `source_span(Check, Value, Operation, CheckPair)`
 - `typed_value(Loop, Value, Check, Observation)`

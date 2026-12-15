@@ -39,6 +39,9 @@ func (s source) webExpect(n *node) (event, bool) {
 	args := children(field(n, "arguments"))
 	check := s.check(method, append([]*node{actual}, args...))
 	if outcome != "" {
+		if check.name == "type" && method != "toBeInstanceOf" {
+			return event{op: "unknown", name: "unresolved type projection on promise"}, true
+		}
 		p := n.Parent()
 		for kind(p) == "parenthesized_expression" {
 			p = p.Parent()
@@ -54,13 +57,13 @@ func (s source) webExpect(n *node) (event, bool) {
 	}
 	if negative {
 		switch {
-		case check.name == "interaction" || check.name == "pattern":
+		case check.name == "type" || check.name == "interaction" || check.name == "pattern":
 			check.variant = "negated"
-		case method == "toBeNull" && check.name == "equal":
-			check.name = "present"
-			check.args = check.args[:1]
+		case check.name == "length":
+			check.name = "not_length"
 		case check.name == "equal":
 			check.name = "not_equal"
+			check.nullExclusion()
 		case check.name == "contains":
 			check.name = "excludes"
 		default:
@@ -157,3 +160,42 @@ func tapeCompletion(events []event, at Span) []event {
 }
 
 const renderedView = "#render"
+
+// Evaluate an object initializer once. Each flat property is then a normal
+// member access through the same binding, including renamed properties.
+func (b *builder) webObjectPattern(pattern, init *node, add func(event)) {
+	id := term{kind: "id", raw: "#object" + strconv.Itoa(b.span(pattern).Start), at: b.span(pattern)}
+	add(event{op: "bind", declare: true, names: []string{id.raw}, args: []term{b.term(init, 0)}})
+	if kind(init) == "call_expression" && b.webRole(field(init, "function"), 0) == "render" {
+		add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{id}})
+	}
+	e := event{op: "bind", declare: true}
+	for _, entry := range children(pattern) {
+		key, local := entry, entry
+		switch kind(entry) {
+		case "shorthand_property_identifier_pattern":
+		case "pair_pattern":
+			key, local = field(entry, "key"), field(entry, "value")
+			if kind(key) != "property_identifier" || kind(local) != "identifier" {
+				add(event{op: "unknown", name: "unsupported object binding"})
+				return
+			}
+		default:
+			add(event{op: "unknown", name: "unsupported object binding"})
+			return
+		}
+		name := b.text(local)
+		if b.shadow[name] {
+			add(event{op: "unknown", name: "shadowed object binding"})
+			return
+		}
+		e.names = append(e.names, name)
+		e.args = append(e.args, term{kind: "member", name: b.text(key), raw: name, at: b.span(entry), args: []term{id}})
+	}
+	if len(e.names) > 0 {
+		for _, name := range e.names {
+			b.shadow[name] = true
+		}
+		add(e)
+	}
+}

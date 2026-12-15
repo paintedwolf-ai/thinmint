@@ -1,0 +1,295 @@
+package engine
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thin/internal/graph"
+	"github.com/paintedwolf-ai/thin/internal/query"
+)
+
+// One link per checked binding. A check of a projection is never evidence
+// for whole-result equality, even when the final comparison is exact.
+type constraintObservation struct {
+	operation        *graph.Operation
+	result, expected *graph.Value
+	check            *graph.Check
+	kind             string
+	independent      query.Truth
+	direct           bool
+	uncertain        bool
+}
+type operationInsight struct {
+	observations []*constraintObservation
+	complete     bool
+}
+
+func observationKind(c *graph.Check) string {
+	switch c.Kind {
+	case "equal", "array_equal", "numpy_equal":
+		return "equality"
+	case "type":
+		return "type"
+	case "length", "not_length":
+		return "cardinality"
+	case "contains", "excludes":
+		return "membership"
+	case "present":
+		return "presence"
+	case "variant":
+		if c.Variant == "Some" {
+			return "presence"
+		}
+	case "not_equal":
+		for _, v := range c.Operands {
+			if v.Kind == "null" {
+				return "presence"
+			}
+		}
+	case "interaction":
+		return "effect"
+	}
+	return "relationship"
+}
+
+func (a *arena) independence(expected, result *graph.Value) query.Truth {
+	if expected == nil {
+		return query.True
+	}
+	if expected.Unknown || expected.Killed {
+		return query.Unknown
+	}
+	if expected.Kind == "type" || expected.Kind == "null" {
+		return query.True
+	}
+	if _, ok := literal(expected); ok {
+		return query.True
+	}
+	if result == nil {
+		return query.Unknown
+	}
+	if a.depends(expected, result) == query.True {
+		return query.False
+	}
+	// Distinct calls can consult the same implementation or shared state.
+	if expected.ShapeKind == graph.SequenceLiteral || expected.Kind == "collection" && len(expected.Args) > 0 {
+		for _, v := range expected.Args {
+			if _, ok := literal(v); !ok {
+				return query.Unknown
+			}
+		}
+		return query.True
+	}
+	return query.Unknown
+}
+
+type observationStep struct {
+	v      *graph.Value
+	kind   string
+	direct bool
+}
+
+type observer struct {
+	*arena
+	index  map[*graph.Operation]*operationInsight
+	writes map[*graph.Value][]*graph.Operation
+	budget int
+	closed bool
+}
+
+func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
+	if a.indexed == nil {
+		a.indexed = make(map[*graph.Test]map[*graph.Operation]*operationInsight)
+	}
+	if m, ok := a.indexed[t]; ok {
+		return m
+	}
+	empty := !t.Incomplete && len(t.Checks) == 0 && len(t.Paths) == 1 && t.Paths[0].Successful && !t.Paths[0].Unknown
+	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
+	a.indexed[t] = b.index
+	for _, op := range t.Operations {
+		info := &operationInsight{complete: true}
+		b.index[op] = info
+		for _, v := range op.Results {
+			if v.Unknown || v.Killed {
+				info.complete = false
+			}
+		}
+		for _, e := range op.Effects {
+			if e.Subject == nil || e.Escapes {
+				info.complete = false
+				continue
+			}
+			if e.Kind == "write" {
+				b.writes[e.Subject] = append(b.writes[e.Subject], op)
+			}
+		}
+	}
+	b.opaqueUses(t)
+	for _, c := range t.Checks {
+		if b.budget <= 0 {
+			break
+		}
+		b.check(c)
+	}
+	if b.budget <= 0 {
+		a.observationLimit = true
+	}
+	for _, op := range t.Operations {
+		info := b.index[op]
+		if b.budget <= 0 || !b.closed && (t.LocalResult == nil || t.LocalResult.Origin != op) {
+			info.complete = false
+		}
+		if len(info.observations) == 0 {
+			if !op.Discarded {
+				info.complete = false
+			}
+			if op.Discarded && (info.complete || len(t.Checks) == 0) && len(op.Effects) == 0 && (op.Summary == nil || len(op.Summary.Checks) == 0) {
+				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete, independent: query.Unknown})
+			}
+		}
+		n := a.wrap(op)
+		n.Fields["observations"] = many(a, info.observations)
+		if info.complete {
+			delete(n.Incomplete, "observations")
+		}
+	}
+	return b.index
+}
+
+// An opaque consumer can constrain the result through an alias, a
+// projection or a transformation. Follow each uncertain input once.
+func (b *observer) opaqueUses(t *graph.Test) {
+	var queue []*graph.Value
+	for _, v := range t.Values {
+		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
+			queue = append(queue, v.Deps...)
+		}
+	}
+	seen := map[*graph.Value]bool{}
+	for len(queue) > 0 && b.budget > 0 {
+		b.budget--
+		v := queue[0]
+		queue = queue[1:]
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		if info := b.index[v.Origin]; info != nil {
+			info.complete = false
+		}
+		queue = append(queue, v.Deps...)
+	}
+}
+
+func (b *observer) check(c *graph.Check) {
+	if len(c.Operands) == 0 || c.Kind == "condition" {
+		b.closed = false
+		return
+	}
+	actual := c.Operands[0]
+	var want *graph.Value
+	if len(c.Operands) > 1 {
+		want = c.Operands[1]
+		if _, ok := literal(actual); (ok || actual.Kind == "null") && (c.Kind == "equal" || c.Kind == "not_equal" || c.Kind == "identity") {
+			actual, want = want, actual
+		}
+	}
+	seen := map[*graph.Value]bool{}
+	b.walk(c, actual, want, true, seen)
+	if want != nil {
+		if _, ok := literal(want); !ok && want.Kind != "type" {
+			b.walk(c, want, actual, false, seen)
+		}
+	}
+	for _, extra := range c.Operands[min(2, len(c.Operands)):] {
+		b.walk(c, extra, nil, false, seen)
+	}
+}
+
+func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool, seen map[*graph.Value]bool) {
+	kind := observationKind(c)
+	if !subject {
+		kind = "relationship"
+	}
+	work := []observationStep{{actual, kind, subject}}
+	effects := map[*graph.Operation]bool{}
+	for len(work) > 0 && b.budget > 0 {
+		b.budget--
+		s := work[0]
+		work = work[1:]
+		v := s.v
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		if v.Unknown || v.Killed {
+			b.closed = false
+			if op := v.PossibleWriter; b.index[op] != nil && op.Path == c.Path && op.End <= c.Start {
+				info := b.index[op]
+				info.complete = false
+				for _, k := range []string{"effect", s.kind} {
+					info.observations = append(info.observations, &constraintObservation{operation: op, expected: want, check: c, kind: k, uncertain: true, independent: query.Unknown})
+					if k == "effect" && s.kind == "effect" {
+						break
+					}
+				}
+			}
+			continue
+		}
+		for _, op := range b.writes[v] {
+			b.budget--
+			if b.budget <= 0 {
+				break
+			}
+			if effects[op] || c.Path != op.Path || c.Start < op.End {
+				continue
+			}
+			effects[op] = true
+			b.index[op].observations = append(b.index[op].observations, &constraintObservation{operation: op, expected: want, check: c, kind: "effect", independent: b.independence(want, nil)})
+		}
+		op := v.Origin
+		if info := b.index[op]; info != nil && slices.Contains(op.Results, v) {
+			independent := query.Unknown
+			if subject {
+				independent = b.independence(want, v)
+			} else {
+				info.complete = false
+			}
+			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
+			info.observations = append(info.observations, o)
+		}
+		if parent := graph.SizeOf(v); parent != nil {
+			work = append(work, observationStep{parent, "cardinality", s.direct})
+			continue
+		}
+		next := v.Deps
+		if len(next) == 0 {
+			next = v.Args
+		}
+		if parent := graph.ProjectionBase(v); parent != nil {
+			work = append(work, observationStep{parent, "projection", false})
+		} else if op != nil {
+			// Opaque consumers do not establish a return dependency.
+			next = nil
+			if op.Summary != nil {
+				for _, out := range op.Summary.Outputs {
+					if out.Result == v && out.Complete {
+						if out.Identity != nil {
+							work = append(work, observationStep{out.Identity, s.kind, s.direct})
+						} else {
+							next = out.Inputs
+						}
+						break
+					}
+				}
+			}
+		}
+		if len(next) > b.budget-len(work) {
+			b.budget = 0
+			break
+		}
+		for _, input := range next {
+			work = append(work, observationStep{input, "relationship", false})
+		}
+	}
+}

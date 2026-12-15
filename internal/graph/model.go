@@ -52,6 +52,10 @@ type Read struct {
 	Source string
 }
 type Value struct {
+	// PossibleWriter links a later unknown load to a call that received
+	// its address. The call need not have written to the storage.
+	PossibleWriter *Operation
+	addressed      *Value
 	testingHandle  bool
 	ShapeKind      ShapeKind
 	MemberCall     bool
@@ -88,6 +92,7 @@ type Output struct {
 }
 
 type Operation struct {
+	Discarded     bool
 	goResults     []string
 	Membership    *Membership
 	Summary       *Summary
