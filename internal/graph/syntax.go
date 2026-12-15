@@ -18,6 +18,7 @@ type term struct {
 	args                           []term
 }
 type unit struct {
+	rebound      bool
 	goResults    []string
 	captured     map[string]term
 	projection   *readProjection

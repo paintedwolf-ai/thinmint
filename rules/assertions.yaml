@@ -130,25 +130,6 @@ rules:
   witness: source_span
   risk: Both calls could be wrong together.
   advice: Check for intentional stability.
-- id: T304
-  title: Interaction only
-  scope: test
-  severity: low
-  observation: true
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [interaction, item]
-      - every:
-          from: test.checks
-          as: c
-          where:
-            fact: [interaction, c]
-  witness: source_span
-  risk: Only invocation is observed.
-  advice: Check whether the invocation is the contract.
 - id: T404
   title: Reflexive equality
   scope: test

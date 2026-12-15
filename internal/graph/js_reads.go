@@ -11,6 +11,9 @@ func (s source) javascriptRead(n, fn *node, t *term, depth int) {
 	if kind(fn) == "member_expression" {
 		obj := field(fn, "object")
 		method := s.text(field(fn, "property"))
+		if s.webRole(obj, 0) == "screen" {
+			t.receiver = renderedView
+		}
 		switch method {
 		case "slice", "substring", "substr", "trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "match", "matchAll", "split", "join":
 			if method == "join" && kind(obj) != "call_expression" && kind(obj) != "array" {
@@ -129,6 +132,7 @@ func (f *frame) mapRead(x term) *Value {
 
 // Syntax nodes are scoped to a single parse and never retained by Index.
 type jsBindings struct {
+	web       *webFile
 	ops       map[string]string
 	constants map[string]*node
 	captured  map[uint]term

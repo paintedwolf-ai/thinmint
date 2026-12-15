@@ -111,10 +111,23 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return []event{e}
 			}
 			name := b.text(lhs)
+			if b.lang == "go" && name == u.handle() {
+				u.rebound = true
+			}
 			e.names = append(e.names, name)
 			b.shadow[name] = true
 		}
 		e.args = b.terms(unpack(r), 0)
+		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
+			if b.webRole(field(r, "function"), 0) == "render" && len(e.names) == 1 {
+				add(e)
+				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(l, 0)}})
+				return events
+			}
+			if match, ok := b.webExpect(r); ok && match.op == "unknown" {
+				add(match)
+			}
+		}
 		// A captured write can happen after an arbitrary call or suspension.
 		if u.test {
 			for _, arg := range unpack(r) {
@@ -212,6 +225,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return true
 			})
 		}
+		// An unknown manager may bind the iterator and suppress errors on exit.
+		if len(events) == 0 || n.NamedChildCount() == 0 || len(children(n.NamedChild(0))) != 1 {
+			add(event{op: "unknown", name: "context manager"})
+		}
 		return append(events, sub(field(n, "body"))...)
 	case "defer_statement":
 		e.op = "defer"
@@ -221,6 +238,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "continue_statement", "continue_expression":
 		e.op = "continue"
 	case "return_statement", "return_expression":
+		if u.test && b.bindings != nil && b.bindings.web != nil && n.NamedChildCount() == 1 {
+			result := n.NamedChild(0)
+			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
+				result = result.NamedChild(0)
+			}
+			if check, ok := b.webExpect(result); ok {
+				add(check)
+				add(event{op: "return"})
+				return events
+			}
+		}
 		e.op = "return"
 		e.args = b.terms(children(n), 0)
 		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
@@ -229,13 +257,30 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "raise_statement", "throw_statement":
 		e.op = "throw"
 	case "assert_statement":
+		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
+			add(chain)
+			return events
+		}
 		b.predicates(n.NamedChild(0), false, add)
 		return events
 	case "macro_invocation":
 		name := b.text(field(n, "macro"))
+		if w, found := b.wrappers[name]; found {
+			if w.target != "" && w.end <= n.StartByte() {
+				if _, shadowed := b.wrappers[w.target]; !shadowed {
+					add(b.rustOperands(n, w.target, w.arity))
+					return events
+				}
+			}
+			return []event{{at: at, op: "unknown", name: "macro expansion"}}
+		}
 		switch name {
 		case "assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq", "debug_assert_ne":
-			add(b.rustCheck(n, name))
+			c := b.rustCheck(n, name)
+			if _, shadowed := b.wrappers["matches"]; shadowed && c.name == "variant" {
+				c = event{op: "unknown", name: "macro expansion"}
+			}
+			add(c)
 			return events
 		case "panic", "unreachable":
 			e.op = "throw"
@@ -246,6 +291,33 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "call", "call_expression":
 		fn := field(n, "function")
 		name := b.text(fn)
+		if b.bindings != nil && b.bindings.web != nil {
+			if check, ok := b.tapeCall(n); ok {
+				add(check)
+				return events
+			}
+			if check, ok := b.webExpect(n); ok {
+				add(check)
+				return events
+			}
+			if b.webRole(fn, 0) == "render" {
+				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(n, 0)}})
+				return events
+			}
+		}
+
+		if b.lang == "go" {
+			if check, ok := b.testify(u, n, name); ok {
+				add(check)
+				return events
+			}
+		}
+		if b.lang == "py" {
+			if check, ok := b.numpyCheck(name, children(field(n, "arguments"))); ok {
+				add(check)
+				return events
+			}
+		}
 		if title, body, test := b.function(n); test {
 			b.collect(n, body, u.name+"/"+title, true, nil)
 			return nil
@@ -262,7 +334,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			u.skipped = true
 			e.op = "skip"
 			break
-		case "t.Fatal", "t.Fatalf", "t.Error", "t.Errorf", "t.Fail", "t.FailNow", "assert.fail":
+		case "t.Error", "t.Errorf", "t.Fail":
+			e.op = "nonfatal"
+		case "t.Fatal", "t.Fatalf", "t.FailNow", "assert.fail":
 			e.op = "fail"
 		case "panic":
 			e.op = "throw"

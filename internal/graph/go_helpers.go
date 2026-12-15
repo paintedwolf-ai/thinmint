@@ -74,9 +74,9 @@ func (s source) testingHelper(n *node) bool {
 
 // Keep the framework adapter independent of the helper's parameter spelling.
 func (u *unit) testMethod(name string) string {
-	if u.helper && len(u.params) > 0 {
+	if u.handle() != "" {
 		if recv, method, ok := strings.Cut(name, "."); ok {
-			if recv == u.params[0] {
+			if recv == u.handle() && !u.rebound {
 				return "t." + method
 			}
 			if recv == "t" {

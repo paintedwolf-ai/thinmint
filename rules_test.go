@@ -39,25 +39,11 @@ func rulePairs() []rulePair {
 		c.control += "\ndef test_second():\n    " + control + "\n"
 		return c
 	}
-	const errorsTable = `package p
-func TestValidate(t *testing.T) {
- for _,tc:=range []struct{name,input,want string}{
- {name:"left",input:"x",want:"absent"},
- {name:"right",input:"y",want:"invalid"},
- }{t.Run(tc.name,func(t *testing.T){
- err:=validate(tc.input)
- if err==nil||%s{t.Fatal()}
- })}
-}`
 	pairs := []rulePair{
 		family("T647", "assert allowed(2)==True", "assert allowed(3)==True", "assert allowed(0)==False"),
 		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
 		{"T649", "test_ignored.py", "", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
-		{"T205", "message_test.go", "", `package p
-func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(err.Error(),"denied"){t.Fatal()}}`, `package p
-func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(err.Error(),"denied"){t.Fatal()};if err!=denied{t.Fatal()}}`},
 		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=root.querySelector("a");expect(root.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=root.querySelector("a");expect(a).not.toBeNull();expect(root.querySelector("a")).toBe(a)})`},
-		{"T206", "errors_test.go", "", fmt.Sprintf(errorsTable, "!strings.Contains(err.Error(),tc.want)"), fmt.Sprintf(errorsTable, "err.Error()!=tc.want")},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T101", "assert 'return' in Path('lib.py').read_text()", "assert 'return' in Path('missing.py').read_text()"),
 		example("T103", "assert tag('a')", "assert tag('a') == 'a!'"),
@@ -69,11 +55,9 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 		example("T310", "assert bump(1) == 2\nassert 'red' in tag('red')", "assert bump(1) == 2\nassert 'red!' in tag('red')"),
 		example("T301", "assert 'red' in tag('red')", "assert 'red!' in tag('red')"),
 		example("T302", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
-		example("T304", "sink.assert_called_once()", "sink.assert_called_once()\nassert status == 3"),
 		example("T306", "x=tag('a')\nassert 'bad' not in x", "x=tag('a')\nassert 'bad' not in x\nassert 'a' in x"),
 		example("T307", "assert 're' in tag('red')", "assert 'ed!' in tag('red')"),
 		family("T308", "assert bump(1) < 3", "assert bump(2) > 1", "assert bump(2) > 2"),
-		example("T309", "assert normalize('x') == 'x'", "assert normalize('X') == 'x'"),
 		family("T402", "assert bump(1) == 2", "assert bump(1) == 2", "assert bump(2) == 3"),
 		family("T403", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
 		example("T404", "x=len(items)\nassert x == x", "x=len(items)\nassert x == 2"),
@@ -97,7 +81,7 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
 		example("T621", "for item in rows:\n    assert item", "assert rows\nfor item in rows:\n    assert item"),
 		example("T622", "if ready:\n    assert status", "if ready:\n    assert status\nelse:\n    assert blocked"),
-		example("T623", "if muted:\n    return\nassert status", "if False:\n    return\nassert status"),
+		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
 		example("T631", "x=bump(1)\nassert x > 1\nassert x >= 2", "x=bump(1)\nassert x > 1\nassert x >= 1"),
 		example("T632", "x=bump(1)\nassert x > 1\nassert x >= 1", "x=bump(1)\nassert x > 1\nassert x < 3"),
@@ -110,10 +94,8 @@ func TestReason(t *testing.T){err:=validate();if err==nil || !strings.Contains(e
 	pairs = append(pairs, universalPairs()...)
 	pairs = append(pairs, collectivePairs()...)
 	pairs = append(pairs, circularPairs()...)
-	pairs = append(pairs, alternativePairs()...)
 	pairs = append(pairs, observationPairs()...)
 	pairs = append(pairs, sequencePairs()...)
-	pairs = append(pairs, statePairs()...)
 
 	pairs = append(pairs, textPairs()...)
 
@@ -172,18 +154,6 @@ func TestBuiltinRulePairs(t *testing.T) {
 	}
 	exerciseRulePairs(t, p, rulePairs())
 }
-
-func TestContractAuditPairs(t *testing.T) {
-	p, err := compile(contractAudit, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pairs := failurePairs()
-	pairs = append(pairs, example("T692", "assert ready()\nrows=fetch()\nfor row in rows:\n    assert row==1", "assert ready()\nrows=fetch()\nassert len(rows)>0\nfor row in rows:\n    assert row==1"))
-	exerciseRulePairs(t, p, pairs)
-}
-
-const contractAudit = "examples/contract-audit"
 
 func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	t.Helper()

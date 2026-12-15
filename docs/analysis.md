@@ -30,7 +30,9 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 - **Changes.** A claim about lost protection requires comparable base evidence. A source change can affect helper callers and tracked-read membership. Unresolved imports and ambiguous renames can hide impacts. A paired before/after comparison is local to the modeled checks.
 - **Partial scans.** An unresolved declaration may still support an assertion-local finding. A warning, an unknown fact, a limit or a missing declaration is a reason to inspect the source. Do not infer a clean bill of health from an empty report.
 
-[Competing behaviors](alternatives.md) use resolved scalar summaries. [Circular inputs](circular.md) connect collection declarations to a lookup and its test inputs. Each guide lists the supported adapter forms and limitations.
+[Circular inputs](circular.md) connect collection declarations to a lookup and its test inputs.
+
+**Result-dependent returns.** T623 requires an unchecked successful return on the equality side of a single comparison with a literal. On the opposite side the test must actually check the same resolved pure result against a different value. For example, returning when the result is zero and otherwise requiring four lets a broken implementation returning zero pass. Independent environment switches, skipped tests and unknown cleanup do not establish this path. See [the predicate](../predicates/paths.yaml).
 
 ## Extending the analyzer
 
@@ -53,3 +55,17 @@ First express the relationship in the [predicate library](../predicates) using e
 [Assertion slices](slices.md) describe how to follow dependencies, compare the actual and expected sides, and inspect a result substitution. See also [mirrored calculations and stubs](mirrors.md), [equivalent domains and quantifiers](domains.md), and [diagnostics](diagnostics.md).
 
 See [combining counterexamples](counterexamples.md) for a rule that tries two substitutions on one binding.
+
+## Assertion boundaries
+
+Go follows direct Testify assert and require package imports, including aliases. The first argument must be the active testing handle. For Equal the actual operand follows the expected operand. Diagnostic arguments are excluded. Named testing handles also work in direct table subtests. An unconditional Error marks a path failed but execution continues, whereas Fatal ends the case. For forwarded assertions the proof can show both the helper site and its invocation.
+
+Python recognizes explicit imports of NumPy testing's assert_equal, assert_array_equal and assert_allclose with two positional operands. These checks retain their own comparison kinds. They cannot discharge a scalar equality obligation. A successful chained comparison uses the same middle value on both sides. An unknown context manager can suppress failure or supply an iterator, so the checks remain visible while whole-path conclusions stay unresolved.
+
+Rust reparses assertion operands without invoking the compiler. Thin recognizes direct matches! checks on Ok, Err and Some with a wildcard or supported literal. It can follow one earlier, file-level macro_rules definition with a single arm forwarding up to 16 expression operands once each, in order, to assert, assert_eq or assert_ne. Token transformation, ambiguous bindings and repeated arguments remain opaque. Pattern checks establish syntax only, without resolving arbitrary variant definitions.
+
+See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
+
+## Local evidence after opaque setup
+
+A direct call with literal inputs can have a closed set of observations even when earlier calls have unknown effects. Thin requires a straight sequence of checks on that fresh result with literal comparison operands. Writes, unknown cleanup, other potentially interfering calls and branches prevent the local proof. The test remains incomplete. The example describes the checks if reached and gives no assurance that setup succeeds.

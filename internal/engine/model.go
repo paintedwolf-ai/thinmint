@@ -138,6 +138,16 @@ func (a *arena) wrap(x any) *node {
 		a.field(n, "subject", v.Subject)
 	case *graph.Path:
 		n = a.make("Path", v)
+		if guard := v.Guard; guard != nil && guard.Kind == "expression" && !guard.Unknown && len(guard.Args) == 2 {
+			a.field(n, "guard", guard)
+			for i, arg := range guard.Args {
+				if _, ok := scalarInput(arg); ok {
+					a.field(n, "constant", arg)
+					a.field(n, "compared", guard.Args[1-i])
+					break
+				}
+			}
+		}
 		n.Fields["checks"] = many(a, v.Checks)
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)

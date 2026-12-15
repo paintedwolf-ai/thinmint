@@ -12,7 +12,7 @@ import (
 // Text candidates are derived from concrete literals only. No string from
 // the target is evaluated as a regular expression or interpolated template.
 func textReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
-	if v == nil || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "text" || len(t.Checks) > 256 || !jointPath(t) {
+	if v == nil || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "text" || len(t.Checks) > 256 {
 		return answer{}, false
 	}
 	o := &observation{test: t, result: v}

@@ -20,6 +20,7 @@ type instruction struct {
 	catches, unknown     bool
 }
 type route struct {
+	failed bool
 	Path
 	exit   string
 	guards map[*Value]bool
@@ -87,6 +88,8 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			}
 			r.Steps = append(r.Steps, i.at)
 			switch i.op {
+			case "nonfatal":
+				r.failed = true
 			case "check":
 				r.Checks = append(r.Checks, i.check)
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
@@ -203,8 +206,13 @@ func (t *Test) routes(block []instruction) {
 			paths = next
 		}
 		for _, p := range paths {
+			if len(p.guards) == 1 && len(p.Visits) == 0 && !p.CaughtFailure {
+				for g, taken := range p.guards {
+					p.Guard, p.TookThen = g, taken
+				}
+			}
 			p.Unknown = p.Unknown || t.Incomplete
-			p.Successful = !t.Skipped && !p.Unknown && (p.exit == "" || p.exit == "return")
+			p.Successful = !p.failed && !t.Skipped && !p.Unknown && (p.exit == "" || p.exit == "return")
 			t.Paths = append(t.Paths, &p.Path)
 		}
 	}

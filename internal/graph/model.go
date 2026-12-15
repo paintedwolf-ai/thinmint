@@ -17,6 +17,7 @@ type Span struct {
 }
 
 type Test struct {
+	LocalResult *Value
 	opaqueUntil int
 	HasWrites   bool
 	Framework   string
@@ -34,6 +35,8 @@ type Test struct {
 }
 
 type Check struct {
+	CallSite Span
+	Fatal    bool
 	// State changes at a possible write or effectful call.
 	State int
 	Span
@@ -98,14 +101,15 @@ type Operation struct {
 }
 
 type Effect struct {
-	Field  string
-	Stored *Value
 	Span
 	Kind    string
 	Subject *Value
 	Escapes bool
 }
 type Path struct {
+	// Guard identifies the sole dynamic branch when a path has just one.
+	Guard                                                        *Value
+	TookThen                                                     bool
 	Checks                                                       []*Check
 	Visits                                                       []*Visit
 	Operations                                                   []*Operation
@@ -117,7 +121,6 @@ type Visit struct {
 	Iterations int
 }
 type Loop struct {
-	Tail       bool
 	Items      bool
 	Collection *Span
 	Span

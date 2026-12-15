@@ -408,3 +408,12 @@ outer:
 	}
 	return answer{}, false
 }
+
+// Keep numeric replay exact across runtimes with binary64 numbers.
+func scalarInput(v *graph.Value) (answer, bool) {
+	x, ok := literal(v)
+	if ok && x.Kind == "number" {
+		ok = v.Raw == x.Raw && x.int() <= 1<<53-1 && x.int() >= -(1<<53-1)
+	}
+	return x, ok
+}

@@ -57,8 +57,8 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.unknown("parameter arity")
 	}
 	f.run(u.instructions())
+	t.LocalResult = t.localResult(f.steps)
 	t.routes(f.steps)
-	t.markTail(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -150,6 +150,12 @@ func (f *frame) resolve(x term) *Value {
 	return f.add(v)
 }
 
+func (f *frame) testHandle() string {
+	if f.u.helper && f.caller != nil && len(f.caller.Arguments) > 0 {
+		return f.caller.Arguments[0].Raw
+	}
+	return f.u.handle()
+}
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
@@ -195,6 +201,14 @@ func (f *frame) call(v *Value) {
 	if target == nil {
 		o.Unknown = true
 		return
+	}
+	if target.helper {
+		handle := f.u.handle()
+		if handle == "" || len(v.Args) == 0 || v.Args[0].Unknown || v.Args[0].Kind != "id" || v.Args[0].Raw != f.testHandle() {
+			o.Unknown = true
+			f.test.unknownAt("unresolved helper handle", v.Span)
+			return
+		}
 	}
 	if !slices.Contains(f.test.Dependencies, target.Path) {
 		f.test.Dependencies = append(f.test.Dependencies, target.Path)
@@ -242,7 +256,7 @@ func (f *frame) call(v *Value) {
 		captureLoopBound(v, child.ret, body)
 	}
 	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
-	if len(f.test.Checks) > checks {
+	if len(f.test.Checks) > checks || target.helper {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
@@ -399,6 +413,10 @@ func (f *frame) write(e event) {
 }
 
 func (f *frame) check(e event) {
+	if e.name == "chain" {
+		f.chainedChecks(e)
+		return
+	}
 	var ops []*Value
 	for _, arg := range e.args {
 		ops = append(ops, f.resolve(arg))
@@ -407,6 +425,12 @@ func (f *frame) check(e event) {
 }
 func (f *frame) recordCheck(e event, ops []*Value) {
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
+	if f.caller != nil {
+		c.CallSite = f.caller.Span
+	}
+	if len(e.names) == 1 && e.names[0] == "github.com/stretchr/testify/require" {
+		c.Fatal = true
+	}
 	for _, arg := range e.args {
 		c.Original = append(c.Original, arg.raw)
 	}

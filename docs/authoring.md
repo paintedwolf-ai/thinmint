@@ -52,6 +52,8 @@ For numeric comparisons, `alternatives(test, item)` requires two distinct admiss
 
 See [replacement strategies](substitutions.md) for the distinction between a pair, a whole family and an expanded table.
 
-For result-level selectors, see [observation groups](observations.md). [Competing behaviors](alternatives.md) illustrates replay over multiple cases.
+For result-level selectors, see [observation groups](observations.md).
 
 See [combining counterexamples](counterexamples.md) for a rule that tries two substitutions on one binding.
+
+A path with one dynamic comparison can expose its expression as `path.guard`, the literal as `path.constant` and the other operand as `path.compared`. Use `equality_branch(path)` to distinguish the equal and unequal sides. Compare the same guard binding across paths. A nested branch or an unsupported guard can leave this relationship unknown. Use `accepts_literal(check, value)` to replay a scalar literal against a single modeled check. Incompatible types can make replay unknown, including under negation.

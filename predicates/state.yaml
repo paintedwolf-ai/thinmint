@@ -1,8 +1,0 @@
-schema: thin.rules/v1
-predicates:
-- name: state.input
-  params: [{t: Test}, {v: Value}]
-  where:
-    all:
-    - fact: [collection, v]
-    - fact: [joint_path, t]
