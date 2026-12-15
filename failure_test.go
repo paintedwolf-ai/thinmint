@@ -65,11 +65,11 @@ def test_id():
  it("exact",()=>{const x=read(2);expect(x).toBeDefined();expect(x.id).toBe(2)})
  it("negated",()=>{expect(()=>parse(1)).not.toThrow()})`
 	}
-	scanRevisions(t, files, files)
-	p, err := compile("", false)
+	p, err := compile(contractAudit, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	scanRevisions(t, files, files)
 	r, err := engine.Scan(p, engine.Options{Rules: []string{"T687", "T688"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)

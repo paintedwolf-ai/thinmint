@@ -30,7 +30,9 @@ From the root of a Git project, run the following commands.
 (umask 077 && "$THIN" scan --all --format html > "$HOME/thin-review.html")
 ```
 
-**Use `--all` on this build.** All 78 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+**Use `--all` on this build.** All 75 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+
+The optional [contract audit](docs/counterexamples.md#targeted-contract-audit) asks broader questions about failure causes, payload identity and empty results. These checks often flag intentional contracts. Run them separately with `thin scan --all --rules-file /path/to/thin/examples/contract-audit` on a checkout of the target.
 
 Use `thin explain FINDING_ID` with the same checkout, policy and revision options to inspect a finding. Place options before positional arguments. For example, use `thin explain --changed HEAD FINDING_ID` for a comparison. IDs incorporate the policy digest. Redacted IDs are local to one report.
 

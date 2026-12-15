@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thin/internal/engine"
+	"github.com/paintedwolf-ai/thin/internal/query"
 )
 
 func textPairs() []rulePair {
@@ -57,23 +58,32 @@ def test_exact():
  it("message",()=>{assert.ok(value,/required/)})
  it("checked",()=>{assert.ok(/required/.test(value))})`
 	}
-	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := engine.Scan(p, engine.Options{Rules: []string{"T689", "T691", "T692"}, Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	counts := map[string]int{}
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			name := strings.ToLower(g.Test)
-			counts[g.Language+"/"+f.Rule.ID]++
-			valid := f.Rule.ID == "T689" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue" || f.Rule.ID == "T691" && name == "message" || f.Rule.ID == "T692" && (strings.HasSuffix(name, "tail") || name == "testtyped") && f.Witness.Value == "[]"
-			if !valid {
-				t.Errorf("unexpected %s %s %+v", name, f.Rule.ID, f.Witness)
+	audit, err := compile(contractAudit, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtin, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanRevisions(t, files, files)
+	for _, bundle := range []struct {
+		plan *query.Plan
+		ids  []string
+	}{{builtin, []string{"T689", "T691"}}, {audit, []string{"T692"}}} {
+		r, err := engine.Scan(bundle.plan, engine.Options{Rules: bundle.ids, Severity: "low"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				name := strings.ToLower(g.Test)
+				counts[g.Language+"/"+f.Rule.ID]++
+				valid := f.Rule.ID == "T689" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue" || f.Rule.ID == "T691" && name == "message" || f.Rule.ID == "T692" && (strings.HasSuffix(name, "tail") || name == "testtyped") && f.Witness.Value == "[]"
+				if !valid {
+					t.Errorf("unexpected %s %s %+v", name, f.Rule.ID, f.Witness)
+				}
 			}
 		}
 	}

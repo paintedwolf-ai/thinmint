@@ -8,7 +8,7 @@ For example, a range check might throw because its dependencies were never initi
 expect(() => atIndex(-1)).toThrow()
 ```
 
-Checking a specific range error defeats the unrestricted exception witness. Some contracts intentionally promise only rejection. Both [observations](../rules/failure.yaml) are low priority.
+Checking a specific range error defeats the unrestricted exception witness. Some contracts intentionally promise only rejection. Both [observations](../examples/contract-audit/failure.yaml) are low priority and require the [optional bundle](counterexamples.md#targeted-contract-audit).
 
 ## Scope
 
