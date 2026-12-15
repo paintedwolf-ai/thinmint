@@ -11,11 +11,15 @@ type event struct {
 	bare, declare           bool
 }
 type term struct {
+	memberCall                     bool
 	at                             Span
 	kind, raw, name, receiver, typ string
 	args                           []term
 }
 type unit struct {
+	captured     map[string]term
+	projection   *readProjection
+	probe        *probe
 	testingParam string
 	transfer     func() *transfer
 	helper       bool

@@ -16,6 +16,8 @@ func location(x any) graph.Span {
 		return v.Span
 	case *graph.Output:
 		return v.Span
+	case *observation:
+		return v.checks[0].Span
 	case *projection:
 		return v.check.Span
 	case *graph.Test:
@@ -51,6 +53,8 @@ func clip(s string) string {
 }
 func evidence(x any) string {
 	switch v := x.(type) {
+	case *observation:
+		return clip(v.checks[0].Expr)
 	case *[]*graph.Test:
 		return fmt.Sprintf("%d cases", len(*v))
 	case *graph.Check:
@@ -116,6 +120,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			related(s)
 		}
 		switch v := data.(type) {
+		case *observation:
+			related(v.result.Span)
+			for _, c := range v.checks {
+				related(c.Span)
+			}
 		case *graph.Path:
 			for _, step := range v.Steps {
 				related(step)
@@ -141,6 +150,20 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Truth != query.True {
 				continue
+			}
+			if step.Op == "iterated_membership" {
+				a.membershipSites(step.Args, related)
+			}
+			if step.Op == "accepts_observation" && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
+					f.Witness = &Witness{x.Kind, x.Raw, "Replay only the checks on this result, holding independent results fixed."}
+					if step.Args[1] == "zero_size" {
+						f.Witness.Assumptions = "Assume standard size semantics. Both zero and one satisfy every bound on this result."
+					}
+					if x.Kind == "membership" {
+						f.Witness.Assumptions += " The result type is unresolved. The alternatives assume standard substring or sequence membership."
+					}
+				}
 			}
 			if w := a.relationEvidence(step); w != nil {
 				f.Witness = w

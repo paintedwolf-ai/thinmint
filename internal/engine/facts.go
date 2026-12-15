@@ -77,6 +77,18 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(v.Complete)
 	case *graph.Output:
 		return truth(v.Complete)
+	case *graph.Loop:
+		return truth(v.Items)
+	case *observation:
+		if name == "isolated_result" {
+			return a.isolatedResult(v)
+		}
+		mode := x[1].(string)
+		if ans, ok := a.observe(v, mode); ok {
+			a.answers[name+":"+n.ID+mode] = ans
+			return query.True
+		}
+		return query.Unknown
 	case *projection:
 		if len(n.Fields["operations"].([]*node)) > 0 {
 			return query.False
@@ -209,6 +221,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(v.Subject != nil || v.Escapes)
 	case *graph.Operation:
 		switch name {
+		case "iterated_membership":
+			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
 			return truth(v.MockSetup)
 		case "configured_value":
@@ -334,6 +348,12 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Type == "text" || v.Kind == "text")
 	case "empty_value":
 		return truth(lit && x.empty())
+	case "true_literal":
+		return truth(lit && x.Kind == "bool" && x.Raw == "true")
+	case "member_call":
+		return truth(v.MemberCall)
+	case "size":
+		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == "bool")
 	case "null_literal":

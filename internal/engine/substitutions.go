@@ -14,6 +14,10 @@ func familyReplacement(tests []*graph.Test, mode string) (answer, bool) {
 	if len(tests) < 2 || len(tests) > 91 {
 		return answer{}, false
 	}
+	switch mode {
+	case "tied_arguments", "fixed_branch", "toggle_boundary":
+		return competingBehavior(tests, mode)
+	}
 	ds := make([]domain, 0, len(tests))
 	var first *graph.Operation
 	for _, t := range tests {

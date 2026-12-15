@@ -1,0 +1,47 @@
+schema: thin.rules/v1
+rules:
+- id: T665
+  title: Two inputs always vary together
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: families
+    as: group
+    where:
+      all:
+      - fact: [accepts_family, group, tied_arguments]
+      - call: [family.distinct_fixtures, group]
+  witness: case_matrix
+  risk: Supplying one argument in both positions leaves every modeled call unchanged.
+  advice: If the positions play different roles, use distinct values and check which one controls the result.
+- id: T666
+  title: One return branch satisfies every case
+  scope: family
+  severity: low
+  observation: true
+  select:
+    from: families
+    as: group
+    where:
+      all:
+      - fact: [accepts_family, group, fixed_branch]
+      - call: [family.distinct_fixtures, group]
+  witness: case_matrix
+  risk: Forcing the same branch for all inputs preserves the checked results.
+  advice: Exercise both outcomes with inputs for which the two return values differ.
+- id: T667
+  title: Both sides tested without pinning the comparison boundary
+  scope: family
+  severity: medium
+  observation: true
+  select:
+    from: families
+    as: group
+    where:
+      all:
+      - fact: [accepts_family, group, toggle_boundary]
+      - call: [family.distinct_fixtures, group]
+  witness: case_matrix
+  risk: Strict and inclusive comparison both satisfy the modeled result checks.
+  advice: Check the expected Boolean result for a tie when equality is possible.

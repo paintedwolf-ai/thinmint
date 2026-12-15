@@ -157,7 +157,15 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		return
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
+	u.probe = b.membershipProbe(&u, body)
 	u.helper = !test && b.testingHelper(n)
+	if b.lang == "js" || b.lang == "ts" || b.lang == "tsx" {
+		if test {
+			u.captured = b.captures(n, b.params(body.Parent()))
+		} else {
+			u.projection = b.projectText(body, u.params)
+		}
+	}
 	if test && b.lang == "go" {
 		args := children(field(body.Parent(), "parameters"))
 		if len(args) > 0 && b.text(field(args[0], "type")) == "*testing.T" {
@@ -240,7 +248,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
-	if !u.broken {
+	if plan := b.conditionalReturn(&u, body); plan != nil {
+		u.transfer = func() *transfer { return plan }
+	} else if !u.broken {
 		u.events = append(slices.Clone(setup), b.block(&u, body, 0)...)
 		if !test && (kind(n) == "arrow_function" && kind(body) != "statement_block" || b.lang == "rs" && body.NamedChildCount() > 0) {
 			last := body

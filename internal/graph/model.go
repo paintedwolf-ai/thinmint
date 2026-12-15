@@ -47,6 +47,7 @@ type Read struct {
 	Source string
 }
 type Value struct {
+	MemberCall     bool
 	textView       bool
 	epoch          int
 	iterationBound cardinality
@@ -80,6 +81,7 @@ type Output struct {
 }
 
 type Operation struct {
+	Membership    *Membership
 	Summary       *Summary
 	Returned      *Value
 	Configuration *Operation
@@ -109,6 +111,8 @@ type Visit struct {
 	Iterations int
 }
 type Loop struct {
+	Items      bool
+	Collection *Span
 	Span
 	Element *Value
 	Checks  []*Check

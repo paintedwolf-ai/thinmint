@@ -21,12 +21,13 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
+- `Observation`  checks []Check, others []Check, result Value
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, results []Value, returned Value, summary Summary
 - `Output`  identity Value, inputs []Value, result Value
 - `Path`  checks []Check, operations []Operation, visits []LoopVisit
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  checks []Check, loops []Loop, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, subjects []Value, values []Value
+- `Test`  checks []Check, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, subjects []Value, values []Value
 - `Value`  arguments []Value, dependencies []Value, origin Operation
 
 ## Operand choices
@@ -34,7 +35,8 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ErrorSubstitute(preserve_message)`
-- `FamilySubstitute(argument, constant, empty, success)`
+- `FamilySubstitute(argument, constant, empty, success, tied_arguments, fixed_branch, toggle_boundary)`
+- `ObservationSubstitute(membership, zero_size, constant, argument, empty, success)`
 - `PairSubstitute(constant, swapped)`
 - `ScalarSubstitute(argument, constant, empty, success)`
 
@@ -48,6 +50,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_error(Test, Value, ErrorSubstitute)`
 - `accepts_family(Family, FamilySubstitute)`
 - `accepts_messages(Family, ErrorSubstitute)`
+- `accepts_observation(Observation, ObservationSubstitute)`
 - `accepts_pair(CasePair, PairSubstitute)`
 - `accepts_result(Test, Value, ScalarSubstitute)`
 - `alternatives(Test, Value)`
@@ -77,11 +80,15 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `implies(Check, Check)`
 - `independently_constrains(Check, Operation)`
 - `interaction(Check)`
+- `isolated_result(Observation)`
+- `item_iteration(Loop)`
+- `iterated_membership(Operation, Loop)`
 - `joint_path(Test)`
 - `killed(Value)`
 - `literal(Value)`
 - `lost_oracle(Check, Check)`
 - `member(Value)`
+- `member_call(Value)`
 - `membership(Check)`
 - `message_of(Value, Value)`
 - `mock_setup(Operation)`
@@ -116,6 +123,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `same_value(Value, Value)`
 - `same_view(Value, Value)`
 - `scalar_projection(Operation, Value)`
+- `size(Value)`
 - `skipped(Test)`
 - `strict_subset(Case, Case)`
 - `successful(Path)`
@@ -124,6 +132,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `total(Operation)`
 - `tracked_read(Value)`
 - `transforms(Operation)`
+- `true_literal(Value)`
 - `truthiness(Check)`
 - `universal(Check)`
 - `used(Value)`
@@ -139,4 +148,4 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `paired_slice(Value, Operation, Check, CheckPair)`
 - `revision_pair(CasePair, Change, Check, Value)`
 - `source_span(Check, Value, Operation, CheckPair)`
-- `typed_value(Value, Check)`
+- `typed_value(Value, Check, Observation)`

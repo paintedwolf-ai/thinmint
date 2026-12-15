@@ -172,6 +172,7 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["subjects"] = subjects
+		a.observations(n, v)
 		n.Fields["values"] = many(a, v.Values)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["parameters"] = many(a, v.Parameters)

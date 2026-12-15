@@ -86,11 +86,24 @@ func (s source) term(n *node, d int) term {
 		}
 		if kind(n) == "subscript_expression" {
 			t.name = "index"
+			t.args = s.terms([]*node{field(n, "object"), field(n, "index")}, d+1)
+			break
 		}
 		t.args = s.terms(children(n), d+1)
+	case "ternary_expression":
+		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
+			choices := s.terms([]*node{field(n, "consequence"), field(n, "alternative")}, d+1)
+			if choices[0].kind == "path" && choices[1].kind == "path" {
+				t.kind, t.name, t.args = "path", "alternatives", choices
+			}
+		}
 	case "selector_expression", "member_expression", "field_expression":
 		if n.NamedChildCount() < 2 {
 			return t
+		}
+		if t.raw == "import.meta.dirname" && kind(n.NamedChild(0)) == "meta_property" {
+			t.kind, t.name = "path", "__dirname"
+			break
 		}
 		if t.raw == "import.meta.url" && kind(n.NamedChild(0)) == "meta_property" {
 			t.kind, t.name = "path", "__file__"
@@ -132,7 +145,7 @@ func (s source) term(n *node, d int) term {
 		if _, err := strconv.ParseInt(t.raw, 10, 64); err == nil {
 			t.kind = "number"
 		}
-	case "true", "false":
+	case "true", "false", "boolean_literal":
 		t.kind = "bool"
 	case "nil", "null", "none", "undefined":
 		t.kind = "null"
@@ -158,6 +171,7 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(fn)
 		switch kind(fn) {
 		case "selector_expression", "member_expression", "attribute", "field_expression":
+			t.memberCall = true
 			if obj := fn.NamedChild(0); kind(obj) == "identifier" {
 				t.receiver = s.text(obj)
 			}

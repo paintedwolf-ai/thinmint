@@ -1,0 +1,45 @@
+schema: thin.rules/v1
+rules:
+- id: T670
+  title: Only fragments checked on one output
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.observations
+    as: group
+    where:
+      all:
+      - call: [observation.fragments, group]
+      - not:
+          fact: [tracked_read, group.result]
+      - none:
+          from: group.result.dependencies
+          as: input
+          where:
+            fact: [message_of, group.result, input]
+      - call: [observation.separate_output, group]
+      - not:
+          call: [slice.fragment_only, test, group.result]
+      - fact: [isolated_result, group]
+      - fact: [accepts_observation, group, membership]
+  witness: typed_value
+  risk: Independent checks leave this output constrained only by literal membership. The example passes those searches without requiring the rest of the output.
+  advice: Check the parsed result or the association between the fragments on this output.
+- id: T671
+  title: Size bounds admit an empty result
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.observations
+    as: group
+    where:
+      all:
+      - call: [observation.order_only, group]
+      - fact: [size, group.result]
+      - fact: [isolated_result, group]
+      - fact: [accepts_observation, group, zero_size]
+  witness: typed_value
+  risk: Both zero and one satisfy these size bounds. No modeled check requires an element.
+  advice: If results must be retained, assert the identity of an expected element.

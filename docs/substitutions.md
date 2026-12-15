@@ -21,8 +21,9 @@ The same selector can be written in JSON. Each fact takes a typed strategy. The 
 | --- | --- | --- |
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
 | `accepts_result(test, value, …)` | constant, argument, success, empty | Can this result change while independent results stay fixed? |
+| `accepts_observation(group, …)` | constant, argument, success, empty, membership, zero_size | Which alternatives pass the checks on [one output](observations.md)? |
 | `accepts_pair(pair, …)` | constant, swapped | Can two cases share an answer or exchange answers? |
-| `accepts_family(group, …)` | constant, argument, success, empty | Does one strategy work for every modeled invocation of the resolved function? |
+| `accepts_family(group, …)` | constant, argument, success, empty, [tied_arguments, fixed_branch, toggle_boundary](alternatives.md) | Does one strategy work for every modeled invocation of the resolved function? |
 | `accepts_effect(test, op, …)` | omit_write | Does the checked return survive omission of a summarized write? |
 | `accepts_error(test, value, …)` | preserve_message | Does another rejection satisfy presence and text checks? |
 | `accepts_messages(group, …)` | preserve_message | Does one text satisfy differing fragment requirements at the same rejection site across the table? |

@@ -13,30 +13,32 @@ type fields = map[string]any
 func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
-			"ScalarSubstitute":     {"argument", "constant", "empty", "success"},
-			"FamilySubstitute":     {"argument", "constant", "empty", "success"},
-			"PairSubstitute":       {"constant", "swapped"},
-			"EffectSubstitute":     {"omit_write"},
-			"ComparisonSubstitute": {"both_missing"},
-			"ErrorSubstitute":      {"preserve_message"},
+			"ObservationSubstitute": {"membership", "zero_size", "constant", "argument", "empty", "success"},
+			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
+			"FamilySubstitute":      {"argument", "constant", "empty", "success", "tied_arguments", "fixed_branch", "toggle_boundary"},
+			"PairSubstitute":        {"constant", "swapped"},
+			"EffectSubstitute":      {"omit_write"},
+			"ComparisonSubstitute":  {"both_missing"},
+			"ErrorSubstitute":       {"preserve_message"},
 		},
 		Fields: map[string]map[string]string{
-			"Test":      {"subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
-			"Check":     {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
-			"CheckPair": {"left": "Check", "right": "Check"},
-			"Path":      {"checks": "[]Check", "visits": "[]LoopVisit", "operations": "[]Operation"},
-			"LoopVisit": {"loop": "Loop", "iterations": "Count"},
-			"Loop":      {"element": "Value", "checks": "[]Check"},
-			"Value":     {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
-			"Slice":     {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
-			"Summary":   {"outputs": "[]Output", "guards": "[]Value", "checks": "[]Check", "effects": "[]Effect"},
-			"Output":    {"inputs": "[]Value", "identity": "Value", "result": "Value"},
-			"Operation": {"summary": "Summary", "returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
-			"Effect":    {"subject": "Value"},
-			"Family":    {"cases": "[]Case", "pairs": "[]CasePair"},
-			"Case":      {"checks": "[]Check", "parameters": "[]Value", "operations": "[]Operation"},
-			"CasePair":  {"left": "Case", "right": "Case"},
-			"Change":    {"pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
+			"Observation": {"result": "Value", "checks": "[]Check", "others": "[]Check"},
+			"Test":        {"observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
+			"Check":       {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
+			"CheckPair":   {"left": "Check", "right": "Check"},
+			"Path":        {"checks": "[]Check", "visits": "[]LoopVisit", "operations": "[]Operation"},
+			"LoopVisit":   {"loop": "Loop", "iterations": "Count"},
+			"Loop":        {"element": "Value", "checks": "[]Check"},
+			"Value":       {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
+			"Slice":       {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
+			"Summary":     {"outputs": "[]Output", "guards": "[]Value", "checks": "[]Check", "effects": "[]Effect"},
+			"Output":      {"inputs": "[]Value", "identity": "Value", "result": "Value"},
+			"Operation":   {"summary": "Summary", "returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
+			"Effect":      {"subject": "Value"},
+			"Family":      {"cases": "[]Case", "pairs": "[]CasePair"},
+			"Case":        {"checks": "[]Check", "parameters": "[]Value", "operations": "[]Operation"},
+			"CasePair":    {"left": "Case", "right": "Case"},
+			"Change":      {"pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
 		},
 		Scopes: map[string]map[string]string{
 			"assertion": {"test": "Test", "actual": "Value", "expected": "Value", "assertion": "Check"},
@@ -47,7 +49,7 @@ func Registry() query.Registry {
 		},
 		Facts: map[string][]string{},
 		Witnesses: map[string][]string{
-			"source_span": {"Check", "Value", "Operation", "CheckPair"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path"}, "typed_value": {"Value", "Check"}, "paired_slice": {"Value", "Operation", "Check", "CheckPair"}, "implication": {"CheckPair"}, "case_matrix": {"Case", "CasePair", "Family"}, "revision_pair": {"CasePair", "Change", "Check", "Value"},
+			"source_span": {"Check", "Value", "Operation", "CheckPair"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path"}, "typed_value": {"Value", "Check", "Observation"}, "paired_slice": {"Value", "Operation", "Check", "CheckPair"}, "implication": {"CheckPair"}, "case_matrix": {"Case", "CasePair", "Family"}, "revision_pair": {"CasePair", "Change", "Check", "Value"},
 		},
 	}
 	add := func(names string, types ...string) {
@@ -55,6 +57,12 @@ func Registry() query.Registry {
 			r.Facts[name] = types
 		}
 	}
+	add("item_iteration", "Loop")
+	add("iterated_membership", "Operation", "Loop")
+	add("true_literal", "Value")
+	add("member_call size", "Value")
+	add("isolated_result", "Observation")
+	add("accepts_observation", "Observation", "ObservationSubstitute")
 	add("complementary", "Check", "Value")
 	add("call_free", "Slice")
 	add("returned_expression configured_value", "Operation", "Value")

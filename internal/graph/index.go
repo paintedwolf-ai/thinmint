@@ -20,6 +20,7 @@ type Index struct {
 	files      map[string]module
 }
 type module struct {
+	collections    map[string]Span
 	globals        []string
 	classes        map[int]classScope
 	bases          map[string]string
@@ -55,7 +56,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	m := module{defs: s.discover(root), imports: s.imports(root)}
+	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root)}
 	if lang == "rs" {
 		s.rustScopes(root, &m)
 	}
@@ -182,10 +183,11 @@ func (s source) imports(root *node) map[string]string {
 }
 
 type program struct {
-	globals map[string]bool
-	files   map[string]module
-	defs    map[string]*unit
-	tracked map[string]bool
+	collections map[string]Span
+	globals     map[string]bool
+	files       map[string]module
+	defs        map[string]*unit
+	tracked     map[string]bool
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
@@ -245,9 +247,15 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
-	p := program{globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
 
 	for _, m := range idx.files {
+		for key, span := range m.collections {
+			if _, ok := p.collections[key]; ok {
+				span = Span{}
+			}
+			p.collections[key] = span
+		}
 		for _, name := range m.globals {
 			p.globals[name] = true
 		}
