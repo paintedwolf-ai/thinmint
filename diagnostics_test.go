@@ -1,0 +1,68 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/paintedwolf-ai/thin/internal/engine"
+)
+
+func TestDiagnosticsTrackDeclarationsRegardlessOfFindings(t *testing.T) {
+	src := map[string]string{
+		"private_test.go": `package fixture
+import "testing"
+func TestPrivate(t *testing.T) {
+ outside.Unknown()
+ outside.Another()
+}
+func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
+`,
+		"test_private.py":  "from pytest import mark\ndef test_private():\n    unknown()\n",
+		"private.test.js":  "import {test} from 'node:test';test('private',()=>{ external(); });",
+		"private.test.ts":  "import {test} from 'vitest';test('private',()=>{ external(); });",
+		"private.test.tsx": "import {test} from '@jest/globals';test('private',()=>{ external(); });",
+		"private.rs":       "#[test] fn private() { external(); }",
+	}
+	scanRevisions(t, src, src)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prev engine.Breakdown
+	for _, workers := range []int{1, 4} {
+		r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high", Limit: 1, Workers: workers})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := r.Breakdown()
+		if workers != 1 && !reflect.DeepEqual(b, prev) {
+			t.Fatal("diagnostics changed with worker scheduling")
+		}
+		prev = b
+		for lang, fw := range map[string]string{"go": "testing", "py": "pytest", "js": "node:test", "ts": "vitest", "tsx": "@jest/globals", "rs": "rust-test"} {
+			row := b.Languages[lang][fw]
+			if row == nil || row.Unresolved != 1 || row.Unrecognized != 1 {
+				t.Fatalf("%s: %+v", lang, b.Languages[lang])
+			}
+		}
+		row := b.Languages["go"]["testing"]
+		if row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != 6 {
+			t.Fatalf("counts %+v", row)
+		}
+		for _, d := range b.Affected {
+			if d.Language == "go" && d.Causes[0].Site.Line != 4 {
+				t.Fatalf("expected first call: %+v", d)
+			}
+		}
+		// Preserve the original for the second worker comparison.
+		if workers == 4 {
+			redact(r)
+			out, err := json.Marshal(r.Breakdown())
+			if err != nil || bytes.Contains(bytes.ToLower(out), []byte("private")) {
+				t.Fatal("diagnostic leaked source metadata", err)
+			}
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 )
 
 type Options struct {
+	Diagnostics             bool
 	Paths                   []string
 	Workers, Limit          int
 	Base, Severity, Explain string
@@ -184,6 +185,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			a.Languages[k] += v
 		}
 		r.Inventory = append(r.Inventory, part.Inventory...)
+		r.Diagnostics = append(r.Diagnostics, part.Diagnostics...)
 		r.Groups = append(r.Groups, part.Groups...)
 	}
 }
@@ -244,6 +246,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 				roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
 				r.collect(g, a, p.Eval("assertion", roots, a.fact))
 			}
+			if a.sliceLimit {
+				r.cut(g, "assertion slice limit")
+			}
 			if a.limited {
 				r.cut(g, "check pair limit")
 			}
@@ -252,6 +257,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			if change := delta(prev, t); change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+				if a.sliceLimit {
+					r.cut(g, "revision slice limit")
+				}
 			}
 		} else if old != nil {
 			g.Reasons = append(g.Reasons, "unpaired declaration")
@@ -274,6 +282,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		}
 		a := newArena()
 		family := a.family(tests)
+		if a.sliceLimit {
+			r.cut(g, "family slice limit")
+		}
 		result := p.Eval("family", fields{"family": family}, a.fact)
 		// Never attach evidence to an unrelated first member of the bucket.
 		matches := result.Matches
@@ -316,7 +327,10 @@ func (r *Report) cut(g *Group, reason string) {
 }
 func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	var before string
-	unit := evaluation.Unit{Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
+	if o.Diagnostics {
+		r.recordDiagnostics(g, t)
+	}
+	unit := evaluation.Unit{Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
 	if t.Incomplete || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}

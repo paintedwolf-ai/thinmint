@@ -1,0 +1,71 @@
+schema: thin.rules/v1
+rules:
+- id: T203
+  title: Fragment-only output
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.subjects
+    as: item
+    where:
+      all:
+      - call: [slice.fragment_only, test, item]
+      - fact: [accepts_result, test, item, constant]
+  witness: typed_value
+  risk: The displayed fixed text passes every modeled fragment check for this example.
+  advice: If order or association matters, verify which record owns each value.
+- id: T607
+  title: Membership supplied by the fixture
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - call: [check.positive, item]
+      - fact: [collection, item.subject]
+      - call: [slice.literals, item.slice]
+      - exists:
+          from: item.subject.arguments
+          as: element
+          where:
+            fact: [same_value, element, item.expected]
+      - none:
+          from: test.operations
+          as: op
+          where:
+            not:
+              fact: [pure, op]
+  witness: paired_slice
+  risk: A literal in the collection already supplies the searched value.
+  advice: Verify membership in the result produced by the operation.
+- id: T614
+  title: Only the input is asserted
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.operations
+    as: item
+    where:
+      all:
+      - call: [slice.disconnected, test, item]
+      - every:
+          from: test.checks
+          as: c
+          where:
+            all:
+            - fact: [equality, c]
+            - call: [slice.literals, c.slice]
+            - fact: [same_value, c.subject, c.expected]
+            - exists:
+                from: item.arguments
+                as: input
+                where:
+                  fact: [same, input, c.subject]
+  witness: effect_trace
+  risk: The checks revalidate the supplied input while the pure operation's output can change.
+  advice: Assert the relation between input and result.

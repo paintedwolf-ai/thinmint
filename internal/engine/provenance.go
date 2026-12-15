@@ -81,6 +81,12 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 		for _, arg := range slices.Concat(c.Operands, c.Controls) {
 			switch a.depends(arg, v) {
 			case query.Unknown:
+				// An opaque additional return slot represents a separate
+				// binding. Replacing a scalar cannot change a sibling slot
+				// or one returned by a call completed before the result.
+				if independentSlot(arg, v) {
+					continue
+				}
 				return query.Unknown
 			case query.True:
 				subject, p, ok := lower(c)
@@ -161,4 +167,56 @@ func (a *arena) fileConstant(t *graph.Test, v *graph.Value) (answer, bool) {
 		return answer{}, false
 	}
 	return commonAnswer(append(slices.Clone(peers), d))
+}
+
+// A scalar substitution leaves earlier, independent results intact. Extra
+// slots of a multi-result call are separate bindings even without a body.
+func independentSlot(arg, v *graph.Value) bool {
+	return arg.Kind == "slot" && arg.Origin != nil && arg.Path == v.Path && (arg.Origin == v.Origin || arg.End <= v.Start)
+}
+
+// Project constraints onto one binding. Reject indirect uses, missing paths
+// and ambiguous data flow. Independent checks keep their original answers.
+func (a *arena) resultReplacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
+	if t.Incomplete || t.Skipped || v.Unknown || len(t.Checks) > 256 || (v.Type != "text" && v.Type != "number" && v.Type != "bool") {
+		return answer{}, false
+	}
+	if !jointPath(t) {
+		return answer{}, false
+	}
+	var projected graph.Test
+	for _, c := range t.Checks {
+		if len(c.Operands) == 0 {
+			return answer{}, false
+		}
+		if c.Operands[0] == v {
+			projected.Checks = append(projected.Checks, c)
+			continue
+		}
+		for _, arg := range c.Operands {
+			if !independentSlot(arg, v) && a.depends(arg, v) != query.False {
+				return answer{}, false
+			}
+		}
+	}
+	return replacement(&projected, v, mode)
+}
+
+// Check whether all modeled checks run together, without an optional
+// branch, exception or loop that may bypass one of them.
+func jointPath(t *graph.Test) bool {
+	if t.Incomplete || len(t.Paths) == 0 || len(t.Checks) == 0 {
+		return false
+	}
+	for _, p := range t.Paths {
+		if p.Unknown || !p.Successful || p.CaughtFailure || len(p.Checks) != len(t.Checks) {
+			return false
+		}
+	}
+	for _, c := range t.Checks {
+		if len(c.Controls) > 0 {
+			return false
+		}
+	}
+	return true
 }

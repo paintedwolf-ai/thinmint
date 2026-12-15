@@ -17,6 +17,8 @@ type Span struct {
 }
 
 type Test struct {
+	Framework   string
+	ReasonSites map[string]Span
 	Span
 	Name, Lang            string
 	Skipped, Incomplete   bool
@@ -55,6 +57,9 @@ type Value struct {
 }
 
 type Operation struct {
+	Returned      *Value
+	Configuration *Operation
+	AsyncResponse bool
 	Span
 	Name, Target                                            string
 	Results, Arguments                                      []*Value
@@ -85,10 +90,15 @@ type Loop struct {
 	Checks  []*Check
 }
 
-func (t *Test) unknown(reason string) {
+func (t *Test) unknown(reason string) { t.unknownAt(reason, t.Span) }
+func (t *Test) unknownAt(reason string, site Span) {
 	t.Incomplete = true
 	if !slices.Contains(t.Reasons, reason) {
 		t.Reasons = append(t.Reasons, reason)
+		if t.ReasonSites == nil {
+			t.ReasonSites = map[string]Span{}
+		}
+		t.ReasonSites[reason] = site
 	}
 }
 

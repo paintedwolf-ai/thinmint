@@ -118,6 +118,17 @@ func iterations(v *Value) cardinality {
 		if v.Origin != nil && v.Origin.Target != "" {
 			return opaque
 		}
+		// A variadic expansion might supply no elements. Explicit append
+		// arguments contribute one element each, even to an empty slice.
+		if lang == "go" && v.Name == "append" && len(v.Args) > 1 {
+			if v.Args[len(v.Args)-1].Unknown {
+				return opaque
+			}
+			if len(v.Args) > 2 || iterations(v.Args[0]) != empty {
+				return multiple
+			}
+			return once
+		}
 		if lang == "py" && v.Name == "range" {
 			if len(v.Args) < 1 || len(v.Args) > 2 {
 				return opaque

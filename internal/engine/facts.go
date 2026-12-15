@@ -73,6 +73,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	}
 	switch v := n.Data.(type) {
+	case *projection:
+		if len(n.Fields["operations"].([]*node)) > 0 {
+			return query.False
+		}
+		if n.Incomplete["operations"] {
+			return query.Unknown
+		}
+		return query.True
 	case *graph.Test:
 		switch name {
 		case "nonexact":
@@ -81,6 +89,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
+		case "joint_path":
+			if v.Incomplete {
+				return query.Unknown
+			}
+			return truth(jointPath(v))
 		case "complete":
 			return truth(!v.Incomplete)
 		case "skipped":
@@ -100,21 +113,31 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return a.consistent(v, other.(*graph.Value), ans)
-		case "accepts":
+		case "accepts", "accepts_result":
 			mode := x[2].(string)
-			ans, ok := replacement(v, other.(*graph.Value), mode)
+			replace := replacement
+			if name == "accepts_result" {
+				replace = a.resultReplacement
+			}
+			ans, ok := replace(v, other.(*graph.Value), mode)
 			if ok {
 				a.answers[x[1].(*node).ID+mode] = ans
 				return query.True
 			}
 			return query.Unknown
-		case "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
+		case "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
 			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "complementary":
+			return truth(complementary(v, other.(*graph.Value)))
+		case "universal":
+			return universal(v)
+		case "empty_input":
+			return emptyInput(v)
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -160,7 +183,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Operation:
 		switch name {
 		case "mock_setup":
-			return truth(v.MockSetup || strings.HasPrefix(v.Target, "mock:"))
+			return truth(v.MockSetup)
+		case "configured_value":
+			return configuredValue(v, other.(*graph.Value))
+		case "returned_expression":
+			return returnedExpression(v, other.(*graph.Value))
 		case "production":
 			return truth(v.Production)
 		case "overwrites":
@@ -261,6 +288,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(lit && x.empty())
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == "bool")
+	case "null_literal":
+		return truth(v.Kind == "null")
+	case "collection":
+		return truth(v.Kind == "collection")
 	case "member":
 		return truth(v.Kind == "member")
 	case "used":

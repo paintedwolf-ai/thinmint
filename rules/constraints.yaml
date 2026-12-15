@@ -6,7 +6,7 @@ rules:
   severity: medium
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: item
     where:
       all:
@@ -31,7 +31,7 @@ rules:
   severity: low
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: item
     where:
       all:
@@ -84,7 +84,7 @@ rules:
   severity: medium
   observation: true
   select:
-    from: test.values
+    from: test.subjects
     as: item
     where:
       all:

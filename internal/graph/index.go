@@ -15,17 +15,23 @@ type Index struct {
 	files map[string]module
 }
 type module struct {
-	defs    []unit
-	imports map[string]string
+	modulePath string
+	framework  string
+	defs       []unit
+	imports    map[string]string
 }
 
 func (idx *Index) Add(path string, data []byte) error {
+	if len(data) > 4<<20 {
+		return fmt.Errorf("file exceeds 4 MiB")
+	}
+	if filepath.Base(path) == "go.mod" {
+		idx.store(path, module{modulePath: modulePath(data)})
+		return nil
+	}
 	lang := Language(path)
 	if lang == "" {
 		return nil
-	}
-	if len(data) > 4<<20 {
-		return fmt.Errorf("file exceeds 4 MiB")
 	}
 	s := source{path: path, lang: lang, data: data, bindings: &jsBindings{}}
 	p := parsers{}
@@ -37,22 +43,31 @@ func (idx *Index) Add(path string, data []byte) error {
 	defer tree.Close()
 	root := tree.RootNode()
 	m := module{defs: s.discover(root), imports: s.imports(root)}
+	if TestFile(path) {
+		m.framework = s.framework(root)
+	}
 	for i := range m.defs {
 		m.defs[i].pack()
 	}
+	idx.store(path, m)
+	if root.HasError() {
+		return fmt.Errorf("incomplete parse")
+	}
+	return nil
+}
+func (idx *Index) store(path string, m module) {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	if idx.files == nil {
 		idx.files = map[string]module{}
 	}
 	idx.files[path] = m
-	if root.HasError() {
-		return fmt.Errorf("incomplete parse")
-	}
-	return nil
 }
 
 func (s source) imports(root *node) map[string]string {
+	if s.lang == "go" {
+		return s.goImports(root)
+	}
 	out := map[string]string{}
 	add := func(local, path, name string) {
 		if local == "" || name == "" || path == "" {
@@ -115,7 +130,7 @@ type program struct {
 
 func (p *program) resolve(caller *unit, name string) *unit {
 	key, imported := p.files[caller.Path].imports[name]
-	if !imported {
+	if caller.lang == "go" || !imported {
 		return p.defs[caller.scope+"\x00"+name]
 	}
 	path, symbol, ok := strings.Cut(key, "\x00")

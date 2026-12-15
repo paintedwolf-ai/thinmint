@@ -127,6 +127,15 @@ rules:
     where:
       all:
       - fact: [conditional, item]
+      - none:
+          from: test.checks
+          as: c
+          where:
+            exists:
+              from: c.controls
+              as: guard
+              where:
+                fact: [complementary, c, guard]
       - not:
           fact: [early_return, item]
       - call: [path.unchecked_success, test, item]

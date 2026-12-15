@@ -1,0 +1,34 @@
+schema: thin.rules/v1
+predicates:
+- name: check.vacuous
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [universal, c]
+    - fact: [empty_input, c]
+- name: constraint.dominates
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - exists:
+        from: t.checks
+        as: other
+        where:
+          not:
+            fact: [same, c, other]
+    - every:
+        from: t.checks
+        as: other
+        where:
+          any:
+          - fact: [same, c, other]
+          - fact: [implies, c, other]
+- name: family.equivalent
+  params: [{p: CasePair}]
+  where:
+    all:
+    - fact: [same_operation, p.left, p.right]
+    - fact: [same_setup, p.left, p.right]
+    - not:
+        fact: [distinct_inputs, p.left, p.right]
+    - fact: [equivalent_domain, p.left, p.right]

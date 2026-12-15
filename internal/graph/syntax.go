@@ -16,7 +16,8 @@ type term struct {
 	args                           []term
 }
 type unit struct {
-	body packed
+	helper bool
+	body   packed
 	Span
 	name, lang, scope              string
 	params                         []string

@@ -78,7 +78,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			r = field(n, "value")
 		}
-		if kind(l) == "attribute" && b.text(field(l, "attribute")) == "return_value" {
+		if setup, ok := b.mockAssignment(l, r, at); ok && kind(n) != "augmented_assignment" {
+			if kind(n) == "variable_declarator" {
+				setup.names = []string{setup.name}
+			}
+			b.shadow[setup.name] = true
+			e = setup
+			break
+		}
+		if kind(n) == "assignment" && kind(l) == "attribute" && kind(field(l, "object")) == "identifier" && b.text(field(l, "attribute")) == "return_value" {
 			e.op = "mock"
 			e.name = b.text(field(l, "object"))
 			e.args = []term{b.term(r, 0)}
@@ -132,7 +140,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			if len(stmts) == 1 && kind(stmts[0]) == "expression_statement" {
 				fn := b.text(field(stmts[0].NamedChild(0), "function"))
-				switch fn {
+				switch u.testMethod(fn) {
 				case "t.Fatal", "t.Fatalf", "t.Error", "t.Errorf", "t.Fail", "t.FailNow":
 					b.predicates(cond, true, add)
 					return events
@@ -230,7 +238,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			b.collect(n, body, u.name+"/"+title, true, nil)
 			return nil
 		}
-		switch name {
+		switch u.testMethod(name) {
 		case "t.Skip", "t.Skipf", "t.SkipNow", "pytest.skip", "self.skipTest":
 			u.skipped = true
 			e.op = "skip"
@@ -257,7 +265,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			if !b.call(n, add) {
 				return events
 			}
-			if strings.HasSuffix(name, ".mockReturnValue") || strings.HasSuffix(name, ".mockResolvedValue") {
+			if (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") && kind(fn) == "member_expression" && kind(field(fn, "object")) == "identifier" && (b.text(field(fn, "property")) == "mockReturnValue" || b.text(field(fn, "property")) == "mockResolvedValue") {
+				e.variant = b.text(field(fn, "property"))
 				e.op = "mock"
 				e.name = b.text(field(fn, "object"))
 				e.args = b.terms(children(field(n, "arguments")), 0)
@@ -268,7 +277,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 	case "switch_statement", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
 		e.op = "unknown"
-		e.name = "unsupported control"
+		e.name = "unsupported control: " + kind(n)
 	default:
 		return nil
 	}

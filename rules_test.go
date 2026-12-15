@@ -39,9 +39,13 @@ func rulePairs() []rulePair {
 		return c
 	}
 	pairs := []rulePair{
+		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T101", "assert 'return' in Path('lib.py').read_text()", "assert 'return' in Path('missing.py').read_text()"),
 		example("T103", "assert tag('a')", "assert tag('a') == 'a!'"),
-		example("T201", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
+		example("T201", "assert 'a' in output", "assert output == 'a!'"),
+		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
+		example("T607", "xs=[1,2]\nassert 1 in xs", "xs=[1,2]\nassert bump(1) in xs"),
+		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
 		example("T202", "x=tag('a')\nassert x\nassert 'a' in x", "x=tag('a')\nassert x\nassert 'b' in tag('b')"),
 		example("T310", "assert bump(1) == 2\nassert 'red' in tag('red')", "assert bump(1) == 2\nassert 'red!' in tag('red')"),
 		example("T301", "assert 'red' in tag('red')", "assert 'red!' in tag('red')"),
@@ -84,6 +88,7 @@ func rulePairs() []rulePair {
 		family("T643", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
 		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
+	pairs = append(pairs, universalPairs()...)
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})

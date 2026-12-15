@@ -157,9 +157,10 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		return
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
+	u.helper = !test && b.testingHelper(n)
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.
-	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && complexBody(body)) {
+	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && !u.helper && complexBody(body)) {
 		u.unknown = true
 		b.result = append(b.result, u)
 		return
@@ -244,6 +245,11 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				}
 				u.events = append(u.events, event{op: "return", at: b.span(last), args: []term{b.term(last, 0)}})
 			}
+		}
+	}
+	if u.helper && !b.tests {
+		if len(u.events) == 0 || slices.ContainsFunc(u.events, func(e event) bool { return e.op != "check" }) {
+			u.unknown = true
 		}
 	}
 	if b.count > 20000 {

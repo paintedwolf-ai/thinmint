@@ -1,0 +1,23 @@
+# Investigate incomplete analysis
+
+Run from the root of a tracked project. The diagnostics format emits a single JSON object and works with the bundled policy or an explicit rules file.
+
+```sh
+thin scan --format diagnostics --redact > diagnostic-summary.json
+thin scan --format diagnostics > local-diagnostics.json
+```
+
+Read `languages` first. Each language contains framework groups. For example, `languages.go.testing.reasons` counts the declarations affected by each limitation in that group. Select a common cause, then inspect the matching entries in `affected`. Each entry includes the declaration, check count and first known site of each cause, which can be in a helper file. Declaration-level limitations and query limits point to the declaration. Lines and columns are one-based.
+
+- `tests` counts selected declarations including statically expanded rows. Use positional paths or `--changed REV` to narrow the population. Visibility settings such as `--all`, `--limit` and `--severity` affect the run's finding counts only.
+- `unresolved_tests` counts declarations marked incomplete while lowering the graph. A test with unresolved calls can still have recognizable checks. Calls in expressions can produce unknown values without making a whole declaration incomplete.
+- `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
+- `reasons` counts each declaration once per cause. Causes overlap. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems, including files where no tests could be recovered.
+
+Framework groups use recognized module imports, with multiple matches joined by `+`. Thin groups Testify, pytest, unittest, Vitest, Playwright, Jest globals, Mocha, Bun and Node test imports. Otherwise it labels the adapter family as `testing`, `python-test`, `js-test` or `rust-test`. The labels are also available in inventory records. They describe source syntax and do not identify which runner actually executed a test.
+
+Keep the full report private. Redaction pseudonymizes file paths, declaration names, warnings and digests while preserving the fixed framework taxonomy, cause categories and locations.
+
+## Go helper boundaries
+
+Thin reads tracked `go.mod` files as support inputs and uses a leading module directive to resolve same-module package imports, including explicit aliases. A supported imported assertion helper is an exported function with a first parameter of type `testing.TB` or `*testing.T`, no return values and a body lowered to checks, optionally using `Helper()`. Thin binds arguments at each call and attributes the underlying checks to the helper's source. The package name must match the last import path component. Nested modules, ambiguous definitions, shadowed aliases and unsupported bodies remain opaque. Thin never invokes the Go toolchain in a scanned project or fetches its modules.

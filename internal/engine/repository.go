@@ -138,7 +138,7 @@ func snapshotOf(base string, paths []string, workers int) (*snapshot, error) {
 		}
 		tracked[path] = true
 		fmt.Fprintf(h, "%d:%s", len(path), path)
-		if graph.Language(path) == "" {
+		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" {
 			continue
 		}
 		if len(paths) == 0 {

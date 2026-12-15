@@ -14,15 +14,16 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `Case`  checks []Check, operations []Operation, parameters []Value
 - `CasePair`  left Case, right Case
 - `Change`  added []Check, after Test, before Test, pairs []CasePair, removed []Check, values []Value
-- `Check`  expected Value, operands []Value, subject Value
+- `Check`  actual_slice Slice, controls []Value, expected Value, expected_slice Slice, operands []Value, slice Slice, subject Value
 - `CheckPair`  left Check, right Check
 - `Effect`  subject Value
 - `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
-- `Operation`  arguments []Value, effects []Effect, results []Value
+- `Operation`  arguments []Value, configuration Operation, effects []Effect, results []Value, returned Value
 - `Path`  checks []Check, operations []Operation, visits []LoopVisit
-- `Test`  checks []Check, loops []Loop, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, values []Value
+- `Slice`  leaves []Value, operations []Operation, values []Value
+- `Test`  checks []Check, loops []Loop, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, subjects []Value, values []Value
 - `Value`  arguments []Value, dependencies []Value, origin Operation
 
 ## Native facts
@@ -31,19 +32,26 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `accepts_after(Change, Value)`
 - `accepts_before(Change, Value)`
 - `accepts_pair(CasePair, Substitute)`
+- `accepts_result(Test, Value, Substitute)`
 - `alternatives(Test, Value)`
 - `boolean(Value)`
+- `call_free(Slice)`
 - `caught_failure(Path)`
+- `collection(Value)`
+- `complementary(Check, Value)`
 - `complete(Test)`
 - `conditional(Path)`
+- `configured_value(Operation, Value)`
 - `consistent(Test, Value, Value)`
 - `contains([]T, T)`
 - `depends_on(Value, Value)`
 - `direct_operands(Check)`
 - `distinct_inputs(Case, Case)`
 - `early_return(Path)`
+- `empty_input(Check)`
 - `empty_value(Value)`
 - `equality(Check)`
+- `equivalent_domain(Case, Case)`
 - `escapes(Effect)`
 - `excludes(Check)`
 - `file_constant(Test, Value)`
@@ -52,6 +60,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `implies(Check, Check)`
 - `independently_constrains(Check, Operation)`
 - `interaction(Check)`
+- `joint_path(Test)`
 - `killed(Value)`
 - `literal(Value)`
 - `lost_oracle(Check, Check)`
@@ -59,6 +68,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `membership(Check)`
 - `mock_setup(Operation)`
 - `nonexact(Case)`
+- `null_literal(Value)`
 - `observable(Effect)`
 - `observes_effect(Check, Operation)`
 - `ordering(Check)`
@@ -71,6 +81,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `projects_from(Value, Value)`
 - `pure(Operation)`
 - `reachable(Check)`
+- `returned_expression(Operation, Value)`
 - `same(T, T)`
 - `same_expression(Case, Case)`
 - `same_inputs(Operation, Operation)`
@@ -92,6 +103,7 @@ Schema `thin.rules/v1` using `thin.ops/v1`.
 - `tracked_read(Value)`
 - `transforms(Operation)`
 - `truthiness(Check)`
+- `universal(Check)`
 - `used(Value)`
 - `verifies_invocation(Check, Operation)`
 

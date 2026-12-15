@@ -45,6 +45,9 @@ func scanRevisions(t *testing.T, base, working map[string]string, rules ...strin
 	}
 	write := func(files map[string]string) {
 		for name, content := range files {
+			if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(name, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}

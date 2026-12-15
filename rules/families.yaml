@@ -57,12 +57,9 @@ rules:
     from: family.pairs
     as: item
     where:
-      all:
-      - fact: [same_slice, item.left, item.right]
-      - fact: [same_expression, item.left, item.right]
-      - fact: [same_operation, item.left, item.right]
+      call: [family.equivalent, item]
   witness: case_matrix
-  risk: The resolved slices match.
+  risk: Both cases use the same inputs and accept the same modeled results.
   advice: Consider whether different state or setup matters.
 - id: T643
   title: Repeated property
