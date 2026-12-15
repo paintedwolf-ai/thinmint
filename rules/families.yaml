@@ -11,7 +11,9 @@ rules:
     where:
       all:
       - call: [family.compatible, item]
-      - fact: [accepts_pair, item, constant]
+      - fact: [nonexact, item.left]
+      - fact: [nonexact, item.right]
+      - fact: [shared_constant, family]
   witness: case_matrix
   risk: One fixed response satisfies the family.
   advice: Check distinctions between different inputs.
@@ -24,7 +26,9 @@ rules:
     from: family.pairs
     as: item
     where:
-      fact: [same_expression, item.left, item.right]
+      all:
+      - call: [family.same_contract, item]
+      - fact: [same_expression, item.left, item.right]
   witness: case_matrix
   risk: These assertions share syntax.
   advice: Compare setup and independent contracts.
@@ -38,9 +42,9 @@ rules:
     as: item
     where:
       all:
+      - call: [family.same_contract, item]
+      - call: [family.unpinned, item]
       - fact: [same_shape, item.left, item.right]
-      - not:
-          fact: [same_expression, item.left, item.right]
   witness: case_matrix
   risk: Only literal syntax differs in these assertions.
   advice: Check whether these cases exercise distinct behavior.
@@ -70,8 +74,8 @@ rules:
     as: item
     where:
       all:
-      - call: [family.compatible, item]
-      - fact: [same_slice, item.left, item.right]
+      - call: [family.same_contract, item]
+      - call: [family.unpinned, item]
   witness: case_matrix
   risk: The modeled cases exercise the same property.
   advice: Check partition boundaries.

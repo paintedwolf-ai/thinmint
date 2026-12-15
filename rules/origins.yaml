@@ -28,7 +28,14 @@ rules:
     from: test.checks
     as: item
     where:
-      call: [oracle.copied_field, item]
+      all:
+      - call: [oracle.copied_field, item]
+      - none:
+          from: test.operations
+          as: operation
+          where:
+            not:
+              fact: [pure, operation]
   witness: paired_slice
   risk: The fixture already supplies this field.
   advice: Verify a computed property.
@@ -58,13 +65,7 @@ rules:
     from: test.checks
     as: item
     where:
-      all:
-      - fact: [equality, item]
-      - not:
-          fact: [same, item.subject, item.expected]
-      - fact: [same_target, item.subject.origin, item.expected.origin]
-      - fact: [same_state, item.subject.origin, item.expected.origin]
-      - fact: [same_inputs, item.subject.origin, item.expected.origin]
+      call: [oracle.repeated_call, test, item]
   witness: paired_slice
   risk: Both answers use the same pure implementation.
   advice: Use a separate reference or an invariant.

@@ -36,6 +36,20 @@ func (s source) term(n *node, d int) term {
 		return t
 	}
 	switch kind(n) {
+	case "range_expression":
+		if ends := children(n); len(ends) == 2 {
+			t.kind = "interval"
+			t.name = s.text(n.Child(1))
+			t.args = s.terms(ends, d+1)
+		}
+	case "as_expression", "satisfies_expression":
+		if (s.lang == "ts" || s.lang == "tsx") && n.NamedChildCount() > 0 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+	case "non_null_expression":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
 	case "await_expression", "try_expression":
 		t.kind = "call"
 		t.name = map[string]string{"await_expression": "await", "try_expression": "?"}[kind(n)]
@@ -51,6 +65,9 @@ func (s source) term(n *node, d int) term {
 			return s.term(n.NamedChild(0), d+1)
 		}
 	case "composite_literal":
+		if typ := field(n, "type"); kind(typ) == "array_type" {
+			t.name = s.text(field(typ, "length"))
+		}
 		if body := field(n, "body"); body != nil {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
@@ -58,13 +75,23 @@ func (s source) term(n *node, d int) term {
 	case "array", "array_expression", "list", "tuple", "object", "dictionary", "literal_value", "struct_expression":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
-	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension", "as_expression", "non_null_expression":
+	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
+		if kind(n) == "subscript" && s.lang == "py" && kind(field(n, "subscript")) == "slice" {
+			t.name = "slice"
+		}
+		if kind(n) == "subscript_expression" {
+			t.name = "index"
+		}
 		t.args = s.terms(children(n), d+1)
 	case "selector_expression", "member_expression", "field_expression":
 		if n.NamedChildCount() < 2 {
 			return t
+		}
+		if t.raw == "import.meta.url" && kind(n.NamedChild(0)) == "meta_property" {
+			t.kind, t.name = "path", "__file__"
+			break
 		}
 		t.kind = "member"
 		t.args = []term{s.term(n.NamedChild(0), d+1)}
@@ -110,6 +137,11 @@ func (s source) term(n *node, d int) term {
 		if n.NamedChildCount() == 1 {
 			return s.term(n.NamedChild(0), d+1)
 		}
+	case "slice_expression":
+		if s.lang == "go" {
+			t.kind, t.name = "expression", "slice"
+			t.args = []term{s.term(field(n, "operand"), d+1)}
+		}
 	case "type_conversion_expression":
 		t.kind = "call"
 		t.name = s.text(field(n, "type"))
@@ -125,6 +157,9 @@ func (s source) term(n *node, d int) term {
 			}
 		}
 		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
+			s.javascriptRead(n, fn, &t, d)
+		}
 		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
 			obj := fn.NamedChild(0)
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
@@ -137,6 +172,11 @@ func (s source) term(n *node, d int) term {
 				t.args = []term{s.term(obj, d+1)}
 			}
 			switch method {
+			case "strip", "lower", "upper", "casefold", "trim", "to_lowercase", "to_uppercase", "unwrap", "expect":
+				if s.lang == "py" || s.lang == "rs" {
+					t.name = "." + method
+					t.args = append([]term{s.term(obj, d+1)}, t.args...)
+				}
 			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
 				t.name = "." + method
 				t.args = append([]term{s.term(obj, d+1)}, t.args...)
@@ -211,6 +251,14 @@ func (s source) predicate(n *node, neg bool) event {
 			plain.name = "truthy"
 		}
 		switch v.name {
+		case "re.search", "re.match", "re.fullmatch":
+			if s.lang == "py" && len(v.args) >= 2 {
+				plain.name = "pattern"
+				if neg {
+					plain.variant = "negated"
+				}
+				plain.args = []term{v.args[1], v.args[0]}
+			}
 		case "strings.Contains", "bytes.Contains", ".contains", ".includes":
 			if len(v.args) == 2 {
 				plain.name = "contains"

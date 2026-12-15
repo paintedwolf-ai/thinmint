@@ -23,6 +23,14 @@ func (s source) check(name string, args []*node) event {
 			x.name = "equal"
 			x.args = s.terms(args[:2], 0)
 		}
+	case "toMatch", "assertRegex", "assertNotRegex":
+		if len(args) >= 2 {
+			x.name = "pattern"
+			if name == "assertNotRegex" {
+				x.variant = "negated"
+			}
+			x.args = s.terms(args[:2], 0)
+		}
 	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains":
 		if len(args) > 1 {
 			x.name = "contains"
@@ -71,7 +79,7 @@ func (s source) rustCheck(n *node, name string) event {
 		return event{op: "check", name: "condition"}
 	}
 	data := []byte("fn thin(){observe(" + raw[1:len(raw)-1] + ");}")
-	sub := source{s.path, "rs", data}
+	sub := source{path: s.path, lang: "rs", data: data}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(sub)
@@ -119,7 +127,9 @@ func (s source) call(n *node, add func(event)) bool {
 			if len(observed) > 0 {
 				check := s.check(s.text(field(fn, "property")), append(observed[:1], args...))
 				if negative {
-					if check.name == "contains" {
+					if check.name == "pattern" {
+						check.variant = "negated"
+					} else if check.name == "contains" {
 						check.name = "excludes"
 					} else {
 						check.name = "condition"

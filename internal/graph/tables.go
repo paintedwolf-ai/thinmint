@@ -69,5 +69,6 @@ func (b *builder) goTable(n *node, u *unit, setup []event) bool {
 	b.collect(c, body, u.name+"/"+name, true, slices.DeleteFunc(slices.Clone(setup), func(e event) bool { return e.op != "bind" }))
 	child := &b.result[len(b.result)-1]
 	child.rows, child.params = rows, keys
+	b.parameterUses(child, c, item)
 	return true
 }

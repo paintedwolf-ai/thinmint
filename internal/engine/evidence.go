@@ -63,7 +63,7 @@ func evidence(x any) string {
 	case *graph.Path:
 		var events []string
 		for _, i := range v.Visits {
-			events = append(events, fmt.Sprintf("loop at line %d ran %d times", i.Loop.Line, i.Iterations))
+			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
 		if v.EarlyReturn {
 			events = append(events, "early return")
@@ -78,6 +78,9 @@ func evidence(x any) string {
 }
 
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
+	r.collectRelated(g, a, result, nil)
+}
+func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra []graph.Span) {
 	r.Run.Unknown += result.Unknown
 	for _, d := range result.Diagnostics {
 		r.cut(g, d)
@@ -98,6 +101,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				f.Omitted++
 			}
 		}
+		for _, s := range extra {
+			related(s)
+		}
 		switch v := data.(type) {
 		case *graph.Path:
 			for _, step := range v.Steps {
@@ -109,8 +115,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			related(v.a.Span)
 		case *graph.Check:
 			for _, op := range v.Operands {
-				if op.Tracked != "" {
-					f.Evidence += " in " + op.Tracked
+				for _, read := range op.Reads {
+					related(read.At)
+					f.Evidence = clip(f.Evidence + " in " + read.Source)
 				}
 				related(op.Span)
 			}
@@ -123,6 +130,23 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			}
 			if step.Truth != query.True {
 				continue
+			}
+			if step.Op == "shared_constant" && len(step.Args) == 1 {
+				if x, ok := a.answers[step.Args[0]+step.Op]; ok {
+					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against all modeled cases in this family."}
+					if n := a.byID[step.Args[0]]; n != nil {
+						if members, ok := n.Data.(*[]*graph.Test); ok {
+							for _, member := range *members {
+								related(member.Span)
+							}
+						}
+					}
+				}
+			}
+			if step.Op == "file_constant" && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
+					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
+				}
 			}
 			if (step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
@@ -160,6 +184,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		}
 		if f.Witness == nil {
 			f.Witness = &Witness{m.Rule.Witness, f.Evidence, "Scope limited to the matched graph relations."}
+		}
+		if path, ok := data.(*graph.Path); ok && len(path.Visits) > 0 {
+			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 		}
 		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {

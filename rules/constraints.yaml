@@ -53,7 +53,9 @@ rules:
     from: test.pairs
     as: item
     where:
-      call: [constraint.equivalent, item.left, item.right]
+      all:
+      - fact: [complete, test]
+      - call: [constraint.equivalent, item.left, item.right]
   witness: implication
   risk: These checks accept the same values.
   advice: Check for a missing independent property.
@@ -67,6 +69,7 @@ rules:
     as: item
     where:
       all:
+      - fact: [complete, test]
       - any:
         - fact: [implies, item.left, item.right]
         - fact: [implies, item.right, item.left]
@@ -85,17 +88,16 @@ rules:
     as: item
     where:
       all:
+      - fact: [production, item.origin]
       - every:
           from: test.checks
           as: c
           where:
             all:
             - fact: [same, c.subject, item]
-            - not:
-                fact: [membership, c]
-            - not:
-                fact: [equality, c]
-      - fact: [accepts, test, item, constant]
+            - fact: [ordering, c]
+      - fact: [alternatives, test, item]
+      - fact: [file_constant, test, item]
   witness: typed_value
   risk: A simple constant satisfies the constraints.
   advice: Check the intended boundary.

@@ -18,6 +18,7 @@ type node = ts.Node
 type source struct {
 	path, lang string
 	data       []byte
+	bindings   *jsBindings
 }
 
 func (s source) text(n *node) string {

@@ -75,8 +75,31 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	switch v := n.Data.(type) {
 	case *graph.Test:
 		switch name {
+		case "nonexact":
+			d, ok := requirements(v)
+			if !ok {
+				return query.Unknown
+			}
+			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
+		case "complete":
+			return truth(!v.Incomplete)
 		case "skipped":
 			return truth(v.Skipped)
+		case "file_constant":
+			ans, ok := a.fileConstant(v, other.(*graph.Value))
+			if !ok {
+				return query.Unknown
+			}
+			a.answers[x[1].(*node).ID+"file_constant"] = ans
+			return query.True
+		case "alternatives":
+			return alternatives(v, other.(*graph.Value))
+		case "consistent":
+			ans, ok := literal(x[2].(*node).Data.(*graph.Value))
+			if !ok {
+				return query.Unknown
+			}
+			return a.consistent(v, other.(*graph.Value), ans)
 		case "accepts":
 			mode := x[2].(string)
 			ans, ok := replacement(v, other.(*graph.Value), mode)
@@ -110,13 +133,15 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind != "condition")
 		case "presence":
 			return truth(v.Kind == "present" || v.Kind == "variant")
+		case "ordering":
+			return truth(v.Kind == "gt" || v.Kind == "ge" || v.Kind == "lt" || v.Kind == "le")
 		case "truthiness":
 			return truth(v.Kind == "truthy")
 		case "membership":
 			return truth(v.Kind == "contains" || v.Kind == "excludes")
 		case "equality":
 			return truth(v.Kind == "equal")
-		case "interaction", "excludes":
+		case "interaction", "excludes", "pattern":
 			return truth(v.Kind == name)
 		case "implies":
 			return implies(v, other.(*graph.Check))
@@ -147,9 +172,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Target == w.Target)
 		case "same_inputs":
-			return truth(valuesKey(v.Arguments, false) == valuesKey(other.(*graph.Operation).Arguments, false))
+			return equalInputs(v, other.(*graph.Operation))
 		case "same_state":
-			if v.Pure && other.(*graph.Operation).Pure {
+			if closedCall(v) && closedCall(other.(*graph.Operation)) {
 				return query.True
 			}
 			return query.Unknown
@@ -162,6 +187,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Pure)
 		case "total":
 			return truth(v.Total)
+		case "scalar_projection":
+			if len(v.Results) != 1 {
+				return query.Unknown
+			}
+			return truth(scalarTree(other.(*graph.Value), v.Results[0], 0))
 		case "transforms":
 			return truth(v.Transforms)
 		}
@@ -178,6 +208,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Conditional)
 		case "caught_failure":
 			return truth(v.CaughtFailure)
+		}
+	case *[]*graph.Test:
+		if name == "shared_constant" {
+			if ans, ok := common(*v); ok {
+				a.answers[n.ID+name] = ans
+				return query.True
+			}
 		}
 	case *casePair:
 		mode := x[1].(string)

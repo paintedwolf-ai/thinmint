@@ -52,7 +52,7 @@ func rulePairs() []rulePair {
 		family("T308", "assert bump(1) < 3", "assert bump(2) > 1", "assert bump(2) > 2"),
 		example("T309", "assert normalize('x') == 'x'", "assert normalize('X') == 'x'"),
 		family("T402", "assert bump(1) == 2", "assert bump(1) == 2", "assert bump(2) == 3"),
-		family("T403", "assert bump(1) == 2", "assert bump(2) == 3", "assert bump(2) > 2"),
+		family("T403", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
 		example("T404", "x=len(items)\nassert x == x", "x=len(items)\nassert x == 2"),
 		example("T405", "assert 3 == 3", "assert bump(2) == 3"),
 		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
@@ -81,7 +81,7 @@ func rulePairs() []rulePair {
 		example("T633", "x=bump(1)\nassert x > 1", "x=bump(1)\nassert x > 1\nassert x == 2"),
 		{"T641", "rows.test.js", "", "test.each([[1,2],[3,4]])('case',(a,b)=>{expect(a).toBe(2)})", "test.each([[1,2],[3,4]])('case',(a,b)=>{expect(a).toBe(b)})"},
 		family("T642", "assert bump(1) == 2", "assert bump(1) == 2", "assert bump(2) == 3"),
-		family("T643", "assert bump(1) == 2", "assert bump(2) == 3", "assert bump(2) > 2"),
+		family("T643", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
 		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
 	// Exercise the same bypass across adapters, including declaration discovery.

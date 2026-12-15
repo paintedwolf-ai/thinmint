@@ -22,32 +22,58 @@ func producer(t *graph.Test) *graph.Value {
 	}
 	return t.Checks[0].Operands[0]
 }
-func setup(t *graph.Test) string {
-	var calls []string
-	for _, op := range t.Operations {
-		if slices.Contains(op.Results, producer(t)) {
-			continue
-		}
-		calls = append(calls, op.Target+"|"+op.Name+"|"+valuesKey(op.Arguments, false))
+
+// Compare the actual result contract, including all expected literals.
+// Input shape alone says nothing about the distinction a test protects.
+func sameContract(a, b *graph.Test) query.Truth {
+	left, ok := requirements(a)
+	right, valid := requirements(b)
+	if !ok || !valid || left.subject != producer(a) || right.subject != producer(b) {
+		return query.Unknown
 	}
-	return strings.Join(calls, "\x01")
+	if left.kind != right.kind || len(left.checks) != len(right.checks) {
+		return query.False
+	}
+	counts := map[constraint]int{}
+	for _, c := range left.checks {
+		counts[c]++
+	}
+	for _, c := range right.checks {
+		counts[c]--
+		if counts[c] < 0 {
+			return query.False
+		}
+	}
+	return query.True
+}
+func isolated(t *graph.Test) bool {
+	v := producer(t)
+	if v == nil || len(t.Operations) != 1 || t.Operations[0] != v.Origin || !closedCall(v.Origin) {
+		return false
+	}
+	d, ok := requirements(t)
+	return ok && d.subject == v && len(t.Paths) == 1
 }
 func compareCases(a, b *graph.Test, op string) query.Truth {
+	if a.Incomplete || b.Incomplete {
+		return query.Unknown
+	}
 	x, y := producer(a), producer(b)
 	switch op {
 	case "same_expression":
 		return truth(checksKey(a, false) == checksKey(b, false))
 	case "same_shape":
 		return truth(checksKey(a, true) == checksKey(b, true))
-	}
-	if a.Incomplete || b.Incomplete {
-		return query.Unknown
-	}
-	switch op {
 	case "same_setup":
-		return truth(setup(a) == setup(b))
+		if isolated(a) && isolated(b) {
+			return query.True
+		}
+		return query.Unknown
 	case "same_slice":
-		return truth(checksKey(a, true) == checksKey(b, true) && setup(a) == setup(b) && len(a.Paths) == len(b.Paths))
+		if !isolated(a) || !isolated(b) || x.Origin.Target != y.Origin.Target {
+			return query.Unknown
+		}
+		return sameContract(a, b)
 	}
 	if x == nil || y == nil || x.Origin == nil || y.Origin == nil {
 		return query.Unknown
@@ -59,7 +85,12 @@ func compareCases(a, b *graph.Test, op string) query.Truth {
 		}
 		return truth(x.Origin.Target == y.Origin.Target)
 	case "distinct_inputs":
-		return truth(valuesKey(x.Args, false) != valuesKey(y.Args, false))
+		switch equalInputs(x.Origin, y.Origin) {
+		case query.True:
+			return query.False
+		case query.False:
+			return query.True
+		}
 	}
 	return query.Unknown
 }
@@ -243,4 +274,34 @@ func delta(before, after *graph.Test) *change {
 		}
 	}
 	return c
+}
+
+// Collapse only pairs with identical inputs, checks and resolved producer.
+// A pairwise compatibility witness alone is not transitive. Fold after query
+// evaluation so all budgets and truncation diagnostics still apply.
+func foldDuplicates(m query.Match, p *casePair, rest []query.Match, groups map[*graph.Test]*Group) []graph.Span {
+	if !isolated(p.a) {
+		return nil
+	}
+	same := func(t *graph.Test) bool {
+		return compareCases(p.a, t, "same_slice") == query.True &&
+			compareCases(p.a, t, "same_expression") == query.True &&
+			equalInputs(producer(p.a).Origin, producer(t).Origin) == query.True
+	}
+	if !same(p.b) {
+		return nil
+	}
+	var out []graph.Span
+	for i, next := range rest {
+		if next.Subject == nil || next.Rule.ID != m.Rule.ID {
+			continue
+		}
+		q, ok := next.Subject.Data.(*casePair)
+		if !ok || (groups[q.a] == nil && groups[q.b] == nil) || !same(q.a) || !same(q.b) {
+			continue
+		}
+		out = append(out, q.a.Span, q.b.Span)
+		rest[i].Subject = nil
+	}
+	return out
 }

@@ -220,6 +220,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				}
 			}
 		}
+		if len(u.rows) != 0 {
+			b.parameterUses(&u, body, "")
+		}
 		setup = append(slices.Clone(setup), b.hooks...)
 	}
 	prev, count := b.shadow, b.count

@@ -27,7 +27,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	if len(data) > 4<<20 {
 		return fmt.Errorf("file exceeds 4 MiB")
 	}
-	s := source{path, lang, data}
+	s := source{path: path, lang: lang, data: data, bindings: &jsBindings{}}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(s)

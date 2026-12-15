@@ -160,7 +160,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if right == nil {
 			e.variant = "unknown"
 		}
-		e.args = []term{b.term(right, 0)}
+		input := b.term(right, 0)
+		if input.kind == "id" && (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") {
+			input.name = b.enclosingBound(n, input.raw)
+		}
+		e.args = []term{input}
 		e.body = sub(field(n, "body"))
 	case "try_statement":
 		e.op = "try"
