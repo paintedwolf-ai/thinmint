@@ -2,6 +2,9 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Changes to the release surface run the full dry run; the release job stays tag-only.
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'version.go', 'go.mod', 'go.sum']
   # A manual run builds and verifies every platform without creating a release.
   workflow_dispatch:
 permissions:
