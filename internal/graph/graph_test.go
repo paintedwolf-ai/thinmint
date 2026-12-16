@@ -233,7 +233,7 @@ func TestUncertainScopes(t *testing.T) {
 		"a.test.js": `it('case',()=>{const expect = () => 1; expect(3).toBe(3)})`,
 	} {
 		r := one(t, path, source)
-		if !r.Incomplete || len(r.Reasons) == 0 {
+		if !r.Incomplete() || len(r.Reasons) == 0 {
 			t.Fatal(r)
 		}
 		for _, p := range r.Paths {

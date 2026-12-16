@@ -25,7 +25,7 @@ func companionCalls(t *graph.Test) []companion {
 			continue
 		}
 		one := companion{target: op.Target, site: op.Span}
-		if !t.Incomplete && len(t.Checks) <= 64 && len(op.Results) == 1 && len(t.Operations) <= 128 {
+		if !t.Incomplete() && len(t.Checks) <= 64 && len(op.Results) == 1 && len(t.Operations) <= 128 {
 			v := op.Results[0]
 			if !v.Unknown && !v.Killed {
 				for _, c := range t.Checks {

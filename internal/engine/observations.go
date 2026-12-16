@@ -18,7 +18,7 @@ type observation struct {
 func (a *arena) observations(n *node, t *graph.Test) {
 	var groups []*node
 	n.Fields["observations"] = groups
-	if t.Incomplete {
+	if t.Incomplete() {
 		incomplete(n, "observations")
 	}
 	if len(t.Checks) > 256 {
@@ -55,7 +55,7 @@ func (a *arena) observations(n *node, t *graph.Test) {
 		}
 		a.field(w, "result", o.result)
 		w.Fields["checks"], w.Fields["others"] = many(a, o.checks), many(a, o.others)
-		if t.Incomplete || n.Incomplete["observations"] {
+		if t.Incomplete() || n.Incomplete["observations"] {
 			incomplete(w, "others")
 			if t.LocalResult != o.result {
 				incomplete(w, "checks")

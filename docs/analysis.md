@@ -83,6 +83,17 @@ See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
 
 ## Local evidence after opaque setup
 
+Each construct thinmint cannot type is recorded as an unknown with a reason, a site and an extent. The diagnostics report lists them as causes.
+
+| Extent | What it covers |
+| --- | --- |
+| call | A call with no summary, including an assertion with unknown semantics. It may check or change its receiver, every argument that is not an immutable literal and anything reachable from them. It returns a fresh value that depends on them, and it may fail. |
+| variable | Later reads of a local that a closure assigns. |
+| construct | An unknown context manager, fixture hook, unsupported control statement or unsupported mock configuration. It covers its block and the rest of the path. |
+| declaration | Parse loss, a budget, an unsupported declaration, ambiguous rows or a shadowed handle. It covers the whole declaration. |
+
+An unknown call cannot rebind a local of its caller, touch a value it was not given or suppress the failure of a later check. A later call depends on it only through a shared receiver or argument. thinmint assumes that no call inspects or rewrites its caller's frame by reflection. A path through unknown calls lists them as assumptions: the path holds only if each of them returns. Paths are built for every declaration without a declaration unknown. Claims still treat an unknown of any extent as incomplete evidence for the whole declaration.
+
 A direct call with literal inputs can have a closed set of observations even when earlier calls have unknown effects. thinmint requires a straight sequence of checks on that fresh result with literal comparison operands. Writes, unknown cleanup, other potentially interfering calls and branches prevent the local proof. The test remains incomplete. The example describes the checks if reached and gives no assurance that setup succeeds.
 
 For Go testing helpers, thinmint also recognizes a direct panic guard and a successful return followed by unconditional fatal reporting. Optional variadic arguments may supply diagnostics when the guard is independent of that parameter. The check comes from the helper body. A local package named assert does not imply Testify semantics.

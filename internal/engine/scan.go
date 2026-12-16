@@ -247,16 +247,12 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
 		}
-		if current.bad[t.Path] {
-			t.Incomplete = true
-			t.Reasons = append(t.Reasons, "incomplete source")
-		}
 		r.Run.Tests++
 		r.Run.Languages[t.Lang]++
 		if t.Skipped {
 			r.Run.Skipped++
 		}
-		if t.Incomplete {
+		if t.Incomplete() {
 			r.Run.Unresolved++
 		}
 		if len(t.Checks) == 0 && !t.Skipped {
@@ -335,7 +331,7 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 		r.recordDiagnostics(g, t)
 	}
 	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
-	if t.Incomplete || len(t.Checks) == 0 || len(g.Reasons) > 0 {
+	if t.Incomplete() || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
 	if t.Skipped {

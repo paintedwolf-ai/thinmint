@@ -19,14 +19,14 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	LocalResult                  *Value
-	opaqueUntil                  int
 	HasWrites                    bool
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
 	Span
 	Name, Lang            string
-	Skipped, Incomplete   bool
+	Skipped               bool
+	Unknowns              []*Unknown
 	Reasons, Dependencies []string
 	Checks                []*Check
 	Values                []*Value
@@ -117,7 +117,13 @@ type Effect struct {
 }
 type Path struct {
 	// Guard identifies the sole dynamic branch when a path has just one.
-	Guard                                                        *Value
+	Guard *Value
+	// Assumptions are the unknown calls the path passes. The path holds
+	// only if each of them returns.
+	Assumptions []*Operation
+	// Construct marks a path that passes a construct unknown. It is unknown
+	// from that construct onward.
+	Construct                                                    bool
 	TookThen                                                     bool
 	Checks                                                       []*Check
 	Visits                                                       []*Visit
@@ -137,25 +143,159 @@ type Loop struct {
 	Checks  []*Check
 }
 
+// Extent bounds what an unknown can affect, from narrowest to widest.
+type Extent int
+
+const (
+	// CallExtent is a call without a summary or table row. It may check or
+	// change its receiver, its non-literal arguments and anything reachable
+	// from them, return a fresh value that depends on them, or fail.
+	CallExtent Extent = iota + 1
+	// VariableExtent covers later reads of a local that a closure assigns.
+	VariableExtent
+	// ConstructExtent covers its block and the rest of the path.
+	ConstructExtent
+	// DeclarationExtent covers the whole declaration.
+	DeclarationExtent
+)
+
+func (e Extent) String() string {
+	switch e {
+	case CallExtent:
+		return "call"
+	case VariableExtent:
+		return "variable"
+	case ConstructExtent:
+		return "construct"
+	case DeclarationExtent:
+		return "declaration"
+	}
+	return "none"
+}
+
+// Unknown is a construct thinmint could not type. Reach lists the values a
+// call or variable unknown may touch. Values that depend on them are reached
+// too. A call cannot rebind a caller's local, touch a value it was not
+// given or suppress the failure of a later check.
+type Unknown struct {
+	Reason string
+	Site   Span
+	Extent Extent
+	Call   *Operation
+	Reach  []*Value
+}
+
 // ParseLoss reports a declaration that contains or reads parse loss. It is
 // not lowered and is never paired across revisions.
 func (t *Test) ParseLoss() bool { return t.lost }
 
-func (t *Test) unknown(reason string) { t.unknownAt(reason, t.Span) }
-func (t *Test) unknownAt(reason string, site Span) {
-	t.Incomplete = true
-	if site.Path != t.Path || site.End == 0 {
-		t.opaqueUntil = t.End
-	} else {
-		t.opaqueUntil = max(t.opaqueUntil, site.End)
+// Incomplete reports any unknown of any extent.
+func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
+
+// Widest returns the widest extent among the unknowns, or zero.
+func (t *Test) Widest() Extent {
+	var widest Extent
+	for _, u := range t.Unknowns {
+		widest = max(widest, u.Extent)
 	}
-	if !slices.Contains(t.Reasons, reason) {
-		t.Reasons = append(t.Reasons, reason)
+	return widest
+}
+
+// Unresolvable records a declaration unknown found outside lowering.
+func (t *Test) Unresolvable(reason string) { t.declarationUnknown(reason, t.Span) }
+
+func (t *Test) record(u *Unknown) {
+	t.Unknowns = append(t.Unknowns, u)
+	if !slices.Contains(t.Reasons, u.Reason) {
+		t.Reasons = append(t.Reasons, u.Reason)
 		if t.ReasonSites == nil {
 			t.ReasonSites = map[string]Span{}
 		}
-		t.ReasonSites[reason] = site
+		t.ReasonSites[u.Reason] = u.Site
 	}
+}
+
+func (t *Test) declarationUnknown(reason string, site Span) {
+	t.record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
+}
+
+func (t *Test) constructUnknown(reason string, site Span) {
+	t.record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
+}
+
+func (t *Test) variableUnknown(reason string, site Span, value *Value) {
+	t.record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
+}
+
+// callUnknown records a call under the default call model. Immutable
+// literals cannot be changed, so they are never reached.
+func (t *Test) callUnknown(reason string, site Span, op *Operation, inputs []*Value) {
+	u := &Unknown{Reason: reason, Site: site, Extent: CallExtent, Call: op}
+	for _, v := range inputs {
+		if v != nil && !literal(v) && !slices.Contains(u.Reach, v) {
+			u.Reach = append(u.Reach, v)
+		}
+	}
+	t.record(u)
+}
+
+// Reached reports whether a call or variable unknown may have touched v.
+// An unknown touches the values it reaches and anything reachable from
+// them, and v is reached when it depends on a touched value. Construct and
+// declaration unknowns act on paths and the whole declaration instead.
+func (t *Test) Reached(v *Value) bool {
+	touched := map[*Value]bool{}
+	var mark func(*Value)
+	mark = func(x *Value) {
+		if x == nil || touched[x] || literal(x) {
+			return
+		}
+		touched[x] = true
+		for _, d := range x.Deps {
+			mark(d)
+		}
+	}
+	for _, u := range t.Unknowns {
+		if u.Extent == CallExtent || u.Extent == VariableExtent {
+			for _, r := range u.Reach {
+				mark(r)
+			}
+		}
+	}
+	seen := map[*Value]bool{}
+	var depends func(*Value) bool
+	depends = func(x *Value) bool {
+		if x == nil || seen[x] {
+			return false
+		}
+		seen[x] = true
+		if touched[x] {
+			return true
+		}
+		return slices.ContainsFunc(x.Deps, depends)
+	}
+	return depends(v)
+}
+
+func literal(v *Value) bool {
+	switch v.Kind {
+	case "number", "text", "bool", "null":
+		return len(v.Args) == 0 && len(v.Deps) == 0
+	}
+	return false
+}
+
+// opaqueEnd is the end of the last in-file unknown site, or the end of the
+// declaration when an unknown lies elsewhere.
+func (t *Test) opaqueEnd() int {
+	end := 0
+	for _, u := range t.Unknowns {
+		if u.Site.Path != t.Path || u.Site.End == 0 {
+			return t.End
+		}
+		end = max(end, u.Site.End)
+	}
+	return end
 }
 
 func (v *Value) StringValue() (string, bool) {

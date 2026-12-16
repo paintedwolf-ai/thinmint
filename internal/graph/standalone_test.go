@@ -19,7 +19,7 @@ func TestPythonAssertionRoles(t *testing.T) {
 	}
 	for _, src := range []string{"from other import assert_equal as verify\ndef test_value():\n verify(got,want)", "from numpy.testing import assert_equal as verify\ndef test_value(verify):\n verify(got,want)", "from numpy.testing import assert_equal as verify\ndef test_value():\n verify=other\n verify(got,want)"} {
 		u := one(t, "test_array.py", src)
-		if len(u.Checks) > 0 || !u.Incomplete {
+		if len(u.Checks) > 0 || !u.Incomplete() {
 			t.Fatal(u)
 		}
 	}
@@ -50,7 +50,7 @@ func TestValue(ctx *testing.T){guard(ctx,42,compute())}`, p)
 		u := one(t, "q_test.go", `package q
 import verify "github.com/stretchr/testify/assert"
 func TestA(ctx *testing.T){`+body+"}")
-		if len(u.Checks) != 0 || !u.Incomplete {
+		if len(u.Checks) != 0 || !u.Incomplete() {
 			t.Fatal(u)
 		}
 	}
@@ -78,7 +78,7 @@ func TestRustDirectForwarding(t *testing.T) {
 	}
 	for _, rule := range []string{"($x:expr,$y:expr)=>{assert_eq!($x,$x)}", "($x:expr,$y:expr)=>{assert_eq!($x,$y)};()=>{}", "($x:expr,$y:expr)=>{assert_eq!($x+1,$y)}"} {
 		u := one(t, "lib.rs", "macro_rules! compare {"+rule+"}\n#[test] fn t(){compare!(a,b);}")
-		if !u.Incomplete || len(u.Checks) != 0 {
+		if !u.Incomplete() || len(u.Checks) != 0 {
 			t.Fatal(u)
 		}
 	}
@@ -101,9 +101,16 @@ func TestRows(parent *testing.T){
 	if wants != "24" {
 		t.Fatalf("lost subtest bindings %q", wants)
 	}
+	// An opaque manager is a construct unknown: paths exist, but every path
+	// through it is unknown from the manager onward and never successful.
 	py := one(t, "test_array.py", "from numpy.testing import assert_equal\ndef test_values():\n with elements() as rows:\n  for row in rows:\n   assert_equal(row, 1)\n")
-	if !py.Incomplete || len(py.Paths) > 0 || len(py.Checks) != 1 {
+	if !py.Incomplete() || py.Widest() != ConstructExtent || len(py.Paths) == 0 || len(py.Checks) != 1 {
 		t.Fatal(py)
+	}
+	for _, p := range py.Paths {
+		if !p.Construct || !p.Unknown || p.Successful {
+			t.Fatalf("path escaped the manager: %+v", p)
+		}
 	}
 }
 
@@ -114,7 +121,7 @@ import "testing"
 func expect(tb testing.TB,n int){tb.Helper();if n!=3{tb.Fatal()}}
 func load(label string,h *testing.T) int {expect(h,read());return 2}
 func TestA(active *testing.T){v:=load("key",`+arg+`);if v!=2{active.Fatal()}}`)
-		if (len(u.Checks) == 2) != (arg == "active") || u.Incomplete != (arg == "other") {
+		if (len(u.Checks) == 2) != (arg == "active") || u.Incomplete() != (arg == "other") {
 			t.Fatalf("%s: %+v", arg, u)
 		}
 	}
@@ -131,7 +138,7 @@ func TestA(t *testing.T){ensure(t,ok());verify(t,run());verify(t,send(),"label")
 		t.Fatalf("%+v", u)
 	}
 	u = one(t, "q_test.go", pre+"\nfunc panic(s string){}")
-	if len(u.Checks) != 2 || !u.Incomplete {
+	if len(u.Checks) != 2 || !u.Incomplete() {
 		t.Fatal(u)
 	}
 }

@@ -204,14 +204,14 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["constraints"] = links
-		if v.Incomplete {
+		if v.Incomplete() {
 			incomplete(n, "constraints")
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
-		n.Fields["paths"] = many(a, v.Paths)
-		if v.Incomplete {
+		n.Fields["paths"] = many(a, modeledPaths(v))
+		if v.Incomplete() {
 			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
 		}
 		var pairs []*node
@@ -271,7 +271,7 @@ func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 		c.Fields["parameters"] = many(a, t.Parameters)
 		c.Fields["operations"] = many(a, t.Operations)
 		a.insights(t)
-		if t.Incomplete {
+		if t.Incomplete() {
 			incomplete(c, "checks", "operations", "parameters")
 		}
 		for _, other := range cases {
@@ -306,7 +306,7 @@ func (a *arena) revision(c *change) fields {
 		incomplete(n, "losses")
 	}
 	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
-	if c.before.Incomplete || c.after.Incomplete {
+	if c.before.Incomplete() || c.after.Incomplete() {
 		incomplete(n, "added", "removed", "pairs")
 	}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
@@ -322,4 +322,13 @@ func deps(v *graph.Value) []*graph.Value {
 		return v.Deps
 	}
 	return slices.Concat(v.Deps, v.Args)
+}
+
+// modeledPaths are the paths a claim may use. Any unknown withholds them,
+// as it withholds every other whole-test fact.
+func modeledPaths(t *graph.Test) []*graph.Path {
+	if t.Incomplete() {
+		return nil
+	}
+	return t.Paths
 }

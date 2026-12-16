@@ -18,7 +18,7 @@ func TestTapeCallbackRoles(t *testing.T) {
      check.notOk(value.error,'message')
      check.throws(()=>lookup(),TypeError,'diagnostic')
    })`)
-			if x.Framework != "tape" || x.Incomplete || len(x.Checks) != 5 {
+			if x.Framework != "tape" || x.Incomplete() || len(x.Checks) != 5 {
 				t.Fatalf("%s: %+v", path, x)
 			}
 			for i, kind := range []string{"equal", "equal", "truthy", "falsy", "throws"} {
@@ -47,7 +47,7 @@ func TestTapeCallbackRoles(t *testing.T) {
 			{"later(()=>a.ok(1));a.end()", 0, true},
 		} {
 			x := one(t, path, "const run=require('tape');run('test',a=>{"+tt.body+"})")
-			if len(x.Checks) != tt.checks || x.Incomplete != tt.incomplete {
+			if len(x.Checks) != tt.checks || x.Incomplete() != tt.incomplete {
 				t.Errorf("%s %s: %+v", path, tt.body, x)
 			}
 		}
@@ -68,12 +68,12 @@ func TestSettledMatcher(t *testing.T) {
 		} {
 			x := one(t, path, "import {expect as check} from 'vitest'; it('async',async()=>{const p=fetchValue();"+tt.stmt+"})")
 			if tt.exit == "" {
-				if !x.Incomplete || tt.kind == "" && len(x.Checks) != 0 {
+				if !x.Incomplete() || tt.kind == "" && len(x.Checks) != 0 {
 					t.Errorf("%s %s: %+v", path, tt.stmt, x)
 				}
 				continue
 			}
-			if len(x.Checks) != 1 || x.Incomplete {
+			if len(x.Checks) != 1 || x.Incomplete() {
 				t.Fatalf("%s %s: %+v", path, tt.stmt, x)
 			}
 			c := x.Checks[0]
@@ -83,7 +83,7 @@ func TestSettledMatcher(t *testing.T) {
 		}
 		x := one(t, path, `import {expect as verify} from "@jest/globals";
    it('x',async()=>{const check=verify; const item=await read(); check(item.name).toEqual('x')})`)
-		if len(x.Checks) != 1 || x.Incomplete || !depends(x.Checks[0].Operands[0], x.Operations[0].Results[0]) {
+		if len(x.Checks) != 1 || x.Incomplete() || !depends(x.Checks[0].Operands[0], x.Operations[0].Results[0]) {
 			t.Errorf("%s: %+v", path, x)
 		}
 	}
@@ -97,7 +97,7 @@ func TestRenderedBinding(t *testing.T) {
    expect(rows).toHaveLength(2)
    expect(rows[0].textContent).toBe('first')
  })`)
-	if x.Incomplete || len(x.Checks) != 2 || len(x.Operations) < 2 {
+	if x.Incomplete() || len(x.Checks) != 2 || len(x.Operations) < 2 {
 		t.Fatal(x)
 	}
 	count, payload := x.Checks[0], x.Checks[1]
@@ -106,10 +106,10 @@ func TestRenderedBinding(t *testing.T) {
 	}
 	y := one(t, "suite.test.tsx", prefix+`it('view',()=>{const view=mount(<List/>);view.rerender(<Other/>);expect(view.getAllByRole('row')).toHaveLength(2)})`)
 	z := one(t, "suite.test.tsx", prefix+`it('view',()=>{mount(<List/>);mount(<Other/>);expect(dom.getAllByRole('row')).toHaveLength(2)})`)
-	if !z.Incomplete {
+	if !z.Incomplete() {
 		t.Fatal(z)
 	}
-	if !y.Incomplete {
+	if !y.Incomplete() {
 		t.Fatal(y)
 	}
 }

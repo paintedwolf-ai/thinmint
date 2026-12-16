@@ -57,7 +57,7 @@ func TestRows(t *testing.T){
 			found = true
 			name, code, idle := row.Parameters[0], row.Parameters[1], row.Parameters[2]
 			if c.use == paramOpaque {
-				if !code.Unknown || !idle.Unknown || !row.Incomplete {
+				if !code.Unknown || !idle.Unknown || !row.Incomplete() {
 					t.Errorf("escaped record treated as resolved: %s", c.body)
 				}
 			} else if !name.Used || code.Used != (c.use == paramReferenced) || code.Unknown || idle.Used || idle.Unknown {
@@ -80,7 +80,7 @@ func TestIndirectRowBindingsStayUnknown(t *testing.T) {
 			t.Fatalf("%s: %d rows", path, len(rows))
 		}
 		for _, row := range rows {
-			if !row.Incomplete || len(row.Parameters) != 1 || !row.Parameters[0].Unknown {
+			if !row.Incomplete() || len(row.Parameters) != 1 || !row.Parameters[0].Unknown {
 				t.Fatalf("%s: unresolved binding treated as known: %+v", path, row)
 			}
 		}

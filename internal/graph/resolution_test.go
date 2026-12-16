@@ -75,7 +75,7 @@ func TestCompilerBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := idx.Lowerer(nil)("math_test.go")[0]
-	if !u.Incomplete || !slices.Contains(u.Reasons, "Go binding byte limit") {
+	if !u.Incomplete() || !slices.Contains(u.Reasons, "Go binding byte limit") {
 		t.Fatalf("missing limit %+v", u)
 	}
 }
@@ -102,7 +102,7 @@ func TestTypeScriptToolBoundary(t *testing.T) {
 func TestFrameworkEffectReceiver(t *testing.T) {
 	const start = "package p\nfunc TestX(handle *testing.T){"
 	x := one(t, "suite_test.go", start+`handle.Parallel();handle.Setenv("x","y")}`)
-	if x.Incomplete || len(x.Operations) != 2 {
+	if x.Incomplete() || len(x.Operations) != 2 {
 		t.Fatalf("framework calls: %+v", x)
 	}
 	for _, op := range x.Operations {
@@ -111,7 +111,7 @@ func TestFrameworkEffectReceiver(t *testing.T) {
 		}
 	}
 	for _, body := range []string{"other.Parallel()", "handle:=other;handle.Parallel()"} {
-		if y := one(t, "suite_test.go", start+body+"}"); !y.Incomplete {
+		if y := one(t, "suite_test.go", start+body+"}"); !y.Incomplete() {
 			t.Errorf("resolved unrelated receiver: %s", body)
 		}
 	}
