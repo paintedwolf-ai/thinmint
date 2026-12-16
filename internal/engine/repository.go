@@ -22,10 +22,13 @@ type snapshot struct {
 	selected map[string]bool
 	bad      map[string]bool
 	tracked  map[string]bool
-	digest   string
-	warnings []string
-	lower    func(string) []*graph.Test
-	support  int
+	// production maps each readable file to a digest of its production
+	// source. Test-only files are absent.
+	production map[string]string
+	digest     string
+	warnings   []string
+	lower      func(string) []*graph.Test
+	support    int
 }
 
 func gitCommand(args ...string) *exec.Cmd {
@@ -242,6 +245,7 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
+	s.production = index.Production()
 	if err := index.BindTypeScript(); err != nil {
 		return nil, err
 	}

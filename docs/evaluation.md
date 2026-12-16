@@ -57,6 +57,24 @@ lineage or source hash shared by both splits. Manually check near duplicates.
 Inconsistent file hashes in one snapshot and duplicate declaration identities
 are errors.
 
+With `--changed BASE`, a unit for a paired declaration also carries `delta`:
+the checks `retained`, `added` and `removed` relative to its base
+declaration. The counts use the same check comparison as the change rules:
+a check equals another with the same kind and operand keys, counted as a
+multiset, so reordering checks retains them. `sources_changed` is true when
+production source of a supported language differs between the two
+revisions: any file that is not a test file, and the code outside test
+declarations in Rust files. Tracked text fixtures do not count. `complete` is
+false when either side has unresolved analysis that can hide checks, so the
+counts cover only recognized checks. Added, ambiguous and unpaired
+declarations and files with parse loss on either side have no `delta`.
+
+A finding's `binding_key` identifies the value it binds by kind, operation,
+inputs and resolved target. Unlike the run-local `binding`, the same value
+keeps its key in another revision of the declaration, so findings can be
+compared across `scan --at` reports. Redaction replaces it with a run-local
+token.
+
 ## Draw and blind
 
 ```sh

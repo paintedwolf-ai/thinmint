@@ -131,8 +131,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
 	var left, right map[string]string
+	sourcesChanged := false
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
+		sourcesChanged = !maps.Equal(old.production, current.production)
 	}
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -178,7 +180,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove, sourcesChanged)
 				reports[i] = part
 			}
 		}()
@@ -215,7 +217,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	r.compareIterationEvidence(companions)
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
 
 	priorNames := map[string]bool{}
 	names := map[string]int{}
@@ -300,6 +302,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			}
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if !parseLoss(prev) && !parseLoss(t) {
+				g.delta = checkDelta(prev, t, sourcesChanged)
+			}
 			if change := delta(prev, t); change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
@@ -338,7 +343,7 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	if o.Diagnostics {
 		r.recordDiagnostics(g, t)
 	}
-	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
+	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Delta: g.delta}
 	if t.Incomplete || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
