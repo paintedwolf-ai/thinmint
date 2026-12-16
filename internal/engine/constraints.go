@@ -238,7 +238,7 @@ func requirements(t *graph.Test) (domain, bool) {
 // candidate even when the new checks (e.g. presence) no longer name a type.
 func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 	d := domain{kind: typHint}
-	if t == nil || t.Skipped || t.Incomplete() || len(t.Checks) == 0 || len(t.Checks) > 256 {
+	if t == nil || t.Skipped || t.Widest() > graph.VariableExtent || len(t.Checks) == 0 || len(t.Checks) > 256 {
 		return d, false
 	}
 	for _, route := range t.Paths {
@@ -276,7 +276,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 	if d.kind == "" && len(d.checks) == 1 && (d.checks[0].op == "truthy" || d.checks[0].op == "falsy") {
 		d.kind = "bool"
 	}
-	return d, d.kind != ""
+	return d, d.kind != "" && t.Supports(d.subject)
 }
 func (d domain) replay(x answer) query.Truth {
 	if x.Kind != d.kind {
@@ -386,7 +386,7 @@ func common(tests []*graph.Test) (answer, bool) {
 	var ds []domain
 	for _, t := range tests {
 		d, ok := requirements(t)
-		if !ok || t.Incomplete() {
+		if !ok {
 			return answer{}, false
 		}
 		ds = append(ds, d)

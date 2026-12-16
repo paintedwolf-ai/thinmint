@@ -21,6 +21,8 @@ rules:
               - visit.iterations
               - 0
             - call: [loop.checks_element, visit.loop]
+            - not:
+                fact: [reached, test, visit.loop.element]
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
@@ -34,7 +36,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
+      - fact: [closed_checks, test]
       - call: [check.vacuous, item]
       - every:
           from: test.checks

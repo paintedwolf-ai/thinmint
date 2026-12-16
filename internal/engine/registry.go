@@ -26,7 +26,7 @@ func Registry() query.Registry {
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
 			"CheckPair":             {"left": "Check", "right": "Check"},
-			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation"},
+			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
@@ -106,7 +106,8 @@ func Registry() query.Registry {
 	add("nonexact", "Case")
 	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
 	add("accepts_pair", "CasePair", "PairSubstitute")
-	add("complete skipped joint_path", "Test")
+	add("complete closed_checks skipped joint_path", "Test")
+	add("reached", "Test", "Value")
 	add("accepts_before accepts_after", "Change", "Value")
 	return r
 }

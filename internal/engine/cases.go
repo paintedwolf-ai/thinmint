@@ -58,7 +58,7 @@ func isolated(t *graph.Test) bool {
 	return ok && d.subject == v && len(t.Paths) == 1
 }
 func compareCases(a, b *graph.Test, op string) query.Truth {
-	if a.Incomplete() || b.Incomplete() {
+	if !a.Supports(producer(a)) || !b.Supports(producer(b)) {
 		return query.Unknown
 	}
 	x, y := producer(a), producer(b)
@@ -127,7 +127,7 @@ func bucket(t *graph.Test) string {
 func swapped(p *casePair) (answer, bool) {
 	x, ok := requirements(p.a)
 	y, ok2 := requirements(p.b)
-	if !ok || !ok2 || x.kind != y.kind || p.a.Incomplete() || p.b.Incomplete() {
+	if !ok || !ok2 || x.kind != y.kind || !p.a.Supports(producer(p.a)) || !p.b.Supports(producer(p.b)) {
 		return answer{}, false
 	}
 	var first answer
@@ -270,7 +270,7 @@ func (c *change) replay(x answer, before bool) query.Truth {
 }
 
 func delta(before, after *graph.Test) *change {
-	if before.Skipped || before.Incomplete() || after.Incomplete() || before.Lang != after.Lang {
+	if before.Skipped || !before.ChecksClosed() || !after.ChecksClosed() || before.Lang != after.Lang {
 		return nil
 	}
 	c := &change{before: before, after: after, removed: residual(before.Checks, after.Checks), added: residual(after.Checks, before.Checks)}

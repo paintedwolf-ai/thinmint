@@ -10,7 +10,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
+      - fact: [closed_checks, test]
       - call: [check.affirmative, item]
       - exists:
           from: test.loops
@@ -36,9 +36,10 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
       - fact: [membership, item]
       - fact: [collection, item.subject]
+      - not:
+          fact: [reached, test, item.subject]
       - none:
           from: test.operations
           as: op

@@ -161,6 +161,7 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["checks"] = many(a, v.Checks)
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)
+		n.Fields["assumptions"] = many(a, v.Assumptions)
 		if v.Unknown {
 			incomplete(n, "checks", "operations", "visits")
 		}
@@ -204,15 +205,22 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["constraints"] = links
-		if v.Incomplete() {
+		if !v.ChecksClosed() {
 			incomplete(n, "constraints")
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["paths"] = many(a, modeledPaths(v))
-		if v.Incomplete() {
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "paths", "loops", "parameters", "pairs")
+		// Hidden checks can exist only on values an unknown reaches.
+		switch {
+		case v.Widest() > graph.VariableExtent:
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs")
+		case !v.ChecksClosed():
+			incomplete(n, "subjects", "checks", "pairs")
+		}
+		if v.Widest() == graph.DeclarationExtent {
+			incomplete(n, "paths")
 		}
 		var pairs []*node
 		visited := 0
@@ -271,7 +279,7 @@ func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 		c.Fields["parameters"] = many(a, t.Parameters)
 		c.Fields["operations"] = many(a, t.Operations)
 		a.insights(t)
-		if t.Incomplete() {
+		if !t.ChecksClosed() {
 			incomplete(c, "checks", "operations", "parameters")
 		}
 		for _, other := range cases {
@@ -306,7 +314,7 @@ func (a *arena) revision(c *change) fields {
 		incomplete(n, "losses")
 	}
 	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
-	if c.before.Incomplete() || c.after.Incomplete() {
+	if !c.before.ChecksClosed() || !c.after.ChecksClosed() {
 		incomplete(n, "added", "removed", "pairs")
 	}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
@@ -324,10 +332,10 @@ func deps(v *graph.Value) []*graph.Value {
 	return slices.Concat(v.Deps, v.Args)
 }
 
-// modeledPaths are the paths a claim may use. Any unknown withholds them,
-// as it withholds every other whole-test fact.
+// modeledPaths are the paths a claim may use. A declaration unknown
+// withholds them all. A path through a construct unknown is never successful.
 func modeledPaths(t *graph.Test) []*graph.Path {
-	if t.Incomplete() {
+	if t.Widest() == graph.DeclarationExtent {
 		return nil
 	}
 	return t.Paths

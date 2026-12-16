@@ -178,7 +178,7 @@ func independentSlot(arg, v *graph.Value) bool {
 // Check whether all modeled checks run together, without an optional
 // branch, exception or loop that may bypass one of them.
 func jointPath(t *graph.Test) bool {
-	if t.Incomplete() || len(t.Paths) == 0 || len(t.Checks) == 0 {
+	if t.Widest() > graph.VariableExtent || len(t.Paths) == 0 || len(t.Checks) == 0 {
 		return false
 	}
 	for _, p := range t.Paths {

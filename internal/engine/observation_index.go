@@ -103,7 +103,7 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 	if m, ok := a.indexed[t]; ok {
 		return m
 	}
-	empty := !t.Incomplete() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.Paths[0].Successful && !t.Paths[0].Unknown
+	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.Paths[0].Successful && !t.Paths[0].Unknown
 	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
 	a.indexed[t] = b.index
 	for _, op := range t.Operations {
@@ -136,7 +136,7 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 	}
 	for _, op := range t.Operations {
 		info := b.index[op]
-		if b.budget <= 0 || !b.closed && (t.LocalResult == nil || t.LocalResult.Origin != op) {
+		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
 			info.complete = false
 		}
 		if len(info.observations) == 0 {

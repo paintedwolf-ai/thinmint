@@ -58,7 +58,6 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
-	t.LocalResult = t.localResult(f.steps)
 	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t

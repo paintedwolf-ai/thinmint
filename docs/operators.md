@@ -26,7 +26,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Observation`  checks []Check, others []Check, result Value
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value, summary Summary
 - `Output`  identity Value, inputs []Value, result Value
-- `Path`  checks []Check, compared Value, constant Value, guard Value, operations []Operation, visits []LoopVisit
+- `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, guard Value, operations []Operation, visits []LoopVisit
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
 - `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, results []Value, subjects []Value, values []Value
@@ -61,6 +61,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `call_free(Slice)`
 - `caught_failure(Path)`
 - `check_kind(Check, ObservationKind)`
+- `closed_checks(Test)`
 - `collection(Value)`
 - `complementary(Check, Value)`
 - `complete(Test)`
@@ -118,6 +119,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `projects_from(Value, Value)`
 - `pure(Operation)`
 - `reachable(Check)`
+- `reached(Test, Value)`
 - `resolved_output(Output)`
 - `returned_expression(Operation, Value)`
 - `same(T, T)`

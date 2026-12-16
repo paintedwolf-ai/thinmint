@@ -35,7 +35,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
+      - not:
+          fact: [reached, test, item.left.subject]
       - call: [constraint.equivalent, item.left, item.right]
   witness: implication
   risk: These checks accept the same values.
@@ -50,7 +51,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
+      - not:
+          fact: [reached, test, item.left.subject]
       - any:
         - fact: [implies, item.left, item.right]
         - fact: [implies, item.right, item.left]

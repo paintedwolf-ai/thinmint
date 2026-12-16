@@ -113,6 +113,9 @@ func evidence(x any) string {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
+		for _, op := range v.Assumptions {
+			events = append(events, fmt.Sprintf("assuming %s at line %d returns", clip(op.Name), op.Line))
+		}
 		return strings.Join(events, ", ")
 	}
 	return ""

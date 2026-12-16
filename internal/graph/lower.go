@@ -185,6 +185,18 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.args = []term{b.term(cond, 0)}
 		e.body = sub(cons)
 		e.other = sub(alt)
+		// A Testify assertion used as a condition checks before it branches,
+		// and its false branch has already failed the test.
+		if b.lang == "go" && kind(cond) == "call_expression" {
+			if check, ok := b.testify(u, cond, b.text(field(cond, "function"))); ok && check.op == "check" {
+				add(check)
+				failure := event{op: "nonfatal", at: b.span(cond)}
+				if slices.Contains(check.names, "github.com/stretchr/testify/require") {
+					failure.op = "fail"
+				}
+				e.other = append([]event{failure}, e.other...)
+			}
+		}
 	case "for_statement", "for_in_statement", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
 		left, right := field(n, "left"), field(n, "right")

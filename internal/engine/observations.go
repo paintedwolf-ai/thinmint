@@ -18,7 +18,7 @@ type observation struct {
 func (a *arena) observations(n *node, t *graph.Test) {
 	var groups []*node
 	n.Fields["observations"] = groups
-	if t.Incomplete() {
+	if !t.ChecksClosed() {
 		incomplete(n, "observations")
 	}
 	if len(t.Checks) > 256 {
@@ -55,11 +55,11 @@ func (a *arena) observations(n *node, t *graph.Test) {
 		}
 		a.field(w, "result", o.result)
 		w.Fields["checks"], w.Fields["others"] = many(a, o.checks), many(a, o.others)
-		if t.Incomplete() || n.Incomplete["observations"] {
+		if n.Incomplete["observations"] {
 			incomplete(w, "others")
-			if t.LocalResult != o.result {
-				incomplete(w, "checks")
-			}
+		}
+		if !t.Supports(o.result) {
+			incomplete(w, "checks")
 		}
 		groups = append(groups, w)
 	}
@@ -70,7 +70,7 @@ func (a *arena) observations(n *node, t *graph.Test) {
 // expected operand, projection or alias. Treat uncertain links as unknown.
 func (a *arena) isolatedResult(o *observation) query.Truth {
 	v := o.result
-	if v.Unknown || v.Killed || (o.test.LocalResult != v && !jointPath(o.test)) {
+	if v.Unknown || v.Killed || !o.test.Supports(v) || !jointPath(o.test) {
 		return query.Unknown
 	}
 	for _, c := range o.test.Checks {
