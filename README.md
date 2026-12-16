@@ -85,7 +85,7 @@ go vet ./...
 go build ./...
 ```
 
-Use inert examples where one semantic change distinguishes a weak check from a useful one. Review candidates and quiet cases on a separate local corpus. thinmint is an advisory utility and does not install a CI gate.
+Use inert examples where one semantic change distinguishes a weak check from a useful one. Measure detector changes on pinned open-source repositories with [strengthened-test pairs](docs/evaluation.md#strengthened-test-pairs), and review candidates and quiet cases there. thinmint is an advisory utility and does not install a CI gate.
 
 ## License and contributions
 
