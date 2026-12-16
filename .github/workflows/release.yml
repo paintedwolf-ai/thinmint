@@ -1,0 +1,100 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  # A manual run builds and verifies every platform without creating a release.
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, goos: linux, goarch: amd64}
+          - {runner: ubuntu-24.04-arm, goos: linux, goarch: arm64}
+          - {runner: macos-15-intel, goos: darwin, goarch: amd64}
+          - {runner: macos-15, goos: darwin, goarch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '1'
+      NAME: thinmint-${{ matrix.goos }}-${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # Release binaries never reuse a shared build cache.
+          cache: false
+      - name: Build
+        run: |
+          test "$(go env GOOS)/$(go env GOARCH)" = "${{ matrix.goos }}/${{ matrix.goarch }}"
+          mkdir -p "$RUNNER_TEMP/out"
+          go build -trimpath -o "$RUNNER_TEMP/out/$NAME" .
+      - name: Record version
+        run: |
+          "$RUNNER_TEMP/out/$NAME" version | tee "$RUNNER_TEMP/out/$NAME.version"
+          grep -qx "revision $GITHUB_SHA" "$RUNNER_TEMP/out/$NAME.version"
+      - name: Scan this repository
+        run: |
+          "$RUNNER_TEMP/out/$NAME" scan --all --format json > "$RUNNER_TEMP/out/$NAME.scan.json"
+          test -z "$(git status --porcelain)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+  verify:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: thinmint-*
+          path: dist
+          merge-multiple: true
+      - name: Compare platforms and write checksums
+        working-directory: dist
+        run: |
+          set -o pipefail
+          test "$(ls thinmint-* | grep -cv '\.')" = 4
+          # Every platform must report the same revision, catalog and grammars and the same self-scan.
+          test "$(sha256sum *.version | cut -d' ' -f1 | sort -u | wc -l)" = 1
+          test "$(sha256sum *.scan.json | cut -d' ' -f1 | sort -u | wc -l)" = 1
+          sha256sum $(ls thinmint-* | grep -v '\.') > SHA256SUMS
+          sha256sum *.version *.scan.json
+          cat SHA256SUMS thinmint-linux-amd64.version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/thinmint-*-*64
+            dist/SHA256SUMS
+          if-no-files-found: error
+  release:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Attach to a draft release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes "Verify downloads with sha256sum -c SHA256SUMS." \
+            thinmint-*-*64 SHA256SUMS

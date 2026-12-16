@@ -23,6 +23,7 @@ thinmint scan [options] [paths...]
 thinmint explain [options] FINDING_ID
 thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
+thinmint version
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Run thinmint scan --help for options. Use --all to inspect uncalibrated observations.`
@@ -63,6 +64,17 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	if cmd == "version" {
+		if len(args) > 1 {
+			return errors.New("version takes no arguments")
+		}
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		info, _ := debug.ReadBuildInfo()
+		return writeVersion(os.Stdout, info, plan.Digest)
+	}
 	if !slices.Contains([]string{"rules", "predicates", "scan", "explain"}, cmd) {
 		return errors.New(usage)
 	}
