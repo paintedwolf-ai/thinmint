@@ -170,21 +170,21 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if body == nil || name == "" {
 		return
 	}
-	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, broken: body.HasError()}
+	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, loss: b.lossSite(n)}
+	u.head = u.Start
+	if b.lang == "py" && kind(n.Parent()) == "decorated_definition" {
+		u.head = int(n.Parent().StartByte())
+	}
+	if b.lang == "rs" {
+		for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
+			u.head = int(p.StartByte())
+		}
+	}
 	if test {
-		start := u.Start
-		if b.lang == "py" && kind(n.Parent()) == "decorated_definition" {
-			start = int(n.Parent().StartByte())
-		}
-		if b.lang == "rs" {
-			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
-				start = int(p.StartByte())
-			}
-		}
-		u.fingerprint = sha256.Sum256(b.data[start:u.End])
+		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
 	}
 	u.probe = b.membershipProbe(&u, body)
-	if !u.broken {
+	if u.loss == nil {
 		u.goResults = b.goResults(n)
 	}
 	u.helper = !test && b.testingHelper(n)
@@ -204,7 +204,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.
 	guarded := !test && !b.tests && !u.helper && guardedReturns(body)
-	if !test && (body.EndByte()-body.StartByte() > 8192 || u.broken || !b.tests && !u.helper && !guarded && complexBody(body)) {
+	if !test && (body.EndByte()-body.StartByte() > 8192 || u.loss != nil || !b.tests && !u.helper && !guarded && complexBody(body)) {
 		u.unknown = true
 		b.result = append(b.result, u)
 		return
@@ -295,7 +295,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
-	} else if !u.broken {
+	} else if u.loss == nil {
 		var bodyEvents []event
 		if guard, ok := b.guardHelper(&u, n, body); ok {
 			bodyEvents = []event{guard}

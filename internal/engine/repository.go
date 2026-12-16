@@ -220,6 +220,9 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 		return nil, err
 	}
 	s.lower = index.Lowerer(tracked)
+	for path, affected := range index.ParseLoss() {
+		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))
+	}
 	slices.Sort(s.warnings)
 	return s, nil
 }

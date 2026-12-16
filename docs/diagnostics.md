@@ -32,7 +32,8 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 
 | Stage | Interpretation |
 | --- | --- |
-| skipped | The declaration is skipped or could not be parsed safely. |
+| parse_loss | The declaration contains, overlaps or reads a binding from a syntax error or missing node. It is not lowered and is never paired across revisions. |
+| skipped | The declaration is skipped. |
 | no_checks | thinmint has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
 | assertion_roles | At least one assertion has unresolved semantics. |
 | incomplete_graph | A check is visible but a call, setup or another graph edge remains incomplete. |

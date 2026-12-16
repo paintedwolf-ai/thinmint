@@ -21,6 +21,7 @@ type Test struct {
 	LocalResult                  *Value
 	opaqueUntil                  int
 	HasWrites                    bool
+	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
 	Span
@@ -135,6 +136,10 @@ type Loop struct {
 	Element *Value
 	Checks  []*Check
 }
+
+// ParseLoss reports a declaration that contains or reads parse loss. It is
+// not lowered and is never paired across revisions.
+func (t *Test) ParseLoss() bool { return t.lost }
 
 func (t *Test) unknown(reason string) { t.unknownAt(reason, t.Span) }
 func (t *Test) unknownAt(reason string, site Span) {

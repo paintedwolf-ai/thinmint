@@ -50,12 +50,14 @@ func (r *Report) recordDiagnostics(g *Group, t *graph.Test) {
 			d.Causes = append(d.Causes, c)
 		}
 	}
-	if d.Checks == 0 && !d.Skipped {
+	if d.Checks == 0 && !d.Skipped && !t.ParseLoss() {
 		d.Causes = append(d.Causes, Cause{"no recognized check", d.Declaration})
 	}
 	// This is the earliest observable gap in the graph. It does not
 	// attribute the absence of any particular detector match.
 	switch {
+	case t.ParseLoss():
+		d.Stage = "parse_loss"
 	case d.Skipped:
 		d.Stage = "skipped"
 	case d.Checks == 0:
