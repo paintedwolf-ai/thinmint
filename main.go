@@ -78,6 +78,7 @@ func run(args []string) error {
 	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
+	fs.StringVar(&o.At, "at", "", "scan the committed blobs of a Git revision instead of the working tree")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
 	if requestsRedaction(args) {
