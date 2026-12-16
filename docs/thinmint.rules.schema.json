@@ -1,4 +1,4 @@
-{
+{ "x-scratch": true,
   "$defs": {
     "expression": {
       "additionalProperties": false,
