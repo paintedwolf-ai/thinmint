@@ -37,7 +37,7 @@ func (s source) term(n *node, d int) term {
 	}
 	t.shape = s.shape(n)
 	switch kind(n) {
-	case "range_expression":
+	case "range_expression", "range":
 		if ends := children(n); len(ends) == 2 {
 			t.kind = "interval"
 			t.name = s.text(n.Child(1))
@@ -79,7 +79,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "array", "array_expression", "array_initializer", "list", "tuple", "object", "dictionary", "literal_value":
+	case "array", "array_expression", "array_initializer", "list", "tuple", "object", "dictionary", "literal_value", "hash":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "array_creation_expression":
@@ -97,7 +97,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "binary_expression", "unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
+	case "binary_expression", "binary", "unary_expression", "unary", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
 		if kind(n) == "comparison_operator" && n.ChildCount() == 3 && t.name == "" {
@@ -114,6 +114,11 @@ func (s source) term(n *node, d int) term {
 		if kind(n) == "array_access" {
 			t.name = "index"
 			t.args = s.terms([]*node{field(n, "array"), field(n, "index")}, d+1)
+			break
+		}
+		if kind(n) == "element_reference" {
+			t.name = "index"
+			t.args = s.terms(children(n), d+1)
 			break
 		}
 		if (kind(n) == "subscript" || kind(n) == "index_expression") && t.name == "" {
@@ -189,6 +194,20 @@ func (s source) term(n *node, d int) term {
 				return p
 			}
 		}
+	case "instance_variable":
+		if s.targetReceiver != "" {
+			t.kind = "member"
+			t.receiver = s.targetReceiver
+			t.name = strings.TrimPrefix(t.raw, "@")
+			t.raw = s.targetReceiver + "." + t.name
+			t.args = []term{{kind: "id", raw: s.targetReceiver, at: t.at}}
+		} else {
+			t.kind = "id"
+		}
+	case "constant", "scope_resolution":
+		t.kind = "id"
+	case "simple_symbol", "hash_key_symbol":
+		t.kind = "text"
 	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number":
@@ -200,7 +219,7 @@ func (s source) term(n *node, d int) term {
 		t.kind = "bool"
 	case "nil", "null", "null_literal", "none", "undefined":
 		t.kind = "null"
-	case "parenthesized_expression", "expression_list":
+	case "parenthesized_expression", "parenthesized_statements", "expression_list":
 		if n.NamedChildCount() == 1 {
 			return s.term(n.NamedChild(0), d+1)
 		}
@@ -240,6 +259,32 @@ func (s source) term(n *node, d int) term {
 		}
 	case "call", "call_expression":
 		fn := field(n, "function")
+		if fn == nil && field(n, "method") != nil {
+			t.kind = "call"
+			recv := field(n, "receiver")
+			method := s.text(field(n, "method"))
+			t.args = s.terms(children(field(n, "arguments")), d+1)
+			if recv != nil {
+				t.memberCall = true
+				t.name = s.text(recv) + "." + method
+				if kind(recv) == "identifier" || kind(recv) == "self" || kind(recv) == "constant" {
+					t.receiver = s.text(recv)
+				}
+				if s.adapter.normalizeCall != nil {
+					s.adapter.normalizeCall(s, n, field(n, "method"), &t, d)
+				}
+				if method == "include?" {
+					t.name = ".includes"
+					t.args = append([]term{s.term(recv, d+1)}, t.args...)
+				}
+			} else {
+				t.name = method
+				if s.adapter.normalizeCall != nil {
+					s.adapter.normalizeCall(s, n, field(n, "method"), &t, d)
+				}
+			}
+			break
+		}
 		if q, ok := s.quantifier(n, fn, d); ok {
 			return q
 		}
@@ -275,11 +320,11 @@ func (s source) predicate(n *node, neg bool) event {
 	}
 	plain.expr = s.text(n)
 	for n != nil {
-		if kind(n) == "parenthesized_expression" {
+		if kind(n) == "parenthesized_expression" || kind(n) == "parenthesized_statements" {
 			n = n.NamedChild(0)
 			continue
 		}
-		if kind(n) == "unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
+		if kind(n) == "unary_expression" || kind(n) == "unary" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
 			switch s.text(n.Child(0)) {
 			case "!", "not":
 				neg = !neg
@@ -293,7 +338,7 @@ func (s source) predicate(n *node, neg bool) event {
 		return plain
 	}
 	switch kind(n) {
-	case "binary_expression", "comparison_operator":
+	case "binary_expression", "binary", "comparison_operator":
 		operands := children(n)
 		if len(operands) != 2 {
 			return plain
@@ -388,7 +433,7 @@ func (s source) predicate(n *node, neg bool) event {
 		}
 		plain.name = "constant"
 		plain.args = []term{s.term(n, 0)}
-	case "identifier", "attribute", "member_expression", "field_expression", "field_access", "selector_expression":
+	case "identifier", "instance_variable", "attribute", "member_expression", "field_expression", "field_access", "selector_expression":
 		if neg {
 			plain.name = "falsy"
 		}
@@ -407,13 +452,13 @@ func (s source) predicate(n *node, neg bool) event {
 // Separate conjuncts only when every operand must hold for success.
 // A failure on (A || B) requires both !A and !B to pass.
 func (s source) predicates(n *node, neg bool, add func(event)) {
-	if kind(n) == "parenthesized_expression" {
+	if kind(n) == "parenthesized_expression" || kind(n) == "parenthesized_statements" {
 		s.predicates(n.NamedChild(0), neg, add)
 		return
 	}
-	if kind(n) == "binary_expression" || kind(n) == "boolean_operator" {
+	if kind(n) == "binary_expression" || kind(n) == "binary" || kind(n) == "boolean_operator" {
 		op := s.text(field(n, "operator"))
-		if neg && op == "||" || !neg && (op == "&&" || op == "and") {
+		if neg && (op == "||" || op == "or") || !neg && (op == "&&" || op == "and") {
 			s.predicates(field(n, "left"), neg, add)
 			s.predicates(field(n, "right"), neg, add)
 			return

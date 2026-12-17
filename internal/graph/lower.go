@@ -48,7 +48,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression", "body_statement", "block_body", "then", "do", "else", "ensure", "parenthesized_statements":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -78,7 +78,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "update_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
-	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
+	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment", "operator_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
 			l = field(n, "name")
@@ -101,7 +101,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(r, 0)}
 			break
 		}
-		if kind(n) == "augmented_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
+		if kind(n) == "augmented_assignment" || kind(n) == "operator_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
 			e.op = "write"
 			e.args = []term{b.term(l, 0)}
 			break
@@ -165,7 +165,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
 			e.args[0].typ = "text"
 		}
-	case "if_statement", "if_expression", "elif_clause":
+	case "if_statement", "if_expression", "elif_clause", "if", "elsif":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
 		init := field(n, "initializer")
 		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
@@ -181,7 +181,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if b.adapter.lowerIfCond != nil {
 			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
-	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression":
+	case "unless":
+		e.op = "if"
+		e.args = []term{b.term(field(n, "condition"), 0)}
+		e.body = sub(field(n, "alternative"))
+		e.other = sub(field(n, "consequence"))
+	case "if_modifier":
+		e.op = "if"
+		e.args = []term{b.term(field(n, "condition"), 0)}
+		e.body = sub(field(n, "body"))
+	case "unless_modifier":
+		e.op = "if"
+		e.args = []term{b.term(field(n, "condition"), 0)}
+		e.other = sub(field(n, "body"))
+	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression", "for", "while", "until":
 		e.op = "loop"
 		var left, right *node
 		if b.adapter.loopParts != nil {
@@ -205,6 +218,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.args = []term{input}
 		e.body = sub(field(n, "body"))
+	case "while_modifier", "until_modifier":
+		e.op = "loop"
+		e.variant = "unknown"
+		e.args = []term{{}}
+		e.body = sub(field(n, "body"))
+	case "begin":
+		e.op = "try"
+		for _, c := range children(n) {
+			switch kind(c) {
+			case "rescue":
+				e.other = append(e.other, sub(field(c, "body"))...)
+				e.name = "catch"
+			case "ensure":
+				e.cleanup = append(e.cleanup, sub(c)...)
+			case "else":
+				e.body = append(e.body, sub(c)...)
+			default:
+				e.body = append(e.body, sub(c)...)
+			}
+		}
 	case "try_statement", "try_with_resources_statement":
 		if res := field(n, "resources"); res != nil {
 			for _, c := range children(res) {
@@ -258,11 +291,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "defer_statement":
 		e.op = "defer"
 		e.body = sub(n.NamedChild(0))
-	case "break_statement", "break_expression":
+	case "break_statement", "break_expression", "break":
 		e.op = "break"
-	case "continue_statement", "continue_expression":
+	case "continue_statement", "continue_expression", "next":
 		e.op = "continue"
-	case "return_statement", "return_expression":
+	case "return_statement", "return_expression", "return":
 		if u.test && b.bindings != nil && b.bindings.web != nil && n.NamedChildCount() == 1 {
 			result := n.NamedChild(0)
 			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
@@ -276,7 +309,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.op = "return"
 		e.args = b.terms(children(n), 0)
-		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
+		if len(e.args) == 1 && (kind(n.NamedChild(0)) == "expression_list" || kind(n.NamedChild(0)) == "argument_list") {
 			e.args = b.terms(children(n.NamedChild(0)), 0)
 		}
 	case "raise_statement", "throw_statement":
@@ -316,6 +349,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.name = "macro expansion"
 		}
 	case "call", "call_expression":
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
+		}
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
@@ -404,7 +440,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.op = "eval"
 		e.args = []term{b.term(n, 0)}
-	case "switch_statement", "switch_expression", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
+	case "switch_statement", "switch_expression", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement", "case", "case_match":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	default:

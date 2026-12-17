@@ -54,11 +54,14 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyImports   map[string]string
-	pyClasses   *pyClassIndex
-	javaClasses *javaClassIndex
-	goPackages  map[string]string
-	wrappers    map[string]rustForward
+	pyImports            map[string]string
+	pyClasses            *pyClassIndex
+	javaClasses          *javaClassIndex
+	rubyClasses          *rubyClassIndex
+	rubySuites           *rubySuiteIndex
+	rubyDynamicReceivers map[string]bool
+	goPackages           map[string]string
+	wrappers             map[string]rustForward
 	source
 	tests            bool
 	scope            string
@@ -75,7 +78,7 @@ func (s source) discover(root *node) []unit {
 	}
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
-		case "function_item", "function_definition", "function_declaration", "method_declaration":
+		case "function_item", "function_definition", "function_declaration", "method_declaration", "method", "singleton_method":
 			name, body, test := b.function(n)
 			if body != nil {
 				if kind(n) == "method_declaration" && field(n, "receiver") != nil {
@@ -93,15 +96,18 @@ func (s source) discover(root *node) []unit {
 				b.collect(value, field(value, "body"), s.text(field(n, "name")), false, nil)
 				return false
 			}
-		case "call_expression":
+		case "call_expression", "call":
 			if !b.tests {
-				return false
+				return kind(n) == "call"
 			}
 			if name, body, test := b.function(n); test {
 				b.collect(n, body, name, true, nil)
 				return false
 			}
-			if s.hook(s.text(field(n, "function"))) {
+			if kind(n) == "call" && rubyIsSetupOrLetCall(s, n) {
+				return false
+			}
+			if fn := field(n, "function"); fn != nil && s.hook(s.text(fn)) {
 				return false
 			}
 		}
@@ -237,7 +243,7 @@ func complexBody(body *node) bool {
 	}
 	for _, stmt := range stmts {
 		switch kind(stmt) {
-		case "if_statement", "for_statement", "while_statement", "switch_statement", "match_expression", "try_statement", "switch_expression", "expression_switch_statement", "go_statement", "defer_statement":
+		case "if_statement", "for_statement", "while_statement", "switch_statement", "match_expression", "try_statement", "switch_expression", "expression_switch_statement", "go_statement", "defer_statement", "if", "unless", "for", "while", "until", "case", "begin":
 			return true
 		}
 	}
