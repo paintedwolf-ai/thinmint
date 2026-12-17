@@ -64,7 +64,7 @@ a check equals another with the same kind and operand keys, counted as a
 multiset, so reordering checks retains them. `sources_changed` is true when
 production source of a supported language differs between the two
 revisions: any file that is not a test file, and the code outside test
-declarations in Rust files. Tracked text fixtures do not count. `complete` is
+declarations in Rust files outside a Cargo `tests` directory. Tracked text fixtures and integration test support do not count. `complete` is
 false when either side has unresolved analysis that can hide checks, so the
 counts cover only recognized checks. Added, ambiguous and unpaired
 declarations and files with parse loss on either side have no `delta`.
