@@ -147,17 +147,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 		},
 
-		prepareTest: func(b *builder, _ *unit, n, _ *node, setup *[]event) {
-			if b.bindings != nil && b.bindings.web != nil {
-				for p := webScope(n); p != nil; p = webScope(p.Parent()) {
-					if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
-						*setup = append(*setup, hook)
-						break
-					}
-				}
-			}
-		},
-
 		titleUses: func(s source, u *unit, args *node) {
 			s.webTitleUses(u, args)
 		},
@@ -262,6 +251,10 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 
 		normalizeCall: func(s source, n, fn *node, t *term, d int) {
 			s.javascriptRead(n, fn, t, d)
+			t.iterSource, t.iterBound = s.jsMapSource(n)
+			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
+				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
+			}
 			if kind(fn) == "member_expression" {
 				obj := fn.NamedChild(0)
 				method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
@@ -358,6 +351,10 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				return p.defs[caller.scope+"\x00"+name]
 			}
 			return p.resolveImportedDef(key)
+		},
+
+		onCallValue: func(f *frame, v *Value, x term) {
+			f.jsIteration(v, x)
 		},
 
 		sizeOf: func(v *Value) *Value {

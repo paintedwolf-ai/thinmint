@@ -17,6 +17,26 @@ predicates:
             where:
               call: [path.bypasses, route, check]
 
+  - name: check.positive_element
+    params: [{c: Check}]
+    where:
+      any:
+        - all:
+            - any:
+                - fact: [equality, c]
+                - fact: [check_kind, c, equality]
+            - not:
+                fact: [null_literal, c.expected]
+        - fact: [presence, c]
+        - fact: [truthiness, c]
+        - call: [check.positive, c]
+        - fact: [boundary, c]
+        - fact: [pattern, c]
+        - fact: [ordering, c]
+        - fact: [interaction, c]
+        - fact: [check_kind, c, type]
+        - fact: [check_kind, c, cardinality]
+
   - name: loop.checks_element
     params: [{loop: Loop}]
     where:
@@ -24,7 +44,9 @@ predicates:
         from: loop.checks
         as: check
         where:
-          call: [value.observes, check, loop.element]
+          all:
+            - call: [value.observes, check, loop.element]
+            - call: [check.positive_element, check]
 
   - name: path.checked_alternative
     params: [{route: Path}, {other: Path}]

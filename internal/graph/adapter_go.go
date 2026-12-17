@@ -111,9 +111,9 @@ func goAdapter() *adapter {
 				u.goResults = b.goResults(n)
 			}
 			u.helper = !u.test && b.testingHelper(n)
-			args := children(field(body.Parent(), "parameters"))
-			if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
-				u.testingParam = b.text(field(args[0], "name"))
+			u.testingParam, u.testingParamIndex = b.goTestingParam(body.Parent())
+			if ps := children(field(n, "parameters")); len(ps) > 0 && kind(ps[len(ps)-1]) == "variadic_parameter_declaration" {
+				u.variadic = true
 			}
 		},
 
@@ -180,8 +180,11 @@ func goAdapter() *adapter {
 
 		loopIteratesItems: func(source, *node) bool { return true },
 
-		importedCall: func(b *builder, u *unit, n *node, name string) (event, bool) {
-			return b.goImported(u, n, name)
+		importedCall: func(b *builder, u *unit, n *node, name string, _ Span) ([]event, bool) {
+			if check, ok := b.goImported(u, n, name); ok {
+				return []event{check}, true
+			}
+			return nil, false
 		},
 
 		sliceExpr: func(s source, n *node, d int) (term, bool) {

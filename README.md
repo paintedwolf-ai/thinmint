@@ -16,6 +16,23 @@ thinmint looks for a successful path with zero iterations and a check that depen
 
 A second question is whether every iteration can accept the same answer. When a loop checks only that a result has one item, returning the same singleton for every input satisfies that check. [Loop replay](docs/substitutions.md#one-answer-across-iterations) looks for an example and reports when other tests require different answers.
 
+## Install
+
+The Tree-sitter grammars are C, so building thinmint requires CGO and a C compiler. With Go 1.23 or newer, install a tagged version.
+
+```sh
+CGO_ENABLED=1 go install github.com/paintedwolf-ai/thinmint@VERSION
+```
+
+Each release also carries binaries for Linux and macOS on amd64 and arm64 and a `SHA256SUMS` file. Windows is not built. Check a download before running it. On macOS, use `shasum -a 256` in place of `sha256sum`.
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+chmod +x thinmint-linux-amd64
+```
+
+`thinmint version` prints the module version, the source revision, the bundled catalog digest that JSON reports as `run.catalog_digest` and each grammar module version. Unavailable values print as `unknown`.
+
 ## Run locally
 
 Build with Go 1.23 or newer, CGO, a C compiler and Git. Run these commands from thinmint's checkout.
@@ -28,14 +45,14 @@ THINMINT="$PWD/thinmint"
 From the root of a Git project, run the following commands.
 
 ```sh
-"$THINMINT" scan --all --limit 20
-"$THINMINT" scan --all --changed HEAD
-"$THINMINT" scan --all --changed HEAD --direct
+"$THINMINT" scan --limit 20
+"$THINMINT" scan --changed HEAD
+"$THINMINT" scan --changed HEAD --direct
 "$THINMINT" scan --rule T621 --rule T310
-(umask 077 && "$THINMINT" scan --all --format html > "$HOME/thinmint-review.html")
+(umask 077 && "$THINMINT" scan --format html > "$HOME/thinmint-review.html")
 ```
 
-**Use `--all` on this build.** All 66 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+All bundled rules are observations pending independent human evaluation, and plain `scan` prints them with an observation label. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
 Text and HTML group repeated evidence on one binding. Machine output preserves individual findings. See [review grouping](docs/analysis.md#repeated-evidence) and [diagnostic stages](docs/diagnostics.md#reading-the-stage-breakdown).
 
@@ -44,12 +61,13 @@ Use `thinmint explain FINDING_ID` with the same checkout, policy and revision op
 ### Practical scope
 
 - Use `--severity medium` to show medium and high groups, `--limit N` to limit whole groups, and `--workers 1` through `--workers 6` to set concurrency. Supply paths after the flags to restrict reported declarations. The analyzer still reads support definitions.
+- `--at REV` scans the committed blobs of a commit instead of the working tree. Combine it with `--changed BASE` to compare two commits without a checkout. See [revision selection](docs/analysis.md#revision-selection).
 - `--changed REV` reads committed blobs without checking them out. It labels each group with the [reason for review](docs/analysis.md#revision-selection). Add `--direct` to see only added and modified declarations. It pairs unique declarations by path and name or an unambiguous whole-file move. Added and ambiguous declarations cannot establish a weakening. A deleted test has no current declaration to report.
 - `--frameworks-file PATH` adds [framework tables](docs/frameworks.md) from a trusted path, for example to declare a project's own assertion helpers. `thinmint frameworks` lists the loaded tables.
 - Use [diagnostics](docs/diagnostics.md) to group unresolved analysis by language, framework and cause and locate affected declarations, including quiet tests.
 - Output formats are `text`, `json`, `jsonl`, `html`, `sarif`, `diagnostics` and `inventory`. JSONL starts with a run record. Inventory emits one record per selected declaration for [local evaluation](docs/evaluation.md). Keep reports private. `--redact` removes source payloads and replaces names and paths with run-local tokens. Rule IDs and positions remain visible.
-- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Read the counts on stderr and inspect JSON `run.warnings`, `run.complete`, `run.unknown_relations` and individual limitations. Missing information can suppress a finding.
-- thinmint reads tracked working files, including staged additions. It skips untracked files, vendor, third_party, node_modules, testdata, target and .venv directories. Nonregular entries, parse loss and source files over 4 MiB generate warnings. Use a stable checkout.
+- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Read the counts on stderr and inspect JSON `run.warnings`, `run.complete`, `run.unknowns`, `run.unknown_relations` and individual limitations. Missing information can suppress a finding.
+- Without `--at`, thinmint reads tracked working files, including staged additions. It skips untracked files, vendor, third_party, node_modules, testdata, target and .venv directories. Nonregular entries, parse loss and source files over 4 MiB generate warnings. Use a stable checkout.
 
 ## Write a detector
 
@@ -62,7 +80,7 @@ A rule selects a graph object and states the claim, risk and suggested improveme
 ./thinmint rules validate examples/early-return
 BUNDLE="$PWD/examples/early-return"
 # In the target checkout
-"$THINMINT" scan --all --rules-file "$BUNDLE"
+"$THINMINT" scan --rules-file "$BUNDLE"
 ```
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
@@ -83,9 +101,12 @@ Read the [authoring guide](docs/authoring.md), [operator reference](docs/operato
 go test -race ./...
 go vet ./...
 go build ./...
+gofmt -l .
 ```
 
-Use inert examples where one semantic change distinguishes a weak check from a useful one. Review candidates and quiet cases on a separate local corpus. thinmint is an advisory utility and does not install a CI gate.
+Regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference` when the registry changes. The `CI` workflow runs these checks on every pull request, drafts included, on Linux and macOS.
+
+Use inert examples where one semantic change distinguishes a weak check from a useful one. Measure detector changes on pinned open-source repositories with [strengthened-test pairs](docs/evaluation.md#strengthened-test-pairs), and review candidates and quiet cases there. thinmint is an advisory utility. It never installs a gate in a scanned project, and its own workflow never scans another repository or uploads a report.
 
 ## License and contributions
 

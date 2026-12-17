@@ -42,6 +42,7 @@ func rustAdapter() *adapter {
 
 		indexModule: func(_ *Index, s source, root *node, m *module) {
 			s.rustScopes(root, m)
+			m.rustMacros = s.rustWrappers(root)
 		},
 
 		initBuilder: func(b *builder, root *node) {
@@ -75,13 +76,10 @@ func rustAdapter() *adapter {
 			return field(n, "pattern"), field(n, "value")
 		},
 
-		enrichLoopInput: func(b *builder, _, right *node, input *term) {
-			input.iterSource = b.iterSource(right)
-		},
-
 		loopIteratesItems: func(source, *node) bool { return true },
 
-		normalizeCall: func(s source, _, fn *node, t *term, d int) {
+		normalizeCall: func(s source, n, fn *node, t *term, d int) {
+			t.iterSource, t.iterBound = s.rustIter(n)
 			if kind(fn) != "field_expression" {
 				return
 			}

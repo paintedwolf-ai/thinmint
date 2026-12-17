@@ -16,7 +16,6 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.All = true
 	opts.Severity = "low"
 	r, err := engine.Scan(p, opts)
 	if err != nil {
@@ -162,6 +161,69 @@ func TestRange(t *testing.T){
 		linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
 		if linked != compiler || f.ReplayScope != "loop" || f.Witness.Type != "member" {
 			t.Fatal(compiler, f)
+		}
+	}
+}
+
+func TestNonemptyCollectionsClearT621(t *testing.T) {
+	files := map[string]string{
+		"iter.test.ts": `describe("g", () => {
+  const TARGETS = ["a", "b"] as const;
+  test("captured map", () => {
+    const ys = TARGETS.map((x) => transform(x));
+    for (const y of ys) expect(y).toBeTruthy();
+  });
+  test("object entries literal", () => {
+    const members = { a: 1, b: 2 };
+    for (const [k, v] of Object.entries(members)) expect(v).toBe(1);
+  });
+  test("dynamic entries", () => {
+    for (const [k, v] of Object.entries(fetch())) expect(v).toBe(1);
+  });
+  test("dynamic map", () => {
+    for (const y of fetch().map((x) => x)) expect(y).toBeTruthy();
+  });
+});`,
+		"iter.rs": `#[cfg(test)]
+mod tests {
+  impl Set {
+    fn iter_all() -> impl Iterator<Item = Self> {
+      (0b0000_0000..0b1000_0000).map(Self)
+    }
+  }
+  #[test]
+  fn nonempty_impl_iter() {
+    for s in Set::iter_all() { assert!(ok(s)); }
+  }
+  #[test]
+  fn dynamic_iter() {
+    for s in fetch().map(wrap) { assert!(ok(s)); }
+  }
+}`,
+		"test_iter.py": `def rows():
+    yield 1
+    yield 2
+
+def test_generator():
+    for x in rows():
+        assert x > 0
+
+def test_dynamic():
+    for x in fetch():
+        assert x > 0
+`,
+	}
+	scanRevisions(t, files, files)
+	want := []string{"dynamic entries", "dynamic map", "dynamic_iter", "test_dynamic"}
+	for _, workers := range []int{1, 6} {
+		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
+		var got []string
+		for _, g := range r.Groups {
+			got = append(got, g.Test)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("workers=%d: T621 groups=%v, want %v", workers, got, want)
 		}
 	}
 }
