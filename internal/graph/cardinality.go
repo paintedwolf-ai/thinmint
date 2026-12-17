@@ -82,10 +82,100 @@ func ParseInt(raw string) (int64, bool) {
 }
 
 func integer(v *Value) (int64, bool) {
-	if v == nil || v.Unknown || v.Kind != "number" {
+	return evalInteger(v, 0)
+}
+
+func evalInteger(v *Value, depth int) (int64, bool) {
+	if v == nil || v.Unknown || depth > 8 {
 		return 0, false
 	}
-	return ParseInt(v.Raw)
+	if v.Kind == "number" {
+		return ParseInt(v.Raw)
+	}
+	if v.Kind != "expression" {
+		return 0, false
+	}
+	if len(v.Args) == 1 {
+		a, ok := evalInteger(v.Args[0], depth+1)
+		if !ok {
+			return 0, false
+		}
+		switch v.Name {
+		case "+":
+			return a, true
+		case "-":
+			if a == -1<<63 {
+				return 0, false
+			}
+			return -a, true
+		}
+		return 0, false
+	}
+	if len(v.Args) != 2 {
+		return 0, false
+	}
+	a, okA := evalInteger(v.Args[0], depth+1)
+	b, okB := evalInteger(v.Args[1], depth+1)
+	if !okA || !okB {
+		return 0, false
+	}
+	switch v.Name {
+	case "+":
+		if (b > 0 && a > (1<<63-1)-b) || (b < 0 && a < (-1<<63)-b) {
+			return 0, false
+		}
+		return a + b, true
+	case "-":
+		if (b < 0 && a > (1<<63-1)+b) || (b > 0 && a < (-1<<63)+b) {
+			return 0, false
+		}
+		return a - b, true
+	case "*":
+		if a == 0 || b == 0 {
+			return 0, true
+		}
+		res := a * b
+		if res/a != b {
+			return 0, false
+		}
+		return res, true
+	case "**":
+		if b < 0 || b > 62 {
+			return 0, false
+		}
+		res := int64(1)
+		for range b {
+			if a != 0 && res != 0 {
+				next := res * a
+				if next/a != res {
+					return 0, false
+				}
+				res = next
+			} else {
+				res = 0
+			}
+		}
+		return res, true
+	case "<<":
+		if b < 0 || b > 62 || a < 0 {
+			return 0, false
+		}
+		res := a << uint(b)
+		if res>>uint(b) != a {
+			return 0, false
+		}
+		return res, true
+	case "//":
+		if b == 0 || (a == -1<<63 && b == -1) {
+			return 0, false
+		}
+		q := a / b
+		if (a^b) < 0 && a%b != 0 {
+			q--
+		}
+		return q, true
+	}
+	return 0, false
 }
 
 // Compare endpoints instead of subtracting them. Even a full machine-word

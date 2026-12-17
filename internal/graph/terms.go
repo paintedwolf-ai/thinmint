@@ -175,6 +175,10 @@ func (s source) term(n *node, d int) term {
 				}
 			}
 		}
+	case "new_expression":
+		t.kind = "new"
+		t.name = s.text(field(n, "constructor"))
+		t.args = s.terms(children(field(n, "arguments")), d+1)
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if q, ok := s.quantifier(n, fn, d); ok {
