@@ -3,16 +3,29 @@
 framework: node-assert
 surfaces: [js, ts, tsx]
 bind:
+  - import: assert
+    export: default
+    role: node-assert
+  - import: "node:assert"
+    export: default
+    role: node-assert
+  - import: "node:assert/strict"
+    export: default
+    role: node-assert
   - global: assert
+    export: assert
+    role: node-assert
 unlisted: {effect: check, kind: condition}
 names:
   assert: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
   ok: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
   equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
   strictEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  deepEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
   deepStrictEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
   notEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
   notStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  notDeepEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
   notDeepStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
   throws: {effect: check, kind: throws, rest: true, callable: true}
   fail: {effect: failure, fatal: true}

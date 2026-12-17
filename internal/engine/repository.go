@@ -23,10 +23,13 @@ type snapshot struct {
 	selected map[string]bool
 	bad      map[string]bool
 	tracked  map[string]bool
-	digest   string
-	warnings []string
-	lower    func(string) []*graph.Test
-	support  int
+	// production maps each readable file to a digest of its production
+	// source. Test-only files are absent.
+	production map[string]string
+	digest     string
+	warnings   []string
+	lower      func(string) []*graph.Test
+	support    int
 }
 
 func gitCommand(args ...string) *exec.Cmd {
@@ -41,12 +44,18 @@ func git(args ...string) (string, error) {
 	}
 	return string(b), nil
 }
-func baseRevision(ref string) (string, error) {
+
+// commitRevision resolves ref to a commit. Trees, blobs and unknown names are
+// refused.
+func commitRevision(ref string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	out, err := git("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
-	return strings.TrimSpace(out), err
+	out, err := git("rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("%q does not name a commit", ref)
+	}
+	return strings.TrimSpace(out), nil
 }
 func excluded(path string) bool {
 	for _, part := range strings.Split(path, "/") {
@@ -71,8 +80,11 @@ func workingFile(path string) ([]byte, error) {
 		}
 	}
 	info, e := os.Lstat(path)
-	if e != nil || !info.Mode().IsRegular() || info.Size() > fileLimit {
-		return nil, fmt.Errorf("missing, nonregular or larger than 4 MiB")
+	if e != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("missing or nonregular")
+	}
+	if info.Size() > fileLimit {
+		return nil, fmt.Errorf("larger than 4 MiB")
 	}
 	f, e := os.Open(path)
 	if e != nil {
@@ -93,7 +105,11 @@ func workingFile(path string) ([]byte, error) {
 	}
 	return b, nil
 }
-func snapshotOf(base string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set) (*snapshot, error) {
+
+// snapshotOf reads the committed blobs of rev, or the index and working tree
+// when rev is empty. A committed snapshot never reads the index or the
+// working tree, so local edits and unmerged entries cannot affect it.
+func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set) (*snapshot, error) {
 	if ts != "" {
 		prefix, err := git("rev-parse", "--show-prefix")
 		if err != nil || prefix != "\n" && prefix != "" {
@@ -103,8 +119,8 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
 	var list string
 	var err error
-	if base != "" {
-		list, err = git("ls-tree", "-rlz", base, "--", ".")
+	if rev != "" {
+		list, err = git("ls-tree", "-rlz", rev, "--", ".")
 	} else {
 		list, err = git("ls-files", "--stage", "-z")
 	}
@@ -112,9 +128,13 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 		return nil, err
 	}
 	if len(paths) > 0 {
-		selected, e := git(append([]string{"ls-files", "-z", "--"}, paths...)...)
+		args := []string{"ls-files", "-z", "--"}
+		if rev != "" {
+			args = []string{"ls-tree", "-r", "--name-only", "-z", rev, "--"}
+		}
+		selected, e := git(append(args, paths...)...)
 		if e != nil {
-			return nil, e
+			return nil, fmt.Errorf("invalid path selection: %w", e)
 		}
 		for _, p := range strings.Split(selected, "\x00") {
 			s.selected[p] = true
@@ -140,7 +160,7 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 			s.warnings = append(s.warnings, path+": nonregular entry")
 			continue
 		}
-		if base == "" && cols[2] != "0" {
+		if rev == "" && cols[2] != "0" {
 			return nil, fmt.Errorf("unmerged index entry %q", path)
 		}
 		tracked[path] = true
@@ -152,13 +172,14 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 			s.selected[path] = true
 		}
 		it := file{path: path}
-		if base != "" {
+		if rev != "" {
 			it.oid = cols[2]
 			it.size, err = strconv.Atoi(cols[3])
 			if err != nil || it.size > fileLimit {
-				s.bad[path] = true
-				s.warnings = append(s.warnings, path+": invalid size or larger than 4 MiB")
-				continue
+				it.warning = path + ": larger than 4 MiB"
+				if err != nil {
+					it.warning = path + ": invalid size"
+				}
 			}
 		}
 		if !graph.TestFile(path) {
@@ -183,7 +204,7 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 			for j := range jobs {
 				f := &inputs[j.i]
 				var e error
-				if base == "" {
+				if rev == "" {
 					j.b, e = workingFile(f.path)
 				}
 				if e == nil {
@@ -196,12 +217,20 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 			}
 		}()
 	}
-	if base == "" {
+	if rev == "" {
 		for i := range inputs {
 			jobs <- job{i: i}
 		}
 	} else {
-		err = blobs(len(inputs), func(i int) (string, int) { return inputs[i].oid, inputs[i].size }, func(i int, b []byte) { jobs <- job{i, b} })
+		// Oversized blobs are never read. They stay in the source digest with
+		// an empty hash, exactly as an oversized working file does.
+		var readable []int
+		for i := range inputs {
+			if inputs[i].warning == "" {
+				readable = append(readable, i)
+			}
+		}
+		err = blobs(len(readable), func(i int) (string, int) { return inputs[readable[i]].oid, inputs[readable[i]].size }, func(i int, b []byte) { jobs <- job{readable[i], b} })
 	}
 	close(jobs)
 	wg.Wait()
@@ -217,6 +246,7 @@ func snapshotOf(base string, paths []string, workers int, compiler bool, ts stri
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
+	s.production = index.Production()
 	if err := index.BindTypeScript(); err != nil {
 		return nil, err
 	}

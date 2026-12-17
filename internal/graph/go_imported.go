@@ -7,9 +7,6 @@ import (
 )
 
 func (u *unit) handle() string {
-	if u.helper && len(u.params) > 0 {
-		return u.params[0]
-	}
 	return u.testingParam
 }
 

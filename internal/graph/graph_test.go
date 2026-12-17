@@ -78,7 +78,7 @@ func TestSearch(t *testing.T){results:=search("q"); %s for _, item:=range result
 
 func TestRows(t *testing.T) {
 	for path, src := range map[string]string{
-		"test_a.py": "@pytest.mark.parametrize('a,b', [(1,2),(3,4)])\ndef test_data(a,b):\n    assert a == 2\n",
+		"test_a.py": "import pytest\n@pytest.mark.parametrize('a,b', [(1,2),(3,4)])\ndef test_data(a,b):\n    assert a == 2\n",
 		"a.test.ts": `test.each([[1,2],[3,4]])("check",(a,b)=>{expect(a).toBe(2)})`,
 	} {
 		ts := tests(t, map[string]string{path: src})

@@ -233,6 +233,7 @@ func redact(r *engine.Report) {
 			if f.Binding != "" {
 				f.Binding = token("binding", g.ID+"."+f.Binding)
 			}
+			f.BindingKey = token("binding-key", f.BindingKey)
 			f.Span.Path = path(f.Span.Path)
 			for i, s := range f.Related {
 				f.Related[i].Path = path(s.Path)
