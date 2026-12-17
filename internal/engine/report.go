@@ -40,6 +40,7 @@ type Run struct {
 type Group struct {
 	Change      string `json:"change,omitempty"`
 	trace       *operationTrace
+	delta       *evaluation.Delta
 	ID          string     `json:"id"`
 	Test        string     `json:"test"`
 	Language    string     `json:"language"`
@@ -54,6 +55,7 @@ type Finding struct {
 	iterationTarget string
 	loopKeys        []string
 	Binding         string       `json:"binding,omitempty"`
+	BindingKey      string       `json:"binding_key,omitempty"`
 	ID              string       `json:"id"`
 	Rule            query.Rule   `json:"rule"`
 	Evidence        string       `json:"evidence"`
