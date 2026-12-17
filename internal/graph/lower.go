@@ -3,6 +3,7 @@ package graph
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -241,25 +242,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 	case "with_statement":
-		if check, ok := b.broadContext(n); ok {
-			add(check)
-			return events
-		}
-		if n.NamedChildCount() > 0 {
-			traverse(n.NamedChild(0), func(c *node) bool {
-				fn := b.text(field(c, "function"))
-				if b.expectedFailure(fn) {
-					add(event{op: "check", name: "throws", expr: b.text(c)})
-					return false
-				}
-				return true
-			})
-		}
-		// An unknown manager may bind the iterator and suppress errors on exit.
-		if len(events) == 0 || n.NamedChildCount() == 0 || len(children(n.NamedChild(0))) != 1 {
-			add(event{op: "unknown", name: "context manager"})
-		}
-		return append(events, sub(field(n, "body"))...)
+		return b.lowerWith(u, n, at, sub)
 	case "defer_statement":
 		e.op = "defer"
 		e.body = sub(n.NamedChild(0))
@@ -349,9 +332,18 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		if b.lang == "py" {
-			if check, ok := b.pythonImported(name, children(field(n, "arguments"))); ok {
-				add(check)
-				return events
+			if entry, ok := b.pythonImportEntry(name); ok {
+				switch entry.Effect {
+				case fw.Check:
+					add(b.apply(entry, children(field(n, "arguments"))))
+					return events
+				case fw.Skip:
+					u.skipped = true
+					add(event{op: "skip", at: at})
+					return events
+				case fw.None:
+					return nil
+				}
 			}
 		}
 		if title, body, test := b.function(n); test {
@@ -409,6 +401,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
+			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
+				args := children(field(n, "arguments"))
+				e.name = name
+				e.expr = b.text(n)
+				e.variant = strconv.Itoa(leadingPositional(args))
+				if len(args) >= 1 {
+					e.other = []event{b.predicate(args[0], false)}
+				}
+			}
 		}
 	case "expression_switch_statement":
 		if b.lang == "go" {

@@ -44,6 +44,7 @@ type module struct {
 	framework      string
 	defs           []unit
 	imports        map[string]string
+	pyImports      map[string]string
 	pkg            string
 	lossy          bool
 	losses         []lossSetup
@@ -81,6 +82,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	if lang == "py" {
 		s.pythonClasses(root, &m)
 		m.globals = s.pythonCollections(root)
+		m.pyImports = s.pythonImports(root)
 	}
 	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
 		m.qualifiers, m.bindingFailure = s.goQualifiers()

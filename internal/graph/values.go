@@ -609,6 +609,27 @@ func (f *frame) run(events []event) {
 			f.state++
 			inst.operation = op
 		case "eval":
+			if f.u.lang == "py" && e.name != "" {
+				if entry, ok := f.p.pythonImportEntry(f.u.Path, e.name); ok {
+					switch entry.Effect {
+					case fw.Skip:
+						f.test.Skipped = true
+						f.steps = append(f.steps, instruction{op: "skip", at: e.at})
+						return
+					case fw.Check:
+						c := applyReexport(entry, e)
+						if c.op == "unknown" {
+							f.test.constructUnknown(c.name, c.at)
+							f.steps = append(f.steps, instruction{op: "unknown", at: c.at, unknown: true})
+						} else {
+							f.check(c)
+						}
+						continue
+					case fw.None:
+						continue
+					}
+				}
+			}
 			v := f.resolve(e.args[0])
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
@@ -658,6 +679,45 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+		case "with":
+			expectedCount, unknownCount := 0, 0
+			for _, item := range e.names {
+				eff := item
+				if fn, deferred := strings.CutPrefix(item, "call:"); deferred {
+					eff = ""
+					if entry, ok := f.p.pythonImportEntry(f.u.Path, fn); ok {
+						eff = contextEffect(entry)
+					}
+				}
+				switch eff {
+				case fw.ExpectedFailure:
+					expectedCount++
+				case fw.ScopedState:
+				default:
+					unknownCount++
+				}
+			}
+			if unknownCount > 0 || expectedCount > 1 {
+				if expectedCount > 0 {
+					f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
+				}
+				f.test.constructUnknown("context manager", e.at)
+				f.steps = append(f.steps, instruction{op: "unknown", at: e.at, unknown: true})
+				f.run(e.body)
+				continue
+			}
+			f.run(e.cleanup)
+			if expectedCount == 0 {
+				f.run(e.body)
+				continue
+			}
+			if len(e.other) == 1 {
+				f.check(e.other[0])
+				continue
+			}
+			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
+			f.run(e.body)
+			continue
 		case "unknown":
 			f.test.constructUnknown(e.name, e.at)
 			inst.unknown = true

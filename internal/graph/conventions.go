@@ -132,13 +132,6 @@ func (s source) qualified(name string) (fw.Entry, bool) {
 	return fw.Entry{}, false
 }
 
-// expectedFailure reports whether a call opens a block whose failure is
-// the check, such as pytest.raises or self.assertRaises.
-func (s source) expectedFailure(fn string) bool {
-	e, ok := s.qualified(fn)
-	return ok && (e.Effect == fw.ExpectedFailure || e.Context == fw.ExpectedFailure)
-}
-
 // hook reports whether an ambient call registers per-test setup or teardown.
 func (s source) hook(name string) bool {
 	t, _, ok := s.fw.Bound(s.lang, fw.Global, name)
