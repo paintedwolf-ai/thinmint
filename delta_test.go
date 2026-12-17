@@ -212,6 +212,17 @@ func TestCheckDeltaRustInlineProduction(t *testing.T) {
 			t.Errorf("at %s: want one retained, one added and sources_changed=%v, got %+v", at, sources, u.Delta)
 		}
 	}
+
+	// Code outside test declarations in a Cargo integration test is test
+	// support, not production source.
+	support := func(helper, check string) map[string]string {
+		return map[string]string{"tests/support.rs": "fn helper() -> i32 {\n    " + helper + "\n}\n\n#[test]\nfn helps() {\n    assert_eq!(helper(), 2);\n" + check + "}\n"}
+	}
+	before := r.commit(support("2", ""))
+	helperOnly := r.commit(support("1 + 1", "    assert_ne!(helper(), 3);\n"))
+	if u := deltaInventory(t, helperOnly, before)["tests/support.rs helps"]; u.Delta == nil || u.Delta.Added != 1 || u.Delta.SourcesChanged {
+		t.Errorf("an integration test helper is not production source: %+v", u.Delta)
+	}
 }
 
 func TestCheckDeltaRequiresReliablePairing(t *testing.T) {
