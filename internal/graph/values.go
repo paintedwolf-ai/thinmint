@@ -631,6 +631,14 @@ func (f *frame) run(events []event) {
 			f.steps = append(f.steps, instruction{op: "helper", at: e.at, body: hookSteps})
 			continue
 		case "eval":
+			if f.u.lang == "rs" && e.name != "" && len(e.args) == 1 && strings.HasSuffix(e.args[0].name, "!") {
+				if handled, stop := f.rustForwardMacro(e); handled {
+					if stop {
+						return
+					}
+					continue
+				}
+			}
 			if f.u.lang == "py" && e.name != "" {
 				if entry, ok := f.p.pythonImportEntry(f.u.Path, e.name); ok {
 					switch entry.Effect {
@@ -658,7 +666,9 @@ func (f *frame) run(events []event) {
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
-				if v.Origin != nil {
+				if strings.HasSuffix(v.Name, "!") {
+					reason = "macro expansion"
+				} else if v.Origin != nil {
 					if v.Origin.Target != "" {
 						reason = "opaque call body"
 					} else if strings.Contains(v.Name, ".") {
