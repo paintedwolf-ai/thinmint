@@ -10,8 +10,9 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
       - fact: [ordering, item]
+      - not:
+          fact: [reached, test, item.subject]
       - call: [constraint.dominates, test, item]
       - fact: [alternatives, test, item.subject]
   witness: source_span

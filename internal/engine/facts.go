@@ -118,12 +118,21 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
 		case "joint_path":
-			if v.Incomplete() {
+			if v.Widest() > graph.VariableExtent {
 				return query.Unknown
 			}
 			return truth(jointPath(v))
 		case "complete":
 			return truth(!v.Incomplete())
+		case "closed_checks":
+			return truth(v.ChecksClosed())
+		case "reached":
+			// Construct and declaration unknowns have no reach to consult.
+			value, _ := other.(*graph.Value)
+			if value == nil || v.Widest() > graph.VariableExtent {
+				return query.Unknown
+			}
+			return truth(v.Reached(value))
 		case "skipped":
 			return truth(v.Skipped)
 		case "file_constant":

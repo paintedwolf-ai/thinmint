@@ -209,7 +209,6 @@ func (t *Test) routes(block []instruction) {
 			w.assumed[u.Call] = true
 		}
 	}
-	incomplete := t.Incomplete()
 	initial := route{guards: map[*Value]bool{}}
 	for _, r := range w.execute(block, []route{initial}, false) {
 		paths := []route{r}
@@ -226,18 +225,11 @@ func (t *Test) routes(block []instruction) {
 					p.Guard, p.TookThen = g, taken
 				}
 			}
-			p.Unknown = p.Unknown || incomplete
 			p.Successful = !p.failed && !t.Skipped && !p.Unknown && (p.exit == "" || p.exit == "return")
 			t.Paths = append(t.Paths, &p.Path)
 		}
 	}
 	if w.limited {
-		if incomplete {
-			// Paths of a declaration with other unknowns support no claim
-			// yet, so a budget here costs only those paths.
-			t.Paths = nil
-			return
-		}
 		t.declarationUnknown("path budget", t.Span)
 	}
 }

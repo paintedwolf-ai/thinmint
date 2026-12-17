@@ -415,6 +415,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "closed_checks"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "collection"
                 },
                 {
@@ -1214,6 +1227,22 @@
               "prefixItems": [
                 {
                   "const": "reachable"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "reached"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"

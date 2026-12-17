@@ -226,6 +226,8 @@ func TestParallelSnapshots(t *testing.T) {
 	wg.Wait()
 }
 
+// A path through an unknown call holds if the call returns. A construct
+// unknown leaves no successful path.
 func TestUncertainScopes(t *testing.T) {
 	for path, source := range map[string]string{
 		"test_a.py": "def test_a():\n    run()\n    assert 1 == 1\n",
@@ -236,9 +238,10 @@ func TestUncertainScopes(t *testing.T) {
 		if !r.Incomplete() || len(r.Reasons) == 0 {
 			t.Fatal(r)
 		}
+		call := r.Widest() == CallExtent
 		for _, p := range r.Paths {
-			if p.Successful {
-				t.Fatal("unresolved successful path")
+			if p.Successful != call || call && (len(p.Assumptions) != 1 || p.Assumptions[0].Name != "run") {
+				t.Fatalf("%s: successful %v, assumptions %v", path, p.Successful, p.Assumptions)
 			}
 		}
 	}

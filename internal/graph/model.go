@@ -18,7 +18,6 @@ type Span struct {
 
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
-	LocalResult                  *Value
 	HasWrites                    bool
 	lost                         bool
 	Framework                    string
@@ -277,25 +276,38 @@ func (t *Test) Reached(v *Value) bool {
 	return depends(v)
 }
 
+// Supports reports whether claims about every check on v can hold: no
+// construct or declaration unknown, and no call or variable unknown reaches
+// v or anything it depends on.
+func (t *Test) Supports(v *Value) bool {
+	if v == nil {
+		return !t.Incomplete()
+	}
+	return t.Widest() <= VariableExtent && !t.Reached(v)
+}
+
+// ChecksClosed reports whether no unknown can hold a check on a value under
+// test. Unknown calls may still receive the testing handle and literals.
+func (t *Test) ChecksClosed() bool {
+	if t.Widest() > VariableExtent {
+		return false
+	}
+	for _, u := range t.Unknowns {
+		for _, v := range u.Reach {
+			if !v.testingHandle {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func literal(v *Value) bool {
 	switch v.Kind {
 	case "number", "text", "bool", "null":
 		return len(v.Args) == 0 && len(v.Deps) == 0
 	}
 	return false
-}
-
-// opaqueEnd is the end of the last in-file unknown site, or the end of the
-// declaration when an unknown lies elsewhere.
-func (t *Test) opaqueEnd() int {
-	end := 0
-	for _, u := range t.Unknowns {
-		if u.Site.Path != t.Path || u.Site.End == 0 {
-			return t.End
-		}
-		end = max(end, u.Site.End)
-	}
-	return end
 }
 
 func (v *Value) StringValue() (string, bool) {

@@ -10,7 +10,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [complete, test]
+      - not:
+          fact: [reached, test, item]
       - fact: [accepts_sequence, test, item]
   witness: typed_value
   risk: Repeating one element can preserve the checked count while losing distinct values.
