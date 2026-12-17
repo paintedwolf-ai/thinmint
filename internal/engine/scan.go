@@ -15,15 +15,15 @@ import (
 )
 
 type Options struct {
-	Direct                  bool
-	TypeScript              string
-	Compiler                bool
-	Diagnostics             bool
-	Paths                   []string
-	Workers, Limit          int
-	Base, Severity, Explain string
-	All                     bool
-	Rules                   []string
+	Direct                      bool
+	TypeScript                  string
+	Compiler                    bool
+	Diagnostics                 bool
+	Paths                       []string
+	Workers, Limit              int
+	Base, At, Severity, Explain string
+	All                         bool
+	Rules                       []string
 }
 
 func digest(parts ...string) string {
@@ -55,7 +55,11 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, fmt.Errorf("unknown rule %q", id)
 		}
 	}
-	base, e := baseRevision(o.Base)
+	base, e := commitRevision(o.Base)
+	if e != nil {
+		return nil, e
+	}
+	at, e := commitRevision(o.At)
 	if e != nil {
 		return nil, e
 	}
@@ -70,7 +74,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	current, e := snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript)
+	current, e := snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript)
 	if e != nil {
 		return nil, e
 	}
