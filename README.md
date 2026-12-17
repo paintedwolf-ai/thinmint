@@ -16,6 +16,23 @@ thinmint looks for a successful path with zero iterations and a check that depen
 
 A second question is whether every iteration can accept the same answer. When a loop checks only that a result has one item, returning the same singleton for every input satisfies that check. [Loop replay](docs/substitutions.md#one-answer-across-iterations) looks for an example and reports when other tests require different answers.
 
+## Install
+
+The Tree-sitter grammars are C, so building thinmint requires CGO and a C compiler. With Go 1.23 or newer, install a tagged version.
+
+```sh
+CGO_ENABLED=1 go install github.com/paintedwolf-ai/thinmint@VERSION
+```
+
+Each release also carries binaries for Linux and macOS on amd64 and arm64 and a `SHA256SUMS` file. Windows is not built. Check a download before running it. On macOS, use `shasum -a 256` in place of `sha256sum`.
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+chmod +x thinmint-linux-amd64
+```
+
+`thinmint version` prints the module version, the source revision, the bundled catalog digest that JSON reports as `run.catalog_digest` and each grammar module version. Unavailable values print as `unknown`.
+
 ## Run locally
 
 Build with Go 1.23 or newer, CGO, a C compiler and Git. Run these commands from thinmint's checkout.
