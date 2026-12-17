@@ -114,7 +114,8 @@ def test_opaque():
 		"test_text.py": "def test_substring():\n    assert render() == 'good'\n",
 	}
 	working := map[string]string{
-		"test_changes.py": `from lib import compute
+		"test_changes.py": `import pytest
+from lib import compute
 
 def test_strict():
     assert compute(4) is not None

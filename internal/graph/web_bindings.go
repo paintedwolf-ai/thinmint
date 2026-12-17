@@ -11,10 +11,17 @@ type webKey struct {
 type webBinding struct {
 	role  string
 	value *node
+	prop  string
+}
+type webHook struct {
+	kind        string
+	at          Span
+	body        *node
+	conditional bool
 }
 type webFile struct {
 	names map[webKey]webBinding
-	hooks map[uintptr]event
+	hooks map[uintptr][]webHook
 	tape  bool
 }
 
@@ -28,8 +35,30 @@ func webScope(n *node) *node {
 	return nil
 }
 
+func webHookScope(call *node) (*node, bool) {
+	conditional := false
+	for p := call.Parent(); p != nil; p = p.Parent() {
+		switch kind(p) {
+		case "expression_statement", "parenthesized_expression":
+			continue
+		case "program":
+			return p, conditional
+		case "statement_block":
+			switch kind(p.Parent()) {
+			case "arrow_function", "function_expression", "function_declaration", "method_definition":
+				return p, conditional
+			default:
+				conditional = true
+			}
+		default:
+			conditional = true
+		}
+	}
+	return nil, conditional
+}
+
 func (s source) webIndex(root *node) {
-	w := &webFile{names: map[webKey]webBinding{}, hooks: map[uintptr]event{}}
+	w := &webFile{names: map[webKey]webBinding{}, hooks: map[uintptr][]webHook{}}
 	s.bindings.web = w
 	var declare func(*node, *node, webBinding)
 	declare = func(scope, n *node, b webBinding) {
@@ -37,7 +66,25 @@ func (s source) webIndex(root *node) {
 			return
 		}
 		switch kind(n) {
-		case "object_pattern", "array_pattern":
+		case "object_pattern":
+			for _, part := range children(n) {
+				if b.value != nil && b.prop == "" {
+					switch kind(part) {
+					case "shorthand_property_identifier_pattern":
+						declare(scope, part, webBinding{value: b.value, prop: s.text(part)})
+						continue
+					case "pair_pattern":
+						key, val := field(part, "key"), field(part, "value")
+						if kind(key) == "property_identifier" && kind(val) == "identifier" {
+							declare(scope, val, webBinding{value: b.value, prop: s.text(key)})
+							continue
+						}
+					}
+				}
+				declare(scope, part, webBinding{})
+			}
+			return
+		case "array_pattern":
 			for _, part := range children(n) {
 				declare(scope, part, webBinding{})
 			}
@@ -72,9 +119,8 @@ func (s source) webIndex(root *node) {
 					declare(root, local, webBinding{role: s.fw.Export(s.lang, fw.Import, mod, s.text(name))})
 				case "identifier":
 					if kind(c.Parent()) == "import_clause" || kind(c.Parent()) == "namespace_import" {
-						role := ""
+						role := s.fw.Export(s.lang, fw.Import, mod, "default")
 						if kind(c.Parent()) == "import_clause" {
-							role = s.fw.Export(s.lang, fw.Import, mod, "default")
 							w.tape = w.tape || role == "tape"
 						}
 						declare(root, c, webBinding{role: role})
@@ -85,8 +131,11 @@ func (s source) webIndex(root *node) {
 			return false
 		case "variable_declarator":
 			var b webBinding
+			val := field(n, "value")
 			if kind(n.Parent()) == "lexical_declaration" && s.text(n.Parent().Child(0)) == "const" {
-				b.value = field(n, "value")
+				b.value = val
+			} else if val != nil && (kind(val) == "call_expression" || kind(val) == "member_expression") {
+				b.value = val
 			}
 			scope := webScope(n)
 			if kind(n.Parent()) == "variable_declaration" {
@@ -123,11 +172,25 @@ func (s source) webIndex(root *node) {
 		}
 		return true
 	})
+	for _, lhs := range writes {
+		if key, _, ok := s.webLookup(lhs); ok {
+			w.names[key] = webBinding{}
+		}
+	}
 	for _, call := range calls {
 		fn := field(call, "function")
-		if s.hook(s.text(fn)) {
-			if scope := webScope(call); scope != nil {
-				w.hooks[scope.Id()] = event{op: "unknown", at: s.span(call), name: "fixture hook"}
+		if role := s.webRole(fn, 0); role == "setup" || role == "teardown" {
+			if scope, conditional := webHookScope(call); scope != nil {
+				h := webHook{kind: role, at: s.span(call), conditional: conditional}
+				if !conditional && !call.HasError() {
+					if a := children(field(call, "arguments")); len(a) >= 1 && (kind(a[0]) == "arrow_function" || kind(a[0]) == "function_expression") {
+						h.body = field(a[0], "body")
+					}
+				}
+				if h.body == nil {
+					h.conditional = true
+				}
+				w.hooks[scope.Id()] = append(w.hooks[scope.Id()], h)
 			}
 		}
 		args := field(call, "arguments")
@@ -171,8 +234,36 @@ func (s source) webLookup(n *node) (webKey, webBinding, bool) {
 	return webKey{}, webBinding{}, false
 }
 
+func (s source) webRequireModule(n *node, depth int) (string, bool) {
+	if kind(n) != "call_expression" || depth > 8 {
+		return "", false
+	}
+	fn := field(n, "function")
+	if s.text(fn) != "require" || s.webRole(fn, depth+1) != "require" {
+		return "", false
+	}
+	args := children(field(n, "arguments"))
+	if len(args) != 1 || kind(args[0]) != "string" {
+		return "", false
+	}
+	return trim(s.text(args[0])), true
+}
+
 func (s source) webRole(n *node, depth int) string {
-	if s.bindings == nil || s.bindings.web == nil || kind(n) != "identifier" || depth > 8 {
+	if s.bindings == nil || s.bindings.web == nil || n == nil || depth > 8 {
+		return ""
+	}
+	if kind(n) == "member_expression" {
+		obj, prop := field(n, "object"), s.text(field(n, "property"))
+		if mod, ok := s.webRequireModule(obj, depth+1); ok {
+			return s.fw.Export(s.lang, fw.Import, mod, prop)
+		}
+		if s.webRole(obj, depth+1) == "chai" {
+			return s.fw.Export(s.lang, fw.Import, "chai", prop)
+		}
+		return ""
+	}
+	if kind(n) != "identifier" {
 		return ""
 	}
 	_, b, ok := s.webLookup(n)
@@ -189,12 +280,18 @@ func (s source) webRole(n *node, depth int) string {
 	if b.value.EndByte() > n.StartByte() {
 		return ""
 	}
-	if kind(b.value) == "call_expression" && s.text(field(b.value, "function")) == "require" && s.webRole(field(b.value, "function"), depth+1) == "require" {
-		args := children(field(b.value, "arguments"))
-		if len(args) == 1 && kind(args[0]) == "string" {
-			if role := s.fw.Export(s.lang, fw.Import, trim(s.text(args[0])), "default"); role != "" {
-				return role
-			}
+	if b.prop != "" {
+		if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+			return s.fw.Export(s.lang, fw.Import, mod, b.prop)
+		}
+		if s.webRole(b.value, depth+1) == "chai" {
+			return s.fw.Export(s.lang, fw.Import, "chai", b.prop)
+		}
+		return ""
+	}
+	if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+		if role := s.fw.Export(s.lang, fw.Import, mod, "default"); role != "" {
+			return role
 		}
 	}
 	return s.webRole(b.value, depth+1)

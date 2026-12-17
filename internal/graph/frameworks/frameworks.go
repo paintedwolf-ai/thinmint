@@ -34,7 +34,7 @@ var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardow
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.
-var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "throws", "truthy", "type"}
+var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "subset", "throws", "truthy", "type", "variant"}
 
 // Roles name operand positions. Canonical order is actual, then expected.
 const (
@@ -548,7 +548,7 @@ func entry(doc query.Document) (Entry, error) {
 	if err := oneOf(doc, "kind", e.Kind, kinds); err != nil {
 		return e, err
 	}
-	if err := oneOf(doc, "literal", e.Literal, []string{"null", "undefined"}); err != nil {
+	if err := oneOf(doc, "literal", e.Literal, []string{"null", "undefined", "true", "false", "unknown"}); err != nil {
 		return e, err
 	}
 	if err := oneOf(doc, "short", e.Short, []string{"condition", "unknown"}); err != nil {

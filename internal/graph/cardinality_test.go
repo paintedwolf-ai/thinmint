@@ -117,3 +117,70 @@ func TestRustModuleFixtures(t *testing.T) {
 		t.Fatal("module fixture treated as a dynamic source")
 	}
 }
+
+func TestNonemptyIterationAcrossAdapters(t *testing.T) {
+	hasEmptyBypass := func(u *Test) bool {
+		for _, p := range u.Paths {
+			if p.Successful && len(p.Checks) == 0 {
+				return true
+			}
+		}
+		return false
+	}
+	for _, tc := range []struct {
+		name, path, src string
+		emptyBypass     bool
+	}{
+		// JS/TS/TSX Object.entries/keys/values
+		{"ts Object.entries literal", "a.test.ts", `test("a", () => { const m = { x: 1, y: 2 }; for (const [k, v] of Object.entries(m)) { expect(v).toBe(1); } });`, false},
+		{"ts Object.keys empty", "a.test.ts", `test("a", () => { const m = {}; for (const k of Object.keys(m)) { expect(k).toBe("x"); } });`, true},
+		{"ts Object.values spread-only", "a.test.ts", `test("a", () => { const m = { ...other }; for (const v of Object.values(m)) { expect(v).toBe(1); } });`, false},
+		{"ts Object.entries dynamic", "a.test.ts", `test("a", () => { for (const [k, v] of Object.entries(fetch())) { expect(v).toBe(1); } });`, true},
+		// JS/TS/TSX .map chains
+		{"ts local array map", "a.test.ts", `test("a", () => { const xs = [1, 2]; const ys = xs.map(x => x + 1); for (const y of ys) { expect(y).toBeGreaterThan(0); } });`, false},
+		{"ts empty array map", "a.test.ts", `test("a", () => { const ys = [].map(x => x + 1); for (const y of ys) { expect(y).toBeGreaterThan(0); } });`, true},
+		{"ts captured const map", "a.test.ts", `describe("g", () => { const TARGETS = ["a", "b"] as const; test("a", () => { const ys = TARGETS.map(x => f(x)); for (const y of ys) { expect(y).toBeTruthy(); } }); });`, false},
+		{"js dynamic map", "a.test.js", `test("a", () => { const ys = fetch().map(x => x + 1); for (const y of ys) { expect(y).toBeTruthy(); } });`, true},
+		{"tsx literal map", "a.test.tsx", `test("a", () => { for (const y of [1, 2].map(x => x)) { expect(y).toBeTruthy(); } });`, false},
+		// Rust impl inside mod tests, binary/hex ranges and .map
+		{"rs impl range map", "a.rs", `#[cfg(test)] mod tests { impl Set { fn iter_all() -> impl Iterator<Item = Self> { (0b0000_0000..0b1000_0000).map(Self) } } #[test] fn probe() { for s in Set::iter_all() { assert!(ok(s)); } } }`, false},
+		{"rs impl empty range map", "a.rs", `#[cfg(test)] mod tests { impl Set { fn iter_all() -> impl Iterator<Item = Self> { (0b1000_0000..0b1000_0000).map(Self) } } #[test] fn probe() { for s in Set::iter_all() { assert!(ok(s)); } } }`, true},
+		{"rs array into_iter map", "a.rs", `#[test] fn probe() { for x in [1, 2].into_iter().map(f) { assert!(ok(x)); } }`, false},
+		{"rs dynamic map", "a.rs", `#[test] fn probe() { for x in fetch().map(f) { assert!(ok(x)); } }`, true},
+		// Python decorated class method and unconditional vs conditional generator
+		{"py decorated class generator", "test_a.py", "@pytest.mark.slow\nclass TestA:\n    def _rows(self):\n        yield 1\n        yield 2\n    def test_one(self):\n        for x in self._rows():\n            assert x > 0\n", false},
+		{"py conditional generator opaque", "test_a.py", "def rows():\n    if flag:\n        yield 1\ndef test_one():\n    for x in rows():\n        assert x > 0\n", false},
+		{"py dynamic call", "test_a.py", "def test_one():\n    for x in fetch():\n        assert x > 0\n", true},
+		{"py spread-only list opaque", "test_a.py", "def test_one():\n    for x in [*other]:\n        assert x > 0\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := one(t, tc.path, tc.src)
+			if len(u.Loops) != 1 {
+				t.Fatalf("expected 1 loop, got %d (reasons: %v)", len(u.Loops), u.Reasons)
+			}
+			if got := hasEmptyBypass(u); got != tc.emptyBypass {
+				t.Errorf("emptyBypass=%t, want %t (paths: %+v, reasons: %v)", got, tc.emptyBypass, u.Paths, u.Reasons)
+			}
+		})
+	}
+}
+
+func TestParseIntLiterals(t *testing.T) {
+	for raw, want := range map[string]int64{
+		"0":           0,
+		"08":          8,
+		"1_000":       1000,
+		"0b1000_0000": 128,
+		"0x1_f":       31,
+		"0o77":        63,
+	} {
+		if got, ok := ParseInt(raw); !ok || got != want {
+			t.Errorf("ParseInt(%q) = %d, %t; want %d, true", raw, got, ok, want)
+		}
+	}
+	for _, bad := range []string{"", "0b2", "0xzz", "12.3"} {
+		if _, ok := ParseInt(bad); ok {
+			t.Errorf("ParseInt(%q) unexpectedly succeeded", bad)
+		}
+	}
+}

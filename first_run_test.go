@@ -109,7 +109,7 @@ func TestClean(t *testing.T) {
 	if 1 != 1 { t.Fatal("bad") }
 }
 func TestCallOnly(t *testing.T) {
-	t.Logf("start")
+	setup("start")
 	if f(1) != 2 { t.Fatal("bad") }
 }
 func TestLoss(t *testing.T) {
@@ -189,7 +189,7 @@ func TestPathWitnessAssumedCallsInTextAndHTML(t *testing.T) {
 		"rows_test.go": `package p
 import "testing"
 func TestRows(t *testing.T) {
-	t.Logf("start")
+	setup("start")
 	rows := fetch()
 	for _, row := range rows {
 		if row == nil { t.Fatal("nil") }
@@ -203,7 +203,7 @@ func TestRows(t *testing.T) {
 		t.Fatalf("expected 1 T621 finding, got %d", len(found))
 	}
 	w := found[0].Witness
-	if w == nil || len(w.AssumedCalls) == 0 || w.AssumedCalls[0].Name != "t.Logf" || w.AssumedCalls[0].Span.Line != 4 {
+	if w == nil || len(w.AssumedCalls) == 0 || w.AssumedCalls[0].Name != "setup" || w.AssumedCalls[0].Span.Line != 4 {
 		t.Fatalf("unexpected witness assumed calls: %+v", w)
 	}
 
@@ -212,10 +212,10 @@ func TestRows(t *testing.T) {
 	if err := writeHTML(&htmlBuf, r); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(textBuf.String(), "assumes returns: t.Logf (rows_test.go:4)") {
+	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
 		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
 	}
-	if !strings.Contains(htmlBuf.String(), "<code>t.Logf</code> (rows_test.go:4)") {
+	if !strings.Contains(htmlBuf.String(), "<code>setup</code> (rows_test.go:4)") {
 		t.Fatalf("HTML output missing assumed calls:\n%s", htmlBuf.String())
 	}
 
@@ -230,7 +230,7 @@ func TestRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"text": redText.String(), "html": redHTML.String(), "sarif": redSARIF.String()} {
-		if strings.Contains(out, "t.Logf") || strings.Contains(out, "rows_test.go") {
+		if strings.Contains(out, "setup") || strings.Contains(out, "rows_test.go") {
 			t.Fatalf("redacted %s leaked assumed call or path:\n%s", name, out)
 		}
 	}

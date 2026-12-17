@@ -1,0 +1,13 @@
+# Standard console output methods. They read their arguments and do nothing
+# else.
+framework: console
+surfaces: [js, ts, tsx]
+bind:
+  - global: console
+names:
+  log: {effect: output}
+  info: {effect: output}
+  warn: {effect: output}
+  error: {effect: output}
+  debug: {effect: output}
+  trace: {effect: output}

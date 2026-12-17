@@ -96,6 +96,7 @@ func (s source) function(n *node) (string, *node, bool) {
 
 type builder struct {
 	pyImports  map[string]string
+	pyAssigned map[string]bool
 	goPackages map[string]string
 	wrappers   map[string]rustForward
 	source
@@ -156,7 +157,7 @@ func (s source) discover(root *node) []unit {
 				b.collect(n, body, name, true, nil)
 				return false
 			}
-			if s.hook(s.text(field(n, "function"))) {
+			if role := s.webRole(field(n, "function"), 0); role == "setup" || role == "teardown" {
 				return false
 			}
 		}
@@ -194,10 +195,11 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			u.projection = b.projectText(body, u.params)
 		}
 	}
+	u.testingParamIndex = -1
 	if b.lang == "go" {
-		args := children(field(body.Parent(), "parameters"))
-		if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
-			u.testingParam = b.text(field(args[0], "name"))
+		u.testingParam, u.testingParamIndex = b.goTestingParam(body.Parent())
+		if ps := children(field(n, "parameters")); len(ps) > 0 && kind(ps[len(ps)-1]) == "variadic_parameter_declaration" {
+			u.variadic = true
 		}
 	}
 	// Complex production control remains opaque until its full effects can
@@ -247,7 +249,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				if kind(item) == "call" {
 					item = field(item, "function")
 				}
-				entry, _ := b.qualified(b.text(item))
+				entry, _ := b.pythonDecoratorEntry(b.text(item))
 				switch {
 				case entry.Registration == "skip":
 					u.skipped = true
@@ -269,18 +271,11 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			b.parameterUses(&u, body, "")
 			b.titleUses(&u, field(n, "arguments"))
 		}
-		if b.bindings != nil && b.bindings.web != nil {
-			for p := webScope(n); p != nil; p = webScope(p.Parent()) {
-				if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
-					setup = append(setup, hook)
-					break
-				}
-			}
-		}
 	}
-	prev, count := b.shadow, b.count
+	prev, prevAssigned, count := b.shadow, b.pyAssigned, b.count
 	b.count = 0
 	b.shadow = map[string]bool{}
+	b.pyAssigned = map[string]bool{}
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
@@ -292,6 +287,47 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			}
 		}
 		b.pythonLocals(body)
+	}
+	if test && u.loss == nil && b.bindings != nil && b.bindings.web != nil {
+		var scopes []*node
+		for p := webScope(n); p != nil; p = webScope(p.Parent()) {
+			scopes = append(scopes, p)
+		}
+		slices.Reverse(scopes)
+		lowerHook := func(hookBody *node) []event {
+			saved := b.shadow
+			b.shadow = map[string]bool{}
+			evs := b.block(&u, hookBody, 0)
+			b.shadow = saved
+			return evs
+		}
+		for _, scope := range scopes {
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil {
+					setup = append(setup, event{op: "unknown", at: h.at, name: "fixture hook"})
+					continue
+				}
+				if h.kind == "setup" {
+					setup = append(setup, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+				}
+			}
+		}
+		for _, scope := range scopes {
+			var teardown []event
+			var firstAt Span
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil || h.kind != "teardown" {
+					continue
+				}
+				if firstAt.Path == "" {
+					firstAt = h.at
+				}
+				teardown = append(teardown, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+			}
+			if len(teardown) > 0 {
+				setup = append(setup, event{op: "defer", at: firstAt, body: teardown})
+			}
+		}
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
@@ -350,7 +386,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.count = prev, count
+	b.shadow, b.pyAssigned, b.count = prev, prevAssigned, count
 	if b.lang == "py" {
 		b.pyShadow = prev
 	}

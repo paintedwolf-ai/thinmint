@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +28,10 @@ type Index struct {
 	files      map[string]module
 }
 type module struct {
-	contextHash    [32]byte
+	contextHash [32]byte
+	// production digests the bytes that can define production code, and
+	// is empty for files that only hold tests and their helpers.
+	production     string
 	collections    map[string]Span
 	globals        []string
 	classes        map[int]classScope
@@ -41,6 +45,9 @@ type module struct {
 	framework      string
 	defs           []unit
 	imports        map[string]string
+	rustMacros     map[string]rustForward
+	crateRoot      bool
+	pyImports      map[string]string
 	pkg            string
 	lossy          bool
 	losses         []lossSetup
@@ -52,6 +59,10 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	if filepath.Base(path) == "go.mod" {
 		idx.store(path, module{modulePath: modulePath(data)})
+		return nil
+	}
+	if filepath.Base(path) == "Cargo.toml" {
+		idx.store(path, module{crateRoot: true})
 		return nil
 	}
 	lang := Language(path)
@@ -74,10 +85,12 @@ func (idx *Index) Add(path string, data []byte) error {
 	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root)}
 	if lang == "rs" {
 		s.rustScopes(root, &m)
+		m.rustMacros = s.rustWrappers(root)
 	}
 	if lang == "py" {
 		s.pythonClasses(root, &m)
 		m.globals = s.pythonCollections(root)
+		m.pyImports = s.pythonImports(root)
 	}
 	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
 		m.qualifiers, m.bindingFailure = s.goQualifiers()
@@ -99,6 +112,15 @@ func (idx *Index) Add(path string, data []byte) error {
 	if TestFile(path) {
 		m.framework = s.framework(root)
 		m.hashContext(data)
+		// Rust keeps unit tests beside the code they test, so the bytes
+		// outside test declarations are production source. Cargo builds
+		// files under a tests directory as integration tests, whose other
+		// code is test support.
+		if lang == "rs" && !cargoIntegrationTest(path) {
+			m.production = fmt.Sprintf("%x", m.contextHash)
+		}
+	} else {
+		m.production = fmt.Sprintf("%x", sha256.Sum256(data))
 	}
 	s.confineLoss(root, &m)
 	for i := range m.defs {
@@ -106,6 +128,24 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	idx.store(path, m)
 	return nil
+}
+
+func cargoIntegrationTest(path string) bool {
+	return strings.HasPrefix(path, "tests/") || strings.Contains(path, "/tests/")
+}
+
+// Production returns digests of the production source in each indexed file.
+// Two revisions differ in production source exactly when the maps differ.
+func (idx *Index) Production() map[string]string {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	out := map[string]string{}
+	for path, m := range idx.files {
+		if m.production != "" {
+			out[path] = m.production
+		}
+	}
+	return out
 }
 func (idx *Index) store(path string, m module) {
 	idx.mu.Lock()
@@ -119,6 +159,245 @@ func (idx *Index) store(path string, m module) {
 		m.tsSource = ""
 	}
 	idx.files[path] = m
+}
+
+// Reuse shares a parsed module from another index for a path with identical
+// content. Call before BindTypeScript or Lowerer runs on either index.
+func (idx *Index) Reuse(from *Index, path string) bool {
+	if from == nil || (idx.TypeScript != "" && from.tsOverflow) {
+		return false
+	}
+	from.mu.Lock()
+	m, ok := from.files[path]
+	from.mu.Unlock()
+	if !ok {
+		return false
+	}
+	m.defs = slices.Clone(m.defs)
+	m.tsTargets = nil
+	idx.store(path, m)
+	return true
+}
+
+// DirectDeps returns tracked paths that the already-indexed file at path
+// may resolve symbols, collections or helpers from.
+func (idx *Index) DirectDeps(path string, tracked map[string]bool) []string {
+	idx.mu.Lock()
+	m, ok := idx.files[path]
+	idx.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	var out []string
+	add := func(p string) {
+		if p != path && tracked[p] {
+			out = append(out, p)
+		}
+	}
+	switch Language(path) {
+	case "go":
+		dir := filepath.Dir(path)
+		for p := range tracked {
+			if Language(p) != "go" {
+				continue
+			}
+			d := filepath.Dir(p)
+			if d == dir {
+				add(p)
+				continue
+			}
+			for _, imp := range m.imports {
+				if d != "." && (imp == d || strings.HasSuffix(imp, "/"+d)) {
+					add(p)
+					break
+				}
+			}
+		}
+	case "js", "ts", "tsx":
+		exts := []string{"", ".ts", ".js", ".tsx", ".jsx", "/index.ts", "/index.js"}
+		for _, binding := range m.imports {
+			base, _, ok := strings.Cut(binding, "\x00")
+			if !ok || base == "" {
+				continue
+			}
+			for _, ext := range exts {
+				add(base + ext)
+			}
+		}
+	case "py":
+		dir := filepath.Dir(path)
+		for p := range tracked {
+			if Language(p) == "py" && filepath.Dir(p) == dir {
+				add(p)
+			}
+		}
+		for _, binding := range m.imports {
+			base, _, ok := strings.Cut(binding, "\x00")
+			if !ok || base == "" {
+				continue
+			}
+			add(base)
+			add(strings.TrimSuffix(base, ".py") + "/__init__.py")
+		}
+	case "rs":
+		for p := range tracked {
+			if Language(p) == "rs" {
+				add(p)
+			}
+		}
+	}
+	return out
+}
+
+// MayDependOn conservatively reports whether any test declaration in path
+// can record a dependency on a path in changed.
+func (idx *Index) MayDependOn(path string, changed map[string]bool) bool {
+	if !TestFile(path) {
+		return false
+	}
+	if changed[path] {
+		return true
+	}
+	lang := Language(path)
+	var changedCode []string
+	for c := range changed {
+		if Language(c) == "" && filepath.Base(c) != "go.mod" {
+			return true
+		}
+		changedCode = append(changedCode, c)
+	}
+	if len(changedCode) == 0 {
+		return false
+	}
+	switch lang {
+	case "go":
+		for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+			mod := "go.mod"
+			if dir != "." {
+				mod = dir + "/go.mod"
+			}
+			if changed[mod] {
+				return true
+			}
+			if dir == "." || dir == "/" {
+				break
+			}
+		}
+		byDir := map[string][]string{}
+		for p := range idx.files {
+			if Language(p) == "go" {
+				d := filepath.Dir(p)
+				byDir[d] = append(byDir[d], p)
+			}
+		}
+		changedDirs := map[string]bool{}
+		for _, c := range changedCode {
+			if Language(c) == "go" {
+				changedDirs[filepath.Dir(c)] = true
+			}
+		}
+		if len(changedDirs) == 0 {
+			return false
+		}
+		visitedDirs := map[string]bool{}
+		queue := []string{filepath.Dir(path)}
+		for len(queue) > 0 {
+			dir := queue[0]
+			queue = queue[1:]
+			if visitedDirs[dir] {
+				continue
+			}
+			visitedDirs[dir] = true
+			if changedDirs[dir] {
+				return true
+			}
+			for _, p := range byDir[dir] {
+				for _, imp := range idx.files[p].imports {
+					for cd := range changedDirs {
+						if cd != "." && (imp == cd || strings.HasSuffix(imp, "/"+cd)) {
+							return true
+						}
+					}
+					for d := range byDir {
+						if !visitedDirs[d] && d != "." && (imp == d || strings.HasSuffix(imp, "/"+d)) {
+							queue = append(queue, d)
+						}
+					}
+				}
+			}
+		}
+		return false
+	case "js", "ts", "tsx":
+		if idx.TypeScript != "" {
+			for _, c := range changedCode {
+				if l := Language(c); l == "js" || l == "ts" || l == "tsx" {
+					return true
+				}
+			}
+			return false
+		}
+		seen := map[string]bool{path: true}
+		queue := []string{path}
+		exts := []string{"", ".ts", ".js", ".tsx", ".jsx", "/index.ts", "/index.js"}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, binding := range idx.files[cur].imports {
+				base, _, ok := strings.Cut(binding, "\x00")
+				if !ok || base == "" {
+					continue
+				}
+				for _, ext := range exts {
+					cand := base + ext
+					if changed[cand] {
+						return true
+					}
+					if _, exists := idx.files[cand]; exists && !seen[cand] {
+						seen[cand] = true
+						queue = append(queue, cand)
+					}
+				}
+			}
+		}
+		return false
+	case "py":
+		seen := map[string]bool{path: true}
+		queue := []string{path}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			dir := filepath.Dir(cur)
+			for _, c := range changedCode {
+				if Language(c) == "py" && filepath.Dir(c) == dir {
+					return true
+				}
+			}
+			for _, binding := range idx.files[cur].imports {
+				base, _, ok := strings.Cut(binding, "\x00")
+				if !ok || base == "" {
+					continue
+				}
+				for _, cand := range []string{base, strings.TrimSuffix(base, ".py") + "/__init__.py"} {
+					if changed[cand] {
+						return true
+					}
+					if _, exists := idx.files[cand]; exists && !seen[cand] {
+						seen[cand] = true
+						queue = append(queue, cand)
+					}
+				}
+			}
+		}
+		return false
+	case "rs":
+		for _, c := range changedCode {
+			if Language(c) == "rs" {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 func (s source) imports(root *node) map[string]string {
@@ -199,11 +478,13 @@ func (s source) imports(root *node) map[string]string {
 }
 
 type program struct {
+	fw          *frameworks.Set
 	collections map[string]Span
 	globals     map[string]bool
 	files       map[string]module
 	defs        map[string]*unit
 	tracked     map[string]bool
+	rustMacros  map[string]map[string]rustForward
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
@@ -264,9 +545,13 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 	idx.settleLoss()
-	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	conventions := idx.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	p := program{fw: conventions, collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}, rustMacros: map[string]map[string]rustForward{}}
 
-	for _, m := range idx.files {
+	for file, m := range idx.files {
 		for key, span := range m.collections {
 			if _, ok := p.collections[key]; ok {
 				span = Span{}
@@ -275,6 +560,21 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 		}
 		for _, name := range m.globals {
 			p.globals[name] = true
+		}
+		if len(m.rustMacros) > 0 && (tracked == nil || tracked[file]) {
+			root := p.crateRoot(file)
+			bucket := p.rustMacros[root]
+			if bucket == nil {
+				bucket = map[string]rustForward{}
+				p.rustMacros[root] = bucket
+			}
+			for name, f := range m.rustMacros {
+				if _, exists := bucket[name]; exists {
+					bucket[name] = rustForward{}
+				} else {
+					bucket[name] = f
+				}
+			}
 		}
 
 		for i := range m.defs {
