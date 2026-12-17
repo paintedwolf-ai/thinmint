@@ -311,7 +311,14 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
+			if b.webExpectTypeOf(n) {
+				return nil
+			}
 			if check, ok := b.tapeCall(n); ok {
+				add(check)
+				return events
+			}
+			if check, ok := b.webAssert(n); ok {
 				add(check)
 				return events
 			}
@@ -358,6 +365,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		entry, _ := b.named(u, name)
+		if entry.Effect == fw.Output && b.bindings != nil && b.bindings.web != nil && kind(fn) == "member_expression" {
+			if obj := field(fn, "object"); kind(obj) == "identifier" {
+				if _, _, shadowed := b.webLookup(obj); shadowed {
+					entry = fw.Entry{}
+				}
+			}
+		}
 		switch {
 		case entry.Effect == fw.Skip:
 			u.skipped = true

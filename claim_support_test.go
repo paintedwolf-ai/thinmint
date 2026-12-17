@@ -41,7 +41,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		surfaces = append(surfaces, surface{"rows_loop.test." + ext, "import { test, expect } from \"vitest\";\ntest(\"rows\", () => {\n  %s;\n  const rows = fetch();\n  %s;\n  for (const row of rows) {\n    %s;\n    expect(row).toBeTruthy();\n  }\n});\n",
-			`console.log("start")`, `inspect(rows)`, `inspect(row)`, "const alias = rows; inspect(alias)", "expect(rows.length).toBeGreaterThan(0)", "console.log"})
+			`setup(1)`, `inspect(rows)`, `inspect(row)`, "const alias = rows; inspect(alias)", "expect(rows.length).toBeGreaterThan(0)", "setup"})
 	}
 	for _, s := range surfaces {
 		build := func(before, after, inside string) map[string]string {

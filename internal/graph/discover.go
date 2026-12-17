@@ -157,7 +157,7 @@ func (s source) discover(root *node) []unit {
 				b.collect(n, body, name, true, nil)
 				return false
 			}
-			if s.hook(s.text(field(n, "function"))) {
+			if role := s.webRole(field(n, "function"), 0); role == "setup" || role == "teardown" {
 				return false
 			}
 		}
@@ -271,14 +271,6 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			b.parameterUses(&u, body, "")
 			b.titleUses(&u, field(n, "arguments"))
 		}
-		if b.bindings != nil && b.bindings.web != nil {
-			for p := webScope(n); p != nil; p = webScope(p.Parent()) {
-				if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
-					setup = append(setup, hook)
-					break
-				}
-			}
-		}
 	}
 	prev, prevAssigned, count := b.shadow, b.pyAssigned, b.count
 	b.count = 0
@@ -295,6 +287,47 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			}
 		}
 		b.pythonLocals(body)
+	}
+	if test && u.loss == nil && b.bindings != nil && b.bindings.web != nil {
+		var scopes []*node
+		for p := webScope(n); p != nil; p = webScope(p.Parent()) {
+			scopes = append(scopes, p)
+		}
+		slices.Reverse(scopes)
+		lowerHook := func(hookBody *node) []event {
+			saved := b.shadow
+			b.shadow = map[string]bool{}
+			evs := b.block(&u, hookBody, 0)
+			b.shadow = saved
+			return evs
+		}
+		for _, scope := range scopes {
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil {
+					setup = append(setup, event{op: "unknown", at: h.at, name: "fixture hook"})
+					continue
+				}
+				if h.kind == "setup" {
+					setup = append(setup, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+				}
+			}
+		}
+		for _, scope := range scopes {
+			var teardown []event
+			var firstAt Span
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil || h.kind != "teardown" {
+					continue
+				}
+				if firstAt.Path == "" {
+					firstAt = h.at
+				}
+				teardown = append(teardown, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+			}
+			if len(teardown) > 0 {
+				setup = append(setup, event{op: "defer", at: firstAt, body: teardown})
+			}
+		}
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
