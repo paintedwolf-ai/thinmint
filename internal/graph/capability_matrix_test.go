@@ -373,6 +373,46 @@ class MyTest(unittest.TestCase):
 			Positive: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass MockTest {\n  @Test void interacts() { svc.run(); verify(svc).run(); }\n}\n",
 			Control:  "import org.junit.jupiter.api.Test;\nclass MockTest {\n  @Test void interacts() { svc.run(); }\n}\n",
 		},
+		{"declarations", "kt"}: {
+			Path:     "DeclTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass DeclTest {\n  @Test fun `works well`() { assertEquals(3, f(1)) }\n}\n",
+			Control:  "import kotlin.test.Ignore\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\nclass DeclTest {\n  @Ignore @Test fun `works well`() { assertEquals(3, f(1)) }\n}\n",
+		},
+		{"checks", "kt"}: {
+			Path:     "CheckTest.kt",
+			Positive: "import io.kotest.core.spec.style.StringSpec\nimport io.kotest.matchers.shouldBe\nclass CheckSpec : StringSpec({\n  \"check\" { f(1) shouldBe 3 }\n})\n",
+			Control:  "import io.kotest.core.spec.style.StringSpec\nclass CheckSpec : StringSpec({\n  \"check\" { checkEqual(f(1), 3) }\n})\n",
+		},
+		{"fatality", "kt"}: {
+			Path:     "FatalTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nimport kotlin.test.fail\nclass FatalTest {\n  @Test fun fatal() { fail(\"stop\"); assertEquals(3, f(1)) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nimport kotlin.test.fail\nclass FatalTest {\n  @Test fun fatal() { if (false) { fail(\"stop\") }; assertEquals(3, f(1)) }\n}\n",
+		},
+		{"setup_scope", "kt"}: {
+			Path:     "SetupTest.kt",
+			Positive: "import org.junit.jupiter.api.BeforeEach\nimport org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SetupTest {\n  var v: Int = 0\n  @BeforeEach fun setUp() { this.v = f(1) }\n  @Test fun readsSetup() { assertEquals(3, this.v) }\n}\n",
+			Control:  "import org.junit.jupiter.api.BeforeEach\nimport org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SetupTest {\n  var v: Int = 0\n  @BeforeEach fun setUp() { this.v = 3 }\n  @Test fun readsSetup() { assertEquals(3, this.v) }\n}\n",
+		},
+		{"declared_rows", "kt"}: {
+			Path:     "RowsTest.kt",
+			Positive: "import org.junit.jupiter.params.ParameterizedTest\nimport org.junit.jupiter.params.provider.CsvSource\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass RowsTest {\n  @ParameterizedTest\n  @CsvSource(\"1, 2\", \"2, 4\")\n  fun rows(input: Int, want: Int) { assertEquals(want, f(input)) }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass RowsTest {\n  @Test fun single() { assertEquals(2, f(1)) }\n}\n",
+		},
+		{"branches_and_loops", "kt"}: {
+			Path:     "LoopTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nclass LoopTest {\n  @Test fun rows() { val rows = fetch(); for (row in rows) { assertNotNull(row) } }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nimport kotlin.test.assertTrue\nclass LoopTest {\n  @Test fun rows() { val rows = fetch(); assertTrue(rows.size > 0); for (row in rows) { assertNotNull(row) } }\n}\n",
+		},
+		{"value_flow", "kt"}: {
+			Path:     "FlowTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; assertEquals(3, y) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; y = 3; assertEquals(3, y) }\n}\n",
+		},
+		{"interactions", "kt"}: {
+			Path:     "MockTest.kt",
+			Positive: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.verify\nclass MockTest {\n  @Test fun interacts() { svc.run(); verify(svc).run() }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test\nclass MockTest {\n  @Test fun interacts() { svc.run() }\n}\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -661,6 +701,54 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 		{"java", "mockito"}: {
 			Path:   "FwMockitoTest.java",
 			Source: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass FwMockitoTest {\n  @Test void x() { verify(m).run(); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"kt", "junit4"}: {
+			Path:   "FwJUnit4Test.kt",
+			Source: "import org.junit.Test\nimport org.junit.Assert.assertEquals\nclass FwJUnit4Test {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit4"
+			},
+		},
+		{"kt", "junit5"}: {
+			Path:   "FwJUnit5Test.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass FwJUnit5Test {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit5"
+			},
+		},
+		{"kt", "kotlin-test"}: {
+			Path:   "FwKotlinTest.kt",
+			Source: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FwKotlinTest {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "kotlin-test"
+			},
+		},
+		{"kt", "kotest"}: {
+			Path:   "FwKotestSpec.kt",
+			Source: "import io.kotest.core.spec.style.StringSpec\nimport io.kotest.matchers.shouldBe\nclass FwKotestSpec : StringSpec({\n  \"x\" { f(1) shouldBe 3 }\n})\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "kotest"
+			},
+		},
+		{"kt", "assertj"}: {
+			Path:   "FwAssertJTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.assertj.core.api.Assertions.assertThat\nclass FwAssertJTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "truth"}: {
+			Path:   "FwTruthTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport com.google.common.truth.Truth.assertThat\nclass FwTruthTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "hamcrest"}: {
+			Path:   "FwHamcrestTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.hamcrest.MatcherAssert.assertThat\nimport org.hamcrest.Matchers.equalTo\nclass FwHamcrestTest {\n  @Test fun x() { assertThat(f(1), equalTo(3)) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "mockito"}: {
+			Path:   "FwMockitoTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.verify\nclass FwMockitoTest {\n  @Test fun x() { verify(m).run() }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
 		},
 	}

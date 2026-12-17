@@ -1,7 +1,7 @@
 # Hamcrest matchers (org.hamcrest).
 # MatcherAssert.assertThat takes (actual, matcher) or (reason, actual, matcher).
 framework: hamcrest
-surfaces: [java]
+surfaces: [java, kt]
 bind:
   - import: org.hamcrest.MatcherAssert
     label: hamcrest

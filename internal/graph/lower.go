@@ -48,7 +48,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "function_body", "lambda_literal", "else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block", "await_expression", "parenthesized_expression":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -78,6 +78,40 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "update_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
+	case "property_declaration":
+		var lhs, rhs *node
+		for _, c := range children(n) {
+			if kind(c) == "modifiers" {
+				continue
+			}
+			if lhs == nil && kind(c) == "variable_declaration" {
+				lhs = c
+				continue
+			}
+			if lhs != nil && rhs == nil {
+				rhs = c
+				break
+			}
+		}
+		if lhs == nil || rhs == nil {
+			return nil
+		}
+		var nameNode *node
+		for _, c := range children(lhs) {
+			if kind(c) == "identifier" {
+				nameNode = c
+				break
+			}
+		}
+		if nameNode == nil {
+			return nil
+		}
+		name := kotlinUnwrapName(b.text(nameNode))
+		b.shadow[name] = true
+		e.op = "bind"
+		e.declare = true
+		e.names = []string{name}
+		e.args = []term{b.term(rhs, 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
@@ -101,7 +135,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(r, 0)}
 			break
 		}
-		if kind(n) == "augmented_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
+		assignOp := b.text(field(n, "operator"))
+		if assignOp == "" && kind(n) == "assignment" && n.ChildCount() == 3 && !n.Child(1).IsNamed() {
+			assignOp = b.text(n.Child(1))
+		}
+		if kind(n) == "augmented_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression" || kind(n) == "assignment") && assignOp != "=" && assignOp != "") {
 			e.op = "write"
 			e.args = []term{b.term(l, 0)}
 			break
@@ -167,6 +205,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 	case "if_statement", "if_expression", "elif_clause":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
+		if cons == nil && kind(n) == "if_expression" {
+			ch := children(n)
+			if len(ch) >= 2 {
+				cons = ch[1]
+			}
+			if len(ch) >= 3 {
+				alt = ch[2]
+			}
+		}
 		init := field(n, "initializer")
 		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
 			return events
@@ -204,8 +251,25 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			b.adapter.enrichLoopInput(b, n, right, &input)
 		}
 		e.args = []term{input}
-		e.body = sub(field(n, "body"))
-	case "try_statement", "try_with_resources_statement":
+		loopBody := field(n, "body")
+		if loopBody == nil && kind(n) == "for_statement" && n.NamedChildCount() >= 3 {
+			loopBody = n.NamedChild(n.NamedChildCount() - 1)
+		}
+		e.body = sub(loopBody)
+	case "try_statement", "try_with_resources_statement", "try_expression":
+		if kind(n) == "try_expression" && field(n, "body") == nil {
+			// Distinguish Kotlin try-catch expression (which has a block child) from Rust '?' try_expression.
+			hasBlock := false
+			for _, c := range children(n) {
+				if kind(c) == "block" {
+					hasBlock = true
+					break
+				}
+			}
+			if !hasBlock {
+				return nil
+			}
+		}
 		if res := field(n, "resources"); res != nil {
 			for _, c := range children(res) {
 				if kind(c) == "resource" {
@@ -220,16 +284,25 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		e.op = "try"
-		e.body = sub(field(n, "body"))
+		tryBody := field(n, "body")
+		if tryBody == nil {
+			for _, c := range children(n) {
+				if kind(c) == "block" {
+					tryBody = c
+					break
+				}
+			}
+		}
+		e.body = sub(tryBody)
 		for _, c := range children(n) {
 			switch kind(c) {
-			case "except_clause", "catch_clause":
+			case "except_clause", "catch_clause", "catch_block":
 				if kind(c) == "except_clause" && c.NamedChildCount() > 1 && !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, b.text(c.NamedChild(0))) {
 					e.variant = "unknown"
 				}
 				e.other = sub(c)
 				e.name = "catch"
-			case "finally_clause":
+			case "finally_clause", "finally_block":
 				e.cleanup = sub(c)
 			}
 		}
@@ -279,7 +352,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
 			e.args = b.terms(children(n.NamedChild(0)), 0)
 		}
-	case "raise_statement", "throw_statement":
+	case "raise_statement", "throw_statement", "throw_expression":
 		e.op = "throw"
 	case "assert_statement":
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
@@ -316,6 +389,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.name = "macro expansion"
 		}
 	case "call", "call_expression":
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
+		}
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
@@ -404,7 +480,18 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.op = "eval"
 		e.args = []term{b.term(n, 0)}
-	case "switch_statement", "switch_expression", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
+	case "infix_expression":
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
+		}
+		e.op = "eval"
+		e.args = []term{b.term(n, 0)}
+	case "binary_expression":
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
+		}
+		return nil
+	case "switch_statement", "switch_expression", "expression_switch_statement", "type_switch_statement", "match_expression", "when_expression", "select_statement", "go_statement":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	default:

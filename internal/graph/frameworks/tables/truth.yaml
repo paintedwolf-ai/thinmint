@@ -1,7 +1,7 @@
 # Google Truth fluent assertions (com.google.common.truth).
 # The value passed to assertThat is actual at position 0; matcher arguments follow.
 framework: truth
-surfaces: [java]
+surfaces: [java, kt]
 bind:
   - import: com.google.common.truth.Truth
     label: truth
