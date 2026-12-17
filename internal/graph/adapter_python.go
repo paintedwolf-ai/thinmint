@@ -16,8 +16,18 @@ func pythonAdapter() *adapter {
 		testFile: func(path, stem string) bool {
 			return strings.HasPrefix(stem, "test_") || strings.HasSuffix(stem, "_test") || stem == "tests" || strings.Contains("/"+path, "/tests/")
 		},
-		grammar:            py.Language,
-		defaultFramework:   "python-test",
+		grammar:          py.Language,
+		defaultFramework: "python-test",
+		capabilities: map[string]CapabilityStatus{
+			"declarations":       supportedCapability(),
+			"checks":             supportedCapability(),
+			"fatality":           supportedCapability(),
+			"setup_scope":        unsupportedCapability("unittest setUp methods and pytest fixtures are not lowered into test setup"),
+			"declared_rows":      supportedCapability(),
+			"branches_and_loops": supportedCapability(),
+			"value_flow":         supportedCapability(),
+			"interactions":       supportedCapability(),
+		},
 		functionScopedBind: true,
 		hasPathParent:      true,
 

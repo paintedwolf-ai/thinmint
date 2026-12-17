@@ -33,9 +33,11 @@ the relevant source. Treat scanned projects as untrusted input.
   primitive once. Never dispatch on a detector ID or put project-specific
   exceptions in the engine. Reports present the engine's evidence without
   reclassifying it.
-- Design and verify every shared feature across Go, Python, JavaScript,
-  TypeScript including TSX, and Rust. Record unsupported constructs explicitly.
-  Extend the same capability matrix when introducing another language.
+- Design and verify every shared feature across the registered language
+  surfaces in the capability matrix (`thinmint languages` and
+  [docs/analysis.md](docs/analysis.md#supported-surfaces)). Record unsupported
+  constructs explicitly with a non-empty reason. Extend the same capability
+  matrix and paired fixture table when introducing another language.
 
 ## Evidence over heuristics
 

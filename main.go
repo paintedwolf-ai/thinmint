@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
@@ -25,6 +26,7 @@ thinmint explain [options] FINDING_ID
 thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
 thinmint frameworks
+thinmint languages [--format text|markdown]
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Use --frameworks-file PATH to add framework convention tables.
@@ -66,7 +68,7 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
-	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks"}, cmd) {
+	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks", "languages"}, cmd) {
 		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -103,6 +105,20 @@ func run(args []string) error {
 			return errors.New(usage)
 		}
 		fmt.Print(describeFrameworks(conventions))
+		return nil
+	}
+	if cmd == "languages" {
+		if len(rest) > 0 {
+			return errors.New(usage)
+		}
+		switch *format {
+		case "text":
+			fmt.Print(graph.DescribeLanguages(conventions))
+		case "markdown":
+			fmt.Print(graph.CapabilityMatrixMarkdown(conventions))
+		default:
+			return fmt.Errorf("invalid format")
+		}
 		return nil
 	}
 	o.Frameworks = conventions

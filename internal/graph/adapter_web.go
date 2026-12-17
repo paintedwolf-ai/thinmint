@@ -34,7 +34,17 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		testFile:         webTestFile,
 		grammar:          grammar,
 		defaultFramework: "js-test",
-		unwrapCast:       unwrapCast,
+		capabilities: map[string]CapabilityStatus{
+			"declarations":       supportedCapability(),
+			"checks":             supportedCapability(),
+			"fatality":           supportedCapability(),
+			"setup_scope":        supportedCapability(),
+			"declared_rows":      supportedCapability(),
+			"branches_and_loops": supportedCapability(),
+			"value_flow":         supportedCapability(),
+			"interactions":       supportedCapability(),
+		},
+		unwrapCast: unwrapCast,
 
 		params: defaultParams,
 
