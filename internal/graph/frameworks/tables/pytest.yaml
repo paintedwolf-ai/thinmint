@@ -1,10 +1,12 @@
 framework: pytest
 surfaces: [py]
 bind:
-  - qualifier: pytest
+  - import: pytest
+    label: pytest
 names:
   skip: {effect: skip}
-  raises: {effect: expected_failure}
+  raises: {effect: check, kind: throws, rest: true, context: expected_failure}
+  warns: {effect: check, kind: throws, rest: true, context: expected_failure}
   mark.skip: {effect: registration, registration: skip}
   mark.skipif: {effect: registration, registration: skip}
   mark.parametrize: {effect: registration, registration: rows}

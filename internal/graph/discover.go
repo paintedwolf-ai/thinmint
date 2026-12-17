@@ -96,6 +96,7 @@ func (s source) function(n *node) (string, *node, bool) {
 
 type builder struct {
 	pyImports  map[string]string
+	pyAssigned map[string]bool
 	goPackages map[string]string
 	wrappers   map[string]rustForward
 	source
@@ -247,7 +248,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				if kind(item) == "call" {
 					item = field(item, "function")
 				}
-				entry, _ := b.qualified(b.text(item))
+				entry, _ := b.pythonDecoratorEntry(b.text(item))
 				switch {
 				case entry.Registration == "skip":
 					u.skipped = true
@@ -278,9 +279,10 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			}
 		}
 	}
-	prev, count := b.shadow, b.count
+	prev, prevAssigned, count := b.shadow, b.pyAssigned, b.count
 	b.count = 0
 	b.shadow = map[string]bool{}
+	b.pyAssigned = map[string]bool{}
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
@@ -350,7 +352,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.count = prev, count
+	b.shadow, b.pyAssigned, b.count = prev, prevAssigned, count
 	if b.lang == "py" {
 		b.pyShadow = prev
 	}

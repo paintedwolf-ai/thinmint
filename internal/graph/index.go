@@ -41,6 +41,7 @@ type module struct {
 	framework      string
 	defs           []unit
 	imports        map[string]string
+	pyImports      map[string]string
 	pkg            string
 	lossy          bool
 	losses         []lossSetup
@@ -78,6 +79,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	if lang == "py" {
 		s.pythonClasses(root, &m)
 		m.globals = s.pythonCollections(root)
+		m.pyImports = s.pythonImports(root)
 	}
 	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
 		m.qualifiers, m.bindingFailure = s.goQualifiers()
@@ -204,6 +206,7 @@ type program struct {
 	files       map[string]module
 	defs        map[string]*unit
 	tracked     map[string]bool
+	fw          *frameworks.Set
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
@@ -264,7 +267,11 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 	idx.settleLoss()
-	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	conventions := idx.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}, fw: conventions}
 
 	for _, m := range idx.files {
 		for key, span := range m.collections {
