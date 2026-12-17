@@ -5,12 +5,10 @@ func (s source) itemIteration(n, left *node) bool {
 	if len(names) != 1 || kind(names[0]) != "identifier" {
 		return false
 	}
-	switch s.lang {
-	case "go", "py", "rs":
-		return true
-	default:
-		return s.text(field(n, "operator")) == "of"
+	if s.adapter.loopIteratesItems != nil {
+		return s.adapter.loopIteratesItems(s, n)
 	}
+	return false
 }
 
 func statements(block *node) []*node {
@@ -21,14 +19,7 @@ func statements(block *node) []*node {
 	return nodes
 }
 
-func (s source) membershipProbe(u *unit, body *node) *probe {
-	if u.loss != nil || u.test || len(u.params) != 1 || body.EndByte()-body.StartByte() > 8192 {
-		return nil
-	}
-	arg := u.params[0]
-	if s.lang == "go" {
-		return s.goProbe(body, arg)
-	}
+func singleBodyExpr(body *node) *node {
 	expr := body
 	if kind(body) == "block" || kind(body) == "statement_block" {
 		list := statements(body)
@@ -43,42 +34,17 @@ func (s source) membershipProbe(u *unit, body *node) *probe {
 			expr = expr.NamedChild(0)
 		}
 	}
-	var obj, key *node
-	switch s.lang {
-	case "py":
-		if kind(expr) != "comparison_operator" || expr.ChildCount() != 3 || s.text(expr.Child(1)) != "in" {
-			return nil
-		}
-		obj, key = expr.Child(2), expr.Child(0)
-	default:
-		if kind(expr) != "call_expression" {
-			return nil
-		}
-		fn := field(expr, "function")
-		if s.lang == "rs" {
-			if s.text(field(fn, "field")) != "contains" {
-				return nil
-			}
-			obj = field(fn, "value")
-		} else {
-			if s.text(field(fn, "property")) != "includes" {
-				return nil
-			}
-			obj = field(fn, "object")
-		}
-		args := children(field(expr, "arguments"))
-		if len(args) != 1 {
-			return nil
-		}
-		key = args[0]
-		if s.lang == "rs" && kind(key) == "reference_expression" {
-			key = field(key, "value")
-		}
-	}
-	if kind(obj) != "identifier" || s.text(obj) == arg || kind(key) != "identifier" || s.text(key) != arg {
+	return expr
+}
+
+func (s source) membershipProbe(u *unit, body *node) *probe {
+	if u.loss != nil || u.test || len(u.params) != 1 || body.EndByte()-body.StartByte() > 8192 {
 		return nil
 	}
-	return &probe{s.text(obj), s.span(expr)}
+	if s.adapter.membershipProbe == nil {
+		return nil
+	}
+	return s.adapter.membershipProbe(s, body, u.params[0])
 }
 
 // Accept the comma-ok bit when returned directly or used to select a true

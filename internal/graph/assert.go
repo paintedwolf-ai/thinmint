@@ -18,7 +18,7 @@ func (s source) rustOperands(n *node, e fw.Entry, arity int) event {
 		return event{op: "check", name: "condition"}
 	}
 	data := []byte("fn thinmint(){observe(" + raw[1:len(raw)-1] + ");}")
-	sub := source{path: s.path, lang: "rs", data: data, fw: s.fw}
+	sub := source{path: s.path, lang: s.lang, adapter: s.adapter, data: data, fw: s.fw}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(sub)
@@ -76,7 +76,7 @@ func (s source) call(n *node, add func(event)) bool {
 	name := s.text(fn)
 	args := children(field(n, "arguments"))
 	prefix, method, _ := strings.Cut(name, ".")
-	if s.lang == "go" {
+	if s.adapter.skipDirectCall {
 		return true
 	}
 	if method == "" {

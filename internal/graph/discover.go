@@ -2,7 +2,6 @@ package graph
 
 import (
 	"crypto/sha256"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,7 +27,7 @@ func (s source) preceding(n *node) string {
 	}
 	return strings.Join(a, " ")
 }
-func (s source) params(n *node) []string {
+func defaultParams(s source, n *node) []string {
 	p := field(n, "parameters")
 	if p == nil {
 		return nil
@@ -36,62 +35,22 @@ func (s source) params(n *node) []string {
 	var args []string
 	for i := uint(0); i < p.NamedChildCount(); i++ {
 		a := p.NamedChild(i)
-		switch s.lang {
-		case "go":
-			for j := uint(0); j+1 < a.NamedChildCount(); j++ {
-				args = append(args, s.text(a.NamedChild(j)))
-			}
-		case "rs":
-			args = append(args, s.text(field(a, "pattern")))
-		default:
-			v := s.text(a)
-			if a.Kind() != "identifier" && a.NamedChildCount() > 0 {
-				v = s.text(a.NamedChild(0))
-			}
-			args = append(args, v)
+		v := s.text(a)
+		if a.Kind() != "identifier" && a.NamedChildCount() > 0 {
+			v = s.text(a.NamedChild(0))
 		}
+		args = append(args, v)
 	}
 	return args
+}
+func (s source) params(n *node) []string {
+	return s.adapter.params(s, n)
 }
 func (s source) function(n *node) (string, *node, bool) {
 	if n == nil {
 		return "", nil, false
 	}
-	name := s.text(field(n, "name"))
-	body := field(n, "body")
-	switch n.Kind() {
-	case "function_declaration", "method_declaration":
-		return name, body, s.lang == "go" && goTest.MatchString(name)
-	case "function_definition":
-		return name, body, strings.HasPrefix(name, "test")
-	case "function_item":
-		return name, body, testAttr.MatchString(s.preceding(n))
-	case "call_expression":
-		target := field(n, "function")
-		if kind(target) == "call_expression" {
-			target = field(target, "function")
-		}
-		fn := s.text(target)
-		if s.lang == "go" {
-			if !subtest.MatchString(fn) {
-				return "", nil, false
-			}
-		} else if s.lang == "rs" || !jsTest.MatchString(fn) && s.webRole(target, 0) != "tape" {
-			return "", nil, false
-		}
-		a := field(n, "arguments")
-		if a == nil || a.NamedChildCount() < 2 {
-			return "", nil, false
-		}
-		for i := uint(1); i < a.NamedChildCount(); i++ {
-			cb := a.NamedChild(i)
-			switch cb.Kind() {
-			case "func_literal", "arrow_function", "function_expression":
-				return trim(s.text(a.NamedChild(0))), field(cb, "body"), true
-			}
-		}
-	}
-	return "", nil, false
+	return s.adapter.function(s, n)
 }
 
 type builder struct {
@@ -108,25 +67,8 @@ type builder struct {
 
 func (s source) discover(root *node) []unit {
 	b := builder{source: s, tests: TestFile(s.path), scope: s.path}
-	if b.tests && (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") {
-		s.webIndex(root)
-	}
-	if s.lang == "py" {
-		b.pyImports = s.pythonImports(root)
-	}
-	if s.lang == "go" {
-		b.goPackages = s.goImports(root)
-	}
-	if s.lang == "rs" {
-		b.wrappers = s.rustWrappers(root)
-	}
-	if s.lang == "go" {
-		for _, c := range children(root) {
-			if kind(c) == "package_clause" {
-				b.scope = filepath.Dir(s.path) + ":" + s.text(c)
-				break
-			}
-		}
+	if s.adapter.initBuilder != nil {
+		s.adapter.initBuilder(&b, root)
 	}
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
@@ -171,34 +113,15 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, loss: b.lossSite(n)}
 	u.head = u.Start
-	if b.lang == "py" && kind(n.Parent()) == "decorated_definition" {
-		u.head = int(n.Parent().StartByte())
-	}
-	if b.lang == "rs" {
-		for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
-			u.head = int(p.StartByte())
-		}
+	if b.adapter.declHead != nil {
+		u.head = b.adapter.declHead(b.source, n)
 	}
 	if test {
 		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
 	}
 	u.probe = b.membershipProbe(&u, body)
-	if u.loss == nil {
-		u.goResults = b.goResults(n)
-	}
-	u.helper = !test && b.testingHelper(n)
-	if b.lang == "js" || b.lang == "ts" || b.lang == "tsx" {
-		if test {
-			u.captured = b.captures(n, b.params(body.Parent()))
-		} else {
-			u.projection = b.projectText(body, u.params)
-		}
-	}
-	if b.lang == "go" {
-		args := children(field(body.Parent(), "parameters"))
-		if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
-			u.testingParam = b.text(field(args[0], "name"))
-		}
+	if b.adapter.enrichUnit != nil {
+		b.adapter.enrichUnit(b, &u, n, body)
 	}
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.
@@ -230,51 +153,13 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		case "it.skip", "test.skip", "xit", "xtest", "it.todo", "test.todo":
 			u.skipped = true
 		}
-		if b.lang == "rs" {
-			attrs := b.preceding(n)
-			u.skipped = strings.Contains(attrs, "#[ignore")
-			if strings.Contains(attrs, "#[should_panic") {
-				setup = append(setup, event{op: "check", name: "throws", at: u.Span, expr: "should_panic"})
-			}
-		}
-		if b.lang == "py" && kind(n.Parent()) == "decorated_definition" {
-			for _, dec := range children(n.Parent()) {
-				if kind(dec) != "decorator" {
-					continue
-				}
-				item := dec.NamedChild(0)
-				a := field(item, "arguments")
-				if kind(item) == "call" {
-					item = field(item, "function")
-				}
-				entry, _ := b.qualified(b.text(item))
-				switch {
-				case entry.Registration == "skip":
-					u.skipped = true
-				case entry.Registration == "rows":
-					if a != nil && a.NamedChildCount() > 1 {
-						u.rows = b.rows(a.NamedChild(1))
-						if len(u.rows) == 0 {
-							u.unknown = true
-						}
-						u.params = strings.Split(trim(b.text(a.NamedChild(0))), ",")
-						for i, p := range u.params {
-							u.params[i] = strings.TrimSpace(p)
-						}
-					}
-				}
-			}
+		if b.adapter.prepareTest != nil {
+			b.adapter.prepareTest(b, &u, n, body, &setup)
 		}
 		if len(u.rows) != 0 {
 			b.parameterUses(&u, body, "")
-			b.titleUses(&u, field(n, "arguments"))
-		}
-		if b.bindings != nil && b.bindings.web != nil {
-			for p := webScope(n); p != nil; p = webScope(p.Parent()) {
-				if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
-					setup = append(setup, hook)
-					break
-				}
+			if b.adapter.titleUses != nil {
+				b.adapter.titleUses(b.source, &u, field(n, "arguments"))
 			}
 		}
 	}
@@ -284,14 +169,8 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
-	if b.lang == "py" {
-		b.pyShadow = b.shadow
-		for _, name := range []string{"type", "isinstance"} {
-			if _, ok := b.pyImports[name]; ok {
-				b.shadow[name] = true
-			}
-		}
-		b.pythonLocals(body)
+	if b.adapter.enterScope != nil {
+		b.adapter.enterScope(b, body)
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
@@ -302,32 +181,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		} else {
 			bodyEvents = b.block(&u, body, 0)
 		}
-		if test && b.bindings != nil && b.bindings.web != nil {
-			rendered := false
-			for _, e := range bodyEvents {
-				if e.op == "bind" && slices.Contains(e.names, renderedView) {
-					if rendered {
-						setup = append(setup, event{op: "unknown", name: "multiple renders", at: e.at})
-						break
-					}
-					rendered = true
-				}
-			}
-		}
-		if test && b.webRole(field(n, "function"), 0) == "tape" {
-			bodyEvents = tapeCompletion(bodyEvents, u.Span)
+		if test && b.adapter.postLowerTest != nil {
+			bodyEvents = b.adapter.postLowerTest(b, &u, n, &setup, bodyEvents)
 		}
 		u.events = append(slices.Clone(setup), bodyEvents...)
-		if !test && (kind(n) == "arrow_function" && kind(body) != "statement_block" || b.lang == "rs" && body.NamedChildCount() > 0) {
-			last := body
-			if b.lang == "rs" {
-				last = body.NamedChild(body.NamedChildCount() - 1)
-			}
-			if !slices.Contains([]string{"let_declaration", "expression_statement", "return_expression"}, kind(last)) {
-				if len(u.events) > 0 && u.events[len(u.events)-1].op == "eval" {
-					u.events = u.events[:len(u.events)-1]
+		if !test && b.adapter.implicitReturn != nil {
+			if last := b.adapter.implicitReturn(b, n, body); last != nil {
+				if !slices.Contains([]string{"let_declaration", "expression_statement", "return_expression"}, kind(last)) {
+					if len(u.events) > 0 && u.events[len(u.events)-1].op == "eval" {
+						u.events = u.events[:len(u.events)-1]
+					}
+					u.events = append(u.events, event{op: "return", at: b.span(last), args: []term{b.term(last, 0)}})
 				}
-				u.events = append(u.events, event{op: "return", at: b.span(last), args: []term{b.term(last, 0)}})
 			}
 		}
 	}
@@ -351,8 +216,8 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.unknown = true
 	}
 	b.shadow, b.count = prev, count
-	if b.lang == "py" {
-		b.pyShadow = prev
+	if b.adapter.leaveScope != nil {
+		b.adapter.leaveScope(b, prev)
 	}
 	b.result = append(b.result, u)
 }

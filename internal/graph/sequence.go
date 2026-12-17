@@ -14,7 +14,7 @@ const (
 func (s source) shape(n *node) ShapeKind {
 	switch kind(n) {
 	case "reference_expression":
-		if s.lang == "rs" && n.NamedChildCount() == 1 {
+		if s.adapter.hasSharedRef && n.NamedChildCount() == 1 {
 			return sharedReference
 		}
 	case "list":

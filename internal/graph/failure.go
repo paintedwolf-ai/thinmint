@@ -17,9 +17,6 @@ func GoResult(v *Value) string {
 }
 
 func (s source) goResults(n *node) []string {
-	if s.lang != "go" {
-		return nil
-	}
 	result := field(n, "result")
 	if result == nil || result.HasError() {
 		return nil
@@ -66,8 +63,8 @@ func (s source) failureExit(n *node) event {
 // Only a single call inside one unrestricted exception context qualifies.
 // An as-binding, match parameter, second context or extra statement can
 // introduce independent observations.
-func (b *builder) broadContext(n *node) (event, bool) {
-	if b.lang != "py" || n.NamedChildCount() != 2 {
+func (b *builder) pythonBroadContext(n *node) (event, bool) {
+	if n.NamedChildCount() != 2 {
 		return event{}, false
 	}
 	clause := n.NamedChild(0)
@@ -99,8 +96,8 @@ func (b *builder) broadContext(n *node) (event, bool) {
 
 // Recover an explicit catch binding only when the entire test consists of
 // an empty local, a protected call, and an assertion on the captured value.
-func (b *builder) capturedFailure(n *node) (event, bool) {
-	if b.lang != "js" && b.lang != "ts" && b.lang != "tsx" || kind(n) != "statement_block" || n.NamedChildCount() > 16 || b.shadow["assert"] {
+func (b *builder) webCapturedFailure(n *node) (event, bool) {
+	if kind(n) != "statement_block" || n.NamedChildCount() > 16 || b.shadow["assert"] {
 		return event{}, false
 	}
 	xs := children(n)

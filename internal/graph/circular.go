@@ -62,13 +62,8 @@ func (s source) collections(root *node) map[string]Span {
 				return false
 			})
 		case "expression_statement":
-			if s.lang != "py" || stmt.NamedChildCount() != 1 {
-				continue
-			}
-			assignment := stmt.NamedChild(0)
-			if kind(assignment) == "assignment" {
-				v := field(assignment, "right")
-				add(field(assignment, "left"), v, slices.Contains([]string{"set", "list", "dictionary", "tuple"}, kind(v)))
+			if s.adapter.collectionDecl != nil {
+				s.adapter.collectionDecl(s, stmt, add)
 			}
 		case "lexical_declaration":
 			for _, decl := range children(stmt) {
@@ -90,7 +85,7 @@ func (p *program) collection(u *unit, name string) Span {
 	m := p.files[u.Path]
 	path, symbol := u.scope, name
 	if binding, ok := m.imports[name]; ok {
-		if u.lang == "go" {
+		if adapterFor(u.lang).localImportsOnly {
 			return Span{}
 		}
 		base, sym, ok := strings.Cut(binding, "\x00")

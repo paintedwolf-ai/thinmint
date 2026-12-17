@@ -78,19 +78,17 @@ func iterations(v *Value) cardinality {
 	if v.iterationBound != dynamic {
 		return v.iterationBound
 	}
-	lang := Language(v.Path)
+	ad := adapterForPath(v.Path)
 	switch v.Kind {
 	case "collection":
-		// A Go array can be nonempty without any initializer elements.
-		if lang == "go" && v.Name != "" {
-			if n, err := strconv.ParseInt(v.Name, 0, 64); err == nil {
-				return sizeClass(n)
+		if ad != nil && ad.collectionCardinality != nil {
+			if c, ok := ad.collectionCardinality(v); ok {
+				return c
 			}
-			return opaque
 		}
 		return sizeClass(int64(len(v.Args)))
 	case "number":
-		if lang == "go" {
+		if ad != nil && ad.numberCardinality {
 			if n, ok := integer(v); ok {
 				return sizeClass(n)
 			}
@@ -118,43 +116,10 @@ func iterations(v *Value) cardinality {
 		if v.Origin != nil && v.Origin.Target != "" {
 			return opaque
 		}
-		// Opaque calls can use a range to select the visited elements.
-		// Without a transfer, neither a missing bound nor a supplied
-		// interval establishes the cardinality of that selection.
-		if lang == "rs" && v.MemberCall {
-			for _, arg := range v.Args {
-				if arg.Unknown || arg.Kind == "interval" {
-					return opaque
-				}
+		if ad != nil && ad.callCardinality != nil {
+			if c, ok := ad.callCardinality(v); ok {
+				return c
 			}
-		}
-		// A variadic expansion might supply no elements. Explicit append
-		// arguments contribute one element each, even to an empty slice.
-		if lang == "go" && v.Name == "append" && len(v.Args) > 1 {
-			if v.Args[len(v.Args)-1].Unknown {
-				return opaque
-			}
-			if len(v.Args) > 2 || iterations(v.Args[0]) != empty {
-				return multiple
-			}
-			return once
-		}
-		if lang == "py" && v.Name == "range" {
-			if len(v.Args) < 1 || len(v.Args) > 2 {
-				return opaque
-			}
-			last, ok := integer(v.Args[len(v.Args)-1])
-			if !ok {
-				return dynamic
-			}
-			if len(v.Args) == 1 {
-				return sizeClass(last)
-			}
-			first, ok := integer(v.Args[0])
-			if !ok {
-				return dynamic
-			}
-			return interval(first, last, false)
 		}
 		return dynamic
 	case "id":

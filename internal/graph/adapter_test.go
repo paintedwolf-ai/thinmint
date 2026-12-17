@@ -1,0 +1,155 @@
+package graph
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	ts "github.com/tree-sitter/go-tree-sitter"
+)
+
+func TestRegisteredAdaptersValid(t *testing.T) {
+	want := []string{"go", "py", "js", "ts", "tsx", "rs"}
+	surfaces := Surfaces()
+	if len(surfaces) != len(want) {
+		t.Fatalf("Surfaces() returned %d entries, want %d", len(surfaces), len(want))
+	}
+	for i, name := range want {
+		info := surfaces[i]
+		if info.Name != name {
+			t.Errorf("Surfaces()[%d].Name = %q, want %q", i, info.Name, name)
+		}
+		a := adapterFor(name)
+		if a == nil {
+			t.Fatalf("adapterFor(%q) = nil", name)
+		}
+		if err := validateAdapter(a); err != nil {
+			t.Errorf("validateAdapter(%q) failed: %v", name, err)
+		}
+		p := ts.NewParser()
+		err := p.SetLanguage(ts.NewLanguage(a.grammar()))
+		p.Close()
+		if err != nil {
+			t.Errorf("adapter %q grammar failed to load: %v", name, err)
+		}
+		for _, ext := range info.Extensions {
+			if got := Language("dir/sample." + ext); got != name {
+				t.Errorf("Language(%q) = %q, want %q", "dir/sample."+ext, got, name)
+			}
+		}
+	}
+}
+
+func TestAdapterTestFileRules(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"pkg/foo_test.go", true},
+		{"pkg/foo.go", false},
+		{"tests/test_foo.py", true},
+		{"pkg/foo_test.py", true},
+		{"pkg/foo.py", false},
+		{"src/foo.test.js", true},
+		{"src/foo.spec.ts", true},
+		{"src/__tests__/foo.tsx", true},
+		{"src/foo.ts", false},
+		{"src/lib.rs", true},
+	}
+	for _, tc := range cases {
+		if got := TestFile(tc.path); got != tc.want {
+			t.Errorf("TestFile(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestHalfRegisteredAdapterRejected(t *testing.T) {
+	complete := func() *adapter {
+		base := *adapterFor("go")
+		base.name = "toy"
+		base.displayName = "Toy"
+		base.extensions = []string{"toy"}
+		return &base
+	}
+
+	if err := validateAdapter(complete()); err != nil {
+		t.Fatalf("complete control adapter failed validation: %v", err)
+	}
+
+	cases := []struct {
+		capability string
+		breakIt    func(*adapter)
+	}{
+		{"displayName", func(a *adapter) { a.displayName = "" }},
+		{"extensions", func(a *adapter) { a.extensions = nil }},
+		{"extensions", func(a *adapter) { a.extensions = []string{".toy"} }},
+		{"testFile", func(a *adapter) { a.testFile = nil }},
+		{"grammar", func(a *adapter) { a.grammar = nil }},
+		{"defaultFramework", func(a *adapter) { a.defaultFramework = "" }},
+		{"params", func(a *adapter) { a.params = nil }},
+		{"function", func(a *adapter) { a.function = nil }},
+		{"imports", func(a *adapter) { a.imports = nil }},
+		{"resolveDef", func(a *adapter) { a.resolveDef = nil }},
+		{"sizeOf", func(a *adapter) { a.sizeOf = nil }},
+		{"messageOf", func(a *adapter) { a.messageOf = nil }},
+	}
+
+	for _, tc := range cases {
+		a := complete()
+		tc.breakIt(a)
+		err := validateAdapter(a)
+		if err == nil {
+			t.Errorf("validateAdapter with missing %q succeeded, want error", tc.capability)
+			continue
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "toy") || !strings.Contains(msg, tc.capability) {
+			t.Errorf("validateAdapter error %q must name surface %q and capability %q", msg, "toy", tc.capability)
+		}
+	}
+
+	unnamed := complete()
+	unnamed.name = ""
+	if err := validateAdapter(unnamed); err == nil || !strings.Contains(err.Error(), "name") {
+		t.Errorf("validateAdapter with empty name = %v, want error naming \"name\"", err)
+	}
+
+	if err := validateAdapter(nil); err == nil {
+		t.Errorf("validateAdapter(nil) = nil, want error")
+	}
+}
+
+func TestRegisterAdapterPanicsOnInvalidOrDuplicate(t *testing.T) {
+	mustPanic := func(label string, fn func(), wantSubstrs ...string) {
+		t.Helper()
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Errorf("%s: expected panic, got none", label)
+				return
+			}
+			msg, _ := r.(string)
+			for _, sub := range wantSubstrs {
+				if !strings.Contains(msg, sub) {
+					t.Errorf("%s: panic %q missing %q", label, msg, sub)
+				}
+			}
+		}()
+		fn()
+	}
+
+	half := *adapterFor("go")
+	half.name = "broken"
+	half.extensions = []string{"brk"}
+	half.grammar = nil
+	mustPanic("half-registered", func() { registerAdapter(&half) }, "broken", "grammar")
+
+	dupSurface := *adapterFor("go")
+	dupSurface.extensions = []string{"go2"}
+	mustPanic("duplicate surface", func() { registerAdapter(&dupSurface) }, "go", "duplicate")
+
+	dupExt := *adapterFor("go")
+	dupExt.name = "go-clone"
+	dupExt.extensions = slices.Clone(adapterFor("go").extensions)
+	mustPanic("duplicate extension", func() { registerAdapter(&dupExt) }, "go-clone", "go")
+}

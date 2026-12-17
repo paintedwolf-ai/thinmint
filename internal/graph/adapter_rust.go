@@ -1,0 +1,261 @@
+package graph
+
+import (
+	"strings"
+
+	rs "github.com/tree-sitter/tree-sitter-rust/bindings/go"
+)
+
+func rustAdapter() *adapter {
+	return &adapter{
+		name:             "rs",
+		displayName:      "Rust",
+		extensions:       []string{"rs"},
+		testFile:         func(_, _ string) bool { return true },
+		grammar:          rs.Language,
+		defaultFramework: "rust-test",
+		inlineTests:      true,
+		hasSharedRef:     true,
+
+		params: func(s source, n *node) []string {
+			p := field(n, "parameters")
+			if p == nil {
+				return nil
+			}
+			var args []string
+			for i := uint(0); i < p.NamedChildCount(); i++ {
+				args = append(args, s.text(field(p.NamedChild(i), "pattern")))
+			}
+			return args
+		},
+
+		function: func(s source, n *node) (string, *node, bool) {
+			if n.Kind() == "function_item" {
+				return s.text(field(n, "name")), field(n, "body"), testAttr.MatchString(s.preceding(n))
+			}
+			return "", nil, false
+		},
+
+		imports: func(source, *node) map[string]string {
+			return map[string]string{}
+		},
+
+		indexModule: func(_ *Index, s source, root *node, m *module) {
+			s.rustScopes(root, m)
+		},
+
+		initBuilder: func(b *builder, root *node) {
+			b.wrappers = b.rustWrappers(root)
+		},
+
+		declHead: func(_ source, n *node) int {
+			head := int(n.StartByte())
+			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
+				head = int(p.StartByte())
+			}
+			return head
+		},
+
+		prepareTest: func(b *builder, u *unit, n, _ *node, setup *[]event) {
+			attrs := b.preceding(n)
+			u.skipped = strings.Contains(attrs, "#[ignore")
+			if strings.Contains(attrs, "#[should_panic") {
+				*setup = append(*setup, event{op: "check", name: "throws", at: u.Span, expr: "should_panic"})
+			}
+		},
+
+		implicitReturn: func(_ *builder, _, body *node) *node {
+			if body.NamedChildCount() > 0 {
+				return body.NamedChild(body.NamedChildCount() - 1)
+			}
+			return nil
+		},
+
+		loopParts: func(_ *builder, n *node) (*node, *node) {
+			return field(n, "pattern"), field(n, "value")
+		},
+
+		enrichLoopInput: func(b *builder, _, right *node, input *term) {
+			input.iterSource = b.iterSource(right)
+		},
+
+		loopIteratesItems: func(source, *node) bool { return true },
+
+		normalizeCall: func(s source, _, fn *node, t *term, d int) {
+			if kind(fn) != "field_expression" {
+				return
+			}
+			obj := fn.NamedChild(0)
+			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			if (method == "starts_with" || method == "ends_with") && len(t.args) == 1 {
+				t.name = "." + method
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			}
+			switch method {
+			case "strip", "lower", "upper", "casefold", "trim", "to_lowercase", "to_uppercase", "unwrap", "expect":
+				t.name = "." + method
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			case "is_err", "is_none", "len":
+				if len(t.args) == 0 {
+					t.name = "." + method
+					t.receiver = ""
+					t.args = []term{s.term(obj, d+1)}
+				}
+			}
+		},
+
+		predicateCall: func(s source, n *node, v term, neg bool) (event, bool) {
+			if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil && len(v.args) == 1 {
+				return typeCheck(v.args[0], s.typeToken(typ), neg), true
+			}
+			switch v.name {
+			case ".is_err", ".is_ok", ".is_some", ".is_none":
+				if len(v.args) == 1 {
+					variant := map[string]string{".is_some": "Some", ".is_none": "None", ".is_ok": "Ok", ".is_err": "Err"}[v.name]
+					if neg {
+						variant = map[string]string{"Some": "None", "None": "Some", "Ok": "Err", "Err": "Ok"}[variant]
+					}
+					return event{op: "check", name: "variant", variant: variant, expr: s.text(n), args: v.args}, true
+				}
+			}
+			return event{}, false
+		},
+
+		textBoundary: func(v term, neg bool) (event, bool) {
+			if len(v.args) != 2 {
+				return event{}, false
+			}
+			var k string
+			switch v.name {
+			case ".starts_with":
+				k = "prefix"
+			case ".ends_with":
+				k = "suffix"
+			default:
+				return event{}, false
+			}
+			if neg {
+				k = "not_" + k
+			}
+			return event{op: "check", name: k, args: v.args, expr: v.raw}, true
+		},
+
+		projectedType: func(s source, x, y *node, negative bool) (event, bool) {
+			fn := s.text(field(x, "function"))
+			if strings.TrimPrefix(fn, "::") != "std::any::Any::type_id" {
+				return event{}, false
+			}
+			if args := children(field(x, "arguments")); len(args) == 1 {
+				if typ := s.rustTypeArgument(y, "std::any::TypeId::of", 0); typ != nil {
+					return typeCheck(s.term(args[0], 0), s.typeToken(typ), negative), true
+				}
+			}
+			return event{}, false
+		},
+
+		quantifier: func(s source, n, fn *node) (string, *node, *node) {
+			if kind(fn) != "field_expression" {
+				return "", nil, nil
+			}
+			mode := s.text(field(fn, "field"))
+			if mode != "all" && mode != "any" {
+				return "", nil, nil
+			}
+			iter := field(fn, "value")
+			iterFn := field(iter, "function")
+			if kind(iterFn) != "field_expression" || len(children(field(iter, "arguments"))) != 0 {
+				return "", nil, nil
+			}
+			method := s.text(field(iterFn, "field"))
+			if method != "iter" && method != "into_iter" {
+				return "", nil, nil
+			}
+			args := children(field(n, "arguments"))
+			if len(args) != 1 || kind(args[0]) != "closure_expression" {
+				return "", nil, nil
+			}
+			return mode, field(iterFn, "value"), args[0]
+		},
+
+		membershipProbe: func(s source, body *node, arg string) *probe {
+			expr := singleBodyExpr(body)
+			if kind(expr) != "call_expression" {
+				return nil
+			}
+			fn := field(expr, "function")
+			if s.text(field(fn, "field")) != "contains" {
+				return nil
+			}
+			obj := field(fn, "value")
+			args := children(field(expr, "arguments"))
+			if len(args) != 1 {
+				return nil
+			}
+			key := args[0]
+			if kind(key) == "reference_expression" {
+				key = field(key, "value")
+			}
+			if kind(obj) != "identifier" || s.text(obj) == arg || kind(key) != "identifier" || s.text(key) != arg {
+				return nil
+			}
+			return &probe{s.text(obj), s.span(expr)}
+		},
+
+		conditionalExpr: func(_ source, body *node) (*node, *node, *node, *node) {
+			expr := singleReturnExpr(body, true)
+			if kind(expr) != "if_expression" {
+				return nil, nil, nil, nil
+			}
+			single := func(n *node) *node {
+				items := children(n)
+				if len(items) != 1 {
+					return nil
+				}
+				return items[0]
+			}
+			cond := field(expr, "condition")
+			alt := single(field(expr, "alternative"))
+			if kind(alt) != "block" {
+				return nil, nil, nil, nil
+			}
+			return cond, single(field(expr, "consequence")), single(alt), expr
+		},
+
+		resolveDef: func(p *program, caller *unit, name string) *unit {
+			return p.defs[p.rustKey(caller, name)]
+		},
+
+		globalKey: func(p *program, u *unit, name string) string {
+			return p.rustKey(u, name)
+		},
+
+		callCardinality: func(v *Value) (cardinality, bool) {
+			// Opaque calls can use a range to select the visited elements.
+			// Without a transfer, neither a missing bound nor a supplied
+			// interval establishes the cardinality of that selection.
+			if !v.MemberCall {
+				return 0, false
+			}
+			for _, arg := range v.Args {
+				if arg.Unknown || arg.Kind == "interval" {
+					return opaque, true
+				}
+			}
+			return 0, false
+		},
+
+		sizeOf: func(v *Value) *Value {
+			if v.Kind == "call" && v.Name == ".len" && len(v.Args) == 1 {
+				return v.Args[0]
+			}
+			if v.Kind == "call" && strings.HasSuffix(v.Name, ".len") && len(v.Args) == 0 && len(v.Deps) == 1 {
+				return v.Deps[0]
+			}
+			return nil
+		},
+
+		messageOf: func(v, source *Value) bool {
+			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+	}
+}

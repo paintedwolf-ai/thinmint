@@ -7,7 +7,7 @@ import (
 // Recognize a static range of named records with exactly one direct subtest.
 // Unnamed fields, dynamic construction, and extra loop statements stay opaque.
 func (b *builder) goTable(n *node, u *unit, setup []event) bool {
-	if b.lang != "go" || kind(n) != "for_statement" || n.NamedChildCount() == 0 || kind(n.NamedChild(0)) != "range_clause" {
+	if kind(n) != "for_statement" || n.NamedChildCount() == 0 || kind(n.NamedChild(0)) != "range_clause" {
 		return false
 	}
 	r := n.NamedChild(0)

@@ -5,7 +5,7 @@ import "strings"
 // Constructor bindings link a particular local callable to its configuration.
 // Avoid assuming arbitrary chains or extra keywords leave the response intact.
 func (b *builder) mockAssignment(left, right *node, at Span) (event, bool) {
-	if kind(left) != "identifier" || (kind(right) != "call_expression" && kind(right) != "call") {
+	if b.adapter.mockAssignment == nil || kind(left) != "identifier" || (kind(right) != "call_expression" && kind(right) != "call") {
 		return event{}, false
 	}
 	fn := field(right, "function")
@@ -13,44 +13,11 @@ func (b *builder) mockAssignment(left, right *node, at Span) (event, bool) {
 	if len(args) != 1 {
 		return event{}, false
 	}
-	setup := event{at: at, op: "mock", name: b.text(left), declare: true}
 	base, _, _ := strings.Cut(b.text(fn), ".")
 	if b.shadow[base] {
 		return event{}, false
 	}
-	switch b.lang {
-	case "py":
-		switch b.text(fn) {
-		case "Mock", "MagicMock", "unittest.mock.Mock", "unittest.mock.MagicMock", "mock.Mock", "mock.MagicMock":
-		default:
-			return event{}, false
-		}
-		if kind(args[0]) != "keyword_argument" || b.text(field(args[0], "name")) != "return_value" {
-			return event{}, false
-		}
-		setup.args = []term{b.term(field(args[0], "value"), 0)}
-	case "js", "ts", "tsx":
-		if kind(fn) != "member_expression" {
-			return event{}, false
-		}
-		constructor := field(fn, "object")
-		if kind(constructor) != "call_expression" || len(children(field(constructor, "arguments"))) != 0 {
-			return event{}, false
-		}
-		switch b.text(field(constructor, "function")) {
-		case "vi.fn", "jest.fn":
-		default:
-			return event{}, false
-		}
-		setup.variant = b.text(field(fn, "property"))
-		if setup.variant != "mockReturnValue" && setup.variant != "mockResolvedValue" {
-			return event{}, false
-		}
-		setup.args = b.terms(args, 0)
-	default:
-		return event{}, false
-	}
-	return setup, true
+	return b.adapter.mockAssignment(b, left, right, fn, args, at)
 }
 
 func (f *frame) setupMock(e event) {

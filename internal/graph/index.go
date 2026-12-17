@@ -54,15 +54,15 @@ func (idx *Index) Add(path string, data []byte) error {
 		idx.store(path, module{modulePath: modulePath(data)})
 		return nil
 	}
-	lang := Language(path)
-	if lang == "" {
+	a := adapterForPath(path)
+	if a == nil {
 		return nil
 	}
 	conventions := idx.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	s := source{path: path, lang: lang, data: data, bindings: &jsBindings{}, fw: conventions}
+	s := source{path: path, lang: a.name, adapter: a, data: data, bindings: &jsBindings{}, fw: conventions}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(s)
@@ -72,29 +72,8 @@ func (idx *Index) Add(path string, data []byte) error {
 	defer tree.Close()
 	root := tree.RootNode()
 	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root)}
-	if lang == "rs" {
-		s.rustScopes(root, &m)
-	}
-	if lang == "py" {
-		s.pythonClasses(root, &m)
-		m.globals = s.pythonCollections(root)
-	}
-	if idx.Compiler && lang == "go" && len(m.imports) > 0 && !root.HasError() {
-		m.qualifiers, m.bindingFailure = s.goQualifiers()
-	}
-	if lang == "js" || lang == "ts" || lang == "tsx" {
-		m.exports = s.jsExports(root)
-		if idx.TypeScript != "" && len(m.imports) > 0 && !root.HasError() {
-			if len(data) > 512<<10 {
-				m.bindingFailure = "TypeScript binding byte limit"
-			} else {
-				m.tsSource = string(data)
-			}
-		}
-	}
-	if lang == "go" {
-		m.globals = s.goGlobals(root)
-		m.pkg = s.goPackage(root)
+	if a.indexModule != nil {
+		a.indexModule(idx, s, root, &m)
 	}
 	if TestFile(path) {
 		m.framework = s.framework(root)
@@ -122,80 +101,7 @@ func (idx *Index) store(path string, m module) {
 }
 
 func (s source) imports(root *node) map[string]string {
-	if s.lang == "go" {
-		return s.goImports(root)
-	}
-	out := map[string]string{}
-	add := func(local, path, name string) {
-		if local == "" || name == "" || path == "" {
-			return
-		}
-		key := filepath.ToSlash(filepath.Clean(filepath.Join(filepath.Dir(s.path), path))) + "\x00" + name
-		if _, exists := out[local]; exists {
-			key = ""
-		}
-		out[local] = key
-	}
-	for _, stmt := range children(root) {
-		switch kind(stmt) {
-		case "import_statement":
-			if s.lang == "py" {
-				for _, part := range children(stmt) {
-					key, alias := s.text(part), s.text(part)
-					if kind(part) == "aliased_import" {
-						key = s.text(field(part, "name"))
-						alias = s.text(field(part, "alias"))
-					}
-					if !strings.Contains(alias, ".") {
-						add(alias, strings.ReplaceAll(key, ".", "/")+".py", "*")
-					}
-				}
-				continue
-			}
-			path := trim(s.text(field(stmt, "source")))
-			if !strings.HasPrefix(path, ".") {
-				continue
-			}
-			traverse(stmt, func(n *node) bool {
-				if kind(n) == "namespace_import" && n.NamedChildCount() == 1 {
-					add(s.text(n.NamedChild(0)), path, "*")
-				}
-				if kind(n) == "identifier" && kind(n.Parent()) == "import_clause" {
-					add(s.text(n), path, "default")
-				}
-				if kind(n) == "import_specifier" {
-					orig := s.text(field(n, "name"))
-					local := s.text(field(n, "alias"))
-					if local == "" {
-						local = orig
-					}
-					add(local, path, orig)
-				}
-				return true
-			})
-		case "import_from_statement":
-			moduleName := field(stmt, "module_name")
-			if moduleName == nil {
-				continue
-			}
-			base := s.text(moduleName)
-			if strings.HasPrefix(base, "..") {
-				continue
-			}
-			for _, x := range children(stmt) {
-				if x.Id() == moduleName.Id() {
-					continue
-				}
-				orig, local := s.text(x), s.text(x)
-				if kind(x) == "aliased_import" {
-					orig = s.text(field(x, "name"))
-					local = s.text(field(x, "alias"))
-				}
-				add(local, strings.ReplaceAll(strings.TrimPrefix(base, "."), ".", "/")+".py", orig)
-			}
-		}
-	}
-	return out
+	return s.adapter.imports(s, root)
 }
 
 type program struct {
@@ -207,21 +113,20 @@ type program struct {
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
-	if caller.lang == "rs" {
-		return p.defs[p.rustKey(caller, name)]
-	}
+	return adapterFor(caller.lang).resolveDef(p, caller, name)
+}
+
+func (p *program) lookupImport(caller *unit, name string) (string, bool) {
 	imports := p.files[caller.Path].imports
 	key, imported := imports[name]
 	if prefix, symbol, ok := strings.Cut(name, "."); ok && strings.HasSuffix(imports[prefix], "\x00*") {
 		key = strings.TrimSuffix(imports[prefix], "*") + symbol
 		imported = true
 	}
-	if !imported && caller.lang == "py" && strings.Contains(name, ".") {
-		return p.pythonMethod(caller, name)
-	}
-	if caller.lang == "go" || !imported {
-		return p.defs[caller.scope+"\x00"+name]
-	}
+	return key, imported
+}
+
+func (p *program) resolveImportedDef(key string) *unit {
 	path, symbol, ok := strings.Cut(key, "\x00")
 	if !ok {
 		return nil

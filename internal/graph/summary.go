@@ -116,7 +116,7 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 		}
 		switch e.op {
 		case "bind":
-			if len(e.names) != 1 || len(refs) != 1 || (!e.declare && lang != "py") {
+			if len(e.names) != 1 || len(refs) != 1 || (!e.declare && !adapterFor(lang).functionScopedBind) {
 				return nil
 			}
 			if _, exists := names[e.names[0]]; exists {

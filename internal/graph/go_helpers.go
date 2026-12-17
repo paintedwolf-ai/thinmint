@@ -63,7 +63,7 @@ func (s source) goImports(root *node) map[string]string {
 }
 
 func (s source) testingHelper(n *node) bool {
-	if s.lang != "go" || kind(n) != "function_declaration" || field(n, "result") != nil {
+	if kind(n) != "function_declaration" || field(n, "result") != nil {
 		return false
 	}
 	args := children(field(n, "parameters"))
