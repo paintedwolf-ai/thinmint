@@ -194,7 +194,7 @@ type readFrame struct {
 }
 
 func (f *frame) project(target *unit, v *Value) {
-	if target.broken || target.projection == nil || len(v.Args) != len(target.params) || len(v.Args) > 64 {
+	if target.loss != nil || target.projection == nil || len(v.Args) != len(target.params) || len(v.Args) > 64 {
 		return
 	}
 	budget := 256
@@ -203,7 +203,7 @@ func (f *frame) project(target *unit, v *Value) {
 }
 
 func (r readFrame) invoke(u *unit, args []*Value) []Read {
-	if u.broken || r.depth >= 8 || u.projection == nil || len(args) != len(u.params) {
+	if u.loss != nil || r.depth >= 8 || u.projection == nil || len(args) != len(u.params) {
 		return nil
 	}
 	sub := readFrame{frame: &frame{analysis: r.analysis, u: u, vars: map[string]*Value{}}, locals: u.projection.locals, remaining: r.remaining, depth: r.depth + 1}

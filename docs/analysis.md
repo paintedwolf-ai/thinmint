@@ -34,9 +34,9 @@ Use `--at REV` to scan the committed blobs of a commit instead of the working tr
 | ambiguous | Duplicate names, ambiguous file moves or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
-| file-only | Shared file context such as imports, fixtures or surrounding setup changed, or parse loss makes exclusion unsafe. |
+| file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
-Edits confined to sibling declarations and simple line shifts disappear when the remaining context and dependencies are unchanged. Nested tests can share setup, and an enclosing declaration can also change. An added or ambiguous test cannot establish a weakening. Deleted tests have no current declaration. Comparisons of resolved calls include unchanged declarations in the selected paths, even under `--direct`.
+A declaration with [parse loss](diagnostics.md) on either side is never paired. Edits confined to sibling declarations and simple line shifts disappear when the remaining context and dependencies are unchanged. Nested tests can share setup, and an enclosing declaration can also change. An added or ambiguous test cannot establish a weakening. Deleted tests have no current declaration. Comparisons of resolved calls include unchanged declarations in the selected paths, even under `--direct`.
 
 ## Interpreting evidence
 

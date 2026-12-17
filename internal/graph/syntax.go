@@ -32,10 +32,15 @@ type unit struct {
 	helper           bool
 	body             packed
 	Span
-	name, lang, scope              string
-	params                         []string
-	events                         []event
-	test, skipped, broken, unknown bool
-	rows                           [][]term
-	paramUses                      []paramUse
+	name, lang, scope      string
+	params                 []string
+	events                 []event
+	test, skipped, unknown bool
+	// loss locates parse loss that this declaration contains or reads.
+	loss *Span
+	// head starts the declaration with its decorators or attributes.
+	head      int
+	reads     []string
+	rows      [][]term
+	paramUses []paramUse
 }

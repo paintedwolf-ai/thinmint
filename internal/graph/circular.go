@@ -20,9 +20,6 @@ type probe struct {
 // Index declarations separately from functions so a similarly named local,
 // import or ambiguous declaration cannot supply an identity.
 func (s source) collections(root *node) map[string]Span {
-	if root.HasError() {
-		return nil
-	}
 	out := map[string]Span{}
 	scope := s.path
 	add := func(id, value *node, ok bool) {
@@ -37,6 +34,16 @@ func (s source) collections(root *node) map[string]Span {
 		out[key] = s.span(id)
 	}
 	for _, stmt := range children(root) {
+		// A lossy statement may bind any name it mentions.
+		if stmt.HasError() {
+			if kind(stmt) == "package_clause" {
+				return nil
+			}
+			for _, name := range s.boundNames(stmt) {
+				out[scope+"\x00"+name] = Span{}
+			}
+			continue
+		}
 		if kind(stmt) == "export_statement" {
 			stmt = field(stmt, "declaration")
 		}

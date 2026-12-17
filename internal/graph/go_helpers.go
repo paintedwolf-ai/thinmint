@@ -122,7 +122,7 @@ func (f *frame) importedTarget(alias, symbol string, compiler bool) *unit {
 	}
 	key := dir + ":package " + path.Base(target) + "\x00" + symbol
 	candidate := f.p.defs[key]
-	if candidate == nil || candidate.broken || TestFile(candidate.Path) {
+	if candidate == nil || candidate.loss != nil || TestFile(candidate.Path) {
 		return nil
 	}
 	if candidate.helper {

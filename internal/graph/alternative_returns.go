@@ -3,7 +3,7 @@ package graph
 // Normalize an exhaustive conditional expression to the same two return
 // events as a statement guard. Each arm must be just one expression.
 func (s source) conditionalReturn(u *unit, body *node) *transfer {
-	if u.test || u.broken || u.helper || s.lang == "go" {
+	if u.test || u.loss != nil || u.helper || s.lang == "go" {
 		return nil
 	}
 	single := func(n *node) *node {

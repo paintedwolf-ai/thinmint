@@ -173,7 +173,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
 						for j, t := range tests {
 							prior := previous[j]
-							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End {
+							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.ParseLoss() && !t.ParseLoss() {
 								paired[t] = prior
 							}
 						}
@@ -433,6 +433,9 @@ func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
 	index := func(tests []*graph.Test) map[string]*graph.Test {
 		m := map[string]*graph.Test{}
 		for _, t := range tests {
+			if t.ParseLoss() {
+				continue
+			}
 			if _, ok := m[t.Name]; ok {
 				m[t.Name] = nil
 			} else {

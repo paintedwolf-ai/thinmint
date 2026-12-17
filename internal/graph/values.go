@@ -29,9 +29,10 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped || u.broken}
-	if u.broken {
-		t.unknown("parse error")
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped}
+	if u.loss != nil {
+		t.lost = true
+		t.unknownAt("parse loss", *u.loss)
 		return t
 	}
 	if u.unknown {
@@ -245,7 +246,7 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
-	if target.unknown || target.broken || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
+	if target.unknown || target.loss != nil || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
 			f.test.unknownAt("incomplete call summary", v.Span)

@@ -112,7 +112,7 @@ func (b *packed) events(events *[]event, path string, write bool) {
 	}
 }
 func (u *unit) pack() {
-	if !u.test && !u.unknown && !u.broken && u.transfer == nil {
+	if !u.test && !u.unknown && u.loss == nil && u.transfer == nil {
 		u.transfer = sync.OnceValue(func() *transfer { return compileTransfer(u.lang, u.params, u.instructions()) })
 	}
 	if len(u.events) > 0 {

@@ -12,7 +12,7 @@ Read `languages` first. Each language contains framework groups. For example, `l
 - `tests` counts selected declarations including statically expanded rows. Use positional paths or `--changed REV` to narrow the population. Visibility settings such as `--all`, `--limit` and `--severity` affect the run's finding counts only.
 - `unresolved_tests` counts declarations marked incomplete while lowering the graph. A test with unresolved calls can still have recognizable checks. Calls in expressions can produce unknown values without making a whole declaration incomplete.
 - `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
-- `reasons` counts each declaration once per cause. Causes overlap. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems, including files where no tests could be recovered.
+- `reasons` counts each declaration once per cause. Causes overlap. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems. A file with parse loss warns with the number of declarations that contain the loss or read a binding from a lossy statement. Recovery can leave declarations after an unbalanced delimiter undiscovered, so the count can be zero.
 
 Framework groups use recognized module imports, with multiple matches joined by `+`. thinmint groups Testify, NumPy, Tape, pytest, unittest, Vitest, Playwright, Jest globals, Mocha, Bun and Node test imports. Otherwise it labels the adapter family as `testing`, `python-test`, `js-test` or `rust-test`. The labels are also available in inventory records. They describe source syntax and do not identify which runner actually executed a test.
 
@@ -32,7 +32,8 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 
 | Stage | Interpretation |
 | --- | --- |
-| skipped | The declaration is skipped or could not be parsed safely. |
+| parse_loss | The declaration contains, overlaps or reads a binding from a syntax error or missing node. It is not lowered and is never paired across revisions. |
+| skipped | The declaration is skipped. |
 | no_checks | thinmint has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
 | assertion_roles | At least one assertion has unresolved semantics. |
 | incomplete_graph | A check is visible but a call, setup or another graph edge remains incomplete. |

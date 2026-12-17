@@ -241,9 +241,9 @@ func TestCheckDeltaRequiresReliablePairing(t *testing.T) {
 		t.Errorf("control: a unique whole-file move is paired with all checks retained: %+v", u)
 	}
 
-	// Parse loss anywhere in a file removes the delta for its declarations.
+	// Parse loss in a declaration removes the delta for that declaration.
 	clean := r.commit(map[string]string{"test_b.py": strong})
-	broken := r.commit(map[string]string{"test_b.py": strong + "\ndef test_later(:\n"})
+	broken := r.commit(map[string]string{"test_b.py": strong + "    assert (\n"})
 	if u := deltaInventory(t, clean, moved)["test_b.py test_one"]; u.Delta == nil || u.Delta.Added != 1 {
 		t.Errorf("control: a clean strengthening has a delta: %+v", u)
 	}

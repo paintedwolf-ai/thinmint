@@ -19,6 +19,7 @@ type Index struct {
 	tsSize     int
 	tsOverflow bool
 	mu         sync.Mutex
+	settle     sync.Once
 	files      map[string]module
 }
 type module struct {
@@ -39,6 +40,9 @@ type module struct {
 	framework      string
 	defs           []unit
 	imports        map[string]string
+	pkg            string
+	lossy          bool
+	losses         []lossSetup
 }
 
 func (idx *Index) Add(path string, data []byte) error {
@@ -85,6 +89,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	if lang == "go" {
 		m.globals = s.goGlobals(root)
+		m.pkg = s.goPackage(root)
 	}
 	if TestFile(path) {
 		m.framework = s.framework(root)
@@ -99,13 +104,11 @@ func (idx *Index) Add(path string, data []byte) error {
 	} else {
 		m.production = fmt.Sprintf("%x", sha256.Sum256(data))
 	}
+	s.confineLoss(root, &m)
 	for i := range m.defs {
 		m.defs[i].pack()
 	}
 	idx.store(path, m)
-	if root.HasError() {
-		return fmt.Errorf("incomplete parse")
-	}
 	return nil
 }
 
@@ -282,6 +285,7 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
+	idx.settleLoss()
 	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
 
 	for _, m := range idx.files {

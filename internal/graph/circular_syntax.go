@@ -22,7 +22,7 @@ func statements(block *node) []*node {
 }
 
 func (s source) membershipProbe(u *unit, body *node) *probe {
-	if u.broken || u.test || len(u.params) != 1 || body.EndByte()-body.StartByte() > 8192 {
+	if u.loss != nil || u.test || len(u.params) != 1 || body.EndByte()-body.StartByte() > 8192 {
 		return nil
 	}
 	arg := u.params[0]
