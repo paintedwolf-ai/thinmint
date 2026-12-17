@@ -218,9 +218,6 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.variant = "unknown"
 		}
 		input := b.term(right, 0)
-		if b.lang == "rs" {
-			input.iterSource = b.iterSource(right)
-		}
 		if input.kind == "id" && (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") {
 			input.name = b.enclosingBound(n, input.raw)
 		}
@@ -284,6 +281,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.args = b.terms(children(n), 0)
 		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
 			e.args = b.terms(children(n.NamedChild(0)), 0)
+		}
+	case "yield":
+		if b.lang == "py" {
+			e.op = "yield"
 		}
 	case "raise_statement", "throw_statement":
 		e.op = "throw"

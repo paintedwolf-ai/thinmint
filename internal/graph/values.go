@@ -139,8 +139,22 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
+		if v.Origin != nil && v.Origin.Target == "" {
+			if x.iterBound != dynamic {
+				v.iterationBound = x.iterBound
+			} else if x.iterSource != "" {
+				if input := f.vars[x.iterSource]; input != nil {
+					v.iterationBound = iterations(input)
+				} else if f.u.lang == "rs" && f.p.globals[f.p.rustKey(f.u, x.iterSource)] {
+					v.iterationBound = opaque
+				}
+			}
+		}
 		if f.u.lang == "py" {
 			f.pythonIteration(v, x)
+		}
+		if f.u.lang == "js" || f.u.lang == "ts" || f.u.lang == "tsx" {
+			f.jsIteration(v, x)
 		}
 		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
@@ -578,13 +592,6 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			if name := e.args[0].iterSource; name != "" && inst.guard.Origin != nil && inst.guard.Origin.Target == "" {
-				if input := f.vars[name]; input != nil && (input.Kind == "collection" || input.Kind == "text") {
-					inst.guard.iterationBound = iterations(input)
-				} else if (input == nil && f.p.globals[f.p.rustKey(f.u, name)]) || (input != nil && input.Name == "captured") {
-					inst.guard.iterationBound = opaque
-				}
-			}
 			l := &Loop{Items: e.expr == "items" && f.u.lang != "go", Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
