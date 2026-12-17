@@ -197,5 +197,15 @@ func (s source) webRole(n *node, depth int) string {
 			}
 		}
 	}
+	if kind(b.value) == "member_expression" {
+		if obj := field(b.value, "object"); kind(obj) == "call_expression" && s.text(field(obj, "function")) == "require" && s.webRole(field(obj, "function"), depth+1) == "require" {
+			args := children(field(obj, "arguments"))
+			if len(args) == 1 && kind(args[0]) == "string" {
+				if role := s.fw.Export(s.lang, fw.Import, trim(s.text(args[0])), s.text(field(b.value, "property"))); role != "" {
+					return role
+				}
+			}
+		}
+	}
 	return s.webRole(b.value, depth+1)
 }

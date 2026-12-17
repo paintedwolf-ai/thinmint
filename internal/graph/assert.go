@@ -79,6 +79,22 @@ func (s source) call(n *node, add func(event)) bool {
 	if s.lang == "go" {
 		return true
 	}
+	if (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && s.bindings != nil && s.bindings.web != nil {
+		if kind(fn) == "member_expression" && s.webRole(field(fn, "object"), 0) == "assert" {
+			entry, _ := s.role("assert", s.text(field(fn, "property")))
+			add(s.apply(entry, args))
+			return false
+		}
+		if kind(fn) == "identifier" && s.webRole(fn, 0) == "assert" {
+			entry, _ := s.role("assert", "assert")
+			add(s.apply(entry, args))
+			return false
+		}
+		if prefix == "assert" && method != "" {
+			add(event{op: "unknown", at: s.span(n), name: "shadowed matcher"})
+			return false
+		}
+	}
 	if method == "" {
 		method = name
 	}
