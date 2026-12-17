@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 const usage = `thinmint · No relation to the cookie
@@ -23,8 +24,10 @@ thinmint scan [options] [paths...]
 thinmint explain [options] FINDING_ID
 thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
+thinmint frameworks
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
+Use --frameworks-file PATH to add framework convention tables.
 Run thinmint scan --help for options. Use --all to inspect uncalibrated observations.`
 
 func requestsRedaction(args []string) bool {
@@ -63,12 +66,13 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
-	if !slices.Contains([]string{"rules", "predicates", "scan", "explain"}, cmd) {
+	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks"}, cmd) {
 		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var o engine.Options
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
+	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
 	format := fs.String("format", "text", "text, json, jsonl, html, inventory, diagnostics or sarif")
 	mask := fs.Bool("redact", false, "hide private evidence")
 	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
@@ -90,6 +94,18 @@ func run(args []string) error {
 		return err
 	}
 	rest := fs.Args()
+	conventions, err := frameworks.Load(*tables)
+	if err != nil {
+		return err
+	}
+	if cmd == "frameworks" {
+		if len(rest) > 0 {
+			return errors.New(usage)
+		}
+		fmt.Print(describeFrameworks(conventions))
+		return nil
+	}
+	o.Frameworks = conventions
 	if cmd == "rules" && len(rest) == 1 {
 		switch rest[0] {
 		case "schema":
@@ -234,4 +250,43 @@ func init() {
 			}
 		}
 	}
+}
+
+// describeFrameworks lists each loaded table with its bindings and names.
+func describeFrameworks(s *frameworks.Set) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d tables, digest %s\n", len(s.Tables), s.Digest())
+	for _, t := range s.Tables {
+		fmt.Fprintf(&b, "\n%s (%s) from %s\n", t.Framework, strings.Join(t.Surfaces, ", "), t.Source)
+		for _, bind := range t.Bindings {
+			fmt.Fprintf(&b, "  bound by %s %s", bind.Kind, bind.Value)
+			if bind.Export != "" {
+				fmt.Fprintf(&b, ", export %s as %s", bind.Export, bind.Role)
+			}
+			if bind.Fatal {
+				b.WriteString(", fatal")
+			}
+			b.WriteString("\n")
+		}
+		names := make([]string, 0, len(t.Names))
+		for name := range t.Names {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			e := t.Names[name]
+			detail := e.Effect
+			if e.Kind != "" {
+				detail += " " + e.Kind
+			}
+			if e.Registration != "" {
+				detail += " " + e.Registration
+			}
+			fmt.Fprintf(&b, "  %s: %s\n", name, detail)
+		}
+		if t.Unlisted != nil {
+			fmt.Fprintf(&b, "  other names: %s %s\n", t.Unlisted.Effect, t.Unlisted.Kind)
+		}
+	}
+	return b.String()
 }

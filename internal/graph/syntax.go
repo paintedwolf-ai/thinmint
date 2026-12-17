@@ -8,7 +8,7 @@ type event struct {
 	args                    []term
 	names                   []string
 	body, other, cleanup    []event
-	bare, declare           bool
+	bare, declare, fatal    bool
 }
 type term struct {
 	iterSource                     string

@@ -95,7 +95,7 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	numpy      map[string]string
+	pyImports  map[string]string
 	goPackages map[string]string
 	wrappers   map[string]rustForward
 	source
@@ -112,7 +112,7 @@ func (s source) discover(root *node) []unit {
 		s.webIndex(root)
 	}
 	if s.lang == "py" {
-		b.numpy = s.numpyImports(root)
+		b.pyImports = s.pythonImports(root)
 	}
 	if s.lang == "go" {
 		b.goPackages = s.goImports(root)
@@ -156,8 +156,7 @@ func (s source) discover(root *node) []unit {
 				b.collect(n, body, name, true, nil)
 				return false
 			}
-			switch s.text(field(n, "function")) {
-			case "beforeEach", "afterEach", "beforeAll", "afterAll":
+			if s.hook(s.text(field(n, "function"))) {
 				return false
 			}
 		}
@@ -248,10 +247,11 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				if kind(item) == "call" {
 					item = field(item, "function")
 				}
-				switch b.text(item) {
-				case "pytest.mark.skip", "unittest.skip", "pytest.mark.skipif":
+				entry, _ := b.qualified(b.text(item))
+				switch {
+				case entry.Registration == "skip":
 					u.skipped = true
-				case "pytest.mark.parametrize":
+				case entry.Registration == "rows":
 					if a != nil && a.NamedChildCount() > 1 {
 						u.rows = b.rows(a.NamedChild(1))
 						if len(u.rows) == 0 {
@@ -287,7 +287,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.lang == "py" {
 		b.pyShadow = b.shadow
 		for _, name := range []string{"type", "isinstance"} {
-			if _, ok := b.numpy[name]; ok {
+			if _, ok := b.pyImports[name]; ok {
 				b.shadow[name] = true
 			}
 		}

@@ -1,0 +1,18 @@
+# The assert function and its methods. Names that are not listed are checks
+# this table does not model.
+framework: node-assert
+surfaces: [js, ts, tsx]
+bind:
+  - global: assert
+unlisted: {effect: check, kind: condition}
+names:
+  assert: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
+  ok: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
+  equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  strictEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  deepStrictEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  notEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  notStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  notDeepStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  throws: {effect: check, kind: throws, rest: true, callable: true}
+  fail: {effect: failure, fatal: true}

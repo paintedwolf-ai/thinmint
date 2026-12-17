@@ -83,7 +83,7 @@ func (b *builder) broadContext(n *node) (event, bool) {
 		return event{}, false
 	}
 	fn := b.text(field(ctx, "function"))
-	if fn != "pytest.raises" && fn != "self.assertRaises" {
+	if !b.expectedFailure(fn) {
 		return event{}, false
 	}
 	args := children(field(ctx, "arguments"))

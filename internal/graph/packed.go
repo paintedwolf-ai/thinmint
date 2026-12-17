@@ -92,6 +92,7 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.text(&x.variant, write)
 		b.flag(&x.bare, write)
 		b.flag(&x.declare, write)
+		b.flag(&x.fatal, write)
 		if write {
 			b.count(len(x.names))
 		} else if n := b.number(); n != 0 {

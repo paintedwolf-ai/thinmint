@@ -1,0 +1,21 @@
+# The standard library test handle. Names are methods on the handle a test
+# or testing helper receives as *testing.T or testing.TB.
+framework: go-testing
+surfaces: [go]
+bind:
+  - handle: testing
+names:
+  Error: {effect: failure}
+  Errorf: {effect: failure}
+  Fail: {effect: failure}
+  Fatal: {effect: failure, fatal: true}
+  Fatalf: {effect: failure, fatal: true}
+  FailNow: {effect: failure, fatal: true}
+  Skip: {effect: skip}
+  Skipf: {effect: skip}
+  SkipNow: {effect: skip}
+  Helper: {effect: none}
+  Cleanup: {effect: teardown}
+  Parallel: {effect: scoped_state, arity: 0}
+  Setenv: {effect: scoped_state, arity: 2}
+  Run: {effect: registration, registration: test}

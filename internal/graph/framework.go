@@ -13,7 +13,7 @@ func (s source) framework(root *node) string {
 	}
 	var labels []string
 	add := func(name string) {
-		if !slices.Contains(labels, name) {
+		if name != "" && !slices.Contains(labels, name) {
 			labels = append(labels, name)
 		}
 	}
@@ -25,10 +25,7 @@ func (s source) framework(root *node) string {
 			}
 			traverse(stmt, func(n *node) bool {
 				if kind(n) == "import_spec" {
-					switch trim(s.text(field(n, "path"))) {
-					case "github.com/stretchr/testify/assert", "github.com/stretchr/testify/require", "github.com/stretchr/testify/suite":
-						add("testify")
-					}
+					add(s.fw.Label(s.lang, trim(s.text(field(n, "path")))))
 				}
 				return true
 			})
@@ -45,21 +42,17 @@ func (s source) framework(root *node) string {
 						n = field(n, "name")
 					}
 					base, _, _ := strings.Cut(s.text(n), ".")
-					if base == "unittest" || base == "pytest" || base == "numpy" {
-						add(base)
-					}
+					add(s.fw.Label(s.lang, base))
 				}
 			} else {
-				mod := trim(s.text(field(stmt, "source")))
-				switch mod {
-				case "vitest", "node:test", "@jest/globals", "@playwright/test", "mocha", "bun:test":
-					add(mod)
-				}
+				add(s.fw.Label(s.lang, trim(s.text(field(stmt, "source")))))
 			}
 		}
 	}
 	if s.bindings != nil && s.bindings.web != nil && s.bindings.web.tape {
-		add("tape")
+		if _, bind, ok := s.fw.Role(s.lang, "tape"); ok {
+			add(bind.Label)
+		}
 	}
 	if len(labels) > 0 {
 		slices.Sort(labels)

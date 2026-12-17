@@ -21,6 +21,7 @@ type Run struct {
 	Source          string         `json:"source_digest"`
 	Base            string         `json:"base,omitempty"`
 	Catalog         string         `json:"catalog_digest"`
+	Frameworks      string         `json:"frameworks_digest"`
 	Files           int            `json:"files"`
 	Support         int            `json:"support_files"`
 	Tests           int            `json:"tests"`
