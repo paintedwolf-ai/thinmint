@@ -12,6 +12,10 @@ type Report struct {
 	Groups      []*Group          `json:"groups"`
 	Inventory   []evaluation.Unit `json:"-"`
 }
+type UnknownSummary struct {
+	Extents map[string]int `json:"extents"`
+	Causes  map[string]int `json:"causes"`
+}
 type Run struct {
 	TypeScript      bool           `json:"typescript"`
 	Compiler        bool           `json:"compiler"`
@@ -31,7 +35,7 @@ type Run struct {
 	Unresolved      int            `json:"unresolved_tests"`
 	Unknown         int            `json:"unknown_relations"`
 	Truncated       int            `json:"truncated"`
-	Complete        bool           `json:"complete"`
+	Unknowns        UnknownSummary `json:"unknowns"`
 	Warnings        []string       `json:"warnings"`
 	Languages       map[string]int `json:"languages"`
 	Before          map[string]int `json:"before_filter"`
@@ -64,10 +68,15 @@ type Finding struct {
 	Witness         *Witness     `json:"witness,omitempty"`
 	Proof           []query.Step `json:"proof,omitempty"`
 }
+type AssumedCall struct {
+	Name string     `json:"name"`
+	Span graph.Span `json:"span"`
+}
 type Witness struct {
-	Type        string `json:"type"`
-	Value       string `json:"value"`
-	Assumptions string `json:"assumptions"`
+	Type         string        `json:"type"`
+	Value        string        `json:"value"`
+	Assumptions  string        `json:"assumptions"`
+	AssumedCalls []AssumedCall `json:"assumed_calls,omitempty"`
 }
 
 var Version = "local"

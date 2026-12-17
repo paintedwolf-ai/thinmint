@@ -25,8 +25,7 @@ go build -o "$STUDY/thinmint-eval" ./cmd/thinmint-eval
 (cd "$TARGET" && "$STUDY/thinmint" scan --format inventory > "$STUDY/units.jsonl")
 ```
 
-Use the full unfiltered inventory. A separate `--all` run can measure
-observation-only rules. Never mix populations from different configurations.
+Use the full unfiltered inventory. Never mix populations from different configurations.
 Inspect scan warnings separately. A declaration omitted because a file could
 not be parsed must not count as a quiet test.
 

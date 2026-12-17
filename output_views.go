@@ -42,9 +42,11 @@ aside{border-left:4px solid #bd7e14;padding:.5rem 1rem;background:#fff4da}
 <h1>thinmint · Test review</h1>
 <em>No relation to the cookie</em>
 <p>{{.Run.Tests}} tests · {{.Run.Checks}} checks · {{.Run.Unrecognized}} without recognized checks · {{.Run.Skipped}} skipped</p>
-{{if not .Run.Complete}}<aside>Analysis is incomplete. Review scan details before interpreting missing findings.</aside>{{end}}
+{{if or .Run.Warnings .Run.Truncated .Run.Unresolved}}<aside>Some declarations have unknowns or warnings. Review scan details before interpreting missing findings.</aside>{{end}}
 <details><summary>Scan details · {{len .Run.Warnings}} warnings</summary>
 <p>{{.Run.Files}} files · {{.Run.Support}} support files · {{.Run.Unresolved}} unresolved tests · {{.Run.Unknown}} unknown relations · {{.Run.Truncated}} truncated · {{.Run.Observations}} observations</p>
+{{if .Run.Unknowns.Extents}}<p>Unknown extents {{range $k,$v := .Run.Unknowns.Extents}} · {{$k}} {{$v}}{{end}}</p>{{end}}
+{{if .Run.Unknowns.Causes}}<p>Unknown causes {{range $k,$v := .Run.Unknowns.Causes}} · {{$k}} {{$v}}{{end}}</p>{{end}}
 <p>Languages {{range $k,$v := .Run.Languages}} · {{$k}} {{$v}}{{end}}</p>
 <p>Before filtering {{range $k,$v := .Run.Before}} · {{$k}} {{$v}}{{end}}</p>
 <p>After filtering {{range $k,$v := .Run.After}} · {{$k}} {{$v}}{{end}}</p>
@@ -67,10 +69,10 @@ Base {{.Run.Base}}{{end}}</pre>
 <h3>{{.Rule.ID}} · {{.Rule.Title}}</h3>
 <small>{{.Rule.Scope}} · {{.Rule.Severity}}{{if .Rule.Observation}} · observation{{end}} · {{.Span.Path}}:{{.Span.Line}}:{{.Span.Column}}</small>
 <p>{{.Evidence}}</p>
-{{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{end}}
+{{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{with .AssumedCalls}}<p>Assumes returns:{{range .}} <code>{{.Name}}</code> ({{.Span.Path}}:{{.Span.Line}}){{end}}</p>{{end}}{{end}}
 <p>{{.Rule.Advice}}</p>
 {{range .Additional}}<details><summary>{{.Rule.ID}} · {{.Rule.Title}} · {{.Span.Path}}:{{.Span.Line}}</summary>
-<p>{{.Evidence}}</p>{{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{end}}
+<p>{{.Evidence}}</p>{{with .Witness}}<pre>{{.Type}} · {{printf "%q" .Value}}</pre><p>{{.Assumptions}}</p>{{with .AssumedCalls}}<p>Assumes returns:{{range .}} <code>{{.Name}}</code> ({{.Span.Path}}:{{.Span.Line}}){{end}}</p>{{end}}{{end}}
 <p>{{.Rule.Advice}}</p><small>Finding {{.ID}}</small>{{range .Related}}<div><code>{{.Path}}:{{.Line}}:{{.Column}}</code></div>{{end}}</details>{{end}}
 <details><summary>Review proof and locations</summary>
 <p>{{.Rule.Risk}}</p>
@@ -161,8 +163,8 @@ func writeSARIF(w io.Writer, r *engine.Report) error {
 	driver := properties{"name": "thinmint", "version": r.Run.Version, "rules": rules}
 	notices := []properties{}
 	warn := func(s string) { notices = append(notices, properties{"level": "warning", "message": message(s)}) }
-	if !r.Run.Complete {
-		warn("Analysis is incomplete.")
+	if len(r.Run.Warnings) > 0 || r.Run.Truncated > 0 || r.Run.Unresolved > 0 {
+		warn("Analysis had unknowns or warnings.")
 	}
 	for _, warning := range r.Run.Warnings {
 		warn(warning)
@@ -245,6 +247,10 @@ func redact(r *engine.Report) {
 			if f.Witness != nil {
 				f.Witness.Value = token("value", f.Witness.Value)
 				f.Witness.Assumptions = token("assumptions", f.Witness.Assumptions)
+				for j := range f.Witness.AssumedCalls {
+					f.Witness.AssumedCalls[j].Name = token("call", f.Witness.AssumedCalls[j].Name)
+					f.Witness.AssumedCalls[j].Span.Path = path(f.Witness.AssumedCalls[j].Span.Path)
+				}
 			}
 			for j := range f.Proof {
 				p := &f.Proof[j]

@@ -26,7 +26,7 @@ func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	before, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A tracked read depends on index membership, even if absent from disk.
-	after, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	after, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,9 +56,9 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	files := map[string]string{"test_a.py": code, "test_b.py": code}
 	scanRevisions(t, files, files)
 	opts := engine.Options{Severity: "low", Workers: 1}
-	hidden, err := engine.Scan(p, opts)
-	if err != nil || len(hidden.Groups) != 0 || hidden.Run.Observations != 2 {
-		t.Fatalf("observation policy: %v %+v", err, hidden)
+	shown, err := engine.Scan(p, opts)
+	if err != nil || len(shown.Groups) != 2 || shown.Run.Observations != 2 || !shown.Groups[0].Findings[0].Rule.Observation {
+		t.Fatalf("observation policy: %v %+v", err, shown)
 	}
 	opts.Rules = []string{"Study01"}
 	a, err := engine.Scan(p, opts)
@@ -147,7 +147,7 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", All: true})
+	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}

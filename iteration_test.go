@@ -16,7 +16,6 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.All = true
 	opts.Severity = "low"
 	r, err := engine.Scan(p, opts)
 	if err != nil {

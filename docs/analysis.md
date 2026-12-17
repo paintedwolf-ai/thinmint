@@ -23,7 +23,7 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 
 ## Revision selection
 
-Use `thinmint scan --all --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
+Use `thinmint scan --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
 
 | Reason | Selection |
 | --- | --- |
