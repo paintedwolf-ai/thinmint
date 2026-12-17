@@ -90,8 +90,10 @@ func (idx *Index) Add(path string, data []byte) error {
 		m.framework = s.framework(root)
 		m.hashContext(data)
 		// Rust keeps unit tests beside the code they test, so the bytes
-		// outside test declarations are production source.
-		if lang == "rs" {
+		// outside test declarations are production source. Cargo builds
+		// files under a tests directory as integration tests, whose other
+		// code is test support.
+		if lang == "rs" && !cargoIntegrationTest(path) {
 			m.production = fmt.Sprintf("%x", m.contextHash)
 		}
 	} else {
@@ -105,6 +107,10 @@ func (idx *Index) Add(path string, data []byte) error {
 		return fmt.Errorf("incomplete parse")
 	}
 	return nil
+}
+
+func cargoIntegrationTest(path string) bool {
+	return strings.HasPrefix(path, "tests/") || strings.Contains(path, "/tests/")
 }
 
 // Production returns digests of the production source in each indexed file.
