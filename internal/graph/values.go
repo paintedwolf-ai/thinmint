@@ -548,6 +548,37 @@ func (f *frame) run(events []event) {
 			f.test.Operations = append(f.test.Operations, op)
 			f.state++
 			inst.operation = op
+		case "setup":
+			child := *f
+			child.steps = nil
+			child.vars = maps.Clone(f.vars)
+			child.mocks = maps.Clone(f.mocks)
+			child.run(e.body)
+			if e.name != "" {
+				prefix := e.name + "."
+				for _, k := range slices.Sorted(maps.Keys(child.vars)) {
+					if strings.HasPrefix(k, prefix) {
+						f.vars[k] = child.vars[k]
+					}
+				}
+			} else {
+				declared := map[string]bool{}
+				for _, ev := range e.body {
+					if ev.declare {
+						for _, name := range ev.names {
+							declared[name] = true
+						}
+					}
+				}
+				for _, k := range slices.Sorted(maps.Keys(child.vars)) {
+					if !declared[k] {
+						f.vars[k] = child.vars[k]
+					}
+				}
+			}
+			f.mocks = child.mocks
+			f.steps = append(f.steps, instruction{at: e.at, op: "helper", body: child.steps})
+			continue
 		case "eval":
 			v := f.resolve(e.args[0])
 			if v.Origin != nil && v.Span == e.args[0].at {
@@ -562,7 +593,21 @@ func (f *frame) run(events []event) {
 						reason = "unresolved qualified call"
 					}
 				}
-				f.test.callUnknown(reason, e.at, v.Origin, v.Deps)
+				reach := v.Deps
+				if f.u.receiver != "" {
+					touchesRecv := e.args[0].receiver == f.u.receiver || slices.ContainsFunc(e.args[0].args, func(a term) bool {
+						return a.kind == "id" && a.raw == f.u.receiver
+					})
+					if touchesRecv {
+						prefix := f.u.receiver + "."
+						for _, k := range slices.Sorted(maps.Keys(f.vars)) {
+							if strings.HasPrefix(k, prefix) {
+								reach = append(reach, f.vars[k])
+							}
+						}
+					}
+				}
+				f.test.callUnknown(reason, e.at, v.Origin, reach)
 			}
 			continue
 		case "check":

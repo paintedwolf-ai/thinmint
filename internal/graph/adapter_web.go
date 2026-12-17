@@ -157,15 +157,33 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 		},
 
-		prepareTest: func(b *builder, _ *unit, n, _ *node, setup *[]event) {
+		declaredRows: func(b *builder, _ *unit, n, _ *node) (DeclaredRows, bool) {
+			if kind(n) != "call_expression" {
+				return DeclaredRows{}, false
+			}
+			fn := field(n, "function")
+			if kind(fn) != "call_expression" {
+				return DeclaredRows{}, false
+			}
+			a := field(fn, "arguments")
+			if a == nil || a.NamedChildCount() == 0 {
+				return DeclaredRows{}, false
+			}
+			rows, ok := b.literalRows(a.NamedChild(0))
+			return DeclaredRows{Rows: rows, Unknown: !ok}, true
+		},
+
+		setupScope: func(b *builder, _ *unit, n, _ *node) SetupScope {
+			var scope SetupScope
 			if b.bindings != nil && b.bindings.web != nil {
 				for p := webScope(n); p != nil; p = webScope(p.Parent()) {
 					if hook, ok := b.bindings.web.hooks[p.Id()]; ok {
-						*setup = append(*setup, hook)
+						scope.Unknowns = append(scope.Unknowns, hook)
 						break
 					}
 				}
 			}
+			return scope
 		},
 
 		titleUses: func(s source, u *unit, args *node) {

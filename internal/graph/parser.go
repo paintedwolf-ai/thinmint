@@ -11,12 +11,13 @@ import (
 
 type node = ts.Node
 type source struct {
-	path, lang string
-	adapter    *adapter
-	data       []byte
-	bindings   *jsBindings
-	pyShadow   map[string]bool
-	fw         *frameworks.Set
+	path, lang               string
+	adapter                  *adapter
+	data                     []byte
+	bindings                 *jsBindings
+	pyShadow                 map[string]bool
+	fw                       *frameworks.Set
+	receiver, targetReceiver string
 }
 
 func (s source) text(n *node) string {

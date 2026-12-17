@@ -55,14 +55,16 @@ func (s source) function(n *node) (string, *node, bool) {
 
 type builder struct {
 	pyImports  map[string]string
+	pyClasses  *pyClassIndex
 	goPackages map[string]string
 	wrappers   map[string]rustForward
 	source
-	tests  bool
-	scope  string
-	result []unit
-	shadow map[string]bool
-	count  int
+	tests            bool
+	scope            string
+	result           []unit
+	shadow           map[string]bool
+	count            int
+	inKnownSetupHook bool
 }
 
 func (s source) discover(root *node) []unit {
@@ -131,6 +133,8 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
+	prev, count := b.shadow, b.count
+	b.count = 0
 	if test {
 		fn := field(n, "function")
 		if kind(n) == "call_expression" {
@@ -140,12 +144,6 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				u.params = []string{b.text(p)}
 			}
 			if kind(fn) == "call_expression" {
-				if a := field(fn, "arguments"); a != nil && a.NamedChildCount() > 0 {
-					u.rows = b.rows(a.NamedChild(0))
-					if len(u.rows) == 0 {
-						u.unknown = true
-					}
-				}
 				fn = field(fn, "function")
 			}
 		}
@@ -156,15 +154,16 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		if b.adapter.prepareTest != nil {
 			b.adapter.prepareTest(b, &u, n, body, &setup)
 		}
-		if len(u.rows) != 0 {
-			b.parameterUses(&u, body, "")
-			if b.adapter.titleUses != nil {
-				b.adapter.titleUses(b.source, &u, field(n, "arguments"))
+		if b.adapter.declaredRows != nil {
+			if rows, ok := b.adapter.declaredRows(b, &u, n, body); ok {
+				b.attachDeclaredRows(&u, n, body, "", rows)
 			}
 		}
+		if b.adapter.setupScope != nil {
+			scope := b.adapter.setupScope(b, &u, n, body)
+			b.lowerSetup(&u, scope, &setup)
+		}
 	}
-	prev, count := b.shadow, b.count
-	b.count = 0
 	b.shadow = map[string]bool{}
 	for _, p := range u.params {
 		b.shadow[p] = true
@@ -175,12 +174,17 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
 	} else if u.loss == nil {
+		prevRecv, prevTarget := b.receiver, b.targetReceiver
+		if test && u.receiver != "" {
+			b.receiver, b.targetReceiver = u.receiver, u.receiver
+		}
 		var bodyEvents []event
 		if guard, ok := b.guardHelper(&u, n, body); ok {
 			bodyEvents = []event{guard}
 		} else {
 			bodyEvents = b.block(&u, body, 0)
 		}
+		b.receiver, b.targetReceiver = prevRecv, prevTarget
 		if test && b.adapter.postLowerTest != nil {
 			bodyEvents = b.adapter.postLowerTest(b, &u, n, &setup, bodyEvents)
 		}
@@ -220,21 +224,6 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.adapter.leaveScope(b, prev)
 	}
 	b.result = append(b.result, u)
-}
-
-func (s source) rows(n *node) [][]term {
-	if !slices.Contains([]string{"list", "tuple", "array"}, kind(n)) || n.NamedChildCount() > 256 {
-		return nil
-	}
-	var rows [][]term
-	for _, row := range children(n) {
-		if kind(row) == "tuple" || kind(row) == "array" {
-			rows = append(rows, s.terms(children(row), 0))
-		} else {
-			rows = append(rows, []term{s.term(row, 0)})
-		}
-	}
-	return rows
 }
 
 func complexBody(body *node) bool {

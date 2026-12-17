@@ -14,7 +14,7 @@
 | Surface | Extensions | Frameworks | Declarations | Checks | Fatality | Setup scope | Declared rows | Branches and loops | Value flow | Interactions |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Go (`go`) | `.go` | `go-testing`, `testify`, `testify-suite` | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Go mock framework table |
-| Python (`py`) | `.py` | `numpy`, `pytest`, `python-runners`, `unittest`, `unittest-mock` | supported | supported | supported | unsupported: unittest setUp methods and pytest fixtures are not lowered into test setup | supported | supported | supported | supported |
+| Python (`py`) | `.py` | `numpy`, `pytest`, `python-runners`, `unittest`, `unittest-mock` | supported | supported | supported | supported | supported | supported | supported | supported |
 | JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
 | TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
 | TSX (`tsx`) | `.tsx` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |

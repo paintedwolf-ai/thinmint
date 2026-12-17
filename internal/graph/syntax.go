@@ -27,6 +27,7 @@ type unit struct {
 	projection       *readProjection
 	probe            *probe
 	testingParam     string
+	receiver         string
 	transfer         func() *transfer
 	helper           bool
 	body             packed

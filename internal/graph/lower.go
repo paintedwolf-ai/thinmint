@@ -127,17 +127,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "bind"
 		e.declare = kind(n) == "const_item" || kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
 		for _, lhs := range unpack(l) {
-			if kind(lhs) != "identifier" {
-				e.op = "write"
-				e.args = []term{b.term(lhs, 0), b.term(r, 0)}
-				return []event{e}
+			if kind(lhs) == "identifier" {
+				name := b.text(lhs)
+				if u.handle() != "" && name == u.handle() {
+					u.rebound = true
+				}
+				e.names = append(e.names, name)
+				b.shadow[name] = true
+				continue
 			}
-			name := b.text(lhs)
-			if u.handle() != "" && name == u.handle() {
-				u.rebound = true
+			if b.receiver != "" && b.targetReceiver != "" {
+				if lt := b.term(lhs, 0); lt.kind == "member" && lt.receiver == b.targetReceiver && lt.name != "" {
+					e.names = append(e.names, lt.raw)
+					continue
+				}
 			}
-			e.names = append(e.names, name)
-			b.shadow[name] = true
+			e.op = "write"
+			e.args = []term{b.term(lhs, 0), b.term(r, 0)}
+			return []event{e}
 		}
 		e.args = b.terms(unpack(r), 0)
 		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
@@ -311,7 +318,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 
 		if b.adapter.importedCall != nil {
 			if check, ok := b.adapter.importedCall(b, u, n, name); ok {
-				add(check)
+				if check.op != "" {
+					add(check)
+				}
 				return events
 			}
 		}
