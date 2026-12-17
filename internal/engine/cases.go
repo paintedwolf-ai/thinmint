@@ -282,7 +282,9 @@ func checkDelta(before, after *graph.Test, sourcesChanged bool) *evaluation.Delt
 	return &evaluation.Delta{Retained: len(before.Checks) - len(removed), Added: len(added), Removed: len(removed), SourcesChanged: sourcesChanged, Complete: !before.Incomplete && !after.Incomplete}
 }
 
-func parseLoss(t *graph.Test) bool { return slices.Contains(t.Reasons, "parse error") }
+func parseLoss(t *graph.Test) bool {
+	return t.ParseLoss() || slices.Contains(t.Reasons, "parse error")
+}
 
 func delta(before, after *graph.Test) *change {
 	if before.Skipped || before.Incomplete || after.Incomplete || before.Lang != after.Lang {

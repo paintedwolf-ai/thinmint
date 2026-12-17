@@ -62,8 +62,8 @@ func TestStrengthenedPairsScoreFromTwoReports(t *testing.T) {
 		{"rewrite", map[string]string{"lib.py": lib("4"), "test_rows.py": tests("    assert rows\n", "    assert bump(5) == 6\n", "6", "\ndef test_new():\n    assert bump(0) == 4\n")}, map[string]bool{}},
 		// Strengthening without any production change is excluded.
 		{"tests only", map[string]string{"test_rows.py": tests("    assert rows\n", "    assert bump(5) == 9\n    assert bump(6) == 10\n", "6", "\ndef test_new():\n    assert bump(0) == 4\n")}, map[string]bool{}},
-		// Parse loss in the parent file prevents a pair after the fix.
-		{"break", map[string]string{"lib.py": lib("5"), "test_broken.py": "def test_broken():\n    assert bump(1) == 6\n\ndef test_oops(:\n"}, map[string]bool{}},
+		// Parse loss in the parent declaration prevents a pair after the fix.
+		{"break", map[string]string{"lib.py": lib("5"), "test_broken.py": "def test_broken():\n    assert bump(1) == 6\n    assert (\n"}, map[string]bool{}},
 		{"fix", map[string]string{"lib.py": lib("6"), "test_broken.py": "def test_broken():\n    assert bump(1) == 6\n    assert bump(2) == 8\n"}, map[string]bool{}},
 	}
 	var commits []string
