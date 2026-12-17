@@ -32,11 +32,11 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped}
 	if u.loss != nil {
 		t.lost = true
-		t.unknownAt("parse loss", *u.loss)
+		t.declarationUnknown("parse loss", *u.loss)
 		return t
 	}
 	if u.unknown {
-		t.unknown("unsupported declaration")
+		t.declarationUnknown("unsupported declaration", t.Span)
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
 	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}}
@@ -50,12 +50,12 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 				v.Used = true
 			case paramOpaque:
 				v.Unknown = true
-				t.unknown("ambiguous row binding")
+				t.declarationUnknown("ambiguous row binding", t.Span)
 			}
 		}
 	}
 	if row != nil && len(row) != len(u.params) {
-		t.unknown("parameter arity")
+		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
 	t.LocalResult = t.localResult(f.steps)
@@ -71,7 +71,7 @@ func (a *analysis) add(v *Value) *Value {
 func (f *frame) resolve(x term) *Value {
 	f.budget--
 	if f.budget < 0 {
-		f.test.unknown("instruction budget")
+		f.test.declarationUnknown("instruction budget", f.test.Span)
 		return &Value{Unknown: true}
 	}
 	if x.kind == "id" || x.kind == "member" {
@@ -169,7 +169,7 @@ func (f *frame) resolve(x term) *Value {
 		f.state++
 		if f.shadowedQuantifier(x.name) {
 			v.Unknown = true
-			f.test.unknown("shadowed quantifier")
+			f.test.declarationUnknown("shadowed quantifier", f.test.Span)
 		}
 	}
 	propagateReads(v)
@@ -233,7 +233,7 @@ func (f *frame) call(v *Value) {
 	if target.helper {
 		if len(v.Args) == 0 || v.Args[0].Unknown || !v.Args[0].testingHandle {
 			o.Unknown = true
-			f.test.unknownAt("unresolved helper handle", v.Span)
+			f.test.callUnknown("unresolved helper handle", v.Span, o, v.Deps)
 			return
 		}
 	}
@@ -249,7 +249,7 @@ func (f *frame) call(v *Value) {
 	if target.unknown || target.loss != nil || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
-			f.test.unknownAt("incomplete call summary", v.Span)
+			f.test.callUnknown("incomplete call summary", v.Span, o, v.Deps)
 		}
 		return
 	}
@@ -267,7 +267,7 @@ func (f *frame) call(v *Value) {
 	plan := target.transfer()
 	if plan != nil && f.budget <= len(plan.values)+len(plan.checks) {
 		o.Unknown = true
-		f.test.unknownAt("instruction budget", v.Span)
+		f.test.declarationUnknown("instruction budget", v.Span)
 		return
 	}
 	if plan != nil {
@@ -425,11 +425,17 @@ func (f *frame) write(e event) {
 	}
 	if e.op == "invalidate" {
 		f.invalid[x.raw] = true
-		f.test.unknownAt("captured assignment", e.at)
 	}
 	if x.kind == "id" {
 		f.vars[x.raw] = f.add(&Value{Span: e.at, Kind: "id", Raw: x.raw, Deps: []*Value{v}, Unknown: true})
+		if e.op == "invalidate" {
+			// Later reads see whatever the closure stored.
+			f.test.variableUnknown("captured assignment", e.at, f.vars[x.raw])
+		}
 	} else {
+		if e.op == "invalidate" {
+			f.test.variableUnknown("captured assignment", e.at, v)
+		}
 		for _, arg := range e.args[1:] {
 			f.resolve(arg)
 		}
@@ -452,7 +458,7 @@ func (f *frame) check(e event) {
 }
 func (f *frame) recordCheck(e event, ops []*Value) {
 	if f.u.lang == "go" && len(e.names) == 1 && e.names[0] == "panic" && (f.p.resolve(f.u, "panic") != nil || f.p.globals[f.u.scope+"\x00panic"]) {
-		f.test.unknownAt("shadowed panic", e.at)
+		f.test.declarationUnknown("shadowed panic", e.at)
 		return
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
@@ -466,7 +472,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 		c.Original = append(c.Original, arg.raw)
 	}
 	if e.name == "condition" {
-		f.test.unknownAt("unmodeled assertion", e.at)
+		f.test.callUnknown("unmodeled assertion", e.at, nil, ops)
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
@@ -527,7 +533,7 @@ func (f *frame) run(events []event) {
 	for _, e := range events {
 		f.budget--
 		if f.budget <= 0 {
-			f.test.unknown("instruction budget")
+			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
 		}
 		inst := instruction{op: e.op, at: e.at}
@@ -544,7 +550,7 @@ func (f *frame) run(events []event) {
 		case "framework":
 			// Scheduling and environment changes are effects, not opaque assertions.
 			if recv := f.vars[f.u.testingParam]; recv != nil && (recv.Kind != "id" || recv.Raw != f.u.testingParam || recv.Unknown) {
-				f.test.unknownAt("shadowed test receiver", e.at)
+				f.test.declarationUnknown("shadowed test receiver", e.at)
 			}
 			op := &Operation{Span: e.at, Name: e.name, Effects: []*Effect{{Span: e.at, Kind: "framework", Escapes: true}}}
 			for _, arg := range e.args {
@@ -567,7 +573,7 @@ func (f *frame) run(events []event) {
 						reason = "unresolved qualified call"
 					}
 				}
-				f.test.unknownAt(reason, e.at)
+				f.test.callUnknown(reason, e.at, v.Origin, v.Deps)
 			}
 			continue
 		case "check":
@@ -604,7 +610,7 @@ func (f *frame) run(events []event) {
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
 		case "unknown":
-			f.test.unknownAt(e.name, e.at)
+			f.test.constructUnknown(e.name, e.at)
 			inst.unknown = true
 		}
 		f.steps = append(f.steps, inst)

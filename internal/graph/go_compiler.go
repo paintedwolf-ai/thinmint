@@ -63,7 +63,7 @@ func (f *frame) callTarget(v *Value) *unit {
 	if f.u.lang == "go" && qualified {
 		m := f.p.files[f.u.Path]
 		if m.bindingFailure != "" && m.imports[alias] != "" {
-			f.test.unknownAt(m.bindingFailure, v.Span)
+			f.test.callUnknown(m.bindingFailure, v.Span, nil, v.Deps)
 			return nil
 		}
 		if m.qualifiers != nil && m.qualifiers[v.Start] != m.imports[alias] {
@@ -81,7 +81,7 @@ func (f *frame) callTarget(v *Value) *unit {
 		}
 	}
 	if m.bindingFailure != "" && m.imports[alias] != "" {
-		f.test.unknownAt(m.bindingFailure, v.Span)
+		f.test.callUnknown(m.bindingFailure, v.Span, nil, v.Deps)
 		return nil
 	}
 	if f.vars[alias] != nil && f.vars[alias].Kind != "id" {

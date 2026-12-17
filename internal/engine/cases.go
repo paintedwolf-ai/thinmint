@@ -59,7 +59,7 @@ func isolated(t *graph.Test) bool {
 	return ok && d.subject == v && len(t.Paths) == 1
 }
 func compareCases(a, b *graph.Test, op string) query.Truth {
-	if a.Incomplete || b.Incomplete {
+	if a.Incomplete() || b.Incomplete() {
 		return query.Unknown
 	}
 	x, y := producer(a), producer(b)
@@ -128,7 +128,7 @@ func bucket(t *graph.Test) string {
 func swapped(p *casePair) (answer, bool) {
 	x, ok := requirements(p.a)
 	y, ok2 := requirements(p.b)
-	if !ok || !ok2 || x.kind != y.kind || p.a.Incomplete || p.b.Incomplete {
+	if !ok || !ok2 || x.kind != y.kind || p.a.Incomplete() || p.b.Incomplete() {
 		return answer{}, false
 	}
 	var first answer
@@ -279,7 +279,7 @@ func (c *change) replay(x answer, before bool) query.Truth {
 func checkDelta(before, after *graph.Test, sourcesChanged bool) *evaluation.Delta {
 	removed := residual(before.Checks, after.Checks)
 	added := residual(after.Checks, before.Checks)
-	return &evaluation.Delta{Retained: len(before.Checks) - len(removed), Added: len(added), Removed: len(removed), SourcesChanged: sourcesChanged, Complete: !before.Incomplete && !after.Incomplete}
+	return &evaluation.Delta{Retained: len(before.Checks) - len(removed), Added: len(added), Removed: len(removed), SourcesChanged: sourcesChanged, Complete: !before.Incomplete() && !after.Incomplete()}
 }
 
 func parseLoss(t *graph.Test) bool {
@@ -287,7 +287,7 @@ func parseLoss(t *graph.Test) bool {
 }
 
 func delta(before, after *graph.Test) *change {
-	if before.Skipped || before.Incomplete || after.Incomplete || before.Lang != after.Lang {
+	if before.Skipped || before.Incomplete() || after.Incomplete() || before.Lang != after.Lang {
 		return nil
 	}
 	c := &change{before: before, after: after, removed: residual(before.Checks, after.Checks), added: residual(after.Checks, before.Checks)}

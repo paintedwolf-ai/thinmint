@@ -29,6 +29,7 @@ type route struct {
 
 func (r route) fork() route {
 	r.Steps = slices.Clone(r.Steps)
+	r.Assumptions = slices.Clone(r.Assumptions)
 	r.Checks = slices.Clone(r.Checks)
 	r.Operations = slices.Clone(r.Operations)
 	r.Visits = slices.Clone(r.Visits)
@@ -41,6 +42,8 @@ type walker struct {
 	work    int
 	slots   int
 	limited bool
+	// assumed holds the calls that carry a call unknown.
+	assumed map[*Operation]bool
 }
 
 func (w *walker) fork(r route) (route, bool) {
@@ -81,8 +84,12 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				continue
 			}
 			r.Unknown = r.Unknown || i.unknown
+			r.Construct = r.Construct || i.unknown
 			if i.operation != nil {
 				r.Operations = append(r.Operations, i.operation)
+				if w.assumed[i.operation] {
+					r.Assumptions = append(r.Assumptions, i.operation)
+				}
 				next = append(next, r)
 				continue
 			}
@@ -190,11 +197,19 @@ func (w *walker) finish(cleanup []instruction, r route, catch bool) []route {
 	}
 	return states
 }
+
+// routes builds paths for every declaration without a declaration unknown.
 func (t *Test) routes(block []instruction) {
-	if t.Incomplete || t.Skipped {
+	if t.Skipped || t.Widest() == DeclarationExtent {
 		return
 	}
-	w := walker{slots: 255}
+	w := walker{slots: 255, assumed: map[*Operation]bool{}}
+	for _, u := range t.Unknowns {
+		if u.Extent == CallExtent && u.Call != nil {
+			w.assumed[u.Call] = true
+		}
+	}
+	incomplete := t.Incomplete()
 	initial := route{guards: map[*Value]bool{}}
 	for _, r := range w.execute(block, []route{initial}, false) {
 		paths := []route{r}
@@ -211,12 +226,18 @@ func (t *Test) routes(block []instruction) {
 					p.Guard, p.TookThen = g, taken
 				}
 			}
-			p.Unknown = p.Unknown || t.Incomplete
+			p.Unknown = p.Unknown || incomplete
 			p.Successful = !p.failed && !t.Skipped && !p.Unknown && (p.exit == "" || p.exit == "return")
 			t.Paths = append(t.Paths, &p.Path)
 		}
 	}
 	if w.limited {
-		t.unknown("path budget")
+		if incomplete {
+			// Paths of a declaration with other unknowns support no claim
+			// yet, so a budget here costs only those paths.
+			t.Paths = nil
+			return
+		}
+		t.declarationUnknown("path budget", t.Span)
 	}
 }

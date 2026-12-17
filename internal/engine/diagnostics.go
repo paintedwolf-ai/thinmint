@@ -27,7 +27,7 @@ type Cause struct {
 }
 
 func (r *Report) recordDiagnostics(g *Group, t *graph.Test) {
-	d := Diagnostic{Change: g.Change, Trace: g.trace, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete}
+	d := Diagnostic{Change: g.Change, Trace: g.trace, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete()}
 	for _, reason := range g.Reasons {
 		site := t.ReasonSites[reason]
 		if site.Path == "" {

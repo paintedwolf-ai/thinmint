@@ -35,7 +35,7 @@ func TestObjectBindingPreservesSingleEvaluation(t *testing.T) {
 			expect(left[0].label).toBe("name");
 			expect(rhs).toBe(3);
 		})`)
-		if x.Incomplete || x.HasWrites || len(x.Operations) != 1 || len(x.Checks) != 2 {
+		if x.Incomplete() || x.HasWrites || len(x.Operations) != 1 || len(x.Checks) != 2 {
 			t.Fatalf("%s %+v", ext, x)
 		}
 		left := ProjectionBase(ProjectionBase(x.Checks[0].Operands[0]))
@@ -46,7 +46,7 @@ func TestObjectBindingPreservesSingleEvaluation(t *testing.T) {
 		}
 		for _, pattern := range []string{"{left = fallback()}", "{[key()]: left}", "{...left}", "{inner:{left}}"} {
 			y := one(t, path, `it("pair",()=>{const `+pattern+`=read();expect(left).toBe(3)})`)
-			if !y.Incomplete {
+			if !y.Incomplete() {
 				t.Errorf("%s %s resolved unsupported binding", ext, pattern)
 			}
 		}

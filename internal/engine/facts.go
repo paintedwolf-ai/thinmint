@@ -118,12 +118,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
 		case "joint_path":
-			if v.Incomplete {
+			if v.Incomplete() {
 				return query.Unknown
 			}
 			return truth(jointPath(v))
 		case "complete":
-			return truth(!v.Incomplete)
+			return truth(!v.Incomplete())
 		case "skipped":
 			return truth(v.Skipped)
 		case "file_constant":

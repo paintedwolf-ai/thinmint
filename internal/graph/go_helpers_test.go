@@ -42,12 +42,12 @@ func TestResult(t *testing.T){` + c.setup + `alias.Verify(t, 8)}
 			}
 			u := tests[0]
 			if !c.ok {
-				if !u.Incomplete || len(u.Checks) != 0 {
+				if !u.Incomplete() || len(u.Checks) != 0 {
 					t.Fatalf("ambiguous assertion inlined: %+v", u)
 				}
 				return
 			}
-			if u.Incomplete || len(u.Checks) != 1 || u.Checks[0].Operands[0].Raw != "8" || u.Checks[0].Operands[1].Raw != "42" || u.Checks[0].Path != "guard/guard.go" || u.Operations[0].Production || !slices.Contains(u.Dependencies, "go.mod") {
+			if u.Incomplete() || len(u.Checks) != 1 || u.Checks[0].Operands[0].Raw != "8" || u.Checks[0].Operands[1].Raw != "42" || u.Checks[0].Path != "guard/guard.go" || u.Operations[0].Production || !slices.Contains(u.Dependencies, "go.mod") {
 				t.Fatalf("lost guard contract: %+v", u)
 			}
 		})

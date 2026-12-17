@@ -57,7 +57,7 @@ func (f *frame) setupMock(e event) {
 	f.state++
 	if len(e.args) != 1 {
 		delete(f.mocks, f.vars[e.name])
-		f.test.unknownAt("unsupported mock arguments", e.at)
+		f.test.constructUnknown("unsupported mock arguments", e.at)
 		return
 	}
 	arg := f.resolve(e.args[0])
