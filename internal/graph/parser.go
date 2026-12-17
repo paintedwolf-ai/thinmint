@@ -19,6 +19,8 @@ type source struct {
 	localShadow              map[string]bool
 	classFields              map[string]bool
 	javaImports              *javaImportIndex
+	phpImports               *phpImportIndex
+	phpClasses               *phpClassIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }

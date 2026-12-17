@@ -13,6 +13,8 @@ require (
 
 require github.com/tree-sitter/tree-sitter-java v0.23.5
 
+require github.com/tree-sitter/tree-sitter-php v0.25.2
+
 require (
 	github.com/mattn/go-pointer v0.0.1 // indirect
 	go.yaml.in/yaml/v4 v4.0.0

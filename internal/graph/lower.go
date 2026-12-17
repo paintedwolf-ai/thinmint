@@ -48,7 +48,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "statement_block", "statement_list", "compound_statement", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -78,7 +78,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "update_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
-	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
+	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment", "augmented_assignment_expression":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
 			l = field(n, "name")
@@ -101,7 +101,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(r, 0)}
 			break
 		}
-		if kind(n) == "augmented_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
+		if kind(n) == "augmented_assignment" || kind(n) == "augmented_assignment_expression" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
 			e.op = "write"
 			e.args = []term{b.term(l, 0)}
 			break
@@ -111,7 +111,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			for _, arg := range unpack(r) {
 				traverse(arg, func(c *node) bool {
 					switch kind(c) {
-					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "assignment_expression", "assignment_statement":
+					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement":
 						if c.NamedChildCount() > 0 {
 							add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
 						}
@@ -127,7 +127,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "bind"
 		e.declare = kind(n) == "const_item" || kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
 		for _, lhs := range unpack(l) {
-			if kind(lhs) == "identifier" {
+			if kind(lhs) == "identifier" || kind(lhs) == "variable_name" {
 				name := b.text(lhs)
 				if !e.declare && b.targetReceiver != "" && b.classFields[name] && !b.shadow[name] {
 					e.names = append(e.names, b.targetReceiver+"."+name)
@@ -165,8 +165,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
 			e.args[0].typ = "text"
 		}
-	case "if_statement", "if_expression", "elif_clause":
+	case "if_statement", "if_expression", "elif_clause", "else_if_clause":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
+		if cons == nil {
+			cons = field(n, "body")
+		}
 		init := field(n, "initializer")
 		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
 			return events
@@ -177,11 +180,36 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "if"
 		e.args = []term{b.term(cond, 0)}
 		e.body = sub(cons)
-		e.other = sub(alt)
+		var alts []*node
+		for _, c := range children(n) {
+			if kind(c) == "else_if_clause" || kind(c) == "else_clause" {
+				alts = append(alts, c)
+			}
+		}
+		if len(alts) > 1 {
+			var chained []event
+			for i := len(alts) - 1; i >= 0; i-- {
+				a := alts[i]
+				if kind(a) == "else_clause" {
+					chained = sub(a)
+				} else {
+					chained = []event{{
+						op:    "if",
+						at:    b.span(a),
+						args:  []term{b.term(field(a, "condition"), 0)},
+						body:  sub(field(a, "body")),
+						other: chained,
+					}}
+				}
+			}
+			e.other = chained
+		} else {
+			e.other = sub(alt)
+		}
 		if b.adapter.lowerIfCond != nil {
 			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
-	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression":
+	case "for_statement", "for_in_statement", "enhanced_for_statement", "foreach_statement", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
 		var left, right *node
 		if b.adapter.loopParts != nil {
@@ -279,7 +307,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
 			e.args = b.terms(children(n.NamedChild(0)), 0)
 		}
-	case "raise_statement", "throw_statement":
+	case "raise_statement", "throw_statement", "throw_expression":
 		e.op = "throw"
 	case "assert_statement":
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
@@ -391,7 +419,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 		}
-	case "method_invocation":
+	case "method_invocation", "function_call_expression", "member_call_expression", "nullsafe_member_call_expression", "scoped_call_expression":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
 			return events
 		}

@@ -66,8 +66,13 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			x.args = append(x.args, null)
 		}
 	}
-	if e.Kind == "type" {
-		return typeCheck(x.args[0], x.args[1], e.Negate)
+	if e.Kind == "type" && len(x.args) >= 2 {
+		c := typeCheck(x.args[0], x.args[1], e.Negate)
+		c.fatal = e.Fatal
+		if e.Variant != "" {
+			c.variant = e.Variant
+		}
+		return c
 	}
 	switch x.name {
 	case "equal", "not_equal", "identity", "nonidentity":

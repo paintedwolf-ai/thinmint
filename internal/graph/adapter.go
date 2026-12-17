@@ -129,6 +129,7 @@ func init() {
 		tsxAdapter(),
 		rustAdapter(),
 		javaAdapter(),
+		phpAdapter(),
 	} {
 		registerAdapter(a)
 	}

@@ -555,9 +555,10 @@ func (f *frame) run(events []event) {
 			child.mocks = maps.Clone(f.mocks)
 			child.run(e.body)
 			if e.name != "" {
-				prefix := e.name + "."
+				dotPrefix := e.name + "."
+				arrowPrefix := e.name + "->"
 				for _, k := range slices.Sorted(maps.Keys(child.vars)) {
-					if strings.HasPrefix(k, prefix) {
+					if strings.HasPrefix(k, dotPrefix) || strings.HasPrefix(k, arrowPrefix) {
 						f.vars[k] = child.vars[k]
 					}
 				}

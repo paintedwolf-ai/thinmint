@@ -81,6 +81,8 @@ var bindingFields = map[string][]string{
 	"compound_assignment_expr":   {"left"},
 	"local_variable_declaration": {"declarator"}, "enhanced_for_statement": {"name"},
 	"import_declaration": nil, "method_declaration": {"name"}, "field_declaration": {"declarator"},
+	"namespace_use_declaration": nil, "property_declaration": nil, "foreach_statement": nil,
+	"trait_declaration": {"name"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every
