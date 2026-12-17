@@ -155,6 +155,23 @@ and truncation counts, output hashes and toolchain versions. Investigate any
 loss of recognized input, divergent worker results or a doubling of baseline
 costs. Do not hide missing cases to improve timing.
 
+## Strengthened-test pairs
+
+`thinmint-eval pairs PAIRS` scores strengthened tests from saved reports.
+Each JSONL row names a lineage, repository, language, commit, first parent,
+the declaration's path and label, its `delta` from
+`scan --at COMMIT --changed PARENT --format inventory`, and full JSON reports
+of both commits as `before` and `after`, relative to the pairs file. A row is
+rejected unless production source changed, no check was removed and at least
+one was added.
+
+A pair is flagged when any finding reports on the declaration at the parent.
+It is matched when at least one parent finding has no finding with the same
+rule and `binding_key` at the commit. Calibrated counts ignore observation
+rules. Rates are equal-lineage means with a whole-lineage bootstrap interval.
+Burden is groups per 100 declarations in the distinct parent reports. A
+surface with fewer than 30 pairs is marked insufficient.
+
 ## Comparing two versions
 
 Freeze a sampling frame independently of both analyzers. Include skipped, undiscovered, unresolved and quiet declarations. Keep related packages, forks and copies in a single lineage. Use older tuning examples for development and reserve fresh projects for independent review. Keep revision pairs separate from ordinary scans.
