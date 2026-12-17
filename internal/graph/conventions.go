@@ -39,7 +39,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			expected, need = args[min(i, len(args)-1)], i+1
 		}
 	}
-	if len(args) < need {
+	if len(args) < need || (e.Arity >= 0 && len(args) != e.Arity) {
 		if e.Short == "unknown" {
 			return event{op: "unknown", name: "unmodeled assertion"}
 		}
@@ -58,11 +58,15 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		if expected != nil {
 			x.args = append(x.args, s.term(expected, 0))
 		} else if e.Literal != "" {
-			null := term{kind: "null", at: s.span(actual)}
-			if e.Literal == "undefined" {
-				null.raw = "undefined"
+			if e.Literal == "true" || e.Literal == "false" {
+				x.args = append(x.args, term{kind: "bool", raw: e.Literal, at: s.span(actual)})
+			} else {
+				null := term{kind: "null", at: s.span(actual)}
+				if e.Literal == "undefined" {
+					null.raw = "undefined"
+				}
+				x.args = append(x.args, null)
 			}
-			x.args = append(x.args, null)
 		}
 	}
 	if e.Kind == "type" {
@@ -77,6 +81,9 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 	}
 	x.variant = e.Variant
+	if x.name == "pattern" && e.Negate {
+		x.variant = "negated"
+	}
 	if x.name == "not_equal" || x.name == "nonidentity" {
 		x.nullExclusion()
 	}

@@ -25,6 +25,7 @@ thinmint explain [options] FINDING_ID
 thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
 thinmint frameworks
+thinmint version
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Use --frameworks-file PATH to add framework convention tables.
@@ -66,6 +67,17 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	if cmd == "version" {
+		if len(args) > 1 {
+			return errors.New("version takes no arguments")
+		}
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		info, _ := debug.ReadBuildInfo()
+		return writeVersion(os.Stdout, info, plan.Digest)
+	}
 	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks"}, cmd) {
 		return errors.New(usage)
 	}
@@ -82,6 +94,7 @@ func run(args []string) error {
 	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
+	fs.StringVar(&o.At, "at", "", "scan the committed blobs of a Git revision instead of the working tree")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
 	if requestsRedaction(args) {

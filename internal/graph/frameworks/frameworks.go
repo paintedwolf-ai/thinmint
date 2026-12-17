@@ -548,7 +548,7 @@ func entry(doc query.Document) (Entry, error) {
 	if err := oneOf(doc, "kind", e.Kind, kinds); err != nil {
 		return e, err
 	}
-	if err := oneOf(doc, "literal", e.Literal, []string{"null", "undefined"}); err != nil {
+	if err := oneOf(doc, "literal", e.Literal, []string{"null", "undefined", "true", "false"}); err != nil {
 		return e, err
 	}
 	if err := oneOf(doc, "short", e.Short, []string{"condition", "unknown"}); err != nil {
