@@ -373,6 +373,48 @@ class MyTest(unittest.TestCase):
 			Positive: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass MockTest {\n  @Test void interacts() { svc.run(); verify(svc).run(); }\n}\n",
 			Control:  "import org.junit.jupiter.api.Test;\nclass MockTest {\n  @Test void interacts() { svc.run(); }\n}\n",
 		},
+
+		// C#
+		{"declarations", "cs"}: {
+			Path:     "DeclTests.cs",
+			Positive: "using Xunit;\npublic class DeclTests {\n  [Fact] public void Works() { Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class DeclTests {\n  [Fact(Skip = \"wip\")] public void Works() { Assert.Equal(3, f(1)); }\n}\n",
+		},
+		{"checks", "cs"}: {
+			Path:     "CheckTests.cs",
+			Positive: "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { CheckEqual(3, f(1)); }\n}\n",
+		},
+		{"fatality", "cs"}: {
+			Path:     "FatalTests.cs",
+			Positive: "using Xunit;\npublic class FatalTests {\n  [Fact] public void Fatal() { Assert.Fail(\"stop\"); Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class FatalTests {\n  [Fact] public void Fatal() { if (false) { Assert.Fail(\"stop\"); } Assert.Equal(3, f(1)); }\n}\n",
+		},
+		{"setup_scope", "cs"}: {
+			Path:     "SetupTests.cs",
+			Positive: "using Xunit;\npublic class SetupTests {\n  private int _x;\n  public SetupTests() { _x = f(1); }\n  [Fact] public void Reads() { Assert.Equal(3, _x); }\n}\n",
+			Control:  "using Xunit;\npublic class SetupTests {\n  private int _x;\n  public SetupTests() { _x = 3; }\n  [Fact] public void Reads() { Assert.Equal(3, _x); }\n}\n",
+		},
+		{"declared_rows", "cs"}: {
+			Path:     "RowsTests.cs",
+			Positive: "using Xunit;\npublic class RowsTests {\n  [Theory]\n  [InlineData(1, 2)]\n  [InlineData(3, 4)]\n  public void Row(int a, int b) { Assert.Equal(b, f(a)); }\n}\n",
+			Control:  "using Xunit;\npublic class RowsTests {\n  [Fact] public void Row() { Assert.Equal(2, f(1)); }\n}\n",
+		},
+		{"branches_and_loops", "cs"}: {
+			Path:     "LoopTests.cs",
+			Positive: "using Xunit;\npublic class LoopTests {\n  [Fact] public void Loop() { var rows = fetch(); foreach (var row in rows) { Assert.NotNull(row); } }\n}\n",
+			Control:  "using Xunit;\npublic class LoopTests {\n  [Fact] public void Loop() { var rows = fetch(); Assert.True(rows.Length > 0); foreach (var row in rows) { Assert.NotNull(row); } }\n}\n",
+		},
+		{"value_flow", "cs"}: {
+			Path:     "FlowTests.cs",
+			Positive: "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; Assert.Equal(3, y); }\n}\n",
+			Control:  "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; y = 3; Assert.Equal(3, y); }\n}\n",
+		},
+		{"interactions", "cs"}: {
+			Path:     "InteractTests.cs",
+			Positive: "using Xunit;\nusing Moq;\npublic class InteractTests {\n  [Fact] public void Mock() { m.Verify(x => x.Run(), Times.Once); }\n}\n",
+			Control:  "using Xunit;\npublic class InteractTests {\n  [Fact] public void Mock() { Assert.Equal(3, m.Run()); }\n}\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -661,6 +703,42 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 		{"java", "mockito"}: {
 			Path:   "FwMockitoTest.java",
 			Source: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass FwMockitoTest {\n  @Test void x() { verify(m).run(); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"cs", "xunit"}: {
+			Path:   "FwXunitTests.cs",
+			Source: "using Xunit;\npublic class FwXunitTests {\n  [Fact] public void X() { Assert.Equal(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "xunit"
+			},
+		},
+		{"cs", "nunit"}: {
+			Path:   "FwNUnitTests.cs",
+			Source: "using NUnit.Framework;\npublic class FwNUnitTests {\n  [Test] public void X() { Assert.That(f(1), Is.EqualTo(3)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "nunit"
+			},
+		},
+		{"cs", "mstest"}: {
+			Path:   "FwMSTestTests.cs",
+			Source: "using Microsoft.VisualStudio.TestTools.UnitTesting;\npublic class FwMSTestTests {\n  [TestMethod] public void X() { Assert.AreEqual(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "mstest"
+			},
+		},
+		{"cs", "shouldly"}: {
+			Path:   "FwShouldlyTests.cs",
+			Source: "using Xunit;\nusing Shouldly;\npublic class FwShouldlyTests {\n  [Fact] public void X() { f(1).ShouldBe(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"cs", "fluentassertions"}: {
+			Path:   "FwFluentTests.cs",
+			Source: "using Xunit;\nusing FluentAssertions;\npublic class FwFluentTests {\n  [Fact] public void X() { f(1).Should().Be(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"cs", "moq"}: {
+			Path:   "FwMoqTests.cs",
+			Source: "using Xunit;\nusing Moq;\npublic class FwMoqTests {\n  [Fact] public void X() { m.Verify(x => x.Run()); }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
 		},
 	}

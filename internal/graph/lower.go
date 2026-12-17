@@ -48,7 +48,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "local_declaration_statement", "arrow_expression_clause", "using_statement", "lock_statement", "checked_statement", "fixed_statement", "unsafe_statement", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -75,7 +75,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			events = append(events, sub(c)...)
 		}
 		return events
-	case "update_expression", "inc_statement", "dec_statement":
+	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
@@ -86,6 +86,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				l = field(n, "pattern")
 			}
 			r = field(n, "value")
+			if r == nil && kind(n) == "variable_declarator" && n.NamedChildCount() >= 2 {
+				r = n.NamedChild(n.NamedChildCount() - 1)
+			}
 		}
 		if setup, ok := b.mockAssignment(l, r, at); ok && kind(n) != "augmented_assignment" {
 			if kind(n) == "variable_declarator" {
@@ -181,7 +184,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if b.adapter.lowerIfCond != nil {
 			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
-	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression":
+	case "for_statement", "for_in_statement", "enhanced_for_statement", "foreach_statement", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
 		var left, right *node
 		if b.adapter.loopParts != nil {
@@ -391,7 +394,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 		}
-	case "method_invocation":
+	case "method_invocation", "invocation_expression":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
 			return events
 		}

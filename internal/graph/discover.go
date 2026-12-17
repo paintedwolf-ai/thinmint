@@ -54,11 +54,12 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyImports   map[string]string
-	pyClasses   *pyClassIndex
-	javaClasses *javaClassIndex
-	goPackages  map[string]string
-	wrappers    map[string]rustForward
+	pyImports     map[string]string
+	pyClasses     *pyClassIndex
+	javaClasses   *javaClassIndex
+	csharpClasses *csharpClassIndex
+	goPackages    map[string]string
+	wrappers      map[string]rustForward
 	source
 	tests            bool
 	scope            string
