@@ -24,7 +24,6 @@ type Options struct {
 	Paths                       []string
 	Workers, Limit              int
 	Base, At, Severity, Explain string
-	All                         bool
 	Rules                       []string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
@@ -51,8 +50,14 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if o.Direct && o.Base == "" {
 		return nil, fmt.Errorf("--direct requires --changed")
 	}
-	if levels[o.Severity] == 0 || o.Workers < 0 || o.Workers > 6 || o.Limit < 0 {
-		return nil, fmt.Errorf("invalid severity, worker count or limit")
+	if levels[o.Severity] == 0 {
+		return nil, fmt.Errorf("invalid severity %q (expected low, medium or high)", o.Severity)
+	}
+	if o.Workers < 0 || o.Workers > 6 {
+		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", o.Workers)
+	}
+	if o.Limit < 0 {
+		return nil, fmt.Errorf("invalid limit %d (expected 0 or greater)", o.Limit)
 	}
 	for _, id := range o.Rules {
 		if !slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return id == r.ID }) {
@@ -67,7 +72,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
 	if base != "" && at == "" && o.Direct && o.TypeScript == "" {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
@@ -153,7 +158,6 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	for _, g := range r.Groups {
 		r.Run.After[g.Severity]++
 	}
-	r.Run.Complete = len(r.Run.Warnings) == 0 && r.Run.Truncated == 0 && r.Run.Unresolved == 0
 	if o.Explain != "" && len(r.Groups) == 0 {
 		return nil, fmt.Errorf("unknown or stale finding ID")
 	}
@@ -250,7 +254,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						}
 					}
 				}
-				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
+				part := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove, sourcesChanged)
 				reports[i] = part
 			}
@@ -276,6 +280,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Truncated += b.Truncated
 		a.Observations += b.Observations
 		a.Warnings = append(a.Warnings, b.Warnings...)
+		for k, v := range b.Unknowns.Extents {
+			a.Unknowns.Extents[k] += v
+		}
+		for k, v := range b.Unknowns.Causes {
+			a.Unknowns.Causes[k] += v
+		}
 		for k, v := range b.Before {
 			a.Before[k] += v
 		}
@@ -350,8 +360,19 @@ func needsCompanions(groups []*Group) bool {
 	}
 	return false
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
 
+type selectedTest struct {
+	test, prev *graph.Test
+	group      *Group
+}
+
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
+	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
+	r.evaluateTests(p, o, current, old, tests, selected, groups, families, sourcesChanged)
+	return r.recordInventory(o, current, old, selected)
+}
+
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
 	priorNames := map[string]bool{}
 	names := map[string]int{}
 	if old != nil {
@@ -362,9 +383,8 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			names[t.Name]++
 		}
 	}
-	domains := fileDomains(tests)
+	var selected []selectedTest
 	groups := map[*graph.Test]*Group{}
-	var pending []pendingCase
 	counts := map[string]int{}
 	families := map[string][]*graph.Test{}
 	for _, t := range tests {
@@ -393,6 +413,10 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		}
 		if t.Incomplete() {
 			r.Run.Unresolved++
+			r.Run.Unknowns.Extents[t.Widest().String()]++
+			for _, cause := range t.Reasons {
+				r.Run.Unknowns.Causes[cause]++
+			}
 		}
 		if len(t.Checks) == 0 && !t.Skipped {
 			r.Run.Unrecognized++
@@ -407,6 +431,15 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 		}
 		g := &Group{Change: reason, ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
+		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
+	}
+	return selected, groups, families
+}
+
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, sourcesChanged bool) {
+	domains := fileDomains(tests)
+	for _, item := range selected {
+		t, prev, g := item.test, item.prev, item.group
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
@@ -451,14 +484,17 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	}
 	r.compareFamilies(p, families, groups, false)
 	r.compareRows(p, tests, groups)
-	for _, t := range tests {
-		if g := groups[t]; g != nil {
-			if old == nil && len(o.Paths) == 0 && isolated(t) && producer(t).Origin.Production {
-				pending = append(pending, r.deferCase(t, g, o))
-				continue
-			}
-			r.include(g, t, current.files[t.Path], o)
+}
+
+func (r *Report) recordInventory(o Options, current, old *snapshot, selected []selectedTest) []pendingCase {
+	var pending []pendingCase
+	for _, item := range selected {
+		t, g := item.test, item.group
+		if old == nil && len(o.Paths) == 0 && isolated(t) && producer(t).Origin.Production {
+			pending = append(pending, r.deferCase(t, g, o))
+			continue
 		}
+		r.include(g, t, current.files[t.Path], o)
 	}
 	return pending
 }
@@ -493,8 +529,6 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 			if !slices.Contains(o.Rules, f.Rule.ID) {
 				continue
 			}
-		} else if f.Rule.Observation && !o.All {
-			continue
 		}
 		g.Severity = higher(g.Severity, f.Rule.Severity)
 		if !slices.Contains(unit.Rules, f.Rule.ID) {

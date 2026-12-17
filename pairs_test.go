@@ -21,7 +21,7 @@ func reportOf(t *testing.T, o engine.Options) (*evaluation.PairReport, []evaluat
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.Severity, o.All = "low", true
+	o.Severity = "low"
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		t.Fatal(err)

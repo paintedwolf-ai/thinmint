@@ -25,15 +25,15 @@ test("rows", () => {
 		working := map[string]string{
 			"new.test.ts": base["old.test.ts"],
 		}
-		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", All: true, Workers: 1})
-		r6 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", All: true, Workers: 6})
+		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 1})
+		r6 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 6})
 		if !reflect.DeepEqual(r1.Groups, r6.Groups) || !reflect.DeepEqual(r1.Run, r6.Run) {
 			t.Fatal("1 vs 6 workers differed on moved file")
 		}
 		if len(r1.Groups) != 1 || r1.Groups[0].Change != "moved" {
 			t.Fatalf("expected 1 moved group, got %+v", r1.Groups)
 		}
-		direct := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Direct: true, Severity: "low", All: true, Workers: 6})
+		direct := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Direct: true, Severity: "low", Workers: 6})
 		if len(direct.Groups) != 0 {
 			t.Fatalf("--direct should exclude moved-only file, got %+v", direct.Groups)
 		}
@@ -52,15 +52,15 @@ def test_dep():
 			"helper.py":   "def tag(x):\n    return x + ''\n",
 			"test_dep.py": base["test_dep.py"],
 		}
-		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", All: true, Workers: 1})
-		r6 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", All: true, Workers: 6})
+		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 1})
+		r6 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 6})
 		if !reflect.DeepEqual(r1.Groups, r6.Groups) {
 			t.Fatal("1 vs 6 workers differed on dependency edit")
 		}
 		if len(r1.Groups) != 1 || r1.Groups[0].Change != "dependency" {
 			t.Fatalf("expected 1 dependency group, got %+v", r1.Groups)
 		}
-		direct := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Direct: true, Severity: "low", All: true, Workers: 6})
+		direct := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Direct: true, Severity: "low", Workers: 6})
 		if len(direct.Groups) != 0 {
 			t.Fatalf("--direct should exclude dependency-only edit, got %+v", direct.Groups)
 		}
@@ -94,7 +94,7 @@ func TestRows(t *testing.T) {
 			"helper/h.go": base["helper/h.go"],
 			"use_test.go": base["use_test.go"],
 		}
-		r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", All: true, Workers: 4})
+		r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 4})
 		if len(r.Groups) != 1 || r.Groups[0].Change != "dependency" {
 			t.Fatalf("expected 1 dependency group after go.mod change, got %+v", r.Groups)
 		}

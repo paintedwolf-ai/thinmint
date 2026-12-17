@@ -241,18 +241,18 @@ def enable(obj):
 		git("add", ".")
 		// Scope static controls to this checkout without comparing unrelated
 		// example families across files.
-		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", All: true, Workers: 2})
+		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !full.Run.Complete {
+		if len(full.Run.Warnings) > 0 || full.Run.Truncated > 0 || full.Run.Unresolved > 0 || len(full.Run.Unknowns.Extents) > 0 || len(full.Run.Unknowns.Causes) > 0 {
 			t.Fatalf("incomplete: %+v", full.Run)
 		}
-		report, err := engine.Scan(p, engine.Options{Severity: "low", All: true, Base: "HEAD", Workers: 2})
+		report, err := engine.Scan(p, engine.Options{Severity: "low", Base: "HEAD", Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !report.Run.Complete {
+		if len(report.Run.Warnings) > 0 || report.Run.Truncated > 0 || report.Run.Unresolved > 0 || len(report.Run.Unknowns.Extents) > 0 || len(report.Run.Unknowns.Causes) > 0 {
 			for _, u := range report.Inventory {
 				if u.Tier == "unresolved" {
 					t.Log(u.Path)

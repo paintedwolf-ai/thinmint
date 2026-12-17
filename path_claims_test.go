@@ -149,11 +149,11 @@ func TestUnresolved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noComp, err := engine.Scan(p, engine.Options{Severity: "low", All: true, Rules: []string{"T621"}, Workers: 2})
+	noComp, err := engine.Scan(p, engine.Options{Severity: "low", Rules: []string{"T621"}, Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	withComp, err := engine.Scan(p, engine.Options{Compiler: true, Severity: "low", All: true, Rules: []string{"T621"}, Workers: 2})
+	withComp, err := engine.Scan(p, engine.Options{Compiler: true, Severity: "low", Rules: []string{"T621"}, Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

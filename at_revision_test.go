@@ -88,7 +88,7 @@ func scanBytes(t *testing.T, o engine.Options) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.Severity, o.All = "low", true
+	o.Severity = "low"
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	r, err := engine.Scan(plan, o)
@@ -202,7 +202,7 @@ func TestScanAtSelectsPathsFromTheRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{At: parent, Paths: []string{"calc_test.go"}, Severity: "low", All: true})
+	rep, err := engine.Scan(plan, engine.Options{At: parent, Paths: []string{"calc_test.go"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}

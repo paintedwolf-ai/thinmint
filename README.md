@@ -45,14 +45,14 @@ THINMINT="$PWD/thinmint"
 From the root of a Git project, run the following commands.
 
 ```sh
-"$THINMINT" scan --all --limit 20
-"$THINMINT" scan --all --changed HEAD
-"$THINMINT" scan --all --changed HEAD --direct
+"$THINMINT" scan --limit 20
+"$THINMINT" scan --changed HEAD
+"$THINMINT" scan --changed HEAD --direct
 "$THINMINT" scan --rule T621 --rule T310
-(umask 077 && "$THINMINT" scan --all --format html > "$HOME/thinmint-review.html")
+(umask 077 && "$THINMINT" scan --format html > "$HOME/thinmint-review.html")
 ```
 
-**Use `--all` on this build.** All 66 bundled rules are observations pending independent human evaluation. Plain `scan` hides observations. Selecting a rule explicitly includes its observations. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
+All bundled rules are observations pending independent human evaluation, and plain `scan` prints them with an observation label. High, medium and low are proposed review priorities. A finding is a reason to read the test and its implementation. A quiet result offers no assurance of correctness.
 
 Text and HTML group repeated evidence on one binding. Machine output preserves individual findings. See [review grouping](docs/analysis.md#repeated-evidence) and [diagnostic stages](docs/diagnostics.md#reading-the-stage-breakdown).
 
@@ -66,7 +66,7 @@ Use `thinmint explain FINDING_ID` with the same checkout, policy and revision op
 - `--frameworks-file PATH` adds [framework tables](docs/frameworks.md) from a trusted path, for example to declare a project's own assertion helpers. `thinmint frameworks` lists the loaded tables.
 - Use [diagnostics](docs/diagnostics.md) to group unresolved analysis by language, framework and cause and locate affected declarations, including quiet tests.
 - Output formats are `text`, `json`, `jsonl`, `html`, `sarif`, `diagnostics` and `inventory`. JSONL starts with a run record. Inventory emits one record per selected declaration for [local evaluation](docs/evaluation.md). Keep reports private. `--redact` removes source payloads and replaces names and paths with run-local tokens. Rule IDs and positions remain visible.
-- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Read the counts on stderr and inspect JSON `run.warnings`, `run.complete`, `run.unknown_relations` and individual limitations. Missing information can suppress a finding.
+- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Read the counts on stderr and inspect JSON `run.warnings`, `run.complete`, `run.unknowns`, `run.unknown_relations` and individual limitations. Missing information can suppress a finding.
 - Without `--at`, thinmint reads tracked working files, including staged additions. It skips untracked files, vendor, third_party, node_modules, testdata, target and .venv directories. Nonregular entries, parse loss and source files over 4 MiB generate warnings. Use a stable checkout.
 
 ## Write a detector
@@ -80,7 +80,7 @@ A rule selects a graph object and states the claim, risk and suggested improveme
 ./thinmint rules validate examples/early-return
 BUNDLE="$PWD/examples/early-return"
 # In the target checkout
-"$THINMINT" scan --all --rules-file "$BUNDLE"
+"$THINMINT" scan --rules-file "$BUNDLE"
 ```
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.

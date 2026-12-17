@@ -137,7 +137,7 @@ func deltaInventory(t *testing.T, at, base string) map[string]evaluation.Unit {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(plan, engine.Options{At: at, Base: base, Severity: "low", All: true, Workers: 2})
+	r, err := engine.Scan(plan, engine.Options{At: at, Base: base, Severity: "low", Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestBindingKeyFollowsValueAcrossRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	findings := func(at string) map[string][]engine.Finding {
-		rep, err := engine.Scan(plan, engine.Options{At: at, Severity: "low", All: true})
+		rep, err := engine.Scan(plan, engine.Options{At: at, Severity: "low"})
 		if err != nil {
 			t.Fatal(err)
 		}

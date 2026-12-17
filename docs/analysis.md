@@ -23,7 +23,7 @@ See [file discovery](../internal/graph/parser.go), [declarations](../internal/gr
 
 ## Revision selection
 
-Use `thinmint scan --all --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
+Use `thinmint scan --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
 
 Use `--at REV` to scan the committed blobs of a commit instead of the working tree. `thinmint scan --at C --changed P` compares two commits without a checkout and reports what a clean checkout of `C` scanned with `--changed P` would report. Neither side reads the index or working files, so local edits, untracked files and unmerged entries have no effect. Positional paths select literal paths and directories in that commit's tree. A name that is not a commit, such as a tree or blob ID, and a path outside the repository are refused.
 
