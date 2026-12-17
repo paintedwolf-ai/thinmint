@@ -544,6 +544,33 @@ func (f *frame) run(events []event) {
 			f.test.Operations = append(f.test.Operations, op)
 			f.state++
 			inst.operation = op
+		case "output":
+			for _, x := range e.args {
+				f.resolve(x)
+			}
+			continue
+		case "setup":
+			savedVars := maps.Clone(f.vars)
+			savedSteps := len(f.steps)
+			savedRet := f.ret
+			f.ret = nil
+			f.run(e.body)
+			f.ret = savedRet
+			for _, sub := range e.body {
+				if sub.declare {
+					for _, name := range sub.names {
+						if prev, ok := savedVars[name]; ok {
+							f.vars[name] = prev
+						} else {
+							delete(f.vars, name)
+						}
+					}
+				}
+			}
+			hookSteps := slices.Clone(f.steps[savedSteps:])
+			f.steps = f.steps[:savedSteps]
+			f.steps = append(f.steps, instruction{op: "helper", at: e.at, body: hookSteps})
+			continue
 		case "eval":
 			v := f.resolve(e.args[0])
 			if v.Origin != nil && v.Span == e.args[0].at {

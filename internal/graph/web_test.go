@@ -115,14 +115,328 @@ func TestRenderedBinding(t *testing.T) {
 }
 
 func TestWebSuiteHookScope(t *testing.T) {
-	xs := tests(t, map[string]string{"a.test.js": `describe("a",()=>{it("inside",()=>{expect(1).toBe(1)});beforeEach(()=>setup())});
- describe("b",()=>{it("other",()=>{expect(1).toBe(1)})})`})
-	if len(xs) != 2 {
-		t.Fatal(xs)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "hooks.test." + ext
+		// Positive: beforeEach assigns a value traced by the contained test;
+		// sibling suite does not inherit it.
+		xs := tests(t, map[string]string{path: `
+describe("a", () => {
+  let x;
+  beforeEach(() => { x = make(); });
+  it("inside", () => { expect(x).toBe(1); });
+});
+describe("b", () => {
+  let x;
+  it("other", () => { expect(x).toBe(1); });
+});`})
+		if len(xs) != 2 {
+			t.Fatalf("%s: got %d tests", path, len(xs))
+		}
+		for _, x := range xs {
+			if x.Widest() >= ConstructExtent {
+				t.Fatalf("%s %s: unexpected construct unknown: %v", path, x.Name, x.Reasons)
+			}
+			if len(x.Checks) != 1 || x.Checks[0].Kind != "equal" {
+				t.Fatalf("%s %s: checks %+v", path, x.Name, x.Checks)
+			}
+			subject := x.Checks[0].Operands[0]
+			if x.Name == "inside" {
+				if subject.Origin == nil || subject.Origin.Name != "make" || !x.Supports(subject) {
+					t.Fatalf("%s inside: expected subject from make(), got %+v (unknowns %v)", path, subject, x.Reasons)
+				}
+			} else {
+				if subject.Origin != nil {
+					t.Fatalf("%s other: sibling inherited hook origin %+v", path, subject.Origin)
+				}
+			}
+		}
+
+		// Registration order across nested suites:
+		// outer beforeAll -> outer beforeEach -> inner beforeEach -> test -> inner afterEach -> outer afterEach -> outer afterAll.
+		ordered := one(t, path, `
+import { beforeAll, beforeEach, afterEach, afterAll, expect, test, describe } from "vitest";
+describe("outer", () => {
+  beforeAll(() => { step1(); });
+  beforeEach(() => { step2(); });
+  afterEach(() => { step5(); });
+  afterAll(() => { step6(); });
+  describe("inner", () => {
+    beforeEach(() => { step3(); });
+    afterEach(() => { step4(); });
+    test("order", () => {
+      const got = work();
+      expect(got).toBe(1);
+    });
+  });
+});`)
+		if ordered.Widest() >= ConstructExtent || len(ordered.Paths) != 1 {
+			t.Fatalf("%s order: widest=%v paths=%d reasons=%v", path, ordered.Widest(), len(ordered.Paths), ordered.Reasons)
+		}
+		var names []string
+		for _, op := range ordered.Paths[0].Operations {
+			names = append(names, op.Name)
+		}
+		want := []string{"step1", "step2", "step3", "work", "step4", "step5", "step6"}
+		if !slices.Equal(names, want) {
+			t.Fatalf("%s order: got %v, want %v", path, names, want)
+		}
+
+		// Countercase: conditional hook stays a construct unknown and does not bind x.
+		cond := one(t, path, `
+describe("c", () => {
+  let x;
+  if (flag) {
+    beforeEach(() => { x = make(); });
+  }
+  it("t", () => { expect(x).toBe(1); });
+});`)
+		if cond.Widest() != ConstructExtent || !slices.Contains(cond.Reasons, "fixture hook") {
+			t.Fatalf("%s conditional: expected construct unknown fixture hook, got %v (%v)", path, cond.Widest(), cond.Reasons)
+		}
+		if len(cond.Checks) != 1 || cond.Checks[0].Operands[0].Origin != nil {
+			t.Fatalf("%s conditional: expected unbound subject, got %+v", path, cond.Checks)
+		}
+
+		// Countercase: hook in a helper file leaves x unbound in the test file.
+		helperTests := tests(t, map[string]string{
+			"helper." + ext: `export function register() { beforeEach(() => { x = make(); }); }`,
+			path:            `import { register } from "./helper"; describe("h", () => { let x; register(); it("t", () => { expect(x).toBe(1); }); });`,
+		})
+		if len(helperTests) != 1 || len(helperTests[0].Checks) != 1 || helperTests[0].Checks[0].Operands[0].Origin != nil {
+			t.Fatalf("%s helper file: expected unbound x, got %+v", path, helperTests)
+		}
+
+		// Countercase: hook awaiting an opaque call that takes x reaches x.
+		opaque := one(t, path, `
+describe("o", () => {
+  let x;
+  beforeEach(async () => { await init(x); });
+  it("t", () => { expect(x).toBe(1); });
+});`)
+		if len(opaque.Checks) != 1 || !opaque.Reached(opaque.Checks[0].Operands[0]) || opaque.Supports(opaque.Checks[0].Operands[0]) {
+			t.Fatalf("%s opaque hook: expected x reached by init(x), got unknowns=%v", path, opaque.Reasons)
+		}
 	}
-	for _, x := range xs {
-		if slices.Contains(x.Reasons, "fixture hook") != (x.Name == "inside") {
-			t.Fatal(x)
+}
+
+func TestChaiAssertionsAndExpectChains(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "chai.test." + ext
+		for _, imp := range []string{
+			`import { assert, expect } from "chai";`,
+			`const { assert, expect } = require("chai");`,
+		} {
+			x := one(t, path, imp+`
+it("chai", () => {
+  const got = compute();
+  assert.equal(got, 1);
+  assert.strictEqual(got, 1);
+  assert.deepEqual(got, { a: 1 });
+  assert.notEqual(got, 2);
+  assert.isTrue(got);
+  assert.isFalse(got);
+  assert.isNull(got);
+  assert.isNotNull(got);
+  assert.isUndefined(got);
+  assert.isDefined(got);
+  assert.isOk(got);
+  assert.isNotOk(got);
+  assert.include(got, "a");
+  assert.notInclude(got, "b");
+  assert.match(got, /a/);
+  assert.notMatch(got, /b/);
+  assert.lengthOf(got, 3);
+  assert.sameMembers(got, [1, 2]);
+  assert.sameDeepMembers(got, [{ a: 1 }]);
+  assert.includeMembers(got, [1]);
+  assert.property(got, "a");
+  assert.notProperty(got, "b");
+  assert.propertyVal(got, "a", 1);
+  assert.isArray(got);
+  assert.isObject(got);
+  assert.isString(got);
+  assert.isNumber(got);
+  assert.isBoolean(got);
+  assert.isFunction(got);
+  assert.instanceOf(got, Error);
+  assert.isAbove(got, 0);
+  assert.isAtLeast(got, 1);
+  assert.isBelow(got, 10);
+  assert.isAtMost(got, 9);
+  assert.closeTo(got, 1, 0.1);
+  assert.throws(() => boom());
+  assert.doesNotThrow(() => safe());
+  expect(got).to.equal(1);
+  expect(got).to.not.deep.equal(2);
+  expect(got).to.be.above(0);
+  expect(got).to.be.at.least(1);
+  expect(got).to.have.lengthOf(3);
+  expect(got).to.include("a");
+  expect(got).to.have.members([1, 2]);
+  expect(got).to.include.members([1]);
+  expect(got).to.have.property("a", 1);
+});`)
+			if x.Incomplete() {
+				t.Fatalf("%s (%s): unexpected unknowns %v", path, imp, x.Reasons)
+			}
+			if len(x.Checks) != 46 {
+				t.Fatalf("%s (%s): got %d checks, want 46", path, imp, len(x.Checks))
+			}
+		}
+
+		// Control: unbound local assert / expect do not bind to chai.
+		unbound := one(t, path, `
+const assert = localAssert();
+const expect = localExpect();
+it("unbound", () => {
+  const got = compute();
+  assert.sameMembers(got, [1, 2]);
+  expect(got).to.equal(1);
+});`)
+		if !unbound.Incomplete() {
+			t.Fatalf("%s unbound: expected incomplete, got checks %+v", path, unbound.Checks)
+		}
+		for _, c := range unbound.Checks {
+			if c.Kind == "equal" {
+				t.Fatalf("%s unbound: local assert/expect bound as chai equal check: %+v", path, c)
+			}
+		}
+	}
+}
+
+func TestSnapshotsPartialMatchersAndConsole(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "matchers.test." + ext
+
+		// Inline snapshot with literal -> exact equal check with known expected.
+		inline := one(t, path, `
+import { expect, test } from "vitest";
+test("inline", () => {
+  const got = render();
+  expect(got).toMatchInlineSnapshot('"ok"');
+  expect(() => fail()).toThrowErrorMatchingInlineSnapshot('"boom"');
+});`)
+		if inline.Incomplete() || len(inline.Checks) != 2 {
+			t.Fatalf("%s inline: incomplete=%v checks=%d reasons=%v", path, inline.Incomplete(), len(inline.Checks), inline.Reasons)
+		}
+		for _, c := range inline.Checks {
+			if c.Kind != "equal" || len(c.Operands) != 2 || c.Operands[1].Unknown || c.Operands[1].Kind != "text" {
+				t.Fatalf("%s inline: expected exact text equal, got %+v (want %+v)", path, c, c.Operands)
+			}
+		}
+
+		// File-backed snapshot and missing/non-literal inline snapshot -> equal check with unknown expected, NOT unmodeled.
+		fileSnap := one(t, path, `
+import { expect, test } from "vitest";
+test("snap", () => {
+  const got = render();
+  expect(got).toMatchSnapshot();
+  expect(got).toMatchSnapshot("named");
+  expect(() => fail()).toThrowErrorMatchingSnapshot();
+  expect(got).toMatchInlineSnapshot();
+  expect(got).toMatchInlineSnapshot(expectedVar);
+});`)
+		if fileSnap.Incomplete() || len(fileSnap.Checks) != 5 {
+			t.Fatalf("%s fileSnap: incomplete=%v checks=%d reasons=%v", path, fileSnap.Incomplete(), len(fileSnap.Checks), fileSnap.Reasons)
+		}
+		for _, c := range fileSnap.Checks {
+			if c.Kind != "equal" || len(c.Operands) != 2 || !c.Operands[1].Unknown {
+				t.Fatalf("%s fileSnap: expected unknown expected operand, got %+v", path, c.Operands)
+			}
+		}
+
+		// Partial-structure matchers: toMatchObject and toHaveProperty.
+		partial := one(t, path, `
+import { expect, test } from "vitest";
+test("partial", () => {
+  const got = load();
+  expect(got).toMatchObject({ a: 1 });
+  expect(got).toHaveProperty("a");
+  expect(got).toHaveProperty("a", 1);
+  expect(got).not.toMatchObject({ b: 2 });
+  expect(got).not.toHaveProperty("b");
+});`)
+		if partial.Incomplete() || len(partial.Checks) != 5 {
+			t.Fatalf("%s partial: incomplete=%v checks=%d reasons=%v", path, partial.Incomplete(), len(partial.Checks), partial.Reasons)
+		}
+		wantVariants := []string{"object", "property", "property", "negated", "negated"}
+		for i, c := range partial.Checks {
+			if c.Kind != "subset" || c.Variant != wantVariants[i] {
+				t.Fatalf("%s partial[%d]: got kind=%q variant=%q, want subset/%q", path, i, c.Kind, c.Variant, wantVariants[i])
+			}
+		}
+
+		// console methods have effect: output and leave got unreached.
+		logged := one(t, path, `
+import { expect, test } from "vitest";
+test("log", () => {
+  const got = compute();
+  console.log(got);
+  console.info(got);
+  console.warn(got);
+  console.error(got);
+  console.debug(got);
+  console.trace(got);
+  expect(got).toBe(1);
+});`)
+		if logged.Incomplete() || len(logged.Checks) != 1 || logged.Reached(logged.Checks[0].Operands[0]) || !logged.Supports(logged.Checks[0].Operands[0]) {
+			t.Fatalf("%s console: expected got unreached, unknowns=%v", path, logged.Reasons)
+		}
+
+		// Countercase: shadowed console reaches got.
+		shadowed := one(t, path, `
+import { expect, test } from "vitest";
+test("shadowed", () => {
+  const console = spy();
+  const got = compute();
+  console.log(got);
+  expect(got).toBe(1);
+});`)
+		if len(shadowed.Checks) != 1 || !shadowed.Reached(shadowed.Checks[0].Operands[0]) {
+			t.Fatalf("%s shadowed console: expected got reached, unknowns=%v", path, shadowed.Reasons)
+		}
+	}
+}
+
+func TestExpectTypeOfHasNoRuntimeEffect(t *testing.T) {
+	for _, ext := range []string{"ts", "tsx"} {
+		path := "types.test." + ext
+		for _, pkg := range []string{"vitest", "expect-type"} {
+			x := one(t, path, `
+import { expectTypeOf } from "`+pkg+`";
+import { expect, test } from "vitest";
+test("types", () => {
+  const got = parse("hello");
+  expectTypeOf(got).toEqualTypeOf<string>();
+  expectTypeOf<typeof got>().toEqualTypeOf<string>();
+  expectTypeOf(got).not.toBeAny();
+  expect(got).toBe("hello");
+});`)
+			if x.Incomplete() || len(x.Checks) != 1 || x.Reached(x.Checks[0].Operands[0]) {
+				t.Fatalf("%s (%s): unexpected unknowns=%v checks=%d", path, pkg, x.Reasons, len(x.Checks))
+			}
+		}
+
+		// Countercase: unbound expectTypeOf stays an unknown call.
+		unbound := one(t, path, `
+import { expect, test } from "vitest";
+test("unbound", () => {
+  const got = parse("hello");
+  expectTypeOf(got).toEqualTypeOf();
+  expect(got).toBe("hello");
+});`)
+		if !unbound.Incomplete() || len(unbound.Checks) != 1 {
+			t.Fatalf("%s unbound expectTypeOf: expected incomplete, unknowns=%v", path, unbound.Reasons)
+		}
+		unboundDirect := one(t, path, `
+import { expect, test } from "vitest";
+test("unbound-direct", () => {
+  const got = parse("hello");
+  expectTypeOf(got);
+  expect(got).toBe("hello");
+});`)
+		if !unboundDirect.Incomplete() || len(unboundDirect.Checks) != 1 || !unboundDirect.Reached(unboundDirect.Checks[0].Operands[0]) {
+			t.Fatalf("%s unbound direct expectTypeOf: expected got reached, unknowns=%v", path, unboundDirect.Reasons)
 		}
 	}
 }

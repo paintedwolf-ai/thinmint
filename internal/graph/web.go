@@ -1,35 +1,71 @@
 package graph
 
-import "strconv"
+import (
+	"strconv"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+func chaiChainWord(prop string) bool {
+	switch prop {
+	case "to", "be", "been", "is", "that", "which", "and", "has", "have", "with", "at", "of", "same", "but", "does", "still", "also", "deep", "nested", "own", "ordered", "any", "all", "not", "include", "includes", "contain", "contains":
+		return true
+	}
+	return false
+}
 
 func (s source) webExpect(n *node) (event, bool) {
 	fn := field(n, "function")
 	if kind(fn) != "member_expression" {
 		return event{}, false
 	}
-	obj := field(fn, "object")
 	method := s.text(field(fn, "property"))
-	negative := kind(obj) == "member_expression" && s.text(field(obj, "property")) == "not"
-	if negative {
+	obj := field(fn, "object")
+	var chain []string
+	for kind(obj) == "member_expression" && len(chain) < 16 {
+		chain = append(chain, s.text(field(obj, "property")))
 		obj = field(obj, "object")
-	}
-	outcome := ""
-	if kind(obj) == "member_expression" {
-		switch prop := s.text(field(obj, "property")); prop {
-		case "rejects", "resolves":
-			outcome = prop
-			obj = field(obj, "object")
-		}
 	}
 	if kind(obj) != "call_expression" {
 		return event{}, false
 	}
 	target := field(obj, "function")
-	if s.webRole(target, 0) != "expect" {
-		if s.text(target) == "expect" {
+	role := s.webRole(target, 0)
+	if role != "expect" && role != "chai-expect" {
+		if len(chain) <= 2 && s.text(target) == "expect" {
 			return event{op: "unknown", name: "shadowed matcher"}, true
 		}
 		return event{}, false
+	}
+	negative := false
+	outcome := ""
+	include := false
+	if role == "expect" {
+		// Jest/Vitest chains allow at most [not] after [resolves|rejects].
+		i := 0
+		if i < len(chain) && chain[i] == "not" {
+			negative = true
+			i++
+		}
+		if i < len(chain) && (chain[i] == "rejects" || chain[i] == "resolves") {
+			outcome = chain[i]
+			i++
+		}
+		if i != len(chain) {
+			return event{}, false
+		}
+	} else {
+		for _, prop := range chain {
+			if !chaiChainWord(prop) {
+				return event{}, false
+			}
+			switch prop {
+			case "not":
+				negative = !negative
+			case "include", "includes", "contain", "contains":
+				include = true
+			}
+		}
 	}
 	observed := children(field(obj, "arguments"))
 	if len(observed) == 0 {
@@ -37,7 +73,11 @@ func (s source) webExpect(n *node) (event, bool) {
 	}
 	actual := observed[0]
 	args := children(field(n, "arguments"))
-	entry, _ := s.role("expect", method)
+	entry, _ := s.role(role, method)
+	if role == "chai-expect" && include && entry.Kind == "equal" && entry.Variant == "members" {
+		entry.Kind = "contains"
+		entry.Variant = ""
+	}
 	check := s.apply(entry, append([]*node{actual}, args...))
 	if outcome != "" {
 		if check.name == "type" && entry.Kind != "type" {
@@ -58,7 +98,7 @@ func (s source) webExpect(n *node) (event, bool) {
 	}
 	if negative {
 		switch {
-		case check.name == "type" || check.name == "interaction" || check.name == "pattern":
+		case check.name == "type" || check.name == "interaction" || check.name == "pattern" || check.name == "subset":
 			check.variant = "negated"
 		case check.name == "length":
 			check.name = "not_length"
@@ -75,6 +115,50 @@ func (s source) webExpect(n *node) (event, bool) {
 	check.at = s.span(n)
 	check.expr = s.text(n)
 	return check, true
+}
+
+func (s source) webChaiAssert(n *node) (event, bool) {
+	fn := field(n, "function")
+	args := children(field(n, "arguments"))
+	var method string
+	switch {
+	case kind(fn) == "member_expression" && s.webRole(field(fn, "object"), 0) == "chai-assert":
+		method = s.text(field(fn, "property"))
+	case s.webRole(fn, 0) == "chai-assert":
+		method = "assert"
+	default:
+		return event{}, false
+	}
+	entry, ok := s.role("chai-assert", method)
+	if !ok {
+		return event{}, false
+	}
+	if entry.Effect == fw.Failure {
+		return event{op: "fail", at: s.span(n)}, true
+	}
+	check := s.apply(entry, args)
+	check.at = s.span(n)
+	check.expr = s.text(n)
+	return check, true
+}
+
+func (s source) webExpectTypeOf(n *node) bool {
+	cur := n
+	for depth := 0; cur != nil && depth < 16; depth++ {
+		switch kind(cur) {
+		case "call_expression":
+			fn := field(cur, "function")
+			if s.webRole(fn, 0) == "expect-type" {
+				return true
+			}
+			cur = fn
+		case "member_expression":
+			cur = field(cur, "object")
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func (s source) tapeCall(n *node) (event, bool) {
