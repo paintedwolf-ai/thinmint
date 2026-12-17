@@ -19,6 +19,8 @@ type source struct {
 	localShadow              map[string]bool
 	classFields              map[string]bool
 	javaImports              *javaImportIndex
+	swiftImports             *swiftImportIndex
+	swiftTypes               *swiftTypeIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }
