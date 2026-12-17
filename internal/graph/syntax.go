@@ -19,17 +19,19 @@ type term struct {
 	args                           []term
 }
 type unit struct {
-	fingerprint      [32]byte
-	trailingMessages bool
-	rebound          bool
-	goResults        []string
-	captured         map[string]term
-	projection       *readProjection
-	probe            *probe
-	testingParam     string
-	transfer         func() *transfer
-	helper           bool
-	body             packed
+	fingerprint       [32]byte
+	trailingMessages  bool
+	rebound           bool
+	goResults         []string
+	captured          map[string]term
+	projection        *readProjection
+	probe             *probe
+	testingParam      string
+	testingParamIndex int
+	variadic          bool
+	transfer          func() *transfer
+	helper            bool
+	body              packed
 	Span
 	name, lang, scope      string
 	params                 []string
