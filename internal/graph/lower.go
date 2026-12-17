@@ -2,6 +2,7 @@ package graph
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -297,30 +298,51 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		return events
 	case "macro_invocation":
 		name := b.text(field(n, "macro"))
-		if w, found := b.wrappers[name]; found {
-			if w.target != "" && w.end <= n.StartByte() {
-				if _, shadowed := b.wrappers[w.target]; !shadowed {
-					e, _ := b.macro(w.target)
-					add(b.rustOperands(n, e, w.arity))
-					return events
-				}
+		unknownMacro := func(crateLocal string) []event {
+			if args, ok := b.rustMacroArgs(n); ok {
+				return []event{{at: at, op: "eval", expr: b.text(n), name: crateLocal, args: []term{{at: at, kind: "call", raw: b.text(n), name: name + "!", args: args}}}}
 			}
 			return []event{{at: at, op: "unknown", name: "macro expansion"}}
 		}
-		if entry, ok := b.macro(name); ok && entry.Effect == fw.Check {
-			c := b.rustCheck(n, entry)
-			if _, shadowed := b.wrappers["matches"]; shadowed && c.name == "variant" {
-				c = event{op: "unknown", name: "macro expansion"}
+		applyMacro := func(entry fw.Entry, arity int) []event {
+			switch entry.Effect {
+			case fw.Check:
+				c := b.rustOperands(n, entry, arity)
+				if _, shadowed := b.wrappers["matches"]; shadowed && entry.Kind == "predicate" && c.name == "variant" {
+					return unknownMacro("")
+				}
+				add(c)
+				return events
+			case fw.Output:
+				if args, ok := b.rustMacroArgs(n); ok && (arity == 0 || len(args) == arity) {
+					add(event{at: at, op: "output", args: args})
+					return events
+				}
+				return []event{{at: at, op: "unknown", name: "macro expansion"}}
+			case fw.Failure:
+				if entry.Fatal {
+					add(event{at: at, op: "throw"})
+				} else {
+					add(event{at: at, op: "nonfatal"})
+				}
+				return events
 			}
-			add(c)
-			return events
+			return unknownMacro("")
 		}
-		switch name {
-		case "panic", "unreachable":
-			e.op = "throw"
-		default:
-			e.op = "unknown"
-			e.name = "macro expansion"
+		if w, found := b.wrappers[name]; found && !strings.Contains(name, "::") {
+			if w.target != "" && w.end <= n.StartByte() {
+				if _, shadowed := b.wrappers[w.target]; !shadowed {
+					if entry, ok := b.macro(w.target); ok {
+						return applyMacro(entry, w.arity)
+					}
+				}
+			}
+			return unknownMacro("")
+		}
+		if entry, crateLocal, ok := b.rustMacroResolve(n, name); ok {
+			return applyMacro(entry, 0)
+		} else {
+			return unknownMacro(crateLocal)
 		}
 	case "call", "call_expression":
 		fn := field(n, "function")
@@ -402,7 +424,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 		}
-	case "switch_statement", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
+	case "match_expression":
+		if b.lang == "rs" {
+			if lowered, ok := b.rustMatch(u, n, depth); ok {
+				return lowered
+			}
+		}
+		e.op = "unknown"
+		e.name = "unsupported control: " + kind(n)
+	case "switch_statement", "expression_switch_statement", "type_switch_statement", "select_statement", "go_statement":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	default:
@@ -410,4 +440,115 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	}
 	add(e)
 	return events
+}
+
+func (b *builder) rustMatch(u *unit, n *node, depth int) ([]event, bool) {
+	val, body := field(n, "value"), field(n, "body")
+	if val == nil || body == nil || kind(body) != "match_block" {
+		return nil, false
+	}
+	var arms []*node
+	for _, c := range children(body) {
+		if kind(c) != "match_arm" {
+			return nil, false
+		}
+		arms = append(arms, c)
+	}
+	if len(arms) == 0 || len(arms) > 16 {
+		return nil, false
+	}
+	var preamble []event
+	var scrutinee term
+	if kind(val) == "identifier" {
+		scrutinee = b.term(val, 0)
+	} else {
+		name := "$match_" + strconv.Itoa(int(n.StartByte()))
+		preamble = []event{{at: b.span(val), op: "bind", declare: true, names: []string{name}, args: []term{b.term(val, 0)}}}
+		scrutinee = term{at: b.span(val), kind: "id", raw: name}
+	}
+	armBodies := make([][]event, len(arms))
+	for i, arm := range arms {
+		pat, armBody := field(arm, "pattern"), field(arm, "value")
+		if pat == nil || armBody == nil {
+			return nil, false
+		}
+		bindName, ok := b.rustMatchPattern(pat)
+		if !ok {
+			return nil, false
+		}
+		var bodyEvents []event
+		switch kind(armBody) {
+		case "unit_expression":
+		case "block", "macro_invocation", "call_expression", "return_expression", "break_expression", "continue_expression", "if_expression", "for_expression", "while_expression", "assignment_expression", "match_expression":
+			bodyEvents = b.block(u, armBody, depth+1)
+		default:
+			return nil, false
+		}
+		if bindName != "" {
+			bind := event{at: b.span(pat), op: "bind", declare: true, names: []string{bindName}, args: []term{scrutinee}}
+			bodyEvents = append([]event{bind}, bodyEvents...)
+		}
+		armBodies[i] = bodyEvents
+	}
+	if len(arms) == 1 {
+		return append(preamble, armBodies[0]...), true
+	}
+	chain := armBodies[len(arms)-1]
+	for i := len(arms) - 2; i >= 0; i-- {
+		guard := term{at: b.span(arms[i]), kind: "expression", name: "match", raw: b.text(field(arms[i], "pattern")), args: []term{scrutinee}}
+		chain = []event{{at: b.span(arms[i]), op: "if", args: []term{guard}, body: armBodies[i], other: chain}}
+	}
+	return append(preamble, chain...), true
+}
+
+func (b *builder) rustMatchPattern(pat *node) (string, bool) {
+	if field(pat, "condition") != nil || pat.NamedChildCount() > 1 {
+		return "", false
+	}
+	if pat.NamedChildCount() == 0 {
+		return "", strings.TrimSpace(b.text(pat)) == "_"
+	}
+	p := pat.NamedChild(0)
+	switch kind(p) {
+	case "_":
+		return "", true
+	case "identifier":
+		name := b.text(p)
+		if name == "_" || name == "None" {
+			return "", true
+		}
+		if len(name) > 0 && name[0] >= 'a' && name[0] <= 'z' {
+			return name, true
+		}
+		return "", true
+	case "scoped_identifier", "integer_literal", "string_literal", "raw_string_literal", "char_literal", "boolean_literal", "negative_literal":
+		return "", true
+	case "tuple_struct_pattern":
+		parts := children(p)
+		if len(parts) == 1 && p.ChildCount() == 4 && b.text(p.Child(2)) == "_" {
+			return "", true
+		}
+		if len(parts) != 2 {
+			return "", false
+		}
+		inner := parts[1]
+		switch kind(inner) {
+		case "_":
+			return "", true
+		case "identifier":
+			name := b.text(inner)
+			if name == "_" {
+				return "", true
+			}
+			return name, true
+		case "mut_pattern":
+			if inner.NamedChildCount() == 1 && kind(inner.NamedChild(0)) == "identifier" {
+				return b.text(inner.NamedChild(0)), true
+			}
+			return "", false
+		case "integer_literal", "string_literal", "raw_string_literal", "char_literal", "boolean_literal", "negative_literal":
+			return "", true
+		}
+	}
+	return "", false
 }

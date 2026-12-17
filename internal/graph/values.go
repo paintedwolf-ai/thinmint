@@ -544,14 +544,29 @@ func (f *frame) run(events []event) {
 			f.test.Operations = append(f.test.Operations, op)
 			f.state++
 			inst.operation = op
+		case "output":
+			for _, arg := range e.args {
+				f.resolve(arg)
+			}
+			continue
 		case "eval":
+			if f.u.lang == "rs" && e.name != "" && len(e.args) == 1 && strings.HasSuffix(e.args[0].name, "!") {
+				if handled, stop := f.rustForwardMacro(e); handled {
+					if stop {
+						return
+					}
+					continue
+				}
+			}
 			v := f.resolve(e.args[0])
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 			}
 			if v.Origin == nil || v.Origin.Unknown {
 				reason := "unresolved call"
-				if v.Origin != nil {
+				if strings.HasSuffix(v.Name, "!") {
+					reason = "macro expansion"
+				} else if v.Origin != nil {
 					if v.Origin.Target != "" {
 						reason = "opaque call body"
 					} else if strings.Contains(v.Name, ".") {

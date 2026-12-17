@@ -41,6 +41,8 @@ type module struct {
 	framework      string
 	defs           []unit
 	imports        map[string]string
+	rustMacros     map[string]rustForward
+	crateRoot      bool
 	pkg            string
 	lossy          bool
 	losses         []lossSetup
@@ -52,6 +54,10 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	if filepath.Base(path) == "go.mod" {
 		idx.store(path, module{modulePath: modulePath(data)})
+		return nil
+	}
+	if filepath.Base(path) == "Cargo.toml" {
+		idx.store(path, module{crateRoot: true})
 		return nil
 	}
 	lang := Language(path)
@@ -74,6 +80,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root)}
 	if lang == "rs" {
 		s.rustScopes(root, &m)
+		m.rustMacros = s.rustWrappers(root)
 	}
 	if lang == "py" {
 		s.pythonClasses(root, &m)
@@ -199,11 +206,13 @@ func (s source) imports(root *node) map[string]string {
 }
 
 type program struct {
+	fw          *frameworks.Set
 	collections map[string]Span
 	globals     map[string]bool
 	files       map[string]module
 	defs        map[string]*unit
 	tracked     map[string]bool
+	rustMacros  map[string]map[string]rustForward
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
@@ -264,9 +273,13 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 	idx.settleLoss()
-	p := program{collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}}
+	conventions := idx.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	p := program{fw: conventions, collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}, rustMacros: map[string]map[string]rustForward{}}
 
-	for _, m := range idx.files {
+	for file, m := range idx.files {
 		for key, span := range m.collections {
 			if _, ok := p.collections[key]; ok {
 				span = Span{}
@@ -275,6 +288,21 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 		}
 		for _, name := range m.globals {
 			p.globals[name] = true
+		}
+		if len(m.rustMacros) > 0 && (tracked == nil || tracked[file]) {
+			root := p.crateRoot(file)
+			bucket := p.rustMacros[root]
+			if bucket == nil {
+				bucket = map[string]rustForward{}
+				p.rustMacros[root] = bucket
+			}
+			for name, f := range m.rustMacros {
+				if _, exists := bucket[name]; exists {
+					bucket[name] = rustForward{}
+				} else {
+					bucket[name] = f
+				}
+			}
 		}
 
 		for i := range m.defs {

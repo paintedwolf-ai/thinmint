@@ -1,0 +1,9 @@
+# assert_matches crate macros.
+framework: assert-matches
+surfaces: [rs]
+bind:
+  - import: assert_matches
+  - qualifier: assert_matches
+names:
+  assert_matches: {effect: check, kind: variant, operands: {actual: 0, expected: 1, message: 2}}
+  debug_assert_matches: {effect: check, kind: variant, operands: {actual: 0, expected: 1, message: 2}}

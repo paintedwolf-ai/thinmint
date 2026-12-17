@@ -169,6 +169,15 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		t.name = s.text(field(n, "type"))
 		t.args = []term{s.term(field(n, "operand"), d+1)}
+	case "macro_invocation":
+		if s.lang == "rs" {
+			name := strings.TrimPrefix(s.text(field(n, "macro")), "::")
+			if name == "dbg" || name == "std::dbg" {
+				if args, ok := s.rustMacroArgs(n); ok && len(args) == 1 {
+					return args[0]
+				}
+			}
+		}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if q, ok := s.quantifier(n, fn, d); ok {

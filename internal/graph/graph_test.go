@@ -231,7 +231,7 @@ func TestParallelSnapshots(t *testing.T) {
 func TestUncertainScopes(t *testing.T) {
 	for path, source := range map[string]string{
 		"test_a.py": "def test_a():\n    run()\n    assert 1 == 1\n",
-		"lib.rs":    `#[test] fn test_a(){unknown_macro!(run());}`,
+		"lib.rs":    `#[test] fn test_a(){match run(){Ok(v) if v > 0 => {} _ => {}}}`,
 		"a.test.js": `it('case',()=>{const expect = () => 1; expect(3).toBe(3)})`,
 	} {
 		r := one(t, path, source)
