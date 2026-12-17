@@ -85,10 +85,11 @@ type Entry struct {
 // unlisted names a receiver or qualifier binding claims. Export and Role give
 // an imported or ambient name a structural role. Label groups test files.
 // HandleFirst says the first argument of every call is the test's bound
-// handle, which is not an operand.
+// handle, which is not an operand. MessageFirst says an optional diagnostic
+// message may appear as the leading argument when one extra argument is given.
 type Binding struct {
 	Kind, Value, Prefix, Export, Role, Label string
-	Fatal, HandleFirst                       bool
+	Fatal, HandleFirst, MessageFirst         bool
 }
 
 type Table struct {
@@ -504,6 +505,9 @@ func binding(doc query.Document) (Binding, error) {
 		return b, err
 	}
 	if b.HandleFirst, err = f.flag("handle_first"); err != nil {
+		return b, err
+	}
+	if b.MessageFirst, err = f.flag("message_first"); err != nil {
 		return b, err
 	}
 	return b, f.close()

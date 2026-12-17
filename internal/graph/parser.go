@@ -16,6 +16,9 @@ type source struct {
 	data                     []byte
 	bindings                 *jsBindings
 	pyShadow                 map[string]bool
+	localShadow              map[string]bool
+	classFields              map[string]bool
+	javaImports              *javaImportIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }

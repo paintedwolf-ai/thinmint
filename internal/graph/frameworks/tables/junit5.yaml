@@ -1,0 +1,56 @@
+# JUnit 5 (Jupiter) annotations and assertions (org.junit.jupiter).
+# Assertions take expected before actual, with an optional trailing message.
+framework: junit5
+surfaces: [java]
+bind:
+  - import: org.junit.jupiter.api
+    label: junit5
+  - import: org.junit.jupiter.api.Assertions
+    label: junit5
+  - import: org.junit.jupiter.api.Assumptions
+    label: junit5
+  - import: org.junit.jupiter.params
+    label: junit5
+  - import: org.junit.jupiter.params.provider
+    label: junit5
+names:
+  Test: {effect: registration, registration: test}
+  ParameterizedTest: {effect: registration, registration: test, variant: parameterized}
+  RepeatedTest: {effect: registration, registration: test}
+  TestFactory: {effect: registration, registration: test}
+  TestTemplate: {effect: registration, registration: test}
+  BeforeEach: {effect: setup}
+  BeforeAll: {effect: setup}
+  AfterEach: {effect: teardown}
+  AfterAll: {effect: teardown}
+  Disabled: {effect: registration, registration: skip}
+  ValueSource: {effect: registration, registration: rows, variant: values}
+  CsvSource: {effect: registration, registration: rows, variant: csv}
+  MethodSource: {effect: registration, registration: rows, variant: dynamic}
+  ArgumentsSource: {effect: registration, registration: rows, variant: dynamic}
+  CsvFileSource: {effect: registration, registration: rows, variant: dynamic}
+  EnumSource: {effect: registration, registration: rows, variant: dynamic}
+  NullSource: {effect: registration, registration: rows, variant: dynamic}
+  EmptySource: {effect: registration, registration: rows, variant: dynamic}
+  NullAndEmptySource: {effect: registration, registration: rows, variant: dynamic}
+  assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertSame: {effect: check, kind: identity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertNotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertArrayEquals: {effect: check, kind: array_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertIterableEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertLinesMatch: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
+  assertFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
+  assertNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
+  assertNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  assertInstanceOf: {effect: check, kind: type, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertThrows: {effect: check, kind: throws, rest: true, fatal: true}
+  assertThrowsExactly: {effect: check, kind: throws, rest: true, fatal: true}
+  assertDoesNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
+  assertAll: {effect: check, kind: condition, rest: true, fatal: true}
+  fail: {effect: failure, fatal: true}
+  assumeTrue: {effect: skip}
+  assumeFalse: {effect: skip}
+  assumingThat: {effect: skip}
+  abort: {effect: skip}

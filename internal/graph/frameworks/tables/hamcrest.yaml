@@ -1,0 +1,29 @@
+# Hamcrest matchers (org.hamcrest).
+# MatcherAssert.assertThat takes (actual, matcher) or (reason, actual, matcher).
+framework: hamcrest
+surfaces: [java]
+bind:
+  - import: org.hamcrest.MatcherAssert
+    label: hamcrest
+    message_first: true
+  - import: org.hamcrest.MatcherAssert
+    export: assertThat
+    role: hamcrest
+  - import: org.hamcrest.Matchers
+    label: hamcrest
+  - import: org.hamcrest.CoreMatchers
+    label: hamcrest
+names:
+  is: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  equalTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  sameInstance: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  nullValue: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  notNullValue: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  containsString: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  instanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  hasSize: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  greaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
+  greaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
+  lessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
+  lessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
+  not: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, negate: true, fatal: true}

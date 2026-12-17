@@ -333,6 +333,46 @@ class MyTest(unittest.TestCase):
 		{"interactions", "rs"}: {
 			Unsupported: "no built-in Rust mock double setup",
 		},
+		{"declarations", "java"}: {
+			Path:     "DeclTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass DeclTest {\n  @Test void works() { assertEquals(3, f(1)); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Disabled;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass DeclTest {\n  @Disabled @Test void works() { assertEquals(3, f(1)); }\n}\n",
+		},
+		{"checks", "java"}: {
+			Path:     "CheckTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CheckTest {\n  @Test void check() { assertEquals(3, f(1)); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nclass CheckTest {\n  @Test void check() { checkEqual(3, f(1)); }\n}\n",
+		},
+		{"fatality", "java"}: {
+			Path:     "FatalTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass FatalTest {\n  @Test void fatal() { fail(\"stop\"); assertEquals(3, f(1)); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass FatalTest {\n  @Test void fatal() { if (false) { fail(\"stop\"); } assertEquals(3, f(1)); }\n}\n",
+		},
+		{"setup_scope", "java"}: {
+			Path:     "SetupTest.java",
+			Positive: "import org.junit.jupiter.api.BeforeEach;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SetupTest {\n  int val;\n  @BeforeEach void setUp() { this.val = f(1); }\n  @Test void readsSetup() { assertEquals(3, this.val); }\n}\n",
+			Control:  "import org.junit.jupiter.api.BeforeEach;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SetupTest {\n  int val;\n  @BeforeEach void setUp() { this.val = 3; }\n  @Test void readsSetup() { assertEquals(3, this.val); }\n}\n",
+		},
+		{"declared_rows", "java"}: {
+			Path:     "RowsTest.java",
+			Positive: "import org.junit.jupiter.params.ParameterizedTest;\nimport org.junit.jupiter.params.provider.CsvSource;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RowsTest {\n  @ParameterizedTest\n  @CsvSource({\"1, 2\", \"2, 4\"})\n  void rows(int input, int want) { assertEquals(want, f(input)); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RowsTest {\n  @Test void single() { assertEquals(2, f(1)); }\n}\n",
+		},
+		{"branches_and_loops", "java"}: {
+			Path:     "LoopTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertNotNull;\nclass LoopTest {\n  @Test void rows() { var rows = fetch(); for (var row : rows) { assertNotNull(row); } }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass LoopTest {\n  @Test void rows() { var rows = fetch(); assertTrue(rows.size() > 0); for (var row : rows) { assertNotNull(row); } }\n}\n",
+		},
+		{"value_flow", "java"}: {
+			Path:     "FlowTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = x; assertEquals(3, y); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = x; y = 3; assertEquals(3, y); }\n}\n",
+		},
+		{"interactions", "java"}: {
+			Path:     "MockTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass MockTest {\n  @Test void interacts() { svc.run(); verify(svc).run(); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nclass MockTest {\n  @Test void interacts() { svc.run(); }\n}\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -580,6 +620,47 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 		{"rs", "unittest-mock"}: {
 			Path:   "fw_mock.rs",
 			Source: "#[test]\nfn x() { m.assert_called_once(); }\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"java", "junit4"}: {
+			Path:   "FwJUnit4Test.java",
+			Source: "import org.junit.Test;\nimport static org.junit.Assert.assertEquals;\npublic class FwJUnit4Test {\n  @Test public void x() { assertEquals(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit4"
+			},
+		},
+		{"java", "junit5"}: {
+			Path:   "FwJUnit5Test.java",
+			Source: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FwJUnit5Test {\n  @Test void x() { assertEquals(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit5"
+			},
+		},
+		{"java", "testng"}: {
+			Path:   "FwTestNGTest.java",
+			Source: "import org.testng.annotations.Test;\nimport static org.testng.Assert.assertEquals;\npublic class FwTestNGTest {\n  @Test public void x() { assertEquals(f(1), 3); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "testng"
+			},
+		},
+		{"java", "assertj"}: {
+			Path:   "FwAssertJTest.java",
+			Source: "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.assertThat;\nclass FwAssertJTest {\n  @Test void x() { assertThat(f(1)).isEqualTo(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"java", "truth"}: {
+			Path:   "FwTruthTest.java",
+			Source: "import org.junit.jupiter.api.Test;\nimport static com.google.common.truth.Truth.assertThat;\nclass FwTruthTest {\n  @Test void x() { assertThat(f(1)).isEqualTo(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"java", "hamcrest"}: {
+			Path:   "FwHamcrestTest.java",
+			Source: "import org.junit.jupiter.api.Test;\nimport static org.hamcrest.MatcherAssert.assertThat;\nimport static org.hamcrest.Matchers.is;\nclass FwHamcrestTest {\n  @Test void x() { assertThat(f(1), is(3)); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"java", "mockito"}: {
+			Path:   "FwMockitoTest.java",
+			Source: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass FwMockitoTest {\n  @Test void x() { verify(m).run(); }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
 		},
 	}

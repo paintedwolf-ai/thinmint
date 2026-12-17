@@ -39,7 +39,7 @@ reassigned in the test stays an unknown call.
 | Field | Meaning |
 |---|---|
 | `framework` | Unique table name. |
-| `surfaces` | Surfaces the table applies to: `go`, `py`, `js`, `ts`, `tsx`, `rs`. |
+| `surfaces` | Surfaces the table applies to: `go`, `py`, `js`, `ts`, `tsx`, `rs`, `java`. |
 | `bind` | One or more structures that establish the framework. Each names exactly one of `import`, `global`, `qualifier`, `receiver`, `handle`, `member` or `macro`. |
 | `names` | Name to entry. A name has no meaning without a binding. |
 | `unlisted` | Optional entry for names the table does not list. Receiver and qualifier bindings apply it only to names starting with their `prefix`. |
@@ -48,7 +48,8 @@ A binding may also set `prefix`, `export` with `role` for an imported or
 ambient name that has a structural role such as `expect`, `label` for the
 file's grouping label, `fatal` when every check stops the test, and
 `handle_first` when the first argument is the test handle rather than an
-operand.
+operand, and `message_first` when an optional diagnostic message may appear as
+the leading argument when one extra argument is given.
 
 An entry has an `effect`:
 

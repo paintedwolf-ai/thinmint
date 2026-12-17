@@ -54,10 +54,11 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyImports  map[string]string
-	pyClasses  *pyClassIndex
-	goPackages map[string]string
-	wrappers   map[string]rustForward
+	pyImports   map[string]string
+	pyClasses   *pyClassIndex
+	javaClasses *javaClassIndex
+	goPackages  map[string]string
+	wrappers    map[string]rustForward
 	source
 	tests            bool
 	scope            string
@@ -75,13 +76,13 @@ func (s source) discover(root *node) []unit {
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
 		case "function_item", "function_definition", "function_declaration", "method_declaration":
-			name, body, test := s.function(n)
+			name, body, test := b.function(n)
 			if body != nil {
-				if kind(n) == "method_declaration" {
-					name = s.text(field(n, "receiver")) + "." + name
+				if kind(n) == "method_declaration" && field(n, "receiver") != nil {
+					name = b.text(field(n, "receiver")) + "." + name
 				}
 				if kind(n) == "function_item" && kind(n.Parent()) == "declaration_list" && kind(n.Parent().Parent()) == "impl_item" {
-					name = s.text(field(n.Parent().Parent(), "type")) + "::" + name
+					name = b.text(field(n.Parent().Parent(), "type")) + "::" + name
 				}
 				b.collect(n, body, name, test && b.tests, nil)
 			}
@@ -96,7 +97,7 @@ func (s source) discover(root *node) []unit {
 			if !b.tests {
 				return false
 			}
-			if name, body, test := s.function(n); test {
+			if name, body, test := b.function(n); test {
 				b.collect(n, body, name, true, nil)
 				return false
 			}

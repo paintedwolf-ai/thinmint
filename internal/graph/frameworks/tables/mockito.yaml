@@ -1,0 +1,21 @@
+# Mockito interaction verification (org.mockito.Mockito).
+# Interactions are checks of kind interaction, never findings by themselves.
+framework: mockito
+surfaces: [java]
+bind:
+  - import: org.mockito.Mockito
+    label: mockito
+  - import: org.mockito.Mockito
+    export: verify
+    role: mockito-verify
+names:
+  verify: {effect: interaction, kind: interaction, rest: true}
+  verifyNoInteractions: {effect: interaction, kind: interaction, rest: true}
+  verifyNoMoreInteractions: {effect: interaction, kind: interaction, rest: true}
+  verifyZeroInteractions: {effect: interaction, kind: interaction, rest: true}
+  times: {effect: none}
+  never: {effect: none}
+  atLeast: {effect: none}
+  atLeastOnce: {effect: none}
+  atMost: {effect: none}
+  only: {effect: none}

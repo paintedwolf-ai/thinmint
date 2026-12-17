@@ -1,0 +1,34 @@
+# JUnit 4 annotations and assertions (org.junit).
+# Assert methods take expected before actual, with an optional leading message.
+framework: junit4
+surfaces: [java]
+bind:
+  - import: org.junit
+    label: junit4
+  - import: org.junit.Assert
+    label: junit4
+    message_first: true
+  - import: org.junit.Assume
+    label: junit4
+names:
+  Test: {effect: registration, registration: test}
+  Before: {effect: setup}
+  BeforeClass: {effect: setup}
+  After: {effect: teardown}
+  AfterClass: {effect: teardown}
+  Ignore: {effect: registration, registration: skip}
+  assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
+  assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, fatal: true}
+  assertSame: {effect: check, kind: identity, operands: {expected: 0, actual: 1}, fatal: true}
+  assertNotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1}, fatal: true}
+  assertArrayEquals: {effect: check, kind: array_equal, operands: {expected: 0, actual: 1}, fatal: true}
+  assertTrue: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  assertFalse: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  assertNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  assertNotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  assertThrows: {effect: check, kind: throws, rest: true, fatal: true}
+  fail: {effect: failure, fatal: true}
+  assumeTrue: {effect: skip}
+  assumeFalse: {effect: skip}
+  assumeNotNull: {effect: skip}
+  assumeNoException: {effect: skip}

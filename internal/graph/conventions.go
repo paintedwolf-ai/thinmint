@@ -50,6 +50,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	}
 	x.name = e.Kind
 	x.bare = e.Bare
+	x.fatal = e.Fatal
 	switch {
 	case e.Rest:
 		x.args = s.terms(args, 0)

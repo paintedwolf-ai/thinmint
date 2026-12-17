@@ -1,0 +1,36 @@
+# Google Truth fluent assertions (com.google.common.truth).
+# The value passed to assertThat is actual at position 0; matcher arguments follow.
+framework: truth
+surfaces: [java]
+bind:
+  - import: com.google.common.truth.Truth
+    label: truth
+  - import: com.google.common.truth.Truth
+    export: assertThat
+    role: truth
+  - import: com.google.common.truth.Truth
+    export: assertWithMessage
+    role: truth-msg
+names:
+  isEqualTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  isNotEqualTo: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  isSameInstanceAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  isNotSameInstanceAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1}, fatal: true}
+  isTrue: {effect: check, kind: truthy, operands: {actual: 0}, fatal: true}
+  isFalse: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  isNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  isNotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  contains: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  doesNotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1}, fatal: true}
+  hasLength: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  hasSize: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  isInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  isGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
+  isAtLeast: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
+  isLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
+  isAtMost: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
+  matches: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
+  isEmpty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  isNotEmpty: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  containsMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
+  containsExactly: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}

@@ -48,7 +48,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -101,7 +101,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(r, 0)}
 			break
 		}
-		if kind(n) == "augmented_assignment" || (kind(n) == "assignment_statement" && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
+		if kind(n) == "augmented_assignment" || ((kind(n) == "assignment_statement" || kind(n) == "assignment_expression") && b.text(field(n, "operator")) != "=" && b.text(field(n, "operator")) != "") {
 			e.op = "write"
 			e.args = []term{b.term(l, 0)}
 			break
@@ -129,6 +129,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		for _, lhs := range unpack(l) {
 			if kind(lhs) == "identifier" {
 				name := b.text(lhs)
+				if !e.declare && b.targetReceiver != "" && b.classFields[name] && !b.shadow[name] {
+					e.names = append(e.names, b.targetReceiver+"."+name)
+					continue
+				}
 				if u.handle() != "" && name == u.handle() {
 					u.rebound = true
 				}
@@ -177,7 +181,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if b.adapter.lowerIfCond != nil {
 			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
-	case "for_statement", "for_in_statement", "for_expression", "while_statement", "while_expression":
+	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
 		var left, right *node
 		if b.adapter.loopParts != nil {
@@ -201,7 +205,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.args = []term{input}
 		e.body = sub(field(n, "body"))
-	case "try_statement":
+	case "try_statement", "try_with_resources_statement":
+		if res := field(n, "resources"); res != nil {
+			for _, c := range children(res) {
+				if kind(c) == "resource" {
+					if name := field(c, "name"); kind(name) == "identifier" {
+						id := b.text(name)
+						b.shadow[id] = true
+						add(event{op: "bind", declare: true, at: b.span(c), names: []string{id}, args: []term{b.term(field(c, "value"), 0)}})
+					} else if val := field(c, "value"); val != nil {
+						add(event{op: "eval", at: b.span(c), args: []term{b.term(val, 0)}})
+					}
+				}
+			}
+		}
 		e.op = "try"
 		e.body = sub(field(n, "body"))
 		for _, c := range children(n) {
@@ -374,7 +391,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 		}
-	case "switch_statement", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
+	case "method_invocation":
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
+		}
+		if b.adapter.mockCall != nil {
+			if mockEv, ok := b.adapter.mockCall(b, n, field(n, "name")); ok {
+				mockEv.at = at
+				e = mockEv
+				break
+			}
+		}
+		e.op = "eval"
+		e.args = []term{b.term(n, 0)}
+	case "switch_statement", "switch_expression", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	default:
