@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"crypto/sha1"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 
 type snapshot struct {
 	files    map[string]string
+	oids     map[string]string
 	selected map[string]bool
 	bad      map[string]bool
 	tracked  map[string]bool
@@ -28,8 +30,18 @@ type snapshot struct {
 	production map[string]string
 	digest     string
 	warnings   []string
+	index      *graph.Index
 	lower      func(string) []*graph.Test
 	support    int
+	// parsed tracks which paths have been indexed when demand-loading.
+	parsed map[string]bool
+}
+
+func blobOID(b []byte) string {
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", len(b))
+	h.Write(b)
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 func gitCommand(args ...string) *exec.Cmd {
@@ -109,14 +121,18 @@ func workingFile(path string) ([]byte, error) {
 // snapshotOf reads the committed blobs of rev, or the index and working tree
 // when rev is empty. A committed snapshot never reads the index or the
 // working tree, so local edits and unmerged entries cannot affect it.
-func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set) (*snapshot, error) {
+func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
+	return buildSnapshot(rev, paths, workers, compiler, ts, conventions, reuse, nil)
+}
+
+func buildSnapshot(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
 	if ts != "" {
 		prefix, err := git("rev-parse", "--show-prefix")
 		if err != nil || prefix != "\n" && prefix != "" {
 			return nil, fmt.Errorf("--typescript requires the checkout root")
 		}
 	}
-	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
 	var list string
 	var err error
 	if rev != "" {
@@ -187,13 +203,20 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 		}
 		inputs = append(inputs, it)
 	}
-	index := graph.Index{Compiler: compiler, TypeScript: ts, Frameworks: conventions}
+	index := &graph.Index{Compiler: compiler, TypeScript: ts, Frameworks: conventions}
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
+	}
+	if demand != nil {
+		s.parsed = map[string]bool{}
 	}
 	type job struct {
 		i int
 		b []byte
+	}
+	byPath := map[string]int{}
+	for i := range inputs {
+		byPath[inputs[i].path] = i
 	}
 	jobs := make(chan job)
 	var wg sync.WaitGroup
@@ -206,10 +229,17 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 				var e error
 				if rev == "" {
 					j.b, e = workingFile(f.path)
+					if e == nil {
+						f.oid = blobOID(j.b)
+					}
 				}
 				if e == nil {
 					f.hash = fmt.Sprintf("%x", sha256.Sum256(j.b))
-					e = index.Add(f.path, j.b)
+					if demand == nil || demand[f.path] {
+						if reuse == nil || reuse.files[f.path] != f.hash || !index.Reuse(reuse.index, f.path) {
+							e = index.Add(f.path, j.b)
+						}
+					}
 				}
 				if e != nil {
 					f.warning = f.path + ": " + e.Error()
@@ -222,15 +252,46 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 			jobs <- job{i: i}
 		}
 	} else {
-		// Oversized blobs are never read. They stay in the source digest with
-		// an empty hash, exactly as an oversized working file does.
-		var readable []int
-		for i := range inputs {
-			if inputs[i].warning == "" {
-				readable = append(readable, i)
+		hashByOID := map[string]string{}
+		if reuse != nil {
+			for p, oid := range reuse.oids {
+				if oid != "" && reuse.files[p] != "" {
+					hashByOID[oid] = reuse.files[p]
+				}
 			}
 		}
-		err = blobs(len(readable), func(i int) (string, int) { return inputs[readable[i]].oid, inputs[readable[i]].size }, func(i int, b []byte) { jobs <- job{readable[i], b} })
+		// Oversized blobs are never read. They stay in the source digest with
+		// an empty hash, exactly as an oversized working file does.
+		var fetch []int
+		for i := range inputs {
+			f := &inputs[i]
+			if f.warning != "" {
+				continue
+			}
+			if reuse != nil && len(f.oid) == 40 {
+				if reuse.oids[f.path] == f.oid {
+					f.hash = reuse.files[f.path]
+					if demand == nil || demand[f.path] {
+						if index.Reuse(reuse.index, f.path) {
+							continue
+						}
+					} else {
+						continue
+					}
+				} else if demand != nil && !demand[f.path] {
+					if h, ok := hashByOID[f.oid]; ok {
+						f.hash = h
+					} else {
+						f.hash = "oid:" + f.oid
+					}
+					continue
+				}
+			}
+			fetch = append(fetch, i)
+		}
+		if len(fetch) > 0 {
+			err = blobs(len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) { jobs <- job{fetch[k], b} })
+		}
 	}
 	close(jobs)
 	wg.Wait()
@@ -243,19 +304,161 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 			s.warnings = append(s.warnings, f.warning)
 		}
 		s.files[f.path] = f.hash
+		if f.oid != "" && f.warning == "" {
+			s.oids[f.path] = f.oid
+		}
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
-	s.production = index.Production()
-	if err := index.BindTypeScript(); err != nil {
-		return nil, err
+	s.index = index
+	if demand != nil && len(demand) > 0 {
+		var queue []string
+		for p := range demand {
+			if i, ok := byPath[p]; ok && inputs[i].warning == "" {
+				s.parsed[p] = true
+				queue = append(queue, p)
+			}
+		}
+		// Transitively parse only dependencies of demanded files.
+		for len(queue) > 0 {
+			var next []string
+			for _, p := range queue {
+				for _, dep := range index.DirectDeps(p, s.tracked) {
+					if !s.parsed[dep] {
+						if i, ok := byPath[dep]; ok && inputs[i].warning == "" {
+							s.parsed[dep] = true
+							next = append(next, dep)
+						}
+					}
+				}
+			}
+			if len(next) == 0 {
+				break
+			}
+			if rev == "" {
+				for _, p := range next {
+					if b, e := workingFile(p); e == nil {
+						_ = index.Add(p, b)
+					}
+				}
+			} else {
+				var need []int
+				for _, p := range next {
+					i := byPath[p]
+					if reuse != nil && len(inputs[i].oid) == 40 && reuse.oids[p] == inputs[i].oid && index.Reuse(reuse.index, p) {
+						continue
+					}
+					need = append(need, i)
+				}
+				if len(need) > 0 {
+					if err = blobs(len(need), func(k int) (string, int) { return inputs[need[k]].oid, inputs[need[k]].size }, func(k int, b []byte) {
+						_ = index.Add(inputs[need[k]].path, b)
+					}); err != nil {
+						return nil, err
+					}
+				}
+			}
+			queue = next
+		}
 	}
-	s.lower = index.Lowerer(tracked)
-	for path, affected := range index.ParseLoss() {
+	return s, nil
+}
+
+// parseWorking indexes seeds and their transitive dependencies in a working-tree snapshot.
+func (s *snapshot) parseWorking(seeds map[string]bool, workers int) {
+	if s.parsed == nil {
+		return
+	}
+	if workers == 0 {
+		workers = min(6, runtime.GOMAXPROCS(0))
+	}
+	parseBatch := func(batch []string) {
+		if len(batch) == 0 {
+			return
+		}
+		jobs := make(chan string)
+		var wg sync.WaitGroup
+		for range min(workers, len(batch)) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for p := range jobs {
+					if b, e := workingFile(p); e == nil {
+						_ = s.index.Add(p, b)
+					}
+				}
+			}()
+		}
+		for _, p := range batch {
+			jobs <- p
+		}
+		close(jobs)
+		wg.Wait()
+	}
+	var queue []string
+	for p := range seeds {
+		if !s.parsed[p] && !s.bad[p] && s.files[p] != "" {
+			s.parsed[p] = true
+			queue = append(queue, p)
+		}
+	}
+	for len(queue) > 0 {
+		parseBatch(queue)
+		var next []string
+		for _, p := range queue {
+			for _, dep := range s.index.DirectDeps(p, s.tracked) {
+				if !s.parsed[dep] && !s.bad[dep] && s.files[dep] != "" {
+					s.parsed[dep] = true
+					next = append(next, dep)
+				}
+			}
+		}
+		queue = next
+	}
+}
+
+// baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
+func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err error) {
+	list, err := git("ls-tree", "-rlz", base, "--", ".")
+	if err != nil {
+		return nil, nil, err
+	}
+	oids = map[string]string{}
+	bad = map[string]bool{}
+	for _, entry := range strings.Split(list, "\x00") {
+		header, path, ok := strings.Cut(entry, "\t")
+		if !ok || excluded(path) {
+			continue
+		}
+		cols := strings.Fields(header)
+		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
+			bad[path] = true
+			continue
+		}
+		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" {
+			continue
+		}
+		size, e := strconv.Atoi(cols[3])
+		if e != nil || size > fileLimit {
+			bad[path] = true
+			continue
+		}
+		oids[path] = cols[2]
+	}
+	return oids, bad, nil
+}
+
+func (s *snapshot) finish() error {
+	s.production = s.index.Production()
+	if err := s.index.BindTypeScript(); err != nil {
+		return err
+	}
+	s.lower = s.index.Lowerer(s.tracked)
+	for path, affected := range s.index.ParseLoss() {
 		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))
 	}
 	slices.Sort(s.warnings)
-	return s, nil
+	return nil
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.
