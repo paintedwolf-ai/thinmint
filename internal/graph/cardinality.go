@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -27,27 +29,63 @@ func sizeClass(n int64) cardinality {
 	return multiple
 }
 
-// A helper with an unconditional return can expose its result's bounds.
-// Never infer a bound from an argument alone or pick a branch at a join.
+// A helper with an unconditional return or top-level yields can expose its
+// result's bounds. Never infer a bound from an argument alone or pick a branch.
 func captureLoopBound(v *Value, returns []*Value, body []event) {
 	v.iterationBound = opaque
-	if len(returns) != 1 || len(body) == 0 || body[len(body)-1].op != "return" {
-		return
-	}
-	for _, e := range body[:len(body)-1] {
-		if e.op != "bind" && e.op != "write" {
+	if len(returns) == 1 && len(body) > 0 && body[len(body)-1].op == "return" {
+		pure := true
+		for _, e := range body[:len(body)-1] {
+			if e.op != "bind" && e.op != "write" {
+				pure = false
+				break
+			}
+		}
+		if pure {
+			v.iterationBound = iterations(returns[0])
 			return
 		}
 	}
-	v.iterationBound = iterations(returns[0])
+	var yields int64
+	for _, e := range body {
+		if e.op == "return" || e.op == "throw" {
+			break
+		}
+		if e.op == "yield" {
+			yields++
+		}
+	}
+	if yields > 0 {
+		v.iterationBound = sizeClass(yields)
+	}
+}
+
+// ParseInt parses a decimal, binary, octal or hexadecimal integer literal,
+// ignoring digit-grouping underscores. Leading zeros without a radix prefix
+// stay base 10.
+func ParseInt(raw string) (int64, bool) {
+	s := strings.ReplaceAll(raw, "_", "")
+	if s == "" {
+		return 0, false
+	}
+	base := 10
+	switch {
+	case strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X"):
+		base, s = 16, s[2:]
+	case strings.HasPrefix(s, "0b") || strings.HasPrefix(s, "0B"):
+		base, s = 2, s[2:]
+	case strings.HasPrefix(s, "0o") || strings.HasPrefix(s, "0O"):
+		base, s = 8, s[2:]
+	}
+	n, err := strconv.ParseInt(s, base, 64)
+	return n, err == nil
 }
 
 func integer(v *Value) (int64, bool) {
 	if v == nil || v.Unknown || v.Kind != "number" {
 		return 0, false
 	}
-	n, err := strconv.ParseInt(v.Raw, 10, 64)
-	return n, err == nil
+	return ParseInt(v.Raw)
 }
 
 // Compare endpoints instead of subtracting them. Even a full machine-word
@@ -88,7 +126,19 @@ func iterations(v *Value) cardinality {
 			}
 			return opaque
 		}
-		return sizeClass(int64(len(v.Args)))
+		var known int64
+		spread := false
+		for _, arg := range v.Args {
+			if arg.Unknown && (strings.HasPrefix(arg.Raw, "...") || strings.HasPrefix(arg.Raw, "*")) {
+				spread = true
+			} else {
+				known++
+			}
+		}
+		if spread && known == 0 {
+			return opaque
+		}
+		return sizeClass(known)
 	case "number":
 		if lang == "go" {
 			if n, ok := integer(v); ok {
@@ -192,24 +242,125 @@ func (s source) enclosingBound(loop *node, name string) string {
 	return ""
 }
 
-// Resolve only cardinality-preserving iterator views on a named fixture.
-// Leave the call itself intact for dependency and effect analysis.
-func (s source) iterSource(n *node) string {
+// Resolve cardinality-preserving Rust iterator views on a named fixture,
+// constant range, array literal or string literal. Leave the call itself
+// intact for dependency and effect analysis.
+func (s source) rustIter(n *node) (string, cardinality) {
+	seen := false
 	for depth := 0; depth < 8 && kind(n) == "call_expression"; depth++ {
 		fn := field(n, "function")
-		if kind(fn) != "field_expression" || len(children(field(n, "arguments"))) != 0 {
+		if kind(fn) != "field_expression" {
 			break
 		}
-		n = field(fn, "value")
-		switch s.text(field(fn, "field")) {
-		case "copied", "cloned", "enumerate":
-			continue
-		case "iter", "chars":
-			if kind(n) == "identifier" {
-				return s.text(n)
+		method := s.text(field(fn, "field"))
+		argc := len(children(field(n, "arguments")))
+		switch method {
+		case "copied", "cloned", "enumerate", "rev", "iter", "into_iter", "chars":
+			if argc != 0 {
+				return "", dynamic
+			}
+		case "map":
+			if argc != 1 {
+				return "", dynamic
+			}
+		default:
+			return "", dynamic
+		}
+		seen = true
+		n = unwrapExpr(field(fn, "value"))
+	}
+	if !seen {
+		return "", dynamic
+	}
+	switch kind(n) {
+	case "identifier":
+		return s.text(n), dynamic
+	case "range_expression":
+		if ends := children(n); len(ends) == 2 {
+			first, a := ParseInt(s.text(ends[0]))
+			last, b := ParseInt(s.text(ends[1]))
+			op := s.text(n.Child(1))
+			if a && b && (op == ".." || op == "..=") {
+				return "", interval(first, last, op == "..=")
 			}
 		}
-		break
+		return "", opaque
+	case "array_expression":
+		return "", sizeClass(int64(len(children(n))))
+	case "string_literal", "raw_string_literal":
+		if text, ok := (&Value{Kind: "text", Raw: s.text(n)}).StringValue(); ok {
+			return "", sizeClass(int64(utf8.RuneCountInString(text)))
+		}
 	}
-	return ""
+	return "", dynamic
+}
+
+// Resolve cardinality-preserving .map chains on a JS/TS array literal, local
+// binding or enclosing const.
+func (s source) jsMapSource(n *node) (string, cardinality) {
+	seen := false
+	root := n
+	for depth := 0; depth < 8 && kind(root) == "call_expression"; depth++ {
+		fn := field(root, "function")
+		if kind(fn) != "member_expression" || s.text(field(fn, "property")) != "map" {
+			break
+		}
+		if argc := len(children(field(root, "arguments"))); argc < 1 || argc > 2 {
+			return "", dynamic
+		}
+		seen = true
+		root = unwrapExpr(field(fn, "object"))
+	}
+	if !seen {
+		return "", dynamic
+	}
+	switch kind(root) {
+	case "identifier":
+		name := s.text(root)
+		if s.enclosingBound(n, name) == "captured" {
+			return "", opaque
+		}
+		return name, dynamic
+	case "array":
+		var known int64
+		spread := false
+		for _, c := range children(root) {
+			if kind(c) == "spread_element" {
+				spread = true
+			} else {
+				known++
+			}
+		}
+		if spread && known == 0 {
+			return "", opaque
+		}
+		return "", sizeClass(known)
+	}
+	return "", dynamic
+}
+
+func unwrapExpr(n *node) *node {
+	for n != nil {
+		switch kind(n) {
+		case "parenthesized_expression", "as_expression", "satisfies_expression", "non_null_expression":
+			if n.NamedChildCount() > 0 {
+				n = n.NamedChild(0)
+				continue
+			}
+		}
+		return n
+	}
+	return n
+}
+
+func (f *frame) jsIteration(v *Value, x term) {
+	if v.Origin.Target != "" {
+		return
+	}
+	if x.receiver == "Object" && len(v.Args) == 1 && f.vars["Object"] == nil && !slices.Contains(f.u.params, "Object") {
+		switch v.Name {
+		case "Object.entries", "Object.keys", "Object.values":
+			v.iterationBound = iterations(v.Args[0])
+		}
+	}
 }

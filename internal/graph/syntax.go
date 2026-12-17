@@ -12,6 +12,7 @@ type event struct {
 }
 type term struct {
 	iterSource                     string
+	iterBound                      cardinality
 	shape                          ShapeKind
 	memberCall                     bool
 	at                             Span

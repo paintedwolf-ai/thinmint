@@ -1,4 +1,5 @@
-// Command thinmint-eval samples private scanner inventories for blinded human review.
+// Command thinmint-eval samples private scanner inventories for blinded human
+// review and scores strengthened-test pairs from saved reports.
 package main
 
 import (
@@ -34,6 +35,30 @@ func decode[T any](name string) ([]T, error) {
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) == 2 && args[0] == "pairs" {
+		pairs, err := decode[evaluation.Pair](args[1])
+		if err != nil {
+			return err
+		}
+		scores, err := evaluation.ScorePairs(pairs, func(name string) (*evaluation.PairReport, error) {
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(filepath.Dir(args[1]), name)
+			}
+			data, err := os.ReadFile(name)
+			if err != nil {
+				return nil, err
+			}
+			var r evaluation.PairReport
+			if err := json.Unmarshal(data, &r); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			return &r, nil
+		})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(scores)
+	}
 	if len(args) == 2 && (args[0] == "sample" || args[0] == "blind") || len(args) == 4 && args[0] == "score" {
 		plans, err := decode[evaluation.Plan](args[1])
 		if err != nil {
@@ -78,7 +103,7 @@ func run(args []string, out io.Writer) error {
 			return enc.Encode(result)
 		}
 	}
-	return fmt.Errorf("usage: thinmint-eval sample PLAN | blind PLAN | score PLAN FIRST SECOND")
+	return fmt.Errorf("usage: thinmint-eval sample PLAN | blind PLAN | score PLAN FIRST SECOND | pairs PAIRS")
 }
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
