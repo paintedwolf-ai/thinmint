@@ -440,3 +440,49 @@ test("unbound-direct", () => {
 		}
 	}
 }
+
+func TestChaiAndInlineSnapshotMatchers(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "matchers.test." + ext
+		for _, tc := range []struct {
+			name, src, kind string
+			operands        int
+			incomplete      bool
+		}{
+			{"chai isOk", `import {assert} from "chai"; test("a",()=>{assert.isOk(value())})`, "truthy", 1, false},
+			{"chai isNotOk", `import {assert} from "chai"; test("a",()=>{assert.isNotOk(value())})`, "falsy", 1, false},
+			{"chai sameMembers", `import {assert} from "chai"; test("a",()=>{assert.sameMembers(value(), [1, 2])})`, "equal", 2, false},
+			{"chai lengthOf", `import {assert} from "chai"; test("a",()=>{assert.lengthOf(value(), 3)})`, "length", 2, false},
+			{"chai include", `import {assert} from "chai"; test("a",()=>{assert.include(value(), "x")})`, "contains", 2, false},
+			{"chai notInclude", `import {assert} from "chai"; test("a",()=>{assert.notInclude(value(), "x")})`, "excludes", 2, false},
+			{"chai imported alias", `import {assert as check} from "chai"; test("a",()=>{check.deepEqual(value(), {a:1})})`, "equal", 2, false},
+			{"chai required", `const check = require("chai").assert; test("a",()=>{check.isTrue(value())})`, "equal", 2, false},
+			{"node assert default", `import check from "node:assert/strict"; test("a",()=>{check.strictEqual(value(), 1)})`, "equal", 2, false},
+			{"user-defined assert shadowed", `const assert = { isOk(x) { return x; } }; test("a",()=>{assert.isOk(value())})`, "", 0, true},
+			{"local assert shadowed", `test("a",()=>{const assert = custom(); assert.sameMembers(value(), [1])})`, "", 0, true},
+			{"inline snapshot 1-arg", `test("a",()=>{expect(value()).toMatchInlineSnapshot(` + "`\"ok\"`" + `)})`, "equal", 2, false},
+			{"inline snapshot 0-arg", `test("a",()=>{expect(value()).toMatchInlineSnapshot()})`, "equal", 2, false},
+			{"throw inline snapshot", `test("a",()=>{expect(()=>value()).toThrowErrorMatchingInlineSnapshot(` + "`\"boom\"`" + `)})`, "equal", 2, false},
+			{"nth called with", `test("a",()=>{expect(fn).toHaveBeenNthCalledWith(1, "a")})`, "interaction", 3, false},
+			{"last called with", `test("a",()=>{expect(fn).toHaveBeenLastCalledWith("a")})`, "interaction", 2, false},
+			{"called exactly once with", `test("a",()=>{expect(fn).toHaveBeenCalledExactlyOnceWith("a")})`, "interaction", 2, false},
+			{"toBeTypeOf", `test("a",()=>{expect(value()).toBeTypeOf("string")})`, "type", 2, false},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				u := one(t, path, tc.src)
+				if u.Incomplete() != tc.incomplete {
+					t.Errorf("incomplete=%t, want %t (reasons: %v)", u.Incomplete(), tc.incomplete, u.Reasons)
+				}
+				if tc.kind == "" {
+					if len(u.Checks) != 0 {
+						t.Errorf("expected no checks, got %+v", u.Checks)
+					}
+					return
+				}
+				if len(u.Checks) != 1 || u.Checks[0].Kind != tc.kind || len(u.Checks[0].Operands) != tc.operands {
+					t.Errorf("got checks %+v, want kind=%q operands=%d", u.Checks, tc.kind, tc.operands)
+				}
+			})
+		}
+	}
+}

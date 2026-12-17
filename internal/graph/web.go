@@ -117,19 +117,22 @@ func (s source) webExpect(n *node) (event, bool) {
 	return check, true
 }
 
-func (s source) webChaiAssert(n *node) (event, bool) {
+func (s source) webAssert(n *node) (event, bool) {
 	fn := field(n, "function")
 	args := children(field(n, "arguments"))
-	var method string
+	var role, method string
 	switch {
-	case kind(fn) == "member_expression" && s.webRole(field(fn, "object"), 0) == "chai-assert":
+	case kind(fn) == "member_expression":
+		role = s.webRole(field(fn, "object"), 0)
 		method = s.text(field(fn, "property"))
-	case s.webRole(fn, 0) == "chai-assert":
-		method = "assert"
 	default:
+		role = s.webRole(fn, 0)
+		method = "assert"
+	}
+	if role != "chai-assert" && role != "node-assert" {
 		return event{}, false
 	}
-	entry, ok := s.role("chai-assert", method)
+	entry, ok := s.role(role, method)
 	if !ok {
 		return event{}, false
 	}

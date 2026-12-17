@@ -35,6 +35,7 @@ names:
   toContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
   toHaveTextContent: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
   toBeInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
+  toBeTypeOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
   toBeNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null"}
   toBeUndefined: {effect: check, kind: equal, operands: {actual: 0}, literal: undefined}
   toBeDefined: {effect: check, kind: present, operands: {actual: 0}, variant: defined}
@@ -53,3 +54,6 @@ names:
   toHaveBeenCalledOnce: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledTimes: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledWith: {effect: interaction, kind: interaction, rest: true}
+  toHaveBeenNthCalledWith: {effect: interaction, kind: interaction, rest: true}
+  toHaveBeenLastCalledWith: {effect: interaction, kind: interaction, rest: true}
+  toHaveBeenCalledExactlyOnceWith: {effect: interaction, kind: interaction, rest: true}
