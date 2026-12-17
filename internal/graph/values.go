@@ -568,6 +568,10 @@ func (f *frame) run(events []event) {
 			for _, x := range e.args {
 				f.ret = append(f.ret, f.resolve(x))
 			}
+		case "throw":
+			if len(e.args) > 0 {
+				inst.guard = f.resolve(e.args[0])
+			}
 		case "if":
 			inst.guard = f.resolve(e.args[0])
 			if f.caller != nil {
@@ -597,7 +601,12 @@ func (f *frame) run(events []event) {
 			inst.unknown = e.variant != ""
 		case "try", "defer":
 			inst.body = f.branch(e.body, nil, "", nil).steps
-			inst.other = f.branch(e.other, nil, "", nil).steps
+			var caught *Value
+			if e.op == "try" && e.expr != "" {
+				caught = f.add(&Value{Span: e.at, Kind: "caught", Raw: e.expr})
+				inst.guard = caught
+			}
+			inst.other = f.branch(e.other, nil, e.expr, caught).steps
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""

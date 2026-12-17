@@ -233,8 +233,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause":
-				if kind(c) == "except_clause" && c.NamedChildCount() > 1 && !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, b.text(c.NamedChild(0))) {
-					e.variant = "unknown"
+				if kind(c) == "except_clause" {
+					if c.NamedChildCount() > 1 {
+						first := c.NamedChild(0)
+						typ := b.text(first)
+						if kind(first) == "as_pattern" && first.NamedChildCount() >= 2 {
+							typ = b.text(first.NamedChild(0))
+							e.expr = b.text(first.NamedChild(1))
+						}
+						if !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, typ) {
+							e.variant = "unknown"
+						}
+					}
+				} else if param := field(c, "parameter"); param != nil {
+					e.expr = b.text(param)
 				}
 				e.other = sub(c)
 				e.name = "catch"
@@ -288,6 +300,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 	case "raise_statement", "throw_statement":
 		e.op = "throw"
+		e.args = b.terms(children(n), 0)
 	case "assert_statement":
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
 			add(chain)
