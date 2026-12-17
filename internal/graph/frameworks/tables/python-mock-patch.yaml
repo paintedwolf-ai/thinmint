@@ -1,0 +1,10 @@
+# Python unittest.mock patching context managers.
+framework: python-mock-patch
+surfaces: [py]
+bind:
+  - import: unittest.mock
+names:
+  patch: {effect: scoped_state}
+  patch.object: {effect: scoped_state}
+  patch.dict: {effect: scoped_state}
+  patch.multiple: {effect: scoped_state}

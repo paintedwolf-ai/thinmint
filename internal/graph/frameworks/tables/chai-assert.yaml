@@ -1,0 +1,93 @@
+# Chai assert methods bound through an explicit chai import or require.
+framework: chai-assert
+surfaces: [js, ts, tsx]
+bind:
+  - import: chai
+    label: chai
+  - import: chai
+    export: default
+    role: chai
+  - import: chai
+    export: assert
+    role: chai-assert
+unlisted: {effect: check, kind: condition}
+names:
+  assert: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
+  ok: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
+  isOk: {effect: check, kind: truthy, operands: {actual: 0, message: 1}}
+  isNotOk: {effect: check, kind: falsy, operands: {actual: 0, message: 1}}
+  equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  notEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  strictEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  notStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
+  deepEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  notDeepEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  isTrue: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "true"}
+  isNotTrue: {effect: check, kind: not_equal, operands: {actual: 0, message: 1}, literal: "true"}
+  isFalse: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "false"}
+  isNotFalse: {effect: check, kind: not_equal, operands: {actual: 0, message: 1}, literal: "false"}
+  isNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null"}
+  isNotNull: {effect: check, kind: not_equal, operands: {actual: 0, message: 1}, literal: "null"}
+  isUndefined: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: undefined}
+  isDefined: {effect: check, kind: present, operands: {actual: 0, message: 1}, variant: defined}
+  exists: {effect: check, kind: present, operands: {actual: 0, message: 1}}
+  notExists: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null"}
+  isAbove: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}}
+  isAtLeast: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
+  isBelow: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}}
+  isAtMost: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}}
+  include: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notInclude: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  deepInclude: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notDeepInclude: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}}
+  notMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, negate: true}
+  lengthOf: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}}
+  sameMembers: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, variant: members}
+  notSameMembers: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: members}
+  sameDeepMembers: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, variant: members}
+  notSameDeepMembers: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: members}
+  sameOrderedMembers: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  notSameOrderedMembers: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  sameDeepOrderedMembers: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  notSameDeepOrderedMembers: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  includeMembers: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notIncludeMembers: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  includeDeepMembers: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notIncludeDeepMembers: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  includeOrderedMembers: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notIncludeOrderedMembers: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  includeDeepOrderedMembers: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}}
+  notIncludeDeepOrderedMembers: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}}
+  property: {effect: check, kind: subset, operands: {actual: 0, expected: 1, message: 2}, variant: property}
+  notProperty: {effect: check, kind: subset, operands: {actual: 0, expected: 1, message: 2}, variant: property, negate: true}
+  nestedProperty: {effect: check, kind: subset, operands: {actual: 0, expected: 1, message: 2}, variant: property}
+  notNestedProperty: {effect: check, kind: subset, operands: {actual: 0, expected: 1, message: 2}, variant: property, negate: true}
+  propertyVal: {effect: check, kind: subset, rest: true, variant: property}
+  notPropertyVal: {effect: check, kind: subset, rest: true, variant: property, negate: true}
+  deepPropertyVal: {effect: check, kind: subset, rest: true, variant: property}
+  notDeepPropertyVal: {effect: check, kind: subset, rest: true, variant: property, negate: true}
+  nestedPropertyVal: {effect: check, kind: subset, rest: true, variant: property}
+  notNestedPropertyVal: {effect: check, kind: subset, rest: true, variant: property, negate: true}
+  throws: {effect: check, kind: throws, rest: true, callable: true}
+  throw: {effect: check, kind: throws, rest: true, callable: true}
+  doesNotThrow: {effect: check, kind: throws, rest: true, callable: true, negate: true}
+  isArray: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: array}
+  isNotArray: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: array, negate: true}
+  isObject: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: object}
+  isNotObject: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: object, negate: true}
+  isString: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: string}
+  isNotString: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: string, negate: true}
+  isNumber: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: number}
+  isNotNumber: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: number, negate: true}
+  isBoolean: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: boolean}
+  isNotBoolean: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: boolean, negate: true}
+  isFunction: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: function}
+  isNotFunction: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: function, negate: true}
+  instanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true}
+  notInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true, negate: true}
+  typeOf: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true}
+  notTypeOf: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true, negate: true}
+  closeTo: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2, message: 3}}
+  approximately: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2, message: 3}}
+  fail: {effect: failure, fatal: true}

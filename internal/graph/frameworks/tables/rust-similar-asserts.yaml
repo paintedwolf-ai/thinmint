@@ -1,0 +1,9 @@
+# similar_asserts crate assertion macros.
+framework: similar-asserts
+surfaces: [rs]
+bind:
+  - import: similar_asserts
+  - qualifier: similar_asserts
+names:
+  assert_eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  assert_ne: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}

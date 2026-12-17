@@ -17,15 +17,15 @@ import (
 )
 
 type Options struct {
-	Direct                  bool
-	TypeScript              string
-	Compiler                bool
-	Diagnostics             bool
-	Paths                   []string
-	Workers, Limit          int
-	Base, Severity, Explain string
-	All                     bool
-	Rules                   []string
+	Direct                      bool
+	TypeScript                  string
+	Compiler                    bool
+	Diagnostics                 bool
+	Paths                       []string
+	Workers, Limit              int
+	Base, At, Severity, Explain string
+	All                         bool
+	Rules                       []string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -59,13 +59,17 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, fmt.Errorf("unknown rule %q", id)
 		}
 	}
-	base, e := baseRevision(o.Base)
+	base, e := commitRevision(o.Base)
+	if e != nil {
+		return nil, e
+	}
+	at, e := commitRevision(o.At)
 	if e != nil {
 		return nil, e
 	}
 	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
-	if base != "" && o.Direct && o.TypeScript == "" {
+	if base != "" && at == "" && o.Direct && o.TypeScript == "" {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
 		if err != nil {
 			return nil, err
@@ -109,7 +113,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, e
 		}
 	} else {
-		current, e = snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
+		current, e = snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
 		if e != nil {
 			return nil, e
 		}
@@ -184,9 +188,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	var left, right map[string]string
 	var changed map[string]bool
 	var deferredCompanions []int
+	sourcesChanged := false
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
 		changed = changedPaths(old, current)
+		sourcesChanged = !maps.Equal(old.production, current.production)
 	}
 	var work []int
 	for i, path := range paths {
@@ -245,7 +251,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove, sourcesChanged)
 				reports[i] = part
 			}
 		}()
@@ -309,7 +315,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	r.compareIterationEvidence(companions)
 }
-
 func changedPaths(old, current *snapshot) map[string]bool {
 	out := map[string]bool{}
 	for p, h := range current.files {
@@ -345,7 +350,7 @@ func needsCompanions(groups []*Group) bool {
 	}
 	return false
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
 
 	priorNames := map[string]bool{}
 	names := map[string]int{}
@@ -426,6 +431,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			}
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if !parseLoss(prev) && !parseLoss(t) {
+				g.delta = checkDelta(prev, t, sourcesChanged)
+			}
 			if change := delta(prev, t); change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
@@ -464,7 +472,7 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	if o.Diagnostics {
 		r.recordDiagnostics(g, t)
 	}
-	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
+	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Delta: g.delta}
 	if t.Incomplete() || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
