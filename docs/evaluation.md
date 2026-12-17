@@ -157,20 +157,81 @@ costs. Do not hide missing cases to improve timing.
 
 ## Strengthened-test pairs
 
-`thinmint-eval pairs PAIRS` scores strengthened tests from saved reports.
-Each JSONL row names a lineage, repository, language, commit, first parent,
-the declaration's path and label, its `delta` from
-`scan --at COMMIT --changed PARENT --format inventory`, and full JSON reports
-of both commits as `before` and `after`, relative to the pairs file. A row is
-rejected unless production source changed, no check was removed and at least
-one was added.
+Human review measures yield on a sample. Version history offers a second
+measure that needs no reviewer: tests a developer later strengthened. When a
+commit changes production code and adds a check to an existing test while
+keeping every earlier check, the earlier test could not tell the old
+behavior from the new. thinmint should have pointed at that test.
 
-A pair is flagged when any finding reports on the declaration at the parent.
-It is matched when at least one parent finding has no finding with the same
-rule and `binding_key` at the commit. Calibrated counts ignore observation
-rules. Rates are equal-lineage means with a whole-lineage bootstrap interval.
-Burden is groups per 100 declarations in the distinct parent reports. A
-surface with fewer than 30 pairs is marked insufficient.
+A **pair** is a declaration paired by thinmint between a non-merge commit and
+its first parent where all of the following hold, as reported by
+`scan --at COMMIT --changed PARENT --format inventory`:
+
+1. `delta.sources_changed` is true: production source of a supported
+   language differs between the commits.
+2. `delta.removed` is zero: every parent check has an equal check after.
+3. `delta.added` is at least one.
+4. A `delta` is present, so the declaration is paired without ambiguity and
+   neither side has parse loss.
+
+A pair is **flagged** when any finding reports on the declaration at the
+parent. It is **matched** when at least one parent finding has no finding
+with the same rule and `binding_key` at the commit. Matched is the headline
+score. Calibrated counts ignore observation rules. **Burden** is groups per
+100 declarations in the distinct parent reports, and is reported beside
+every score: flagging everything would match every pair.
+
+A matched pair shows that a developer later added the check thinmint
+pointed at. It does not show that the earlier test was wrong, and a pair
+score never promotes a rule. An unmatched pair shows a strengthening
+thinmint did not anticipate. Checks hidden behind unresolved analysis are
+not counted, and `delta.complete` is false when either side may hide some.
+Rows added to a data table are inputs rather than checks, so they never form
+a pair.
+
+Scores are computed per lineage and averaged with equal lineage weight. The
+interval resamples whole lineages 2,000 times with a fixed seed. Keep forks,
+vendored copies and generated variants in their origin's lineage. Treat a
+surface with fewer than 30 pairs as insufficient evidence in either
+direction, and keep holdout lineages unscanned until a candidate is frozen.
+
+### Reproduce on a public repository
+
+Clone a public repository with hooks disabled and leave it at the revision
+you pin. Nothing below builds, installs or runs its code. `STUDY` is a
+private directory outside the clone holding both commands built as in
+[Freeze the study](#freeze-the-study), and `jq` filters JSON.
+
+```sh
+umask 077
+git clone --no-checkout https://github.com/spf13/cobra.git "$STUDY/cobra"
+cd "$STUDY/cobra"
+git -c core.hooksPath=/dev/null checkout --quiet --detach 27be41434d8149d6d08273b751ec070ad9bf6479
+mkdir -p "$STUDY/reports"
+: > "$STUDY/pairs.jsonl"
+git rev-list --no-merges --max-count=400 HEAD | while read -r c; do
+  p=$(git rev-parse --verify --quiet "$c^") || continue
+  "$STUDY/thinmint" scan --all --at "$c" --changed "$p" --format inventory 2>/dev/null |
+    jq -c --arg c "$c" --arg p "$p" '
+      select(.delta and .delta.sources_changed and .delta.removed == 0 and .delta.added > 0) |
+      {lineage: "spf13/cobra", repository: "spf13/cobra", language, commit: $c, parent: $p,
+       path, declaration, delta, before: "reports/\($p).json", after: "reports/\($c).json"}' > "$STUDY/new.jsonl"
+  [ -s "$STUDY/new.jsonl" ] || continue
+  cat "$STUDY/new.jsonl" >> "$STUDY/pairs.jsonl"
+  for r in "$p" "$c"; do
+    [ -f "$STUDY/reports/$r.json" ] || "$STUDY/thinmint" scan --all --at "$r" --format json > "$STUDY/reports/$r.json" 2>/dev/null
+  done
+done
+"$STUDY/thinmint-eval" pairs "$STUDY/pairs.jsonl"
+```
+
+`thinmint-eval pairs` prints, for each language and for all of them, the
+pairs, flagged and matched counts per lineage, calibrated counts, the
+equal-lineage mean rates with their interval and the burden. It rejects a
+row that does not meet the pair definition. A scan that exits 2 leaves an
+empty inventory for that commit: count such commits separately rather than
+as commits without pairs. Scan every commit with a single binary and policy,
+and record their digests with the pinned revision.
 
 ## Comparing two versions
 

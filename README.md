@@ -88,7 +88,7 @@ gofmt -l .
 
 Regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference` when the registry changes. The `CI` workflow runs these checks on every pull request, drafts included, on Linux and macOS.
 
-Use inert examples where one semantic change distinguishes a weak check from a useful one. Review candidates and quiet cases on a separate local corpus. thinmint is an advisory utility. It never installs a gate in a scanned project, and its own workflow never scans another repository or uploads a report.
+Use inert examples where one semantic change distinguishes a weak check from a useful one. Measure detector changes on pinned open-source repositories with [strengthened-test pairs](docs/evaluation.md#strengthened-test-pairs), and review candidates and quiet cases there. thinmint is an advisory utility. It never installs a gate in a scanned project, and its own workflow never scans another repository or uploads a report.
 
 ## License and contributions
 
