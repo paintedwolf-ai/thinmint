@@ -1,0 +1,81 @@
+# Catch2 test registrations, sections, assertions, failures, and skips.
+# REQUIRE* checks are fatal; CHECK* checks are nonfatal.
+framework: catch2
+surfaces: [cpp]
+bind:
+  - import: catch2/catch_test_macros.hpp
+    label: catch2
+  - import: catch2/catch_all.hpp
+    label: catch2
+  - import: catch2/catch.hpp
+    label: catch2
+  - import: catch.hpp
+    label: catch2
+  - import: catch2/catch_template_test_macros.hpp
+    label: catch2
+  - import: catch2/matchers/catch_matchers.hpp
+    label: catch2
+  - import: catch2/matchers/catch_matchers_all.hpp
+    label: catch2
+  - import: catch2/matchers/catch_matchers_string.hpp
+    label: catch2
+  - import: catch2/matchers/catch_matchers_vector.hpp
+    label: catch2
+  - import: catch2/matchers/catch_matchers_floating_point.hpp
+    label: catch2
+  - import: catch2/generators/catch_generators.hpp
+    label: catch2
+  - import: catch2/generators/catch_generators_all.hpp
+    label: catch2
+names:
+  TEST_CASE: {effect: registration, registration: test}
+  TEST_CASE_METHOD: {effect: registration, registration: test, variant: fixture}
+  TEST_CASE_PERSISTENT_FIXTURE: {effect: registration, registration: test, variant: fixture}
+  TEMPLATE_TEST_CASE: {effect: registration, registration: test, variant: typed}
+  TEMPLATE_PRODUCT_TEST_CASE: {effect: registration, registration: test, variant: typed}
+  TEMPLATE_LIST_TEST_CASE: {effect: registration, registration: test, variant: typed}
+  TEMPLATE_TEST_CASE_METHOD: {effect: registration, registration: test, variant: typed}
+  SCENARIO: {effect: registration, registration: test}
+  SCENARIO_METHOD: {effect: registration, registration: test, variant: fixture}
+
+  SECTION: {effect: registration, registration: suite}
+  DYNAMIC_SECTION: {effect: registration, registration: suite}
+  GIVEN: {effect: registration, registration: suite}
+  AND_GIVEN: {effect: registration, registration: suite}
+  WHEN: {effect: registration, registration: suite}
+  AND_WHEN: {effect: registration, registration: suite}
+  THEN: {effect: registration, registration: suite}
+  AND_THEN: {effect: registration, registration: suite}
+
+  REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
+  REQUIRE_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true}
+  STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  STATIC_REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+
+  CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
+  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true}
+  CHECK_NOTHROW: {effect: check, kind: condition, rest: true}
+  CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher}
+  CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}}
+  STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
+  STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+
+  FAIL: {effect: failure, fatal: true}
+  FAIL_CHECK: {effect: failure}
+  SKIP: {effect: skip}
+  SUCCEED: {effect: none}
+  INFO: {effect: output}
+  UNSCOPED_INFO: {effect: output}
+  WARN: {effect: output}
+  CAPTURE: {effect: output}
+  GENERATE: {effect: none}

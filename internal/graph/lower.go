@@ -45,10 +45,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		events = append(events, x)
 	}
 	sub := func(n *node) []event { return b.block(u, n, depth+1) }
+	if b.adapter.lowerBlock != nil {
+		if out, ok := b.adapter.lowerBlock(b, u, n, depth); ok {
+			return out
+		}
+	}
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_definition", "function_item":
 		return nil
-	case "block", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
+	case "block", "compound_statement", "statement_block", "statement_list", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "declaration", "else_clause", "finally_clause", "except_clause", "catch_clause", "await_expression", "parenthesized_expression":
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -78,14 +83,25 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "update_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
-	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "var_spec", "let_declaration", "augmented_assignment":
+	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "init_declarator", "var_spec", "let_declaration", "augmented_assignment":
 		l, r := field(n, "left"), field(n, "right")
 		if l == nil {
 			l = field(n, "name")
 			if l == nil {
 				l = field(n, "pattern")
 			}
+			if l == nil {
+				l = field(n, "declarator")
+			}
 			r = field(n, "value")
+		}
+		if kind(n) == "init_declarator" {
+			if id := cppDeclaratorIdent(l); id != nil {
+				l = id
+			}
+			if (kind(r) == "argument_list" || kind(r) == "initializer_list") && r.NamedChildCount() == 1 {
+				r = r.NamedChild(0)
+			}
 		}
 		if setup, ok := b.mockAssignment(l, r, at); ok && kind(n) != "augmented_assignment" {
 			if kind(n) == "variable_declarator" {
@@ -125,7 +141,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			return events
 		}
 		e.op = "bind"
-		e.declare = kind(n) == "const_item" || kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
+		e.declare = kind(n) == "const_item" || kind(n) == "short_var_declaration" || kind(n) == "variable_declarator" || kind(n) == "init_declarator" || kind(n) == "let_declaration" || kind(n) == "var_spec"
 		for _, lhs := range unpack(l) {
 			if kind(lhs) == "identifier" {
 				name := b.text(lhs)
@@ -181,7 +197,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if b.adapter.lowerIfCond != nil {
 			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
-	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_expression", "while_statement", "while_expression":
+	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_range_loop", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
 		var left, right *node
 		if b.adapter.loopParts != nil {
@@ -340,6 +356,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				}
 				return events
 			}
+		}
+		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
+			return events
 		}
 		if title, body, test := b.function(n); test {
 			b.collect(n, body, u.name+"/"+title, true, nil)

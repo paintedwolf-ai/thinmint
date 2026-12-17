@@ -373,6 +373,76 @@ class MyTest(unittest.TestCase):
 			Positive: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass MockTest {\n  @Test void interacts() { svc.run(); verify(svc).run(); }\n}\n",
 			Control:  "import org.junit.jupiter.api.Test;\nclass MockTest {\n  @Test void interacts() { svc.run(); }\n}\n",
 		},
+
+		// C++
+		{"declarations", "cpp"}: {
+			Path:     "decl_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(DeclSuite, Works) { EXPECT_EQ(f(1), 3); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(DeclSuite, DISABLED_Works) { EXPECT_EQ(f(1), 3); }\n",
+		},
+		{"checks", "cpp"}: {
+			Path:     "check_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { EXPECT_EQ(f(1), 3); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { check_equal(f(1), 3); }\n",
+		},
+		{"fatality", "cpp"}: {
+			Path:     "fatal_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(FatalSuite, Stops) { FAIL(); EXPECT_EQ(f(1), 3); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(FatalSuite, Continues) { ADD_FAILURE(); EXPECT_EQ(f(1), 3); }\n",
+		},
+		{"setup_scope", "cpp"}: {
+			Path: "setup_test.cc",
+			Positive: `#include <gtest/gtest.h>
+class CalcFixture : public ::testing::Test {
+protected:
+  int x;
+  void SetUp() override { x = f(1); }
+};
+TEST_F(CalcFixture, ReadsSetup) {
+  EXPECT_EQ(x, 3);
+}
+`,
+			Control: `#include <gtest/gtest.h>
+class CalcFixture : public ::testing::Test {
+protected:
+  int x;
+  void SetUp() override { x = 3; }
+};
+TEST_F(CalcFixture, ReadsSetup) {
+  EXPECT_EQ(x, 3);
+}
+`,
+		},
+		{"declared_rows", "cpp"}: {
+			Path: "rows_test.cc",
+			Positive: `#include <gtest/gtest.h>
+class RowTest : public ::testing::TestWithParam<int> {};
+TEST_P(RowTest, Checks) {
+  EXPECT_EQ(f(1), GetParam());
+}
+INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 4));
+`,
+			Control: `#include <gtest/gtest.h>
+TEST(RowTest, Single) {
+  EXPECT_EQ(f(1), 2);
+}
+`,
+		},
+		{"branches_and_loops", "cpp"}: {
+			Path:     "loop_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(LoopSuite, Rows) { auto rows = fetch(); for (auto& row : rows) { EXPECT_NE(row, nullptr); } }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(LoopSuite, Rows) { auto rows = fetch(); EXPECT_GT(rows.size(), 0); for (auto& row : rows) { EXPECT_NE(row, nullptr); } }\n",
+		},
+		{"value_flow", "cpp"}: {
+			Path:     "flow_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = x; EXPECT_EQ(y, 3); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = x; y = 3; EXPECT_EQ(y, 3); }\n",
+		},
+		{"interactions", "cpp"}: {
+			Path:     "mock_test.cc",
+			Positive: "#include <gmock/gmock.h>\nTEST(MockSuite, Interacts) { EXPECT_CALL(svc, Run(1)).Times(1); svc.Run(1); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(MockSuite, Interacts) { svc.Run(1); }\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -662,6 +732,34 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Path:   "FwMockitoTest.java",
 			Source: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass FwMockitoTest {\n  @Test void x() { verify(m).run(); }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"cpp", "gtest"}: {
+			Path:   "fw_gtest_test.cc",
+			Source: "#include <gtest/gtest.h>\nTEST(Suite, X) { EXPECT_EQ(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "gtest"
+			},
+		},
+		{"cpp", "gmock"}: {
+			Path:   "fw_gmock_test.cc",
+			Source: "#include <gmock/gmock.h>\nTEST(Suite, X) { EXPECT_CALL(m, Run(1)).Times(1); }\n",
+			Verify: func(tests []*Test) bool {
+				return hasInteractionCheck(tests) && tests[0].Framework == "gmock"
+			},
+		},
+		{"cpp", "catch2"}: {
+			Path:   "fw_catch2_test.cpp",
+			Source: "#include <catch2/catch_test_macros.hpp>\nTEST_CASE(\"x\") { REQUIRE(f(1) == 3); }\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "catch2"
+			},
+		},
+		{"cpp", "doctest"}: {
+			Path:   "fw_doctest_test.cpp",
+			Source: "#include <doctest/doctest.h>\nTEST_CASE(\"x\") { CHECK(f(1) == 3); }\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "doctest"
+			},
 		},
 	}
 	for _, w := range []struct{ surface, ext string }{

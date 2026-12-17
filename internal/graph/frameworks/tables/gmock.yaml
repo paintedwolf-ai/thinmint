@@ -1,0 +1,37 @@
+# GoogleMock interaction expectations and matchers.
+# EXPECT_CALL records an interaction check; EXPECT_THAT/ASSERT_THAT decompose
+# known matchers and leave undecomposable matchers as condition checks.
+framework: gmock
+surfaces: [cpp]
+bind:
+  - import: gmock/gmock.h
+    label: gmock
+  - import: gmock/gmock-matchers.h
+    label: gmock
+  - import: gmock/gmock-spec-builders.h
+    label: gmock
+  - import: gmock/gmock-actions.h
+    label: gmock
+names:
+  EXPECT_CALL: {effect: interaction, kind: interaction, rest: true}
+  ON_CALL: {effect: none}
+  EXPECT_THAT: {effect: check, kind: condition, rest: true, variant: matcher}
+  ASSERT_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true}
+
+  Eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  Ne: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}}
+  Lt: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
+  Le: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
+  Gt: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
+  Ge: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
+  IsNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null"}
+  NotNull: {effect: check, kind: present, operands: {actual: 0}}
+  IsTrue: {effect: check, kind: predicate, operands: {actual: 0}}
+  IsFalse: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  HasSubstr: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  Contains: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  StartsWith: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  EndsWith: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  MatchesRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  ContainsRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  Not: {effect: check, kind: condition, operands: {actual: 0}, negate: true}

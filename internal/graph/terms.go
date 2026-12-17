@@ -79,7 +79,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "array", "array_expression", "array_initializer", "list", "tuple", "object", "dictionary", "literal_value":
+	case "array", "array_expression", "array_initializer", "initializer_list", "list", "tuple", "object", "dictionary", "literal_value":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "array_creation_expression":
@@ -108,7 +108,11 @@ func (s source) term(n *node, d int) term {
 		}
 		if kind(n) == "subscript_expression" {
 			t.name = "index"
-			t.args = s.terms([]*node{field(n, "object"), field(n, "index")}, d+1)
+			obj, idx := field(n, "object"), field(n, "index")
+			if obj == nil {
+				obj, idx = field(n, "argument"), field(n, "indices")
+			}
+			t.args = s.terms([]*node{obj, idx}, d+1)
 			break
 		}
 		if kind(n) == "array_access" {
@@ -145,6 +149,9 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
 		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" {
 			t.receiver = s.text(obj)
+			if kind(obj) == "this" && kind(n) == "field_expression" && t.name != "" {
+				t.raw = "this." + t.name
+			}
 			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
 				t.receiver = s.targetReceiver
 				t.raw = s.targetReceiver + "." + t.name
@@ -189,10 +196,10 @@ func (s source) term(n *node, d int) term {
 				return p
 			}
 		}
-	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
+	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string":
 		t.kind = "text"
-	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number":
-		cleaned := strings.ReplaceAll(strings.TrimRight(t.raw, "lL"), "_", "")
+	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number_literal", "number":
+		cleaned := strings.ReplaceAll(strings.ReplaceAll(strings.TrimRight(t.raw, "uUlL"), "_", ""), "'", "")
 		if _, err := strconv.ParseInt(cleaned, 10, 64); err == nil {
 			t.kind = "number"
 		}
@@ -200,6 +207,10 @@ func (s source) term(n *node, d int) term {
 		t.kind = "bool"
 	case "nil", "null", "null_literal", "none", "undefined":
 		t.kind = "null"
+	case "condition_clause":
+		if v := field(n, "value"); v != nil {
+			return s.term(v, d+1)
+		}
 	case "parenthesized_expression", "expression_list":
 		if n.NamedChildCount() == 1 {
 			return s.term(n.NamedChild(0), d+1)

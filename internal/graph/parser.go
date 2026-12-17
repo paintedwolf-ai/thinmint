@@ -19,6 +19,7 @@ type source struct {
 	localShadow              map[string]bool
 	classFields              map[string]bool
 	javaImports              *javaImportIndex
+	cppImports               *cppImportIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }
