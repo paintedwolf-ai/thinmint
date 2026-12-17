@@ -1,0 +1,109 @@
+package frameworks
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func load(t *testing.T, name, src string) (*Set, error) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return Load(path)
+}
+
+const soup = `framework: soup
+surfaces: [py]
+bind:
+  - import: soup
+names:
+  assertSoup: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+`
+
+func TestUserTableExtendsBuiltins(t *testing.T) {
+	s, err := load(t, "soup.yaml", soup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Digest() == Builtin().Digest() {
+		t.Fatal("digest ignores the user table")
+	}
+	tab, _, ok := s.Bound("py", Import, "soup")
+	if !ok {
+		t.Fatal("soup is not bound")
+	}
+	if e := tab.Names["assertSoup"]; e.Kind != "equal" || len(e.Roles) != 2 || e.Roles[0] != Actual || e.Roles[1] != Expected {
+		t.Fatalf("entry %+v", e)
+	}
+	if _, _, ok := Builtin().Bound("py", Import, "soup"); ok {
+		t.Fatal("builtin tables changed")
+	}
+	// The same table in JSON loads to the same binding.
+	js, err := load(t, "soup.json", `{"framework":"soup","surfaces":["py"],"bind":[{"import":"soup"}],"names":{"assertSoup":{"effect":"check","kind":"equal","operands":{"actual":0,"expected":1}}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tab, _, ok := js.Bound("py", Import, "soup"); !ok || tab.Names["assertSoup"].Kind != "equal" {
+		t.Fatal("JSON table differs")
+	}
+}
+
+// Each malformed table fails with a source location, and its control loads.
+func TestTableErrorsCarryLocations(t *testing.T) {
+	cases := []struct {
+		name, bad, good, want string
+	}{
+		{"unknown effect", "effect: assert", "effect: check", `unknown effect "assert"`},
+		{"unknown kind", "kind: roughly", "kind: equal", `unknown kind "roughly"`},
+		{"position out of range", "expected: 16", "expected: 1", "position out of range"},
+		{"repeated position", "expected: 0", "expected: 1", "already has role"},
+		{"severity", "severity: high", "fatal: true", `unknown field "severity"`},
+		{"rule", "rule: T601", "fatal: true", `unknown field "rule"`},
+	}
+	for _, c := range cases {
+		entry := "{effect: check, kind: equal, operands: {actual: 0, expected: 1}}"
+		switch c.name {
+		case "unknown effect", "unknown kind":
+			entry = strings.Replace(entry, c.good, c.bad, 1)
+		case "position out of range", "repeated position":
+			entry = strings.Replace(entry, c.good, c.bad, 1)
+		default:
+			entry = strings.Replace(entry, "}}", "}, "+c.bad+"}", 1)
+		}
+		src := strings.Replace(soup, "{effect: check, kind: equal, operands: {actual: 0, expected: 1}}", entry, 1)
+		_, err := load(t, "soup.yaml", src)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "soup.yaml:6:") {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+	for _, c := range []struct{ name, src, want string }{
+		{"duplicate entry", soup + "  assertSoup: {effect: none}\n", "duplicate key"},
+		{"no binding", strings.Replace(soup, "bind:\n  - import: soup\n", "bind: []\n", 1), "at least one binding"},
+		{"two structures", strings.Replace(soup, "  - import: soup\n", "  - import: soup\n    global: soup\n", 1), "exactly one structure"},
+		{"duplicate framework", strings.Replace(soup, "framework: soup", "framework: testify", 1), "already declared"},
+		{"taken binding", strings.Replace(soup, "import: soup", "receiver: self", 1), "already belongs to unittest"},
+	} {
+		if _, err := load(t, "soup.yaml", c.src); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "soup.yaml:") {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// A receiver binding claims unlisted names only under its prefix.
+func TestUnlistedNamesNeedThePrefix(t *testing.T) {
+	s := Builtin()
+	if _, _, e, ok := s.Name("py", Receiver, "self", "assertAlmostEqual"); !ok || e.Kind != "condition" {
+		t.Fatalf("prefixed unlisted name: %v %+v", ok, e)
+	}
+	if _, _, _, ok := s.Name("py", Receiver, "self", "helper"); ok {
+		t.Fatal("unprefixed name was claimed")
+	}
+	if _, _, e, ok := s.Name("py", Receiver, "self", "skipTest"); !ok || e.Effect != Skip {
+		t.Fatalf("listed name: %+v", e)
+	}
+}

@@ -1,0 +1,16 @@
+# Rendering helpers whose results are the rendered view a test inspects.
+framework: testing-library
+surfaces: [js, ts, tsx]
+bind:
+  - import: "@testing-library/react"
+    export: render
+    role: render
+  - import: "@testing-library/react"
+    export: screen
+    role: screen
+  - import: "@testing-library/dom"
+    export: render
+    role: render
+  - import: "@testing-library/dom"
+    export: screen
+    role: screen

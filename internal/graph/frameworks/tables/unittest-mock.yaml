@@ -1,0 +1,11 @@
+# Assertion methods of unittest.mock doubles. The receiver is the double and
+# is the first operand.
+framework: unittest-mock
+surfaces: [py, js, ts, tsx, rs]
+bind:
+  - member: double
+names:
+  assert_called: {effect: interaction, kind: interaction, rest: true, bare: true}
+  assert_called_once: {effect: interaction, kind: interaction, rest: true}
+  assert_called_with: {effect: interaction, kind: interaction, rest: true}
+  assert_not_called: {effect: interaction, kind: interaction, rest: true}

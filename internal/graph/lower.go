@@ -3,6 +3,8 @@ package graph
 import (
 	"slices"
 	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func unpack(n *node) []*node {
@@ -160,8 +162,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			if len(stmts) == 1 && kind(stmts[0]) == "expression_statement" {
 				fn := b.text(field(stmts[0].NamedChild(0), "function"))
-				switch u.testMethod(fn) {
-				case "t.Fatal", "t.Fatalf", "t.Error", "t.Errorf", "t.Fail", "t.FailNow":
+				if entry, ok := b.named(u, fn); ok && entry.Effect == fw.Failure {
 					if guard, ok := b.goTypeGuard(init, cond); ok {
 						add(guard)
 						return events
@@ -188,10 +189,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		// A Testify assertion used as a condition checks before it branches,
 		// and its false branch has already failed the test.
 		if b.lang == "go" && kind(cond) == "call_expression" {
-			if check, ok := b.testify(u, cond, b.text(field(cond, "function"))); ok && check.op == "check" {
+			if check, ok := b.goImported(u, cond, b.text(field(cond, "function"))); ok && check.op == "check" {
 				add(check)
 				failure := event{op: "nonfatal", at: b.span(cond)}
-				if slices.Contains(check.names, "github.com/stretchr/testify/require") {
+				if check.fatal {
 					failure.op = "fail"
 				}
 				e.other = append([]event{failure}, e.other...)
@@ -246,7 +247,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if n.NamedChildCount() > 0 {
 			traverse(n.NamedChild(0), func(c *node) bool {
 				fn := b.text(field(c, "function"))
-				if fn == "pytest.raises" || fn == "self.assertRaises" {
+				if b.expectedFailure(fn) {
 					add(event{op: "check", name: "throws", expr: b.text(c)})
 					return false
 				}
@@ -300,20 +301,22 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if w, found := b.wrappers[name]; found {
 			if w.target != "" && w.end <= n.StartByte() {
 				if _, shadowed := b.wrappers[w.target]; !shadowed {
-					add(b.rustOperands(n, w.target, w.arity))
+					e, _ := b.macro(w.target)
+					add(b.rustOperands(n, e, w.arity))
 					return events
 				}
 			}
 			return []event{{at: at, op: "unknown", name: "macro expansion"}}
 		}
-		switch name {
-		case "assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq", "debug_assert_ne":
-			c := b.rustCheck(n, name)
+		if entry, ok := b.macro(name); ok && entry.Effect == fw.Check {
+			c := b.rustCheck(n, entry)
 			if _, shadowed := b.wrappers["matches"]; shadowed && c.name == "variant" {
 				c = event{op: "unknown", name: "macro expansion"}
 			}
 			add(c)
 			return events
+		}
+		switch name {
 		case "panic", "unreachable":
 			e.op = "throw"
 		default:
@@ -339,13 +342,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 
 		if b.lang == "go" {
-			if check, ok := b.testify(u, n, name); ok {
+			if check, ok := b.goImported(u, n, name); ok {
 				add(check)
 				return events
 			}
 		}
 		if b.lang == "py" {
-			if check, ok := b.numpyCheck(name, children(field(n, "arguments"))); ok {
+			if check, ok := b.pythonImported(name, children(field(n, "arguments"))); ok {
 				add(check)
 				return events
 			}
@@ -354,27 +357,27 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			b.collect(n, body, u.name+"/"+title, true, nil)
 			return nil
 		}
-		if base, method, ok := strings.Cut(name, "."); ok && base != "" && base == u.testingParam && (method == "Parallel" || method == "Setenv") {
+		if base, method, ok := strings.Cut(name, "."); ok && base != "" && base == u.testingParam {
 			args := children(field(n, "arguments"))
-			if method == "Parallel" && len(args) == 0 || method == "Setenv" && len(args) == 2 {
+			if entry, ok := b.handleMethod(method); ok && entry.Effect == fw.ScopedState && (entry.Arity < 0 || entry.Arity == len(args)) {
 				add(event{op: "framework", name: name, args: b.terms(args, 0)})
 				return events
 			}
 		}
-		switch u.testMethod(name) {
-		case "t.Skip", "t.Skipf", "t.SkipNow", "pytest.skip", "self.skipTest":
+		entry, _ := b.named(u, name)
+		switch {
+		case entry.Effect == fw.Skip:
 			u.skipped = true
 			e.op = "skip"
-			break
-		case "t.Error", "t.Errorf", "t.Fail":
+		case entry.Effect == fw.Failure && !entry.Fatal:
 			e.op = "nonfatal"
-		case "t.Fatal", "t.Fatalf", "t.FailNow", "assert.fail":
+		case entry.Effect == fw.Failure:
 			e.op = "fail"
-		case "panic":
+		case u.testMethod(name) == "panic":
 			e.op = "throw"
-		case "t.Helper":
+		case entry.Effect == fw.None:
 			return nil
-		case "t.Cleanup":
+		case entry.Effect == fw.Teardown:
 			e.op = "defer"
 			a := field(n, "arguments")
 			if a != nil && a.NamedChildCount() > 0 {

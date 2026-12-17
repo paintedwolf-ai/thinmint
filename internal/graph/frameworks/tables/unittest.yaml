@@ -1,0 +1,31 @@
+# Python unittest assertion methods on the test case instance. Names with
+# the assert prefix that are not listed are checks this table does not model.
+framework: unittest
+surfaces: [py]
+bind:
+  - receiver: self
+    prefix: assert
+  - qualifier: unittest
+unlisted: {effect: check, kind: condition}
+names:
+  assertTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
+  assertFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true}
+  assertEqual: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  assertNotEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  assertIs: {effect: check, kind: identity, operands: {actual: 0, expected: 1, message: 2}}
+  assertIsNot: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1, message: 2}}
+  assertIsNone: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null"}
+  assertIsNotNone: {effect: check, kind: present, operands: {actual: 0, message: 1}}
+  assertIn: {effect: check, kind: contains, operands: {expected: 0, actual: 1, message: 2}}
+  assertNotIn: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}}
+  assertIsInstance: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true}
+  assertNotIsInstance: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, positional: true, negate: true}
+  assertRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}}
+  assertNotRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, variant: negated}
+  assertLess: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}}
+  assertLessEqual: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}}
+  assertGreater: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}}
+  assertGreaterEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
+  assertRaises: {effect: check, kind: throws, rest: true, context: expected_failure}
+  skipTest: {effect: skip}
+  skip: {effect: registration, registration: skip}

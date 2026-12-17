@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 type snapshot struct {
@@ -108,7 +109,7 @@ func workingFile(path string) ([]byte, error) {
 // snapshotOf reads the committed blobs of rev, or the index and working tree
 // when rev is empty. A committed snapshot never reads the index or the
 // working tree, so local edits and unmerged entries cannot affect it.
-func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string) (*snapshot, error) {
+func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set) (*snapshot, error) {
 	if ts != "" {
 		prefix, err := git("rev-parse", "--show-prefix")
 		if err != nil || prefix != "\n" && prefix != "" {
@@ -186,7 +187,7 @@ func snapshotOf(rev string, paths []string, workers int, compiler bool, ts strin
 		}
 		inputs = append(inputs, it)
 	}
-	index := graph.Index{Compiler: compiler, TypeScript: ts}
+	index := graph.Index{Compiler: compiler, TypeScript: ts, Frameworks: conventions}
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}

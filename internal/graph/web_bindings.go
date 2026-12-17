@@ -1,5 +1,7 @@
 package graph
 
+import fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+
 // Web bindings are scoped to one parse. An empty declaration blocks an outer
 // matcher, even if the local declaration appears after the use.
 type webKey struct {
@@ -67,31 +69,13 @@ func (s source) webIndex(root *node) {
 					if local == nil {
 						local = name
 					}
-					role := ""
-					switch mod {
-					case "@jest/globals", "vitest", "@playwright/test", "bun:test":
-						if s.text(name) == "expect" {
-							role = "expect"
-						}
-					case "chai":
-						if s.text(name) == "assert" {
-							role = "assert"
-						}
-					case "@testing-library/react", "@testing-library/dom":
-						if s.text(name) == "render" || s.text(name) == "screen" {
-							role = s.text(name)
-						}
-					}
-					declare(root, local, webBinding{role: role})
+					declare(root, local, webBinding{role: s.fw.Export(s.lang, fw.Import, mod, s.text(name))})
 				case "identifier":
 					if kind(c.Parent()) == "import_clause" || kind(c.Parent()) == "namespace_import" {
 						role := ""
-						if mod == "tape" && kind(c.Parent()) == "import_clause" {
-							role = "tape"
-							w.tape = true
-						}
-						if (mod == "assert" || mod == "node:assert" || mod == "node:assert/strict") && kind(c.Parent()) == "import_clause" {
-							role = "assert"
+						if kind(c.Parent()) == "import_clause" {
+							role = s.fw.Export(s.lang, fw.Import, mod, "default")
+							w.tape = w.tape || role == "tape"
 						}
 						declare(root, c, webBinding{role: role})
 					}
@@ -141,8 +125,7 @@ func (s source) webIndex(root *node) {
 	})
 	for _, call := range calls {
 		fn := field(call, "function")
-		switch s.text(fn) {
-		case "beforeEach", "afterEach", "beforeAll", "afterAll":
+		if s.hook(s.text(fn)) {
 			if scope := webScope(call); scope != nil {
 				w.hooks[scope.Id()] = event{op: "unknown", at: s.span(call), name: "fixture hook"}
 			}
@@ -194,11 +177,11 @@ func (s source) webRole(n *node, depth int) string {
 	}
 	_, b, ok := s.webLookup(n)
 	if !ok {
-		switch s.text(n) {
-		case "expect", "require", "assert":
-			return s.text(n)
+		// CommonJS require is a language construct, not a framework name.
+		if s.text(n) == "require" {
+			return "require"
 		}
-		return ""
+		return s.fw.Export(s.lang, fw.Global, s.text(n), s.text(n))
 	}
 	if b.value == nil {
 		return b.role
@@ -209,19 +192,18 @@ func (s source) webRole(n *node, depth int) string {
 	if kind(b.value) == "call_expression" && s.text(field(b.value, "function")) == "require" && s.webRole(field(b.value, "function"), depth+1) == "require" {
 		args := children(field(b.value, "arguments"))
 		if len(args) == 1 && kind(args[0]) == "string" {
-			switch trim(s.text(args[0])) {
-			case "tape":
-				return "tape"
-			case "assert", "node:assert", "node:assert/strict":
-				return "assert"
+			if role := s.fw.Export(s.lang, fw.Import, trim(s.text(args[0])), "default"); role != "" {
+				return role
 			}
 		}
 	}
-	if kind(b.value) == "member_expression" && s.text(field(b.value, "property")) == "assert" {
+	if kind(b.value) == "member_expression" {
 		if obj := field(b.value, "object"); kind(obj) == "call_expression" && s.text(field(obj, "function")) == "require" && s.webRole(field(obj, "function"), depth+1) == "require" {
 			args := children(field(obj, "arguments"))
-			if len(args) == 1 && kind(args[0]) == "string" && trim(s.text(args[0])) == "chai" {
-				return "assert"
+			if len(args) == 1 && kind(args[0]) == "string" {
+				if role := s.fw.Export(s.lang, fw.Import, trim(s.text(args[0])), s.text(field(b.value, "property"))); role != "" {
+					return role
+				}
 			}
 		}
 	}

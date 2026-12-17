@@ -37,9 +37,10 @@ func (s source) webExpect(n *node) (event, bool) {
 	}
 	actual := observed[0]
 	args := children(field(n, "arguments"))
-	check := s.check(method, append([]*node{actual}, args...))
+	entry, _ := s.role("expect", method)
+	check := s.apply(entry, append([]*node{actual}, args...))
 	if outcome != "" {
-		if check.name == "type" && method != "toBeInstanceOf" {
+		if check.name == "type" && entry.Kind != "type" {
 			return event{op: "unknown", name: "unresolved type projection on promise"}, true
 		}
 		p := n.Parent()
@@ -92,14 +93,9 @@ func (s source) tapeCall(n *node) (event, bool) {
 		if len(args) == 0 {
 			return event{op: "end"}, true
 		}
-	case "equal", "deepEqual", "notEqual", "ok", "notOk", "throws":
-		if method == "deepEqual" {
-			method = "equal"
-		}
-		if method == "notOk" {
-			method = "False"
-		}
-		if method == "throws" && len(args) > 1 {
+	}
+	if entry, listed := s.role("tape", method); listed {
+		if entry.Kind == "throws" && len(args) > 1 {
 			// A string in the second position is a diagnostic.
 			if kind(args[1]) == "string" {
 				args = args[:1]
@@ -107,7 +103,7 @@ func (s source) tapeCall(n *node) (event, bool) {
 				args = args[:2]
 			}
 		}
-		check := s.check(method, args)
+		check := s.apply(entry, args)
 		check.op = "tape-check"
 		check.expr = s.text(n)
 		for p := n.Parent(); p != nil; p = p.Parent() {

@@ -1,10 +1,14 @@
 package graph
 
-import "strings"
+import (
+	"strings"
 
-// Resolve only explicit NumPy imports. A second definition makes a module
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+// Resolve explicit module imports. A second definition makes a module
 // binding ambiguous even if the first import looked familiar.
-func (s source) numpyImports(root *node) map[string]string {
+func (s source) pythonImports(root *node) map[string]string {
 	names := map[string]string{}
 	bind := func(key, target string) {
 		if _, seen := names[key]; seen {
@@ -50,38 +54,30 @@ func (s source) numpyImports(root *node) map[string]string {
 	return names
 }
 
-func (b *builder) numpyCheck(name string, args []*node) (event, bool) {
+// A function bound through a resolved import, such as numpy.testing helpers
+// or a project's own table, is checked by the table its module binds.
+func (b *builder) pythonImported(name string, args []*node) (event, bool) {
 	base, suffix, _ := strings.Cut(name, ".")
-	target := b.numpy[base]
+	target := b.pyImports[base]
 	if target == "" || b.shadow[base] {
 		return event{}, false
 	}
 	if suffix != "" {
 		target += "." + suffix
 	}
-	var kindName string
-	switch target {
-	case "numpy.testing.assert_equal":
-		kindName = "numpy_equal"
-	case "numpy.testing.assert_array_equal":
-		kindName = "array_equal"
-	case "numpy.testing.assert_allclose":
-		kindName = "allclose"
-	default:
+	dot := strings.LastIndex(target, ".")
+	if dot < 0 {
 		return event{}, false
 	}
-	// Never substitute exact scalar equality for broadcast, NaN or tolerance
-	// semantics. Additional options remain outside scalar replay.
-	if len(args) < 2 {
-		return event{op: "check", name: "condition"}, true
+	t, _, ok := b.fw.Bound(b.lang, fw.Import, target[:dot])
+	if !ok {
+		return event{}, false
 	}
-	for _, a := range args[:2] {
-		switch kind(a) {
-		case "keyword_argument", "list_splat", "dictionary_splat":
-			return event{op: "check", name: "condition"}, true
-		}
+	e, listed := t.Names[target[dot+1:]]
+	if !listed || e.Effect != fw.Check {
+		return event{}, false
 	}
-	return event{op: "check", name: kindName, args: b.terms(args[:2], 0)}, true
+	return b.apply(e, args), true
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

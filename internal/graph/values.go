@@ -464,7 +464,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	if f.caller != nil {
 		c.CallSite = f.caller.Span
 	}
-	if len(e.names) == 1 && e.names[0] == "github.com/stretchr/testify/require" {
+	if e.fatal {
 		c.Fatal = true
 	}
 	for _, arg := range e.args {

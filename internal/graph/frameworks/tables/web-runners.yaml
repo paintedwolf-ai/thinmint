@@ -1,0 +1,26 @@
+# Runner globals and modules that establish a test file's framework label and
+# per-test hooks.
+framework: web-runners
+surfaces: [js, ts, tsx]
+bind:
+  - import: "node:test"
+    label: "node:test"
+  - import: mocha
+    label: mocha
+  - import: "@jest/globals"
+    label: "@jest/globals"
+  - import: vitest
+    label: vitest
+  - import: "@playwright/test"
+    label: "@playwright/test"
+  - import: "bun:test"
+    label: "bun:test"
+  - global: beforeEach
+  - global: afterEach
+  - global: beforeAll
+  - global: afterAll
+names:
+  beforeEach: {effect: setup}
+  beforeAll: {effect: setup}
+  afterEach: {effect: teardown}
+  afterAll: {effect: teardown}

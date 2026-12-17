@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	ts "github.com/tree-sitter/go-tree-sitter"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
 	js "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
@@ -20,6 +21,7 @@ type source struct {
 	data       []byte
 	bindings   *jsBindings
 	pyShadow   map[string]bool
+	fw         *frameworks.Set
 }
 
 func (s source) text(n *node) string {

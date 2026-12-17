@@ -11,6 +11,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -24,6 +25,8 @@ type Options struct {
 	Base, At, Severity, Explain string
 	All                         bool
 	Rules                       []string
+	// Frameworks holds the convention tables. Nil means the builtin tables.
+	Frameworks *frameworks.Set
 }
 
 func digest(parts ...string) string {
@@ -63,10 +66,10 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var old *snapshot
 	if base != "" {
-		old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript)
+		old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks)
 		if e != nil {
 			return nil, e
 		}
@@ -74,7 +77,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	current, e := snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript)
+	current, e := snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks)
 	if e != nil {
 		return nil, e
 	}

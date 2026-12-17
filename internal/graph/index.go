@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 // Index retains Go-owned facts only. Add files concurrently, then call Tests.
@@ -16,6 +18,8 @@ type Index struct {
 	// Compiler enables optional, source-only compiler bindings before Add.
 	Compiler   bool
 	TypeScript string
+	// Frameworks holds the convention tables. Nil means the builtin tables.
+	Frameworks *frameworks.Set
 	tsSize     int
 	tsOverflow bool
 	mu         sync.Mutex
@@ -57,7 +61,11 @@ func (idx *Index) Add(path string, data []byte) error {
 	if lang == "" {
 		return nil
 	}
-	s := source{path: path, lang: lang, data: data, bindings: &jsBindings{}}
+	conventions := idx.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	s := source{path: path, lang: lang, data: data, bindings: &jsBindings{}, fw: conventions}
 	p := parsers{}
 	defer p.close()
 	tree, err := p.parse(s)

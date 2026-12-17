@@ -1,0 +1,190 @@
+package graph
+
+import (
+	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+// apply lowers a bound check over call arguments. Operands are ordered
+// actual, then expected, whatever positions the framework uses.
+func (s source) apply(e fw.Entry, args []*node) event {
+	x := event{op: "check", name: "condition"}
+	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
+		return x
+	}
+	switch e.Kind {
+	case "predicate":
+		if !e.Negate && len(args) == 2 && s.patternLiteral(args[1]) {
+			c := s.predicate(args[0], false)
+			if c.name == "truthy" {
+				c.variant = "pattern_message"
+				c.expr = ""
+			}
+			return c
+		}
+		return s.predicate(args[0], e.Negate)
+	case "throws":
+		if e.Callable && len(args) == 1 {
+			return s.failureExit(args[0])
+		}
+	}
+	need := 0
+	var actual, expected *node
+	for i, r := range e.Roles {
+		switch r {
+		case fw.Actual:
+			actual, need = args[min(i, len(args)-1)], i+1
+		case fw.Expected:
+			expected, need = args[min(i, len(args)-1)], i+1
+		}
+	}
+	if len(args) < need || (e.Arity >= 0 && len(args) != e.Arity) {
+		if e.Short == "unknown" {
+			return event{op: "unknown", name: "unmodeled assertion"}
+		}
+		return x
+	}
+	if e.Positional && !positional(args[:need]) {
+		return x
+	}
+	x.name = e.Kind
+	x.bare = e.Bare
+	switch {
+	case e.Rest:
+		x.args = s.terms(args, 0)
+	case actual != nil:
+		x.args = []term{s.term(actual, 0)}
+		if expected != nil {
+			x.args = append(x.args, s.term(expected, 0))
+		} else if e.Literal != "" {
+			if e.Literal == "true" || e.Literal == "false" {
+				x.args = append(x.args, term{kind: "bool", raw: e.Literal, at: s.span(actual)})
+			} else {
+				null := term{kind: "null", at: s.span(actual)}
+				if e.Literal == "undefined" {
+					null.raw = "undefined"
+				}
+				x.args = append(x.args, null)
+			}
+		}
+	}
+	if e.Kind == "type" {
+		return typeCheck(x.args[0], x.args[1], e.Negate)
+	}
+	switch x.name {
+	case "equal", "not_equal", "identity", "nonidentity":
+		if len(args) >= 2 && s.lang != "go" && len(x.args) == 2 && x.args[1].kind != "null" {
+			if c, ok := s.projectedType(args[0], args[1], x.name == "not_equal" || x.name == "nonidentity"); ok {
+				return c
+			}
+		}
+	}
+	x.variant = e.Variant
+	if x.name == "pattern" && e.Negate {
+		x.variant = "negated"
+	}
+	if x.name == "not_equal" || x.name == "nonidentity" {
+		x.nullExclusion()
+	}
+	return x
+}
+
+// A regular-expression literal in the message position of a truth check is
+// a pattern the message must match, not a second operand.
+func (s source) patternLiteral(n *node) bool {
+	return (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && kind(n) == "regex"
+}
+
+// named resolves a qualified name through the test handle, a receiver, a
+// module qualifier or an ambient name. Only listed names qualify.
+func (b *builder) named(u *unit, name string) (fw.Entry, bool) {
+	if method, ok := strings.CutPrefix(u.testMethod(name), "t."); ok {
+		if e, listed := b.handleMethod(method); listed {
+			return e, true
+		}
+	}
+	return b.qualified(u.testMethod(name))
+}
+
+// handleMethod returns the entry of a method on the test's handle parameter.
+func (s source) handleMethod(method string) (fw.Entry, bool) {
+	t, _, ok := s.fw.Bound(s.lang, fw.Handle, "testing")
+	if !ok {
+		return fw.Entry{}, false
+	}
+	e, listed := t.Names[method]
+	return e, listed
+}
+
+func (s source) qualified(name string) (fw.Entry, bool) {
+	recv, method, ok := strings.Cut(name, ".")
+	if !ok {
+		return fw.Entry{}, false
+	}
+	for _, k := range []string{fw.Receiver, fw.Qualifier, fw.Global} {
+		if t, _, found := s.fw.Bound(s.lang, k, recv); found {
+			if e, listed := t.Names[method]; listed {
+				return e, true
+			}
+		}
+	}
+	return fw.Entry{}, false
+}
+
+// expectedFailure reports whether a call opens a block whose failure is
+// the check, such as pytest.raises or self.assertRaises.
+func (s source) expectedFailure(fn string) bool {
+	e, ok := s.qualified(fn)
+	return ok && (e.Effect == fw.ExpectedFailure || e.Context == fw.ExpectedFailure)
+}
+
+// hook reports whether an ambient call registers per-test setup or teardown.
+func (s source) hook(name string) bool {
+	t, _, ok := s.fw.Bound(s.lang, fw.Global, name)
+	if !ok {
+		return false
+	}
+	e, listed := t.Names[name]
+	return listed && (e.Effect == fw.Setup || e.Effect == fw.Teardown)
+}
+
+// macro returns the entry of an assertion macro.
+func (s source) macro(name string) (fw.Entry, bool) {
+	for _, t := range s.fw.Tables {
+		for _, bind := range t.Bindings {
+			if bind.Kind != fw.Macro {
+				continue
+			}
+			if _, _, ok := s.fw.Bound(s.lang, fw.Macro, bind.Value); !ok {
+				continue
+			}
+			if e, ok := t.Names[name]; ok {
+				return e, true
+			}
+		}
+	}
+	return fw.Entry{}, false
+}
+
+// role returns the entry a method has on a value with a structural role,
+// such as an expect chain or a tape handle.
+func (s source) role(role, method string) (fw.Entry, bool) {
+	t, _, ok := s.fw.Role(s.lang, role)
+	if !ok {
+		return fw.Entry{}, false
+	}
+	if e, listed := t.Names[method]; listed {
+		return e, true
+	}
+	if t.Unlisted != nil {
+		return *t.Unlisted, true
+	}
+	return fw.Entry{}, false
+}
+
+// registersTest reports whether a call on the test handle registers a subtest.
+func (b *builder) registersTest(u *unit, name string) bool {
+	e, ok := b.named(u, name)
+	return ok && e.Registration == "test"
+}

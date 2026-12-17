@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 // Read the leading module directive only. No module downloads, environment
@@ -187,8 +189,10 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 		return b.text(field(x.NamedChild(0), "function"))
 	}
 	a := block(body)
-	if len(a) > 0 && u.testMethod(callee(a[0])) == "t.Helper" {
-		a = a[1:]
+	if len(a) > 0 {
+		if entry, ok := b.named(u, callee(a[0])); ok && entry.Effect == fw.None {
+			a = a[1:]
+		}
 	}
 	if len(a) == 0 || kind(a[0]) != "if_statement" || field(a[0], "initializer") != nil || field(a[0], "alternative") != nil {
 		return event{}, false
@@ -215,9 +219,7 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 				return event{}, false
 			}
 		}
-		switch u.testMethod(callee(a[len(a)-1])) {
-		case "t.Fatal", "t.Fatalf", "t.FailNow":
-		default:
+		if entry, ok := b.named(u, callee(a[len(a)-1])); !ok || entry.Effect != fw.Failure || !entry.Fatal {
 			return event{}, false
 		}
 	}

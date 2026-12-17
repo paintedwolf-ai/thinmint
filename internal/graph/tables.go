@@ -23,7 +23,7 @@ func (b *builder) goTable(n *node, u *unit, setup []event) bool {
 		}
 		c = c.NamedChild(0)
 	}
-	if kind(c) != "call_expression" || u.testMethod(b.text(field(c, "function"))) != "t.Run" {
+	if kind(c) != "call_expression" || !b.registersTest(u, b.text(field(c, "function"))) {
 		return false
 	}
 	name, body, test := b.function(c)
