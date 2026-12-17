@@ -1,0 +1,10 @@
+# pretty_assertions crate assertion macros.
+framework: pretty-assertions
+surfaces: [rs]
+bind:
+  - import: pretty_assertions
+  - qualifier: pretty_assertions
+names:
+  assert_eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
+  assert_ne: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  assert_str_eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}

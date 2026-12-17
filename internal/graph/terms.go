@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"strconv"
-	"strings"
-)
+import "strings"
 
 func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
 func children(n *node) []*node {
@@ -149,7 +146,7 @@ func (s source) term(n *node, d int) term {
 	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
 	case "int_literal", "integer", "integer_literal", "number":
-		if _, err := strconv.ParseInt(t.raw, 10, 64); err == nil {
+		if _, ok := ParseInt(t.raw); ok {
 			t.kind = "number"
 		}
 	case "true", "false", "boolean_literal":
@@ -169,6 +166,15 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		t.name = s.text(field(n, "type"))
 		t.args = []term{s.term(field(n, "operand"), d+1)}
+	case "macro_invocation":
+		if s.lang == "rs" {
+			name := strings.TrimPrefix(s.text(field(n, "macro")), "::")
+			if name == "dbg" || name == "std::dbg" {
+				if args, ok := s.rustMacroArgs(n); ok && len(args) == 1 {
+					return args[0]
+				}
+			}
+		}
 	case "new_expression":
 		t.kind = "new"
 		t.name = s.text(field(n, "constructor"))
@@ -190,6 +196,13 @@ func (s source) term(n *node, d int) term {
 		t.args = s.terms(children(field(n, "arguments")), d+1)
 		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
 			s.javascriptRead(n, fn, &t, d)
+			t.iterSource, t.iterBound = s.jsMapSource(n)
+			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
+				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
+			}
+		}
+		if s.lang == "rs" {
+			t.iterSource, t.iterBound = s.rustIter(n)
 		}
 		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
 			obj := fn.NamedChild(0)

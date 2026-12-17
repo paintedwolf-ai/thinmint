@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,15 +17,15 @@ import (
 )
 
 type Options struct {
-	Direct                  bool
-	TypeScript              string
-	Compiler                bool
-	Diagnostics             bool
-	Paths                   []string
-	Workers, Limit          int
-	Base, Severity, Explain string
-	All                     bool
-	Rules                   []string
+	Direct                      bool
+	TypeScript                  string
+	Compiler                    bool
+	Diagnostics                 bool
+	Paths                       []string
+	Workers, Limit              int
+	Base, At, Severity, Explain string
+	All                         bool
+	Rules                       []string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -58,24 +59,79 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, fmt.Errorf("unknown rule %q", id)
 		}
 	}
-	base, e := baseRevision(o.Base)
+	base, e := commitRevision(o.Base)
+	if e != nil {
+		return nil, e
+	}
+	at, e := commitRevision(o.At)
 	if e != nil {
 		return nil, e
 	}
 	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
-	var old *snapshot
-	if base != "" {
-		old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks)
+	var current, old *snapshot
+	if base != "" && at == "" && o.Direct && o.TypeScript == "" {
+		baseOIDs, baseBad, err := baseTreeOIDs(base)
+		if err != nil {
+			return nil, err
+		}
+		current, e = buildSnapshot("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil, map[string]bool{})
 		if e != nil {
+			return nil, e
+		}
+		curSeeds := map[string]bool{}
+		seedOIDs := map[string]bool{}
+		for p := range current.files {
+			if filepath.Base(p) == "go.mod" {
+				curSeeds[p] = true
+				continue
+			}
+			if graph.TestFile(p) && current.selected[p] && (baseOIDs[p] != current.oids[p] || baseBad[p] != current.bad[p]) {
+				curSeeds[p] = true
+				if oid := current.oids[p]; oid != "" {
+					seedOIDs[oid] = true
+				}
+			}
+		}
+		current.parseWorking(curSeeds, o.Workers)
+		oldSeeds := map[string]bool{}
+		for p, oid := range baseOIDs {
+			if filepath.Base(p) == "go.mod" || curSeeds[p] || (seedOIDs[oid] && !current.tracked[p]) {
+				oldSeeds[p] = true
+			}
+		}
+		old, e = buildSnapshot(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, current, oldSeeds)
+		if e != nil {
+			return nil, e
+		}
+		if e = old.finish(); e != nil {
 			return nil, e
 		}
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
-	}
-	current, e := snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks)
-	if e != nil {
-		return nil, e
+		if e = current.finish(); e != nil {
+			return nil, e
+		}
+	} else {
+		current, e = snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
+		if e != nil {
+			return nil, e
+		}
+		if base != "" {
+			old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, current)
+			if e != nil {
+				return nil, e
+			}
+			if e = old.finish(); e != nil {
+				return nil, e
+			}
+			for _, w := range old.warnings {
+				r.Run.Warnings = append(r.Run.Warnings, "base "+w)
+			}
+		}
+		if e = current.finish(); e != nil {
+			return nil, e
+		}
 	}
 	r.Run.Files = len(current.files)
 	r.Run.Support = current.support
@@ -130,8 +186,26 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
 	var left, right map[string]string
+	var changed map[string]bool
+	var deferredCompanions []int
+	sourcesChanged := false
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
+		changed = changedPaths(old, current)
+		sourcesChanged = !maps.Equal(old.production, current.production)
+	}
+	var work []int
+	for i, path := range paths {
+		if !graph.TestFile(path) {
+			continue
+		}
+		if old != nil && !changed[path] {
+			if o.Direct || (!current.index.MayDependOn(path, changed) && !old.index.MayDependOn(path, changed)) {
+				deferredCompanions = append(deferredCompanions, i)
+				continue
+			}
+		}
+		work = append(work, i)
 	}
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -177,12 +251,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove, sourcesChanged)
 				reports[i] = part
 			}
 		}()
 	}
-	for i := range paths {
+	for _, i := range work {
 		jobs <- i
 	}
 	close(jobs)
@@ -212,9 +286,71 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		r.Diagnostics = append(r.Diagnostics, part.Diagnostics...)
 		r.Groups = append(r.Groups, part.Groups...)
 	}
+	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
+		if current.parsed != nil {
+			rest := map[string]bool{}
+			for _, i := range deferredCompanions {
+				rest[paths[i]] = true
+			}
+			current.parseWorking(rest, workers)
+			current.lower = current.index.Lowerer(current.tracked)
+		}
+		cjobs := make(chan int)
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range cjobs {
+					for _, t := range current.lower(paths[i]) {
+						companions[i] = append(companions[i], companionCalls(t)...)
+					}
+				}
+			}()
+		}
+		for _, i := range deferredCompanions {
+			cjobs <- i
+		}
+		close(cjobs)
+		wg.Wait()
+	}
 	r.compareIterationEvidence(companions)
 }
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
+func changedPaths(old, current *snapshot) map[string]bool {
+	out := map[string]bool{}
+	for p, h := range current.files {
+		if old.files[p] != h || old.bad[p] != current.bad[p] {
+			out[p] = true
+		}
+	}
+	for p, h := range old.files {
+		if current.files[p] != h || old.bad[p] != current.bad[p] {
+			out[p] = true
+		}
+	}
+	for p := range current.tracked {
+		if !old.tracked[p] {
+			out[p] = true
+		}
+	}
+	for p := range old.tracked {
+		if !current.tracked[p] {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+func needsCompanions(groups []*Group) bool {
+	for _, g := range groups {
+		for _, f := range g.Findings {
+			if f.iterationTarget != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
 
 	priorNames := map[string]bool{}
 	names := map[string]int{}
@@ -295,6 +431,9 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 			}
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if !parseLoss(prev) && !parseLoss(t) {
+				g.delta = checkDelta(prev, t, sourcesChanged)
+			}
 			if change := delta(prev, t); change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
@@ -333,7 +472,7 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	if o.Diagnostics {
 		r.recordDiagnostics(g, t)
 	}
-	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}}
+	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Delta: g.delta}
 	if t.Incomplete() || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
