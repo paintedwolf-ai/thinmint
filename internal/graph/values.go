@@ -141,8 +141,22 @@ func (f *frame) resolve(x term) *Value {
 			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
 		}
 		f.call(v)
+		if v.Origin != nil && v.Origin.Target == "" {
+			if x.iterBound != dynamic {
+				v.iterationBound = x.iterBound
+			} else if x.iterSource != "" {
+				if input := f.vars[x.iterSource]; input != nil {
+					v.iterationBound = iterations(input)
+				} else if f.u.lang == "rs" && f.p.globals[f.p.rustKey(f.u, x.iterSource)] {
+					v.iterationBound = opaque
+				}
+			}
+		}
 		if f.u.lang == "py" {
 			f.pythonIteration(v, x)
+		}
+		if f.u.lang == "js" || f.u.lang == "ts" || f.u.lang == "tsx" {
+			f.jsIteration(v, x)
 		}
 		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
@@ -212,13 +226,37 @@ func (f *frame) call(v *Value) {
 		}
 		return
 	}
+	if f.u.lang == "go" && !f.u.rebound && f.u.handle() != "" {
+		if base, method, ok := strings.Cut(v.Name, "."); ok && base == f.u.handle() {
+			if recv := f.vars[base]; recv == nil || (recv.testingHandle && !recv.Unknown) {
+				if tbl, _, bound := f.p.fw.Bound("go", fw.Handle, "testing"); bound {
+					if entry, listed := tbl.Names[method]; listed && (entry.Arity < 0 || entry.Arity == len(v.Args)) {
+						switch entry.Effect {
+						case fw.ScopedState:
+							o.Effects = append(o.Effects, &Effect{Span: v.Span, Kind: "framework", Escapes: true})
+							if method == "TempDir" {
+								v.Type = "text"
+							}
+							return
+						case fw.None:
+							o.Pure = true
+							if method == "Name" {
+								v.Type = "text"
+							}
+							return
+						}
+					}
+				}
+			}
+		}
+	}
 	target := f.callTarget(v)
 	if target == nil {
 		o.Unknown = true
 		return
 	}
-	if target.helper {
-		if len(v.Args) == 0 || v.Args[0].Unknown || !v.Args[0].testingHandle {
+	if target.testingParamIndex >= 0 {
+		if target.testingParamIndex >= len(v.Args) || v.Args[target.testingParamIndex].Unknown || !v.Args[target.testingParamIndex].testingHandle {
 			o.Unknown = true
 			f.test.callUnknown("unresolved helper handle", v.Span, o, v.Deps)
 			return
@@ -233,7 +271,13 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
-	if target.unknown || target.loss != nil || (len(target.params) != len(v.Args) && (!target.trailingMessages || len(target.params) > len(v.Args))) || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
+	arityBad := len(target.params) != len(v.Args)
+	if target.trailingMessages {
+		arityBad = len(v.Args) < len(target.params)
+	} else if target.variadic {
+		arityBad = len(v.Args) < len(target.params)-1
+	}
+	if target.unknown || target.loss != nil || arityBad || len(f.active) >= 8 || f.active[target] || f.targets >= 64 {
 		o.Unknown = true
 		if !o.Production {
 			f.test.callUnknown("incomplete call summary", v.Span, o, v.Deps)
@@ -245,13 +289,26 @@ func (f *frame) call(v *Value) {
 	f.active[target] = true
 	defer delete(f.active, target)
 	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
-	for i, name := range target.params {
-		child.vars[name] = v.Args[i]
+	if target.variadic {
+		fixed := len(target.params) - 1
+		for i := 0; i < fixed; i++ {
+			child.vars[target.params[i]] = v.Args[i]
+		}
+		rest := slices.Clone(v.Args[fixed:])
+		child.vars[target.params[fixed]] = f.add(&Value{Span: v.Span, Kind: "collection", Args: rest, Deps: rest})
+	} else {
+		for i, name := range target.params {
+			child.vars[name] = v.Args[i]
+		}
 	}
 	first := len(f.test.Operations)
 	checks := len(f.test.Checks)
+	unknowns := len(f.test.Unknowns)
 	var body []event
-	plan := target.transfer()
+	var plan *transfer
+	if !target.variadic && target.transfer != nil {
+		plan = target.transfer()
+	}
 	if plan != nil && f.budget <= len(plan.values)+len(plan.checks) {
 		o.Unknown = true
 		f.test.declarationUnknown("instruction budget", v.Span)
@@ -270,7 +327,7 @@ func (f *frame) call(v *Value) {
 		captureLoopBound(v, child.ret, body)
 	}
 	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
-	if len(f.test.Checks) > checks || target.helper {
+	if len(f.test.Checks) > checks || target.helper || (target.lang == "go" && !o.Production && len(f.test.Unknowns) > unknowns) {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
@@ -534,9 +591,14 @@ func (f *frame) run(events []event) {
 		case "mock":
 			f.setupMock(e)
 			continue
+		case "output":
+			for _, arg := range e.args {
+				f.resolve(arg)
+			}
+			continue
 		case "framework":
 			// Scheduling and environment changes are effects, not opaque assertions.
-			if recv := f.vars[f.u.testingParam]; recv != nil && (recv.Kind != "id" || recv.Raw != f.u.testingParam || recv.Unknown) {
+			if recv := f.vars[f.u.handle()]; recv != nil && !recv.testingHandle && (recv.Kind != "id" || recv.Raw != f.u.handle() || recv.Unknown) {
 				f.test.declarationUnknown("shadowed test receiver", e.at)
 			}
 			op := &Operation{Span: e.at, Name: e.name, Effects: []*Effect{{Span: e.at, Kind: "framework", Escapes: true}}}
@@ -572,7 +634,7 @@ func (f *frame) run(events []event) {
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 			}
-			if v.Origin == nil || v.Origin.Unknown {
+			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
 				if v.Origin != nil {
 					if v.Origin.Target != "" {
@@ -601,13 +663,6 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			if name := e.args[0].iterSource; name != "" && inst.guard.Origin != nil && inst.guard.Origin.Target == "" {
-				if input := f.vars[name]; input != nil && (input.Kind == "collection" || input.Kind == "text") {
-					inst.guard.iterationBound = iterations(input)
-				} else if (input == nil && f.p.globals[f.p.rustKey(f.u, name)]) || (input != nil && input.Name == "captured") {
-					inst.guard.iterationBound = opaque
-				}
-			}
 			l := &Loop{Items: e.expr == "items" && f.u.lang != "go", Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l

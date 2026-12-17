@@ -27,7 +27,10 @@ type Index struct {
 	files      map[string]module
 }
 type module struct {
-	contextHash    [32]byte
+	contextHash [32]byte
+	// production digests the bytes that can define production code, and
+	// is empty for files that only hold tests and their helpers.
+	production     string
 	collections    map[string]Span
 	globals        []string
 	classes        map[int]classScope
@@ -101,6 +104,15 @@ func (idx *Index) Add(path string, data []byte) error {
 	if TestFile(path) {
 		m.framework = s.framework(root)
 		m.hashContext(data)
+		// Rust keeps unit tests beside the code they test, so the bytes
+		// outside test declarations are production source. Cargo builds
+		// files under a tests directory as integration tests, whose other
+		// code is test support.
+		if lang == "rs" && !cargoIntegrationTest(path) {
+			m.production = fmt.Sprintf("%x", m.contextHash)
+		}
+	} else {
+		m.production = fmt.Sprintf("%x", sha256.Sum256(data))
 	}
 	s.confineLoss(root, &m)
 	for i := range m.defs {
@@ -108,6 +120,24 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	idx.store(path, m)
 	return nil
+}
+
+func cargoIntegrationTest(path string) bool {
+	return strings.HasPrefix(path, "tests/") || strings.Contains(path, "/tests/")
+}
+
+// Production returns digests of the production source in each indexed file.
+// Two revisions differ in production source exactly when the maps differ.
+func (idx *Index) Production() map[string]string {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	out := map[string]string{}
+	for path, m := range idx.files {
+		if m.production != "" {
+			out[path] = m.production
+		}
+	}
+	return out
 }
 func (idx *Index) store(path string, m module) {
 	idx.mu.Lock()

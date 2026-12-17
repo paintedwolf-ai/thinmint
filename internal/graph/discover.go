@@ -195,10 +195,11 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			u.projection = b.projectText(body, u.params)
 		}
 	}
+	u.testingParamIndex = -1
 	if b.lang == "go" {
-		args := children(field(body.Parent(), "parameters"))
-		if len(args) > 0 && slices.Contains([]string{"*testing.T", "testing.TB"}, b.text(field(args[0], "type"))) {
-			u.testingParam = b.text(field(args[0], "name"))
+		u.testingParam, u.testingParamIndex = b.goTestingParam(body.Parent())
+		if ps := children(field(n, "parameters")); len(ps) > 0 && kind(ps[len(ps)-1]) == "variadic_parameter_declaration" {
+			u.variadic = true
 		}
 	}
 	// Complex production control remains opaque until its full effects can
