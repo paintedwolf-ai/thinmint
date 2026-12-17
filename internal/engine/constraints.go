@@ -26,8 +26,8 @@ func literal(v *graph.Value) (answer, bool) {
 	}
 	switch v.Kind {
 	case "number":
-		i, e := strconv.ParseInt(v.Raw, 10, 64)
-		return number(i), e == nil
+		i, ok := graph.ParseInt(v.Raw)
+		return number(i), ok
 	case "bool":
 		s := strings.ToLower(v.Raw)
 		return answer{"bool", s}, s == "true" || s == "false"

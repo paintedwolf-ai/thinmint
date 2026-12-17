@@ -21,29 +21,37 @@ func (s source) check(name string, args []*node) event {
 		return s.predicate(args[0], false)
 	case "assertFalse", "False":
 		return s.predicate(args[0], true)
+	case "isTrue", "isFalse":
+		x.name = "equal"
+		x.args = []term{s.term(args[0], 0), {kind: "bool", raw: map[string]string{"isTrue": "true", "isFalse": "false"}[name], at: s.span(args[0])}}
 	case "Equal", "Equalf":
 		if len(args) > 1 {
 			x.name = "equal"
 			x.args = s.terms([]*node{args[1], args[0]}, 0)
 		}
-	case "assertIsInstance", "assertNotIsInstance", "toBeInstanceOf":
+	case "assertIsInstance", "assertNotIsInstance", "toBeInstanceOf", "instanceOf", "notInstanceOf", "toBeTypeOf":
 		if len(args) >= 2 && positional(args[:2]) {
-			return typeCheck(s.term(args[0], 0), s.term(args[1], 0), name == "assertNotIsInstance")
+			return typeCheck(s.term(args[0], 0), s.term(args[1], 0), name == "assertNotIsInstance" || name == "notInstanceOf")
 		}
-	case "toBe", "toEqual", "toStrictEqual", "assertEqual", "assert_eq", "debug_assert_eq", "equal", "strictEqual", "deepStrictEqual":
+	case "toBe", "toEqual", "toStrictEqual", "assertEqual", "assert_eq", "debug_assert_eq", "equal", "strictEqual", "deepEqual", "deepStrictEqual", "sameMembers", "sameDeepMembers":
 		if len(args) > 1 {
 			x.name = "equal"
 			x.args = s.terms(args[:2], 0)
 		}
-	case "toMatch", "assertRegex", "assertNotRegex":
+	case "toMatchInlineSnapshot":
+		if len(args) == 2 {
+			x.name = "equal"
+			x.args = s.terms(args[:2], 0)
+		}
+	case "toMatch", "assertRegex", "assertNotRegex", "match", "notMatch":
 		if len(args) >= 2 {
 			x.name = "pattern"
-			if name == "assertNotRegex" {
+			if name == "assertNotRegex" || name == "notMatch" {
 				x.variant = "negated"
 			}
 			x.args = s.terms(args[:2], 0)
 		}
-	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains", "NotContainsf":
+	case "Contains", "Containsf", "toContain", "toHaveTextContent", "NotContains", "NotContainsf", "include", "deepInclude", "notInclude", "notDeepInclude":
 		if len(args) > 1 {
 			x.name = "contains"
 			x.args = s.terms(args[:2], 0)
@@ -58,12 +66,15 @@ func (s source) check(name string, args []*node) event {
 			x.name = map[string]string{"assertLess": "lt", "assertLessEqual": "le", "assertGreater": "gt", "assertGreaterEqual": "ge"}[name]
 			x.args = s.terms(args[:2], 0)
 		}
-	case "assertIsNone", "toBeNull", "toBeUndefined":
+	case "assertIsNone", "toBeNull", "toBeUndefined", "isNull", "isUndefined":
 		x.name = "equal"
 		x.args = []term{s.term(args[0], 0), {kind: "null", at: s.span(args[0])}}
-		if name == "toBeUndefined" {
+		if name == "toBeUndefined" || name == "isUndefined" {
 			x.args[1].raw = "undefined"
 		}
+	case "isNotNull":
+		x.name = "not_equal"
+		x.args = []term{s.term(args[0], 0), {kind: "null", at: s.span(args[0])}}
 	case "assertIs", "assertIsNot":
 		if len(args) >= 2 {
 			x.name = "identity"
@@ -72,12 +83,18 @@ func (s source) check(name string, args []*node) event {
 			}
 			x.args = s.terms(args[:2], 0)
 		}
-	case "toBeFalsy":
+	case "toBeFalsy", "isNotOk":
 		x.name = "falsy"
 		x.args = s.terms(args[:1], 0)
-	case "toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual", "toHaveLength":
+	case "toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual", "toHaveLength", "lengthOf", "isAbove", "isAtLeast", "isBelow", "isAtMost":
 		if len(args) > 1 {
-			x.name = map[string]string{"toBeGreaterThan": "gt", "toBeGreaterThanOrEqual": "ge", "toBeLessThan": "lt", "toBeLessThanOrEqual": "le", "toHaveLength": "length"}[name]
+			x.name = map[string]string{
+				"toBeGreaterThan": "gt", "isAbove": "gt",
+				"toBeGreaterThanOrEqual": "ge", "isAtLeast": "ge",
+				"toBeLessThan": "lt", "isBelow": "lt",
+				"toBeLessThanOrEqual": "le", "isAtMost": "le",
+				"toHaveLength": "length", "lengthOf": "length",
+			}[name]
 			x.args = s.terms(args[:2], 0)
 		}
 	case "Error", "Errorf":
@@ -86,27 +103,27 @@ func (s source) check(name string, args []*node) event {
 			x.variant = "error"
 			x.args = s.terms(args[:1], 0)
 		}
-	case "toThrow", "toThrowError", "throws", "assertRaises", "Panics":
+	case "toThrow", "toThrowError", "toThrowErrorMatchingInlineSnapshot", "throws", "assertRaises", "Panics":
 		if len(args) == 1 && ((s.lang == "go" && name == "Panics") || ((s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && name != "assertRaises" && name != "Panics")) {
 			return s.failureExit(args[0])
 		}
 		x.name = "throws"
 		x.args = s.terms(args, 0)
-	case "assert_ne", "debug_assert_ne", "notEqual", "notStrictEqual", "notDeepStrictEqual", "assertNotEqual":
+	case "assert_ne", "debug_assert_ne", "notEqual", "notStrictEqual", "notDeepEqual", "notDeepStrictEqual", "notSameMembers", "assertNotEqual":
 		if len(args) > 1 {
 			x.name = "not_equal"
 			x.args = s.terms(args[:2], 0)
 		}
-	case "toBeDefined", "assertIsNotNone", "NotNil", "NotNilf":
-		if name == "toBeDefined" {
+	case "toBeDefined", "isDefined", "assertIsNotNone", "NotNil", "NotNilf":
+		if name == "toBeDefined" || name == "isDefined" {
 			x.variant = "defined"
 		}
 		x.name = "present"
 		x.args = s.terms(args[:1], 0)
-	case "toBeTruthy":
+	case "toBeTruthy", "isOk":
 		x.name = "truthy"
 		x.args = s.terms(args[:1], 0)
-	case "toHaveBeenCalled", "toHaveBeenCalledOnce", "toHaveBeenCalledTimes", "toHaveBeenCalledWith", "assert_called", "assert_called_once", "assert_called_with", "assert_not_called":
+	case "toHaveBeenCalled", "toHaveBeenCalledOnce", "toHaveBeenCalledTimes", "toHaveBeenCalledWith", "toHaveBeenNthCalledWith", "toHaveBeenLastCalledWith", "toHaveBeenCalledExactlyOnceWith", "assert_called", "assert_called_once", "assert_called_with", "assert_not_called":
 		x.name = "interaction"
 		x.bare = name == "toHaveBeenCalled" || name == "assert_called"
 		x.args = s.terms(args, 0)
@@ -125,7 +142,7 @@ func (s source) check(name string, args []*node) event {
 	if x.name == "not_equal" || x.name == "nonidentity" {
 		x.nullExclusion()
 	}
-	if name == "NotContains" || name == "NotContainsf" || name == "assertNotIn" {
+	if name == "NotContains" || name == "NotContainsf" || name == "assertNotIn" || name == "notInclude" || name == "notDeepInclude" {
 		x.name = "excludes"
 	}
 	return x
@@ -205,6 +222,12 @@ func (s source) call(n *node, add func(event)) bool {
 		return true
 	case prefix == "self" && strings.HasPrefix(method, "assert"):
 		add(s.check(method, args))
+		return false
+	case (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && s.bindings != nil && s.bindings.web != nil && kind(fn) == "member_expression" && s.webRole(field(fn, "object"), 0) == "assert":
+		add(s.check(s.text(field(fn, "property")), args))
+		return false
+	case (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && s.bindings != nil && s.bindings.web != nil && prefix == "assert" && method != "":
+		add(event{op: "unknown", at: s.span(n), name: "shadowed matcher"})
 		return false
 	case name == "assert" || prefix == "assert" && method != "":
 		if method == "" {

@@ -67,6 +67,11 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.text(&x.name, write)
 		b.text(&x.receiver, write)
 		b.text(&x.iterSource, write)
+		if write {
+			b.count(int(x.iterBound))
+		} else {
+			x.iterBound = cardinality(b.number())
+		}
 		b.flag(&x.memberCall, write)
 		if write {
 			b.count(int(x.shape))

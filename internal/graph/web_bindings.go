@@ -73,6 +73,10 @@ func (s source) webIndex(root *node) {
 						if s.text(name) == "expect" {
 							role = "expect"
 						}
+					case "chai":
+						if s.text(name) == "assert" {
+							role = "assert"
+						}
 					case "@testing-library/react", "@testing-library/dom":
 						if s.text(name) == "render" || s.text(name) == "screen" {
 							role = s.text(name)
@@ -85,6 +89,9 @@ func (s source) webIndex(root *node) {
 						if mod == "tape" && kind(c.Parent()) == "import_clause" {
 							role = "tape"
 							w.tape = true
+						}
+						if (mod == "assert" || mod == "node:assert" || mod == "node:assert/strict") && kind(c.Parent()) == "import_clause" {
+							role = "assert"
 						}
 						declare(root, c, webBinding{role: role})
 					}
@@ -188,7 +195,7 @@ func (s source) webRole(n *node, depth int) string {
 	_, b, ok := s.webLookup(n)
 	if !ok {
 		switch s.text(n) {
-		case "expect", "require":
+		case "expect", "require", "assert":
 			return s.text(n)
 		}
 		return ""
@@ -201,8 +208,21 @@ func (s source) webRole(n *node, depth int) string {
 	}
 	if kind(b.value) == "call_expression" && s.text(field(b.value, "function")) == "require" && s.webRole(field(b.value, "function"), depth+1) == "require" {
 		args := children(field(b.value, "arguments"))
-		if len(args) == 1 && kind(args[0]) == "string" && trim(s.text(args[0])) == "tape" {
-			return "tape"
+		if len(args) == 1 && kind(args[0]) == "string" {
+			switch trim(s.text(args[0])) {
+			case "tape":
+				return "tape"
+			case "assert", "node:assert", "node:assert/strict":
+				return "assert"
+			}
+		}
+	}
+	if kind(b.value) == "member_expression" && s.text(field(b.value, "property")) == "assert" {
+		if obj := field(b.value, "object"); kind(obj) == "call_expression" && s.text(field(obj, "function")) == "require" && s.webRole(field(obj, "function"), depth+1) == "require" {
+			args := children(field(obj, "arguments"))
+			if len(args) == 1 && kind(args[0]) == "string" && trim(s.text(args[0])) == "chai" {
+				return "assert"
+			}
 		}
 	}
 	return s.webRole(b.value, depth+1)
