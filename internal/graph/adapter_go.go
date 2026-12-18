@@ -12,12 +12,22 @@ import (
 
 func goAdapter() *adapter {
 	return &adapter{
-		name:                "go",
-		displayName:         "Go",
-		extensions:          []string{"go"},
-		testFile:            func(_, stem string) bool { return strings.HasSuffix(stem, "_test") },
-		grammar:             golang.Language,
-		defaultFramework:    "testing",
+		name:             "go",
+		displayName:      "Go",
+		extensions:       []string{"go"},
+		testFile:         func(_, stem string) bool { return strings.HasSuffix(stem, "_test") },
+		grammar:          golang.Language,
+		defaultFramework: "testing",
+		capabilities: map[string]CapabilityStatus{
+			"declarations":       supportedCapability(),
+			"checks":             supportedCapability(),
+			"fatality":           supportedCapability(),
+			"setup_scope":        supportedCapability(),
+			"declared_rows":      supportedCapability(),
+			"branches_and_loops": supportedCapability(),
+			"value_flow":         supportedCapability(),
+			"interactions":       unsupportedCapability("no built-in Go mock framework table"),
+		},
 		packageScoped:       true,
 		localImportsOnly:    true,
 		rangeSingleVarIsKey: true,

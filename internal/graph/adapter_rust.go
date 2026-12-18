@@ -14,8 +14,18 @@ func rustAdapter() *adapter {
 		testFile:         func(_, _ string) bool { return true },
 		grammar:          rs.Language,
 		defaultFramework: "rust-test",
-		inlineTests:      true,
-		hasSharedRef:     true,
+		capabilities: map[string]CapabilityStatus{
+			"declarations":       supportedCapability(),
+			"checks":             supportedCapability(),
+			"fatality":           supportedCapability(),
+			"setup_scope":        unsupportedCapability("standard #[test] functions have no built-in setup hook"),
+			"declared_rows":      unsupportedCapability("standard #[test] functions have no built-in parametrized row attribute"),
+			"branches_and_loops": supportedCapability(),
+			"value_flow":         supportedCapability(),
+			"interactions":       unsupportedCapability("no built-in Rust mock double setup"),
+		},
+		inlineTests:  true,
+		hasSharedRef: true,
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")

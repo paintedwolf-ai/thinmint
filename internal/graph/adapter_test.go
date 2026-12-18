@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -69,6 +70,7 @@ func TestHalfRegisteredAdapterRejected(t *testing.T) {
 		base.name = "toy"
 		base.displayName = "Toy"
 		base.extensions = []string{"toy"}
+		base.capabilities = maps.Clone(base.capabilities)
 		return &base
 	}
 
@@ -92,6 +94,11 @@ func TestHalfRegisteredAdapterRejected(t *testing.T) {
 		{"resolveDef", func(a *adapter) { a.resolveDef = nil }},
 		{"sizeOf", func(a *adapter) { a.sizeOf = nil }},
 		{"messageOf", func(a *adapter) { a.messageOf = nil }},
+		{"capabilities", func(a *adapter) { a.capabilities = nil }},
+		{"checks", func(a *adapter) { delete(a.capabilities, "checks") }},
+		{"interactions", func(a *adapter) { a.capabilities["interactions"] = CapabilityStatus{Supported: false, Reason: "   "} }},
+		{"checks", func(a *adapter) { a.capabilities["checks"] = CapabilityStatus{Supported: true, Reason: "unexpected"} }},
+		{"bogus_cap", func(a *adapter) { a.capabilities["bogus_cap"] = supportedCapability() }},
 	}
 
 	for _, tc := range cases {

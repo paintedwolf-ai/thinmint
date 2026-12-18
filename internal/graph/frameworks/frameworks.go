@@ -242,6 +242,21 @@ func (s *Set) Members(surface, kind, value, effect string) []string {
 	return out
 }
 
+// Frameworks returns the sorted names of framework tables that bind on surface.
+func (s *Set) Frameworks(surface string) []string {
+	if s == nil {
+		s = defaults
+	}
+	var out []string
+	for _, t := range s.Tables {
+		if t.surface(surface) {
+			out = append(out, t.Framework)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 //go:embed tables/*.yaml
 var builtin embed.FS
 

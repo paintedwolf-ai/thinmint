@@ -1,0 +1,678 @@
+package graph
+
+import (
+	"fmt"
+	"maps"
+	"strings"
+	"testing"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+type matrixKey struct {
+	capability string
+	surface    string
+}
+
+// capabilityCell holds either a paired positive + control fixture exercising
+// one (capability, surface) cell, or the recorded unsupported reason matching
+// the adapter's registration.
+type capabilityCell struct {
+	Unsupported string
+	Support     map[string]string
+	Path        string
+	Positive    string
+	Control     string
+	Verify      func(tests []*Test) bool
+}
+
+func runMatrixFixture(t *testing.T, path, src string, support map[string]string) []*Test {
+	t.Helper()
+	files := make(map[string]string, len(support)+1)
+	for k, v := range support {
+		files[k] = v
+	}
+	files[path] = src
+	return withTables(t, fw.Builtin(), files)
+}
+
+func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == "equal" && len(c.Operands) >= 2 &&
+				c.Operands[0].Name == callName && c.Operands[1].Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasPathWithEqualCheck(tests []*Test) bool {
+	for _, x := range tests {
+		for _, p := range x.Paths {
+			for _, c := range p.Checks {
+				if c.Kind == "equal" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func hasUncheckedPassingPath(tests []*Test) bool {
+	for _, x := range tests {
+		for _, p := range x.Paths {
+			if p.Successful && len(p.Checks) == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasInteractionCheck(tests []*Test) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == "interaction" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// defaultCapabilityVerifier returns the shared behavioral predicate for each
+// capability: true on Positive, false on Control.
+var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
+	"declarations": func(tests []*Test) bool {
+		return len(tests) == 1 && !tests[0].Skipped
+	},
+	"checks": func(tests []*Test) bool {
+		return hasEqualCallLiteral(tests, "f", "3")
+	},
+	"fatality": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Paths) > 0 && !hasPathWithEqualCheck(tests)
+	},
+	"setup_scope": func(tests []*Test) bool {
+		return hasEqualCallLiteral(tests, "f", "3")
+	},
+	"declared_rows": func(tests []*Test) bool {
+		return len(tests) >= 2 && hasEqualCallLiteral(tests, "f", "2") && hasEqualCallLiteral(tests, "f", "4")
+	},
+	"branches_and_loops": func(tests []*Test) bool {
+		return len(tests) == 1 && hasUncheckedPassingPath(tests)
+	},
+	"value_flow": func(tests []*Test) bool {
+		return hasEqualCallLiteral(tests, "f", "3")
+	},
+	"interactions": func(tests []*Test) bool {
+		return len(tests) == 1 && hasInteractionCheck(tests)
+	},
+}
+
+func webCapabilityCells(surface, ext string) map[matrixKey]capabilityCell {
+	p := func(stem string) string { return stem + ".test." + ext }
+	jsxDecl := `test("works", () => { expect(f(1)).toBe(3) })`
+	jsxSkip := `test.skip("works", () => { expect(f(1)).toBe(3) })`
+	if surface == "tsx" {
+		jsxDecl = `test("works", () => { const el = <div />; expect(f(el)).toBe(3) })`
+		jsxSkip = `test.skip("works", () => { const el = <div />; expect(f(el)).toBe(3) })`
+	}
+	return map[matrixKey]capabilityCell{
+		{"declarations", surface}: {
+			Path:     p("decl"),
+			Positive: jsxDecl,
+			Control:  jsxSkip,
+		},
+		{"checks", surface}: {
+			Path:     p("check"),
+			Positive: `test("check", () => { expect(f(1)).toBe(3) })`,
+			Control:  `test("check", () => { checkEqual(f(1), 3) })`,
+		},
+		{"fatality", surface}: {
+			Path:     p("fatal"),
+			Positive: `test("fatal", () => { assert.fail(); expect(f(1)).toBe(3) })`,
+			Control:  `test("fatal", () => { if (false) { assert.fail() } expect(f(1)).toBe(3) })`,
+		},
+		{"setup_scope", surface}: {
+			Path: p("setup"),
+			Positive: `describe("suite", () => {
+  let got
+  beforeEach(() => { got = f(1) })
+  test("reads setup", () => { expect(got).toBe(3) })
+})`,
+			Control: `describe("suite", () => {
+  let got
+  beforeEach(() => { got = 3 })
+  test("reads setup", () => { expect(got).toBe(3) })
+})`,
+		},
+		{"declared_rows", surface}: {
+			Path:     p("rows"),
+			Positive: `test.each([[1, 2], [3, 4]])("row", (a, b) => { expect(f(a)).toBe(b) })`,
+			Control:  `test("row", () => { expect(f(1)).toBe(2) })`,
+		},
+		{"branches_and_loops", surface}: {
+			Path:     p("loop"),
+			Positive: `test("loop", () => { const rows = fetch(); for (const row of rows) { expect(row).toBeTruthy() } })`,
+			Control:  `test("loop", () => { const rows = fetch(); expect(rows.length).toBeGreaterThan(0); for (const row of rows) { expect(row).toBeTruthy() } })`,
+		},
+		{"value_flow", surface}: {
+			Path:     p("flow"),
+			Positive: `test("flow", () => { const x = f(1); let y = x; expect(y).toBe(3) })`,
+			Control:  `test("flow", () => { const x = f(1); let y = x; y = 3; expect(y).toBe(3) })`,
+		},
+		{"interactions", surface}: {
+			Path:     p("interact"),
+			Positive: `test("mock", () => { const m = vi.fn().mockReturnValue(3); m(); expect(m).toHaveBeenCalledOnce() })`,
+			Control:  `test("mock", () => { const m = vi.fn().mockReturnValue(3); expect(m()).toBe(3) })`,
+		},
+	}
+}
+
+func buildCapabilityMatrixFixtures() map[matrixKey]capabilityCell {
+	cells := map[matrixKey]capabilityCell{
+		// Go
+		{"declarations", "go"}: {
+			Path:     "decl_test.go",
+			Positive: "package p\nimport \"testing\"\nfunc TestWorks(t *testing.T) { if f(1) != 3 { t.Fatal() } }\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestWorks(t *testing.T) { t.Skip(); if f(1) != 3 { t.Fatal() } }\n",
+		},
+		{"checks", "go"}: {
+			Path:     "check_test.go",
+			Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestCheck(t *testing.T) { assert.Equal(t, 3, f(1)) }\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestCheck(t *testing.T) { checkEqual(t, 3, f(1)) }\n",
+		},
+		{"fatality", "go"}: {
+			Path:     "fatal_test.go",
+			Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestFatal(t *testing.T) { t.Fatal(); assert.Equal(t, 3, f(1)) }\n",
+			Control:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestFatal(t *testing.T) { t.Error(); assert.Equal(t, 3, f(1)) }\n",
+		},
+		{"setup_scope", "go"}: {
+			Path:     "setup_test.go",
+			Positive: "package p\nimport \"testing\"\nfunc TestSetup(t *testing.T) {\n\tgot := f(1)\n\tt.Run(\"sub\", func(t *testing.T) { if got != 3 { t.Fatal() } })\n}\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestSetup(t *testing.T) {\n\tgot := 3\n\tt.Run(\"sub\", func(t *testing.T) { if got != 3 { t.Fatal() } })\n}\n",
+		},
+		{"declared_rows", "go"}: {
+			Path: "rows_test.go",
+			Positive: `package p
+import "testing"
+func TestRows(t *testing.T) {
+	cases := []struct{ name string; in, want int }{
+		{name: "a", in: 1, want: 2},
+		{name: "b", in: 3, want: 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if f(tc.in) != tc.want { t.Fatal() }
+		})
+	}
+}
+`,
+			Control: `package p
+import "testing"
+func TestRows(t *testing.T) {
+	if f(1) != 2 { t.Fatal() }
+}
+`,
+		},
+		{"branches_and_loops", "go"}: {
+			Path:     "loop_test.go",
+			Positive: "package p\nimport \"testing\"\nfunc TestLoop(t *testing.T) { rows := fetch(); for _, row := range rows { if row == nil { t.Fatal() } } }\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestLoop(t *testing.T) { rows := fetch(); if len(rows) == 0 { t.Fatal() }; for _, row := range rows { if row == nil { t.Fatal() } } }\n",
+		},
+		{"value_flow", "go"}: {
+			Path:     "flow_test.go",
+			Positive: "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := x; if y != 3 { t.Fatal() } }\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := x; y = 3; if y != 3 { t.Fatal() } }\n",
+		},
+		{"interactions", "go"}: {
+			Unsupported: "no built-in Go mock framework table",
+		},
+
+		// Python
+		{"declarations", "py"}: {
+			Path:     "test_decl.py",
+			Positive: "def test_works():\n    assert f(1) == 3\n",
+			Control:  "import pytest\n\n@pytest.mark.skip\ndef test_works():\n    assert f(1) == 3\n",
+		},
+		{"checks", "py"}: {
+			Path:     "test_check.py",
+			Positive: "def test_check(self):\n    self.assertEqual(f(1), 3)\n",
+			Control:  "def test_check(self):\n    check_equal(f(1), 3)\n",
+		},
+		{"fatality", "py"}: {
+			Path:     "test_fatal.py",
+			Positive: "def test_fatal():\n    assert False\n    assert f(1) == 3\n",
+			Control:  "def test_fatal():\n    if False:\n        assert False\n    assert f(1) == 3\n",
+		},
+		{"setup_scope", "py"}: {
+			Unsupported: "unittest setUp methods and pytest fixtures are not lowered into test setup",
+		},
+		{"declared_rows", "py"}: {
+			Path:     "test_rows.py",
+			Positive: "import pytest\n\n@pytest.mark.parametrize('a,b', [(1, 2), (3, 4)])\ndef test_rows(a, b):\n    assert f(a) == b\n",
+			Control:  "def test_rows():\n    assert f(1) == 2\n",
+		},
+		{"branches_and_loops", "py"}: {
+			Path:     "test_loop.py",
+			Positive: "def test_loop():\n    for row in fetch():\n        assert row\n",
+			Control:  "def test_loop():\n    rows = fetch()\n    assert rows\n    for row in rows:\n        assert row\n",
+		},
+		{"value_flow", "py"}: {
+			Path:     "test_flow.py",
+			Positive: "def test_flow():\n    x = f(1)\n    y = x\n    assert y == 3\n",
+			Control:  "def test_flow():\n    x = f(1)\n    y = x\n    y = 3\n    assert y == 3\n",
+		},
+		{"interactions", "py"}: {
+			Path:     "test_interact.py",
+			Positive: "def test_mock():\n    m = Mock(return_value=3)\n    m()\n    m.assert_called_once()\n",
+			Control:  "def test_mock():\n    m = Mock(return_value=3)\n    assert m() == 3\n",
+		},
+
+		// Rust
+		{"declarations", "rs"}: {
+			Path:     "decl.rs",
+			Positive: "#[test]\nfn works() { assert_eq!(f(1), 3); }\n",
+			Control:  "#[test]\n#[ignore]\nfn works() { assert_eq!(f(1), 3); }\n",
+		},
+		{"checks", "rs"}: {
+			Path:     "check.rs",
+			Positive: "#[test]\nfn check() { assert_eq!(f(1), 3); }\n",
+			Control:  "#[test]\nfn check() { check_equal(f(1), 3); }\n",
+		},
+		{"fatality", "rs"}: {
+			Path:     "fatal.rs",
+			Positive: "#[test]\nfn fatal() { panic!(\"stop\"); assert_eq!(f(1), 3); }\n",
+			Control:  "#[test]\nfn fatal() { if false { panic!(\"stop\"); } assert_eq!(f(1), 3); }\n",
+		},
+		{"setup_scope", "rs"}: {
+			Unsupported: "standard #[test] functions have no built-in setup hook",
+		},
+		{"declared_rows", "rs"}: {
+			Unsupported: "standard #[test] functions have no built-in parametrized row attribute",
+		},
+		{"branches_and_loops", "rs"}: {
+			Path:     "loop.rs",
+			Positive: "#[test]\nfn rows() { let rows = fetch(); for row in rows { assert!(row.valid()); } }\n",
+			Control:  "#[test]\nfn rows() { let rows = fetch(); assert_ne!(rows.len(), 0); for row in rows { assert!(row.valid()); } }\n",
+		},
+		{"value_flow", "rs"}: {
+			Path:     "flow.rs",
+			Positive: "#[test]\nfn flow() { let x = f(1); let y = x; assert_eq!(y, 3); }\n",
+			Control:  "#[test]\nfn flow() { let x = f(1); let mut y = x; y = 3; assert_eq!(y, 3); }\n",
+		},
+		{"interactions", "rs"}: {
+			Unsupported: "no built-in Rust mock double setup",
+		},
+	}
+
+	for _, w := range []struct{ surface, ext string }{
+		{"js", "js"},
+		{"ts", "ts"},
+		{"tsx", "tsx"},
+	} {
+		maps.Copy(cells, webCapabilityCells(w.surface, w.ext))
+	}
+	return cells
+}
+
+func validateCapabilityMatrix(caps []CapabilityInfo, surfaces []SurfaceInfo, cells map[matrixKey]capabilityCell) error {
+	capSet := make(map[string]bool, len(caps))
+	for _, c := range caps {
+		capSet[c.ID] = true
+	}
+	surfaceSet := make(map[string]bool, len(surfaces))
+	for _, s := range surfaces {
+		surfaceSet[s.Name] = true
+	}
+
+	for _, c := range caps {
+		for _, s := range surfaces {
+			key := matrixKey{c.ID, s.Name}
+			cell, ok := cells[key]
+			if !ok {
+				return fmt.Errorf("capability matrix missing cell (%q, %q)", c.ID, s.Name)
+			}
+			st, hasStatus := s.Capabilities[c.ID]
+			if !hasStatus {
+				return fmt.Errorf("surface %q missing registered status for capability %q", s.Name, c.ID)
+			}
+			if st.Supported {
+				if cell.Unsupported != "" {
+					return fmt.Errorf("cell (%q, %q) is marked unsupported, but adapter declares it supported", c.ID, s.Name)
+				}
+				if cell.Path == "" || cell.Positive == "" || cell.Control == "" {
+					return fmt.Errorf("supported cell (%q, %q) must provide Path, Positive, and Control fixtures", c.ID, s.Name)
+				}
+			} else {
+				if strings.TrimSpace(cell.Unsupported) == "" {
+					return fmt.Errorf("unsupported cell (%q, %q) has no reason", c.ID, s.Name)
+				}
+				if cell.Unsupported != st.Reason {
+					return fmt.Errorf("unsupported cell (%q, %q) reason %q does not match adapter reason %q", c.ID, s.Name, cell.Unsupported, st.Reason)
+				}
+				if cell.Positive != "" || cell.Control != "" {
+					return fmt.Errorf("unsupported cell (%q, %q) must not provide positive/control fixtures", c.ID, s.Name)
+				}
+			}
+		}
+	}
+
+	for key := range cells {
+		if !capSet[key.capability] {
+			return fmt.Errorf("capability matrix contains unknown capability %q", key.capability)
+		}
+		if !surfaceSet[key.surface] {
+			return fmt.Errorf("capability matrix contains unknown surface %q", key.surface)
+		}
+	}
+	return nil
+}
+
+func TestCapabilityMatrixFixtures(t *testing.T) {
+	caps := Capabilities()
+	surfaces := Surfaces()
+	cells := buildCapabilityMatrixFixtures()
+
+	if err := validateCapabilityMatrix(caps, surfaces, cells); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range caps {
+		for _, s := range surfaces {
+			cell := cells[matrixKey{c.ID, s.Name}]
+			if cell.Unsupported != "" {
+				continue
+			}
+			verify := cell.Verify
+			if verify == nil {
+				verify = defaultCapabilityVerifier[c.ID]
+			}
+			if verify == nil {
+				t.Fatalf("no verifier for capability %q", c.ID)
+			}
+			t.Run(c.ID+"/"+s.Name, func(t *testing.T) {
+				pos := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
+				if !verify(pos) {
+					t.Errorf("positive fixture for (%s, %s) did not satisfy capability verifier (tests=%d)", c.ID, s.Name, len(pos))
+				}
+				ctrl := runMatrixFixture(t, cell.Path, cell.Control, cell.Support)
+				if verify(ctrl) {
+					t.Errorf("control fixture for (%s, %s) unexpectedly satisfied capability verifier (tests=%d)", c.ID, s.Name, len(ctrl))
+				}
+			})
+		}
+	}
+}
+
+func TestCapabilityMatrixMissingCellRejected(t *testing.T) {
+	caps := append(Capabilities(), CapabilityInfo{ID: "synthetic_cap", Name: "Synthetic"})
+	surfaces := Surfaces()
+	for i := range surfaces {
+		surfaces[i].Capabilities = maps.Clone(surfaces[i].Capabilities)
+		surfaces[i].Capabilities["synthetic_cap"] = supportedCapability()
+	}
+	cells := buildCapabilityMatrixFixtures()
+
+	err := validateCapabilityMatrix(caps, surfaces, cells)
+	if err == nil {
+		t.Fatal("expected error for missing cell, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "synthetic_cap") || !strings.Contains(msg, surfaces[0].Name) {
+		t.Errorf("error %q must name missing capability %q and surface %q", msg, "synthetic_cap", surfaces[0].Name)
+	}
+}
+
+func TestCapabilityMatrixUnsupportedWithoutReasonRejected(t *testing.T) {
+	caps := Capabilities()
+	surfaces := Surfaces()
+	cells := buildCapabilityMatrixFixtures()
+
+	// Clear the reason on an existing unsupported cell.
+	cells[matrixKey{"interactions", "go"}] = capabilityCell{Unsupported: "   "}
+
+	err := validateCapabilityMatrix(caps, surfaces, cells)
+	if err == nil {
+		t.Fatal("expected error for unsupported cell with no reason, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "interactions") || !strings.Contains(msg, "go") || !strings.Contains(msg, "reason") {
+		t.Errorf("error %q must name cell (interactions, go) and missing reason", msg)
+	}
+}
+
+type frameworkKey struct {
+	surface   string
+	framework string
+}
+
+type frameworkFixture struct {
+	Path   string
+	Source string
+	Verify func(tests []*Test) bool
+}
+
+func webFrameworkFixtures(surface, ext string) map[frameworkKey]frameworkFixture {
+	p := func(stem string) string { return stem + ".test." + ext }
+	return map[frameworkKey]frameworkFixture{
+		{surface, "chai-assert"}: {
+			Path:   p("fw_chai_assert"),
+			Source: `import { assert } from "chai"; test("x", () => { assert.equal(f(1), 3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "chai-expect"}: {
+			Path:   p("fw_chai_expect"),
+			Source: `import { expect } from "chai"; test("x", () => { expect(f(1)).to.equal(3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "console"}: {
+			Path:   p("fw_console"),
+			Source: `test("x", () => { const v = f(1); console.log(v) })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) == 0
+			},
+		},
+		{surface, "expect"}: {
+			Path:   p("fw_expect"),
+			Source: `test("x", () => { expect(f(1)).toBe(3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "expect-type"}: {
+			Path:   p("fw_expect_type"),
+			Source: `import { expectTypeOf } from "vitest"; test("x", () => { expectTypeOf(f(1)).toBeNumber() })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) == 0
+			},
+		},
+		{surface, "node-assert"}: {
+			Path:   p("fw_assert"),
+			Source: `test("x", () => { assert.strictEqual(f(1), 3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "tape"}: {
+			Path:   p("fw_tape"),
+			Source: `import test from "tape"; test("x", (t) => { t.equal(f(1), 3); t.end() })`,
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "tape"
+			},
+		},
+		{surface, "testing-library"}: {
+			Path:   p("fw_tl"),
+			Source: `import { render } from "@testing-library/react"; test("x", () => { const v = render(f(1)); expect(v).toBeTruthy() })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) > 0
+			},
+		},
+		{surface, "unittest-mock"}: {
+			Path:   p("fw_mock"),
+			Source: `test("x", () => { m.assert_called_once() })`,
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{surface, "web-runners"}: {
+			Path:   p("fw_runner"),
+			Source: `import { test } from "vitest"; test("x", () => { expect(f(1)).toBe(3) })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && tests[0].Framework == "vitest"
+			},
+		},
+	}
+}
+
+func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
+	out := map[frameworkKey]frameworkFixture{
+		{"go", "go-testing"}: {
+			Path:   "fw_testing_test.go",
+			Source: "package p\nimport \"testing\"\nfunc TestX(t *testing.T) { t.Skip() }\n",
+			Verify: func(tests []*Test) bool { return len(tests) == 1 && tests[0].Skipped },
+		},
+		{"go", "testify"}: {
+			Path:   "fw_testify_test.go",
+			Source: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestX(t *testing.T) { assert.Equal(t, 3, f(1)) }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"go", "testify-suite"}: {
+			Path:   "fw_suite_test.go",
+			Source: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/suite\"\n)\nvar _ = suite.Suite{}\nfunc TestX(t *testing.T) { if f(1) != 3 { t.Fatal() } }\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && tests[0].Framework == "testify"
+			},
+		},
+		{"py", "numpy"}: {
+			Path:   "test_fw_numpy.py",
+			Source: "import numpy as np\n\ndef test_x():\n    np.testing.assert_equal(f(1), 3)\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "numpy_equal"
+			},
+		},
+		{"py", "numpy-testing"}: {
+			Path:   "test_fw_numpy_testing.py",
+			Source: "from numpy.testing import assert_equal\n\ndef test_x():\n    assert_equal(f(1), 3)\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "numpy_equal"
+			},
+		},
+		{"py", "pytest"}: {
+			Path:   "test_fw_pytest.py",
+			Source: "import pytest\n\ndef test_x():\n    pytest.skip()\n",
+			Verify: func(tests []*Test) bool { return len(tests) == 1 && tests[0].Skipped },
+		},
+		{"py", "pytest-fixtures"}: {
+			Path:   "test_fw_pytest_fixtures.py",
+			Source: "def test_x(monkeypatch):\n    with monkeypatch.context():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-builtins"}: {
+			Path:   "test_fw_python_builtins.py",
+			Source: "def test_x():\n    with open('a'):\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-mock-patch"}: {
+			Path:   "test_fw_python_mock_patch.py",
+			Source: "from unittest.mock import patch\n\ndef test_x():\n    with patch('m.g'):\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-tempfile"}: {
+			Path:   "test_fw_python_tempfile.py",
+			Source: "import tempfile\n\ndef test_x():\n    with tempfile.TemporaryDirectory():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-warnings"}: {
+			Path:   "test_fw_python_warnings.py",
+			Source: "import warnings\n\ndef test_x():\n    with warnings.catch_warnings():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "unittest"}: {
+			Path:   "test_fw_unittest.py",
+			Source: "def test_x(self):\n    self.assertEqual(f(1), 3)\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"py", "unittest-mock"}: {
+			Path:   "test_fw_mock.py",
+			Source: "def test_x():\n    m.assert_called_once()\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"rs", "assert-matches"}: {
+			Path:   "fw_assert_matches.rs",
+			Source: "use assert_matches::assert_matches;\n#[test]\nfn x() { assert_matches!(f(1), Ok(_)); }\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "variant"
+			},
+		},
+		{"rs", "pretty-assertions"}: {
+			Path:   "fw_pretty_assertions.rs",
+			Source: "use pretty_assertions::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"rs", "rust-assert"}: {
+			Path:   "fw_assert.rs",
+			Source: "#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"rs", "similar-asserts"}: {
+			Path:   "fw_similar_asserts.rs",
+			Source: "use similar_asserts::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"rs", "unittest-mock"}: {
+			Path:   "fw_mock.rs",
+			Source: "#[test]\nfn x() { m.assert_called_once(); }\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+	}
+	for _, w := range []struct{ surface, ext string }{
+		{"js", "js"},
+		{"ts", "ts"},
+		{"tsx", "tsx"},
+	} {
+		maps.Copy(out, webFrameworkFixtures(w.surface, w.ext))
+	}
+	return out
+}
+
+func validateFrameworkCoverage(surfaces []SurfaceInfo, conventions *fw.Set, fixtures map[frameworkKey]frameworkFixture) error {
+	for _, s := range surfaces {
+		for _, name := range conventions.Frameworks(s.Name) {
+			if _, ok := fixtures[frameworkKey{s.Name, name}]; !ok {
+				return fmt.Errorf("claimed framework (%q, %q) has no fixture exercising it", s.Name, name)
+			}
+		}
+	}
+	return nil
+}
+
+func TestCapabilityMatrixFrameworksExercised(t *testing.T) {
+	surfaces := Surfaces()
+	conventions := fw.Builtin()
+	fixtures := buildFrameworkFixtures()
+
+	if err := validateFrameworkCoverage(surfaces, conventions, fixtures); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, s := range surfaces {
+		for _, name := range conventions.Frameworks(s.Name) {
+			fx := fixtures[frameworkKey{s.Name, name}]
+			t.Run(s.Name+"/"+name, func(t *testing.T) {
+				tests := runMatrixFixture(t, fx.Path, fx.Source, nil)
+				if !fx.Verify(tests) {
+					t.Errorf("framework fixture (%s, %s) failed verification (tests=%d)", s.Name, name, len(tests))
+				}
+			})
+		}
+	}
+
+	// Countercase: removing any fixture for a claimed framework fails validation.
+	incomplete := maps.Clone(fixtures)
+	delete(incomplete, frameworkKey{"go", "testify"})
+	err := validateFrameworkCoverage(surfaces, conventions, incomplete)
+	if err == nil {
+		t.Fatal("expected error for unexercised claimed framework, got nil")
+	}
+	if !strings.Contains(err.Error(), "go") || !strings.Contains(err.Error(), "testify") {
+		t.Errorf("error %q must name unexercised surface and framework", err.Error())
+	}
+}

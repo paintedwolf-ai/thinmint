@@ -10,16 +10,18 @@
 
 ## Supported surfaces
 
-| Source | Recognized examples | Important limits |
-| --- | --- | --- |
-| Go | `_test.go`, testing functions, subtests, keyed table rows, failure branches, selected assert and require calls | No general package loader, interface dispatch or build-tag evaluation |
-| Python | Test functions, pytest cases, assertions, selected unittest checks and mock calls | No fixture execution, dynamic attributes or general import machinery |
-| JavaScript | Test callbacks, expect chains, selected assert methods and static rows | Dynamic registration, aliases and asynchronous failure behavior can be unresolved |
-| TypeScript | The same test forms with a separate TypeScript grammar | Optional [checker-assisted bindings](resolution.md) without project configuration or transpilation |
-| TSX | The same checks in files parsed with the TSX grammar | No component rendering or DOM execution |
-| Rust | Test attributes, assertion macros and selected variants | No macro expansion, crate build or trait solving |
+<!-- BEGIN GENERATED: thinmint languages --format markdown -->
+| Surface | Extensions | Frameworks | Declarations | Checks | Fatality | Setup scope | Declared rows | Branches and loops | Value flow | Interactions |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Go (`go`) | `.go` | `go-testing`, `testify`, `testify-suite` | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Go mock framework table |
+| Python (`py`) | `.py` | `numpy`, `numpy-testing`, `pytest`, `pytest-fixtures`, `python-builtins`, `python-mock-patch`, `python-tempfile`, `python-warnings`, `unittest`, `unittest-mock` | supported | supported | supported | unsupported: unittest setUp methods and pytest fixtures are not lowered into test setup | supported | supported | supported | supported |
+| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| TSX (`tsx`) | `.tsx` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| Rust (`rs`) | `.rs` | `assert-matches`, `pretty-assertions`, `rust-assert`, `similar-asserts`, `unittest-mock` | supported | supported | supported | unsupported: standard #[test] functions have no built-in setup hook | unsupported: standard #[test] functions have no built-in parametrized row attribute | supported | supported | unsupported: no built-in Rust mock double setup |
+<!-- END GENERATED: thinmint languages --format markdown -->
 
-See [file discovery](../internal/graph/parser.go), [declarations](../internal/graph/discover.go), [framework operands](../internal/graph/assert.go) and the [paired fixtures](../rules_test.go). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. The six surfaces share the rule catalog. The facts available for individual constructs vary.
+Generated from registered adapters and framework tables with `thinmint languages --format markdown`. See [adapter registrations](../internal/graph/adapter.go), [file discovery](../internal/graph/parser.go), [declarations](../internal/graph/discover.go), [framework operands](../internal/graph/assert.go) and the [paired capability fixtures](../internal/graph/capability_matrix_test.go). Optional [checker-assisted bindings](resolution.md) are available for Go and TypeScript without project configuration or transpilation. Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
 ## Revision selection
 

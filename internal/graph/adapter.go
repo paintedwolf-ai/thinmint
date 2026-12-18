@@ -2,6 +2,7 @@ package graph
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ type SurfaceInfo struct {
 	DisplayName      string
 	Extensions       []string
 	DefaultFramework string
+	Capabilities     map[string]CapabilityStatus
 }
 
 // adapter encapsulates all language-specific structure for one surface:
@@ -29,6 +31,7 @@ type adapter struct {
 	testFile         func(path, stem string) bool
 	grammar          func() unsafe.Pointer
 	defaultFramework string
+	capabilities     map[string]CapabilityStatus
 
 	// Required structural hooks.
 	params     func(s source, n *node) []string
@@ -175,6 +178,26 @@ func validateAdapter(a *adapter) error {
 	if a.messageOf == nil {
 		return missing("messageOf")
 	}
+	if a.capabilities == nil {
+		return missing("capabilities")
+	}
+	for _, cap := range sharedCapabilities {
+		st, ok := a.capabilities[cap.ID]
+		if !ok {
+			return fmt.Errorf("adapter %q: missing capability status for %q", surface, cap.ID)
+		}
+		if !st.Supported && strings.TrimSpace(st.Reason) == "" {
+			return fmt.Errorf("adapter %q: unsupported capability %q has empty reason", surface, cap.ID)
+		}
+		if st.Supported && strings.TrimSpace(st.Reason) != "" {
+			return fmt.Errorf("adapter %q: supported capability %q must not carry an unsupported reason", surface, cap.ID)
+		}
+	}
+	for id := range a.capabilities {
+		if !knownCapability(id) {
+			return fmt.Errorf("adapter %q: unknown capability %q", surface, id)
+		}
+	}
 	return nil
 }
 
@@ -216,6 +239,7 @@ func Surfaces() []SurfaceInfo {
 			DisplayName:      a.displayName,
 			Extensions:       slices.Clone(a.extensions),
 			DefaultFramework: a.defaultFramework,
+			Capabilities:     maps.Clone(a.capabilities),
 		})
 	}
 	return out
