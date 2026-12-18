@@ -44,7 +44,9 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		unwrapCast: unwrapCast,
+		unwrapCast:       unwrapCast,
+		expectedFailures: true,
+		settlement:       true,
 
 		params: defaultParams,
 

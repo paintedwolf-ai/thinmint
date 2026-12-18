@@ -110,6 +110,62 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 	"interactions": func(tests []*Test) bool {
 		return len(tests) == 1 && hasInteractionCheck(tests)
 	},
+	"receiver_methods": func(tests []*Test) bool {
+		return len(tests) == 1 && !tests[0].Incomplete() && hasEqualCallLiteral(tests, "c.total", "2")
+	},
+	"expected_failures": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.BroadFailure {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"settlement": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Unsettled {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"snapshots": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Variant == "snapshot" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"tolerances": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "allclose" || (c.Kind == "equal" && len(c.Operands) >= 3) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"lenient_marks": func(tests []*Test) bool {
+		return len(tests) == 1 && tests[0].LenientMark
+	},
+	"ambient_reads": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.Ambient {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 func webCapabilityCells(surface, ext string) map[matrixKey]capabilityCell {
@@ -643,6 +699,74 @@ TEST(RowTest, Single) {
 		{"tsx", "tsx"},
 	} {
 		maps.Copy(cells, webCapabilityCells(w.surface, w.ext))
+		p := func(stem string) string { return stem + ".test." + w.ext }
+		cells[matrixKey{"expected_failures", w.surface}] = capabilityCell{
+			Path:     p("throws"),
+			Positive: `test("broad", () => { expect(() => f(1)).toThrow(); })`,
+			Control:  `test("specific", () => { expect(() => f(1)).toThrow(RangeError); })`,
+		}
+		cells[matrixKey{"settlement", w.surface}] = capabilityCell{
+			Path:     p("settle"),
+			Positive: `test("unsettled", () => { fetch(1).then((x) => { expect(x).toBe(3); }); })`,
+			Control:  `test("settled", async () => { const x = await fetch(1); expect(x).toBe(3); })`,
+		}
+		cells[matrixKey{"snapshots", w.surface}] = capabilityCell{
+			Path:     p("snap"),
+			Positive: `test("snap", () => { expect(f(1)).toMatchSnapshot(); })`,
+			Control:  `test("value", () => { expect(f(1)).toBe(3); })`,
+		}
+		cells[matrixKey{"tolerances", w.surface}] = capabilityCell{
+			Path:     p("tol"),
+			Positive: `import { expect } from "chai"; test("near", () => { expect(f(1)).to.be.closeTo(3, 0.1); })`,
+			Control:  `import { expect } from "chai"; test("exact", () => { expect(f(1)).to.equal(3); })`,
+		}
+	}
+
+	// Paired fixtures for baseline-supported derived capabilities on non-web surfaces.
+	cells[matrixKey{"expected_failures", "py"}] = capabilityCell{
+		Path:     "test_throws.py",
+		Positive: "import pytest\ndef test_broad():\n    with pytest.raises(Exception):\n        f(1)\n",
+		Control:  "import pytest\ndef test_specific():\n    with pytest.raises(ValueError):\n        f(1)\n",
+	}
+	cells[matrixKey{"settlement", "go"}] = capabilityCell{
+		Path:     "settle_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestUnsettled(t *testing.T) {\n\tgo func() {\n\t\tif f(1) != 3 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestSettled(t *testing.T) {\n\tif f(1) != 3 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+	}
+	cells[matrixKey{"tolerances", "py"}] = capabilityCell{
+		Path:     "test_tol.py",
+		Positive: "from numpy.testing import assert_allclose\ndef test_near():\n    assert_allclose(f(1), 3.0)\n",
+		Control:  "def test_exact():\n    assert f(1) == 3.0\n",
+	}
+	cells[matrixKey{"tolerances", "php"}] = capabilityCell{
+		Path:     "TolTest.php",
+		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TolTest extends TestCase {\n  public function testNear() {\n    $this->assertEqualsWithDelta(3.0, f(1), 0.1);\n  }\n}\n",
+		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TolTest extends TestCase {\n  public function testExact() {\n    $this->assertEquals(3.0, f(1));\n  }\n}\n",
+	}
+	cells[matrixKey{"tolerances", "cpp"}] = capabilityCell{
+		Path:     "tol_test.cc",
+		Positive: "#include <gtest/gtest.h>\nTEST(TolSuite, Near) { EXPECT_NEAR(f(1), 3.0, 0.1); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(TolSuite, Exact) { EXPECT_EQ(f(1), 3); }\n",
+	}
+	cells[matrixKey{"lenient_marks", "py"}] = capabilityCell{
+		Path:     "test_mark.py",
+		Positive: "import pytest\n@pytest.mark.xfail\ndef test_lenient():\n    assert f(1) == 3\n",
+		Control:  "import pytest\n@pytest.mark.xfail(strict=True)\ndef test_strict():\n    assert f(1) == 3\n",
+	}
+
+	// Unsupported derived cells carry the derived reason; flipping a surface to
+	// supported in a later card fails validateCapabilityMatrix until paired
+	// fixtures are added above.
+	for _, s := range Surfaces() {
+		for _, c := range derivedCapabilities {
+			key := matrixKey{c.ID, s.Name}
+			if _, exists := cells[key]; !exists {
+				st := s.Capabilities[c.ID]
+				if !st.Supported {
+					cells[key] = capabilityCell{Unsupported: st.Reason}
+				}
+			}
+		}
 	}
 	return cells
 }

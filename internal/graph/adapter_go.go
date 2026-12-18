@@ -36,6 +36,7 @@ func goAdapter() *adapter {
 		skipDirectCall:      true,
 		subtestInBlock:      true,
 		numberCardinality:   true,
+		settlement:          true,
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
