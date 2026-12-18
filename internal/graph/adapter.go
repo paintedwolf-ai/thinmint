@@ -128,6 +128,7 @@ func init() {
 		tsxAdapter(),
 		rustAdapter(),
 		javaAdapter(),
+		kotlinAdapter(),
 	} {
 		registerAdapter(a)
 	}

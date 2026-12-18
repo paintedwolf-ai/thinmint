@@ -1,7 +1,7 @@
 # AssertJ fluent assertions (org.assertj.core.api).
 # The value passed to assertThat is actual at position 0; matcher arguments follow.
 framework: assertj
-surfaces: [java]
+surfaces: [java, kt]
 bind:
   - import: org.assertj.core.api.Assertions
     label: assertj

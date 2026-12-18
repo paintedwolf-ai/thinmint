@@ -1,0 +1,28 @@
+# kotlin.test annotations and top-level assertions.
+# Assertions take expected before actual, with an optional trailing message.
+framework: kotlin-test
+surfaces: [kt]
+bind:
+  - import: kotlin.test
+    label: kotlin-test
+names:
+  Test: {effect: registration, registration: test}
+  BeforeTest: {effect: setup}
+  AfterTest: {effect: teardown}
+  Ignore: {effect: registration, registration: skip}
+  assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertSame: {effect: check, kind: identity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertNotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertContentEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
+  assertFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
+  assertNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
+  assertNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  assertIs: {effect: check, kind: type, operands: {actual: 0, expected: 1}, short: condition, fatal: true}
+  assertIsNot: {effect: check, kind: type, operands: {actual: 0, expected: 1}, negate: true, short: condition, fatal: true}
+  assertContains: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  assertFails: {effect: check, kind: throws, rest: true, fatal: true}
+  assertFailsWith: {effect: check, kind: throws, rest: true, fatal: true}
+  expect: {effect: check, kind: condition, rest: true, fatal: true}
+  fail: {effect: failure, fatal: true}
