@@ -89,7 +89,7 @@ func Registry() query.Registry {
 	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
 	add("error_result literal immutable tracked_read killed text empty_value boolean number wildcard double_derived ambient", "Value")
 	add("production pure total transforms mock_setup", "Operation")
-	add("same_target same_inputs same_state replaces", "Operation", "Operation")
+	add("same_target same_inputs same_state equivalent replaces", "Operation", "Operation")
 	add("overwrites", "Operation", "Value")
 	add("escapes observable", "Effect")
 	add("successful equality_branch early_return conditional caught_failure handler_path", "Path")

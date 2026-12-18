@@ -105,6 +105,7 @@ type Output struct {
 type Operation struct {
 	standardContains bool
 	Discarded        bool
+	WriteState       int
 	goResults        []string
 	Membership       *Membership
 	Summary          *Summary

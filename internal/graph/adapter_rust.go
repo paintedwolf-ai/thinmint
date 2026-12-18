@@ -119,6 +119,17 @@ func rustAdapter() *adapter {
 				})
 				return true
 			}
+			if (method == "expect" && len(args) == 1) || (method == "unwrap_or_else" && len(args) == 1 && strings.Contains(b.text(args[0]), "panic!")) {
+				add(event{
+					op:      "check",
+					name:    "present",
+					variant: "unwrap",
+					at:      b.span(n),
+					expr:    b.text(n),
+					args:    []term{b.term(field(fn, "value"), 0)},
+				})
+				return true
+			}
 			return false
 		},
 

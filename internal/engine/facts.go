@@ -328,6 +328,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
+		case "equivalent":
+			return equivalentOperations(v, other.(*graph.Operation))
 		case "replaces":
 			w := other.(*graph.Operation)
 			return truth(v.PatchTarget != "" && w.Target != "" && v.PatchTarget == w.Target)
