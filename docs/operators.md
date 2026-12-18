@@ -56,8 +56,10 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_pair(CasePair, PairSubstitute)`
 - `accepts_sequence(Test, Value)`
 - `alternatives(Test, Value)`
+- `ambiguous_failure(Check)`
 - `boolean(Value)`
 - `boundary(Check)`
+- `broad_failure(Check)`
 - `call_free(Slice)`
 - `caught_failure(Path)`
 - `check_kind(Check, ObservationKind)`
@@ -85,6 +87,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `establishes(ConstraintObservation, ObservationKind)`
 - `excludes(Check)`
 - `file_constant(Test, Value)`
+- `handler_path(Path)`
 - `identity_projection(Value, Value)`
 - `immutable(Value)`
 - `implies(Check, Check)`

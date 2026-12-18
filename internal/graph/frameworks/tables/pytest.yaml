@@ -5,7 +5,7 @@ bind:
     label: pytest
 names:
   skip: {effect: skip}
-  raises: {effect: check, kind: throws, rest: true, context: expected_failure}
+  raises: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
   warns: {effect: check, kind: throws, rest: true, context: expected_failure}
   mark.skip: {effect: registration, registration: skip}
   mark.skipif: {effect: registration, registration: skip}

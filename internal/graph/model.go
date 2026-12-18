@@ -36,10 +36,13 @@ type Test struct {
 }
 
 type Check struct {
-	CallSite Span
-	Fatal    bool
-	Inert    bool
-	Idle     bool
+	CallSite         Span
+	Fatal            bool
+	Inert            bool
+	Idle             bool
+	BroadFailure     bool
+	AmbiguousFailure bool
+	Caught           *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span
@@ -125,13 +128,13 @@ type Path struct {
 	Assumptions []*Operation
 	// Construct marks a path that passes a construct unknown. It is unknown
 	// from that construct onward.
-	Construct                                                    bool
-	TookThen                                                     bool
-	Checks                                                       []*Check
-	Visits                                                       []*Visit
-	Operations                                                   []*Operation
-	Successful, EarlyReturn, CaughtFailure, Conditional, Unknown bool
-	Steps                                                        []Span
+	Construct                                                                 bool
+	TookThen                                                                  bool
+	Checks                                                                    []*Check
+	Visits                                                                    []*Visit
+	Operations                                                                []*Operation
+	Successful, EarlyReturn, CaughtFailure, HandlerPath, Conditional, Unknown bool
+	Steps                                                                     []Span
 }
 type Visit struct {
 	Loop       *Loop

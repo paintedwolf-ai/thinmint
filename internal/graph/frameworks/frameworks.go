@@ -81,6 +81,8 @@ type Entry struct {
 	Registration string
 	// Arity is the exact argument count the name needs, or -1 for any.
 	Arity int
+	// RootTypes names the root failure types accepted by an expected-failure check.
+	RootTypes []string
 }
 
 // Binding is one structure that establishes a table. Prefix limits which
@@ -543,6 +545,12 @@ func entry(doc query.Document) (Entry, error) {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}
+	}
+	if e.RootTypes, err = f.list("root_types"); err != nil {
+		return e, err
+	}
+	if len(e.RootTypes) > 0 && e.Effect != ExpectedFailure && e.Context != ExpectedFailure && e.Kind != "throws" {
+		return e, doc.Errorf("%q is only valid on expected-failure entries", "root_types")
 	}
 	if ops, ok := f.get("operands"); ok {
 		if !ops.IsObject() {

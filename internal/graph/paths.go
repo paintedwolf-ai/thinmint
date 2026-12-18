@@ -176,6 +176,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					if i.catches && branch.exit == "throw" {
 						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 						branch.CaughtFailure = true
+						branch.HandlerPath = true
 						branch.exit = ""
 						branch.thrown = nil
 						before := len(branch.Checks)
@@ -184,6 +185,16 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 							for k := range branches {
 								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
 									branches[k].failed = true
+								}
+							}
+						}
+					} else if len(i.other) > 0 && branch.exit == "" && !hasCheckStep(i.body) && hasCheckStep(i.other) && hasCallStep(i.body) {
+						if caught, ok := w.fork(branch); ok {
+							caught.HandlerPath = true
+							before := len(caught.Checks)
+							for _, cb := range w.execute(i.other, []route{caught}, catch) {
+								if len(cb.Checks) > before {
+									branches = append(branches, cb)
 								}
 							}
 						}

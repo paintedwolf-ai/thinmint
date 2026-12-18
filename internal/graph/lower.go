@@ -677,6 +677,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			if b.webExpectTypeOf(n) {
 				return []event{{op: "check", name: "type", variant: "expect_type", at: at, expr: b.text(n)}}
 			}
+			if check, ok := b.webExpectAssertions(n); ok {
+				add(check)
+				return events
+			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
 				return events

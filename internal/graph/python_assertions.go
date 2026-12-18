@@ -465,17 +465,32 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return append(asBindings, sub(bodyNode)...)
 	}
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
+	broad := false
+	var aliasName string
+	for _, info := range infos {
+		if info.effect == fw.ExpectedFailure {
+			broad = b.pythonBroadExpectedFailure(info.mgr)
+			if info.alias != nil && kind(info.alias) == "identifier" {
+				aliasName = b.text(info.alias)
+			}
+			break
+		}
+	}
+	var aliasNames []string
+	if aliasName != "" {
+		aliasNames = []string{aliasName}
+	}
 	if len(infos) == 1 && infos[0].alias == nil && singleCall != nil && b.isBroadExceptionCall(infos[0].mgr) {
 		c := b.failureExit(singleCall)
 		c.at = at
 		c.expr = b.text(n)
+		c.broadFailure = broad
 		return []event{c}
 	}
 	if singleCall != nil {
-		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, args: []term{b.term(singleCall, 0)}}
+		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, args: []term{b.term(singleCall, 0)}}
 		return append(asBindings, c)
 	}
-	out := append(asBindings, event{op: "check", at: at, name: "throws", expr: firstExpectedExpr})
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure && pythonRaisesNarrowType(b.source, info.mgr) {
@@ -483,7 +498,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			break
 		}
 	}
-	return append(out, bodyEvents...)
+	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, body: bodyEvents})
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

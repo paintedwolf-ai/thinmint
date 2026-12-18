@@ -46,9 +46,11 @@ names:
   toBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
   toBeLessThanOrEqual: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
   toHaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1}}
-  toThrow: {effect: check, kind: throws, rest: true, callable: true}
-  toThrowError: {effect: check, kind: throws, rest: true, callable: true}
-  throws: {effect: check, kind: throws, rest: true, callable: true}
+  toThrow: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  toThrowError: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  throws: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  assertions: {effect: check, kind: predicate, rest: true, variant: assertion_count}
+  hasAssertions: {effect: check, kind: predicate, rest: true, variant: assertion_count}
   equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
   toHaveBeenCalled: {effect: interaction, kind: interaction, rest: true, bare: true}
   toHaveBeenCalledOnce: {effect: interaction, kind: interaction, rest: true}

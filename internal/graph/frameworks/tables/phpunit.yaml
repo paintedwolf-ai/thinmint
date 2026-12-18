@@ -82,7 +82,7 @@ names:
   fail: {effect: failure, fatal: true}
   markTestSkipped: {effect: skip}
   markTestIncomplete: {effect: skip}
-  expectException: {effect: expected_failure}
+  expectException: {effect: expected_failure, root_types: [Exception, Throwable]}
   expectExceptionMessage: {effect: expected_failure, variant: detail}
   expectExceptionMessageMatches: {effect: expected_failure, variant: detail}
   expectExceptionCode: {effect: expected_failure, variant: detail}
