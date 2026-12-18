@@ -245,3 +245,19 @@ rules:
   witness: source_span
   risk: This check searches the result for an argument supplied to the call. Other checks may still constrain the result.
   advice: Check a property that distinguishes correct output from an echo.
+- id: T655
+  title: Snapshot has no tracked expectation
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - not:
+          fact: [tracked_expectation, item]
+  witness: source_span
+  risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
+  advice: Commit the expected snapshot file or replace it with an explicit inline assertion.

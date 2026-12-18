@@ -276,6 +276,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.AmbiguousFailure)
 		case "unsettled":
 			return truth(v.Unsettled)
+		case "tracked_expectation":
+			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":
 			return implies(v, other.(*graph.Check))
 		case "lost_oracle":

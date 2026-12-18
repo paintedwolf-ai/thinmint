@@ -180,6 +180,13 @@ func buildSnapshot(rev string, paths []string, workers int, compiler bool, ts st
 			return nil, fmt.Errorf("unmerged index entry %q", path)
 		}
 		tracked[path] = true
+		if strings.HasSuffix(path, ".snap") {
+			if rev != "" {
+				s.oids[path] = cols[2]
+			} else if data, rerr := workingFile(path); rerr == nil {
+				s.oids[path] = blobOID(data)
+			}
+		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
 		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" && filepath.Base(path) != "Cargo.toml" {
 			continue
