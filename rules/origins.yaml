@@ -248,3 +248,61 @@ rules:
   witness: source_span
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
+- id: T626
+  title: Any failure satisfies the expectation
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - fact: [broad_failure, item]
+  witness: source_span
+  risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
+  advice: Assert a specific error type, message pattern, or property of the caught failure.
+- id: T627
+  title: Expected failure does not say which call fails
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - fact: [ambiguous_failure, item]
+  witness: source_span
+  risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
+  advice: Keep only the single call expected to fail inside the expected-failure block.
+- id: T628
+  title: Checks run only when a failure is caught
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.paths
+    as: route
+    where:
+      all:
+      - fact: [closed_checks, test]
+      - call: [path.unchecked_success, test, route]
+      - not:
+          fact: [handler_path, route]
+      - exists:
+          from: test.paths
+          as: other
+          where:
+            all:
+            - fact: [handler_path, other]
+            - exists:
+                from: other.checks
+                as: c
+                where:
+                  fact: [contains, test.checks, c]
+  witness: feasible_path
+  risk: Every check sits inside a failure handler, so if the guarded block completes without throwing, the test passes without running any check.
+  advice: Fail explicitly after the guarded call, or use the framework's expected-failure assertion.

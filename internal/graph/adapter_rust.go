@@ -71,7 +71,13 @@ func rustAdapter() *adapter {
 			attrs := b.preceding(n)
 			u.skipped = strings.Contains(attrs, "#[ignore")
 			if strings.Contains(attrs, "#[should_panic") {
-				*setup = append(*setup, event{op: "check", name: "throws", at: u.Span, expr: "should_panic"})
+				*setup = append(*setup, event{
+					op:           "check",
+					name:         "throws",
+					at:           u.Span,
+					expr:         "should_panic",
+					broadFailure: !strings.Contains(attrs, "expected"),
+				})
 			}
 			if strings.Contains(attrs, "quickcheck") && field(n, "return_type") != nil {
 				*setup = append(*setup, event{op: "check", name: "predicate", variant: "property_verdict", at: u.Span, expr: "quickcheck"})

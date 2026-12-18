@@ -261,6 +261,10 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == name)
 		case "inert":
 			return truth(v.Inert)
+		case "broad_failure":
+			return truth(v.BroadFailure)
+		case "ambiguous_failure":
+			return truth(v.AmbiguousFailure)
 		case "implies":
 			return implies(v, other.(*graph.Check))
 		case "lost_oracle":
@@ -351,6 +355,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Conditional)
 		case "caught_failure":
 			return truth(v.CaughtFailure)
+		case "handler_path":
+			return truth(v.HandlerPath)
 		}
 	case *[]*graph.Test:
 		if name == "accepts_family" {

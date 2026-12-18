@@ -62,6 +62,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
+	t.clearCheckedCaughtFailures()
 	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
@@ -541,7 +542,10 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Operands: ops}
+	if len(e.names) == 1 && e.names[0] != "" {
+		c.Caught = f.vars[e.names[0]]
+	}
 	if len(ops) >= 2 && ops[0] != nil && ops[1] != nil {
 		if isValueCheckKind(c.Kind) && ops[1].Wildcard {
 			c.Kind = "present"
@@ -802,6 +806,21 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+		case "with_expected":
+			checkIdx := len(f.test.Checks)
+			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
+			opStart := len(f.test.Operations)
+			f.run(e.body)
+			mayFail := 0
+			for _, op := range f.test.Operations[opStart:] {
+				if !op.Total && !op.Pure && !op.MockSetup {
+					mayFail++
+				}
+			}
+			if mayFail >= 2 && checkIdx < len(f.test.Checks) {
+				f.test.Checks[checkIdx].AmbiguousFailure = true
+			}
+			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0
 			for _, item := range e.names {

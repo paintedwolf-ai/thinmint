@@ -112,9 +112,27 @@ func (s source) webExpect(n *node) (event, bool) {
 			check.args = nil
 		}
 	}
+	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
+		matcherArgs := children(field(n, "arguments"))
+		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
+			check.broadFailure = true
+		}
+	}
 	check.at = s.span(n)
 	check.expr = s.text(n)
 	return check, true
+}
+
+func (s source) webExpectAssertions(n *node) (event, bool) {
+	fn := field(n, "function")
+	if kind(fn) != "member_expression" || s.webRole(field(fn, "object"), 0) != "expect" {
+		return event{}, false
+	}
+	prop := s.text(field(fn, "property"))
+	if prop != "assertions" && prop != "hasAssertions" {
+		return event{}, false
+	}
+	return event{op: "check", name: "predicate", variant: "assertion_count", at: s.span(n), expr: s.text(n)}, true
 }
 
 func (s source) webAssert(n *node) (event, bool) {

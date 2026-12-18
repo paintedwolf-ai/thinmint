@@ -337,6 +337,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "ambiguous_failure"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "boolean"
                 },
                 {
@@ -351,6 +364,19 @@
               "prefixItems": [
                 {
                   "const": "boundary"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "broad_failure"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -755,6 +781,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "handler_path"
                 },
                 {
                   "$ref": "#/$defs/path"
