@@ -164,3 +164,25 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
+- id: T409
+  title: Check runs on no successful path
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - not:
+          fact: [inert, item]
+      - not:
+          fact: [reachable, item]
+      - exists:
+          from: test.paths
+          as: p
+          where:
+            fact: [successful, p]
+  witness: source_span
+  risk: The test can pass without ever executing this check.
+  advice: Move the check onto a path the test actually runs, or call the local helper.

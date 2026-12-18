@@ -522,7 +522,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, Operands: ops}
 	if e.hasMsg {
 		c.Message = f.resolve(e.msg)
 	}
@@ -540,7 +540,9 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+	if !e.idle {
+		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+	}
 }
 
 func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
@@ -595,7 +597,7 @@ func (f *frame) join(left, right *frame) {
 }
 
 func (f *frame) run(events []event) {
-	for _, e := range events {
+	for idx, e := range events {
 		f.budget--
 		if f.budget <= 0 {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
@@ -812,7 +814,25 @@ func (f *frame) run(events []event) {
 		}
 		f.steps = append(f.steps, inst)
 		if strings.Contains(" return throw skip fail break continue ", " "+e.op+" ") {
+			if f.caller == nil && idx+1 < len(events) {
+				f.recordIdleChecks(events[idx+1:])
+			}
 			return
+		}
+	}
+}
+
+func (f *frame) recordIdleChecks(events []event) {
+	for _, e := range events {
+		if e.op == "check" && e.name != "inert" {
+			e.idle = true
+			f.check(e)
+		}
+		if len(e.body) > 0 {
+			f.recordIdleChecks(e.body)
+		}
+		if len(e.other) > 0 {
+			f.recordIdleChecks(e.other)
 		}
 	}
 }

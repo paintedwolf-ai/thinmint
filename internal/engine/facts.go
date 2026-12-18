@@ -236,7 +236,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
-			return truth(v.Kind != "condition")
+			if v.Idle {
+				return query.False
+			}
+			if v.Kind == "condition" || v.Inert {
+				return query.Unknown
+			}
+			return query.True
 		case "presence":
 			return truth(v.Kind == "present" || v.Kind == "variant")
 		case "pattern_message":

@@ -467,6 +467,91 @@ func TestTF04InertComparisons(t *testing.T) {
 	}
 }
 
+func TestTF05IdleChecks(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  bool
+	}{
+		{
+			name: "python assertion after unconditional return T409",
+			files: map[string]string{
+				"test_idle.py": "def test_ret():\n    x = calc(1)\n    return\n    assert x == 2\n",
+			},
+			want: true,
+		},
+		{
+			name: "python assertion after conditional return control",
+			files: map[string]string{
+				"test_idle.py": "def test_cond():\n    x = calc(1)\n    if flag():\n        return\n    assert x == 2\n",
+			},
+			want: false,
+		},
+		{
+			name: "python uncalled nested function T409",
+			files: map[string]string{
+				"test_idle.py": "def test_nested():\n    x = calc(1)\n    def verify():\n        assert x == 2\n",
+			},
+			want: true,
+		},
+		{
+			name: "python called nested function control",
+			files: map[string]string{
+				"test_idle.py": "def test_nested_called():\n    x = calc(1)\n    def verify():\n        assert x == 2\n    verify()\n",
+			},
+			want: false,
+		},
+		{
+			name: "go uncalled closure discarded with blank T409",
+			files: map[string]string{
+				"idle_test.go": "package p\nimport \"testing\"\nfunc TestClosure(t *testing.T) {\n\tcheck := func(t *testing.T) {\n\t\tif calc(1) != 2 {\n\t\t\tt.Fatal(\"bad\")\n\t\t}\n\t}\n\t_ = check\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go closure passed to t.Run control",
+			files: map[string]string{
+				"idle_test.go": "package p\nimport \"testing\"\nfunc TestSub(t *testing.T) {\n\tcheck := func(t *testing.T) {\n\t\tif calc(1) != 2 {\n\t\t\tt.Fatal(\"bad\")\n\t\t}\n\t}\n\tt.Run(\"sub\", check)\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "python check after raising call in pytest.raises(ValueError) T409",
+			files: map[string]string{
+				"test_idle.py": "import pytest\ndef test_raises():\n    with pytest.raises(ValueError):\n        add_item(-1)\n        assert items == []\n",
+			},
+			want: true,
+		},
+		{
+			name: "python check in pytest.raises(AssertionError) control",
+			files: map[string]string{
+				"test_idle.py": "import pytest\ndef test_raises_assert():\n    with pytest.raises(AssertionError):\n        add_item(-1)\n        assert items == []\n",
+			},
+			want: false,
+		},
+		{
+			name: "python check in pytest.warns control",
+			files: map[string]string{
+				"test_idle.py": "import pytest\ndef test_warns():\n    with pytest.warns(RuntimeWarning):\n        x = calc(1)\n        assert x == 2\n",
+			},
+			want: false,
+		},
+		{
+			name: "ts assertion after unconditional return T409",
+			files: map[string]string{
+				"idle.test.ts": "import { test, expect } from 'vitest';\ntest('ret', () => {\n  const x = calc(1);\n  return;\n  expect(x).toBe(2);\n});\n",
+			},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		r := lossScan(t, nil, tc.files)
+		if got := hasRule(r, "T409"); got != tc.want {
+			t.Errorf("%s: T409=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // With --compiler, a resolved cross-package Go function that returns a
 // nonempty literal excludes the empty path, while an unresolved callee does not.
 func TestT621GoCompilerNonemptyBound(t *testing.T) {

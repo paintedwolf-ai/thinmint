@@ -39,6 +39,7 @@ type Check struct {
 	CallSite Span
 	Fatal    bool
 	Inert    bool
+	Idle     bool
 	// State changes at a possible write or effectful call.
 	State int
 	Span
