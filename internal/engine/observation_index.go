@@ -23,6 +23,79 @@ type operationInsight struct {
 	complete     bool
 }
 
+func observationStrength(kind string) int {
+	switch kind {
+	case "execution":
+		return 1
+	case "presence":
+		return 2
+	case "type":
+		return 3
+	case "cardinality":
+		return 4
+	case "membership":
+		return 5
+	case "projection":
+		return 6
+	case "relationship":
+		return 7
+	case "effect":
+		return 8
+	case "equality":
+		return 9
+	default:
+		return 0
+	}
+}
+
+func strongestKind(kinds []string) string {
+	best, bestRank := "", 0
+	for _, k := range kinds {
+		if r := observationStrength(k); r > bestRank {
+			best, bestRank = k, r
+		}
+	}
+	return best
+}
+
+// strongestProductionKinds returns the strongest established observation kind
+// for each complete production operation in t, and whether t has at least one
+// production operation with all production operations complete and certain.
+func (a *arena) strongestProductionKinds(t *graph.Test) ([]string, bool) {
+	insights := a.insights(t)
+	var kinds []string
+	hasProd := false
+	allComplete := true
+	for _, op := range t.Operations {
+		if !op.Production {
+			continue
+		}
+		hasProd = true
+		info := insights[op]
+		if info == nil || !info.complete || len(info.observations) == 0 {
+			allComplete = false
+			continue
+		}
+		best, bestRank := "", 0
+		uncertain := false
+		for _, o := range info.observations {
+			if o.uncertain {
+				uncertain = true
+				break
+			}
+			if r := observationStrength(o.kind); r > bestRank {
+				best, bestRank = o.kind, r
+			}
+		}
+		if uncertain || best == "" {
+			allComplete = false
+			continue
+		}
+		kinds = append(kinds, best)
+	}
+	return kinds, hasProd && allComplete && len(kinds) > 0
+}
+
 func observationKind(c *graph.Check) string {
 	switch c.Kind {
 	case "equal", "array_equal", "numpy_equal":

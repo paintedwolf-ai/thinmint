@@ -43,17 +43,19 @@ type Run struct {
 	Observations    int            `json:"observations"`
 }
 type Group struct {
-	Change      string `json:"change,omitempty"`
-	trace       *operationTrace
-	delta       *evaluation.Delta
-	ID          string     `json:"id"`
-	Test        string     `json:"test"`
-	Language    string     `json:"language"`
-	Declaration graph.Span `json:"declaration"`
-	Severity    string     `json:"severity"`
-	Checks      int        `json:"checks"`
-	Reasons     []string   `json:"limitations,omitempty"`
-	Findings    []Finding  `json:"findings"`
+	Change       string `json:"change,omitempty"`
+	trace        *operationTrace
+	strongest    []string
+	completeProd bool
+	delta        *evaluation.Delta
+	ID           string     `json:"id"`
+	Test         string     `json:"test"`
+	Language     string     `json:"language"`
+	Declaration  graph.Span `json:"declaration"`
+	Severity     string     `json:"severity"`
+	Checks       int        `json:"checks"`
+	Reasons      []string   `json:"limitations,omitempty"`
+	Findings     []Finding  `json:"findings"`
 }
 type Finding struct {
 	ReplayScope     string `json:"replay_scope,omitempty"`

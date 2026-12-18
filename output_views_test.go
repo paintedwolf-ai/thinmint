@@ -105,3 +105,61 @@ func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestQuietCompleteDiagnostics(t *testing.T) {
+	files := map[string]string{
+		"calc.py": `def items(n):
+    return list(range(n))
+def double(n):
+    return n * 2
+`,
+		"test_calc.py": `from calc import items, double
+
+def test_cardinality():
+    x = items(2)
+    assert len(x) == 2
+
+def test_equality():
+    x = double(3)
+    assert x == 6
+
+def test_unknown_consumer():
+    x = items(2)
+    verify(x)
+    assert len(x) == 2
+
+def test_flagged():
+    x = double(3)
+    assert True
+`,
+	}
+	r := lossScan(t, nil, files)
+	b := r.Breakdown()
+	py := b.QuietComplete["py"]
+	if len(py["cardinality"]) != 1 || py["cardinality"][0].Test != "test_cardinality" {
+		t.Fatalf("expected test_cardinality under cardinality, got %+v", py["cardinality"])
+	}
+	if len(py["equality"]) != 1 || py["equality"][0].Test != "test_equality" {
+		t.Fatalf("expected test_equality under equality, got %+v", py["equality"])
+	}
+	for kind, list := range py {
+		for _, q := range list {
+			if q.Test == "test_unknown_consumer" || q.Test == "test_flagged" {
+				t.Errorf("unexpected %s in quiet_complete[%s]", q.Test, kind)
+			}
+		}
+	}
+	inv := map[string][]string{}
+	for _, u := range r.Inventory {
+		inv[u.Declaration] = u.Strongest
+	}
+	if len(inv["test_cardinality"]) != 1 || inv["test_cardinality"][0] != "cardinality" {
+		t.Errorf("inventory strongest for test_cardinality = %v, want [cardinality]", inv["test_cardinality"])
+	}
+	if len(inv["test_equality"]) != 1 || inv["test_equality"][0] != "equality" {
+		t.Errorf("inventory strongest for test_equality = %v, want [equality]", inv["test_equality"])
+	}
+	if len(inv["test_unknown_consumer"]) != 0 {
+		t.Errorf("inventory strongest for test_unknown_consumer = %v, want empty", inv["test_unknown_consumer"])
+	}
+}
