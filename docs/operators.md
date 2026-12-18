@@ -56,6 +56,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_pair(CasePair, PairSubstitute)`
 - `accepts_sequence(Test, Value)`
 - `alternatives(Test, Value)`
+- `ambient(Value)`
 - `ambiguous_failure(Check)`
 - `boolean(Value)`
 - `boundary(Check)`
@@ -100,6 +101,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `iterated_membership(Operation, Loop)`
 - `joint_path(Test)`
 - `killed(Value)`
+- `lenient_mark(Test)`
 - `literal(Value)`
 - `lost_oracle(Check, Check)`
 - `member(Value)`
@@ -154,6 +156,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `tracked_read(Value)`
 - `transforms(Operation)`
 - `true_literal(Value)`
+- `truncating_loop(Loop)`
 - `truthiness(Check)`
 - `universal(Check)`
 - `unsettled(Check)`

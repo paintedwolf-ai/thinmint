@@ -337,6 +337,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "ambient"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "ambiguous_failure"
                 },
                 {
@@ -962,6 +975,19 @@
               "prefixItems": [
                 {
                   "const": "killed"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "lenient_mark"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1736,6 +1762,19 @@
               "prefixItems": [
                 {
                   "const": "true_literal"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "truncating_loop"
                 },
                 {
                   "$ref": "#/$defs/path"
