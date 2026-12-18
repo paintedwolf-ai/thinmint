@@ -88,6 +88,13 @@ predicates:
     - fact: [scalar_projection, op, rhs]
     - call: [value.feeds, op, lhs]
     - call: [value.feeds, op, rhs]
+- name: oracle.equivalent_call
+  params: [{op: Operation}, {lhs: Value}, {rhs: Value}]
+  where:
+    all:
+    - fact: [production, op]
+    - fact: [same, op, lhs.origin]
+    - fact: [equivalent, op, rhs.origin]
 - name: oracle.independent
   params: [{t: Test}, {op: Operation}]
   where:
