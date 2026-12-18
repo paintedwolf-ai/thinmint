@@ -15,79 +15,43 @@ forks, generated copies, repeated examples and related modules on the same
 side. Include development and holdout examples for each supported language
 and framework. Report missing strata. Do not tune on a disclosed holdout.
 
-Build the two commands from thinmint's root into an existing private directory
-outside any checkout. In this example, `STUDY` and `TARGET` are absolute paths.
-
-```sh
-umask 077
-go build -o "$STUDY/thinmint" .
-go build -o "$STUDY/thinmint-eval" ./cmd/thinmint-eval
-(cd "$TARGET" && "$STUDY/thinmint" scan --format inventory > "$STUDY/units.jsonl")
-```
+Build thinmint and [thinmint-eval](../cmd/thinmint-eval) into a private directory
+outside any checkout. From the target root, save the output of
+`thinmint scan --format inventory` there as JSONL.
 
 Use the full unfiltered inventory. Never mix populations from different configurations.
 Inspect scan warnings separately. A declaration omitted because a file could
 not be parsed must not count as a quiet test.
 
-Create a plan object in the study directory. Substitute the actual lowercase
-SHA-256 digest of the evaluated catalog, repository ID, revision and lineage.
-Inventory paths resolve relative to the plan file. Use a single plan to
-check development and holdout separation when both inventories are available.
+Create a JSON [study plan](../internal/evaluation/sample.go) with the evaluated
+catalog's lowercase SHA-256 digest and one entry per project. Record each
+repository, revision, lineage, split and inventory path. Relative paths
+resolve from the plan. Include both splits so the sampler can check for
+leakage. See the [review example](../cmd/thinmint-eval/main_test.go) for a complete plan and score.
 
-```json
-{
-  "catalog": "0000000000000000000000000000000000000000000000000000000000000000",
-  "projects": [
-    {
-      "repository": "example",
-      "revision": "pinned-revision",
-      "lineage": "example-family",
-      "split": "development",
-      "inventory": "units.jsonl"
-    }
-  ]
-}
-```
+The sampler rejects repositories, lineages or source hashes shared across
+splits, inconsistent file hashes within a snapshot and duplicate declaration
+identities. Check near duplicates manually.
 
-A unit includes path, one-based line, declaration identity, language,
-framework, file SHA-256 (`source_hash`), tier and matching rule IDs (`rules`).
-Leave the framework empty when unresolved. The sampler rejects a repository,
-lineage or source hash shared by both splits. Manually check near duplicates.
-Inconsistent file hashes in one snapshot and duplicate declaration identities
-are errors.
+With `--changed BASE`, paired declarations carry a `delta` counting retained,
+added and removed checks. Matching uses check kind and operand keys.
+Reordering preserves checks and repeated checks count separately. Parse
+loss on either side prevents pairing. When `complete` is false, unresolved
+analysis may hide checks.
 
-With `--changed BASE`, a unit for a paired declaration also carries `delta`:
-the checks `retained`, `added` and `removed` relative to its base
-declaration. The counts use the same check comparison as the change rules:
-a check equals another with the same kind and operand keys, counted as a
-multiset, so reordering checks retains them. `sources_changed` is true when
-production source of a supported language differs between the two
-revisions: any file that is not a test file, and the code outside test
-declarations in Rust files outside a Cargo `tests` directory. Tracked text fixtures and integration test support do not count. `complete` is
-false when either side has unresolved analysis that can hide checks, so the
-counts cover only recognized checks. Added, ambiguous and unpaired
-declarations and files with parse loss on either side have no `delta`.
-
-A finding's `binding_key` identifies the value it binds by kind, operation,
-inputs and resolved target. Unlike the run-local `binding`, the same value
-keeps its key in another revision of the declaration, so findings can be
-compared across `scan --at` reports. Redaction replaces it with a run-local
-token.
+For comparisons across revisions, use the finding's `binding_key` when
+available. It describes the operation, inputs and resolved target. The
+shorter `binding` token is local to a run.
 
 ## Draw and blind
 
-```sh
-cd "$STUDY"
-./thinmint-eval sample plan.json > sample.json
-./thinmint-eval blind plan.json > blind.jsonl
-```
+From the study directory, save `thinmint-eval sample plan.json` privately
+and use `thinmint-eval blind plan.json` to produce the review sheet.
 
-The sample is private. Only the blind sheet and corresponding source context
-go to reviewers. Hash ordering uses SHA-256 of an ordered tuple with each
-UTF-8 field prefixed by its eight-byte big-endian byte length. Fields are
-`thinmint-study-1`, repository identity, revision, path and `line:declaration`.
-Take the first cases in each split, language and tier without replacement.
-Each row records inclusion probability as selected divided by population.
+Give reviewers only the blind sheet and corresponding source context.
+The [sampler](../internal/evaluation/sample.go) uses deterministic hash ordering
+within each split, language and tier. Inclusion probability is the number
+selected divided by the population.
 
 | Split | High | Medium | Low | Quiet | Unresolved |
 |---|---:|---:|---:|---:|---:|
@@ -115,9 +79,7 @@ phase compare the reasoning with the scanner evidence. Use one final
 - **incorrect** means the scanner made an invalid structural claim.
 - **uncertain** means evidence is insufficient.
 
-```sh
-./thinmint-eval score plan.json first.jsonl second.jsonl > result.json
-```
+Score both sheets with `thinmint-eval score plan.json first.jsonl second.jsonl`.
 
 The tool rejects duplicate, missing, foreign or stale cases and identical
 reviewer IDs. IDs alone cannot establish independent human review. Keep
@@ -156,11 +118,9 @@ costs. Do not hide missing cases to improve timing.
 
 ## Strengthened-test pairs
 
-Human review measures yield on a sample. Version history offers a second
-measure that needs no reviewer: tests a developer later strengthened. When a
-commit changes production code and adds a check to an existing test while
-keeping every earlier check, the earlier test could not tell the old
-behavior from the new. thinmint should have pointed at that test.
+History provides a second signal. When developers add checks alongside a
+production change, look for earlier findings that disappear. The production
+edit can be unrelated, so inspect the diff before crediting a rule.
 
 A **pair** is a declaration paired by thinmint between a non-merge commit and
 its first parent where all of the following hold, as reported by
@@ -173,20 +133,18 @@ its first parent where all of the following hold, as reported by
 4. A `delta` is present, so the declaration is paired without ambiguity and
    neither side has parse loss.
 
-A pair is **flagged** when any finding reports on the declaration at the
-parent. It is **matched** when at least one parent finding has no finding
-with the same rule and `binding_key` at the commit. Matched is the headline
-score. Calibrated counts ignore observation rules. **Burden** is groups per
-100 declarations in the distinct parent reports, and is reported beside
-every score: flagging everything would match every pair.
+A pair is **flagged** if the parent report contains a finding on the
+declaration. It is **matched** if the count for at least one rule and
+binding key falls. The [scorer](../internal/evaluation/pairs.go) counts
+duplicates. Calibrated scores exclude observation rules. Always report both
+rates with **burden**, the number of finding groups per 100 declarations
+across distinct parent reports for that lineage and language. Burden uses
+the whole reports, including other languages.
 
-A matched pair shows that a developer later added the check thinmint
-pointed at. It does not show that the earlier test was wrong, and a pair
-score never promotes a rule. An unmatched pair shows a strengthening
-thinmint did not anticipate. Checks hidden behind unresolved analysis are
-not counted, and `delta.complete` is false when either side may hide some.
-Rows added to a data table are inputs rather than checks, so they never form
-a pair.
+A match alone cannot show which change removed a finding. Check for changes
+in resolution or binding identity. An incomplete delta still qualifies, so
+report how many pairs may be missing checks. Input changes alone do not
+qualify. Pair scores cannot promote a rule.
 
 Scores are computed per lineage and averaged with equal lineage weight. The
 interval resamples whole lineages 2,000 times with a fixed seed. Keep forks,
@@ -196,41 +154,21 @@ direction, and keep holdout lineages unscanned until a candidate is frozen.
 
 ### Reproduce on a public repository
 
-Clone a public repository with hooks disabled and leave it at the revision
-you pin. Nothing below builds, installs or runs its code. `STUDY` is a
-private directory outside the clone holding both commands built as in
-[Freeze the study](#freeze-the-study), and `jq` filters JSON.
+Pin a public repository and record the history range, binary and policy
+digests. Use one configuration for all revisions. Keep reports outside
+the repository and never run its hooks or build steps.
 
-```sh
-umask 077
-git clone --no-checkout https://github.com/spf13/cobra.git "$STUDY/cobra"
-cd "$STUDY/cobra"
-git -c core.hooksPath=/dev/null checkout --quiet --detach 27be41434d8149d6d08273b751ec070ad9bf6479
-mkdir -p "$STUDY/reports"
-: > "$STUDY/pairs.jsonl"
-git rev-list --no-merges --max-count=400 HEAD | while read -r c; do
-  p=$(git rev-parse --verify --quiet "$c^") || continue
-  "$STUDY/thinmint" scan --all --at "$c" --changed "$p" --format inventory 2>/dev/null |
-    jq -c --arg c "$c" --arg p "$p" '
-      select(.delta and .delta.sources_changed and .delta.removed == 0 and .delta.added > 0) |
-      {lineage: "spf13/cobra", repository: "spf13/cobra", language, commit: $c, parent: $p,
-       path, declaration, delta, before: "reports/\($p).json", after: "reports/\($c).json"}' > "$STUDY/new.jsonl"
-  [ -s "$STUDY/new.jsonl" ] || continue
-  cat "$STUDY/new.jsonl" >> "$STUDY/pairs.jsonl"
-  for r in "$p" "$c"; do
-    [ -f "$STUDY/reports/$r.json" ] || "$STUDY/thinmint" scan --all --at "$r" --format json > "$STUDY/reports/$r.json" 2>/dev/null
-  done
-done
-"$STUDY/thinmint-eval" pairs "$STUDY/pairs.jsonl"
-```
-
-`thinmint-eval pairs` prints, for each language and for all of them, the
-pairs, flagged and matched counts per lineage, calibrated counts, the
-equal-lineage mean rates with their interval and the burden. It rejects a
-row that does not meet the pair definition. A scan that exits 2 leaves an
-empty inventory for that commit: count such commits separately rather than
-as commits without pairs. Scan every commit with a single binary and policy,
-and record their digests with the pinned revision.
+1. For each non-merge commit with a parent, collect the comparison
+   inventory described above. Record failures separately and retain warnings.
+2. For qualifying declarations, save full, unfiltered JSON reports for both
+   revisions using `thinmint scan --at REV --format json`. Reuse one report
+   per revision. Redacted tokens cannot identify bindings across scans.
+3. Write one [pair record](../internal/evaluation/pairs.go) per declaration
+   to JSONL. Report paths resolve relative to that file. Verify the history
+   and report provenance yourself. The scorer reads the supplied records
+   without consulting Git.
+4. Run `thinmint-eval pairs PAIRS.jsonl` for per-language and overall scores.
+   See the [paired example](../pairs_test.go) for the full data flow.
 
 ## Comparing two versions
 

@@ -1,44 +1,14 @@
 # Following an assertion backward
 
-Consider a formatter that returns text and an error. Its test checks the error, then looks for two words in the output.
-
-```go
-out, err := render(report)
-if err != nil { t.Fatal(err) }
-if !strings.Contains(out, "owner") || !strings.Contains(out, "Sam") {
-    t.Fatal(out)
-}
-```
-
-thinmint can show the text `owner\nSam` as an accepted substitution for `out`. Holding the error fixed, neither search establishes that Sam owns the report. Checking a parsed owner field would protect that distinction. If the purpose is simply to include both words, the observation may be intentional.
+A formatter returns text and an error. Its test checks the error, then searches the output for “owner” and “Sam”. Holding the error fixed, thinmint can substitute those words on separate lines. Neither search establishes that Sam owns the report. Checking a parsed owner field would protect that distinction. If the purpose is simply to include both words, the observation may be intentional.
 
 ## Querying the graph
 
-Each check exposes three slices. They preserve binding identity through assignments. Two evaluations of a call with identical spelling can yield distinct values.
-
-| Selector | Starts from |
-| --- | --- |
-| `c.actual_slice` | The checked subject |
-| `c.expected_slice` | The expected operand, when present |
-| `c.slice` | Every operand and enclosing control value |
+The full check and its actual and expected operands each have a slice. Assignments preserve binding identity. Repeated calls can yield distinct values.
 
 The query language exposes `values` (including the roots), `leaves` (values with no further modeled dependencies), and `operations` (contributing calls) on each slice. Edges follow arguments and dependencies, including supported receivers and returned values. A leaf can be an external input. Use `literal` to require a known scalar. Check `c.controls` directly to distinguish the guard from its branch. A result that decides whether an assertion runs can matter even when neither operand reads it.
 
-For example, this predicate asks whether an operation contributes to the subject independently of the expected value. It composes with the bundled [slice predicates](../predicates/slices.yaml).
-
-```yaml
-schema: thinmint.rules/v1
-predicates:
-- name: example.one_side
-  params: [{c: Check}, {op: Operation}]
-  where:
-    all:
-    - call: [slice.reads, c.actual_slice, op]
-    - not:
-        call: [slice.reads, c.expected_slice, op]
-```
-
-For JSON, use the same object with string keys and arrays. The [operator reference](operators.md) lists every selector and fact. Use `test.subjects` to iterate unique checked bindings when selecting a result. This avoids revisiting every intermediate value for every check.
+Use the [slice predicates](../predicates/slices.yaml) to ask whether an operation contributes to the subject independently of the expectation. The [operator reference](operators.md) lists the available relationships. Use `test.subjects` to iterate unique checked bindings when selecting a result. This avoids revisiting every intermediate value for every check.
 
 ## Evidence and limits
 
