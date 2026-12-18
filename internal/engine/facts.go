@@ -274,6 +274,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Inert)
 		case "broad_failure":
 			return truth(v.BroadFailure)
+		case "competing_failure":
+			return truth(v.CompetingFailure != nil)
 		case "ambiguous_failure":
 			return truth(v.AmbiguousFailure)
 		case "unsettled":

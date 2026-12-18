@@ -477,6 +477,19 @@
             },
             {
               "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "competing_failure"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {

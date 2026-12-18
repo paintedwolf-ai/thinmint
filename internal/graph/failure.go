@@ -57,7 +57,7 @@ func (s source) goResults(n *node) []string {
 // Model the exceptional exit inspected by the matcher. A callback's body
 // is not an assertion about the particular exception it can throw.
 func (s source) failureExit(n *node) event {
-	return event{op: "check", name: "throws", variant: "any", args: []term{{at: s.span(n), kind: "exception", raw: s.text(n)}}}
+	return event{op: "check", name: "throws", variant: "any", args: []term{{at: s.span(n), kind: "exception", raw: s.text(n), args: []term{s.term(n, 0)}}}}
 }
 
 // isBroadExceptionCall reports whether ctx is a single-argument call whose

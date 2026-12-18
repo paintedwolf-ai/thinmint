@@ -64,6 +64,14 @@ func (r *Report) recordDiagnostics(g *Group, t *graph.Test, hasFindings bool) {
 	if d.Checks == 0 && !d.Skipped && !t.ParseLoss() {
 		d.Causes = append(d.Causes, Cause{Reason: "no recognized check", Site: d.Declaration})
 	}
+	for _, chk := range t.Checks {
+		if chk.BroadFailure && chk.CompetingFailure == nil {
+			c := Cause{Reason: "broad failure, single opaque call", Site: chk.Span}
+			if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
+				d.Causes = append(d.Causes, c)
+			}
+		}
+	}
 	// This is the earliest observable gap in the graph. It does not
 	// attribute the absence of any particular detector match.
 	switch {

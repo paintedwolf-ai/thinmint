@@ -66,6 +66,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `check_kind(Check, ObservationKind)`
 - `closed_checks(Test)`
 - `collection(Value)`
+- `competing_failure(Check)`
 - `complementary(Check, Value)`
 - `complete(Test)`
 - `conditional(Path)`

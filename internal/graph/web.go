@@ -118,6 +118,25 @@ func (s source) webExpect(n *node) (event, bool) {
 		matcherArgs := children(field(n, "arguments"))
 		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
 			check.broadFailure = true
+			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
+				var calls []*node
+				body := field(actual, "body")
+				if body != nil {
+					traverse(body, func(c *node) bool {
+						if c != body && (kind(c) == "arrow_function" || kind(c) == "function_expression") {
+							return false
+						}
+						if kind(c) == "call_expression" {
+							calls = append(calls, c)
+						}
+						return true
+					})
+				}
+				if len(calls) >= 2 {
+					check.competingFailure = s.span(calls[1])
+					check.competingFailureLabel = s.text(calls[1])
+				}
+			}
 		}
 	}
 	check.at = s.span(n)
