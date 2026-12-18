@@ -109,6 +109,7 @@ func cppAdapter() *adapter {
 			return b.cppLowerBlock(u, n, depth)
 		},
 
+		catchClause: cppCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.cppLowerCall(u, n, add)
 		},

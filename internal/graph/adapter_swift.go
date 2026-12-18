@@ -109,6 +109,7 @@ func swiftAdapter() *adapter {
 			return kind(n) == "for_statement"
 		},
 
+		catchClause: swiftCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.swiftLowerCall(u, n, add)
 		},

@@ -92,6 +92,8 @@ func pythonAdapter() *adapter {
 			return out
 		},
 
+		catchClause: pythonCatchClause,
+
 		frameworkLabels: func(s source, root *node, add func(string)) {
 			for _, stmt := range children(root) {
 				if kind(stmt) != "import_from_statement" && kind(stmt) != "import_statement" {

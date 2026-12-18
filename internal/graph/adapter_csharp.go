@@ -119,6 +119,7 @@ func csharpAdapter() *adapter {
 			return kind(n) == "foreach_statement"
 		},
 
+		catchClause: csharpCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.csharpLowerCall(u, n, add)
 		},

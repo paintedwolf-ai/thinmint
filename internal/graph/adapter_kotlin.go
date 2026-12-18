@@ -130,6 +130,7 @@ func kotlinAdapter() *adapter {
 			return kind(n) == "for_statement"
 		},
 
+		catchClause: kotlinCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.kotlinLowerCall(u, n, add)
 		},

@@ -2,7 +2,6 @@ package graph
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -414,6 +413,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.body = sub(field(n, "body"))
 	case "do_statement":
 		e.op = "try"
+		sawCatch, anyBroad := false, false
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "statements":
@@ -421,6 +421,14 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					e.body = sub(c)
 				}
 			case "catch_block":
+				param, broad := b.inspectCatch(c)
+				if param != "" && e.expr == "" {
+					e.expr = param
+				}
+				sawCatch = true
+				if broad {
+					anyBroad = true
+				}
 				e.name = "catch"
 				for _, cc := range children(c) {
 					if kind(cc) == "statements" {
@@ -429,11 +437,23 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				}
 			}
 		}
+		if sawCatch && !anyBroad {
+			e.variant = "unknown"
+		}
 	case "begin":
 		e.op = "try"
+		sawCatch, anyBroad := false, false
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "rescue":
+				param, broad := b.inspectCatch(c)
+				if param != "" && e.expr == "" {
+					e.expr = param
+				}
+				sawCatch = true
+				if broad {
+					anyBroad = true
+				}
 				e.other = append(e.other, sub(field(c, "body"))...)
 				e.name = "catch"
 			case "ensure":
@@ -443,6 +463,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			default:
 				e.body = append(e.body, sub(c)...)
 			}
+		}
+		if sawCatch && !anyBroad {
+			e.variant = "unknown"
 		}
 	case "try_statement", "try_with_resources_statement", "try_expression":
 		if kind(n) == "try_expression" && field(n, "body") == nil {
@@ -488,29 +511,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		e.body = sub(tryBody)
+		sawCatch, anyBroad := false, false
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause", "catch_block":
-				if kind(c) == "except_clause" {
-					if c.NamedChildCount() > 1 {
-						first := c.NamedChild(0)
-						typ := b.text(first)
-						if kind(first) == "as_pattern" && first.NamedChildCount() >= 2 {
-							typ = b.text(first.NamedChild(0))
-							e.expr = b.text(first.NamedChild(1))
-						}
-						if !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, typ) {
-							e.variant = "unknown"
-						}
-					}
-				} else if param := field(c, "parameter"); param != nil {
-					e.expr = b.text(param)
+				param, broad := b.inspectCatch(c)
+				if param != "" && e.expr == "" {
+					e.expr = param
 				}
-				e.other = sub(c)
+				sawCatch = true
+				if broad {
+					anyBroad = true
+				}
+				e.other = append(e.other, sub(c)...)
 				e.name = "catch"
 			case "finally_clause", "finally_block":
 				e.cleanup = sub(c)
 			}
+		}
+		if sawCatch && !anyBroad {
+			e.variant = "unknown"
 		}
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)

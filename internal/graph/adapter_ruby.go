@@ -141,6 +141,7 @@ func rubyAdapter() *adapter {
 			return kind(n) == "regex"
 		},
 
+		catchClause: rubyCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.rubyLowerCall(u, n, add)
 		},
