@@ -55,16 +55,16 @@ the relevant source. Treat scanned projects as untrusted input.
   Validate proposed counterexamples against every constraint they claim to
   satisfy. Give the reviewer enough information to challenge the finding.
 
-## Keep analysis advisory
+## Keep analysis read-only
 
 Never execute, build, install dependencies for, modify or upload a scanned
 project. Do not run its hooks, configuration, plugins or test suite. Keep
 private source, reports, labels and reproductions out of commits. Use
 original minimal examples for shared fixtures.
 
-Findings never fail a build, trigger deletion or become a CI gate for the
-scanned repository. Report scanner errors and incomplete analysis distinctly.
-When a real gap exists, describe the systemic invariant worth testing.
+Findings never trigger deletion in the scanned repository. Report scanner
+errors and incomplete analysis distinctly. When a real gap exists, describe
+the systemic invariant worth testing.
 
 ## Verification
 
