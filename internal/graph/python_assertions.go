@@ -416,6 +416,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			} else {
 				asBindings = append(asBindings, event{op: "write", at: b.span(alias), args: []term{b.term(alias, 0), b.term(mgr, 0)}})
 			}
+		} else if eff == fw.ScopedState && mgr != nil {
+			fn := b.text(field(mgr, "function"))
+			if fn == "patch" || strings.HasSuffix(fn, ".patch") || strings.HasSuffix(fn, "patch.object") {
+				asBindings = append(asBindings, event{op: "eval", at: b.span(mgr), args: []term{b.term(mgr, 0)}})
+			}
 		}
 	}
 	if expectedCount > 0 {

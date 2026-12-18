@@ -186,3 +186,65 @@ rules:
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.
+- id: T608
+  title: Checked value comes from an unconfigured double
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - not:
+          fact: [interaction, item]
+      - fact: [double_derived, item.subject]
+  witness: source_span
+  risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
+  advice: Configure the collaborator double or assert on a value computed by production code.
+- id: T609
+  title: Subject is replaced by a double
+  scope: test
+  severity: high
+  observation: true
+  select:
+    from: test.operations
+    as: op
+    where:
+      all:
+      - fact: [production, op]
+      - exists:
+          from: test.operations
+          as: patch
+          where:
+            fact: [replaces, patch, op]
+  witness: source_span
+  risk: The test patches the same production definition that it calls, so the real implementation never runs.
+  advice: Patch only collaborators of the subject under test.
+- id: T610
+  title: Interaction accepts any arguments
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [interaction, item]
+      - exists:
+          from: item.operands
+          as: arg
+          where:
+            fact: [wildcard, arg]
+      - every:
+          from: item.operands
+          as: arg
+          where:
+            any:
+            - fact: [same, arg, item.subject]
+            - fact: [wildcard, arg]
+  witness: source_span
+  risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
+  advice: Match at least one concrete argument passed to the collaborator.
