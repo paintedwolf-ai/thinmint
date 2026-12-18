@@ -68,10 +68,10 @@ type Value struct {
 	iterationBound cardinality
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed              string
-	Args, Deps                                               []*Value
-	Origin                                                   *Operation
-	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy bool
+	Kind, Raw, Name, Type, Tracked, Constructed                                                   string
+	Args, Deps                                                                                    []*Value
+	Origin                                                                                        *Operation
+	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts

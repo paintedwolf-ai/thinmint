@@ -35,3 +35,6 @@ names:
   MatchesRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
   ContainsRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
   Not: {effect: check, kind: condition, operands: {actual: 0}, negate: true}
+  _: {effect: wildcard}
+  A: {effect: wildcard}
+  An: {effect: wildcard}

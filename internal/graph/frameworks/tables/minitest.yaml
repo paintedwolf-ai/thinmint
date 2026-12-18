@@ -50,5 +50,6 @@ names:
   assert_output: {effect: check, kind: condition, rest: true, fatal: true}
   assert_silent: {effect: check, kind: condition, rest: true, fatal: true}
   assert_mock: {effect: interaction, kind: interaction, rest: true, fatal: true}
+  Mock: {effect: double}
   flunk: {effect: failure, fatal: true}
   skip: {effect: skip}

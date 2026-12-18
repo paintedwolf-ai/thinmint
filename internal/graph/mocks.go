@@ -1,6 +1,10 @@
 package graph
 
-import "strings"
+import (
+	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
 
 // Constructor bindings link a particular local callable to its configuration.
 // Avoid assuming arbitrary chains or extra keywords leave the response intact.
@@ -43,4 +47,255 @@ func (f *frame) setupMock(e event) {
 	f.add(v)
 	f.test.Operations = append(f.test.Operations, o)
 	f.steps = append(f.steps, instruction{at: e.at, operation: o})
+}
+
+func hasSpecKeyword(args []*Value) bool {
+	for _, a := range args {
+		raw := strings.TrimSpace(a.Raw)
+		if strings.HasPrefix(raw, "spec=") || strings.HasPrefix(raw, "spec ") ||
+			strings.HasPrefix(raw, "spec_set=") || strings.HasPrefix(raw, "spec_set ") {
+			return true
+		}
+	}
+	return false
+}
+
+func stripGenerics(name string) string {
+	if i := strings.IndexByte(name, '<'); i >= 0 {
+		return name[:i]
+	}
+	return name
+}
+
+func lastMemberSegment(name string) string {
+	for _, sep := range []string{"->", "::", "."} {
+		if i := strings.LastIndex(name, sep); i >= 0 {
+			name = name[i+len(sep):]
+		}
+	}
+	return stripGenerics(name)
+}
+
+func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
+	mod := f.p.files[f.u.Path]
+	switch f.u.lang {
+	case "py":
+		base, _, _ := strings.Cut(v.Name, ".")
+		if f.vars[base] != nil || f.p.resolve(f.u, v.Name) != nil {
+			break
+		}
+		if entry, ok := f.p.pythonImportEntry(f.u.Path, v.Name); ok {
+			switch entry.Effect {
+			case fw.Double:
+				v.Double = true
+				v.DoubleAutoMembers = entry.AutoMembers && !hasSpecKeyword(v.Args)
+				o.MockSetup = true
+				o.Target = "double:" + v.Name
+				return true
+			case fw.Wildcard:
+				v.Wildcard = true
+				o.Pure = true
+				o.Target = "wildcard:" + v.Name
+				return true
+			}
+		}
+	case "js", "ts", "tsx":
+		base, method, hasDot := strings.Cut(v.Name, ".")
+		if hasDot && f.vars[base] == nil {
+			if base == "expect" {
+				if t, _, ok := f.p.fw.Role(f.u.lang, "expect"); ok {
+					if e, listed := t.Names[method]; listed && e.Effect == fw.Wildcard {
+						v.Wildcard = true
+						o.Pure = true
+						o.Target = "wildcard:" + v.Name
+						return true
+					}
+				}
+			}
+			if _, _, e, ok := f.p.fw.Name(f.u.lang, fw.Global, base, method); ok && e.Effect == fw.Double {
+				v.Double = true
+				v.DoubleAutoMembers = e.AutoMembers
+				o.MockSetup = true
+				o.Target = "double:" + v.Name
+				return true
+			}
+			if imp := mod.imports[base]; imp != "" {
+				if _, _, e, ok := f.p.fw.Name(f.u.lang, fw.Import, imp, method); ok && e.Effect == fw.Double {
+					v.Double = true
+					v.DoubleAutoMembers = e.AutoMembers
+					o.MockSetup = true
+					o.Target = "double:" + v.Name
+					return true
+				}
+			}
+		}
+	case "java", "kt":
+		if strings.Contains(mod.framework, "mockito") {
+			method := lastMemberSegment(v.Name)
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Import, "org.mockito.Mockito"); ok {
+				if e, listed := t.Names[method]; listed {
+					switch e.Effect {
+					case fw.Double:
+						v.Double = true
+						v.DoubleAutoMembers = e.AutoMembers
+						o.MockSetup = true
+						o.Target = "double:" + method
+						return true
+					case fw.Wildcard:
+						v.Wildcard = true
+						o.Pure = true
+						o.Target = "wildcard:" + method
+						return true
+					}
+				}
+			}
+		}
+	case "cs":
+		if strings.Contains(mod.framework, "moq") {
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Import, "Moq"); ok {
+				if ctor, isNew := strings.CutPrefix(v.Name, "new "); isNew {
+					base := stripGenerics(ctor)
+					if e, listed := t.Names[base]; listed && e.Effect == fw.Double {
+						v.Double = true
+						v.DoubleAutoMembers = e.AutoMembers
+						o.MockSetup = true
+						o.Target = "double:" + base
+						return true
+					}
+				}
+				method := lastMemberSegment(v.Name)
+				if e, listed := t.Names[method]; listed && e.Effect == fw.Wildcard {
+					v.Wildcard = true
+					o.Pure = true
+					o.Target = "wildcard:" + method
+					return true
+				}
+			}
+		}
+	case "rb":
+		if strings.Contains(mod.framework, "rspec") {
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Global, "RSpec"); ok {
+				if e, listed := t.Names[v.Name]; listed {
+					switch e.Effect {
+					case fw.Double:
+						v.Double = true
+						v.DoubleAutoMembers = e.AutoMembers
+						o.MockSetup = true
+						o.Target = "double:" + v.Name
+						return true
+					case fw.Wildcard:
+						v.Wildcard = true
+						o.Pure = true
+						o.Target = "wildcard:" + v.Name
+						return true
+					}
+				}
+			}
+		}
+		if strings.Contains(mod.framework, "minitest") {
+			if v.Name == "Minitest::Mock.new" || v.Name == "MiniTest::Mock.new" {
+				v.Double = true
+				o.MockSetup = true
+				o.Target = "double:Minitest::Mock"
+				return true
+			}
+		}
+	case "php":
+		if strings.Contains(mod.framework, "phpunit") {
+			method := lastMemberSegment(v.Name)
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Receiver, "$this"); ok {
+				if e, listed := t.Names[method]; listed {
+					switch e.Effect {
+					case fw.Double:
+						v.Double = true
+						v.DoubleAutoMembers = e.AutoMembers
+						o.MockSetup = true
+						o.Target = "double:" + method
+						return true
+					case fw.Wildcard:
+						v.Wildcard = true
+						o.Pure = true
+						o.Target = "wildcard:" + method
+						return true
+					}
+				}
+			}
+		}
+	case "cpp":
+		if strings.Contains(mod.framework, "gmock") {
+			method := lastMemberSegment(v.Name)
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Import, "gmock/gmock.h"); ok {
+				if e, listed := t.Names[method]; listed && e.Effect == fw.Wildcard {
+					v.Wildcard = true
+					o.Pure = true
+					o.Target = "wildcard:" + method
+					return true
+				}
+			}
+		}
+	}
+	if recv := f.vars[v.Name]; recv != nil && recv.Double {
+		o.Target = "double:" + v.Name
+		v.Double = recv.DoubleAutoMembers
+		v.DoubleAutoMembers = recv.DoubleAutoMembers
+		return true
+	}
+	if base, method, hasDot := strings.Cut(v.Name, "."); hasDot {
+		if recv := f.vars[base]; recv != nil {
+			if recv.Double && recv.DoubleAutoMembers {
+				o.Target = "double:" + v.Name
+				v.Double = true
+				v.DoubleAutoMembers = true
+				return true
+			}
+			for _, p := range recv.Args {
+				if p.Kind == "pair" && p.Name == method && len(p.Args) == 2 && p.Args[1].Double {
+					o.Target = "double:" + v.Name
+					v.Double = p.Args[1].DoubleAutoMembers
+					v.DoubleAutoMembers = p.Args[1].DoubleAutoMembers
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (f *frame) resolveWildcardValue(v *Value) {
+	mod := f.p.files[f.u.Path]
+	switch f.u.lang {
+	case "py":
+		base, _, _ := strings.Cut(v.Raw, ".")
+		if f.vars[base] != nil {
+			return
+		}
+		if entry, ok := f.p.pythonImportEntry(f.u.Path, v.Raw); ok && entry.Effect == fw.Wildcard {
+			v.Wildcard = true
+		}
+	case "rb":
+		if strings.Contains(mod.framework, "rspec") && f.vars[v.Raw] == nil {
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Global, "RSpec"); ok {
+				if e, listed := t.Names[v.Raw]; listed && e.Effect == fw.Wildcard {
+					v.Wildcard = true
+				}
+			}
+		}
+	case "cpp":
+		if strings.Contains(mod.framework, "gmock") {
+			name := lastMemberSegment(v.Raw)
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Import, "gmock/gmock.h"); ok {
+				if e, listed := t.Names[name]; listed && e.Effect == fw.Wildcard {
+					v.Wildcard = true
+				}
+			}
+		}
+	}
+}
+
+func isValueCheckKind(kind string) bool {
+	switch kind {
+	case "equal", "identity", "subset", "contains", "pattern", "allclose", "array_equal", "numpy_equal":
+		return true
+	}
+	return false
 }

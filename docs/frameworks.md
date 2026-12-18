@@ -64,6 +64,8 @@ An entry has an `effect`:
 | `expected_failure` | A block or call whose failure is the check. |
 | `scoped_state` | Changes ambient state without suppressing failure. |
 | `registration` | Declares a `test`, `suite`, `rows` or a `skip`. |
+| `double` | A constructor whose result is a test double. Set `auto_members: true` when attribute access creates further doubles. |
+| `wildcard` | A matcher that accepts every value. |
 | `none` | No runtime effect. |
 
 Checks and interactions take a `kind` from the check vocabulary and either

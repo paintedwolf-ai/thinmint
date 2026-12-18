@@ -107,3 +107,36 @@ func TestUnlistedNamesNeedThePrefix(t *testing.T) {
 		t.Fatalf("listed name: %+v", e)
 	}
 }
+
+func TestDoubleAndWildcardEntries(t *testing.T) {
+	valid := `framework: custom-doubles
+surfaces: [py]
+bind:
+  - import: custom_doubles
+names:
+  Fake: {effect: double, auto_members: true}
+  StrictFake: {effect: double}
+  ANY_VAL: {effect: wildcard}
+`
+	s, err := load(t, "doubles.yaml", valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, _, ok := s.Bound("py", Import, "custom_doubles")
+	if !ok {
+		t.Fatal("custom_doubles not bound")
+	}
+	if !tab.Names["Fake"].AutoMembers || tab.Names["Fake"].Effect != Double {
+		t.Fatalf("Fake entry: %+v", tab.Names["Fake"])
+	}
+	if tab.Names["StrictFake"].AutoMembers || tab.Names["StrictFake"].Effect != Double {
+		t.Fatalf("StrictFake entry: %+v", tab.Names["StrictFake"])
+	}
+	if tab.Names["ANY_VAL"].Effect != Wildcard {
+		t.Fatalf("ANY_VAL entry: %+v", tab.Names["ANY_VAL"])
+	}
+	bad := strings.Replace(valid, "ANY_VAL: {effect: wildcard}", "ANY_VAL: {effect: wildcard, auto_members: true}", 1)
+	if _, err := load(t, "bad.yaml", bad); err == nil || !strings.Contains(err.Error(), "only valid on a double") {
+		t.Fatalf("expected auto_members error, got %v", err)
+	}
+}

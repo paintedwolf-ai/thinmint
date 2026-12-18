@@ -129,7 +129,11 @@ func (s source) call(n *node, add func(event)) bool {
 		}
 	}
 	if t, _, ok := s.fw.Bound(s.lang, fw.Member, "double"); ok && kind(fn) != "identifier" {
-		if e, listed := t.Names[method]; listed && e.Effect == fw.Interaction {
+		lastMethod := method
+		if dot := strings.LastIndex(name, "."); dot >= 0 {
+			lastMethod = name[dot+1:]
+		}
+		if e, listed := t.Names[lastMethod]; listed && e.Effect == fw.Interaction {
 			add(s.apply(e, append([]*node{fn.NamedChild(0)}, args...)))
 			return false
 		}

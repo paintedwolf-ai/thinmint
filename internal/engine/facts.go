@@ -425,6 +425,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "bool" || v.Type == "bool")
 	case "number":
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
+	case "wildcard":
+		return truth(v.Wildcard)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":

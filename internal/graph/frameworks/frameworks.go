@@ -27,10 +27,12 @@ const (
 	ExpectedFailure = "expected_failure"
 	ScopedState     = "scoped_state"
 	Registration    = "registration"
+	Double          = "double"
+	Wildcard        = "wildcard"
 	None            = "none"
 )
 
-var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Registration, None}
+var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Registration, Double, Wildcard, None}
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.
@@ -70,8 +72,8 @@ type Entry struct {
 	Roles []string
 	Rest  bool
 	// Literal is a fixed expected operand, null or undefined.
-	Literal                                   string
-	Negate, Fatal, Bare, Callable, Positional bool
+	Literal                                                string
+	Negate, Fatal, Bare, Callable, Positional, AutoMembers bool
 	// Short says what fewer arguments than roles produce: condition or unknown.
 	Short string
 	// Context is the effect when the name opens a block, such as a with-statement.
@@ -537,7 +539,7 @@ func entry(doc query.Document) (Entry, error) {
 			return e, err
 		}
 	}
-	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "bare": &e.Bare, "callable": &e.Callable, "positional": &e.Positional} {
+	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "bare": &e.Bare, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}
@@ -588,6 +590,9 @@ func entry(doc query.Document) (Entry, error) {
 		if e.Kind != "" || len(e.Roles) > 0 || e.Rest || e.Literal != "" {
 			return e, doc.Errorf("only checks and interactions have a kind or operand roles")
 		}
+	}
+	if e.AutoMembers && e.Effect != Double {
+		return e, doc.Errorf("%q is only valid on a double", "auto_members")
 	}
 	if (e.Effect == Registration) != (e.Registration != "") {
 		return e, doc.Errorf("a registration names what it registers in %q", "registration")

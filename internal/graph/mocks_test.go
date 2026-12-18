@@ -1,0 +1,161 @@
+package graph
+
+import (
+	"testing"
+)
+
+func testSingle(t *testing.T, files map[string]string, testName string) *Test {
+	t.Helper()
+	idx := &Index{}
+	for path, src := range files {
+		if err := idx.Add(path, []byte(src)); err != nil {
+			t.Fatalf("Add(%s): %v", path, err)
+		}
+	}
+	var found *Test
+	idx.Tests(nil, func(ts *Test) {
+		if ts.Name == testName {
+			found = ts
+		}
+	})
+	if found != nil {
+		return found
+	}
+	t.Fatalf("test %q not found", testName)
+	return nil
+}
+
+func TestTF08PythonDoublesAndInteractions(t *testing.T) {
+	t.Run("MagicMock chained interaction", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"app.py":      "def save(cart, store):\n    store.put(cart)\n",
+			"test_app.py": "from unittest.mock import MagicMock, ANY\nfrom app import save\n\ndef test_save():\n    store = MagicMock()\n    save({'a': 1}, store)\n    store.put.assert_called_once_with(ANY)\n",
+		}, "test_save")
+		if len(ts.Checks) != 1 || ts.Checks[0].Kind != "interaction" {
+			t.Fatalf("want 1 interaction check, got %+v", ts.Checks)
+		}
+		if len(ts.Checks[0].Operands) < 2 {
+			t.Fatalf("want receiver and arg operands, got %+v", ts.Checks[0].Operands)
+		}
+		if !ts.Checks[0].Operands[0].Double || !ts.Checks[0].Operands[0].DoubleAutoMembers {
+			t.Fatalf("expected auto-created double receiver, got %+v", ts.Checks[0].Operands[0])
+		}
+		if !ts.Checks[0].Operands[1].Wildcard {
+			t.Fatalf("expected ANY operand to be wildcard, got %+v", ts.Checks[0].Operands[1])
+		}
+		for _, u := range ts.Unknowns {
+			if u.Reason == "unresolved call" || u.Reason == "unresolved qualified call" {
+				t.Fatalf("unexpected unresolved call unknown: %+v", u)
+			}
+		}
+	})
+
+	t.Run("AsyncMock assert_awaited family", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"test_async.py": "from unittest.mock import AsyncMock\n\nasync def test_awaited():\n    client = AsyncMock()\n    await client.fetch('url')\n    client.fetch.assert_awaited_once_with('url')\n",
+		}, "test_awaited")
+		if len(ts.Checks) != 1 || ts.Checks[0].Kind != "interaction" {
+			t.Fatalf("want 1 interaction check, got %+v", ts.Checks)
+		}
+	})
+
+	t.Run("local class MagicMock binds nothing", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"test_local.py": "class MagicMock:\n    pass\n\ndef test_local():\n    store = MagicMock()\n    assert store is not None\n",
+		}, "test_local")
+		if len(ts.Checks) != 1 {
+			t.Fatalf("want 1 check, got %+v", ts.Checks)
+		}
+		if ts.Checks[0].Operands[0].Double {
+			t.Fatalf("local class MagicMock must not bind as a double: %+v", ts.Checks[0].Operands[0])
+		}
+	})
+
+	t.Run("fixture double stays unknown", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"test_fixture.py": "def test_fixture(store):\n    assert store.put is not None\n",
+		}, "test_fixture")
+		if len(ts.Checks) != 1 {
+			t.Fatalf("want 1 check, got %+v", ts.Checks)
+		}
+		if ts.Checks[0].Operands[0].Double {
+			t.Fatalf("fixture double must not bind as a double: %+v", ts.Checks[0].Operands[0])
+		}
+	})
+
+	t.Run("spec and create_autospec do not auto-create members", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"test_spec.py": "from unittest.mock import MagicMock, create_autospec\n\nclass Store:\n    pass\n\ndef test_spec():\n    a = MagicMock(spec=Store)\n    b = create_autospec(Store)\n    assert a.put is not None\n    assert b.put is not None\n",
+		}, "test_spec")
+		if len(ts.Checks) != 2 {
+			t.Fatalf("want 2 checks, got %+v", ts.Checks)
+		}
+		if ts.Checks[0].Operands[0].Double || ts.Checks[1].Operands[0].Double {
+			t.Fatalf("spec/create_autospec members must not auto-create doubles: %+v %+v", ts.Checks[0].Operands[0], ts.Checks[1].Operands[0])
+		}
+	})
+
+	t.Run("Python ANY in value check becomes present", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"app.py":      "def compute(x):\n    return x + 1\n",
+			"test_any.py": "from unittest.mock import ANY\nfrom app import compute\n\ndef test_any():\n    assert compute(1) == ANY\n",
+		}, "test_any")
+		if len(ts.Checks) != 1 || ts.Checks[0].Kind != "present" || ts.Checks[0].Variant != "wildcard" {
+			t.Fatalf("want present(wildcard) check, got %+v", ts.Checks)
+		}
+	})
+}
+
+func TestTF08WebDoublesAndWildcards(t *testing.T) {
+	t.Run("object literal jest.fn interaction", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"app.ts":      "export function save(cart: any, store: any) { store.put(cart); }\n",
+			"app.test.ts": "import { save } from './app';\n\ntest('save', () => {\n  const store = { put: jest.fn() };\n  save({ a: 1 }, store);\n  expect(store.put).toHaveBeenCalled();\n});\n",
+		}, "save")
+		if len(ts.Checks) != 1 || ts.Checks[0].Kind != "interaction" {
+			t.Fatalf("want 1 interaction check, got %+v", ts.Checks)
+		}
+		if !ts.Checks[0].Operands[0].Double {
+			t.Fatalf("expected store.put to inherit Double from jest.fn(), got %+v", ts.Checks[0].Operands[0])
+		}
+		for _, u := range ts.Unknowns {
+			if u.Reason == "unresolved qualified call" {
+				t.Fatalf("jest.fn() should not leave test unresolved: %+v", u)
+			}
+		}
+	})
+
+	t.Run("expect.anything and empty toMatchObject downgrade to present", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"app.ts":      "export function make(x: number) { return { x }; }\n",
+			"app.test.ts": "import { make } from './app';\n\ntest('weak', () => {\n  const r = make(1);\n  expect(r).toEqual(expect.anything());\n  expect(r).toEqual(expect.any(Object));\n  expect(r).toMatchObject({});\n  expect(r).toMatchObject({ x: 1 });\n});\n",
+		}, "weak")
+		if len(ts.Checks) != 4 {
+			t.Fatalf("want 4 checks, got %+v", ts.Checks)
+		}
+		if ts.Checks[0].Kind != "present" || ts.Checks[0].Variant != "wildcard" {
+			t.Fatalf("check 0 want present(wildcard), got %+v", ts.Checks[0])
+		}
+		if ts.Checks[1].Kind != "present" || ts.Checks[1].Variant != "wildcard" {
+			t.Fatalf("check 1 want present(wildcard), got %+v", ts.Checks[1])
+		}
+		if ts.Checks[2].Kind != "present" || ts.Checks[2].Variant != "empty_pattern" {
+			t.Fatalf("check 2 want present(empty_pattern), got %+v", ts.Checks[2])
+		}
+		if ts.Checks[3].Kind != "subset" {
+			t.Fatalf("check 3 control want subset, got %+v", ts.Checks[3])
+		}
+	})
+
+	t.Run("interaction with wildcard keeps interaction kind", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"app.test.ts": "test('wild', () => {\n  const fn = vi.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(expect.anything());\n});\n",
+		}, "wild")
+		if len(ts.Checks) != 1 || ts.Checks[0].Kind != "interaction" {
+			t.Fatalf("want interaction check, got %+v", ts.Checks)
+		}
+		if len(ts.Checks[0].Operands) < 2 || !ts.Checks[0].Operands[1].Wildcard {
+			t.Fatalf("want wildcard operand on interaction check, got %+v", ts.Checks[0].Operands)
+		}
+	})
+}

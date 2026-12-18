@@ -87,8 +87,11 @@ bind:
   - global: afterAll
     export: afterAll
     role: teardown
+  - global: jest
+  - global: vi
 names:
   beforeEach: {effect: setup}
   beforeAll: {effect: setup}
   afterEach: {effect: teardown}
   afterAll: {effect: teardown}
+  fn: {effect: double}

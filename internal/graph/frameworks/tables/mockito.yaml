@@ -5,14 +5,28 @@ surfaces: [java, kt]
 bind:
   - import: org.mockito.Mockito
     label: mockito
+  - import: org.mockito.ArgumentMatchers
+    label: mockito
   - import: org.mockito.Mockito
     export: verify
     role: mockito-verify
 names:
+  mock: {effect: double}
   verify: {effect: interaction, kind: interaction, rest: true}
   verifyNoInteractions: {effect: interaction, kind: interaction, rest: true}
   verifyNoMoreInteractions: {effect: interaction, kind: interaction, rest: true}
   verifyZeroInteractions: {effect: interaction, kind: interaction, rest: true}
+  any: {effect: wildcard}
+  anyString: {effect: wildcard}
+  anyInt: {effect: wildcard}
+  anyLong: {effect: wildcard}
+  anyBoolean: {effect: wildcard}
+  anyDouble: {effect: wildcard}
+  anyList: {effect: wildcard}
+  anyMap: {effect: wildcard}
+  anySet: {effect: wildcard}
+  anyCollection: {effect: wildcard}
+  nullable: {effect: wildcard}
   times: {effect: none}
   never: {effect: none}
   atLeast: {effect: none}

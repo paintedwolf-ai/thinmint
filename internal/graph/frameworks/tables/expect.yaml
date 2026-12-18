@@ -57,3 +57,5 @@ names:
   toHaveBeenNthCalledWith: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenLastCalledWith: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledExactlyOnceWith: {effect: interaction, kind: interaction, rest: true}
+  anything: {effect: wildcard}
+  any: {effect: wildcard}
