@@ -447,6 +447,46 @@ class MyTest(unittest.TestCase):
 			Positive: "using Xunit;\nusing Moq;\npublic class InteractTests {\n  [Fact] public void Mock() { m.Verify(x => x.Run(), Times.Once); }\n}\n",
 			Control:  "using Xunit;\npublic class InteractTests {\n  [Fact] public void Mock() { Assert.Equal(3, m.Run()); }\n}\n",
 		},
+		{"declarations", "rb"}: {
+			Path:     "decl_spec.rb",
+			Positive: "RSpec.describe 'decl' do\n  it 'works' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'decl' do\n  xit 'works' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+		},
+		{"checks", "rb"}: {
+			Path:     "check_spec.rb",
+			Positive: "RSpec.describe 'check' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'check' do\n  it 'checks' do\n    check_equal(f(1), 3)\n  end\nend\n",
+		},
+		{"fatality", "rb"}: {
+			Path:     "fatal_test.rb",
+			Positive: "require 'minitest/autorun'\nclass FatalTest < Minitest::Test\n  def test_fatal\n    flunk 'stop'\n    assert_equal 3, f(1)\n  end\nend\n",
+			Control:  "require 'minitest/autorun'\nclass FatalTest < Minitest::Test\n  def test_fatal\n    flunk 'stop' if false\n    assert_equal 3, f(1)\n  end\nend\n",
+		},
+		{"setup_scope", "rb"}: {
+			Path:     "setup_spec.rb",
+			Positive: "RSpec.describe 'setup' do\n  let(:val) { f(1) }\n  it 'reads let' do\n    expect(val).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'setup' do\n  let(:val) { 3 }\n  it 'reads let' do\n    expect(val).to eq(3)\n  end\nend\n",
+		},
+		{"declared_rows", "rb"}: {
+			Path:     "rows_spec.rb",
+			Positive: "RSpec.describe 'rows' do\n  [[1, 2], [3, 4]].each do |input, want|\n    it 'checks row' do\n      expect(f(input)).to eq(want)\n    end\n  end\nend\n",
+			Control:  "RSpec.describe 'rows' do\n  it 'single' do\n    expect(f(1)).to eq(2)\n  end\nend\n",
+		},
+		{"branches_and_loops", "rb"}: {
+			Path:     "loop_spec.rb",
+			Positive: "RSpec.describe 'loop' do\n  it 'iterates' do\n    rows = fetch()\n    rows.each do |row|\n      expect(row).to be_truthy\n    end\n  end\nend\n",
+			Control:  "RSpec.describe 'loop' do\n  it 'iterates' do\n    rows = fetch()\n    expect(rows.length).to be > 0\n    rows.each do |row|\n      expect(row).to be_truthy\n    end\n  end\nend\n",
+		},
+		{"value_flow", "rb"}: {
+			Path:     "flow_spec.rb",
+			Positive: "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    expect(y).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    y = 3\n    expect(y).to eq(3)\n  end\nend\n",
+		},
+		{"interactions", "rb"}: {
+			Path:     "mock_spec.rb",
+			Positive: "RSpec.describe 'mock' do\n  it 'interacts' do\n    expect(svc).to receive(:run)\n    svc.run\n  end\nend\n",
+			Control:  "RSpec.describe 'mock' do\n  it 'interacts' do\n    svc.run\n  end\nend\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -886,6 +926,27 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Path:   "FwMoqTests.cs",
 			Source: "using Xunit;\nusing Moq;\npublic class FwMoqTests {\n  [Fact] public void X() { m.Verify(x => x.Run()); }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"rb", "rspec"}: {
+			Path:   "fw_rspec_spec.rb",
+			Source: "require 'rspec'\nRSpec.describe 'x' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "rspec"
+			},
+		},
+		{"rb", "minitest"}: {
+			Path:   "fw_minitest_test.rb",
+			Source: "require 'minitest/autorun'\nclass FwMinitestTest < Minitest::Test\n  def test_x\n    assert_equal 3, f(1)\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "minitest"
+			},
+		},
+		{"rb", "minitest-spec"}: {
+			Path:   "fw_minitest_spec.rb",
+			Source: "require 'minitest/spec'\ndescribe 'x' do\n  it 'checks' do\n    _(f(1)).must_equal 3\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "minitest-spec"
+			},
 		},
 	}
 	for _, w := range []struct{ surface, ext string }{

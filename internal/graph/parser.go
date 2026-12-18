@@ -22,6 +22,7 @@ type source struct {
 	kotlinImports            *kotlinImportIndex
 	kotlinSpecs              *kotlinSpecIndex
 	csharpImports            *csharpImportIndex
+	rubyImports              *rubyImportIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }

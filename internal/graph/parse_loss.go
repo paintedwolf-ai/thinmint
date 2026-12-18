@@ -58,7 +58,7 @@ func (s source) lossSite(n *node) *Span {
 
 func identifierLike(n *node) bool {
 	switch kind(n) {
-	case "identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "this_expression", "self":
+	case "identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "this_expression", "self", "constant", "instance_variable":
 		return true
 	}
 	return false
@@ -84,6 +84,7 @@ var bindingFields = map[string][]string{
 	"property_declaration": {"name"}, "import": nil, "object_declaration": {"name"},
 	"using_directive": nil, "foreach_statement": {"left"}, "local_declaration_statement": nil,
 	"constructor_declaration": {"name"},
+	"method":                  {"name"}, "singleton_method": {"name"}, "class": {"name"}, "module": {"name"}, "operator_assignment": {"left"}, "for": {"pattern"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every

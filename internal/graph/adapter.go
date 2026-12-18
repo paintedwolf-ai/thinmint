@@ -130,6 +130,7 @@ func init() {
 		javaAdapter(),
 		kotlinAdapter(),
 		csharpAdapter(),
+		rubyAdapter(),
 	} {
 		registerAdapter(a)
 	}

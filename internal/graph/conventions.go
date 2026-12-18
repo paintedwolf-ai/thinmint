@@ -17,13 +17,16 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	case "predicate":
 		if !e.Negate && len(args) == 2 && s.patternLiteral(args[1]) {
 			c := s.predicate(args[0], false)
+			c.fatal = e.Fatal
 			if c.name == "truthy" {
 				c.variant = "pattern_message"
 				c.expr = ""
 			}
 			return c
 		}
-		return s.predicate(args[0], e.Negate)
+		c := s.predicate(args[0], e.Negate)
+		c.fatal = e.Fatal
+		return c
 	case "throws":
 		if e.Callable && !e.Negate && len(args) == 1 {
 			return s.failureExit(args[0])
