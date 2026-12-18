@@ -23,7 +23,7 @@ func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	}
 	var reports []*engine.Report
 	for _, workers := range []int{1, 6} {
-		o := engine.Options{Diagnostics: true, Severity: "low", All: true, Workers: workers}
+		o := engine.Options{Diagnostics: true, Severity: "low", Workers: workers}
 		if base["README"] == "" {
 			o.Base = "HEAD"
 		}

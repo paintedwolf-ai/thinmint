@@ -19,6 +19,10 @@ type source struct {
 	localShadow              map[string]bool
 	classFields              map[string]bool
 	javaImports              *javaImportIndex
+	kotlinImports            *kotlinImportIndex
+	kotlinSpecs              *kotlinSpecIndex
+	csharpImports            *csharpImportIndex
+	rubyImports              *rubyImportIndex
 	phpImports               *phpImportIndex
 	phpClasses               *phpClassIndex
 	fw                       *frameworks.Set

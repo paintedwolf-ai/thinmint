@@ -1,0 +1,16 @@
+# Moq interaction verification (Moq).
+framework: moq
+surfaces: [cs]
+bind:
+  - import: Moq
+    label: moq
+  - import: Moq.Mock
+    label: moq
+names:
+  Verify: {effect: interaction, kind: interaction, rest: true}
+  VerifyAll: {effect: interaction, kind: interaction, rest: true}
+  VerifyGet: {effect: interaction, kind: interaction, rest: true}
+  VerifySet: {effect: interaction, kind: interaction, rest: true}
+  VerifyAdd: {effect: interaction, kind: interaction, rest: true}
+  VerifyRemove: {effect: interaction, kind: interaction, rest: true}
+  VerifyNoOtherCalls: {effect: interaction, kind: interaction, rest: true}

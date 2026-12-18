@@ -14,12 +14,15 @@
 | Surface | Extensions | Frameworks | Declarations | Checks | Fatality | Setup scope | Declared rows | Branches and loops | Value flow | Interactions |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Go (`go`) | `.go` | `go-testing`, `testify`, `testify-suite` | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Go mock framework table |
-| Python (`py`) | `.py` | `numpy`, `pytest`, `python-runners`, `unittest`, `unittest-mock` | supported | supported | supported | supported | supported | supported | supported | supported |
-| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
-| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
-| TSX (`tsx`) | `.tsx` | `expect`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
-| Rust (`rs`) | `.rs` | `rust-assert`, `unittest-mock` | supported | supported | supported | unsupported: standard #[test] functions have no built-in setup hook | unsupported: standard #[test] functions have no built-in parametrized row attribute | supported | supported | unsupported: no built-in Rust mock double setup |
+| Python (`py`) | `.py` | `numpy`, `numpy-testing`, `pytest`, `pytest-fixtures`, `python-builtins`, `python-mock-patch`, `python-tempfile`, `python-warnings`, `unittest`, `unittest-mock` | supported | supported | supported | supported | supported | supported | supported | supported |
+| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| TSX (`tsx`) | `.tsx` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported |
+| Rust (`rs`) | `.rs` | `assert-matches`, `pretty-assertions`, `rust-assert`, `similar-asserts`, `unittest-mock` | supported | supported | supported | unsupported: standard #[test] functions have no built-in setup hook | unsupported: standard #[test] functions have no built-in parametrized row attribute | supported | supported | unsupported: no built-in Rust mock double setup |
 | Java (`java`) | `.java` | `assertj`, `hamcrest`, `junit4`, `junit5`, `mockito`, `testng`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported |
+| Kotlin (`kt`) | `.kt` | `assertj`, `hamcrest`, `junit4`, `junit5`, `kotest`, `kotlin-test`, `mockito`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported |
+| C# (`cs`) | `.cs` | `fluentassertions`, `moq`, `mstest`, `nunit`, `shouldly`, `xunit` | supported | supported | supported | supported | supported | supported | supported | supported |
+| Ruby (`rb`) | `.rb` | `minitest`, `minitest-spec`, `rspec` | supported | supported | supported | supported | supported | supported | supported | supported |
 | PHP (`php`) | `.php` | `pest`, `phpunit` | supported | supported | supported | supported | supported | supported | supported | supported |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
@@ -27,7 +30,9 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 ## Revision selection
 
-Use `thinmint scan --all --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
+Use `thinmint scan --changed HEAD` for a working-tree review. Each selected group has one change reason, in priority order below. The optional `--direct` filter keeps only `added` and `modified` before limits and severity filtering. It requires a base revision.
+
+Use `--at REV` to scan the committed blobs of a commit instead of the working tree. `thinmint scan --at C --changed P` compares two commits without a checkout and reports what a clean checkout of `C` scanned with `--changed P` would report. Neither side reads the index or working files, so local edits, untracked files and unmerged entries have no effect. Positional paths select literal paths and directories in that commit's tree. A name that is not a commit, such as a tree or blob ID, and a path outside the repository are refused.
 
 | Reason | Selection |
 | --- | --- |

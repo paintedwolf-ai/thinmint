@@ -1,7 +1,7 @@
 # JUnit 4 annotations and assertions (org.junit).
 # Assert methods take expected before actual, with an optional leading message.
 framework: junit4
-surfaces: [java]
+surfaces: [java, kt]
 bind:
   - import: org.junit
     label: junit4

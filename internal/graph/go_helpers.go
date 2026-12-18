@@ -62,16 +62,54 @@ func (s source) goImports(root *node) map[string]string {
 	return imports
 }
 
+// goTestingParam returns the name and parameter index of the unique
+// *testing.T, *testing.B or testing.TB parameter, or ("", -1) if none or ambiguous.
+func (s source) goTestingParam(n *node) (string, int) {
+	if s.lang != "go" || n == nil {
+		return "", -1
+	}
+	p := field(n, "parameters")
+	if p == nil {
+		return "", -1
+	}
+	foundName, foundIdx := "", -1
+	idx := 0
+	for i := uint(0); i < p.NamedChildCount(); i++ {
+		a := p.NamedChild(i)
+		typ := s.text(field(a, "type"))
+		isHandle := typ == "*testing.T" || typ == "*testing.B" || typ == "testing.TB"
+		names := uint(0)
+		for j := uint(0); j+1 < a.NamedChildCount(); j++ {
+			nameNode := a.NamedChild(j)
+			if isHandle {
+				name := s.text(nameNode)
+				if kind(nameNode) != "identifier" || name == "" || foundIdx >= 0 {
+					return "", -1
+				}
+				foundIdx = idx
+				if name != "_" {
+					foundName = name
+				}
+			}
+			idx++
+			names++
+		}
+		if names == 0 {
+			if isHandle {
+				return "", -1
+			}
+			idx++
+		}
+	}
+	return foundName, foundIdx
+}
+
 func (s source) testingHelper(n *node) bool {
 	if kind(n) != "function_declaration" || field(n, "result") != nil {
 		return false
 	}
-	args := children(field(n, "parameters"))
-	if len(args) == 0 || kind(field(args[0], "name")) != "identifier" {
-		return false
-	}
-	typ := s.text(field(args[0], "type"))
-	return typ == "*testing.T" || typ == "testing.TB"
+	_, idx := s.goTestingParam(n)
+	return idx >= 0
 }
 
 // Keep the framework adapter independent of the helper's parameter spelling.
@@ -239,6 +277,7 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 		}
 		u.params = u.params[:len(u.params)-1]
 		u.trailingMessages = true
+		u.variadic = false
 	}
 	check := b.predicate(cond, neg)
 	check.at = b.span(cond)

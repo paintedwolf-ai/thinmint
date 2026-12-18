@@ -74,9 +74,12 @@ When a real gap exists, describe the systemic invariant worth testing.
 - Avoid wording checks, tests that grep implementation files, incident-only
   regressions and snapshots that merely freeze output. Fix the cause of a
   failure. Never skip a failing case or weaken a check to get green.
-- For detector changes, sample newly flagged, lost and quiet cases in an
-  authorized corpus. Report false positives, missed cases and unsupported
-  constructs. Alert volume alone says little about usefulness.
+- Measure detector changes on pinned open-source repositories and inert
+  examples, never on a private repository. Report strengthened-test pairs
+  flagged and matched with burden, as described in
+  [evaluation](docs/evaluation.md#strengthened-test-pairs). Sample newly
+  flagged, lost and quiet cases. Report false positives, missed cases and
+  unsupported constructs. Alert volume alone says little about usefulness.
 - Use scoped Go tests while iterating. For code changes run
   `go test -race ./...`, `go vet ./...` and `go build ./...` from the root
   with CGO and a C compiler. For prose-only edits inspect the diff, links,

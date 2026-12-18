@@ -57,3 +57,50 @@ func TestReviewRoundTrip(t *testing.T) {
 		t.Fatal(summary)
 	}
 }
+
+func TestPairsCommandReadsReportsBesidePairs(t *testing.T) {
+	d := t.TempDir()
+	write := func(name, data string) string {
+		t.Helper()
+		p := filepath.Join(d, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write("reports/p.json", `{"run":{"tests":2},"groups":[{"test":"TestA","declaration":{"path":"a_test.go"},"findings":[{"binding_key":"k","rule":{"id":"T621"}}]}]}`)
+	write("reports/c.json", `{"run":{"tests":2},"groups":[]}`)
+	pairs := write("pairs.jsonl", `{"lineage":"l","repository":"r","language":"go","commit":"c","parent":"p","path":"a_test.go","declaration":"TestA","delta":{"retained":1,"added":1,"removed":0,"sources_changed":true,"complete":true},"before":"reports/p.json","after":"reports/c.json"}`+"\n")
+	var out bytes.Buffer
+	if err := run([]string{"pairs", pairs}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var scores struct {
+		Pairs    int
+		Surfaces []struct {
+			Language string
+			Matched  int
+			Burden   struct{ Mean float64 } `json:"groups_per_100"`
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &scores); err != nil {
+		t.Fatal(err)
+	}
+	if scores.Pairs != 1 || len(scores.Surfaces) != 2 || scores.Surfaces[0].Matched != 1 || scores.Surfaces[0].Burden.Mean != 50 {
+		t.Fatalf("unexpected scores %s", out.Bytes())
+	}
+	write("pairs-extra.jsonl", strings.Replace(string(must(os.ReadFile(pairs))), `"lineage"`, `"unknown":1,"lineage"`, 1))
+	if err := run([]string{"pairs", filepath.Join(d, "pairs-extra.jsonl")}, &out); err == nil {
+		t.Error("unknown pair fields must be rejected")
+	}
+}
+
+func must(b []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
+}

@@ -61,14 +61,14 @@ names:
   assertGreaterThanOrEqual: {effect: check, kind: ge, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertLessThan: {effect: check, kind: lt, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertLessThanOrEqual: {effect: check, kind: le, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertIsArray: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsBool: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsFloat: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsInt: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsString: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsObject: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsCallable: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
-  assertIsIterable: {effect: check, kind: type, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsArray: {effect: check, kind: type, variant: array, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsBool: {effect: check, kind: type, variant: bool, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsFloat: {effect: check, kind: type, variant: float, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsInt: {effect: check, kind: type, variant: int, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsString: {effect: check, kind: type, variant: string, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsObject: {effect: check, kind: type, variant: object, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsCallable: {effect: check, kind: type, variant: callable, operands: {actual: 0, message: 1}, fatal: true}
+  assertIsIterable: {effect: check, kind: type, variant: iterable, operands: {actual: 0, message: 1}, fatal: true}
   assertJsonStringEqualsJsonString: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertFileExists: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   assertFileDoesNotExist: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}

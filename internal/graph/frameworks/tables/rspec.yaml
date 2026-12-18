@@ -1,0 +1,77 @@
+# RSpec example groups, hooks, lazy let/subject definitions, and core matchers.
+# expect(actual).to / not_to binds actual at position 0 followed by matcher args.
+# Unlisted matchers stay unresolved (custom matcher stop boundary).
+framework: rspec
+surfaces: [rb]
+bind:
+  - import: rspec
+    label: rspec
+  - import: rspec/autorun
+    label: rspec
+  - import: rspec/core
+    label: rspec
+  - import: rspec/expectations
+    label: rspec
+  - import: spec_helper
+    label: rspec
+  - import: rails_helper
+    label: rspec
+  - global: RSpec
+    label: rspec
+  - global: expect
+    export: expect
+    role: rspec-expect
+names:
+  describe: {effect: registration, registration: suite}
+  context: {effect: registration, registration: suite}
+  feature: {effect: registration, registration: suite}
+  it: {effect: registration, registration: test}
+  specify: {effect: registration, registration: test}
+  example: {effect: registration, registration: test}
+  scenario: {effect: registration, registration: test}
+  xit: {effect: registration, registration: skip}
+  xspecify: {effect: registration, registration: skip}
+  xexample: {effect: registration, registration: skip}
+  xscenario: {effect: registration, registration: skip}
+  xdescribe: {effect: registration, registration: skip}
+  xcontext: {effect: registration, registration: skip}
+  skip: {effect: skip}
+  pending: {effect: skip}
+  before: {effect: setup}
+  after: {effect: teardown}
+  around: {effect: setup, variant: dynamic}
+  let: {effect: setup, variant: lazy}
+  "let!": {effect: setup, variant: eager}
+  subject: {effect: setup, variant: subject}
+  "subject!": {effect: setup, variant: subject_eager}
+  eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  eql: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  equal: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  be: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  be_truthy: {effect: check, kind: truthy, operands: {actual: 0}, fatal: true}
+  be_falsy: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  be_falsey: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  be_nil: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  be_empty: {effect: check, kind: length, operands: {actual: 0}, variant: empty, fatal: true}
+  include: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  contain_exactly: {effect: check, kind: contains, rest: true, fatal: true}
+  match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
+  match_array: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  start_with: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  end_with: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  raise_error: {effect: check, kind: throws, rest: true, fatal: true}
+  raise_exception: {effect: check, kind: throws, rest: true, fatal: true}
+  be_a: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_an: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_kind_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_instance_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_a_kind_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_an_instance_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  be_within: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  have_attributes: {effect: check, kind: condition, rest: true, fatal: true}
+  respond_to: {effect: check, kind: condition, rest: true, fatal: true}
+  change: {effect: check, kind: condition, rest: true, fatal: true}
+  output: {effect: check, kind: condition, rest: true, fatal: true}
+  receive: {effect: interaction, kind: interaction, rest: true, fatal: true}
+  have_received: {effect: interaction, kind: interaction, rest: true, fatal: true}
+  fail: {effect: failure, fatal: true}

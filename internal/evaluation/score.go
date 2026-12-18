@@ -195,27 +195,34 @@ func bootstrap(byLineage map[string]weight) (float64, *[2]float64) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	var total weight
-	for _, name := range names {
-		v := byLineage[name]
-		total.hits += v.hits
-		total.size += v.size
-	}
-	avg := total.hits / total.size
-	if len(names) < 2 {
-		return avg, nil
-	}
-	rng := rand.New(rand.NewPCG(2026, 1214))
-	var draws [2000]float64
-	for i := range draws {
+	pooled := func(sample []string) float64 {
 		var w weight
-		for range names {
-			v := byLineage[names[rng.IntN(len(names))]]
+		for _, name := range sample {
+			v := byLineage[name]
 			w.hits += v.hits
 			w.size += v.size
 		}
-		draws[i] = w.hits / w.size
+		return w.hits / w.size
+	}
+	return pooled(names), resample(names, pooled)
+}
+
+// resample draws whole lineages with replacement 2,000 times with a fixed
+// seed and returns the 95% percentile interval of stat. With fewer than two
+// lineages there is no information about between-lineage variability.
+func resample(names []string, stat func([]string) float64) *[2]float64 {
+	if len(names) < 2 {
+		return nil
+	}
+	rng := rand.New(rand.NewPCG(2026, 1214))
+	var draws [2000]float64
+	sample := make([]string, len(names))
+	for i := range draws {
+		for j := range sample {
+			sample[j] = names[rng.IntN(len(names))]
+		}
+		draws[i] = stat(sample)
 	}
 	slices.Sort(draws[:])
-	return avg, &[2]float64{draws[49], draws[1949]}
+	return &[2]float64{draws[49], draws[1949]}
 }

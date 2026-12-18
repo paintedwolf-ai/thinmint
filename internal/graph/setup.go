@@ -90,10 +90,11 @@ func (b *builder) lowerSetup(u *unit, scope SetupScope, setup *[]event) {
 }
 
 func (b *builder) lowerHookBody(u *unit, hook SetupHook, targetReceiver string, knownChain bool) []event {
-	prevShadow := b.shadow
+	prevShadow, prevAssigned := b.shadow, b.pyAssigned
 	prevRecv, prevTarget := b.receiver, b.targetReceiver
 	prevInSetup := b.inKnownSetupHook
 	b.shadow = map[string]bool{}
+	b.pyAssigned = map[string]bool{}
 	if hook.Receiver != "" {
 		b.shadow[hook.Receiver] = true
 	}
@@ -106,7 +107,7 @@ func (b *builder) lowerHookBody(u *unit, hook SetupHook, targetReceiver string, 
 	events := b.block(u, hook.Body, 0)
 	b.inKnownSetupHook = prevInSetup
 	b.receiver, b.targetReceiver = prevRecv, prevTarget
-	b.shadow = prevShadow
+	b.shadow, b.pyAssigned = prevShadow, prevAssigned
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prevShadow)
 	}

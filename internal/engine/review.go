@@ -61,33 +61,59 @@ func (g *Group) Reviews() []Review {
 }
 
 func (a *arena) binding(data any) string {
+	if v := boundValue(data); v != nil {
+		if n := a.nodes[v]; n != nil {
+			return n.ID
+		}
+		return ""
+	}
+	if x, ok := data.(*constraintObservation); ok && x.result == nil {
+		if n := a.nodes[x.operation]; n != nil {
+			return n.ID
+		}
+	}
+	return ""
+}
+
+// bindingKey identifies the bound value across revisions by the identity
+// sameSubject compares: kind, operation and inputs, and the resolved target.
+// Node IDs are local to one analysis and shift when a declaration changes.
+func bindingKey(data any) string {
+	if v := boundValue(data); v != nil {
+		if k := v.Key(); len(k) <= 4096 {
+			name, target := "", ""
+			if v.Origin != nil {
+				name, target = v.Origin.Name, targetPath(v.Origin)
+			}
+			return digest("value", v.Kind, k, name, target)
+		}
+		return ""
+	}
+	if x, ok := data.(*constraintObservation); ok && x.result == nil && x.operation != nil {
+		return digest("operation", x.operation.Name, targetPath(x.operation))
+	}
+	return ""
+}
+
+func boundValue(data any) *graph.Value {
 	var v *graph.Value
 	switch x := data.(type) {
 	case *graph.Value:
 		v = x
 	case *graph.Check:
 		if len(x.Controls) > 0 || len(x.Operands) == 0 {
-			return ""
+			return nil
 		}
 		v = x.Operands[0]
 	case *loss:
 		v = x.after[0].result
 	case *constraintObservation:
-		if x.result == nil {
-			if n := a.nodes[x.operation]; n != nil {
-				return n.ID
-			}
-			return ""
-		}
 		v = x.result
 	case *observation:
 		v = x.result
 	}
 	if v == nil || v.Killed || v.Unknown {
-		return ""
+		return nil
 	}
-	if n := a.nodes[v]; n != nil {
-		return n.ID
-	}
-	return ""
+	return v
 }
