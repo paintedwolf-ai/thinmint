@@ -681,6 +681,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
+			if ev, ok := b.webUnsettledThen(u, n, sub); ok {
+				return ev
+			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
 				return events
@@ -820,9 +823,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
-	case "switch_statement", "switch_expression", "type_switch_statement", "when_expression", "select_statement", "go_statement", "case", "case_match":
+	case "go_statement":
+		if ev, ok := b.goUnsettledGo(n, sub); ok {
+			return ev
+		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
+	case "switch_statement", "switch_expression", "type_switch_statement", "when_expression", "select_statement", "case", "case_match":
+		e.op = "unknown"
+		e.name = "unsupported control: " + kind(n)
+	case "unary_expression":
+		if b.lang == "go" && strings.HasPrefix(strings.TrimSpace(b.text(n)), "<-") {
+			return []event{{op: "eval", at: at, args: []term{b.term(n, 0)}}}
+		}
+		return nil
 	default:
 		return nil
 	}

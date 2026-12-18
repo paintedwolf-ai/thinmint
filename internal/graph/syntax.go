@@ -3,13 +3,13 @@ package graph
 // Syntax is immutable after parsing. A statement owns its branches, so lexical
 // scope, handler boundaries and success transfers survive parser disposal.
 type event struct {
-	at                                                                 Span
-	op, name, expr, variant                                            string
-	args                                                               []term
-	names                                                              []string
-	body, other, cleanup                                               []event
-	bare, declare, fatal, hasMsg, idle, broadFailure, ambiguousFailure bool
-	msg                                                                term
+	at                                                                            Span
+	op, name, expr, variant                                                       string
+	args                                                                          []term
+	names                                                                         []string
+	body, other, cleanup                                                          []event
+	bare, declare, fatal, hasMsg, idle, broadFailure, ambiguousFailure, unsettled bool
+	msg                                                                           term
 }
 type term struct {
 	iterSource                               string

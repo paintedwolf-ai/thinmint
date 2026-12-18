@@ -61,7 +61,7 @@ func TestSettledMatcher(t *testing.T) {
 			{"return check(p).rejects.toThrow(TypeError)", "rejects", "throws"},
 			{"await check(p).resolves.toEqual(1)", "resolves", "equal"},
 			{"return await check(p).resolves.not.toBe(1)", "resolves", "not_equal"},
-			{"check(p).rejects.toThrow()", "", ""},
+			{"check(p).rejects.toThrow()", "rejects", "throws"},
 			{"const ignored=check(p).resolves.toEqual(1)", "", ""},
 			{"const check=other;check(p).toEqual(1)", "", ""},
 			{"check(p).toMatchCustom()", "", "condition"},

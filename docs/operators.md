@@ -155,6 +155,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `true_literal(Value)`
 - `truthiness(Check)`
 - `universal(Check)`
+- `unsettled(Check)`
 - `used(Value)`
 - `varying_input(Case, Case)`
 - `verifies_invocation(Check, Operation)`
