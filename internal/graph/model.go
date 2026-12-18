@@ -24,7 +24,7 @@ type Test struct {
 	ReasonSites                  map[string]Span
 	Span
 	Name, Lang            string
-	Skipped               bool
+	Skipped, LenientMark  bool
 	Unknowns              []*Unknown
 	Reasons, Dependencies []string
 	Checks                []*Check
@@ -72,10 +72,10 @@ type Value struct {
 	iterationBound cardinality
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                                     string
-	Args, Deps                                                                                                      []*Value
-	Origin                                                                                                          *Operation
-	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard bool
+	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
+	Args, Deps                                                                                                               []*Value
+	Origin                                                                                                                   *Operation
+	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
@@ -143,8 +143,10 @@ type Visit struct {
 }
 type Loop struct {
 	Items      bool
+	Truncating bool
 	Collection *Span
 	Span
+	Guard   *Value
 	Element *Value
 	Checks  []*Check
 }

@@ -9,4 +9,5 @@ names:
   warns: {effect: check, kind: throws, rest: true, context: expected_failure}
   mark.skip: {effect: registration, registration: skip}
   mark.skipif: {effect: registration, registration: skip}
+  mark.xfail: {effect: lenient_mark}
   mark.parametrize: {effect: registration, registration: rows}

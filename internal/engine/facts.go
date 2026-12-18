@@ -78,6 +78,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Output:
 		return truth(v.Complete)
 	case *graph.Loop:
+		if name == "truncating_loop" {
+			return truth(v.Truncating)
+		}
 		return truth(v.Items)
 	case *constraintObservation:
 		if v.uncertain {
@@ -135,6 +138,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Reached(value))
 		case "skipped":
 			return truth(v.Skipped)
+		case "lenient_mark":
+			return truth(v.LenientMark)
 		case "file_constant":
 			ans, ok := a.fileConstant(v, other.(*graph.Value))
 			if !ok {
@@ -415,6 +420,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "tracked_read" {
 		return truth(v.Tracked != "")
 	}
+	if name == "ambient" {
+		return truth(v.Ambient)
+	}
 	if v.Unknown {
 		return query.Unknown
 	}
@@ -444,6 +452,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Wildcard)
 	case "double_derived":
 		return truth(v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil))
+	case "ambient":
+		return truth(v.Ambient)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":

@@ -33,7 +33,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped}
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, LenientMark: u.lenientMark}
 	if u.loss != nil {
 		t.lost = true
 		t.declarationUnknown("parse loss", *u.loss)
@@ -62,6 +62,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
+	t.markTruncatingLoops()
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, other := range t.Checks {
@@ -198,6 +199,16 @@ func (f *frame) resolve(x term) *Value {
 			f.test.declarationUnknown("shadowed quantifier", f.test.Span)
 		}
 	}
+	if isAmbientRead(v.Name, v.Raw) {
+		v.Ambient = true
+	} else if v.Origin == nil || !v.Origin.Production {
+		for _, d := range v.Deps {
+			if d != nil && d.Ambient {
+				v.Ambient = true
+				break
+			}
+		}
+	}
 	propagateReads(v)
 	return f.add(v)
 }
@@ -232,6 +243,12 @@ func (f *frame) call(v *Value) {
 		return
 	}
 	if f.resolveDoubleCall(v, o) {
+		return
+	}
+	if isAmbientRead(v.Name, v.Raw) {
+		v.Ambient = true
+		o.Pure = true
+		o.Target = "ambient:" + v.Name
 		return
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
@@ -808,7 +825,7 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			l := &Loop{Items: e.expr == "items" && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			l := &Loop{Items: e.expr == "items" && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)

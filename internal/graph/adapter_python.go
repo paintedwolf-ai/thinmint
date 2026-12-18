@@ -151,6 +151,9 @@ func pythonAdapter() *adapter {
 				if entry.Registration == "skip" {
 					u.skipped = true
 				}
+				if entry.Effect == fw.LenientMark && !pythonHasStrictTrue(b.source, dec.NamedChild(0)) {
+					u.lenientMark = true
+				}
 			}
 		},
 
