@@ -1,17 +1,20 @@
 package graph
 
 import (
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-// Resolve explicit module imports. A second definition makes a module
-// binding ambiguous even if the first import looked familiar.
+// Resolve explicit module imports. A second conflicting definition makes a
+// module binding ambiguous even if the first import looked familiar.
 func (s source) pythonImports(root *node) map[string]string {
 	names := map[string]string{}
 	bind := func(key, target string) {
-		if _, seen := names[key]; seen {
+		if prev, seen := names[key]; seen && prev != target {
 			target = ""
 		}
 		names[key] = target
@@ -37,12 +40,20 @@ func (s source) pythonImports(root *node) map[string]string {
 					}
 				}
 				if mod != "" {
-					name = mod + "." + name
+					if strings.HasSuffix(mod, ".") {
+						name = mod + name
+					} else {
+						name = mod + "." + name
+					}
 				}
 				bind(alias, name)
 			}
 		case "function_definition", "class_definition":
 			bind(s.text(field(stmt, "name")), "")
+		case "decorated_definition":
+			if def := field(stmt, "definition"); def != nil {
+				bind(s.text(field(def, "name")), "")
+			}
 		case "expression_statement":
 			if a := stmt.NamedChild(0); kind(a) == "assignment" {
 				for _, v := range unpack(field(a, "left")) {
@@ -54,30 +65,408 @@ func (s source) pythonImports(root *node) map[string]string {
 	return names
 }
 
-// A function bound through a resolved import, such as numpy.testing helpers
-// or a project's own table, is checked by the table its module binds.
-func (b *builder) pythonImported(name string, args []*node) (event, bool) {
+// pythonImportLookup resolves a canonical dotted Python target against
+// import-bound framework tables, trying longest module prefix first.
+func pythonImportLookup(set *fw.Set, target string) (fw.Entry, bool) {
+	if set == nil {
+		return fw.Entry{}, false
+	}
+	for i := len(target) - 1; i >= 0; i-- {
+		if target[i] != '.' {
+			continue
+		}
+		t, _, ok := set.Bound("py", fw.Import, target[:i])
+		if !ok {
+			continue
+		}
+		if e, listed := t.Names[target[i+1:]]; listed {
+			return e, true
+		}
+	}
+	return fw.Entry{}, false
+}
+
+// pythonImportEntry resolves a function-body name through the current file's
+// unshadowed imports.
+func (b *builder) pythonImportEntry(name string) (fw.Entry, bool) {
 	base, suffix, _ := strings.Cut(name, ".")
 	target := b.pyImports[base]
 	if target == "" || b.shadow[base] {
-		return event{}, false
+		return fw.Entry{}, false
 	}
 	if suffix != "" {
 		target += "." + suffix
 	}
-	dot := strings.LastIndex(target, ".")
-	if dot < 0 {
-		return event{}, false
+	return pythonImportLookup(b.fw, target)
+}
+
+// pythonDecoratorEntry resolves a module-scope decorator name through the
+// file's imports (function-local shadows do not apply to decorators).
+func (b *builder) pythonDecoratorEntry(name string) (fw.Entry, bool) {
+	base, suffix, _ := strings.Cut(name, ".")
+	target := b.pyImports[base]
+	if target == "" {
+		return fw.Entry{}, false
 	}
-	t, _, ok := b.fw.Bound(b.lang, fw.Import, target[:dot])
-	if !ok {
-		return event{}, false
+	if suffix != "" {
+		target += "." + suffix
 	}
-	e, listed := t.Names[target[dot+1:]]
-	if !listed || e.Effect != fw.Check {
-		return event{}, false
+	return pythonImportLookup(b.fw, target)
+}
+
+func contextEffect(e fw.Entry) string {
+	if e.Effect == fw.ExpectedFailure || e.Context == fw.ExpectedFailure {
+		return fw.ExpectedFailure
 	}
-	return b.apply(e, args), true
+	if e.Effect == fw.ScopedState || e.Context == fw.ScopedState {
+		return fw.ScopedState
+	}
+	return ""
+}
+
+// pythonContextEffect classifies a Python with-item manager expression.
+// Returns (effect, deferredFn). When the name is an unshadowed import not
+// directly matching a framework table, returns ("deferred", fn) so Lowerer can
+// follow tracked re-exports across files.
+func (b *builder) pythonContextEffect(u *unit, expr *node) (string, string) {
+	if kind(expr) != "call" {
+		return "", ""
+	}
+	fn := b.text(field(expr, "function"))
+	if fn == "" {
+		return "", ""
+	}
+	if e, ok := b.pythonImportEntry(fn); ok {
+		return contextEffect(e), ""
+	}
+	base, method, hasDot := strings.Cut(fn, ".")
+	if !hasDot {
+		if !b.shadow[fn] {
+			if _, imported := b.pyImports[fn]; !imported {
+				if t, _, ok := b.fw.Bound("py", fw.Global, fn); ok {
+					if e, listed := t.Names[fn]; listed {
+						return contextEffect(e), ""
+					}
+				}
+			}
+		}
+	} else {
+		receiverOK := false
+		switch base {
+		case "self":
+			receiverOK = !b.pyAssigned["self"]
+		case "monkeypatch":
+			receiverOK = slices.Contains(u.params, "monkeypatch") && !b.pyAssigned["monkeypatch"]
+		}
+		if receiverOK {
+			if t, _, ok := b.fw.Bound("py", fw.Receiver, base); ok {
+				if e, listed := t.Names[method]; listed {
+					return contextEffect(e), ""
+				}
+			}
+		}
+	}
+	if !b.shadow[base] && b.pyImports[base] != "" {
+		return "deferred", fn
+	}
+	return "", ""
+}
+
+// pythonImportEntry follows explicit imports and bounded re-exports across
+// tracked Python modules to resolve a framework table entry.
+func (p *program) pythonImportEntry(filePath, name string) (fw.Entry, bool) {
+	curFile := filePath
+	sym, tail, _ := strings.Cut(name, ".")
+	visited := map[string]bool{}
+	for range 8 {
+		visitKey := curFile + "\x00" + sym
+		if visited[visitKey] {
+			return fw.Entry{}, false
+		}
+		visited[visitKey] = true
+		target := p.files[curFile].pyImports[sym]
+		if target == "" {
+			return fw.Entry{}, false
+		}
+		full := target
+		if tail != "" {
+			full += "." + tail
+		}
+		if e, ok := pythonImportLookup(p.fw, full); ok {
+			return e, true
+		}
+		nextFile, nextSym, nextTail, ok := p.resolvePythonReexport(curFile, full)
+		if !ok {
+			return fw.Entry{}, false
+		}
+		curFile, sym, tail = nextFile, nextSym, nextTail
+	}
+	return fw.Entry{}, false
+}
+
+func (p *program) resolvePythonReexport(curFile, full string) (string, string, string, bool) {
+	tryFile := func(cand string) bool {
+		_, ok := p.files[cand]
+		return ok
+	}
+	if strings.HasPrefix(full, ".") {
+		dots := 0
+		for dots < len(full) && full[dots] == '.' {
+			dots++
+		}
+		baseDir := filepath.Dir(curFile)
+		for i := 1; i < dots; i++ {
+			baseDir = filepath.Dir(baseDir)
+		}
+		rest := full[dots:]
+		for i := len(rest) - 1; i >= 0; i-- {
+			if rest[i] != '.' {
+				continue
+			}
+			modPath := strings.ReplaceAll(rest[:i], ".", "/")
+			symPart := rest[i+1:]
+			for _, cand := range []string{
+				filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, modPath+".py"))),
+				filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, modPath, "__init__.py"))),
+			} {
+				if tryFile(cand) {
+					nextSym, nextTail, _ := strings.Cut(symPart, ".")
+					return cand, nextSym, nextTail, true
+				}
+			}
+		}
+		if rest != "" {
+			cand := filepath.ToSlash(filepath.Clean(filepath.Join(baseDir, "__init__.py")))
+			if tryFile(cand) {
+				nextSym, nextTail, _ := strings.Cut(rest, ".")
+				return cand, nextSym, nextTail, true
+			}
+		}
+		return "", "", "", false
+	}
+	dir := filepath.Dir(curFile)
+	for i := len(full) - 1; i >= 0; i-- {
+		if full[i] != '.' {
+			continue
+		}
+		modPath := strings.ReplaceAll(full[:i], ".", "/")
+		symPart := full[i+1:]
+		for _, cand := range []string{
+			filepath.ToSlash(filepath.Clean(modPath + ".py")),
+			filepath.ToSlash(filepath.Clean(modPath + "/__init__.py")),
+			filepath.ToSlash(filepath.Clean(filepath.Join(dir, modPath+".py"))),
+			filepath.ToSlash(filepath.Clean(filepath.Join(dir, modPath, "__init__.py"))),
+			filepath.ToSlash(filepath.Clean("src/" + modPath + ".py")),
+			filepath.ToSlash(filepath.Clean("src/" + modPath + "/__init__.py")),
+		} {
+			if tryFile(cand) {
+				nextSym, nextTail, _ := strings.Cut(symPart, ".")
+				return cand, nextSym, nextTail, true
+			}
+		}
+	}
+	return "", "", "", false
+}
+
+func leadingPositional(args []*node) int {
+	n := 0
+	for _, arg := range args {
+		switch kind(arg) {
+		case "keyword_argument", "list_splat", "dictionary_splat", "spread_element":
+			return n
+		}
+		n++
+	}
+	return n
+}
+
+// applyReexport lowers a re-exported Python check entry using the deferred
+// eval event's pre-lowered terms.
+func applyReexport(e fw.Entry, ev event) event {
+	x := event{op: "check", at: ev.at, name: "condition", expr: ev.expr}
+	if len(ev.args) == 0 {
+		return x
+	}
+	args := ev.args[0].args
+	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
+		return x
+	}
+	if e.Kind == "predicate" {
+		if len(ev.other) == 1 {
+			c := ev.other[0]
+			c.at = ev.at
+			if c.expr == "" {
+				c.expr = ev.expr
+			}
+			return c
+		}
+		return x
+	}
+	need := 0
+	actualIdx, expectedIdx := -1, -1
+	for i, r := range e.Roles {
+		switch r {
+		case fw.Actual:
+			actualIdx, need = i, i+1
+		case fw.Expected:
+			expectedIdx, need = i, i+1
+		}
+	}
+	if len(args) < need {
+		if e.Short == "unknown" {
+			return event{op: "unknown", at: ev.at, name: "unmodeled assertion"}
+		}
+		return x
+	}
+	if e.Positional {
+		posCount, err := strconv.Atoi(ev.variant)
+		if err != nil || posCount < need {
+			return x
+		}
+	}
+	x.name = e.Kind
+	x.bare = e.Bare
+	switch {
+	case e.Rest:
+		x.args = args
+	case actualIdx >= 0:
+		x.args = []term{args[actualIdx]}
+		if expectedIdx >= 0 {
+			x.args = append(x.args, args[expectedIdx])
+		} else if e.Literal != "" {
+			null := term{kind: "null", at: args[actualIdx].at}
+			if e.Literal == "undefined" {
+				null.raw = "undefined"
+			}
+			x.args = append(x.args, null)
+		}
+	}
+	x.variant = e.Variant
+	if x.name == "not_equal" || x.name == "nonidentity" {
+		x.nullExclusion()
+	}
+	return x
+}
+
+func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) []event {
+	bodyNode := field(n, "body")
+	if n.NamedChildCount() < 2 || kind(n.NamedChild(0)) != "with_clause" {
+		return append([]event{{op: "unknown", at: at, name: "context manager"}}, sub(bodyNode)...)
+	}
+	items := children(n.NamedChild(0))
+	if len(items) == 0 {
+		return append([]event{{op: "unknown", at: at, name: "context manager"}}, sub(bodyNode)...)
+	}
+	type withItemInfo struct {
+		mgr      *node
+		alias    *node
+		effect   string
+		deferred string
+	}
+	infos := make([]withItemInfo, 0, len(items))
+	var asBindings []event
+	hasDeferred := false
+	expectedCount := 0
+	unknownCount := 0
+	firstExpectedExpr := ""
+	for _, item := range items {
+		val := field(item, "value")
+		if val == nil && item.NamedChildCount() > 0 {
+			val = item.NamedChild(0)
+		}
+		mgr := val
+		var alias *node
+		if kind(val) == "as_pattern" {
+			mgr = val.NamedChild(0)
+			alias = field(val, "alias")
+			if kind(alias) == "as_pattern_target" && alias.NamedChildCount() == 1 {
+				alias = alias.NamedChild(0)
+			}
+		}
+		eff, deferredFn := b.pythonContextEffect(u, mgr)
+		infos = append(infos, withItemInfo{mgr: mgr, alias: alias, effect: eff, deferred: deferredFn})
+		switch eff {
+		case "deferred":
+			hasDeferred = true
+			if firstExpectedExpr == "" {
+				firstExpectedExpr = b.text(mgr)
+			}
+		case fw.ExpectedFailure:
+			expectedCount++
+			if firstExpectedExpr == "" {
+				firstExpectedExpr = b.text(mgr)
+			}
+		case fw.ScopedState:
+		default:
+			unknownCount++
+		}
+		if alias != nil {
+			lhsNodes := unpack(alias)
+			allID := len(lhsNodes) > 0
+			var names []string
+			for _, lhs := range lhsNodes {
+				if kind(lhs) != "identifier" {
+					allID = false
+					break
+				}
+				names = append(names, b.text(lhs))
+			}
+			if allID {
+				asBindings = append(asBindings, event{op: "bind", at: b.span(alias), names: names, args: []term{b.term(mgr, 0)}})
+			} else {
+				asBindings = append(asBindings, event{op: "write", at: b.span(alias), args: []term{b.term(alias, 0), b.term(mgr, 0)}})
+			}
+		}
+	}
+	var singleCall *node
+	if stmts := statements(bodyNode); len(stmts) == 1 && kind(stmts[0]) == "expression_statement" && stmts[0].NamedChildCount() == 1 && kind(stmts[0].NamedChild(0)) == "call" {
+		singleCall = stmts[0].NamedChild(0)
+	}
+	if hasDeferred {
+		w := event{op: "with", at: at, expr: firstExpectedExpr, cleanup: asBindings, body: sub(bodyNode)}
+		for _, info := range infos {
+			if info.effect == "deferred" {
+				w.names = append(w.names, "call:"+info.deferred)
+			} else {
+				w.names = append(w.names, info.effect)
+			}
+		}
+		if singleCall != nil {
+			if len(infos) == 1 && infos[0].alias == nil && b.isBroadExceptionCall(infos[0].mgr) {
+				c := b.failureExit(singleCall)
+				c.at = at
+				c.expr = b.text(n)
+				w.other = []event{c}
+			} else {
+				w.other = []event{{op: "check", at: at, name: "throws", expr: firstExpectedExpr, args: []term{b.term(singleCall, 0)}}}
+			}
+		}
+		return []event{w}
+	}
+	if unknownCount > 0 || expectedCount > 1 {
+		var out []event
+		if expectedCount > 0 {
+			out = append(out, event{op: "check", at: at, name: "throws", expr: firstExpectedExpr})
+		}
+		out = append(out, event{op: "unknown", at: at, name: "context manager"})
+		return append(out, sub(bodyNode)...)
+	}
+	if expectedCount == 0 {
+		return append(asBindings, sub(bodyNode)...)
+	}
+	// Exactly one expected_failure manager (plus zero or more scoped_state).
+	if len(infos) == 1 && infos[0].alias == nil && singleCall != nil && b.isBroadExceptionCall(infos[0].mgr) {
+		c := b.failureExit(singleCall)
+		c.at = at
+		c.expr = b.text(n)
+		return []event{c}
+	}
+	if singleCall != nil {
+		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, args: []term{b.term(singleCall, 0)}}
+		return append(asBindings, c)
+	}
+	out := append(asBindings, event{op: "check", at: at, name: "throws", expr: firstExpectedExpr})
+	return append(out, sub(bodyNode)...)
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.
@@ -116,10 +505,17 @@ func (f *frame) chainedChecks(e event) {
 // Function-local bindings shadow module imports for the entire function,
 // including references before an assignment. Ignore nested scopes.
 func (b *builder) pythonLocals(body *node) {
+	mark := func(name string) {
+		if name == "" {
+			return
+		}
+		b.shadow[name] = true
+		b.pyAssigned[name] = true
+	}
 	traverse(body, func(n *node) bool {
 		switch kind(n) {
 		case "function_definition", "class_definition":
-			b.shadow[b.text(field(n, "name"))] = true
+			mark(b.text(field(n, "name")))
 			return false
 		case "lambda":
 			return false
@@ -129,7 +525,7 @@ func (b *builder) pythonLocals(body *node) {
 				lhs = field(n, "name")
 			}
 			for _, v := range unpack(lhs) {
-				b.shadow[b.text(v)] = true
+				mark(b.text(v))
 			}
 		case "import_statement", "import_from_statement":
 			for i := uint(0); i < n.ChildCount(); i++ {
@@ -141,11 +537,17 @@ func (b *builder) pythonLocals(body *node) {
 					item = alias
 				}
 				base, _, _ := strings.Cut(b.text(item), ".")
-				b.shadow[base] = true
+				mark(base)
 			}
 			return false
 		case "as_pattern":
-			b.shadow[b.text(field(n, "alias"))] = true
+			alias := field(n, "alias")
+			if kind(alias) == "as_pattern_target" && alias.NamedChildCount() == 1 {
+				alias = alias.NamedChild(0)
+			}
+			for _, v := range unpack(alias) {
+				mark(b.text(v))
+			}
 		}
 		return true
 	})

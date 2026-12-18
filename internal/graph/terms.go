@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"strconv"
-	"strings"
-)
+import "strings"
 
 func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
 func children(n *node) []*node {
@@ -67,9 +64,9 @@ func (s source) term(n *node, d int) term {
 		if len(t.args) > 0 {
 			t.name = trim(t.args[0].raw)
 		}
-	case "literal_element":
-		if n.NamedChildCount() == 1 {
-			return s.term(n.NamedChild(0), d+1)
+	case "literal_element", "argument":
+		if n.NamedChildCount() > 0 {
+			return s.term(n.NamedChild(n.NamedChildCount()-1), d+1)
 		}
 	case "composite_literal":
 		if typ := field(n, "type"); kind(typ) == "array_type" {
@@ -79,7 +76,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "array", "array_expression", "array_initializer", "list", "tuple", "object", "dictionary", "literal_value", "hash":
+	case "array", "array_expression", "array_initializer", "collection_expression", "collection_literal", "initializer_expression", "list", "tuple", "object", "dictionary", "literal_value", "hash":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "array_creation_expression":
@@ -92,16 +89,28 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		t.name = "new " + s.text(field(n, "type"))
 		t.args = s.terms(children(field(n, "arguments")), d+1)
+	case "implicit_object_creation_expression":
+		t.kind = "call"
+		t.name = "new"
+		for _, c := range children(n) {
+			if kind(c) == "argument_list" {
+				t.args = s.terms(children(c), d+1)
+				break
+			}
+		}
 	case "struct_expression":
 		if body := field(n, "body"); body != nil {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "binary_expression", "binary", "unary_expression", "unary", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
+	case "binary_expression", "binary", "unary_expression", "unary", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
-		if kind(n) == "comparison_operator" && n.ChildCount() == 3 && t.name == "" {
+		if t.name == "" && (kind(n) == "comparison_operator" || kind(n) == "binary_expression") && n.ChildCount() == 3 {
 			t.name = s.text(n.Child(1))
+		}
+		if t.name == "" && kind(n) == "unary_expression" && n.ChildCount() == 2 && !n.Child(0).IsNamed() {
+			t.name = s.text(n.Child(0))
 		}
 		if s.adapter.isSliceSubscript != nil && s.adapter.isSliceSubscript(n) {
 			t.name = "slice"
@@ -121,6 +130,15 @@ func (s source) term(n *node, d int) term {
 			t.args = s.terms(children(n), d+1)
 			break
 		}
+		if kind(n) == "element_access_expression" {
+			t.name = "index"
+			idxArgs := []*node{field(n, "expression")}
+			if sub := field(n, "subscript"); sub != nil {
+				idxArgs = append(idxArgs, children(sub)...)
+			}
+			t.args = s.terms(idxArgs, d+1)
+			break
+		}
 		if (kind(n) == "subscript" || kind(n) == "index_expression") && t.name == "" {
 			if args := children(n); len(args) == 2 && kind(args[1]) != "range_expression" && kind(args[1]) != "slice" {
 				t.name = "index"
@@ -133,7 +151,25 @@ func (s source) term(n *node, d int) term {
 				return p
 			}
 		}
-	case "selector_expression", "member_expression", "field_expression", "field_access":
+	case "member_access_expression":
+		obj, mem := field(n, "expression"), field(n, "name")
+		if obj == nil || mem == nil {
+			return t
+		}
+		t.kind = "member"
+		t.args = []term{s.term(obj, d+1)}
+		t.name = s.text(mem)
+		if kind(obj) == "identifier" || kind(obj) == "this" {
+			t.receiver = s.text(obj)
+			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
+				t.receiver = s.targetReceiver
+				t.raw = s.targetReceiver + "." + t.name
+				if len(t.args) == 1 {
+					t.args[0].raw = s.targetReceiver
+				}
+			}
+		}
+	case "selector_expression", "member_expression", "field_expression", "field_access", "navigation_expression":
 		if n.NamedChildCount() < 2 {
 			return t
 		}
@@ -148,7 +184,7 @@ func (s source) term(n *node, d int) term {
 		t.kind = "member"
 		t.args = []term{s.term(n.NamedChild(0), d+1)}
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
-		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" {
+		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" || kind(obj) == "this_expression" {
 			t.receiver = s.text(obj)
 			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
 				t.receiver = s.targetReceiver
@@ -158,7 +194,19 @@ func (s source) term(n *node, d int) term {
 				}
 			}
 		}
+	case "this":
+		t.kind = "id"
 	case "identifier":
+		if s.lang == "kt" {
+			switch t.raw {
+			case "true", "false":
+				t.kind = "bool"
+				return t
+			case "null":
+				t.kind = "null"
+				return t
+			}
+		}
 		if s.targetReceiver != "" && s.classFields[t.raw] && !s.localShadow[t.raw] {
 			t.kind = "member"
 			t.receiver = s.targetReceiver
@@ -208,11 +256,10 @@ func (s source) term(n *node, d int) term {
 		t.kind = "id"
 	case "simple_symbol", "hash_key_symbol":
 		t.kind = "text"
-	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
+	case "string_literal", "verbatim_string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
-	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number":
-		cleaned := strings.ReplaceAll(strings.TrimRight(t.raw, "lL"), "_", "")
-		if _, err := strconv.ParseInt(cleaned, 10, 64); err == nil {
+	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
+		if _, ok := ParseInt(strings.TrimRight(t.raw, "uUlL")); ok {
 			t.kind = "number"
 		}
 	case "true", "false", "boolean_literal":
@@ -233,6 +280,25 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		t.name = s.text(field(n, "type"))
 		t.args = []term{s.term(field(n, "operand"), d+1)}
+	case "invocation_expression":
+		fn := field(n, "function")
+		t.kind = "call"
+		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if kind(fn) == "member_access_expression" {
+			obj := field(fn, "expression")
+			method, _ := csharpSplitName(s, field(fn, "name"))
+			t.memberCall = true
+			t.name = s.text(obj) + "." + method
+			if kind(obj) == "identifier" || kind(obj) == "this" {
+				t.receiver = s.text(obj)
+			}
+			if method == "Contains" {
+				t.name = ".contains"
+				t.args = append([]term{s.term(obj, d+1)}, t.args...)
+			}
+		} else {
+			t.name, _ = csharpSplitName(s, fn)
+		}
 	case "method_invocation":
 		t.kind = "call"
 		obj := field(n, "object")
@@ -257,6 +323,25 @@ func (s source) term(n *node, d int) term {
 				s.adapter.normalizeCall(s, n, field(n, "name"), &t, d)
 			}
 		}
+	case "infix_expression":
+		if n.NamedChildCount() == 3 {
+			t.kind = "call"
+			t.name = kotlinUnwrapName(s.text(n.NamedChild(1)))
+			t.args = s.terms([]*node{n.NamedChild(0), n.NamedChild(2)}, d+1)
+		}
+	case "macro_invocation":
+		if s.lang == "rs" {
+			name := strings.TrimPrefix(s.text(field(n, "macro")), "::")
+			if name == "dbg" || name == "std::dbg" {
+				if args, ok := s.rustMacroArgs(n); ok && len(args) == 1 {
+					return args[0]
+				}
+			}
+		}
+	case "new_expression":
+		t.kind = "new"
+		t.name = s.text(field(n, "constructor"))
+		t.args = s.terms(children(field(n, "arguments")), d+1)
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if fn == nil && field(n, "method") != nil {
@@ -324,7 +409,7 @@ func (s source) predicate(n *node, neg bool) event {
 			n = n.NamedChild(0)
 			continue
 		}
-		if kind(n) == "unary_expression" || kind(n) == "unary" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
+		if kind(n) == "unary_expression" || kind(n) == "unary" || kind(n) == "prefix_unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
 			switch s.text(n.Child(0)) {
 			case "!", "not":
 				neg = !neg
@@ -388,7 +473,17 @@ func (s source) predicate(n *node, neg bool) event {
 		}
 	case "instanceof_expression":
 		return typeCheck(s.term(field(n, "left"), 0), s.term(field(n, "right"), 0), neg)
-	case "call", "call_expression", "method_invocation":
+	case "is_expression":
+		isNeg := neg
+		for i := uint(0); i < n.ChildCount(); i++ {
+			c := n.Child(i)
+			if !c.IsNamed() && s.text(c) == "!is" {
+				isNeg = !isNeg
+				break
+			}
+		}
+		return typeCheck(s.term(field(n, "left"), 0), s.term(field(n, "right"), 0), isNeg)
+	case "call", "call_expression", "method_invocation", "invocation_expression":
 		v := s.term(n, 0)
 		if s.adapter.predicateCall != nil {
 			if c, ok := s.adapter.predicateCall(s, n, v, neg); ok {
@@ -433,7 +528,19 @@ func (s source) predicate(n *node, neg bool) event {
 		}
 		plain.name = "constant"
 		plain.args = []term{s.term(n, 0)}
-	case "identifier", "instance_variable", "attribute", "member_expression", "field_expression", "field_access", "selector_expression":
+	case "identifier", "instance_variable", "attribute", "member_expression", "field_expression", "field_access", "member_access_expression", "navigation_expression", "selector_expression":
+		if s.lang == "kt" && kind(n) == "identifier" {
+			if txt := s.text(n); txt == "true" || txt == "false" {
+				if (txt == "true") != neg {
+					plain.variant = "true"
+				} else {
+					plain.variant = "false"
+				}
+				plain.name = "constant"
+				plain.args = []term{s.term(n, 0)}
+				return plain
+			}
+		}
 		if neg {
 			plain.name = "falsy"
 		}

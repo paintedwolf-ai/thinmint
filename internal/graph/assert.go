@@ -6,6 +6,58 @@ import (
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
+func retargetTerms(base Span, rawLen int, variant bool, args []term) {
+	const prefix = "fn thinmint(){observe("
+	for i := range args {
+		at := args[i].at
+		if variant || at.Start < len(prefix) || at.End > len(prefix)+rawLen-2 {
+			args[i].at = base
+		} else {
+			delta := base.Start + 1 - len(prefix)
+			at.Start += delta
+			at.End += delta
+			if at.Line == 1 {
+				at.Column += base.Column - len(prefix)
+			}
+			at.Line += base.Line - 1
+			args[i].at = at
+		}
+		retargetTerms(base, rawLen, variant, args[i].args)
+	}
+}
+
+func (s source) rustMacroArgs(n *node) ([]term, bool) {
+	group := n.NamedChild(n.NamedChildCount() - 1)
+	raw := s.text(group)
+	if len(raw) < 2 || len(raw) > 65536 {
+		return nil, false
+	}
+	data := []byte("fn thinmint(){observe(" + raw[1:len(raw)-1] + ");}")
+	sub := source{path: s.path, lang: "rs", adapter: s.adapter, data: data, fw: s.fw}
+	p := parsers{}
+	defer p.close()
+	tree, err := p.parse(sub)
+	if err != nil || tree.RootNode().HasError() {
+		if tree != nil {
+			tree.Close()
+		}
+		return nil, false
+	}
+	defer tree.Close()
+	var args []term
+	found := false
+	traverse(tree.RootNode(), func(c *node) bool {
+		if kind(c) == "call_expression" {
+			args = sub.terms(children(field(c, "arguments")), 0)
+			retargetTerms(s.span(group), len(raw), false, args)
+			found = true
+			return false
+		}
+		return true
+	})
+	return args, found
+}
+
 func (s source) rustCheck(n *node, e fw.Entry) event {
 	return s.rustOperands(n, e, 0)
 }
@@ -34,36 +86,23 @@ func (s source) rustOperands(n *node, e fw.Entry, arity int) event {
 				if arity != 0 && len(args) != arity {
 					return false
 				}
-				out = sub.apply(e, args)
-				if e.Kind == "predicate" && !e.Negate {
-					if x, ok := sub.variantCheck(args); ok {
+				if e.Kind == "variant" {
+					if x, ok := sub.variantPattern(args); ok {
 						out = x
+					} else if len(args) > 0 {
+						out = event{op: "check", name: "condition", args: []term{sub.term(args[0], 0)}}
+					}
+				} else {
+					out = sub.apply(e, args)
+					if e.Kind == "predicate" && !e.Negate {
+						if x, ok := sub.variantCheck(args); ok {
+							out = x
+						}
 					}
 				}
 				// Macro operands were parsed in a synthetic context. Never publish
 				// synthetic offsets as source positions.
-				var retarget func([]term)
-				retarget = func(args []term) {
-					for i := range args {
-						at := args[i].at
-						base := s.span(group)
-						const prefix = "fn thinmint(){observe("
-						if out.name == "variant" || at.Start < len(prefix) || at.End > len(prefix)+len(raw)-2 {
-							args[i].at = base
-						} else {
-							delta := base.Start + 1 - len(prefix)
-							at.Start += delta
-							at.End += delta
-							if at.Line == 1 {
-								at.Column += base.Column - len(prefix)
-							}
-							at.Line += base.Line - 1
-							args[i].at = at
-						}
-						retarget(args[i].args)
-					}
-				}
-				retarget(out.args)
+				retargetTerms(s.span(group), len(raw), out.name == "variant", out.args)
 				return false
 			}
 			return true
