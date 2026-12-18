@@ -104,6 +104,7 @@ func goAdapter() *adapter {
 			}
 			m.globals = s.goGlobals(root)
 			m.pkg = s.goPackage(root)
+			s.goMethods(root, m)
 		},
 
 		initBuilder: func(b *builder, root *node) {
@@ -254,6 +255,9 @@ func goAdapter() *adapter {
 			alias, symbol, qualified := strings.Cut(v.Name, ".")
 			if !qualified {
 				return nil
+			}
+			if target := f.projectMethodTarget(v); target != nil {
+				return target
 			}
 			m := f.p.files[f.u.Path]
 			if m.bindingFailure != "" && m.imports[alias] != "" {

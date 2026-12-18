@@ -86,7 +86,7 @@ func (s source) discover(root *node) []unit {
 			return false
 		}
 		switch kind(n) {
-		case "function_item", "function_definition", "function_declaration", "method_declaration", "method", "singleton_method":
+		case "function_item", "function_definition", "function_declaration", "method_declaration", "method_definition", "method", "singleton_method":
 			name, body, test := b.function(n)
 			if body != nil {
 				if kind(n) == "method_declaration" && field(n, "receiver") != nil {

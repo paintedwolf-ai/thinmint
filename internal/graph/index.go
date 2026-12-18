@@ -387,6 +387,8 @@ type program struct {
 	globals     map[string]bool
 	files       map[string]module
 	defs        map[string]*unit
+	types       map[string]string
+	methods     map[string]*unit
 	tracked     map[string]bool
 	rustMacros  map[string]map[string]rustForward
 }
@@ -493,6 +495,7 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 			}
 		}
 	}
+	p.buildMethodIndex()
 	return func(path string) []*Test {
 		var tests []*Test
 		visit := func(t *Test) { tests = append(tests, t) }

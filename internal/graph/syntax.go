@@ -11,13 +11,13 @@ type event struct {
 	bare, declare, fatal    bool
 }
 type term struct {
-	iterSource                     string
-	iterBound                      cardinality
-	shape                          ShapeKind
-	memberCall                     bool
-	at                             Span
-	kind, raw, name, receiver, typ string
-	args                           []term
+	iterSource                               string
+	iterBound                                cardinality
+	shape                                    ShapeKind
+	memberCall                               bool
+	at                                       Span
+	kind, raw, name, receiver, typ, ctorType string
+	args                                     []term
 }
 type unit struct {
 	fingerprint       [32]byte
@@ -35,10 +35,10 @@ type unit struct {
 	helper            bool
 	body              packed
 	Span
-	name, lang, scope      string
-	params                 []string
-	events                 []event
-	test, skipped, unknown bool
+	name, lang, scope, owner string
+	params                   []string
+	events                   []event
+	test, skipped, unknown   bool
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.

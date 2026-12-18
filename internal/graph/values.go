@@ -20,14 +20,15 @@ type analysis struct {
 
 type frame struct {
 	*analysis
-	u        *unit
-	vars     map[string]*Value
-	mocks    map[*Value]*Value
-	invalid  map[string]bool
-	controls []*Value
-	caller   *Operation
-	ret      []*Value
-	steps    []instruction
+	u          *unit
+	vars       map[string]*Value
+	mocks      map[*Value]*Value
+	invalid    map[string]bool
+	reassigned map[string]bool
+	controls   []*Value
+	caller     *Operation
+	ret        []*Value
+	steps      []instruction
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
@@ -41,7 +42,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
-	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}}
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
@@ -87,7 +88,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Unknown: x.kind == ""}
+	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
 	}
@@ -287,7 +288,7 @@ func (f *frame) call(v *Value) {
 	o.Summary = &Summary{Span: target.Span}
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, caller: o, controls: f.controls}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, caller: o, controls: f.controls}
 	if target.variadic {
 		fixed := len(target.params) - 1
 		for i := 0; i < fixed; i++ {
@@ -429,6 +430,7 @@ func (f *frame) bind(e event) {
 			f.add(v)
 		}
 		if old := f.vars[name]; old != nil && !e.declare && old != v {
+			f.reassigned[name] = true
 			aliased := false
 			for n, ref := range f.vars {
 				if n != name && ref == old {
@@ -529,6 +531,7 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 	b.steps = nil
 	b.vars = maps.Clone(f.vars)
 	b.mocks = maps.Clone(f.mocks)
+	b.reassigned = maps.Clone(f.reassigned)
 	if guard != nil {
 		b.controls = append(slices.Clone(f.controls), guard)
 	}

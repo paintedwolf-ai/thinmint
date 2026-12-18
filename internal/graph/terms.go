@@ -83,8 +83,13 @@ func (s source) term(n *node, d int) term {
 			}
 		}
 	case "composite_literal":
-		if typ := field(n, "type"); kind(typ) == "array_type" {
-			t.name = s.text(field(typ, "length"))
+		if typ := field(n, "type"); typ != nil {
+			switch kind(typ) {
+			case "array_type":
+				t.name = s.text(field(typ, "length"))
+			case "type_identifier", "qualified_type":
+				t.ctorType = s.text(typ)
+			}
 		}
 		if body := field(n, "body"); body != nil {
 			t.kind = "collection"
@@ -103,9 +108,11 @@ func (s source) term(n *node, d int) term {
 		t.kind = "call"
 		if typ := field(n, "type"); typ != nil {
 			t.name = "new " + s.text(typ)
+			t.ctorType = s.text(typ)
 			t.args = s.terms(children(field(n, "arguments")), d+1)
 		} else if n.NamedChildCount() > 0 {
 			t.name = "new " + s.text(n.NamedChild(0))
+			t.ctorType = s.text(n.NamedChild(0))
 			t.args = s.terms(phpCallArgs(n), d+1)
 		}
 	case "implicit_object_creation_expression":
@@ -183,6 +190,9 @@ func (s source) term(n *node, d int) term {
 			exprArgs = append(exprArgs, c)
 		}
 		t.args = s.terms(exprArgs, d+1)
+		if kind(n) == "unary_expression" && t.name == "&" && len(t.args) == 1 && t.args[0].ctorType != "" {
+			t.ctorType = t.args[0].ctorType
+		}
 	case "ternary_expression":
 		if s.adapter.ternaryPath != nil {
 			if p, ok := s.adapter.ternaryPath(s, n, d); ok {
@@ -465,6 +475,9 @@ func (s source) term(n *node, d int) term {
 			exprArgs = append(exprArgs, c)
 		}
 		t.args = s.terms(exprArgs, d+1)
+		if kind(n) == "unary_expression" && t.name == "&" && len(t.args) == 1 && t.args[0].ctorType != "" {
+			t.ctorType = t.args[0].ctorType
+		}
 	case "macro_invocation":
 		if s.lang == "rs" {
 			name := strings.TrimPrefix(s.text(field(n, "macro")), "::")
@@ -477,6 +490,7 @@ func (s source) term(n *node, d int) term {
 	case "new_expression":
 		t.kind = "new"
 		t.name = s.text(field(n, "constructor"))
+		t.ctorType = t.name
 		t.args = s.terms(children(field(n, "arguments")), d+1)
 	case "call", "call_expression":
 		fn := field(n, "function")
