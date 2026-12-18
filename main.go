@@ -27,10 +27,11 @@ thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
 thinmint frameworks
 thinmint languages [--format text|markdown]
+thinmint version
 
 Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Use --frameworks-file PATH to add framework convention tables.
-Run thinmint scan --help for options. Use --all to inspect uncalibrated observations.`
+Run thinmint scan --help for options.`
 
 func requestsRedaction(args []string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool {
@@ -68,6 +69,17 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	if cmd == "version" {
+		if len(args) > 1 {
+			return errors.New("version takes no arguments")
+		}
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		info, _ := debug.ReadBuildInfo()
+		return writeVersion(os.Stdout, info, plan.Digest)
+	}
 	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks", "languages"}, cmd) {
 		return errors.New(usage)
 	}
@@ -79,11 +91,11 @@ func run(args []string) error {
 	mask := fs.Bool("redact", false, "hide private evidence")
 	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
 	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
-	fs.BoolVar(&o.All, "all", false, "include observations")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
-	fs.IntVar(&o.Limit, "limit", 0, "maximum tests (zero for unlimited)")
+	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
+	fs.StringVar(&o.At, "at", "", "scan the committed blobs of a Git revision instead of the working tree")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
 	if requestsRedaction(args) {
@@ -192,9 +204,6 @@ func run(args []string) error {
 		return enc.Encode(b)
 	}
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
-	if !o.All && len(o.Rules) == 0 && o.Explain == "" && r.Run.Observations > 0 {
-		fmt.Fprintln(os.Stderr, "Use --all to include observational candidates.")
-	}
 	switch *format {
 	case "json":
 		return enc.Encode(r)
@@ -220,43 +229,54 @@ func run(args []string) error {
 			}
 		}
 	default:
-		for _, g := range r.Groups {
-			label := g.Severity
-			if g.Change != "" {
-				label += " · " + g.Change
-			}
-			fmt.Printf("[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
-			for _, f := range g.Reviews() {
-				note := ""
-				if f.Rule.Observation {
-					note = " (observation)"
-				}
-				fmt.Printf("  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
-				if f.Witness != nil && f.Witness.Value != f.Evidence {
-					fmt.Printf("    %s %q\n", f.Witness.Type, f.Witness.Value)
-				}
-				for _, extra := range f.Additional {
-					fmt.Printf("    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
-				}
-				if f.Witness != nil && f.Witness.Assumptions != "" {
-					fmt.Println("   ", terminal(f.Witness.Assumptions))
-				}
-				if o.Explain != "" {
-					fmt.Println("   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
-					for _, s := range f.Proof {
-						fmt.Printf("    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
-					}
-					for _, s := range f.Related {
-						fmt.Printf("    %s:%d\n", terminal(s.Path), s.Line)
-					}
-				}
-			}
-			for _, reason := range g.Reasons {
-				fmt.Println("   ", terminal(reason))
-			}
-		}
+		writeText(os.Stdout, r, o.Explain != "")
 	}
 	return nil
+}
+
+func writeText(w io.Writer, r *engine.Report, explain bool) {
+	for _, g := range r.Groups {
+		label := g.Severity
+		if g.Change != "" {
+			label += " · " + g.Change
+		}
+		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+		for _, f := range g.Reviews() {
+			note := ""
+			if f.Rule.Observation {
+				note = " (observation)"
+			}
+			fmt.Fprintf(w, "  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			if f.Witness != nil && f.Witness.Value != f.Evidence {
+				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
+			}
+			for _, extra := range f.Additional {
+				fmt.Fprintf(w, "    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
+			}
+			if f.Witness != nil && len(f.Witness.AssumedCalls) > 0 {
+				parts := make([]string, len(f.Witness.AssumedCalls))
+				for i, call := range f.Witness.AssumedCalls {
+					parts[i] = fmt.Sprintf("%s (%s:%d)", terminal(strings.Join(strings.Fields(call.Name), " ")), terminal(call.Span.Path), call.Span.Line)
+				}
+				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
+			}
+			if f.Witness != nil && f.Witness.Assumptions != "" {
+				fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
+			}
+			if explain {
+				fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+				for _, s := range f.Proof {
+					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+				}
+				for _, s := range f.Related {
+					fmt.Fprintf(w, "    %s:%d\n", terminal(s.Path), s.Line)
+				}
+			}
+		}
+		for _, reason := range g.Reasons {
+			fmt.Fprintln(w, "   ", terminal(reason))
+		}
+	}
 }
 func init() {
 	if info, ok := debug.ReadBuildInfo(); ok {

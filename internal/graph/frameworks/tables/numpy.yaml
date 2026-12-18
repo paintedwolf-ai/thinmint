@@ -1,10 +1,9 @@
-# NumPy testing helpers keep broadcast, NaN and tolerance semantics. Keyword
-# or unpacked operands are not modeled.
+# NumPy module-level scoped-state context managers and runner label.
 framework: numpy
 surfaces: [py]
 bind:
-  - import: numpy.testing
+  - import: numpy
+    label: numpy
 names:
-  assert_equal: {effect: check, kind: numpy_equal, operands: {actual: 0, expected: 1}, positional: true}
-  assert_array_equal: {effect: check, kind: array_equal, operands: {actual: 0, expected: 1}, positional: true}
-  assert_allclose: {effect: check, kind: allclose, operands: {actual: 0, expected: 1}, positional: true}
+  errstate: {effect: scoped_state}
+  printoptions: {effect: scoped_state}
