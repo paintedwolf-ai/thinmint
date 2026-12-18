@@ -200,6 +200,19 @@ rules:
   witness: source_span
   risk: Every string contains empty text.
   advice: Check a meaningful part or the full result.
+- id: T408
+  title: Comparison cannot fail the test
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [inert, item]
+  witness: source_span
+  risk: The comparison is evaluated or named without failing the test on mismatch.
+  advice: Assert the comparison with the test framework or fail the test on mismatch.
 - id: T410
   title: Expected value passed as a message
   scope: test

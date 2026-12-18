@@ -418,6 +418,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			}
 		}
 	}
+	if expectedCount > 0 {
+		prevEF := b.inExpectedFailure
+		b.inExpectedFailure = true
+		defer func() { b.inExpectedFailure = prevEF }()
+	}
 	var singleCall *node
 	if stmts := statements(bodyNode); len(stmts) == 1 && kind(stmts[0]) == "expression_statement" && stmts[0].NamedChildCount() == 1 && kind(stmts[0].NamedChild(0)) == "call" {
 		singleCall = stmts[0].NamedChild(0)
