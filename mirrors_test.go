@@ -90,8 +90,8 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Inventory) != 36 {
-		t.Errorf("inventory %d", len(r.Inventory))
+	if r.Run.Tests != 36 {
+		t.Errorf("declarations %d", r.Run.Tests)
 	}
 	counts := map[string]int{}
 	for _, g := range r.Groups {

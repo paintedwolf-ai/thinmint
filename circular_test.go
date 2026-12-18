@@ -42,8 +42,8 @@ test("index",()=>{const keys=["x"];for(const x in keys){expect(keys).toContain(x
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Inventory) != 7 || len(r.Groups) != 2 {
-		t.Fatalf("unexpected membership populations: %d, %+v", len(r.Inventory), r.Groups)
+	if r.Run.Tests != 7 || len(r.Groups) != 2 {
+		t.Fatalf("unexpected membership populations: %d, %+v", r.Run.Tests, r.Groups)
 	}
 	want := map[string]string{"own": "T660", "direct": "T661"}
 	for _, g := range r.Groups {

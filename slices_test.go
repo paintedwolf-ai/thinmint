@@ -76,13 +76,13 @@ def test_mutation():
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	r, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	units := map[string][]string{}
-	for _, u := range r.Inventory {
-		units[u.Declaration] = u.Rules
+	for _, d := range r.Diagnostics {
+		units[d.Test] = rulesFor(r, d.Test)
 	}
 	for name, expect := range map[string]string{
 		"TestFragments": "T203", "TestExact": "!T203 !T310", "TestSeparate": "T310 T203", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",

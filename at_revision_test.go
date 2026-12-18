@@ -80,7 +80,7 @@ func (r *fixtureRepo) commit(files map[string]string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
-// scanBytes renders the JSON report, inventory and diagnostics exactly as the
+// scanBytes renders the JSON report and diagnostics exactly as the
 // command line encodes them.
 func scanBytes(t *testing.T, o engine.Options) []byte {
 	t.Helper()
@@ -97,11 +97,6 @@ func scanBytes(t *testing.T, o engine.Options) []byte {
 	}
 	if err := enc.Encode(r); err != nil {
 		t.Fatal(err)
-	}
-	for _, u := range r.Inventory {
-		if err := enc.Encode(u); err != nil {
-			t.Fatal(err)
-		}
 	}
 	o.Diagnostics = true
 	d, err := engine.Scan(plan, o)
@@ -202,12 +197,12 @@ func TestScanAtSelectsPathsFromTheRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{At: parent, Paths: []string{"calc_test.go"}, Severity: "low"})
+	rep, err := engine.Scan(plan, engine.Options{At: parent, Diagnostics: true, Paths: []string{"calc_test.go"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 1 || len(rep.Inventory) != 1 || rep.Inventory[0].Path != "calc_test.go" {
-		t.Fatalf("expected the one Go declaration of the revision, got %d tests %+v", rep.Run.Tests, rep.Inventory)
+	if rep.Run.Tests != 1 || len(rep.Diagnostics) != 1 || rep.Diagnostics[0].Declaration.Path != "calc_test.go" {
+		t.Fatalf("expected the one Go declaration of the revision, got %d tests %+v", rep.Run.Tests, rep.Diagnostics)
 	}
 }
 
@@ -253,7 +248,7 @@ func TestScanAtRefusesInvalidRequests(t *testing.T) {
 			t.Errorf("%s: expected refusal", name)
 		}
 	}
-	if err := run([]string{"scan", "--at", head, "--format", "inventory", "test_calc.py"}); err != nil {
+	if err := run([]string{"scan", "--at", head, "--format", "json", "test_calc.py"}); err != nil {
 		t.Errorf("control: a valid revision and path should scan: %v", err)
 	}
 }

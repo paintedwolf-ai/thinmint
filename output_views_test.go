@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -32,9 +31,9 @@ func exampleReport(private string) *engine.Report {
 	}
 	group := &engine.Group{ID: "g-" + private, Test: private, Declaration: span, Severity: "medium", Reasons: []string{private}, Findings: []engine.Finding{finding}}
 	return &engine.Report{
-		Run:       engine.Run{Version: "1", Source: private, Catalog: private, Base: private, Warnings: []string{private}},
-		Groups:    []*engine.Group{group},
-		Inventory: []evaluation.Unit{{SourceHash: private, Declaration: private, Path: private, Framework: private}},
+		Run:         engine.Run{Version: "1", Source: private, Catalog: private, Base: private, Warnings: []string{private}},
+		Groups:      []*engine.Group{group},
+		Diagnostics: []engine.Diagnostic{{Test: private, Declaration: span, Language: "py", Framework: "pytest", Causes: []engine.Cause{{Reason: "unknown", Site: span}}}},
 	}
 }
 
@@ -54,7 +53,7 @@ func TestRedactionIsConsistentAcrossViews(t *testing.T) {
 	r := exampleReport(secret)
 	redact(r)
 	var out bytes.Buffer
-	for _, data := range []any{r, r.Inventory} {
+	for _, data := range []any{r, r.Breakdown()} {
 		if err := json.NewEncoder(&out).Encode(data); err != nil {
 			t.Fatal(err)
 		}
@@ -70,7 +69,7 @@ func TestRedactionIsConsistentAcrossViews(t *testing.T) {
 	}
 	g := r.Groups[0]
 	f := g.Findings[0]
-	if g.Test != r.Inventory[0].Declaration || g.Declaration.Path != f.Span.Path || f.Span.Path != f.Related[0].Path || f.Span.Line != 3 || f.Witness.Type != "typed_value" || f.Rule.ID != "T1" || f.Proof[0].Truth != query.True {
+	if g.Test != r.Diagnostics[0].Test || g.Declaration.Path != f.Span.Path || f.Span.Path != f.Related[0].Path || f.Span.Line != 3 || f.Witness.Type != "typed_value" || f.Rule.ID != "T1" || f.Proof[0].Truth != query.True {
 		t.Fatal("lost pseudonymous relationship or typed evidence")
 	}
 }
@@ -103,63 +102,5 @@ func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 	result := s.Runs[0].Results[0]
 	if len(result.Locations) != 1 || result.Locations[0].PhysicalLocation.ArtifactLocation.URI != "./bad%20%231%3F%25.go" || result.PartialFingerprints["thinmint/v1"] != report.Groups[0].Findings[0].ID || len(result.RelatedLocations) != 1 || len(result.CodeFlows) != 1 || len(result.CodeFlows[0].ThreadFlows) != 1 || len(result.CodeFlows[0].ThreadFlows[0].Locations) != 2 {
 		t.Fatal(result)
-	}
-}
-
-func TestQuietCompleteDiagnostics(t *testing.T) {
-	files := map[string]string{
-		"calc.py": `def items(n):
-    return list(range(n))
-def double(n):
-    return n * 2
-`,
-		"test_calc.py": `from calc import items, double
-
-def test_cardinality():
-    x = items(2)
-    assert len(x) == 2
-
-def test_equality():
-    x = double(3)
-    assert x == 6
-
-def test_unknown_consumer():
-    x = items(2)
-    verify(x)
-    assert len(x) == 2
-
-def test_flagged():
-    x = double(3)
-    assert True
-`,
-	}
-	r := lossScan(t, nil, files)
-	b := r.Breakdown()
-	py := b.QuietComplete["py"]
-	if len(py["cardinality"]) != 0 || !hasRule(r, "T703") {
-		t.Fatalf("expected test_cardinality to be flagged by T703 (not quiet), got %+v", py["cardinality"])
-	}
-	if len(py["equality"]) != 1 || py["equality"][0].Test != "test_equality" {
-		t.Fatalf("expected test_equality under equality, got %+v", py["equality"])
-	}
-	for kind, list := range py {
-		for _, q := range list {
-			if q.Test == "test_unknown_consumer" || q.Test == "test_flagged" {
-				t.Errorf("unexpected %s in quiet_complete[%s]", q.Test, kind)
-			}
-		}
-	}
-	inv := map[string][]string{}
-	for _, u := range r.Inventory {
-		inv[u.Declaration] = u.Strongest
-	}
-	if len(inv["test_cardinality"]) != 1 || inv["test_cardinality"][0] != "cardinality" {
-		t.Errorf("inventory strongest for test_cardinality = %v, want [cardinality]", inv["test_cardinality"])
-	}
-	if len(inv["test_equality"]) != 1 || inv["test_equality"][0] != "equality" {
-		t.Errorf("inventory strongest for test_equality = %v, want [equality]", inv["test_equality"])
-	}
-	if len(inv["test_unknown_consumer"]) != 0 {
-		t.Errorf("inventory strongest for test_unknown_consumer = %v, want empty", inv["test_unknown_consumer"])
 	}
 }

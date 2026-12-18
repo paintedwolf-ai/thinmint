@@ -4,7 +4,7 @@ Run `thinmint scan --format diagnostics` from the project root for a single [JSO
 
 Read `languages` first. Each language contains framework groups. For example, `languages.go.testing.reasons` counts the declarations affected by each limitation in that group. Select a common cause, then inspect the matching entries in `affected`. Each entry includes the declaration, check count and first known site of each cause, which can be in a helper file. Declaration-level limitations and query limits point to the declaration. Lines and columns are one-based.
 
-- `tests` counts selected declarations including statically expanded rows. Use positional paths or `--changed REV` to narrow the population. The group limit leaves these counts intact. Rule and severity filters can change which declarations appear in `quiet_complete`.
+- `tests` counts selected declarations including statically expanded rows. Use positional paths or `--changed REV` to narrow the population. The group limit leaves these counts intact.
 - `unresolved_tests` counts declarations marked incomplete while lowering the graph. A test with unresolved calls can still have recognizable checks. Calls in expressions can produce unknown values without making a whole declaration incomplete.
 - `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
 - `reasons` counts recorded causes. Several can overlap, and a reason can recur at distinct sites in one declaration. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems. A file with parse loss warns with the number of declarations that contain the loss or read a binding from a lossy statement. Recovery can leave declarations after an unbalanced delimiter undiscovered, so the count can be zero.
@@ -18,8 +18,6 @@ When available, `shapes` breaks down a cause by how the call result is used, rec
 ## Go helper boundaries
 
 [Go resolution](resolution.md) uses tracked module declarations and import bindings. A helper can forward checks through the active testing handle. The evidence may point into the helper body. Shadowed imports, ambiguous definitions and unsupported bodies can leave the caller unresolved.
-
-Without a matching finding, the inventory can classify a declaration as unresolved for missing checks or query limitations alone. The run's unresolved count measures incomplete lowering. Keep the counts separate. For example, a setup-only parent with no checks can have a complete graph. Use the affected declaration and reason sites to inspect the binding that blocked a claim. Independent local findings can coexist with an incomplete graph.
 
 ## Reading the stage breakdown
 
@@ -42,5 +40,3 @@ The stage describes evidence availability. It cannot establish which missing fac
 The diagnostics report includes [operation observations](operation-observations.md) even for quiet tests. Each row identifies the declaration, producing call and optional check. A check can link to multiple calls. The row's `complete` flag describes the set of uses of this particular call. An `uncertain` link is a possible connection only.
 
 Within each language and framework, compare `traced_checks` to `checks` for distinct recognized checks with at least one link, including possible links. Compare `closed_operations` to `operations` for local completeness. `execution_only` counts closed discarded calls without a modeled check. The `independent`, `dependent` and `unknown` counts cover individual links with a check. They can exceed the number of assertions in total. None of these counts measures correctness.
-
-`quiet_complete` groups non-skipped declarations by language and strongest observation. It requires complete, certain production evidence and no finding that passes the rule and severity filters. Inventory records also carry `strongest` for individual production results. These summaries describe what the scanner recognized.

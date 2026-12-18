@@ -1,16 +1,14 @@
 package engine
 
 import (
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 type Report struct {
-	Diagnostics []Diagnostic      `json:"-"`
-	Run         Run               `json:"run"`
-	Groups      []*Group          `json:"groups"`
-	Inventory   []evaluation.Unit `json:"-"`
+	Diagnostics []Diagnostic `json:"-"`
+	Run         Run          `json:"run"`
+	Groups      []*Group     `json:"groups"`
 }
 type UnknownSummary struct {
 	Extents map[string]int `json:"extents"`
@@ -43,26 +41,22 @@ type Run struct {
 	Observations    int            `json:"observations"`
 }
 type Group struct {
-	Change       string `json:"change,omitempty"`
-	trace        *operationTrace
-	strongest    []string
-	completeProd bool
-	delta        *evaluation.Delta
-	ID           string     `json:"id"`
-	Test         string     `json:"test"`
-	Language     string     `json:"language"`
-	Declaration  graph.Span `json:"declaration"`
-	Severity     string     `json:"severity"`
-	Checks       int        `json:"checks"`
-	Reasons      []string   `json:"limitations,omitempty"`
-	Findings     []Finding  `json:"findings"`
+	Change      string `json:"change,omitempty"`
+	trace       *operationTrace
+	ID          string     `json:"id"`
+	Test        string     `json:"test"`
+	Language    string     `json:"language"`
+	Declaration graph.Span `json:"declaration"`
+	Severity    string     `json:"severity"`
+	Checks      int        `json:"checks"`
+	Reasons     []string   `json:"limitations,omitempty"`
+	Findings    []Finding  `json:"findings"`
 }
 type Finding struct {
 	ReplayScope     string `json:"replay_scope,omitempty"`
 	iterationTarget string
 	loopKeys        []string
 	Binding         string       `json:"binding,omitempty"`
-	BindingKey      string       `json:"binding_key,omitempty"`
 	ID              string       `json:"id"`
 	Rule            query.Rule   `json:"rule"`
 	Evidence        string       `json:"evidence"`

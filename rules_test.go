@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -241,21 +240,21 @@ def enable(obj):
 		git("add", ".")
 		// Scope static controls to this checkout without comparing unrelated
 		// example families across files.
-		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", Workers: 2})
+		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", Diagnostics: true, Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(full.Run.Warnings) > 0 || full.Run.Truncated > 0 || full.Run.Unresolved > 0 || len(full.Run.Unknowns.Extents) > 0 || len(full.Run.Unknowns.Causes) > 0 {
 			t.Fatalf("incomplete: %+v", full.Run)
 		}
-		report, err := engine.Scan(p, engine.Options{Severity: "low", Base: "HEAD", Workers: 2})
+		report, err := engine.Scan(p, engine.Options{Severity: "low", Base: "HEAD", Diagnostics: true, Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(report.Run.Warnings) > 0 || report.Run.Truncated > 0 || report.Run.Unresolved > 0 || len(report.Run.Unknowns.Extents) > 0 || len(report.Run.Unknowns.Causes) > 0 {
-			for _, u := range report.Inventory {
-				if u.Tier == "unresolved" {
-					t.Log(u.Path)
+			for _, u := range report.Diagnostics {
+				if u.Unresolved {
+					t.Log(u.Declaration.Path)
 				}
 			}
 			t.Fatalf("incomplete: %+v", report.Run)
@@ -266,7 +265,7 @@ def enable(obj):
 				if c.base == "" {
 					selected = full
 				}
-				if !slices.ContainsFunc(selected.Inventory, func(u evaluation.Unit) bool { return u.Path == c.path }) {
+				if !slices.ContainsFunc(selected.Diagnostics, func(u engine.Diagnostic) bool { return u.Declaration.Path == c.path }) {
 					t.Fatalf("test not analyzed: %s", c.path)
 				}
 				var hits []string

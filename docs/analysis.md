@@ -6,7 +6,6 @@
 2. [Adapters](../internal/graph) lower Tree-sitter nodes into declarations, checks, operations, control flow and value dependencies. Parser trees are freed after each file. A shared definition index lets workers lower one test file at a time. A declaration can expand into multiple static cases.
 3. [The compiler](../internal/query) reads YAML and JSON modules into one typed plan. It resolves named predicate calls and validates selectors against the [registry](../internal/engine/registry.go). The generic evaluator uses three truth values and bounded quantification.
 4. [The analysis engine](../internal/engine) supplies facts about the test graph, families of similar cases and revision pairs. A positive proof can provide source spans, a feasible path, an implication or a replayed alternative result. Reports group evidence by declaration. Order is independent of worker scheduling.
-5. [The evaluation tool](evaluation.md) samples findings, unresolved cases and quiet tests separately. Source hashes and lineages help prevent label reuse and evaluation leakage.
 
 ## Supported surfaces
 

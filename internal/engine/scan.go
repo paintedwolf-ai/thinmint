@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -192,11 +191,9 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	var left, right map[string]string
 	var changed map[string]bool
 	var deferredCompanions []int
-	sourcesChanged := false
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
 		changed = changedPaths(old, current)
-		sourcesChanged = !maps.Equal(old.production, current.production)
 	}
 	var work []int
 	for i, path := range paths {
@@ -255,7 +252,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove, sourcesChanged)
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
 				reports[i] = part
 			}
 		}()
@@ -265,7 +262,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	close(jobs)
 	wg.Wait()
-	r.finishFamilies(p, o, current, pending)
+	r.finishFamilies(p, o, pending)
 	for _, part := range reports {
 		if part == nil {
 			continue
@@ -292,7 +289,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		for k, v := range b.Languages {
 			a.Languages[k] += v
 		}
-		r.Inventory = append(r.Inventory, part.Inventory...)
 		r.Diagnostics = append(r.Diagnostics, part.Diagnostics...)
 		r.Groups = append(r.Groups, part.Groups...)
 	}
@@ -366,10 +362,10 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove, sourcesChanged bool) []pendingCase {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
-	r.evaluateTests(p, o, current, old, tests, selected, groups, families, sourcesChanged)
-	return r.recordInventory(o, current, old, selected)
+	r.evaluateTests(p, o, current, old, tests, selected, groups, families)
+	return r.collectGroups(o, old, selected)
 }
 
 func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
@@ -439,7 +435,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	return selected, groups, families
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, sourcesChanged bool) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
@@ -457,7 +453,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
-			g.strongest, g.completeProd = a.strongestProductionKinds(t)
 			if a.observationLimit {
 				r.cut(g, "observation limit")
 			}
@@ -471,9 +466,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
-			}
-			if !parseLoss(prev) && !parseLoss(t) {
-				g.delta = checkDelta(prev, t, sourcesChanged)
 			}
 			if change := delta(prev, t); change != nil {
 				a := newArena()
@@ -494,7 +486,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	r.compareRows(p, tests, groups)
 }
 
-func (r *Report) recordInventory(o Options, current, old *snapshot, selected []selectedTest) []pendingCase {
+func (r *Report) collectGroups(o Options, old *snapshot, selected []selectedTest) []pendingCase {
 	var pending []pendingCase
 	for _, item := range selected {
 		t, g := item.test, item.group
@@ -502,7 +494,10 @@ func (r *Report) recordInventory(o Options, current, old *snapshot, selected []s
 			pending = append(pending, r.deferCase(t, g, o))
 			continue
 		}
-		r.include(g, t, current.files[t.Path], o)
+		r.include(g, o)
+		if o.Diagnostics {
+			r.Diagnostics = append(r.Diagnostics, diagnostic(g, t))
+		}
 	}
 	return pending
 }
@@ -511,15 +506,8 @@ func (r *Report) cut(g *Group, reason string) {
 	g.Reasons = append(g.Reasons, reason)
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
-func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
+func (r *Report) include(g *Group, o Options) {
 	var before string
-	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Strongest: g.strongest, Delta: g.delta}
-	if t.Incomplete() || len(t.Checks) == 0 || len(g.Reasons) > 0 {
-		unit.Tier = "unresolved"
-	}
-	if t.Skipped {
-		unit.Tier = "skipped"
-	}
 	keep := g.Findings[:0]
 	for _, f := range g.Findings {
 		before = higher(before, f.Rule.Severity)
@@ -536,25 +524,13 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 			}
 		}
 		g.Severity = higher(g.Severity, f.Rule.Severity)
-		if !slices.Contains(unit.Rules, f.Rule.ID) {
-			unit.Rules = append(unit.Rules, f.Rule.ID)
-		}
 		keep = append(keep, f)
 	}
 	if before != "" {
 		r.Run.Before[before]++
 	}
-	if g.Severity != "" {
-		unit.Tier = g.Severity
-	}
-	slices.Sort(unit.Rules)
-	r.Inventory = append(r.Inventory, unit)
 	g.Findings = keep
-	hasFindings := len(keep) > 0 && levels[g.Severity] >= levels[o.Severity]
-	if o.Diagnostics {
-		r.recordDiagnostics(g, t, hasFindings)
-	}
-	if !hasFindings {
+	if g.Severity == "" || levels[g.Severity] < levels[o.Severity] {
 		return
 	}
 	slices.SortStableFunc(keep, func(a, b Finding) int {
