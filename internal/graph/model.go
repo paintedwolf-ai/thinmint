@@ -273,6 +273,38 @@ func (t *Test) record(u *Unknown) {
 	}
 }
 
+func (t *Test) truncateUnknowns(n int) {
+	if n >= len(t.Unknowns) {
+		return
+	}
+	t.Unknowns = t.Unknowns[:n]
+	t.Reasons = nil
+	t.ReasonSites = nil
+	t.ReasonShapes = nil
+	for _, u := range t.Unknowns {
+		if !slices.Contains(t.Reasons, u.Reason) {
+			t.Reasons = append(t.Reasons, u.Reason)
+			if t.ReasonSites == nil {
+				t.ReasonSites = map[string]Span{}
+			}
+			t.ReasonSites[u.Reason] = u.Site
+			if u.Shape != nil {
+				if t.ReasonShapes == nil {
+					t.ReasonShapes = map[string]*CallShape{}
+				}
+				t.ReasonShapes[u.Reason] = u.Shape
+			}
+		} else if u.Shape != nil {
+			if t.ReasonShapes == nil {
+				t.ReasonShapes = map[string]*CallShape{}
+			}
+			if t.ReasonShapes[u.Reason] == nil {
+				t.ReasonShapes[u.Reason] = u.Shape
+			}
+		}
+	}
+}
+
 func (t *Test) declarationUnknown(reason string, site Span) {
 	t.record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
 }
