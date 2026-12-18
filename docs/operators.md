@@ -153,6 +153,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `summarized(Summary)`
 - `text(Value)`
 - `total(Operation)`
+- `tracked_expectation(Check)`
 - `tracked_read(Value)`
 - `transforms(Operation)`
 - `true_literal(Value)`

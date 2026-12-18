@@ -1735,6 +1735,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "tracked_expectation"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "tracked_read"
                 },
                 {

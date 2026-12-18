@@ -203,7 +203,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if !graph.TestFile(path) {
 			continue
 		}
-		if old != nil && !changed[path] {
+		if old != nil && !changed[path] && !snapshotFileChanged(old, current, path) {
 			if o.Direct || (!current.index.MayDependOn(path, changed) && !old.index.MayDependOn(path, changed)) {
 				deferredCompanions = append(deferredCompanions, i)
 				continue
@@ -395,6 +395,9 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		reason := ""
 		if old != nil {
 			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[t.Name] || names[t.Name] > 1)
+			if snapshotExpectationRewritten(old, current, t) {
+				reason = "expectation rewritten"
+			}
 		}
 
 		identity := t.Path
@@ -443,6 +446,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
+			a.tracked = current.tracked
 			root := a.wrap(t)
 			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
 			for _, c := range t.Checks {
@@ -465,6 +469,9 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			}
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if snapshotExpectationRewritten(old, current, t) {
+				g.Change = "expectation rewritten"
+			}
 			if !parseLoss(prev) && !parseLoss(t) {
 				g.delta = checkDelta(prev, t, sourcesChanged)
 			}
