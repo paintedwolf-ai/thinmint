@@ -36,9 +36,9 @@ type unit struct {
 	helper            bool
 	body              packed
 	Span
-	name, lang, scope, owner                   string
-	params                                     []string
-	events                                     []event
+	name, lang, scope, owner                                string
+	params                                                  []string
+	events                                                  []event
 	test, skipped, unknown, async, lenientMark, hasSubtests bool
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span

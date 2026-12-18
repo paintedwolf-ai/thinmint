@@ -23,16 +23,16 @@ type Test struct {
 	Framework                    string
 	ReasonSites                  map[string]Span
 	Span
-	Name, Lang            string
+	Name, Lang                        string
 	Skipped, LenientMark, HasSubtests bool
-	Unknowns              []*Unknown
-	Reasons, Dependencies []string
-	Checks                []*Check
-	Values                []*Value
-	Operations            []*Operation
-	Loops                 []*Loop
-	Paths                 []*Path
-	Parameters            []*Value
+	Unknowns                          []*Unknown
+	Reasons, Dependencies             []string
+	Checks                            []*Check
+	Values                            []*Value
+	Operations                        []*Operation
+	Loops                             []*Loop
+	Paths                             []*Path
+	Parameters                        []*Value
 }
 
 type Check struct {
