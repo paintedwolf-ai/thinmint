@@ -89,6 +89,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `excludes(Check)`
 - `file_constant(Test, Value)`
 - `handler_path(Path)`
+- `has_subtests(Test)`
 - `identity_projection(Value, Value)`
 - `immutable(Value)`
 - `implies(Check, Check)`
