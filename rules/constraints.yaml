@@ -84,3 +84,18 @@ rules:
   witness: typed_value
   risk: A simple constant satisfies the constraints.
   advice: Check the intended boundary.
+- id: T635
+  title: Tolerance admits a different answer
+  scope: test
+  severity: medium
+  observation: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - fact: [wide_tolerance, test, item]
+  witness: source_span
+  risk: The tolerance admits a distinct candidate such as zero or an input argument.
+  advice: Tighten the tolerance so distinct candidates fail the check.

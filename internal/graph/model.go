@@ -108,10 +108,10 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target, PatchTarget                               string
-	Results, Arguments                                      []*Value
-	Effects                                                 []*Effect
-	Production, Pure, Total, Transforms, MockSetup, Unknown bool
+	Name, Target, PatchTarget                                           string
+	Results, Arguments                                                  []*Value
+	Effects                                                             []*Effect
+	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
 }
 
 type Effect struct {
