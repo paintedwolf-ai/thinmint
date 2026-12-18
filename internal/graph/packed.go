@@ -79,6 +79,7 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 			x.shape = ShapeKind(b.number())
 		}
 		b.text(&x.typ, write)
+		b.text(&x.ctorType, write)
 		b.terms(&x.args, path, write)
 	}
 }

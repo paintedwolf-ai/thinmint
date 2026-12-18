@@ -52,7 +52,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			name := s.text(field(n, "name"))
 			body := field(n, "body")
 			switch n.Kind() {
-			case "function_declaration", "method_declaration":
+			case "function_declaration", "method_declaration", "method_definition":
 				return name, body, false
 			case "call_expression":
 				target := field(n, "function")
@@ -134,6 +134,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 
 		indexModule: func(idx *Index, s source, root *node, m *module) {
 			m.exports = s.jsExports(root)
+			s.jsClasses(root, m)
 			if idx.TypeScript != "" && len(m.imports) > 0 && !root.HasError() {
 				if len(s.data) > 512<<10 {
 					m.bindingFailure = "TypeScript binding byte limit"

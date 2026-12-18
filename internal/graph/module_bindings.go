@@ -19,7 +19,7 @@ func (s source) jsExports(root *node) map[string]string {
 		def := stmt.ChildCount() > 1 && kind(stmt.Child(1)) == "default"
 		for _, decl := range children(stmt) {
 			switch kind(decl) {
-			case "function_declaration":
+			case "function_declaration", "class_declaration":
 				name := s.text(field(decl, "name"))
 				if def {
 					put("default", name)
@@ -92,6 +92,7 @@ func (s source) pythonClasses(root *node, m *module) {
 				continue
 			}
 			if !u.test {
+				u.owner = owner
 				u.name = owner + "." + u.name
 				if decorated || len(u.params) == 0 {
 					u.unknown = true
@@ -122,6 +123,98 @@ func (p *program) pythonMethod(caller *unit, name string) *unit {
 		owner = m.bases[owner]
 	}
 	return nil
+}
+
+func (s source) jsClasses(root *node, m *module) {
+	byStart := map[int]*unit{}
+	for i := range m.defs {
+		u := &m.defs[i]
+		byStart[u.Start] = u
+	}
+	if m.bases == nil {
+		m.bases = map[string]string{}
+	}
+	var visit func(*node)
+	visit = func(n *node) {
+		for _, stmt := range children(n) {
+			class := stmt
+			if kind(class) == "export_statement" {
+				for _, c := range children(class) {
+					if kind(c) == "class_declaration" {
+						class = c
+						break
+					}
+				}
+			}
+			if kind(class) != "class_declaration" {
+				continue
+			}
+			owner := s.text(field(class, "name"))
+			if owner == "" {
+				continue
+			}
+			if _, exists := m.bases[owner]; exists {
+				m.bases[owner] = ""
+				continue
+			}
+			m.bases[owner] = ""
+			for _, c := range children(class) {
+				if kind(c) == "class_heritage" {
+					for _, h := range children(c) {
+						if kind(h) == "extends_clause" && h.NamedChildCount() >= 1 && kind(h.NamedChild(0)) == "identifier" {
+							m.bases[owner] = s.text(h.NamedChild(0))
+						} else if kind(h) == "identifier" {
+							m.bases[owner] = s.text(h)
+						}
+					}
+				}
+			}
+			body := field(class, "body")
+			for _, member := range children(body) {
+				if kind(member) != "method_definition" {
+					continue
+				}
+				u := byStart[int(member.StartByte())]
+				if u == nil || u.test {
+					continue
+				}
+				u.owner = owner
+				u.name = owner + "." + u.name
+			}
+		}
+	}
+	visit(root)
+}
+
+func (s source) goMethods(root *node, m *module) {
+	byStart := map[int]*unit{}
+	for i := range m.defs {
+		u := &m.defs[i]
+		byStart[u.Start] = u
+	}
+	for _, stmt := range children(root) {
+		if kind(stmt) != "method_declaration" {
+			continue
+		}
+		u := byStart[int(stmt.StartByte())]
+		if u == nil || u.test {
+			continue
+		}
+		recv := field(stmt, "receiver")
+		if recv == nil || recv.NamedChildCount() == 0 {
+			continue
+		}
+		typ := field(recv.NamedChild(0), "type")
+		for kind(typ) == "pointer_type" && typ.NamedChildCount() > 0 {
+			typ = typ.NamedChild(0)
+		}
+		if kind(typ) == "generic_type" {
+			typ = field(typ, "type")
+		}
+		if kind(typ) == "type_identifier" {
+			u.owner = s.text(typ)
+		}
+	}
 }
 
 // Use the lexical module path rather than flattening unrelated nested
