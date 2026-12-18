@@ -31,8 +31,15 @@ func javaAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		unwrapCast:     true,
-		skipDirectCall: true,
+		unwrapCast:      true,
+		skipDirectCall:  true,
+		receiverMethods: true,
+
+		indexModule: func(_ *Index, s source, root *node, m *module) {
+			imp := s.buildJavaImports(root)
+			m.pkg = imp.pkg
+			m.typeImports = imp.types
+		},
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")

@@ -31,8 +31,9 @@ func swiftAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       unsupportedCapability("no built-in Swift mock framework table"),
 		},
-		unwrapCast:     true,
-		skipDirectCall: true,
+		unwrapCast:      true,
+		skipDirectCall:  true,
+		receiverMethods: true,
 
 		params: func(s source, n *node) []string {
 			return swiftFuncParams(s, n)

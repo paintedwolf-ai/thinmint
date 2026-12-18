@@ -34,6 +34,13 @@ func phpAdapter() *adapter {
 		unwrapCast:         true,
 		skipDirectCall:     true,
 		functionScopedBind: true,
+		receiverMethods:    true,
+
+		indexModule: func(_ *Index, s source, root *node, m *module) {
+			imp := s.buildPHPImports(root)
+			m.pkg = imp.ns
+			m.typeImports = imp.types
+		},
 
 		params: func(s source, n *node) []string {
 			target := n

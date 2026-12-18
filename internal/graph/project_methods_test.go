@@ -170,4 +170,72 @@ func TestDup(t *testing.T) {
 			t.Errorf("ambiguous b.Val should stay unresolved")
 		}
 	})
+
+	t.Run("java static statement call and multi-package disambiguation", func(t *testing.T) {
+		tests := build(t, map[string]string{
+			"src/main/java/a/Tax.java": "package a;\npublic class Tax { public static int thrice(int x) { return x * 3; } }\n",
+			"src/main/java/b/Tax.java": "package b;\npublic class Tax { public static int thrice(int x) { return x * 4; } }\n",
+			"src/test/java/c/AmbTest.java": `package c;
+import org.junit.jupiter.api.Test;
+class AmbTest {
+  @Test void ambiguous() { Tax.thrice(2); }
+}
+`,
+			"src/test/java/d/ImpTest.java": `package d;
+import a.Tax;
+import org.junit.jupiter.api.Test;
+class ImpTest {
+  @Test void imported() { Tax.thrice(2); }
+}
+`,
+		})
+		if hasTarget(tests["AmbTest.ambiguous"], "Tax.thrice") {
+			t.Errorf("ambiguous Tax.thrice without import should stay unresolved")
+		}
+		if !hasTarget(tests["ImpTest.imported"], "Tax.thrice") {
+			t.Errorf("imported Tax.thrice statement call should resolve, ops=%+v", tests["ImpTest.imported"].Operations)
+		}
+	})
+
+	t.Run("go var and new(Cart) resolve", func(t *testing.T) {
+		tests := build(t, map[string]string{
+			"cart.go": "package shop\ntype Cart struct{}\nfunc (c *Cart) Add(n int) {}\nfunc (c *Cart) Total() int { return 2 }\n",
+			"cart_test.go": `package shop
+import "testing"
+func TestVarCart(t *testing.T) {
+	var c Cart
+	c.Add(2)
+	if c.Total() != 2 { t.Fatal("bad") }
+}
+func TestNewCart(t *testing.T) {
+	c := new(Cart)
+	c.Add(2)
+	if c.Total() != 2 { t.Fatal("bad") }
+}
+`,
+		})
+		for _, name := range []string{"TestVarCart", "TestNewCart"} {
+			if !hasTarget(tests[name], "c.Add") || !hasTarget(tests[name], "c.Total") {
+				t.Errorf("%s: expected c.Add and c.Total to resolve, ops=%+v", name, tests[name].Operations)
+			}
+		}
+	})
+
+	t.Run("interface with two implementations stays unknown", func(t *testing.T) {
+		tests := build(t, map[string]string{
+			"src/main/java/shop/Store.java":     "package shop;\npublic interface Store { int count(); }\n",
+			"src/main/java/shop/MemStore.java":  "package shop;\npublic class MemStore implements Store { public int count() { return 1; } }\n",
+			"src/main/java/shop/DiskStore.java": "package shop;\npublic class DiskStore implements Store { public int count() { return 2; } }\n",
+			"src/test/java/shop/StoreTest.java": `package shop;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class StoreTest {
+  @Test void iface() { Store s = getStore(); assertEquals(1, s.count()); }
+}
+`,
+		})
+		if hasTarget(tests["StoreTest.iface"], "s.count") {
+			t.Errorf("interface Store s.count should stay unresolved")
+		}
+	})
 }

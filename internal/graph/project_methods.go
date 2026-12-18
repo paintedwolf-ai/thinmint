@@ -5,20 +5,102 @@ import (
 	"strings"
 )
 
+func (s source) collectInterfaces(root *node) map[string]bool {
+	var out map[string]bool
+	traverse(root, func(n *node) bool {
+		switch kind(n) {
+		case "interface_declaration", "protocol_declaration", "trait_item":
+			if name := s.text(field(n, "name")); name != "" {
+				if out == nil {
+					out = map[string]bool{}
+				}
+				out[name] = true
+			}
+		case "type_spec":
+			if typ := field(n, "type"); kind(typ) == "interface_type" {
+				if name := s.text(field(n, "name")); name != "" {
+					if out == nil {
+						out = map[string]bool{}
+					}
+					out[name] = true
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func (b *builder) cppObjectDecl(n *node) (event, bool) {
+	typNode := field(n, "type")
+	declNode := field(n, "declarator")
+	if typNode == nil || declNode == nil {
+		return event{}, false
+	}
+	typ := strings.TrimSpace(b.text(typNode))
+	if typ == "" || typ == "auto" {
+		return event{}, false
+	}
+	switch kind(declNode) {
+	case "identifier":
+		name := b.text(declNode)
+		if name == "" {
+			return event{}, false
+		}
+		b.shadow[name] = true
+		return event{
+			op:      "bind",
+			declare: true,
+			at:      b.span(n),
+			names:   []string{name},
+			args:    []term{{at: b.span(n), kind: "object", raw: b.text(n), ctorType: typ}},
+		}, true
+	case "init_declarator":
+		val := field(declNode, "value")
+		if val == nil {
+			return event{}, false
+		}
+		if kind(val) == "initializer_list" || kind(val) == "argument_list" {
+			id := cppDeclaratorIdent(field(declNode, "declarator"))
+			if id == nil {
+				return event{}, false
+			}
+			name := b.text(id)
+			if name == "" {
+				return event{}, false
+			}
+			b.shadow[name] = true
+			return event{
+				op:      "bind",
+				declare: true,
+				at:      b.span(n),
+				names:   []string{name},
+				args:    []term{{at: b.span(n), kind: "object", raw: b.text(n), ctorType: typ}},
+			}, true
+		}
+	}
+	return event{}, false
+}
+
 // buildMethodIndex indexes concrete tracked types and their methods across
 // the program. Collisions store sentinel zero/nil values so ambiguous lookups
 // stay unknown.
 func (p *program) buildMethodIndex() {
 	p.types = map[string]string{}
+	p.typesByPkg = map[string]string{}
+	p.typesByLang = map[string]string{}
 	p.methods = map[string]*unit{}
-	addType := func(key, file string) {
-		if prev, exists := p.types[key]; exists {
+	addTo := func(m map[string]string, key, file string) {
+		if prev, exists := m[key]; exists {
 			if prev != file {
-				p.types[key] = ""
+				m[key] = ""
 			}
 			return
 		}
-		p.types[key] = file
+		m[key] = file
+	}
+	addType := func(key, file string) {
+		addTo(p.types, key, file)
 	}
 	addMethod := func(key string, u *unit) {
 		if prev, exists := p.methods[key]; exists {
@@ -30,19 +112,38 @@ func (p *program) buildMethodIndex() {
 		p.methods[key] = u
 	}
 
+	allInterfaces := map[string]bool{}
 	for file, m := range p.files {
+		lang := Language(file)
+		for iface := range m.interfaces {
+			allInterfaces[lang+"\x00"+iface] = true
+		}
+	}
+
+	for file, m := range p.files {
+		lang := Language(file)
 		scope := ""
 		if len(m.defs) > 0 {
 			scope = m.defs[0].scope
 		}
-		if scope == "" && Language(file) == "go" {
+		if scope == "" && lang == "go" {
 			scope = filepath.Dir(file)
 		}
-		for owner := range m.bases {
-			addType(file+"\x00"+owner, file)
-			if scope != "" {
-				addType(scope+"\x00"+owner, file)
+		registerOwner := func(owner, uScope string) {
+			if owner == "" || allInterfaces[lang+"\x00"+owner] {
+				return
 			}
+			addType(file+"\x00"+owner, file)
+			if uScope != "" {
+				addType(uScope+"\x00"+owner, file)
+			}
+			if m.pkg != "" {
+				addTo(p.typesByPkg, lang+"\x00"+m.pkg+"\x00"+owner, file)
+			}
+			addTo(p.typesByLang, lang+"\x00"+owner, file)
+		}
+		for owner := range m.bases {
+			registerOwner(owner, scope)
 		}
 		for i := range m.defs {
 			u := &m.defs[i]
@@ -53,10 +154,7 @@ func (p *program) buildMethodIndex() {
 			if owner == "" || method == "" {
 				continue
 			}
-			addType(file+"\x00"+owner, file)
-			if u.scope != "" {
-				addType(u.scope+"\x00"+owner, file)
-			}
+			registerOwner(owner, u.scope)
 			addMethod(file+"\x00"+owner+"."+method, u)
 			if u.scope != "" {
 				addMethod(u.scope+"\x00"+owner+"."+method, u)
@@ -131,6 +229,44 @@ func (f *frame) projectMethodTarget(v *Value) *unit {
 	return nil
 }
 
+func (f *frame) projectStaticTarget(v *Value) *unit {
+	typeName, method, ok := splitStaticCall(v.Name)
+	if !ok || typeName == "" || method == "" {
+		return nil
+	}
+	typeFile, typeScope, owner := f.p.resolveTrackedType(f.u, typeName)
+	if owner == "" {
+		return nil
+	}
+	for i := 0; i < 16 && owner != ""; i++ {
+		if typeFile != "" {
+			if u, present := f.p.methods[typeFile+"\x00"+owner+"."+method]; present {
+				return u
+			}
+		}
+		if typeScope != "" {
+			if u, present := f.p.methods[typeScope+"\x00"+owner+"."+method]; present {
+				return u
+			}
+		}
+		if typeFile == "" {
+			break
+		}
+		owner = f.p.files[typeFile].bases[owner]
+	}
+	return nil
+}
+
+func splitStaticCall(name string) (typeName, method string, ok bool) {
+	if i := strings.LastIndex(name, "::"); i > 0 && i+2 < len(name) {
+		return name[:i], name[i+2:], true
+	}
+	if i := strings.LastIndexByte(name, '.'); i > 0 && i+1 < len(name) {
+		return name[:i], name[i+1:], true
+	}
+	return "", "", false
+}
+
 func splitMemberCall(name string) (alias, method string, ok bool) {
 	if a, m, found := strings.Cut(name, "->"); found && !strings.Contains(m, "->") && !strings.Contains(m, ".") {
 		return a, m, true
@@ -159,6 +295,9 @@ func constructedTypeName(lang string, recv *Value) string {
 			return stripTypeGenerics(base)
 		}
 		return ""
+	}
+	if lang == "go" && recv.Name == "new" && len(recv.Args) == 1 && recv.Args[0] != nil {
+		return stripTypeGenerics(recv.Args[0].Raw)
 	}
 	if lang == "py" || lang == "kt" || lang == "swift" {
 		return stripTypeGenerics(recv.Name)
@@ -229,7 +368,17 @@ func (p *program) resolveTrackedType(caller *unit, rawType string) (file, scope,
 			}
 		}
 	}
-	// 3. Same scope (e.g. Go package directory or same-file/package scope).
+	// 2b. Explicit type import (Java, Kotlin, PHP).
+	callerMod := p.files[caller.Path]
+	if fqcn := callerMod.typeImports[rawType]; fqcn != "" {
+		if idx := strings.LastIndexAny(fqcn, ".\\"); idx > 0 {
+			pkg, sym := fqcn[:idx], fqcn[idx+1:]
+			if f, ok := p.typesByPkg[caller.lang+"\x00"+pkg+"\x00"+sym]; ok && f != "" {
+				return f, p.fileScope(f), sym
+			}
+		}
+	}
+	// 3. Same scope or same package/namespace.
 	if caller.scope != "" {
 		if f, ok := p.types[caller.scope+"\x00"+rawType]; ok {
 			if f == "" {
@@ -238,9 +387,20 @@ func (p *program) resolveTrackedType(caller *unit, rawType string) (file, scope,
 			return f, caller.scope, rawType
 		}
 	}
-	// 4. Short name fallback for JVM/C#/Ruby/PHP/Swift/C++ when unique in scope.
+	if callerMod.pkg != "" {
+		if f, ok := p.typesByPkg[caller.lang+"\x00"+callerMod.pkg+"\x00"+rawType]; ok {
+			if f == "" {
+				return "", "", ""
+			}
+			return f, p.fileScope(f), rawType
+		}
+	}
+	// 4. Short name fallback: same file, same scope, same package, or unique tracked type in language.
+	short := rawType
 	if idx := strings.LastIndexAny(rawType, ".\\:"); idx >= 0 {
-		short := rawType[idx+1:]
+		short = rawType[idx+1:]
+	}
+	if short != rawType {
 		if f, ok := p.types[caller.Path+"\x00"+short]; ok && f != "" {
 			return f, caller.scope, short
 		}
@@ -249,6 +409,9 @@ func (p *program) resolveTrackedType(caller *unit, rawType string) (file, scope,
 				return f, caller.scope, short
 			}
 		}
+	}
+	if f, ok := p.typesByLang[caller.lang+"\x00"+short]; ok && f != "" {
+		return f, p.fileScope(f), short
 	}
 	return "", "", ""
 }

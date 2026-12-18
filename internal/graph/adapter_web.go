@@ -45,6 +45,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			"interactions":       supportedCapability(),
 		},
 		unwrapCast:       unwrapCast,
+		receiverMethods:  true,
 		expectedFailures: true,
 		settlement:       true,
 

@@ -135,6 +135,9 @@ func (s source) term(n *node, d int) term {
 			}
 		}
 	case "struct_expression":
+		if name := field(n, "name"); name != nil {
+			t.ctorType = s.text(name)
+		}
 		if body := field(n, "body"); body != nil {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)

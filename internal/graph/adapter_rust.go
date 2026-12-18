@@ -24,8 +24,9 @@ func rustAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       unsupportedCapability("no built-in Rust mock double setup"),
 		},
-		inlineTests:  true,
-		hasSharedRef: true,
+		inlineTests:     true,
+		hasSharedRef:    true,
+		receiverMethods: true,
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
