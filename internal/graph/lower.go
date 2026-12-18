@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -207,8 +209,20 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause":
-				if kind(c) == "except_clause" && c.NamedChildCount() > 1 && !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, b.text(c.NamedChild(0))) {
-					e.variant = "unknown"
+				if kind(c) == "except_clause" {
+					if c.NamedChildCount() > 1 {
+						first := c.NamedChild(0)
+						typ := b.text(first)
+						if kind(first) == "as_pattern" && first.NamedChildCount() >= 2 {
+							typ = b.text(first.NamedChild(0))
+							e.expr = b.text(first.NamedChild(1))
+						}
+						if !slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, typ) {
+							e.variant = "unknown"
+						}
+					}
+				} else if param := field(c, "parameter"); param != nil {
+					e.expr = b.text(param)
 				}
 				e.other = sub(c)
 				e.name = "catch"
@@ -217,27 +231,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 	case "with_statement":
-		if b.adapter.broadContext != nil {
-			if check, ok := b.adapter.broadContext(b, n); ok {
-				add(check)
-				return events
-			}
-		}
-		if n.NamedChildCount() > 0 {
-			traverse(n.NamedChild(0), func(c *node) bool {
-				fn := b.text(field(c, "function"))
-				if b.expectedFailure(fn) {
-					add(event{op: "check", name: "throws", expr: b.text(c)})
-					return false
-				}
-				return true
-			})
-		}
-		// An unknown manager may bind the iterator and suppress errors on exit.
-		if len(events) == 0 || n.NamedChildCount() == 0 || len(children(n.NamedChild(0))) != 1 {
-			add(event{op: "unknown", name: "context manager"})
-		}
-		return append(events, sub(field(n, "body"))...)
+		return b.lowerWith(u, n, at, sub)
 	case "defer_statement":
 		e.op = "defer"
 		e.body = sub(n.NamedChild(0))
@@ -262,8 +256,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if len(e.args) == 1 && kind(n.NamedChild(0)) == "expression_list" {
 			e.args = b.terms(children(n.NamedChild(0)), 0)
 		}
+	case "yield":
+		if b.lang == "py" {
+			e.op = "yield"
+		}
 	case "raise_statement", "throw_statement":
 		e.op = "throw"
+		e.args = b.terms(children(n), 0)
 	case "assert_statement":
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
 			add(chain)
@@ -273,36 +272,64 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		return events
 	case "macro_invocation":
 		name := b.text(field(n, "macro"))
-		if w, found := b.wrappers[name]; found {
-			if w.target != "" && w.end <= n.StartByte() {
-				if _, shadowed := b.wrappers[w.target]; !shadowed {
-					e, _ := b.macro(w.target)
-					add(b.rustOperands(n, e, w.arity))
-					return events
-				}
+		unknownMacro := func(crateLocal string) []event {
+			if args, ok := b.rustMacroArgs(n); ok {
+				return []event{{at: at, op: "eval", expr: b.text(n), name: crateLocal, args: []term{{at: at, kind: "call", raw: b.text(n), name: name + "!", args: args}}}}
 			}
 			return []event{{at: at, op: "unknown", name: "macro expansion"}}
 		}
-		if entry, ok := b.macro(name); ok && entry.Effect == fw.Check {
-			c := b.rustCheck(n, entry)
-			if _, shadowed := b.wrappers["matches"]; shadowed && c.name == "variant" {
-				c = event{op: "unknown", name: "macro expansion"}
+		applyMacro := func(entry fw.Entry, arity int) []event {
+			switch entry.Effect {
+			case fw.Check:
+				c := b.rustOperands(n, entry, arity)
+				if _, shadowed := b.wrappers["matches"]; shadowed && entry.Kind == "predicate" && c.name == "variant" {
+					return unknownMacro("")
+				}
+				add(c)
+				return events
+			case fw.Output:
+				if args, ok := b.rustMacroArgs(n); ok && (arity == 0 || len(args) == arity) {
+					add(event{at: at, op: "output", args: args})
+					return events
+				}
+				return []event{{at: at, op: "unknown", name: "macro expansion"}}
+			case fw.Failure:
+				if entry.Fatal {
+					add(event{at: at, op: "throw"})
+				} else {
+					add(event{at: at, op: "nonfatal"})
+				}
+				return events
 			}
-			add(c)
-			return events
+			return unknownMacro("")
 		}
-		switch name {
-		case "panic", "unreachable":
-			e.op = "throw"
-		default:
-			e.op = "unknown"
-			e.name = "macro expansion"
+		if w, found := b.wrappers[name]; found && !strings.Contains(name, "::") {
+			if w.target != "" && w.end <= n.StartByte() {
+				if _, shadowed := b.wrappers[w.target]; !shadowed {
+					if entry, ok := b.macro(w.target); ok {
+						return applyMacro(entry, w.arity)
+					}
+				}
+			}
+			return unknownMacro("")
+		}
+		if entry, crateLocal, ok := b.rustMacroResolve(n, name); ok {
+			return applyMacro(entry, 0)
+		} else {
+			return unknownMacro(crateLocal)
 		}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
+			if b.webExpectTypeOf(n) {
+				return nil
+			}
 			if check, ok := b.tapeCall(n); ok {
+				add(check)
+				return events
+			}
+			if check, ok := b.webAssert(n); ok {
 				add(check)
 				return events
 			}
@@ -317,9 +344,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 
 		if b.adapter.importedCall != nil {
-			if check, ok := b.adapter.importedCall(b, u, n, name); ok {
-				if check.op != "" {
-					add(check)
+			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
+				for _, ev := range evs {
+					add(ev)
 				}
 				return events
 			}
@@ -328,7 +355,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			b.collect(n, body, u.name+"/"+title, true, nil)
 			return nil
 		}
-		if base, method, ok := strings.Cut(name, "."); ok && base != "" && base == u.testingParam {
+		if base, method, ok := strings.Cut(name, "."); ok && base != "" && base == u.handle() {
 			args := children(field(n, "arguments"))
 			if entry, ok := b.handleMethod(method); ok && entry.Effect == fw.ScopedState && (entry.Arity < 0 || entry.Arity == len(args)) {
 				add(event{op: "framework", name: name, args: b.terms(args, 0)})
@@ -336,6 +363,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		entry, _ := b.named(u, name)
+		if entry.Effect == fw.Output && b.bindings != nil && b.bindings.web != nil && kind(fn) == "member_expression" {
+			if obj := field(fn, "object"); kind(obj) == "identifier" {
+				if _, _, shadowed := b.webLookup(obj); shadowed {
+					entry = fw.Entry{}
+				}
+			}
+		}
 		switch {
 		case entry.Effect == fw.Skip:
 			u.skipped = true
@@ -348,11 +382,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.op = "throw"
 		case entry.Effect == fw.None:
 			return nil
+		case entry.Effect == fw.Output:
+			e.op = "output"
+			e.args = b.terms(children(field(n, "arguments")), 0)
 		case entry.Effect == fw.Teardown:
-			e.op = "defer"
-			a := field(n, "arguments")
-			if a != nil && a.NamedChildCount() > 0 {
-				e.body = sub(field(a.NamedChild(0), "body"))
+			args := children(field(n, "arguments"))
+			if len(args) == 1 && kind(args[0]) == "func_literal" && field(args[0], "body") != nil {
+				e.op = "defer"
+				e.body = sub(field(args[0], "body"))
+			} else {
+				e.op = "unknown"
+				e.name = "opaque cleanup"
 			}
 		default:
 			base, _, _ := strings.Cut(name, ".")
@@ -373,8 +413,31 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
+			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
+				args := children(field(n, "arguments"))
+				e.name = name
+				e.expr = b.text(n)
+				e.variant = strconv.Itoa(leadingPositional(args))
+				if len(args) >= 1 {
+					e.other = []event{b.predicate(args[0], false)}
+				}
+			}
 		}
-	case "switch_statement", "expression_switch_statement", "type_switch_statement", "match_expression", "select_statement", "go_statement":
+	case "match_expression":
+		if b.lang == "rs" {
+			if lowered, ok := b.rustMatch(u, n, depth); ok {
+				return lowered
+			}
+		}
+		e.op = "unknown"
+		e.name = "unsupported control: " + kind(n)
+	case "expression_switch_statement":
+		if b.lang == "go" {
+			return b.goSwitch(u, n, depth)
+		}
+		e.op = "unknown"
+		e.name = "unsupported control: " + kind(n)
+	case "switch_statement", "type_switch_statement", "select_statement", "go_statement":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	default:
@@ -382,4 +445,202 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	}
 	add(e)
 	return events
+}
+
+func (b *builder) rustMatch(u *unit, n *node, depth int) ([]event, bool) {
+	val, body := field(n, "value"), field(n, "body")
+	if val == nil || body == nil || kind(body) != "match_block" {
+		return nil, false
+	}
+	var arms []*node
+	for _, c := range children(body) {
+		if kind(c) != "match_arm" {
+			return nil, false
+		}
+		arms = append(arms, c)
+	}
+	if len(arms) == 0 || len(arms) > 16 {
+		return nil, false
+	}
+	var preamble []event
+	var scrutinee term
+	if kind(val) == "identifier" {
+		scrutinee = b.term(val, 0)
+	} else {
+		name := "$match_" + strconv.Itoa(int(n.StartByte()))
+		preamble = []event{{at: b.span(val), op: "bind", declare: true, names: []string{name}, args: []term{b.term(val, 0)}}}
+		scrutinee = term{at: b.span(val), kind: "id", raw: name}
+	}
+	armBodies := make([][]event, len(arms))
+	for i, arm := range arms {
+		pat, armBody := field(arm, "pattern"), field(arm, "value")
+		if pat == nil || armBody == nil {
+			return nil, false
+		}
+		bindName, ok := b.rustMatchPattern(pat)
+		if !ok {
+			return nil, false
+		}
+		var bodyEvents []event
+		switch kind(armBody) {
+		case "unit_expression":
+		case "block", "macro_invocation", "call_expression", "return_expression", "break_expression", "continue_expression", "if_expression", "for_expression", "while_expression", "assignment_expression", "match_expression":
+			bodyEvents = b.block(u, armBody, depth+1)
+		default:
+			return nil, false
+		}
+		if bindName != "" {
+			bind := event{at: b.span(pat), op: "bind", declare: true, names: []string{bindName}, args: []term{scrutinee}}
+			bodyEvents = append([]event{bind}, bodyEvents...)
+		}
+		armBodies[i] = bodyEvents
+	}
+	if len(arms) == 1 {
+		return append(preamble, armBodies[0]...), true
+	}
+	chain := armBodies[len(arms)-1]
+	for i := len(arms) - 2; i >= 0; i-- {
+		guard := term{at: b.span(arms[i]), kind: "expression", name: "match", raw: b.text(field(arms[i], "pattern")), args: []term{scrutinee}}
+		chain = []event{{at: b.span(arms[i]), op: "if", args: []term{guard}, body: armBodies[i], other: chain}}
+	}
+	return append(preamble, chain...), true
+}
+
+func (b *builder) rustMatchPattern(pat *node) (string, bool) {
+	if field(pat, "condition") != nil || pat.NamedChildCount() > 1 {
+		return "", false
+	}
+	if pat.NamedChildCount() == 0 {
+		return "", strings.TrimSpace(b.text(pat)) == "_"
+	}
+	p := pat.NamedChild(0)
+	switch kind(p) {
+	case "_":
+		return "", true
+	case "identifier":
+		name := b.text(p)
+		if name == "_" || name == "None" {
+			return "", true
+		}
+		if len(name) > 0 && name[0] >= 'a' && name[0] <= 'z' {
+			return name, true
+		}
+		return "", true
+	case "scoped_identifier", "integer_literal", "string_literal", "raw_string_literal", "char_literal", "boolean_literal", "negative_literal":
+		return "", true
+	case "tuple_struct_pattern":
+		parts := children(p)
+		if len(parts) == 1 && p.ChildCount() == 4 && b.text(p.Child(2)) == "_" {
+			return "", true
+		}
+		if len(parts) != 2 {
+			return "", false
+		}
+		inner := parts[1]
+		switch kind(inner) {
+		case "_":
+			return "", true
+		case "identifier":
+			name := b.text(inner)
+			if name == "_" {
+				return "", true
+			}
+			return name, true
+		case "mut_pattern":
+			if inner.NamedChildCount() == 1 && kind(inner.NamedChild(0)) == "identifier" {
+				return b.text(inner.NamedChild(0)), true
+			}
+			return "", false
+		case "integer_literal", "string_literal", "raw_string_literal", "char_literal", "boolean_literal", "negative_literal":
+			return "", true
+		}
+	}
+	return "", false
+}
+
+// goSwitch lowers a Go expression switch without fallthrough or switch-level
+// break into chained if/else events, placing default as the final else branch.
+func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
+	unsupported := false
+	for _, c := range children(n) {
+		if kind(c) != "expression_case" && kind(c) != "default_case" {
+			continue
+		}
+		traverse(c, func(x *node) bool {
+			switch kind(x) {
+			case "fallthrough_statement", "break_statement":
+				unsupported = true
+				return false
+			case "for_statement", "expression_switch_statement", "type_switch_statement", "select_statement", "func_literal":
+				return false
+			}
+			return !unsupported
+		})
+		if unsupported {
+			return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
+		}
+	}
+	sub := func(x *node) []event { return b.block(u, x, depth+1) }
+	var events []event
+	if init := field(n, "initializer"); init != nil {
+		events = append(events, sub(init)...)
+	}
+	val := field(n, "value")
+	var scrutinee term
+	if val != nil {
+		if kind(val) == "identifier" {
+			scrutinee = b.term(val, 0)
+		} else {
+			tmp := fmt.Sprintf("\x00switch%d", depth)
+			events = append(events, event{at: b.span(val), op: "bind", declare: true, names: []string{tmp}, args: []term{b.term(val, 0)}})
+			scrutinee = term{at: b.span(val), kind: "id", raw: tmp}
+		}
+	}
+	type switchArm struct {
+		at    Span
+		guard term
+		body  []event
+	}
+	var arms []switchArm
+	var defaultBody []event
+	caseBody := func(c *node) []event {
+		for _, ch := range children(c) {
+			if kind(ch) == "statement_list" {
+				return sub(ch)
+			}
+		}
+		return nil
+	}
+	for _, c := range children(n) {
+		switch kind(c) {
+		case "default_case":
+			defaultBody = caseBody(c)
+		case "expression_case":
+			vals := unpack(field(c, "value"))
+			if len(vals) == 0 {
+				return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
+			}
+			var guard term
+			for i, cv := range vals {
+				var cond term
+				if val == nil {
+					cond = b.term(cv, 0)
+				} else {
+					rhs := b.term(cv, 0)
+					cond = term{at: b.span(cv), kind: "expression", name: "==", args: []term{scrutinee, rhs}, raw: scrutinee.raw + " == " + rhs.raw}
+				}
+				if i == 0 {
+					guard = cond
+				} else {
+					guard = term{at: b.span(c), kind: "expression", name: "||", args: []term{guard, cond}, raw: guard.raw + " || " + cond.raw}
+				}
+			}
+			arms = append(arms, switchArm{at: b.span(c), guard: guard, body: caseBody(c)})
+		}
+	}
+	tail := defaultBody
+	for i := len(arms) - 1; i >= 0; i-- {
+		tail = []event{{at: arms[i].at, op: "if", args: []term{arms[i].guard}, body: arms[i].body, other: tail}}
+	}
+	return append(events, tail...)
 }

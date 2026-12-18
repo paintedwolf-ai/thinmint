@@ -66,7 +66,7 @@ def test_mock():
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	r, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}

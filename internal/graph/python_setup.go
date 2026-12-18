@@ -289,7 +289,7 @@ func (b *builder) pythonDeclaredRows(_ *unit, n *node) (DeclaredRows, bool) {
 		if kind(item) == "call" {
 			item = field(item, "function")
 		}
-		entry, _ := b.qualified(b.text(item))
+		entry, _ := b.pythonDecoratorEntry(b.text(item))
 		if entry.Registration != "rows" {
 			continue
 		}

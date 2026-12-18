@@ -23,6 +23,7 @@ type route struct {
 	failed bool
 	Path
 	exit   string
+	thrown *Value
 	guards map[*Value]bool
 	defers [][]instruction
 }
@@ -114,6 +115,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.op == "return" {
 					r.EarlyReturn = true
 				}
+				if i.op == "throw" {
+					r.thrown = i.guard
+				}
 			case "defer":
 				r.defers = append(r.defers, i.body)
 			case "helper":
@@ -170,9 +174,19 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				for _, branch := range w.execute(i.body, []route{r}, i.catches || catch) {
 					branches := []route{branch}
 					if i.catches && branch.exit == "throw" {
+						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 						branch.CaughtFailure = true
 						branch.exit = ""
+						branch.thrown = nil
+						before := len(branch.Checks)
 						branches = w.execute(i.other, []route{branch}, catch)
+						if isSentinel && i.guard != nil {
+							for k := range branches {
+								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
+									branches[k].failed = true
+								}
+							}
+						}
 					}
 					for _, b := range branches {
 						next = append(next, w.finish(i.cleanup, b, catch)...)
@@ -232,4 +246,146 @@ func (t *Test) routes(block []instruction) {
 	if w.limited {
 		t.declarationUnknown("path budget", t.Span)
 	}
+}
+
+// sentinelErrorMessage extracts the literal message of a directly constructed
+// sentinel error such as `new Error()` or `AssertionError("boom")`.
+func sentinelErrorMessage(v *Value) (string, bool) {
+	if v == nil || v.Unknown {
+		return "", false
+	}
+	if v.Kind != "new" && v.Kind != "call" {
+		return "", false
+	}
+	switch v.Name {
+	case "Error", "TypeError", "RangeError", "AssertionError", "Exception", "RuntimeError", "ValueError":
+	default:
+		return "", false
+	}
+	if len(v.Args) == 0 {
+		return "", true
+	}
+	if len(v.Args) == 1 {
+		return v.Args[0].StringValue()
+	}
+	return "", false
+}
+
+// sentinelRefuted reports whether any check in a catch block cannot pass for
+// a caught sentinel error with the given literal message.
+func sentinelRefuted(checks []*Check, caught *Value, msg string) bool {
+	isCaughtMsg := func(v *Value) bool {
+		if v == nil {
+			return false
+		}
+		if v.Kind == "member" && v.Name == "message" && len(v.Args) > 0 && v.Args[0] == caught {
+			return true
+		}
+		if v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == caught {
+			return true
+		}
+		return false
+	}
+	isJSONParseOfCaughtMsg := func(v *Value) bool {
+		return v != nil && v.Kind == "call" && v.Name == "JSON.parse" && len(v.Args) == 1 && isCaughtMsg(v.Args[0])
+	}
+	isCustomPropOfCaught := func(v *Value) bool {
+		if v == nil || v.Kind != "member" || len(v.Args) == 0 || v.Args[0] != caught {
+			return false
+		}
+		switch v.Name {
+		case "message", "name", "stack", "cause", "toString":
+			return false
+		}
+		return v.Name != ""
+	}
+	// Match `e.message.includes("x")`, `startsWith`, `endsWith` when checked true.
+	refutesStringCall := func(v *Value) bool {
+		if v == nil || v.Kind != "call" {
+			return false
+		}
+		var recv, arg *Value
+		var method string
+		if strings.HasPrefix(v.Name, ".") && len(v.Args) == 2 {
+			method, recv, arg = v.Name[1:], v.Args[0], v.Args[1]
+		} else if i := strings.LastIndex(v.Name, "."); i >= 0 && len(v.Args) == 1 && len(v.Deps) >= 2 {
+			method, recv, arg = v.Name[i+1:], v.Deps[len(v.Deps)-1], v.Args[0]
+		} else {
+			return false
+		}
+		if !isCaughtMsg(recv) {
+			return false
+		}
+		want, ok := arg.StringValue()
+		if !ok {
+			return false
+		}
+		switch method {
+		case "includes", "contains":
+			return !strings.Contains(msg, want)
+		case "startsWith", "startswith":
+			return !strings.HasPrefix(msg, want)
+		case "endsWith", "endswith":
+			return !strings.HasSuffix(msg, want)
+		}
+		return false
+	}
+	for _, c := range checks {
+		if len(c.Operands) == 0 {
+			continue
+		}
+		subj := c.Operands[0]
+		if msg == "" && isJSONParseOfCaughtMsg(subj) {
+			return true
+		}
+		if isCustomPropOfCaught(subj) {
+			switch c.Kind {
+			case "truthy", "present", "contains", "pattern":
+				return true
+			case "equal":
+				if len(c.Operands) >= 2 && c.Operands[1].Kind != "null" {
+					return true
+				}
+			}
+		}
+		if refutesStringCall(subj) {
+			if c.Kind == "truthy" || (c.Kind == "equal" && len(c.Operands) >= 2 && c.Operands[1].Kind == "bool" && strings.EqualFold(c.Operands[1].Raw, "true")) {
+				return true
+			}
+		}
+		if !isCaughtMsg(subj) {
+			continue
+		}
+		switch c.Kind {
+		case "truthy":
+			if msg == "" {
+				return true
+			}
+		case "contains":
+			if len(c.Operands) >= 2 {
+				if want, ok := c.Operands[1].StringValue(); ok && !strings.Contains(msg, want) {
+					return true
+				}
+			}
+		case "prefix":
+			if len(c.Operands) >= 2 {
+				if want, ok := c.Operands[1].StringValue(); ok && !strings.HasPrefix(msg, want) {
+					return true
+				}
+			}
+		case "suffix":
+			if len(c.Operands) >= 2 {
+				if want, ok := c.Operands[1].StringValue(); ok && !strings.HasSuffix(msg, want) {
+					return true
+				}
+			}
+		case "equal":
+			if len(c.Operands) >= 2 {
+				if want, ok := c.Operands[1].StringValue(); ok && msg != want {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
