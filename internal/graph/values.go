@@ -390,6 +390,12 @@ func (f *frame) call(v *Value) {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
+	if o.Production && !target.helper && len(f.test.Checks) == checks && len(f.test.Unknowns) > unknowns {
+		// Unknowns inside a production callee make the call's summary opaque
+		// rather than tainting the caller declaration directly.
+		o.Unknown = true
+		f.test.truncateUnknowns(unknowns)
+	}
 	seenEffects := map[*Effect]bool{}
 	for _, sub := range f.test.Operations[first:] {
 		if sub.Unknown {
@@ -786,6 +792,9 @@ func (f *frame) run(events []event) {
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 			}
+			if f.confineReceiverStateChange(e, v) {
+				continue
+			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
 				if strings.HasSuffix(v.Name, "!") {
@@ -1015,6 +1024,57 @@ func (f *frame) callShape(v *Value, x term, discarded bool) *CallShape {
 		shape.CalleeTracked = true
 	}
 	return shape
+}
+
+// confineReceiverStateChange records a resolved discarded production call on a
+// locally constructed receiver as a receiver-scoped write effect instead of a
+// declaration-wide unknown (RC05, D7/D8).
+func (f *frame) confineReceiverStateChange(e event, v *Value) bool {
+	if f.caller != nil || v == nil {
+		return false
+	}
+	targetVal := v
+	if (targetVal.Name == ".unwrap" || targetVal.Name == ".expect") && len(targetVal.Args) >= 1 && targetVal.Args[0] != nil {
+		targetVal = targetVal.Args[0]
+	}
+	if targetVal.Origin == nil || targetVal.Origin.Target == "" || !targetVal.Origin.Production {
+		return false
+	}
+	alias, _, ok := splitMemberCall(targetVal.Name)
+	if !ok || alias == "" || f.invalid[alias] || f.reassigned[alias] {
+		return false
+	}
+	rv := f.vars[alias]
+	if rv == nil || rv.Unknown || rv.Killed || f.mocks[rv] != nil || slices.Contains(f.test.Parameters, rv) {
+		return false
+	}
+	ctor := constructedTypeName(f.u.lang, rv)
+	if ctor == "" {
+		return false
+	}
+	// Record the write effect on the receiver and on any locally constructed
+	// mutable argument passed to the call.
+	targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: rv})
+	for _, arg := range targetVal.Origin.Arguments {
+		if arg != nil && !literal(arg) && arg != rv && constructedTypeName(f.u.lang, arg) != "" {
+			targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: arg})
+		}
+	}
+	// Advance the receiver binding while preserving its constructed type so
+	// subsequent method calls still resolve and depend on this production write.
+	next := f.add(&Value{
+		Span:        e.at,
+		Kind:        rv.Kind,
+		Name:        rv.Name,
+		Raw:         rv.Raw,
+		Constructed: ctor,
+		Origin:      targetVal.Origin,
+		Deps:        []*Value{rv, targetVal},
+	})
+	f.vars[alias] = next
+	clear(f.mocks)
+	f.state++
+	return true
 }
 
 func (f *frame) receiverTypeTracked(rv *Value) bool {
