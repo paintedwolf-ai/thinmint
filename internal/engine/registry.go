@@ -102,6 +102,7 @@ func Registry() query.Registry {
 	add("accepts_family", "Family", "FamilySubstitute")
 	add("accepts_effect", "Test", "Operation", "EffectSubstitute")
 	add("accepts_comparison", "Test", "Check", "ComparisonSubstitute")
+	add("wide_tolerance normalized_equality", "Test", "Check")
 	add("nullable_lookup", "Value")
 	add("nonexact", "Case")
 	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")

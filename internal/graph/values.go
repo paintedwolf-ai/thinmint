@@ -409,6 +409,14 @@ func (f *frame) call(v *Value) {
 			}
 		}
 	}
+	for _, r := range child.ret {
+		if r != nil {
+			raw := strings.TrimSpace(r.Raw)
+			if r.Kind == "set" || r.Name == "set" || r.Name == "frozenset" || r.Name == "new Set" || strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "set(") {
+				o.ReturnsSet = true
+			}
+		}
+	}
 	if straight && !o.Unknown && len(child.ret) == 1 {
 		o.Returned = child.ret[0]
 	}

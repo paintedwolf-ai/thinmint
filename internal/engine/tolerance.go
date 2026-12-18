@@ -1,0 +1,150 @@
+package engine
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+func parseFloatLiteral(v *graph.Value) (float64, bool) {
+	if v == nil || v.Unknown {
+		return 0, false
+	}
+	if v.Kind == "number" || v.Kind == "float" {
+		f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(v.Raw), "_", ""), 64)
+		if err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
+func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol float64, ok bool) {
+	if c == nil || c.Idle || c.Inert || len(c.Operands) < 2 {
+		return nil, 0, 0, 0, false
+	}
+	if c.Kind == "allclose" && len(c.Operands) >= 3 {
+		exp, ok1 := parseFloatLiteral(c.Operands[1])
+		tol, ok2 := parseFloatLiteral(c.Operands[2])
+		if ok1 && ok2 && tol >= 0 {
+			return c.Operands[0], exp, tol, 0, true
+		}
+		return nil, 0, 0, 0, false
+	}
+	if c.Kind != "equal" {
+		return nil, 0, 0, 0, false
+	}
+	act, expVal := c.Operands[0], c.Operands[1]
+	if expVal.Kind != "call" || (expVal.Name != "pytest.approx" && expVal.Name != "approx") {
+		if act.Kind == "call" && (act.Name == "pytest.approx" || act.Name == "approx") {
+			act, expVal = expVal, act
+		} else {
+			return nil, 0, 0, 0, false
+		}
+	}
+	if len(expVal.Args) == 0 {
+		return nil, 0, 0, 0, false
+	}
+	exp, ok1 := parseFloatLiteral(expVal.Args[0])
+	if !ok1 {
+		return nil, 0, 0, 0, false
+	}
+	absTol = 1e-12
+	relTol = 1e-6
+	hasExplicit := false
+	for _, arg := range expVal.Args[1:] {
+		raw := strings.TrimSpace(arg.Raw)
+		if k, val, found := strings.Cut(raw, "="); found {
+			k = strings.TrimSpace(k)
+			f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+			if err != nil || f < 0 {
+				continue
+			}
+			switch k {
+			case "abs":
+				absTol = f
+				hasExplicit = true
+			case "rel":
+				relTol = f
+				hasExplicit = true
+			}
+		}
+	}
+	if !hasExplicit {
+		return nil, 0, 0, 0, false
+	}
+	return act, exp, absTol, relTol, true
+}
+
+func wideTolerance(t *graph.Test, c *graph.Check) bool {
+	actual, expected, absTol, relTol, ok := approxSpec(c)
+	if !ok || actual == nil || actual.Origin == nil || !actual.Origin.Production {
+		return false
+	}
+	tol := math.Max(absTol, relTol*math.Abs(expected))
+	if tol <= 0 {
+		return false
+	}
+	candidates := []float64{0}
+	for _, arg := range actual.Origin.Arguments {
+		if f, ok := parseFloatLiteral(arg); ok {
+			candidates = append(candidates, f)
+		}
+	}
+	for _, cand := range candidates {
+		if cand != expected && math.Abs(cand-expected) <= tol {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizedInner(v *graph.Value) (*graph.Value, string) {
+	if v == nil || v.Kind != "call" || len(v.Args) != 1 {
+		return nil, ""
+	}
+	switch v.Name {
+	case "set", "frozenset", "new Set":
+		return v.Args[0], "set"
+	case "sorted":
+		return v.Args[0], "sorted"
+	}
+	return nil, ""
+}
+
+func normalizedEquality(t *graph.Test, c *graph.Check) bool {
+	if c == nil || c.Idle || c.Inert || c.Kind != "equal" || len(c.Operands) != 2 {
+		return false
+	}
+	inner, normKind := normalizedInner(c.Operands[0])
+	if inner == nil {
+		return false
+	}
+	if inner.Origin == nil || !inner.Origin.Production || inner.Unknown {
+		return false
+	}
+	// Withhold when the production function's resolved return is itself a set or unordered map.
+	if inner.Origin.ReturnsSet {
+		return false
+	}
+	// Withhold when another check constrains size (for set) or element order.
+	for _, other := range t.Checks {
+		if other == c || other.Idle || other.Inert {
+			continue
+		}
+		if normKind == "set" && other.Kind == "length" && len(other.Operands) > 0 && other.Operands[0] == inner {
+			return false
+		}
+		for _, op := range other.Operands {
+			if normKind == "set" && graph.SizeOf(op) == inner {
+				return false
+			}
+			if op != nil && (op.Kind == "index" || op.Kind == "subscript") && len(op.Args) > 0 && op.Args[0] == inner {
+				return false
+			}
+		}
+	}
+	return true
+}

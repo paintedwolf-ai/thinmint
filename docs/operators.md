@@ -108,6 +108,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `message_of(Value, Value)`
 - `mock_setup(Operation)`
 - `nonexact(Case)`
+- `normalized_equality(Test, Check)`
 - `null_literal(Value)`
 - `nullable_lookup(Value)`
 - `number(Value)`
@@ -158,6 +159,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `used(Value)`
 - `varying_input(Case, Case)`
 - `verifies_invocation(Check, Operation)`
+- `wide_tolerance(Test, Check)`
 - `wildcard(Value)`
 
 ## Witnesses and allowed subjects
