@@ -96,6 +96,9 @@ func (a *arena) wrap(x any) *node {
 			a.field(n, "expected", v.Operands[1])
 			n.Fields["expected_slice"] = a.project(v, "expected", v.Operands[1:2])
 		}
+		if v.Message != nil {
+			a.field(n, "message", v.Message)
+		}
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}

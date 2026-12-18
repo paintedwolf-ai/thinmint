@@ -88,7 +88,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Unknown: x.kind == ""}
+	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
 	}
@@ -123,6 +123,9 @@ func (f *frame) resolve(x term) *Value {
 				v.Deps = append(v.Deps, p.Args[1])
 			}
 		}
+		if target := f.projectMethodTarget(&Value{Name: x.raw}); target != nil && !target.unknown {
+			v.AlwaysTruthy = true
+		}
 	}
 	if x.kind == "id" {
 		if f.caller == nil && f.u.testingParam != "" && x.raw == f.u.testingParam {
@@ -135,6 +138,9 @@ func (f *frame) resolve(x term) *Value {
 		}
 		if f.p.globals[key] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
+		}
+		if !slices.Contains(f.u.params, x.raw) && f.p.resolve(f.u, x.raw) != nil {
+			v.AlwaysTruthy = true
 		}
 		f.vars[x.raw] = v
 	}
@@ -252,8 +258,16 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
+		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
+			if typeFile, _, owner := f.p.resolveTrackedType(f.u, v.Name); owner != "" && !f.p.classHasTruthHook(typeFile, owner) {
+				v.AlwaysTruthy = true
+			}
+		}
 		o.Unknown = true
 		return
+	}
+	if target.async && !v.Awaited {
+		v.AlwaysTruthy = true
 	}
 	if target.testingParamIndex >= 0 {
 		if target.testingParamIndex >= len(v.Args) || v.Args[target.testingParamIndex].Unknown || !v.Args[target.testingParamIndex].testingHandle {
@@ -509,6 +523,9 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 		}
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
+	if e.hasMsg {
+		c.Message = f.resolve(e.msg)
+	}
 	if f.caller != nil {
 		c.CallSite = f.caller.Span
 	}

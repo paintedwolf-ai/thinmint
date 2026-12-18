@@ -3,18 +3,19 @@ package graph
 // Syntax is immutable after parsing. A statement owns its branches, so lexical
 // scope, handler boundaries and success transfers survive parser disposal.
 type event struct {
-	at                      Span
-	op, name, expr, variant string
-	args                    []term
-	names                   []string
-	body, other, cleanup    []event
-	bare, declare, fatal    bool
+	at                           Span
+	op, name, expr, variant      string
+	args                         []term
+	names                        []string
+	body, other, cleanup         []event
+	bare, declare, fatal, hasMsg bool
+	msg                          term
 }
 type term struct {
 	iterSource                               string
 	iterBound                                cardinality
 	shape                                    ShapeKind
-	memberCall                               bool
+	memberCall, awaited                      bool
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string
 	args                                     []term
@@ -35,10 +36,10 @@ type unit struct {
 	helper            bool
 	body              packed
 	Span
-	name, lang, scope, owner string
-	params                   []string
-	events                   []event
-	test, skipped, unknown   bool
+	name, lang, scope, owner      string
+	params                        []string
+	events                        []event
+	test, skipped, unknown, async bool
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.

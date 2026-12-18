@@ -26,6 +26,15 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 		c := s.predicate(args[0], e.Negate)
 		c.fatal = e.Fatal
+		if c.name == "truthy" || c.name == "falsy" {
+			for i, r := range e.Roles {
+				if r == fw.Message && i < len(args) {
+					c.hasMsg = true
+					c.msg = s.term(args[i], 0)
+					break
+				}
+			}
+		}
 		return c
 	case "throws":
 		if e.Callable && !e.Negate && len(args) == 1 {
@@ -40,6 +49,11 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			actual, need = args[min(i, len(args)-1)], i+1
 		case fw.Expected:
 			expected, need = args[min(i, len(args)-1)], i+1
+		case fw.Message:
+			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
+				x.hasMsg = true
+				x.msg = s.term(args[i], 0)
+			}
 		}
 	}
 	if len(args) < need {

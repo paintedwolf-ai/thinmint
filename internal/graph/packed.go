@@ -73,6 +73,7 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 			x.iterBound = cardinality(b.number())
 		}
 		b.flag(&x.memberCall, write)
+		b.flag(&x.awaited, write)
 		if write {
 			b.count(int(x.shape))
 		} else {
@@ -99,6 +100,14 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.flag(&x.bare, write)
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
+		b.flag(&x.hasMsg, write)
+		if x.hasMsg {
+			ms := []term{x.msg}
+			b.terms(&ms, path, write)
+			if !write && len(ms) == 1 {
+				x.msg = ms[0]
+			}
+		}
 		if write {
 			b.count(len(x.names))
 		} else if n := b.number(); n != 0 {

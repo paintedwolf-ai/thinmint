@@ -63,6 +63,7 @@ func (s source) pythonClasses(root *node, m *module) {
 	}
 	m.classes = map[int]classScope{}
 	m.bases = map[string]string{}
+	m.truthHooks = map[string]bool{}
 	for _, class := range children(root) {
 		if kind(class) == "decorated_definition" {
 			class = field(class, "definition")
@@ -92,6 +93,10 @@ func (s source) pythonClasses(root *node, m *module) {
 				continue
 			}
 			if !u.test {
+				rawMethod := u.name
+				if rawMethod == "__bool__" || rawMethod == "__len__" {
+					m.truthHooks[owner] = true
+				}
 				u.owner = owner
 				u.name = owner + "." + u.name
 				if decorated || len(u.params) == 0 {

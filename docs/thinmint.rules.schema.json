@@ -1045,6 +1045,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "number"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "observable"
                 },
                 {

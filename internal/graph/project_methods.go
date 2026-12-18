@@ -263,3 +263,30 @@ func (p *program) fileScope(path string) string {
 	}
 	return ""
 }
+
+func (p *program) classHasTruthHook(file, owner string) bool {
+	if file == "" || owner == "" {
+		return false
+	}
+	m := p.files[file]
+	for i := 0; i < 16 && owner != ""; i++ {
+		if m.truthHooks[owner] {
+			return true
+		}
+		owner = m.bases[owner]
+	}
+	return false
+}
+
+func isAsyncNode(s source, n *node) bool {
+	if n == nil {
+		return false
+	}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		c := n.Child(i)
+		if !c.IsNamed() && s.text(c) == "async" {
+			return true
+		}
+	}
+	return false
+}
