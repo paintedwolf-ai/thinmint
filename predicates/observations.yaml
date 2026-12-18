@@ -50,3 +50,18 @@ predicates:
                     as: result
                     where:
                       fact: [contains, group.result.dependencies, result]
+- name: observation.execution_only
+  params: [{test: Test}]
+  where:
+    all:
+    - not:
+        fact: [skipped, test]
+    - fact: [closed_checks, test]
+    - none:
+        from: test.checks
+        as: check
+        where:
+          all:
+          - not:
+              fact: [inert, check]
+          - fact: [reachable, check]

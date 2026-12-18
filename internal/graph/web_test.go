@@ -412,7 +412,7 @@ test("types", () => {
   expectTypeOf(got).not.toBeAny();
   expect(got).toBe("hello");
 });`)
-			if x.Incomplete() || len(x.Checks) != 1 || x.Reached(x.Checks[0].Operands[0]) {
+			if x.Incomplete() || len(x.Checks) != 4 || x.Reached(x.Checks[3].Operands[0]) {
 				t.Fatalf("%s (%s): unexpected unknowns=%v checks=%d", path, pkg, x.Reasons, len(x.Checks))
 			}
 		}

@@ -1,7 +1,9 @@
-# Python builtin context managers that cannot suppress a failure.
+# Python builtin context managers and output calls that cannot suppress a failure.
 framework: python-builtins
 surfaces: [py]
 bind:
   - global: open
+  - global: print
 names:
   open: {effect: scoped_state}
+  print: {effect: output}

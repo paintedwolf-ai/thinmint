@@ -256,6 +256,14 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			return event{}, false
 		},
 
+		prepareTest: func(b *builder, u *unit, _, body *node, setup *[]event) {
+			if strings.HasSuffix(b.path, ".test-d.ts") || strings.HasSuffix(b.path, ".test-d.tsx") ||
+				strings.HasSuffix(b.path, ".spec-d.ts") || strings.HasSuffix(b.path, ".spec-d.tsx") ||
+				(body != nil && strings.Contains(b.text(body), "@ts-expect-error")) {
+				*setup = append(*setup, event{op: "check", name: "type", variant: "type_test", at: u.Span, expr: "typecheck"})
+			}
+		},
+
 		isPatternLiteral: func(n *node) bool { return kind(n) == "regex" },
 
 		pathIdent: func(raw string) bool { return raw == "__dirname" },

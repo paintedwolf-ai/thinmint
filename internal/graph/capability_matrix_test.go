@@ -813,7 +813,7 @@ func webFrameworkFixtures(surface, ext string) map[frameworkKey]frameworkFixture
 			Path:   p("fw_expect_type"),
 			Source: `import { expectTypeOf } from "vitest"; test("x", () => { expectTypeOf(f(1)).toBeNumber() })`,
 			Verify: func(tests []*Test) bool {
-				return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) == 0
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "type" && len(tests[0].Unknowns) == 0
 			},
 		},
 		{surface, "node-assert"}: {

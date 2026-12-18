@@ -675,7 +675,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
 			if b.webExpectTypeOf(n) {
-				return nil
+				return []event{{op: "check", name: "type", variant: "expect_type", at: at, expr: b.text(n)}}
 			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)

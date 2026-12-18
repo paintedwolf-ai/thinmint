@@ -159,7 +159,17 @@ func (b *builder) named(u *unit, name string) (fw.Entry, bool) {
 			return e, true
 		}
 	}
-	return b.qualified(u.testMethod(name))
+	if e, ok := b.qualified(u.testMethod(name)); ok {
+		return e, true
+	}
+	if !strings.Contains(name, ".") && !b.shadow[name] {
+		if t, bind, ok := b.fw.Bound(b.lang, fw.Global, name); ok && bind.Role == "" {
+			if e, listed := t.Names[name]; listed && e.Effect == fw.Output {
+				return e, true
+			}
+		}
+	}
+	return fw.Entry{}, false
 }
 
 // handleMethod returns the entry of a method on the test's handle parameter.

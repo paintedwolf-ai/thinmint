@@ -32,3 +32,18 @@ rules:
   witness: observation_trace
   risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
   advice: If the operation should preserve or transform data, check the resulting values against the input.
+- id: T702
+  title: Only execution is checked
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.operations
+    as: op
+    where:
+      all:
+      - fact: [production, op]
+      - call: [observation.execution_only, test]
+  witness: source_span
+  risk: Every modeled check in this test is absent, inert or unreachable, so the test passes whenever its calls return without throwing.
+  advice: Check the returned value or observable effect of the production call.
