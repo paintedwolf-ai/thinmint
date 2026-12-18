@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	py "github.com/tree-sitter/tree-sitter-python/bindings/go"
 )
 
@@ -115,6 +116,7 @@ func pythonAdapter() *adapter {
 		indexModule: func(_ *Index, s source, root *node, m *module) {
 			s.pythonClasses(root, m)
 			m.globals = s.pythonCollections(root)
+			m.pyImports = s.pythonImports(root)
 		},
 
 		initBuilder: func(b *builder, root *node) {
@@ -141,7 +143,7 @@ func pythonAdapter() *adapter {
 				if kind(item) == "call" {
 					item = field(item, "function")
 				}
-				entry, _ := b.qualified(b.text(item))
+				entry, _ := b.pythonDecoratorEntry(b.text(item))
 				switch {
 				case entry.Registration == "skip":
 					u.skipped = true
@@ -185,14 +187,21 @@ func pythonAdapter() *adapter {
 			}
 		},
 
-		broadContext: func(b *builder, n *node) (event, bool) {
-			return b.pythonBroadContext(n)
-		},
-
 		loopIteratesItems: func(source, *node) bool { return true },
 
-		importedCall: func(b *builder, _ *unit, n *node, name string) (event, bool) {
-			return b.pythonImported(name, children(field(n, "arguments")))
+		importedCall: func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool) {
+			if entry, ok := b.pythonImportEntry(name); ok {
+				switch entry.Effect {
+				case fw.Check:
+					return []event{b.apply(entry, children(field(n, "arguments")))}, true
+				case fw.Skip:
+					u.skipped = true
+					return []event{{op: "skip", at: at}}, true
+				case fw.None:
+					return nil, true
+				}
+			}
+			return nil, false
 		},
 
 		mockAssignment: func(b *builder, left, _, fn *node, args []*node, at Span) (event, bool) {

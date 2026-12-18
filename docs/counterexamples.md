@@ -31,7 +31,7 @@ rules:
   advice: Check the order and number of fields if the contract requires them.
 ```
 
-Save the rule as YAML or the equivalent JSON and use `thinmint scan --all --rules-file file.yaml`. The adapters supply operations and checks. The shared engine builds candidates and replays constraints. The rule chooses which results and strategies warrant review. A strategy that cannot construct or verify a candidate is inconclusive.
+Save the rule as YAML or the equivalent JSON and use `thinmint scan --rules-file file.yaml`. The adapters supply operations and checks. The shared engine builds candidates and replays constraints. The rule chooses which results and strategies warrant review. A strategy that cannot construct or verify a candidate is inconclusive.
 
 Use `test.arguments` for supplied values and `test.results` for outputs. These selectors enumerate distinct bindings in operation order. [Sequence](sequence.md) substitutions use the same query language. Each fact has a typed strategy list in the [catalog](substitutions.md).
 

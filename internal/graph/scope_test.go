@@ -29,7 +29,7 @@ func TestCallUnknownsDoNotReachUnrelatedValues(t *testing.T) {
 	x := one(t, "scope_test.go", `package p
 import "testing"
 func TestScope(t *testing.T) {
-	t.Logf("start")
+	note(t, "start")
 	setup()
 	got := f(1)
 	if got != 2 {
@@ -43,12 +43,12 @@ func TestScope(t *testing.T) {
 	if x.Reached(got) {
 		t.Fatal("an unrelated call reached got")
 	}
-	logf, setup := operationNamed(x, "t.Logf"), operationNamed(x, "setup")
+	note, setup := operationNamed(x, "note"), operationNamed(x, "setup")
 	if len(x.Paths) == 0 {
 		t.Fatal("no paths for a declaration with only call unknowns")
 	}
 	for _, p := range x.Paths {
-		if !slices.Equal(p.Assumptions, []*Operation{logf, setup}) || p.Construct {
+		if !slices.Equal(p.Assumptions, []*Operation{note, setup}) || p.Construct {
 			t.Fatalf("assumptions %v construct %v", p.Assumptions, p.Construct)
 		}
 	}

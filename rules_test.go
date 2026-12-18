@@ -43,7 +43,7 @@ func rulePairs() []rulePair {
 	pairs := []rulePair{
 		family("T647", "assert allowed(2)==True", "assert allowed(3)==True", "assert allowed(0)==False"),
 		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
-		{"T649", "test_ignored.py", "", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "from lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
+		{"T649", "test_ignored.py", "", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
 		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=root.querySelector("a");expect(root.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=root.querySelector("a");expect(a).not.toBeNull();expect(root.querySelector("a")).toBe(a)})`},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T101", "assert 'return' in Path('lib.py').read_text()", "assert 'return' in Path('missing.py').read_text()"),
@@ -67,7 +67,7 @@ func rulePairs() []rulePair {
 		example("T407", "assert '' in str(data)", "assert 'x' in str(data)"),
 		revision("T501", "assert bump(1) == 2", "assert bump(1) > 0", "assert bump(1) == 2"),
 		revision("T502", "assert bump(1) == 2", "x=bump(1)", "x=bump(1)\nassert x == 2"),
-		revision("T503", "assert bump(1) == 2", "pytest.skip()\nassert bump(1) == 2", "assert bump(1) == 2"),
+		{"T503", "test_T503.py", "import pytest\n" + strings.Replace(pythonCase("assert bump(1) == 2"), "def test_case", "def  test_case", 1), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
 		revision("T504", "assert bump(1) == 2\nassert bump(2) == 3", "assert bump(1) == 2", "assert bump(1) == 2\nassert bump(3) == 4"),
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
@@ -241,18 +241,18 @@ def enable(obj):
 		git("add", ".")
 		// Scope static controls to this checkout without comparing unrelated
 		// example families across files.
-		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", All: true, Workers: 2})
+		full, err := engine.Scan(p, engine.Options{Paths: []string{"."}, Severity: "low", Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !full.Run.Complete {
+		if len(full.Run.Warnings) > 0 || full.Run.Truncated > 0 || full.Run.Unresolved > 0 || len(full.Run.Unknowns.Extents) > 0 || len(full.Run.Unknowns.Causes) > 0 {
 			t.Fatalf("incomplete: %+v", full.Run)
 		}
-		report, err := engine.Scan(p, engine.Options{Severity: "low", All: true, Base: "HEAD", Workers: 2})
+		report, err := engine.Scan(p, engine.Options{Severity: "low", Base: "HEAD", Workers: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !report.Run.Complete {
+		if len(report.Run.Warnings) > 0 || report.Run.Truncated > 0 || report.Run.Unresolved > 0 || len(report.Run.Unknowns.Extents) > 0 || len(report.Run.Unknowns.Causes) > 0 {
 			for _, u := range report.Inventory {
 				if u.Tier == "unresolved" {
 					t.Log(u.Path)

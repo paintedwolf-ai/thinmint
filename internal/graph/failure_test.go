@@ -36,7 +36,7 @@ func TestExceptionMatcherConstraints(t *testing.T) {
 		{"with pytest.raises(Exception):\n        run()\n        other()", false},
 		{"with self.assertRaises(Exception):\n        run()", true},
 	} {
-		x := one(t, "test_exc.py", "def test_check():\n    "+tt.src+"\n")
+		x := one(t, "test_exc.py", "import pytest\ndef test_check():\n    "+tt.src+"\n")
 		found := false
 		for _, check := range x.Checks {
 			if check.Kind == "throws" && check.Variant == "any" {

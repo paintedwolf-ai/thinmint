@@ -36,6 +36,20 @@ type Unit struct {
 	SourceHash  string   `json:"source_hash"`
 	Tier        string   `json:"tier"`
 	Rules       []string `json:"rules"`
+	Delta       *Delta   `json:"delta,omitempty"`
+}
+
+// Delta records what a revision did to a paired declaration's checks. It is
+// present only with a base revision, for declarations paired without parse
+// loss. SourcesChanged reports whether any production source of a supported
+// language differs between the two revisions. Complete is false when either
+// side has unresolved analysis that may hide checks.
+type Delta struct {
+	Retained       int  `json:"retained"`
+	Added          int  `json:"added"`
+	Removed        int  `json:"removed"`
+	SourcesChanged bool `json:"sources_changed"`
+	Complete       bool `json:"complete"`
 }
 
 // Case contains only information the blinded reviewer may see.
@@ -97,6 +111,9 @@ func (u Unit) valid() bool {
 		if strings.TrimSpace(r) == "" {
 			return false
 		}
+	}
+	if u.Delta != nil && (u.Delta.Retained < 0 || u.Delta.Added < 0 || u.Delta.Removed < 0) {
+		return false
 	}
 	return slices.Contains([]string{"high", "medium", "low", "quiet", "skipped", "unresolved"}, u.Tier)
 }
