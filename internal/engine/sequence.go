@@ -38,7 +38,7 @@ func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, bool) {
 		return answer{}, false
 	}
 	candidate := slices.Repeat(source[:1], len(source))
-	if slices.Equal(source, candidate) || !sequencePasses(t, v, source) || !sequencePasses(t, v, candidate) {
+	if slices.Equal(source, candidate) || !hasSequenceConstraint(t, v) || !sequencePasses(t, v, source) || !sequencePasses(t, v, candidate) {
 		return answer{}, false
 	}
 	return sequenceWitness(candidate)
@@ -73,6 +73,9 @@ func successfulSibling(c *graph.Check, v *graph.Value) bool {
 // An exact slice length fixes a count but places no constraints on
 // identities. Repeating the zero value works for every Go element type.
 func repeatedSlice(t *graph.Test, v *graph.Value) (answer, bool) {
+	if graph.GoResult(v) != "slice" {
+		return answer{}, false
+	}
 	var count int64
 	for _, c := range t.Checks {
 		if successfulSibling(c, v) {
@@ -94,6 +97,29 @@ func repeatedSlice(t *graph.Test, v *graph.Value) (answer, bool) {
 		return answer{}, false
 	}
 	return answer{"sequence", fmt.Sprintf("repeat the element type's zero value %d times", count)}, true
+}
+
+func hasSequenceConstraint(t *graph.Test, result *graph.Value) bool {
+	constrained := false
+	isSeq := graph.GoResult(result) == "slice"
+	for _, check := range t.Checks {
+		if successfulSibling(check, result) {
+			continue
+		}
+		value, p, ok := lower(check)
+		if !ok || value.Unknown || value.Killed || len(check.Operands) != 2 {
+			continue
+		}
+		switch {
+		case value == result && (p.op == "contains" || p.op == "excludes" || p.op == "length"):
+			constrained, isSeq = true, true
+		case graph.SizeOf(value) == result:
+			constrained, isSeq = true, true
+		case value.ShapeKind == graph.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
+			constrained, isSeq = true, true
+		}
+	}
+	return constrained && isSeq
 }
 
 func sequencePasses(t *graph.Test, result *graph.Value, items []answer) bool {

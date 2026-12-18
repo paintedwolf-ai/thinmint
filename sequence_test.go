@@ -14,12 +14,16 @@ func sequencePairs() []rulePair {
 func TestSequenceReplay(t *testing.T) {
 	files := map[string]string{
 		"list.go": `package p
-func ids() []int{return []int{1,2}}`,
+func ids() []int{return []int{1,2}}
+func total(xs []int) (int, error){return len(xs), nil}`,
 		"list_test.go": `package p
 func TestSize(t *testing.T){x:=process([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestCount(t *testing.T){x:=ids();if len(x)!=2{t.Fatal()}}
 func TestSecond(t *testing.T){x:=ids();if len(x)!=2 || x[1]!=2{t.Fatal()}}
-func TestMap(t *testing.T){x:=process(map[string]int{"x":1,"y":2});if len(x)!=2{t.Fatal()}}`,
+func TestMap(t *testing.T){x:=process(map[string]int{"x":1,"y":2});if len(x)!=2{t.Fatal()}}
+func TestDiscardedScalar(t *testing.T){_, err := total([]int{1,2}); if err != nil { t.Fatal(err) }}
+func TestUncheckedScalar(t *testing.T){_ = process([]int{1,2})}
+func TestUnknownHelper(t *testing.T){x := process([]int{1,2}); verify(x); if len(x)!=2{t.Fatal()}}`,
 		"list.rs": `#[test] fn size(){let x=process([1,2]); assert_eq!(x.len(),2);}
  #[test] fn both(){let x=process([1,2]);assert_eq!(x[0],1); assert_eq!(x[1],2);}
  #[test] fn repeat(){let x=process([1;2]);assert_eq!(x.len(),2);}`,

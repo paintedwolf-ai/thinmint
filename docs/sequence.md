@@ -9,11 +9,12 @@ from: test.results
 as: item
 where:
   all:
-  - fact: [complete, test]
+  - not:
+      fact: [reached, test, item]
   - fact: [accepts_sequence, test, item]
 ```
 
-For a single literal sequence argument, thinmint checks that the input and a distinct same-length repetition of its first element both pass every modeled check. It supports literal membership and exclusions, length comparisons, and comparisons at nonnegative literal positions. An absent position fails replay. Unresolved direct calls assume standard ordered sequence semantics. A witness describes the test's constraints and cannot establish whether duplicates violate the contract.
+For a single literal sequence argument, thinmint checks that the input and a distinct same-length repetition of its first element both pass every modeled check, that the result is known to be a sequence (by a declared Go slice type or by a length, index or membership check on the result itself), and that at least one check constrains the result once sibling error checks are set aside. It supports literal membership and exclusions, length comparisons, and comparisons at nonnegative literal positions. An absent position fails replay. Unresolved direct calls assume standard ordered sequence semantics. A witness describes the test's constraints and cannot establish whether duplicates violate the contract.
 
 A declared Go slice result with only exact size checks from 2 through 64 also admits a same-length slice of zero values. A separate nil check on the paired error slot is held fixed. A content check defeats this size-only substitution.
 
