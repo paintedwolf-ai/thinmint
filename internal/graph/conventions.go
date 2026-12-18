@@ -94,7 +94,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	}
 	switch x.name {
 	case "equal", "not_equal", "identity", "nonidentity":
-		if len(args) >= 2 && s.lang != "go" && len(x.args) == 2 && x.args[1].kind != "null" && x.args[1].kind != "" {
+		if len(args) >= 2 && s.adapter.projectedType != nil && len(x.args) == 2 && x.args[1].kind != "null" && x.args[1].kind != "" {
 			if c, ok := s.projectedType(args[0], args[1], x.name == "not_equal" || x.name == "nonidentity"); ok {
 				return c
 			}
@@ -123,7 +123,7 @@ func isLiteralTerm(t term) bool {
 // A regular-expression literal in the message position of a truth check is
 // a pattern the message must match, not a second operand.
 func (s source) patternLiteral(n *node) bool {
-	return (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && kind(n) == "regex"
+	return s.adapter.isPatternLiteral != nil && s.adapter.isPatternLiteral(n)
 }
 
 // named resolves a qualified name through the test handle, a receiver, a

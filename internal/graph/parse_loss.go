@@ -127,7 +127,7 @@ func (s source) boundNames(stmt *node) []string {
 // setup in other files.
 func (s source) confineLoss(root *node, m *module) {
 	lossy := root.HasError()
-	if lossy || s.lang == "go" {
+	if lossy || s.adapter.packageScoped {
 		s.recordReads(root, m.defs)
 	}
 	if !lossy {
@@ -209,7 +209,7 @@ func (s source) confineLoss(root *node, m *module) {
 			}
 		}
 		setup := lossSetup{site: site, start: int(parent.StartByte()), end: int(parent.EndByte()), names: names}
-		if s.lang == "go" && parent.Id() == root.Id() {
+		if s.adapter.packageScoped && parent.Id() == root.Id() {
 			setup.pkg = m.pkg
 		}
 		m.losses = append(m.losses, setup)

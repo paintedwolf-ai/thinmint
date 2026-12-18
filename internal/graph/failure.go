@@ -17,9 +17,6 @@ func GoResult(v *Value) string {
 }
 
 func (s source) goResults(n *node) []string {
-	if s.lang != "go" {
-		return nil
-	}
 	result := field(n, "result")
 	if result == nil || result.HasError() {
 		return nil
@@ -75,8 +72,8 @@ func (b *builder) isBroadExceptionCall(ctx *node) bool {
 
 // Recover an explicit catch binding only when the entire test consists of
 // an empty local, a protected call, and an assertion on the captured value.
-func (b *builder) capturedFailure(n *node) (event, bool) {
-	if b.lang != "js" && b.lang != "ts" && b.lang != "tsx" || kind(n) != "statement_block" || n.NamedChildCount() > 16 || b.shadow["assert"] {
+func (b *builder) webCapturedFailure(n *node) (event, bool) {
+	if kind(n) != "statement_block" || n.NamedChildCount() > 16 || b.shadow["assert"] {
 		return event{}, false
 	}
 	xs := children(n)

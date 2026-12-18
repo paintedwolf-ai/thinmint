@@ -17,31 +17,12 @@ func (s source) typeToken(n *node) term {
 // Preserve the operand of the projection. The type token is evidence,
 // never a second observation of the tested operation.
 func (s source) projectedType(a, b *node, negative bool) (event, bool) {
+	if s.adapter.projectedType == nil {
+		return event{}, false
+	}
 	for _, pair := range [][2]*node{{a, b}, {b, a}} {
-		x, y := pair[0], pair[1]
-		fn := s.text(field(x, "function"))
-
-		switch s.lang {
-		case "py":
-			if fn != "type" || s.pyShadow[fn] {
-				continue
-			}
-			if args := children(field(x, "arguments")); len(args) == 1 && positional(args) {
-				return typeCheck(s.term(args[0], 0), s.term(y, 0), negative), true
-			}
-		case "js", "ts", "tsx":
-			if kind(x) == "unary_expression" && s.text(field(x, "operator")) == "typeof" && kind(y) == "string" {
-				return typeCheck(s.term(field(x, "argument"), 0), s.term(y, 0), negative), true
-			}
-		case "rs":
-			if strings.TrimPrefix(fn, "::") != "std::any::Any::type_id" {
-				continue
-			}
-			if args := children(field(x, "arguments")); len(args) == 1 {
-				if typ := s.rustTypeArgument(y, "std::any::TypeId::of", 0); typ != nil {
-					return typeCheck(s.term(args[0], 0), s.typeToken(typ), negative), true
-				}
-			}
+		if e, ok := s.adapter.projectedType(s, pair[0], pair[1], negative); ok {
+			return e, true
 		}
 	}
 	return event{}, false

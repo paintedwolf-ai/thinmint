@@ -29,8 +29,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		u.unknown = true
 		return nil
 	}
-	if depth == 0 && u.test {
-		if check, ok := b.capturedFailure(n); ok {
+	if depth == 0 && u.test && b.adapter.capturedFailure != nil {
+		if check, ok := b.adapter.capturedFailure(b, n); ok {
 			return []event{check}
 		}
 	}
@@ -55,22 +55,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			if b.count > 20000 {
 				break
 			}
-			if b.goTable(c, u, events) {
+			if b.adapter.tableLoop != nil && b.adapter.tableLoop(b, c, u, events) {
 				continue
 			}
 			probe := c
 			if kind(c) == "expression_statement" {
 				probe = c.NamedChild(0)
 			}
-			if name, body, test := b.function(probe); test && kind(probe) == "call_expression" && b.lang == "go" {
-				var setup []event
-				for _, x := range events {
-					if x.op == "bind" {
-						setup = append(setup, x)
+			if b.adapter.subtestInBlock {
+				if name, body, test := b.function(probe); test && kind(probe) == "call_expression" {
+					var setup []event
+					for _, x := range events {
+						if x.op == "bind" {
+							setup = append(setup, x)
+						}
 					}
+					b.collect(probe, body, u.name+"/"+name, true, setup)
+					continue
 				}
-				b.collect(probe, body, u.name+"/"+name, true, setup)
-				continue
 			}
 			events = append(events, sub(c)...)
 		}
@@ -133,7 +135,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return []event{e}
 			}
 			name := b.text(lhs)
-			if b.lang == "go" && name == u.handle() {
+			if u.handle() != "" && name == u.handle() {
 				u.rebound = true
 			}
 			e.names = append(e.names, name)
@@ -157,29 +159,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "if_statement", "if_expression", "elif_clause":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
 		init := field(n, "initializer")
-		if b.lang == "go" && alt == nil {
-			stmts := children(cons)
-			if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
-				stmts = children(stmts[0])
-			}
-			if len(stmts) == 1 && kind(stmts[0]) == "expression_statement" {
-				fn := b.text(field(stmts[0].NamedChild(0), "function"))
-				if entry, ok := b.named(u, fn); ok && entry.Effect == fw.Failure {
-					if guard, ok := b.goTypeGuard(init, cond); ok {
-						add(guard)
-						return events
-					}
-					if init != nil {
-						events = append(events, sub(init)...)
-					}
-					if check, ok := b.goComparison(cond); ok {
-						add(check)
-					} else {
-						b.predicates(cond, true, add)
-					}
-					return events
-				}
-			}
+		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
+			return events
 		}
 		if init != nil {
 			events = append(events, sub(init)...)
@@ -188,27 +169,16 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.args = []term{b.term(cond, 0)}
 		e.body = sub(cons)
 		e.other = sub(alt)
-		// A Testify assertion used as a condition checks before it branches,
-		// and its false branch has already failed the test.
-		if b.lang == "go" && kind(cond) == "call_expression" {
-			if check, ok := b.goImported(u, cond, b.text(field(cond, "function"))); ok && check.op == "check" {
-				add(check)
-				failure := event{op: "nonfatal", at: b.span(cond)}
-				if check.fatal {
-					failure.op = "fail"
-				}
-				e.other = append([]event{failure}, e.other...)
-			}
+		if b.adapter.lowerIfCond != nil {
+			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
 		}
 	case "for_statement", "for_in_statement", "for_expression", "while_statement", "while_expression":
 		e.op = "loop"
-		left, right := field(n, "left"), field(n, "right")
-		if b.lang == "go" && n.NamedChildCount() > 0 && kind(n.NamedChild(0)) == "range_clause" {
-			r := n.NamedChild(0)
-			left, right = field(r, "left"), field(r, "right")
-		}
-		if b.lang == "rs" {
-			left, right = field(n, "pattern"), field(n, "value")
+		var left, right *node
+		if b.adapter.loopParts != nil {
+			left, right = b.adapter.loopParts(b, n)
+		} else {
+			left, right = field(n, "left"), field(n, "right")
 		}
 		if b.itemIteration(n, left) {
 			e.expr = "items"
@@ -221,8 +191,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.variant = "unknown"
 		}
 		input := b.term(right, 0)
-		if input.kind == "id" && (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") {
-			input.name = b.enclosingBound(n, input.raw)
+		if b.adapter.enrichLoopInput != nil {
+			b.adapter.enrichLoopInput(b, n, right, &input)
 		}
 		e.args = []term{input}
 		e.body = sub(field(n, "body"))
@@ -366,25 +336,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
-		if b.lang == "go" {
-			if check, ok := b.goImported(u, n, name); ok {
-				add(check)
-				return events
-			}
-		}
-		if b.lang == "py" {
-			if entry, ok := b.pythonImportEntry(name); ok {
-				switch entry.Effect {
-				case fw.Check:
-					add(b.apply(entry, children(field(n, "arguments"))))
-					return events
-				case fw.Skip:
-					u.skipped = true
-					add(event{op: "skip", at: at})
-					return events
-				case fw.None:
-					return nil
+		if b.adapter.importedCall != nil {
+			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
+				for _, ev := range evs {
+					add(ev)
 				}
+				return events
 			}
 		}
 		if title, body, test := b.function(n); test {
@@ -440,12 +397,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			if !b.call(n, add) {
 				return events
 			}
-			if (b.lang == "js" || b.lang == "ts" || b.lang == "tsx") && kind(fn) == "member_expression" && kind(field(fn, "object")) == "identifier" && (b.text(field(fn, "property")) == "mockReturnValue" || b.text(field(fn, "property")) == "mockResolvedValue") {
-				e.variant = b.text(field(fn, "property"))
-				e.op = "mock"
-				e.name = b.text(field(fn, "object"))
-				e.args = b.terms(children(field(n, "arguments")), 0)
-				break
+			if b.adapter.mockCall != nil {
+				if mockEv, ok := b.adapter.mockCall(b, n, fn); ok {
+					mockEv.at = at
+					e = mockEv
+					break
+				}
 			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}

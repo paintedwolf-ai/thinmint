@@ -59,17 +59,9 @@ func (s source) goQualifiers() (uses map[int]string, failure string) {
 }
 
 func (f *frame) callTarget(v *Value) *unit {
-	alias, symbol, qualified := strings.Cut(v.Name, ".")
-	if f.u.lang == "go" && qualified {
-		m := f.p.files[f.u.Path]
-		if m.bindingFailure != "" && m.imports[alias] != "" {
-			f.test.callUnknown(m.bindingFailure, v.Span, nil, v.Deps)
-			return nil
-		}
-		if m.qualifiers != nil && m.qualifiers[v.Start] != m.imports[alias] {
-			return nil
-		}
-		return f.importedTarget(alias, symbol, m.qualifiers != nil)
+	alias, _, qualified := strings.Cut(v.Name, ".")
+	if ad := adapterFor(f.u.lang); ad.callTarget != nil && qualified {
+		return ad.callTarget(f, v)
 	}
 	m := f.p.files[f.u.Path]
 	if m.tsTargets != nil {

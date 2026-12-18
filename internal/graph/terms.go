@@ -41,7 +41,7 @@ func (s source) term(n *node, d int) term {
 			t.args = s.terms(ends, d+1)
 		}
 	case "as_expression", "satisfies_expression":
-		if (s.lang == "ts" || s.lang == "tsx") && n.NamedChildCount() > 0 {
+		if s.adapter.unwrapCast && n.NamedChildCount() > 0 {
 			return s.term(n.NamedChild(0), d+1)
 		}
 	case "non_null_expression":
@@ -84,7 +84,7 @@ func (s source) term(n *node, d int) term {
 		if kind(n) == "comparison_operator" && n.ChildCount() == 3 && t.name == "" {
 			t.name = s.text(n.Child(1))
 		}
-		if kind(n) == "subscript" && s.lang == "py" && kind(field(n, "subscript")) == "slice" {
+		if s.adapter.isSliceSubscript != nil && s.adapter.isSliceSubscript(n) {
 			t.name = "slice"
 		}
 		if kind(n) == "subscript_expression" {
@@ -99,10 +99,9 @@ func (s source) term(n *node, d int) term {
 		}
 		t.args = s.terms(children(n), d+1)
 	case "ternary_expression":
-		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
-			choices := s.terms([]*node{field(n, "consequence"), field(n, "alternative")}, d+1)
-			if choices[0].kind == "path" && choices[1].kind == "path" {
-				t.kind, t.name, t.args = "path", "alternatives", choices
+		if s.adapter.ternaryPath != nil {
+			if p, ok := s.adapter.ternaryPath(s, n, d); ok {
+				return p
 			}
 		}
 	case "selector_expression", "member_expression", "field_expression":
@@ -125,7 +124,7 @@ func (s source) term(n *node, d int) term {
 		}
 	case "identifier":
 		t.kind = "id"
-		if s.lang == "py" && t.raw == "__file__" || (s.lang == "js" || s.lang == "ts" || s.lang == "tsx") && t.raw == "__dirname" {
+		if s.adapter.pathIdent != nil && s.adapter.pathIdent(t.raw) {
 			t.kind, t.name = "path", t.raw
 		}
 	case "attribute":
@@ -139,9 +138,10 @@ func (s source) term(n *node, d int) term {
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
 		t.args = s.terms(children(n), d+1)
-		if s.lang == "py" && s.text(field(n, "operator")) == "/" {
-			t.kind, t.name = "path", "join"
-			t.args = s.terms([]*node{field(n, "left"), field(n, "right")}, d+1)
+		if s.adapter.binaryPath != nil {
+			if p, ok := s.adapter.binaryPath(s, n, d); ok {
+				return p
+			}
 		}
 	case "string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
@@ -158,9 +158,10 @@ func (s source) term(n *node, d int) term {
 			return s.term(n.NamedChild(0), d+1)
 		}
 	case "slice_expression":
-		if s.lang == "go" {
-			t.kind, t.name = "expression", "slice"
-			t.args = []term{s.term(field(n, "operand"), d+1)}
+		if s.adapter.sliceExpr != nil {
+			if p, ok := s.adapter.sliceExpr(s, n, d); ok {
+				return p
+			}
 		}
 	case "type_conversion_expression":
 		t.kind = "call"
@@ -194,47 +195,13 @@ func (s source) term(n *node, d int) term {
 			}
 		}
 		t.args = s.terms(children(field(n, "arguments")), d+1)
-		if s.lang == "js" || s.lang == "ts" || s.lang == "tsx" {
-			s.javascriptRead(n, fn, &t, d)
-			t.iterSource, t.iterBound = s.jsMapSource(n)
-			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
-				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
-			}
-		}
-		if s.lang == "rs" {
-			t.iterSource, t.iterBound = s.rustIter(n)
+		if s.adapter.normalizeCall != nil {
+			s.adapter.normalizeCall(s, n, fn, &t, d)
 		}
 		if kind(fn) == "member_expression" || kind(fn) == "attribute" || kind(fn) == "field_expression" {
 			obj := fn.NamedChild(0)
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
-			if s.lang == "py" && len(t.args) == 0 && (kind(obj) == "dictionary" || kind(obj) == "string") && (method == "items" || method == "keys" || method == "values" || method == "split") {
-				t.name = "." + method
-				t.args = []term{s.term(obj, d+1)}
-			}
-			if s.lang == "py" && method == "resolve" && len(t.args) == 0 {
-				t.kind, t.name = "path", "resolve"
-				t.args = []term{s.term(obj, d+1)}
-			}
-			if s.lang == "py" && (method == "encode" || method == "decode") && len(t.args) == 0 {
-				t.name = "." + method
-				t.args = []term{s.term(obj, d+1)}
-			}
-			if s.boundaryMethod(method) && len(t.args) == 1 {
-				t.name = "." + method
-				t.args = append([]term{s.term(obj, d+1)}, t.args...)
-			}
 			switch method {
-			case "strip", "lower", "upper", "casefold", "trim", "to_lowercase", "to_uppercase", "unwrap", "expect":
-				if s.lang == "py" || s.lang == "rs" {
-					t.name = "." + method
-					t.args = append([]term{s.term(obj, d+1)}, t.args...)
-				}
-			case "is_err", "is_none", "len":
-				if s.lang == "rs" && len(t.args) == 0 {
-					t.name = "." + method
-					t.receiver = ""
-					t.args = []term{s.term(obj, d+1)}
-				}
 			case "contains", "includes", "is_some", "is_ok", "read_text", "read_bytes":
 				t.name = "." + method
 				t.args = append([]term{s.term(obj, d+1)}, t.args...)
@@ -318,12 +285,9 @@ func (s source) predicate(n *node, neg bool) event {
 		}
 	case "call", "call_expression":
 		v := s.term(n, 0)
-		if s.lang == "py" && v.name == "isinstance" && !s.pyShadow[v.name] && len(v.args) == 2 && positional(children(field(n, "arguments"))) {
-			return typeCheck(v.args[0], v.args[1], neg)
-		}
-		if s.lang == "rs" {
-			if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil && len(v.args) == 1 {
-				return typeCheck(v.args[0], s.typeToken(typ), neg)
+		if s.adapter.predicateCall != nil {
+			if c, ok := s.adapter.predicateCall(s, n, v, neg); ok {
+				return c
 			}
 		}
 		plain.args = []term{v}
@@ -343,14 +307,6 @@ func (s source) predicate(n *node, neg bool) event {
 			return boundary
 		}
 		switch v.name {
-		case "re.search", "re.match", "re.fullmatch":
-			if s.lang == "py" && len(v.args) >= 2 {
-				plain.name = "pattern"
-				if neg {
-					plain.variant = "negated"
-				}
-				plain.args = []term{v.args[1], v.args[0]}
-			}
 		case "strings.Contains", "bytes.Contains", ".contains", ".includes":
 			if len(v.args) == 2 {
 				plain.name = "contains"
@@ -364,15 +320,6 @@ func (s source) predicate(n *node, neg bool) event {
 				if v.name == "bytes.Contains" {
 					plain.args[0].typ = "collection"
 				}
-			}
-		case ".is_err", ".is_ok", ".is_some", ".is_none":
-			if s.lang == "rs" && len(v.args) == 1 {
-				plain.name = "variant"
-				plain.variant = map[string]string{".is_some": "Some", ".is_none": "None", ".is_ok": "Ok", ".is_err": "Err"}[v.name]
-				if neg {
-					plain.variant = map[string]string{"Some": "None", "None": "Some", "Ok": "Err", "Err": "Ok"}[plain.variant]
-				}
-				plain.args = v.args
 			}
 		}
 	case "true", "false":

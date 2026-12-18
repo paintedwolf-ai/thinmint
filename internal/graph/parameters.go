@@ -85,8 +85,8 @@ func (s source) parameterUses(u *unit, root *node, record string) {
 
 // Jest and Vitest consume positional row values in the format string.
 // Escaped percent signs and the two row counters consume no argument.
-func (s source) titleUses(u *unit, args *node) {
-	if s.lang != "js" && s.lang != "ts" && s.lang != "tsx" || args == nil || args.NamedChildCount() == 0 {
+func (s source) webTitleUses(u *unit, args *node) {
+	if args == nil || args.NamedChildCount() == 0 {
 		return
 	}
 	title := args.NamedChild(0)

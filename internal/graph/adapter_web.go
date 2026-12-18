@@ -1,0 +1,380 @@
+package graph
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"unsafe"
+
+	js "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
+	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
+)
+
+func jsAdapter() *adapter {
+	return webAdapter("js", "JavaScript", []string{"js", "jsx", "mjs", "cjs"}, js.Language, false)
+}
+
+func tsAdapter() *adapter {
+	return webAdapter("ts", "TypeScript", []string{"ts", "mts", "cts"}, typescript.LanguageTypescript, true)
+}
+
+func tsxAdapter() *adapter {
+	return webAdapter("tsx", "TSX", []string{"tsx"}, typescript.LanguageTSX, true)
+}
+
+func webTestFile(path, stem string) bool {
+	return strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec") || strings.HasSuffix(stem, "_test") || strings.HasPrefix(stem, "test-") || stem == "test" || strings.Contains("/"+path, "/__tests__/") || strings.Contains("/"+path, "/test/") || strings.Contains("/"+path, "/tests/")
+}
+
+func webAdapter(name, displayName string, extensions []string, grammar func() unsafe.Pointer, unwrapCast bool) *adapter {
+	return &adapter{
+		name:             name,
+		displayName:      displayName,
+		extensions:       extensions,
+		testFile:         webTestFile,
+		grammar:          grammar,
+		defaultFramework: "js-test",
+		unwrapCast:       unwrapCast,
+
+		params: defaultParams,
+
+		function: func(s source, n *node) (string, *node, bool) {
+			name := s.text(field(n, "name"))
+			body := field(n, "body")
+			switch n.Kind() {
+			case "function_declaration", "method_declaration":
+				return name, body, false
+			case "call_expression":
+				target := field(n, "function")
+				if kind(target) == "call_expression" {
+					target = field(target, "function")
+				}
+				fn := s.text(target)
+				if !jsTest.MatchString(fn) && s.webRole(target, 0) != "tape" {
+					return "", nil, false
+				}
+				a := field(n, "arguments")
+				if a == nil || a.NamedChildCount() < 2 {
+					return "", nil, false
+				}
+				for i := uint(1); i < a.NamedChildCount(); i++ {
+					cb := a.NamedChild(i)
+					switch cb.Kind() {
+					case "arrow_function", "function_expression":
+						return trim(s.text(a.NamedChild(0))), field(cb, "body"), true
+					}
+				}
+			}
+			return "", nil, false
+		},
+
+		imports: func(s source, root *node) map[string]string {
+			out := map[string]string{}
+			add := func(local, path, name string) {
+				if local == "" || name == "" || path == "" {
+					return
+				}
+				key := filepath.ToSlash(filepath.Clean(filepath.Join(filepath.Dir(s.path), path))) + "\x00" + name
+				if _, exists := out[local]; exists {
+					key = ""
+				}
+				out[local] = key
+			}
+			for _, stmt := range children(root) {
+				if kind(stmt) != "import_statement" {
+					continue
+				}
+				path := trim(s.text(field(stmt, "source")))
+				if !strings.HasPrefix(path, ".") {
+					continue
+				}
+				traverse(stmt, func(n *node) bool {
+					if kind(n) == "namespace_import" && n.NamedChildCount() == 1 {
+						add(s.text(n.NamedChild(0)), path, "*")
+					}
+					if kind(n) == "identifier" && kind(n.Parent()) == "import_clause" {
+						add(s.text(n), path, "default")
+					}
+					if kind(n) == "import_specifier" {
+						orig := s.text(field(n, "name"))
+						local := s.text(field(n, "alias"))
+						if local == "" {
+							local = orig
+						}
+						add(local, path, orig)
+					}
+					return true
+				})
+			}
+			return out
+		},
+
+		frameworkLabels: func(s source, root *node, add func(string)) {
+			for _, stmt := range children(root) {
+				if kind(stmt) == "import_statement" {
+					add(s.fw.Label(s.lang, trim(s.text(field(stmt, "source")))))
+				}
+			}
+			if s.bindings != nil && s.bindings.web != nil && s.bindings.web.tape {
+				if _, bind, ok := s.fw.Role(s.lang, "tape"); ok {
+					add(bind.Label)
+				}
+			}
+		},
+
+		indexModule: func(idx *Index, s source, root *node, m *module) {
+			m.exports = s.jsExports(root)
+			if idx.TypeScript != "" && len(m.imports) > 0 && !root.HasError() {
+				if len(s.data) > 512<<10 {
+					m.bindingFailure = "TypeScript binding byte limit"
+				} else {
+					m.tsSource = string(s.data)
+				}
+			}
+		},
+
+		initBuilder: func(b *builder, root *node) {
+			if b.tests {
+				b.webIndex(root)
+			}
+		},
+
+		enrichUnit: func(b *builder, u *unit, n, body *node) {
+			if u.test {
+				u.captured = b.captures(n, b.params(body.Parent()))
+			} else {
+				u.projection = b.projectText(body, u.params)
+			}
+		},
+
+		titleUses: func(s source, u *unit, args *node) {
+			s.webTitleUses(u, args)
+		},
+
+		postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
+			if b.bindings != nil && b.bindings.web != nil {
+				rendered := false
+				for _, e := range bodyEvents {
+					if e.op == "bind" && slices.Contains(e.names, renderedView) {
+						if rendered {
+							*setup = append(*setup, event{op: "unknown", name: "multiple renders", at: e.at})
+							break
+						}
+						rendered = true
+					}
+				}
+			}
+			if b.webRole(field(n, "function"), 0) == "tape" {
+				bodyEvents = tapeCompletion(bodyEvents, u.Span)
+			}
+			return bodyEvents
+		},
+
+		implicitReturn: func(_ *builder, n, body *node) *node {
+			if kind(n) == "arrow_function" && kind(body) != "statement_block" {
+				return body
+			}
+			return nil
+		},
+
+		capturedFailure: func(b *builder, n *node) (event, bool) {
+			return b.webCapturedFailure(n)
+		},
+
+		enrichLoopInput: func(b *builder, n, _ *node, input *term) {
+			if input.kind == "id" {
+				input.name = b.enclosingBound(n, input.raw)
+			}
+		},
+
+		loopIteratesItems: func(s source, n *node) bool {
+			return s.text(field(n, "operator")) == "of"
+		},
+
+		mockAssignment: func(b *builder, left, _, fn *node, args []*node, at Span) (event, bool) {
+			if kind(fn) != "member_expression" {
+				return event{}, false
+			}
+			constructor := field(fn, "object")
+			if kind(constructor) != "call_expression" || len(children(field(constructor, "arguments"))) != 0 {
+				return event{}, false
+			}
+			switch b.text(field(constructor, "function")) {
+			case "vi.fn", "jest.fn":
+			default:
+				return event{}, false
+			}
+			variant := b.text(field(fn, "property"))
+			if variant != "mockReturnValue" && variant != "mockResolvedValue" {
+				return event{}, false
+			}
+			return event{
+				at:      at,
+				op:      "mock",
+				name:    b.text(left),
+				variant: variant,
+				declare: true,
+				args:    b.terms(args, 0),
+			}, true
+		},
+
+		mockCall: func(b *builder, n, fn *node) (event, bool) {
+			if kind(fn) == "member_expression" && kind(field(fn, "object")) == "identifier" && (b.text(field(fn, "property")) == "mockReturnValue" || b.text(field(fn, "property")) == "mockResolvedValue") {
+				return event{
+					op:      "mock",
+					variant: b.text(field(fn, "property")),
+					name:    b.text(field(fn, "object")),
+					args:    b.terms(children(field(n, "arguments")), 0),
+				}, true
+			}
+			return event{}, false
+		},
+
+		isPatternLiteral: func(n *node) bool { return kind(n) == "regex" },
+
+		pathIdent: func(raw string) bool { return raw == "__dirname" },
+
+		ternaryPath: func(s source, n *node, d int) (term, bool) {
+			choices := s.terms([]*node{field(n, "consequence"), field(n, "alternative")}, d+1)
+			if choices[0].kind == "path" && choices[1].kind == "path" {
+				return term{
+					raw:   s.text(n),
+					at:    s.span(n),
+					shape: s.shape(n),
+					kind:  "path",
+					name:  "alternatives",
+					args:  choices,
+				}, true
+			}
+			return term{}, false
+		},
+
+		normalizeCall: func(s source, n, fn *node, t *term, d int) {
+			s.javascriptRead(n, fn, t, d)
+			t.iterSource, t.iterBound = s.jsMapSource(n)
+			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
+				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
+			}
+			if kind(fn) == "member_expression" {
+				obj := fn.NamedChild(0)
+				method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+				if (method == "startsWith" || method == "endsWith") && len(t.args) == 1 {
+					t.name = "." + method
+					t.args = append([]term{s.term(obj, d+1)}, t.args...)
+				}
+			}
+		},
+
+		textBoundary: func(v term, neg bool) (event, bool) {
+			if len(v.args) != 2 {
+				return event{}, false
+			}
+			var k string
+			switch v.name {
+			case ".startsWith":
+				k = "prefix"
+			case ".endsWith":
+				k = "suffix"
+			default:
+				return event{}, false
+			}
+			if neg {
+				k = "not_" + k
+			}
+			return event{op: "check", name: k, args: v.args, expr: v.raw}, true
+		},
+
+		projectedType: func(s source, x, y *node, negative bool) (event, bool) {
+			if kind(x) == "unary_expression" && s.text(field(x, "operator")) == "typeof" && kind(y) == "string" {
+				return typeCheck(s.term(field(x, "argument"), 0), s.term(y, 0), negative), true
+			}
+			return event{}, false
+		},
+
+		quantifier: func(s source, n, fn *node) (string, *node, *node) {
+			if kind(fn) != "member_expression" {
+				return "", nil, nil
+			}
+			mode := "all"
+			switch s.text(field(fn, "property")) {
+			case "every":
+			case "some":
+				mode = "any"
+			default:
+				return "", nil, nil
+			}
+			args := children(field(n, "arguments"))
+			if len(args) != 1 || kind(args[0]) != "arrow_function" && kind(args[0]) != "function_expression" {
+				return "", nil, nil
+			}
+			return mode, field(fn, "object"), args[0]
+		},
+
+		enrichQuantifierCollection: func(s source, n *node, col *term) {
+			if col.kind == "id" {
+				col.name = s.enclosingBound(n, col.raw)
+			}
+		},
+
+		membershipProbe: func(s source, body *node, arg string) *probe {
+			expr := singleBodyExpr(body)
+			if kind(expr) != "call_expression" {
+				return nil
+			}
+			fn := field(expr, "function")
+			if s.text(field(fn, "property")) != "includes" {
+				return nil
+			}
+			obj := field(fn, "object")
+			args := children(field(expr, "arguments"))
+			if len(args) != 1 {
+				return nil
+			}
+			key := args[0]
+			if kind(obj) != "identifier" || s.text(obj) == arg || kind(key) != "identifier" || s.text(key) != arg {
+				return nil
+			}
+			return &probe{s.text(obj), s.span(expr)}
+		},
+
+		conditionalExpr: func(_ source, body *node) (*node, *node, *node, *node) {
+			expr := singleReturnExpr(body, false)
+			if kind(expr) != "ternary_expression" {
+				return nil, nil, nil, nil
+			}
+			return field(expr, "condition"), field(expr, "consequence"), field(expr, "alternative"), expr
+		},
+
+		resolveDef: func(p *program, caller *unit, name string) *unit {
+			key, imported := p.lookupImport(caller, name)
+			if !imported {
+				return p.defs[caller.scope+"\x00"+name]
+			}
+			return p.resolveImportedDef(key)
+		},
+
+		onCallValue: func(f *frame, v *Value, x term) {
+			f.jsIteration(v, x)
+		},
+
+		sizeOf: func(v *Value) *Value {
+			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
+				return v.Args[0]
+			}
+			return nil
+		},
+
+		messageOf: func(v, source *Value) bool {
+			return v.Kind == "member" && v.Name == "message" && len(v.Args) == 1 && v.Args[0] == source
+		},
+
+		nullableLookup: func(v *Value) bool {
+			for _, method := range []string{".querySelector", ".getElementById", ".closest", ".getAttribute"} {
+				if strings.HasSuffix(v.Name, method) {
+					return true
+				}
+			}
+			return false
+		},
+	}
+}

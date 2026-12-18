@@ -102,7 +102,8 @@ func (f *frame) resolve(x term) *Value {
 		return f.add(v)
 	}
 	v.Deps = slices.Clone(v.Args)
-	if f.u.lang == "go" && x.kind == "expression" && x.name == "&" && len(x.args) == 1 && x.args[0].kind == "id" {
+	ad := adapterFor(f.u.lang)
+	if ad.hasAddressOf && x.kind == "expression" && x.name == "&" && len(x.args) == 1 && x.args[0].kind == "id" {
 		// An address may escape in a field or a call. Invalidate only
 		// subsequent loads of that storage, preserving earlier copies.
 		name := x.args[0].raw
@@ -128,8 +129,8 @@ func (f *frame) resolve(x term) *Value {
 		}
 		f.capturedReads(v)
 		key := f.u.scope + "\x00" + x.raw
-		if f.u.lang == "rs" {
-			key = f.p.rustKey(f.u, x.raw)
+		if ad.globalKey != nil {
+			key = ad.globalKey(f.p, f.u, x.raw)
 		}
 		if f.p.globals[key] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
@@ -137,8 +138,8 @@ func (f *frame) resolve(x term) *Value {
 		f.vars[x.raw] = v
 	}
 	if x.kind == "call" {
-		if len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0].Type == "text" {
-			v.Reversible = f.u.lang == "go" && v.Name == "string" && v.Args[0].Name == "[]byte" || f.u.lang == "py" && v.Name == ".decode" && v.Args[0].Name == ".encode"
+		if len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0].Type == "text" && ad.isReversible != nil {
+			v.Reversible = ad.isReversible(v)
 		}
 		f.call(v)
 		if v.Origin != nil && v.Origin.Target == "" {
@@ -147,16 +148,13 @@ func (f *frame) resolve(x term) *Value {
 			} else if x.iterSource != "" {
 				if input := f.vars[x.iterSource]; input != nil {
 					v.iterationBound = iterations(input)
-				} else if f.u.lang == "rs" && f.p.globals[f.p.rustKey(f.u, x.iterSource)] {
+				} else if ad.globalKey != nil && f.p.globals[ad.globalKey(f.p, f.u, x.iterSource)] {
 					v.iterationBound = opaque
 				}
 			}
 		}
-		if f.u.lang == "py" {
-			f.pythonIteration(v, x)
-		}
-		if f.u.lang == "js" || f.u.lang == "ts" || f.u.lang == "tsx" {
-			f.jsIteration(v, x)
+		if ad.onCallValue != nil {
+			ad.onCallValue(f, v, x)
 		}
 		if source, site := f.directRead(v); source != "" {
 			v.Reads = []Read{{site, source}}
@@ -180,8 +178,9 @@ func (f *frame) resolve(x term) *Value {
 func (f *frame) call(v *Value) {
 	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
-	if alias, method, ok := strings.Cut(v.Name, "."); f.u.lang == "go" && ok && method == "Contains" && f.p.files[f.u.Path].imports[alias] == "slices" && f.vars[alias] == nil && !slices.Contains(f.u.params, alias) {
-		o.standardContains = true
+	ad := adapterFor(f.u.lang)
+	if ad.onCallOp != nil {
+		ad.onCallOp(f, v, o)
 	}
 	for _, arg := range v.Args {
 		if arg.addressed != nil {
@@ -206,7 +205,7 @@ func (f *frame) call(v *Value) {
 		return
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
-		if f.u.lang == "go" && v.Name == "string" && f.vars[v.Name] == nil && !slices.Contains(f.u.params, v.Name) && f.p.resolve(f.u, v.Name) == nil {
+		if ad.isTextView != nil && ad.isTextView(f, v) {
 			v.textView = true
 			v.epoch = f.state
 			o.Pure = true
@@ -268,7 +267,7 @@ func (f *frame) call(v *Value) {
 	f.project(target, v)
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
-	o.Production = !target.helper && !TestFile(target.Path) || target.lang == "rs"
+	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
 	arityBad := len(target.params) != len(v.Args)
@@ -371,7 +370,7 @@ func (f *frame) call(v *Value) {
 	}
 	straight := (len(body) > 0 || o.Summary.Complete && plan.guard < 0 && len(plan.checks) == 0) && len(child.ret) > 0
 	for _, e := range body {
-		if e.op != "return" && (e.op != "bind" || !e.declare && target.lang != "py") {
+		if e.op != "return" && (e.op != "bind" || !e.declare && !adapterFor(target.lang).functionScopedBind) {
 			straight = false
 		}
 		for _, arg := range e.args {
@@ -501,9 +500,11 @@ func (f *frame) check(e event) {
 	f.recordCheck(e, ops)
 }
 func (f *frame) recordCheck(e event, ops []*Value) {
-	if f.u.lang == "go" && len(e.names) == 1 && e.names[0] == "panic" && (f.p.resolve(f.u, "panic") != nil || f.p.globals[f.u.scope+"\x00panic"]) {
-		f.test.declarationUnknown("shadowed panic", e.at)
-		return
+	if ad := adapterFor(f.u.lang); ad.validateCheck != nil {
+		if reason, invalid := ad.validateCheck(f, e); invalid {
+			f.test.declarationUnknown(reason, e.at)
+			return
+		}
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Operands: ops}
 	if f.caller != nil {
@@ -536,8 +537,8 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 	}
 	b.run(body)
 	// A block-local declaration shadows the outer binding only inside the
-	// branch. Assignments in Python, by contrast, have function scope.
-	if f.u.lang != "py" {
+	// branch. Function-scoped languages (such as Python) keep bindings across branches.
+	if !adapterFor(f.u.lang).functionScopedBind {
 		for _, e := range body {
 			if e.declare {
 				for _, name := range e.names {
@@ -699,7 +700,7 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			l := &Loop{Items: e.expr == "items" && f.u.lang != "go", Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			l := &Loop{Items: e.expr == "items" && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)

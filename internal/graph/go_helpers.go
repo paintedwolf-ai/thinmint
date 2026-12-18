@@ -105,7 +105,7 @@ func (s source) goTestingParam(n *node) (string, int) {
 }
 
 func (s source) testingHelper(n *node) bool {
-	if s.lang != "go" || kind(n) != "function_declaration" || field(n, "result") != nil {
+	if kind(n) != "function_declaration" || field(n, "result") != nil {
 		return false
 	}
 	_, idx := s.goTestingParam(n)

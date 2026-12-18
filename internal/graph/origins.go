@@ -22,7 +22,8 @@ func pathPart(v *Value, budget *int, readDir string) (string, bool) {
 	if v.Kind == "id" && len(v.Args) == 1 {
 		return pathPart(v.Args[0], budget, readDir)
 	}
-	if v.Kind == "path" || v.Kind == "member" && v.Name == "parent" && Language(v.Path) == "py" {
+	ad := adapterForPath(v.Path)
+	if v.Kind == "path" || v.Kind == "member" && v.Name == "parent" && ad != nil && ad.hasPathParent {
 		switch v.Name {
 		case "alternatives":
 			if len(v.Args) != 2 {
