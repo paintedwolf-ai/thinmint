@@ -55,12 +55,13 @@ func TestA(ctx *testing.T){`+body+"}")
 		}
 	}
 	for _, c := range []struct {
-		method string
-		checks int
-	}{{"Error", 1}, {"Fatal", 0}} {
+		method     string
+		pathChecks int
+		idle       bool
+	}{{"Error", 1, false}, {"Fatal", 0, true}} {
 		u := one(t, "q_test.go", `package q
 func TestA(ctx *testing.T){ctx.`+c.method+`("failed");if got!=2{ctx.Fatal()};return}`)
-		if len(u.Paths) != 1 || u.Paths[0].Successful || len(u.Checks) != c.checks {
+		if len(u.Paths) != 1 || u.Paths[0].Successful || len(u.Paths[0].Checks) != c.pathChecks || len(u.Checks) != 1 || u.Checks[0].Idle != c.idle {
 			t.Fatal(u)
 		}
 	}

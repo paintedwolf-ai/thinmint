@@ -75,6 +75,7 @@ type builder struct {
 	count             int
 	inKnownSetupHook  bool
 	inExpectedFailure bool
+	usedLocals        map[string]bool
 }
 
 func (s source) discover(root *node) []unit {
@@ -162,8 +163,13 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, prevAssigned, count := b.shadow, b.pyAssigned, b.count
+	prev, prevAssigned, prevUsed, count := b.shadow, b.pyAssigned, b.usedLocals, b.count
 	b.count = 0
+	if test {
+		b.usedLocals = b.usedLocalNames(body)
+	} else {
+		b.usedLocals = nil
+	}
 	if test {
 		fn := field(n, "function")
 		if kind(n) == "call_expression" {
@@ -290,7 +296,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.pyAssigned, b.count = prev, prevAssigned, count
+	b.shadow, b.pyAssigned, b.usedLocals, b.count = prev, prevAssigned, prevUsed, count
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}
