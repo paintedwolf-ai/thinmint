@@ -22,6 +22,7 @@ type Test struct {
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
+	ReasonShapes                 map[string]*CallShape
 	Span
 	Name, Lang                        string
 	Skipped, LenientMark, HasSubtests bool
@@ -181,6 +182,38 @@ func (e Extent) String() string {
 	return "none"
 }
 
+// CallShape records the parsed shape of a call that caused an unknown.
+type CallShape struct {
+	Result         string `json:"result,omitempty"`
+	Receiver       string `json:"receiver,omitempty"`
+	TargetResolved bool   `json:"target_resolved,omitempty"`
+	CalleeTracked  bool   `json:"callee_tracked,omitempty"`
+}
+
+// String formats a compact, deterministic key for grouping diagnostics.
+func (s *CallShape) String() string {
+	if s == nil {
+		return ""
+	}
+	res := s.Result
+	if res == "" {
+		res = "used"
+	}
+	recv := s.Receiver
+	if recv == "" {
+		recv = "none"
+	}
+	target := "unresolved"
+	if s.TargetResolved {
+		target = "resolved"
+	}
+	callee := "external"
+	if s.CalleeTracked {
+		callee = "tracked"
+	}
+	return res + "," + recv + "," + target + "," + callee
+}
+
 // Unknown is a construct thinmint could not type. Reach lists the values a
 // call or variable unknown may touch. Values that depend on them are reached
 // too. A call cannot rebind a caller's local, touch a value it was not
@@ -191,6 +224,7 @@ type Unknown struct {
 	Extent Extent
 	Call   *Operation
 	Reach  []*Value
+	Shape  *CallShape
 }
 
 // ParseLoss reports a declaration that contains or reads parse loss. It is
@@ -220,6 +254,19 @@ func (t *Test) record(u *Unknown) {
 			t.ReasonSites = map[string]Span{}
 		}
 		t.ReasonSites[u.Reason] = u.Site
+		if u.Shape != nil {
+			if t.ReasonShapes == nil {
+				t.ReasonShapes = map[string]*CallShape{}
+			}
+			t.ReasonShapes[u.Reason] = u.Shape
+		}
+	} else if u.Shape != nil {
+		if t.ReasonShapes == nil {
+			t.ReasonShapes = map[string]*CallShape{}
+		}
+		if t.ReasonShapes[u.Reason] == nil {
+			t.ReasonShapes[u.Reason] = u.Shape
+		}
 	}
 }
 
@@ -238,7 +285,11 @@ func (t *Test) variableUnknown(reason string, site Span, value *Value) {
 // callUnknown records a call under the default call model. Immutable
 // literals cannot be changed, so they are never reached.
 func (t *Test) callUnknown(reason string, site Span, op *Operation, inputs []*Value) {
-	u := &Unknown{Reason: reason, Site: site, Extent: CallExtent, Call: op}
+	t.callUnknownWithShape(reason, site, op, inputs, nil)
+}
+
+func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inputs []*Value, shape *CallShape) {
+	u := &Unknown{Reason: reason, Site: site, Extent: CallExtent, Call: op, Shape: shape}
 	for _, v := range inputs {
 		if v != nil && !literal(v) && !slices.Contains(u.Reach, v) {
 			u.Reach = append(u.Reach, v)

@@ -32,8 +32,9 @@ type QuietDeclaration struct {
 	Kinds       []string   `json:"kinds"`
 }
 type Cause struct {
-	Reason string     `json:"reason"`
-	Site   graph.Span `json:"site"`
+	Reason string           `json:"reason"`
+	Site   graph.Span       `json:"site"`
+	Shape  *graph.CallShape `json:"shape,omitempty"`
 }
 
 func (r *Report) recordDiagnostics(g *Group, t *graph.Test, hasFindings bool) {
@@ -55,13 +56,13 @@ func (r *Report) recordDiagnostics(g *Group, t *graph.Test, hasFindings bool) {
 				}
 			}
 		}
-		c := Cause{reason, site}
-		if !slices.Contains(d.Causes, c) {
+		c := Cause{Reason: reason, Site: site, Shape: t.ReasonShapes[reason]}
+		if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
 			d.Causes = append(d.Causes, c)
 		}
 	}
 	if d.Checks == 0 && !d.Skipped && !t.ParseLoss() {
-		d.Causes = append(d.Causes, Cause{"no recognized check", d.Declaration})
+		d.Causes = append(d.Causes, Cause{Reason: "no recognized check", Site: d.Declaration})
 	}
 	// This is the earliest observable gap in the graph. It does not
 	// attribute the absence of any particular detector match.
@@ -143,6 +144,7 @@ type Totals struct {
 	Unrecognized     int            `json:"unrecognized"`
 	Skipped          int            `json:"skipped"`
 	Reasons          map[string]int `json:"reasons"`
+	Shapes           map[string]int `json:"shapes,omitempty"`
 }
 
 type Breakdown struct {
@@ -164,7 +166,7 @@ func (r *Report) Breakdown() Breakdown {
 		}
 		row := byFramework[d.Framework]
 		if row == nil {
-			row = &Totals{Reasons: map[string]int{}, Stages: map[string]int{}}
+			row = &Totals{Reasons: map[string]int{}, Shapes: map[string]int{}, Stages: map[string]int{}}
 			byFramework[d.Framework] = row
 		}
 		row.Tests++
@@ -203,6 +205,9 @@ func (r *Report) Breakdown() Breakdown {
 			b.Affected = append(b.Affected, d)
 			for _, cause := range d.Causes {
 				row.Reasons[cause.Reason]++
+				if cause.Shape != nil {
+					row.Shapes[cause.Reason+" ["+cause.Shape.String()+"]"]++
+				}
 			}
 		}
 		if !d.HasFindings && !d.Skipped && d.CompleteProd && len(d.Strongest) > 0 {

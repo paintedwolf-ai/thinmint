@@ -805,7 +805,7 @@ func (f *frame) run(events []event) {
 						}
 					}
 				}
-				f.test.callUnknown(reason, e.at, v.Origin, reach)
+				f.test.callUnknownWithShape(reason, e.at, v.Origin, reach, f.callShape(v, e.args[0], true))
 			}
 			continue
 		case "check":
@@ -931,4 +931,97 @@ func (f *frame) recordIdleChecks(events []event) {
 			f.recordIdleChecks(e.other)
 		}
 	}
+}
+
+func (f *frame) callShape(v *Value, x term, discarded bool) *CallShape {
+	shape := &CallShape{
+		Result: "used",
+	}
+	if discarded {
+		shape.Result = "discarded"
+	}
+	if v == nil {
+		shape.Receiver = "none"
+		return shape
+	}
+	if v.Origin != nil {
+		shape.TargetResolved = v.Origin.Target != ""
+		shape.CalleeTracked = v.Origin.Production || v.Origin.Summary != nil
+	}
+	recvName := x.receiver
+	if recvName == "" {
+		if i := strings.Index(v.Name, "->"); i > 0 {
+			recvName = v.Name[:i]
+		} else if i := strings.IndexByte(v.Name, '.'); i > 0 {
+			recvName = v.Name[:i]
+		} else if i := strings.Index(v.Name, "::"); i > 0 {
+			recvName = v.Name[:i]
+		}
+	}
+	if recvName == "" {
+		shape.Receiver = "none"
+		return shape
+	}
+	if rv := f.vars[recvName]; rv != nil {
+		switch {
+		case slices.Contains(f.test.Parameters, rv):
+			shape.Receiver = "parameter"
+		case rv.Kind == "collection" || rv.Kind == "object" || rv.Kind == "literal" ||
+			(rv.Kind == "op" && rv.Name == "&") ||
+			strings.HasPrefix(rv.Name, "new ") ||
+			strings.HasSuffix(rv.Name, ".new") ||
+			strings.HasSuffix(rv.Name, "::new") ||
+			(rv.Origin != nil && (!rv.Origin.Unknown || rv.Origin.Production)):
+			shape.Receiver = "local"
+			if !shape.CalleeTracked && f.receiverTypeTracked(rv) {
+				shape.CalleeTracked = true
+			}
+		case rv.Kind == "call" && f.receiverTypeTracked(rv):
+			shape.Receiver = "local"
+			shape.CalleeTracked = true
+		default:
+			shape.Receiver = "fixture"
+		}
+		return shape
+	}
+	if recvName == "self" || recvName == "this" {
+		shape.Receiver = "fixture"
+		return shape
+	}
+	if slices.Contains(f.u.params, recvName) {
+		shape.Receiver = "parameter"
+		return shape
+	}
+	shape.Receiver = "module"
+	if !shape.CalleeTracked && f.p.resolve(f.u, recvName) != nil {
+		shape.CalleeTracked = true
+	}
+	return shape
+}
+
+func (f *frame) receiverTypeTracked(rv *Value) bool {
+	if rv == nil {
+		return false
+	}
+	if rv.Origin != nil && (rv.Origin.Production || rv.Origin.Summary != nil) {
+		return true
+	}
+	name := strings.TrimPrefix(rv.Name, "new ")
+	name = strings.TrimSuffix(name, ".new")
+	name = strings.TrimSuffix(name, "::new")
+	name = strings.TrimPrefix(name, "&")
+	name = strings.TrimSuffix(name, "{}")
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	if f.p.resolve(f.u, name) != nil {
+		return true
+	}
+	for _, u := range f.p.defs {
+		if u != nil && (strings.HasPrefix(u.name, name+".") || strings.HasPrefix(u.name, name+"::") || strings.HasPrefix(u.name, "(*"+name+").") || strings.HasPrefix(u.name, "("+name+").")) {
+			return true
+		}
+	}
+	return false
 }
