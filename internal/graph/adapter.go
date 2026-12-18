@@ -63,6 +63,8 @@ type adapter struct {
 	declHead        func(s source, n *node) int
 	enrichUnit      func(b *builder, u *unit, n, body *node)
 	prepareTest     func(b *builder, u *unit, n, body *node, setup *[]event)
+	declaredRows    func(b *builder, u *unit, n, body *node) (DeclaredRows, bool)
+	setupScope      func(b *builder, u *unit, n, body *node) SetupScope
 	titleUses       func(s source, u *unit, args *node)
 	enterScope      func(b *builder, body *node)
 	leaveScope      func(b *builder, prev map[string]bool)

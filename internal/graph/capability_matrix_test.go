@@ -249,7 +249,25 @@ func TestRows(t *testing.T) {
 			Control:  "def test_fatal():\n    if False:\n        assert False\n    assert f(1) == 3\n",
 		},
 		{"setup_scope", "py"}: {
-			Unsupported: "unittest setUp methods and pytest fixtures are not lowered into test setup",
+			Path: "test_setup.py",
+			Positive: `import unittest
+
+class MyTest(unittest.TestCase):
+    def setUp(self):
+        self.x = f(1)
+
+    def test_reads(self):
+        self.assertEqual(self.x, 3)
+`,
+			Control: `import unittest
+
+class MyTest(unittest.TestCase):
+    def setUp(self):
+        self.x = 3
+
+    def test_reads(self):
+        self.assertEqual(self.x, 3)
+`,
 		},
 		{"declared_rows", "py"}: {
 			Path:     "test_rows.py",

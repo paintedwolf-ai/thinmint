@@ -121,6 +121,13 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
 		if obj := n.NamedChild(0); kind(obj) == "identifier" {
 			t.receiver = s.text(obj)
+			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
+				t.receiver = s.targetReceiver
+				t.raw = s.targetReceiver + "." + t.name
+				if len(t.args) == 1 {
+					t.args[0].raw = s.targetReceiver
+				}
+			}
 		}
 	case "identifier":
 		t.kind = "id"
@@ -133,6 +140,13 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
 		if obj := n.NamedChild(0); kind(obj) == "identifier" {
 			t.receiver = s.text(obj)
+			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
+				t.receiver = s.targetReceiver
+				t.raw = s.targetReceiver + "." + t.name
+				if len(t.args) == 1 {
+					t.args[0].raw = s.targetReceiver
+				}
+			}
 		}
 	case "binary_operator":
 		t.kind = "expression"

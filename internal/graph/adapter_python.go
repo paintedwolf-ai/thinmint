@@ -23,7 +23,7 @@ func pythonAdapter() *adapter {
 			"declarations":       supportedCapability(),
 			"checks":             supportedCapability(),
 			"fatality":           supportedCapability(),
-			"setup_scope":        unsupportedCapability("unittest setUp methods and pytest fixtures are not lowered into test setup"),
+			"setup_scope":        supportedCapability(),
 			"declared_rows":      supportedCapability(),
 			"branches_and_loops": supportedCapability(),
 			"value_flow":         supportedCapability(),
@@ -121,6 +121,9 @@ func pythonAdapter() *adapter {
 
 		initBuilder: func(b *builder, root *node) {
 			b.pyImports = b.pythonImports(root)
+			if b.tests {
+				b.pyClasses = b.pythonClassSetupIndex(root)
+			}
 		},
 
 		declHead: func(_ source, n *node) int {
@@ -139,27 +142,22 @@ func pythonAdapter() *adapter {
 					continue
 				}
 				item := dec.NamedChild(0)
-				a := field(item, "arguments")
 				if kind(item) == "call" {
 					item = field(item, "function")
 				}
 				entry, _ := b.pythonDecoratorEntry(b.text(item))
-				switch {
-				case entry.Registration == "skip":
+				if entry.Registration == "skip" {
 					u.skipped = true
-				case entry.Registration == "rows":
-					if a != nil && a.NamedChildCount() > 1 {
-						u.rows = b.rows(a.NamedChild(1))
-						if len(u.rows) == 0 {
-							u.unknown = true
-						}
-						u.params = strings.Split(trim(b.text(a.NamedChild(0))), ",")
-						for i, p := range u.params {
-							u.params[i] = strings.TrimSpace(p)
-						}
-					}
 				}
 			}
+		},
+
+		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+			return b.pythonDeclaredRows(u, n)
+		},
+
+		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+			return b.pythonSetupScope(u, n)
 		},
 
 		enterScope: func(b *builder, body *node) {
@@ -190,6 +188,9 @@ func pythonAdapter() *adapter {
 		loopIteratesItems: func(source, *node) bool { return true },
 
 		importedCall: func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool) {
+			if b.inKnownSetupHook && b.pythonIsSuperHookCall(n) {
+				return nil, true
+			}
 			if entry, ok := b.pythonImportEntry(name); ok {
 				switch entry.Effect {
 				case fw.Check:

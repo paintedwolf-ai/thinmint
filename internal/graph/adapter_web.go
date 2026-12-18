@@ -157,6 +157,21 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 		},
 
+		declaredRows: func(b *builder, _ *unit, n, _ *node) (DeclaredRows, bool) {
+			if kind(n) != "call_expression" {
+				return DeclaredRows{}, false
+			}
+			fn := field(n, "function")
+			if kind(fn) != "call_expression" {
+				return DeclaredRows{}, false
+			}
+			a := field(fn, "arguments")
+			if a == nil || a.NamedChildCount() == 0 {
+				return DeclaredRows{}, false
+			}
+			rows, ok := b.literalRows(a.NamedChild(0))
+			return DeclaredRows{Rows: rows, Unknown: !ok}, true
+		},
 		titleUses: func(s source, u *unit, args *node) {
 			s.webTitleUses(u, args)
 		},

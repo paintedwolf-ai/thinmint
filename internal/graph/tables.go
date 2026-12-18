@@ -38,7 +38,7 @@ func (b *builder) goTable(n *node, u *unit, setup []event) bool {
 			}
 		}
 	}
-	if list.kind != "collection" || len(list.args) == 0 || len(list.args) > 256 {
+	if list.kind != "collection" || len(list.args) == 0 || len(list.args) > maxDeclaredRows {
 		return false
 	}
 	var keys []string
@@ -68,7 +68,6 @@ func (b *builder) goTable(n *node, u *unit, setup []event) bool {
 	}
 	b.collect(c, body, u.name+"/"+name, true, slices.DeleteFunc(slices.Clone(setup), func(e event) bool { return e.op != "bind" }))
 	child := &b.result[len(b.result)-1]
-	child.rows, child.params = rows, keys
-	b.parameterUses(child, c, item)
+	b.attachDeclaredRows(child, nil, c, item, DeclaredRows{Params: keys, Rows: rows})
 	return true
 }

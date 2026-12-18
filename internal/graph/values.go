@@ -616,13 +616,24 @@ func (f *frame) run(events []event) {
 			f.ret = nil
 			f.run(e.body)
 			f.ret = savedRet
-			for _, sub := range e.body {
-				if sub.declare {
-					for _, name := range sub.names {
-						if prev, ok := savedVars[name]; ok {
-							f.vars[name] = prev
-						} else {
-							delete(f.vars, name)
+			if e.name != "" {
+				prefix := e.name + "."
+				nextVars := savedVars
+				for _, k := range slices.Sorted(maps.Keys(f.vars)) {
+					if strings.HasPrefix(k, prefix) {
+						nextVars[k] = f.vars[k]
+					}
+				}
+				f.vars = nextVars
+			} else {
+				for _, sub := range e.body {
+					if sub.declare {
+						for _, name := range sub.names {
+							if prev, ok := savedVars[name]; ok {
+								f.vars[name] = prev
+							} else {
+								delete(f.vars, name)
+							}
 						}
 					}
 				}
@@ -676,7 +687,21 @@ func (f *frame) run(events []event) {
 						reason = "unresolved qualified call"
 					}
 				}
-				f.test.callUnknown(reason, e.at, v.Origin, v.Deps)
+				reach := v.Deps
+				if f.u.receiver != "" {
+					touchesRecv := e.args[0].receiver == f.u.receiver || slices.ContainsFunc(e.args[0].args, func(a term) bool {
+						return a.kind == "id" && a.raw == f.u.receiver
+					})
+					if touchesRecv {
+						prefix := f.u.receiver + "."
+						for _, k := range slices.Sorted(maps.Keys(f.vars)) {
+							if strings.HasPrefix(k, prefix) {
+								reach = append(reach, f.vars[k])
+							}
+						}
+					}
+				}
+				f.test.callUnknown(reason, e.at, v.Origin, reach)
 			}
 			continue
 		case "check":
