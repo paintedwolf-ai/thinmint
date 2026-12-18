@@ -22,7 +22,7 @@ names:
   assertIs: {effect: check, kind: type, operands: {actual: 0, expected: 1}, short: condition, fatal: true}
   assertIsNot: {effect: check, kind: type, operands: {actual: 0, expected: 1}, negate: true, short: condition, fatal: true}
   assertContains: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  assertFails: {effect: check, kind: throws, rest: true, fatal: true}
-  assertFailsWith: {effect: check, kind: throws, rest: true, fatal: true}
+  assertFails: {effect: check, kind: throws, rest: true, fatal: true, root_types: [any]}
+  assertFailsWith: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable]}
   expect: {effect: check, kind: condition, rest: true, fatal: true}
   fail: {effect: failure, fatal: true}

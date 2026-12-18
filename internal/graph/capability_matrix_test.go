@@ -803,6 +803,52 @@ TEST(RowTest, Single) {
 		Positive: "import pytest\ndef test_broad():\n    with pytest.raises(Exception):\n        f(1)\n",
 		Control:  "import pytest\ndef test_specific():\n    with pytest.raises(ValueError):\n        f(1)\n",
 	}
+	cells[matrixKey{"expected_failures", "go"}] = capabilityCell{
+		Support:  map[string]string{"app.go": "package p\nfunc parse(s string) (int, error) { return 0, nil }\n"},
+		Path:     "app_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestBroad(t *testing.T) { _, err := parse(\"\"); if err == nil { t.Fatal(\"want err\") } }\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestSpecific(t *testing.T) { _, err := parse(\"\"); if err == nil { t.Fatal(\"want err\") }; if err.Error() != \"empty\" { t.Fatal(\"bad\") } }\n",
+	}
+	cells[matrixKey{"expected_failures", "rs"}] = capabilityCell{
+		Path:     "src/lib.rs",
+		Positive: "#[test]\n#[allow(expected_lint)]\n#[should_panic]\nfn broad() { f(1); }\n",
+		Control:  "#[test]\n#[should_panic(expected = \"bad\")]\nfn specific() { f(1); }\n",
+	}
+	cells[matrixKey{"expected_failures", "java"}] = capabilityCell{
+		Path:     "ThrowsTest.java",
+		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass ThrowsTest { @Test void broad() { assertThrows(Exception.class, () -> f(1)); } }\n",
+		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass ThrowsTest { @Test void specific() { assertThrows(IllegalArgumentException.class, () -> f(1)); } }\n",
+	}
+	cells[matrixKey{"expected_failures", "kt"}] = capabilityCell{
+		Path:     "ThrowsTest.kt",
+		Positive: "import kotlin.test.*\nclass ThrowsTest { @Test fun broad() { assertFailsWith<Exception> { f(1) } } }\n",
+		Control:  "import kotlin.test.*\nclass ThrowsTest { @Test fun specific() { assertFailsWith<IllegalArgumentException> { f(1) } } }\n",
+	}
+	cells[matrixKey{"expected_failures", "cs"}] = capabilityCell{
+		Path:     "ThrowsTests.cs",
+		Positive: "using System;\nusing Xunit;\npublic class ThrowsTests { [Fact] public void Broad() { Assert.ThrowsAny<Exception>(() => f(1)); } }\n",
+		Control:  "using System;\nusing Xunit;\npublic class ThrowsTests { [Fact] public void Specific() { Assert.Throws<ArgumentException>(() => f(1)); } }\n",
+	}
+	cells[matrixKey{"expected_failures", "rb"}] = capabilityCell{
+		Path:     "throws_spec.rb",
+		Positive: "RSpec.describe 'f' do\n  it 'broad' do\n    expect { f(1) }.to raise_error\n  end\nend\n",
+		Control:  "RSpec.describe 'f' do\n  it 'specific' do\n    expect { f(1) }.to raise_error(ArgumentError)\n  end\nend\n",
+	}
+	cells[matrixKey{"expected_failures", "php"}] = capabilityCell{
+		Path:     "ThrowsTest.php",
+		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ThrowsTest extends TestCase { public function testBroad() { $this->expectException(\\Throwable::class); f(1); } }\n",
+		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ThrowsTest extends TestCase { public function testSpecific() { $this->expectException(\\InvalidArgumentException::class); f(1); } }\n",
+	}
+	cells[matrixKey{"expected_failures", "swift"}] = capabilityCell{
+		Path:     "ThrowsTests.swift",
+		Positive: "import XCTest\nfinal class ThrowsTests: XCTestCase { func testBroad() { XCTAssertThrowsError(try f(1)) } }\n",
+		Control:  "import XCTest\nfinal class ThrowsTests: XCTestCase { func testSpecific() { XCTAssertEqual(f(1), 2) } }\n",
+	}
+	cells[matrixKey{"expected_failures", "cpp"}] = capabilityCell{
+		Path:     "throws_test.cc",
+		Positive: "#include <gtest/gtest.h>\nTEST(Throws, Broad) { EXPECT_ANY_THROW(f(1)); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(Throws, Specific) { EXPECT_THROW(f(1), std::invalid_argument); }\n",
+	}
 	cells[matrixKey{"settlement", "go"}] = capabilityCell{
 		Path:     "settle_test.go",
 		Positive: "package p\nimport \"testing\"\nfunc TestUnsettled(t *testing.T) {\n\tgo func() {\n\t\tif f(1) != 3 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n}\n",

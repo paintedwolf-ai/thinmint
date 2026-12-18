@@ -43,9 +43,9 @@ names:
   NotBeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
   BeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   NotBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
-  Throw: {effect: check, kind: throws, rest: true, fatal: true}
+  Throw: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception]}
   ThrowExactly: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception]}
   NotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   NotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
   WithMessage: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}

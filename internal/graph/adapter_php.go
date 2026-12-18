@@ -35,6 +35,7 @@ func phpAdapter() *adapter {
 		skipDirectCall:     true,
 		functionScopedBind: true,
 		receiverMethods:    true,
+		expectedFailures:   true,
 
 		indexModule: func(_ *Index, s source, root *node, m *module) {
 			imp := s.buildPHPImports(root)

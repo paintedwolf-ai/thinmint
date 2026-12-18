@@ -368,8 +368,12 @@ func (b *builder) phpPostLowerTest(_ *unit, n *node, _ *[]event, bodyEvents []ev
 	expEv := bodyEvents[expIdx]
 	var calls []term
 	ambiguous := false
+	hasDetail := false
 	for _, ev := range bodyEvents[expIdx+1:] {
 		if ev.op == "framework" && (ev.name == "phpunit.expectException" || ev.name == "phpunit.expectExceptionDetail") {
+			if ev.name == "phpunit.expectExceptionDetail" {
+				hasDetail = true
+			}
 			continue
 		}
 		switch ev.op {
@@ -395,13 +399,15 @@ func (b *builder) phpPostLowerTest(_ *unit, n *node, _ *[]event, bodyEvents []ev
 		if len(calls) == 1 {
 			args = append(args, calls[0])
 		}
+		broad := !hasDetail && len(expEv.args) >= 1 && isRootFailureType(fw.Entry{RootTypes: []string{"Exception", "Throwable"}}, strings.TrimSuffix(expEv.args[0].raw, "::class"))
 		out = append(out, event{
-			op:    "check",
-			name:  "throws",
-			fatal: true,
-			at:    expEv.at,
-			expr:  expEv.expr,
-			args:  args,
+			op:           "check",
+			name:         "throws",
+			fatal:        true,
+			broadFailure: broad,
+			at:           expEv.at,
+			expr:         expEv.expr,
+			args:         args,
 		})
 	}
 	for _, ev := range bodyEvents[expIdx+1:] {

@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -38,7 +39,11 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		return c
 	case "throws":
 		if e.Callable && !e.Negate && len(args) == 1 {
-			return s.failureExit(args[0])
+			ev := s.failureExit(args[0])
+			if len(e.RootTypes) > 0 && slices.Contains(e.RootTypes, "any") {
+				ev.broadFailure = true
+			}
+			return ev
 		}
 	}
 	need := 0
@@ -78,6 +83,13 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	switch {
 	case e.Rest:
 		x.args = s.terms(args, 0)
+		if e.Kind == "throws" && !e.Negate && len(e.RootTypes) > 0 {
+			if slices.Contains(e.RootTypes, "any") {
+				x.broadFailure = true
+			} else if len(args) == 0 || isRootFailureType(e, s.text(args[0])) {
+				x.broadFailure = true
+			}
+		}
 	case actual != nil:
 		x.args = []term{s.term(actual, 0)}
 		if expected != nil {

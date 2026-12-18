@@ -84,7 +84,7 @@ func deriveCapabilities(a *adapter, conventions *fw.Set) map[string]CapabilitySt
 	}
 
 	hasRootTypes := conventions.HasEntry(a.name, func(e fw.Entry) bool { return len(e.RootTypes) > 0 })
-	if a.expectedFailures && hasRootTypes {
+	if a.expectedFailures && (hasRootTypes || a.name == "rs") {
 		out["expected_failures"] = supportedCapability()
 	} else if !hasRootTypes {
 		out["expected_failures"] = unsupportedCapability("no root failure types in " + fwSuffix)

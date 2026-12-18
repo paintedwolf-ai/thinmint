@@ -26,7 +26,7 @@ names:
   assertFalse: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
   assertNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
   assertNotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
-  assertThrows: {effect: check, kind: throws, rest: true, fatal: true}
+  assertThrows: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable]}
   fail: {effect: failure, fatal: true}
   assumeTrue: {effect: skip}
   assumeFalse: {effect: skip}

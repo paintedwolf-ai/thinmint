@@ -24,7 +24,7 @@ names:
   XCTAssertLessThanOrEqual: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}}
   XCTAssertGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}}
   XCTAssertGreaterThanOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
-  XCTAssertThrowsError: {effect: check, kind: throws, rest: true}
+  XCTAssertThrowsError: {effect: check, kind: throws, rest: true, root_types: [any]}
   XCTAssertNoThrow: {effect: check, kind: condition, rest: true}
   XCTUnwrap: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   XCTFail: {effect: failure}

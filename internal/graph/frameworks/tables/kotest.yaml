@@ -61,9 +61,9 @@ names:
   shouldBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
   shouldMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
-  shouldThrow: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable]}
   shouldThrowExactly: {effect: check, kind: throws, rest: true, fatal: true}
-  shouldThrowAny: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrowAny: {effect: check, kind: throws, rest: true, fatal: true, root_types: [any]}
   shouldThrowMessage: {effect: check, kind: throws, rest: true, fatal: true}
   shouldNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   shouldNotThrowAny: {effect: check, kind: condition, rest: true, fatal: true}

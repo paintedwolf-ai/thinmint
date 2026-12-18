@@ -74,7 +74,7 @@ names:
   toBeGreaterThanOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toBeLessThanOrEqual: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  toThrow: {effect: check, kind: throws, rest: true, fatal: true}
+  toThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable]}
   toBeJson: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}
   toBeFile: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   toBeDirectory: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}

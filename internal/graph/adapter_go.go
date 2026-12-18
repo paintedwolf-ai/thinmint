@@ -37,6 +37,7 @@ func goAdapter() *adapter {
 		subtestInBlock:      true,
 		numberCardinality:   true,
 		receiverMethods:     true,
+		expectedFailures:    true,
 		settlement:          true,
 
 		params: func(s source, n *node) []string {

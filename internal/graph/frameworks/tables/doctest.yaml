@@ -33,7 +33,7 @@ names:
   REQUIRE_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
   REQUIRE_UNARY: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
   REQUIRE_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
-  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [any]}
   REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true}
   REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true}
   REQUIRE_THROWS_WITH_AS: {effect: check, kind: throws, rest: true, fatal: true}
@@ -53,7 +53,7 @@ names:
   CHECK_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
   CHECK_UNARY: {effect: check, kind: predicate, operands: {actual: 0}}
   CHECK_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_THROWS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [any]}
   CHECK_THROWS_AS: {effect: check, kind: throws, rest: true}
   CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true}
   CHECK_THROWS_WITH_AS: {effect: check, kind: throws, rest: true}

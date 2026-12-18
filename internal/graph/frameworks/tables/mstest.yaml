@@ -37,8 +37,8 @@ names:
   EndsWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   Matches: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   DoesNotMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
-  ThrowsException: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowsExceptionAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowsException: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception]}
+  ThrowsExceptionAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception]}
   Throws: {effect: check, kind: throws, rest: true, fatal: true}
   ThrowsAsync: {effect: check, kind: throws, rest: true, fatal: true}
   Fail: {effect: failure, fatal: true}

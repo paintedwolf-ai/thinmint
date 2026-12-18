@@ -148,13 +148,15 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 		if neg && name == "throws" {
 			name = "condition"
 		}
+		broad := !neg && name == "throws" && len(entry.RootTypes) > 0 && (len(mArgs) == 0 || (len(mArgs) == 1 && isRootFailureType(entry, b.text(mArgs[0]))))
 		add(event{
-			op:    "check",
-			name:  name,
-			at:    b.span(outer),
-			expr:  b.text(outer),
-			fatal: entry.Fatal,
-			args:  allTerms,
+			op:           "check",
+			name:         name,
+			at:           b.span(outer),
+			expr:         b.text(outer),
+			fatal:        entry.Fatal,
+			broadFailure: broad,
+			args:         allTerms,
 		})
 		return true
 	}
@@ -360,13 +362,15 @@ func (b *builder) rubyLowerMinitestCall(u *unit, n *node, entry fw.Entry, args [
 			for _, stmt := range children(field(blk, "body")) {
 				allTerms = append(allTerms, b.term(stmt, 0))
 			}
+			broad := !entry.Negate && len(entry.RootTypes) > 0 && (len(args) == 0 || (len(args) == 1 && isRootFailureType(entry, b.text(args[0]))))
 			add(event{
-				op:    "check",
-				name:  "throws",
-				at:    b.span(n),
-				expr:  b.text(n),
-				fatal: entry.Fatal,
-				args:  allTerms,
+				op:           "check",
+				name:         "throws",
+				at:           b.span(n),
+				expr:         b.text(n),
+				fatal:        entry.Fatal,
+				broadFailure: broad,
+				args:         allTerms,
 			})
 			return true
 		}

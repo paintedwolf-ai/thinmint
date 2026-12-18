@@ -32,8 +32,9 @@ func rubyAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		skipDirectCall:  true,
-		receiverMethods: true,
+		skipDirectCall:   true,
+		receiverMethods:  true,
+		expectedFailures: true,
 
 		params: rubyMethodParams,
 

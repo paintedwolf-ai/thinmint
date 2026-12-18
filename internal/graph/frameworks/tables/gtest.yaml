@@ -36,7 +36,7 @@ names:
   EXPECT_DOUBLE_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
   EXPECT_NEAR: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}}
   EXPECT_THROW: {effect: check, kind: throws, rest: true}
-  EXPECT_ANY_THROW: {effect: check, kind: throws, rest: true}
+  EXPECT_ANY_THROW: {effect: check, kind: throws, rest: true, root_types: [any]}
   EXPECT_NO_THROW: {effect: check, kind: condition, rest: true}
   EXPECT_DEATH: {effect: check, kind: throws, rest: true}
   EXPECT_DEATH_IF_SUPPORTED: {effect: check, kind: throws, rest: true}
@@ -71,7 +71,7 @@ names:
   ASSERT_DOUBLE_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   ASSERT_NEAR: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}, fatal: true}
   ASSERT_THROW: {effect: check, kind: throws, rest: true, fatal: true}
-  ASSERT_ANY_THROW: {effect: check, kind: throws, rest: true, fatal: true}
+  ASSERT_ANY_THROW: {effect: check, kind: throws, rest: true, fatal: true, root_types: [any]}
   ASSERT_NO_THROW: {effect: check, kind: condition, rest: true, fatal: true}
   ASSERT_DEATH: {effect: check, kind: throws, rest: true, fatal: true}
   ASSERT_DEATH_IF_SUPPORTED: {effect: check, kind: throws, rest: true, fatal: true}

@@ -24,9 +24,10 @@ func rustAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       unsupportedCapability("no built-in Rust mock double setup"),
 		},
-		inlineTests:     true,
-		hasSharedRef:    true,
-		receiverMethods: true,
+		inlineTests:      true,
+		hasSharedRef:     true,
+		receiverMethods:  true,
+		expectedFailures: true,
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
@@ -71,13 +72,13 @@ func rustAdapter() *adapter {
 		prepareTest: func(b *builder, u *unit, n, _ *node, setup *[]event) {
 			attrs := b.preceding(n)
 			u.skipped = strings.Contains(attrs, "#[ignore")
-			if strings.Contains(attrs, "#[should_panic") {
+			if hasShouldPanic, hasExpected := rustShouldPanicAttr(b.source, n); hasShouldPanic {
 				*setup = append(*setup, event{
 					op:           "check",
 					name:         "throws",
 					at:           u.Span,
 					expr:         "should_panic",
-					broadFailure: !strings.Contains(attrs, "expected"),
+					broadFailure: !hasExpected,
 				})
 			}
 			if strings.Contains(attrs, "quickcheck") && field(n, "return_type") != nil {
