@@ -166,7 +166,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if v.check != nil {
 				trace += ", independent expectation = " + string(v.independent)
 			}
-			f.Witness = &Witness{Type: "observation_trace", Value: trace, Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
+			if alt, ok := alternativeForObservation(v); ok {
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
+			} else {
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; no concrete alternative validated", Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
+			}
 		case *observation:
 			related(v.result.Span)
 			for _, c := range v.checks {
@@ -248,6 +252,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						label = fmt.Sprintf("line %d", c.CompetingFailure.Line)
 					}
 					f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				}
+			}
+			if step.Op == "positive_constant" && len(step.Args) == 1 {
+				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
+					f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(c), Assumptions: "This check passes unconditionally from its operand structure."}
 				}
 			}
 			if step.Op == "iterated_membership" {
@@ -375,4 +384,79 @@ func (f *Finding) addSite(s graph.Span) {
 	} else {
 		f.Omitted++
 	}
+}
+
+func positiveConstantCause(c *graph.Check) string {
+	if c == nil {
+		return "constant condition always passes"
+	}
+	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
+		op := c.Operands[0]
+		switch {
+		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+			return "un-awaited coroutine or async result is always truthy"
+		case op.Kind == "collection":
+			return "non-empty tuple or collection literal is always truthy"
+		case op.Kind == "member" || op.Kind == "id":
+			return "function or method reference is always truthy"
+		default:
+			return "operand is always truthy by construction"
+		}
+	}
+	if c.Kind == "constant" && c.Variant == "always_true" {
+		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
+			return "disjunction contains a constant truthy branch"
+		}
+		return "constant condition always evaluates to true"
+	}
+	return "literal boolean constant always passes"
+}
+
+func alternativeForObservation(v *constraintObservation) (string, bool) {
+	if v == nil || v.check == nil {
+		return "", false
+	}
+	c := v.check
+	switch v.kind {
+	case "cardinality", "length", "size":
+		for _, op := range c.Operands {
+			if op == nil {
+				continue
+			}
+			if n, err := strconv.Atoi(strings.TrimSpace(op.Raw)); err == nil && n >= 0 {
+				if n == 0 {
+					return "[]", true
+				}
+				if n <= 4 {
+					elems := make([]string, n)
+					for i := range elems {
+						elems[i] = `""`
+					}
+					return "[" + strings.Join(elems, ", ") + "]", true
+				}
+				return fmt.Sprintf("[%d empty elements]", n), true
+			}
+		}
+	case "type":
+		for _, op := range c.Operands {
+			if op == nil {
+				continue
+			}
+			switch strings.ToLower(strings.TrimSpace(op.Raw)) {
+			case "str", "string":
+				return `""`, true
+			case "int", "float", "number", "i32", "i64", "u32", "u64":
+				return "0", true
+			case "list", "array", "vec", "slice":
+				return "[]", true
+			case "dict", "map", "object":
+				return "{}", true
+			case "bool", "boolean":
+				return "false", true
+			}
+		}
+	case "presence", "present":
+		return `""`, true
+	}
+	return "", false
 }

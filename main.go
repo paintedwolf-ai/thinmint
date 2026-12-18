@@ -255,7 +255,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
 			}
 			if f.Witness != nil && f.Witness.Assumptions != "" {
-				fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
+				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
+					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
+				} else {
+					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
+				}
 			}
 			if explain {
 				fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
