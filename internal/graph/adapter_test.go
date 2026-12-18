@@ -10,7 +10,7 @@ import (
 )
 
 func TestRegisteredAdaptersValid(t *testing.T) {
-	want := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift"}
+	want := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
 	surfaces := Surfaces()
 	if len(surfaces) != len(want) {
 		t.Fatalf("Surfaces() returned %d entries, want %d", len(surfaces), len(want))
@@ -90,6 +90,16 @@ func TestAdapterTestFileRules(t *testing.T) {
 		{"Tests/MyPkgTests/Calc.swift", true},
 		{"Sources/MyPkg/CalcTests.swift", true},
 		{"Sources/MyPkg/Calc.swift", false},
+		{"test/calc.cc", true},
+		{"tests/calc.cpp", true},
+		{"src/calc_test.cc", true},
+		{"src/calc.test.cpp", true},
+		{"src/test_calc.cxx", true},
+		{"src/calc.cc", false},
+		{"test/calc_test.h", false},
+		{"tests/helper.hpp", false},
+		{"src/test_calc.hxx", false},
+		{"src/calc_test.hh", false},
 	}
 	for _, tc := range cases {
 		if got := TestFile(tc.path); got != tc.want {

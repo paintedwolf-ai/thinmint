@@ -24,13 +24,20 @@ type lossSetup struct {
 
 func isLoss(n *node) bool { return n.IsError() || n.IsMissing() }
 
-// lossNodes returns the outermost error and missing nodes under n.
-func lossNodes(n *node) []*node {
+// lossNodes returns the outermost error and missing nodes under n,
+// excluding any benign grammar artifacts exempted by the surface adapter.
+func (s source) lossNodes(n *node) []*node {
+	ignore := func(*node) bool { return false }
+	if s.adapter != nil && s.adapter.ignoreLoss != nil {
+		ignore = s.adapter.ignoreLoss
+	}
 	var out []*node
 	var walk func(*node)
 	walk = func(n *node) {
 		if isLoss(n) {
-			out = append(out, n)
+			if !ignore(n) {
+				out = append(out, n)
+			}
 			return
 		}
 		if !n.HasError() {
@@ -49,7 +56,7 @@ func (s source) lossSite(n *node) *Span {
 	if n == nil || !n.HasError() {
 		return nil
 	}
-	if found := lossNodes(n); len(found) > 0 {
+	if found := s.lossNodes(n); len(found) > 0 {
 		site := s.span(found[0])
 		return &site
 	}
@@ -86,6 +93,9 @@ var bindingFields = map[string][]string{
 	"constructor_declaration": {"name"},
 	"method":                  {"name"}, "singleton_method": {"name"}, "class": {"name"}, "module": {"name"}, "operator_assignment": {"left"}, "for": {"pattern"},
 	"namespace_use_declaration": nil, "trait_declaration": {"name"},
+	"init_declarator": {"declarator"}, "declaration": {"declarator"}, "for_range_loop": {"declarator"},
+	"class_specifier": {"name"}, "struct_specifier": {"name"},
+	"preproc_include": nil, "preproc_def": {"name"}, "preproc_function_def": {"name"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every
@@ -133,7 +143,11 @@ func (s source) boundNames(stmt *node) []string {
 // and records lossy setup. Go declarations keep their reads for package-wide
 // setup in other files.
 func (s source) confineLoss(root *node, m *module) {
-	lossy := root.HasError()
+	var losses []*node
+	if root.HasError() {
+		losses = s.lossNodes(root)
+	}
+	lossy := len(losses) > 0
 	if lossy || s.adapter.packageScoped {
 		s.recordReads(root, m.defs)
 	}
@@ -156,7 +170,7 @@ func (s source) confineLoss(root *node, m *module) {
 		}
 		return false
 	}
-	for _, l := range lossNodes(root) {
+	for _, l := range losses {
 		ls, le := int(l.StartByte()), int(l.EndByte())
 		site := s.span(l)
 		var owner *unit

@@ -63,6 +63,8 @@ type builder struct {
 	rubyClasses          *rubyClassIndex
 	rubySuites           *rubySuiteIndex
 	rubyDynamicReceivers map[string]bool
+	cppClasses           *cppClassIndex
+	skipNodes            map[uintptr]bool
 	goPackages           map[string]string
 	wrappers             map[string]rustForward
 	source
@@ -80,6 +82,9 @@ func (s source) discover(root *node) []unit {
 		s.adapter.initBuilder(&b, root)
 	}
 	traverse(root, func(n *node) bool {
+		if b.skipNodes[n.Id()] {
+			return false
+		}
 		switch kind(n) {
 		case "function_item", "function_definition", "function_declaration", "method_declaration", "method", "singleton_method":
 			name, body, test := b.function(n)
@@ -104,6 +109,12 @@ func (s source) discover(root *node) []unit {
 				return kind(n) == "call"
 			}
 			if name, body, test := b.function(n); test {
+				if body != nil && body.StartByte() >= n.EndByte() {
+					if b.skipNodes == nil {
+						b.skipNodes = map[uintptr]bool{}
+					}
+					b.skipNodes[body.Id()] = true
+				}
 				b.collect(n, body, name, true, nil)
 				return false
 			}
@@ -124,6 +135,12 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		return
 	}
 	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, loss: b.lossSite(n)}
+	if int(body.EndByte()) > u.End {
+		u.End = int(body.EndByte())
+	}
+	if u.loss == nil {
+		u.loss = b.lossSite(body)
+	}
 	u.head = u.Start
 	if b.adapter.declHead != nil {
 		u.head = b.adapter.declHead(b.source, n)

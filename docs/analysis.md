@@ -25,6 +25,7 @@
 | Ruby (`rb`) | `.rb` | `minitest`, `minitest-spec`, `rspec` | supported | supported | supported | supported | supported | supported | supported | supported |
 | PHP (`php`) | `.php` | `pest`, `phpunit` | supported | supported | supported | supported | supported | supported | supported | supported |
 | Swift (`swift`) | `.swift` | `swift-testing`, `xctest` | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Swift mock framework table |
+| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.h`, `.hpp`, `.hxx`, `.hh` | `catch2`, `doctest`, `gmock`, `gtest` | supported | supported | supported | supported | supported | supported | supported | supported |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
 Generated from registered adapters and framework tables with `thinmint languages --format markdown`. See [adapter registrations](../internal/graph/adapter.go), [file discovery](../internal/graph/parser.go), [declarations](../internal/graph/discover.go), [framework operands](../internal/graph/assert.go) and the [paired capability fixtures](../internal/graph/capability_matrix_test.go). Optional [checker-assisted bindings](resolution.md) are available for Go and TypeScript without project configuration or transpilation. Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.

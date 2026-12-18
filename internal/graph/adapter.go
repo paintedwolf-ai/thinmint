@@ -58,6 +58,7 @@ type adapter struct {
 
 	// Optional module and discovery hooks.
 	frameworkLabels func(s source, root *node, add func(string))
+	ignoreLoss      func(n *node) bool
 	indexModule     func(idx *Index, s source, root *node, m *module)
 	initBuilder     func(b *builder, root *node)
 	declHead        func(s source, n *node) int
@@ -81,6 +82,7 @@ type adapter struct {
 	enrichLoopInput            func(b *builder, n, right *node, input *term)
 	loopIteratesItems          func(s source, n *node) bool
 	importedCall               func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool)
+	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
 	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
 	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
 	mockCall                   func(b *builder, n, fn *node) (event, bool)
@@ -133,6 +135,7 @@ func init() {
 		rubyAdapter(),
 		phpAdapter(),
 		swiftAdapter(),
+		cppAdapter(),
 	} {
 		registerAdapter(a)
 	}

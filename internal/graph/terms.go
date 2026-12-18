@@ -90,7 +90,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "array", "array_expression", "array_initializer", "array_literal", "collection_expression", "collection_literal", "initializer_expression", "list", "tuple", "tuple_expression", "object", "dictionary", "dictionary_literal", "literal_value", "hash":
+	case "array", "array_expression", "array_initializer", "array_literal", "collection_expression", "collection_literal", "initializer_expression", "initializer_list", "list", "tuple", "tuple_expression", "object", "dictionary", "dictionary_literal", "literal_value", "hash":
 		t.kind = "collection"
 		t.args = s.terms(children(n), d+1)
 	case "array_creation_expression":
@@ -144,6 +144,8 @@ func (s source) term(n *node, d int) term {
 			t.name = "index"
 			if obj := field(n, "object"); obj != nil {
 				t.args = s.terms([]*node{obj, field(n, "index")}, d+1)
+			} else if arg := field(n, "argument"); arg != nil {
+				t.args = s.terms([]*node{arg, field(n, "indices")}, d+1)
 			} else if args := children(n); len(args) == 2 {
 				t.args = s.terms(args, d+1)
 			}
@@ -229,6 +231,9 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
 		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" || kind(obj) == "this_expression" || kind(obj) == "variable_name" {
 			t.receiver = s.text(obj)
+			if kind(obj) == "this" && kind(n) == "field_expression" && t.name != "" {
+				t.raw = "this." + t.name
+			}
 			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
 				t.receiver = s.targetReceiver
 				t.raw = s.targetReceiver + "." + t.name
@@ -343,16 +348,20 @@ func (s source) term(n *node, d int) term {
 		t.kind = "id"
 	case "simple_symbol", "hash_key_symbol":
 		t.kind = "text"
-	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "template_string", "line_string_literal", "multi_line_string_literal":
+	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal":
 		t.kind = "text"
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
-		if _, ok := ParseInt(strings.TrimRight(t.raw, "uUlL")); ok {
+		if _, ok := ParseInt(strings.ReplaceAll(strings.TrimRight(t.raw, "uUlL"), "'", "")); ok {
 			t.kind = "number"
 		}
 	case "true", "false", "boolean", "boolean_literal":
 		t.kind = "bool"
 	case "nil", "nil_literal", "null", "null_literal", "none", "undefined":
 		t.kind = "null"
+	case "condition_clause":
+		if v := field(n, "value"); v != nil {
+			return s.term(v, d+1)
+		}
 	case "parenthesized_expression", "parenthesized_statements", "expression_list":
 		if n.NamedChildCount() == 1 {
 			return s.term(n.NamedChild(0), d+1)

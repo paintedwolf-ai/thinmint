@@ -1,0 +1,69 @@
+# doctest test registrations, subcases, assertions, and failures.
+# REQUIRE* checks are fatal; CHECK* checks are nonfatal.
+framework: doctest
+surfaces: [cpp]
+bind:
+  - import: doctest/doctest.h
+    label: doctest
+  - import: doctest.h
+    label: doctest
+names:
+  TEST_CASE: {effect: registration, registration: test}
+  TEST_CASE_FIXTURE: {effect: registration, registration: test, variant: fixture}
+  TEST_CASE_TEMPLATE: {effect: registration, registration: test, variant: typed}
+  SCENARIO: {effect: registration, registration: test}
+  SCENARIO_CLASS: {effect: registration, registration: test, variant: fixture}
+
+  SUBCASE: {effect: registration, registration: suite}
+  GIVEN: {effect: registration, registration: suite}
+  WHEN: {effect: registration, registration: suite}
+  THEN: {effect: registration, registration: suite}
+  AND_WHEN: {effect: registration, registration: suite}
+  AND_THEN: {effect: registration, registration: suite}
+
+  REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  REQUIRE_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  REQUIRE_FALSE_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  REQUIRE_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_NE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_LT: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_LE: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_GT: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
+  REQUIRE_UNARY: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
+  REQUIRE_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_WITH_AS: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS_MESSAGE: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
+  REQUIRE_NOTHROW_MESSAGE: {effect: check, kind: condition, rest: true, fatal: true}
+
+  CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
+  CHECK_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}}
+  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  CHECK_FALSE_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  CHECK_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  CHECK_NE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}}
+  CHECK_LT: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
+  CHECK_LE: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
+  CHECK_GT: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
+  CHECK_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
+  CHECK_UNARY: {effect: check, kind: predicate, operands: {actual: 0}}
+  CHECK_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_WITH_AS: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS_MESSAGE: {effect: check, kind: throws, rest: true}
+  CHECK_NOTHROW: {effect: check, kind: condition, rest: true}
+  CHECK_NOTHROW_MESSAGE: {effect: check, kind: condition, rest: true}
+
+  FAIL: {effect: failure, fatal: true}
+  FAIL_CHECK: {effect: failure}
+  WARN: {effect: output}
+  MESSAGE: {effect: output}
+  INFO: {effect: output}
+  CAPTURE: {effect: output}

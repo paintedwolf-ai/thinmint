@@ -27,6 +27,7 @@ type source struct {
 	phpClasses               *phpClassIndex
 	swiftImports             *swiftImportIndex
 	swiftTypes               *swiftTypeIndex
+	cppImports               *cppImportIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }
