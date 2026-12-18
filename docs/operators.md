@@ -89,6 +89,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `implies(Check, Check)`
 - `independent_expectation(ConstraintObservation)`
 - `independently_constrains(Check, Operation)`
+- `inert(Check)`
 - `interaction(Check)`
 - `isolated_result(Observation)`
 - `item_iteration(Loop)`

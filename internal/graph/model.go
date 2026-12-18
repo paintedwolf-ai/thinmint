@@ -38,6 +38,7 @@ type Test struct {
 type Check struct {
 	CallSite Span
 	Fatal    bool
+	Inert    bool
 	// State changes at a possible write or effectful call.
 	State int
 	Span

@@ -382,6 +382,91 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 	}
 }
 
+func TestTF04InertComparisons(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  bool
+	}{
+		{
+			name: "python discarded comparison T408",
+			files: map[string]string{
+				"test_i.py": "def test_cmp():\n    value = price(100)\n    value == 120.0\n",
+			},
+			want: true,
+		},
+		{
+			name: "python literal-only comparison control",
+			files: map[string]string{
+				"test_i.py": "def test_lit():\n    1 == 2\n",
+			},
+			want: false,
+		},
+		{
+			name: "python comparison inside pytest.raises control",
+			files: map[string]string{
+				"test_i.py": "import pytest\ndef test_raises():\n    with pytest.raises(TypeError):\n        value < 10\n",
+			},
+			want: false,
+		},
+		{
+			name: "go dropped reflect.DeepEqual T408",
+			files: map[string]string{
+				"i_test.go": "package p\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\nfunc TestEq(t *testing.T) {\n\tgot := calc(2)\n\treflect.DeepEqual(got, 4)\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go output-only comparison branch T408",
+			files: map[string]string{
+				"i_test.go": "package p\nimport \"testing\"\nfunc TestLog(t *testing.T) {\n\tgot := calc(2)\n\tif got != 4 {\n\t\tt.Logf(\"got %d\", got)\n\t}\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go logging branch with fatal control",
+			files: map[string]string{
+				"i_test.go": "package p\nimport \"testing\"\nfunc TestLogFail(t *testing.T) {\n\tgot := calc(2)\n\tif got != 4 {\n\t\tt.Logf(\"got %d\", got)\n\t\tt.Fatal(\"mismatch\")\n\t}\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "ts uncompleted expect T408",
+			files: map[string]string{
+				"i.test.ts": "import { test, expect } from 'vitest';\ntest('bare', () => { expect(total(xs) === 3); });\n",
+			},
+			want: true,
+		},
+		{
+			name: "ts uncalled matcher property T408",
+			files: map[string]string{
+				"i.test.ts": "import { test, expect } from 'vitest';\ntest('uncalled', () => { expect(total(xs)).toBeTruthy; });\n",
+			},
+			want: true,
+		},
+		{
+			name: "js chai property matcher control",
+			files: map[string]string{
+				"i.test.js": "import { expect } from 'chai';\nit('chai', () => { expect(total(xs)).to.be.true; });\n",
+			},
+			want: false,
+		},
+		{
+			name: "java uncompleted assertThat T408",
+			files: map[string]string{
+				"InertTest.java": "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.assertThat;\nclass InertTest {\n  @Test void t() { assertThat(calc(1)); }\n}\n",
+			},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		r := lossScan(t, nil, tc.files)
+		if got := hasRule(r, "T408"); got != tc.want {
+			t.Errorf("%s: T408=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // With --compiler, a resolved cross-package Go function that returns a
 // nonempty literal excludes the empty path, while an unresolved callee does not.
 func TestT621GoCompilerNonemptyBound(t *testing.T) {

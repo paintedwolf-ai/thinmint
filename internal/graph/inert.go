@@ -1,0 +1,190 @@
+package graph
+
+import (
+	"slices"
+	"strings"
+)
+
+func isComparisonOp(op string) bool {
+	switch strings.TrimSpace(op) {
+	case "==", "===", "!=", "!==", "<", ">", "<=", ">=", "in", "not in", "is", "is not":
+		return true
+	}
+	return false
+}
+
+func isPureLiteralTerm(t term) bool {
+	switch t.kind {
+	case "number", "float", "bool", "null", "text":
+		return true
+	}
+	return false
+}
+
+func allOutputEvents(events []event) bool {
+	if len(events) == 0 {
+		return false
+	}
+	for _, ev := range events {
+		if ev.op != "output" {
+			return false
+		}
+	}
+	return true
+}
+
+func (b *builder) comparisonOperands(n *node) ([]term, bool) {
+	for kind(n) == "parenthesized_expression" || kind(n) == "parenthesized_statements" {
+		n = n.NamedChild(0)
+	}
+	if n == nil {
+		return nil, false
+	}
+	switch kind(n) {
+	case "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression":
+		var operands []*node
+		if lhs, rhs := field(n, "lhs"), field(n, "rhs"); lhs != nil && rhs != nil {
+			operands = []*node{lhs, rhs}
+		} else {
+			operands = children(n)
+		}
+		if len(operands) != 2 {
+			return nil, false
+		}
+		op := b.text(field(n, "operator"))
+		if op == "" {
+			op = strings.TrimSpace(b.text(field(n, "op")))
+		}
+		if op == "" && n.ChildCount() == 3 {
+			op = b.text(n.Child(1))
+		}
+		if !isComparisonOp(op) {
+			return nil, false
+		}
+		x, y := b.term(operands[0], 0), b.term(operands[1], 0)
+		if isPureLiteralTerm(x) && isPureLiteralTerm(y) {
+			return nil, false
+		}
+		return []term{x, y}, true
+	}
+	return nil, false
+}
+
+// inertExpression returns an inert check event when an expression statement
+// evaluates a comparison or uncompleted check builder whose outcome cannot
+// fail the test.
+func (b *builder) inertExpression(u *unit, n *node) (event, bool) {
+	if !u.test || b.inExpectedFailure || n == nil {
+		return event{}, false
+	}
+	expr := n
+	for kind(expr) == "parenthesized_expression" || kind(expr) == "parenthesized_statements" {
+		expr = expr.NamedChild(0)
+	}
+	if expr == nil {
+		return event{}, false
+	}
+	if args, ok := b.comparisonOperands(expr); ok {
+		return event{at: b.span(expr), op: "check", name: "inert", variant: "discarded", expr: b.text(expr), args: args}, true
+	}
+	switch kind(expr) {
+	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
+		if ev, ok := b.inertComparisonCall(expr); ok {
+			return ev, true
+		}
+		if ev, ok := b.inertUncompletedBuilder(expr); ok {
+			return ev, true
+		}
+	case "member_expression":
+		if ev, ok := b.inertUncalledWebMatcher(expr); ok {
+			return ev, true
+		}
+	}
+	return event{}, false
+}
+
+func (b *builder) inertComparisonCall(n *node) (event, bool) {
+	v := b.term(n, 0)
+	if v.kind != "call" {
+		return event{}, false
+	}
+	switch v.name {
+	case "reflect.DeepEqual", "bytes.Equal", "slices.Equal", "maps.Equal", "Objects.equals", "Object.Equals":
+		if len(v.args) == 2 && (!isPureLiteralTerm(v.args[0]) || !isPureLiteralTerm(v.args[1])) {
+			return event{at: b.span(n), op: "check", name: "inert", variant: "discarded", expr: b.text(n), args: v.args}, true
+		}
+	}
+	if strings.HasSuffix(v.name, ".equals") && len(v.args) == 1 && !isPureLiteralTerm(v.args[0]) {
+		return event{at: b.span(n), op: "check", name: "inert", variant: "discarded", expr: b.text(n), args: v.args}, true
+	}
+	return event{}, false
+}
+
+func (b *builder) inertUncompletedBuilder(n *node) (event, bool) {
+	// JS/TS/TSX bare expect(x)
+	if b.bindings != nil && b.bindings.web != nil && kind(n) == "call_expression" {
+		fn := field(n, "function")
+		if b.webRole(fn, 0) == "expect" {
+			args := children(field(n, "arguments"))
+			if len(args) >= 1 {
+				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
+			}
+		}
+	}
+	// PHP Pest bare expect(x)
+	if b.phpImports != nil && kind(n) == "function_call_expression" {
+		if b.text(field(n, "function")) == "expect" {
+			if args := phpCallArgs(n); len(args) >= 1 {
+				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
+			}
+		}
+	}
+	// Java/Kotlin bare assertThat(x) when AssertJ/Truth is imported
+	if (b.javaImports != nil || b.kotlinImports != nil) && (kind(n) == "method_invocation" || kind(n) == "call_expression") {
+		name := b.text(field(n, "name"))
+		if name == "" {
+			name = b.text(field(n, "function"))
+		}
+		if name == "assertThat" {
+			args := children(field(n, "arguments"))
+			if len(args) == 1 {
+				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
+			}
+		}
+	}
+	return event{}, false
+}
+
+func (b *builder) inertUncalledWebMatcher(n *node) (event, bool) {
+	if b.bindings == nil || b.bindings.web == nil {
+		return event{}, false
+	}
+	// If webExpect already recognizes this as a property-style matcher (e.g. Chai .to.be.true), it's a real check.
+	if _, ok := b.webExpect(n); ok {
+		return event{}, false
+	}
+	prop := b.text(field(n, "property"))
+	if prop == "" {
+		return event{}, false
+	}
+	// Walk receiver chain to see if it starts at a bound expect(...) call.
+	cur := field(n, "object")
+	for kind(cur) == "member_expression" {
+		cur = field(cur, "object")
+	}
+	if kind(cur) != "call_expression" || b.webRole(field(cur, "function"), 0) != "expect" {
+		return event{}, false
+	}
+	// Only treat as uncalled matcher if prop is a known callable matcher in the bound expect table.
+	if t, _, ok := b.fw.Bound(b.lang, "global", "expect"); ok {
+		if _, listed := t.Names[prop]; listed && !slices.Contains([]string{"not", "resolves", "rejects"}, prop) {
+			args := children(field(cur, "arguments"))
+			var outArgs []term
+			if len(args) >= 1 {
+				outArgs = []term{b.term(args[0], 0)}
+			}
+			return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: outArgs}, true
+		}
+	}
+	return event{}, false
+}

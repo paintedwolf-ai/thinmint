@@ -253,6 +253,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == "equal")
 		case "interaction", "excludes", "pattern":
 			return truth(v.Kind == name)
+		case "inert":
+			return truth(v.Inert)
 		case "implies":
 			return implies(v, other.(*graph.Check))
 		case "lost_oracle":

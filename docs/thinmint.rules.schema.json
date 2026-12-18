@@ -828,6 +828,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "inert"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "interaction"
                 },
                 {
