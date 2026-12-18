@@ -11,9 +11,21 @@ rules:
     where:
       all:
       - fact: [equality, assertion]
-      - call: [oracle.shared_transform, producer, actual, expected]
-      - not:
-          call: [oracle.independent, test, producer]
+      - any:
+        - all:
+          - call: [oracle.shared_transform, producer, actual, expected]
+          - not:
+              call: [oracle.independent, test, producer]
+        - all:
+          - call: [oracle.equivalent_call, producer, actual, expected]
+          - none:
+              from: test.checks
+              as: other
+              where:
+                all:
+                - not:
+                    fact: [same, other, assertion]
+                - fact: [independently_constrains, other, producer]
   witness: paired_slice
   risk: A defect in the common computation can affect both answers.
   advice: Derive an independent expected value or state a separate invariant.
