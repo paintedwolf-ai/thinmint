@@ -1,18 +1,10 @@
 # Circular membership examples
 
-A lookup can agree with every input in a registry and still omit required cases. For example, removing a registry entry also removes an iteration from this test.
+A lookup can agree with every input in a registry and still omit required cases. Suppose a test iterates over registered keys and checks that each is enabled. Removing a key also removes its test case.
 
-```python
-from catalog import entries, enabled
+If the implementation looks up the key in that same registry, T660 shows the loop, collection declaration and production lookup. Its [predicate](../predicates/circular.yaml) requires the same declaration on both sides of `iterated_membership(operation, loop)`, an unchanged loop element as the argument, and a positive check of the result. All modeled checks must satisfy this relationship in the same loop. A separate negative example defeats that rule. A conditional lookup may be one of several acceptance routes. The observation concerns the choice of inputs and does not prove that the lookup always succeeds.
 
-def test_entries():
-    for key in entries:
-        assert enabled(key)
-```
-
-If the resolved function returns `key in entries`, T660 shows the loop, collection declaration and production lookup. Its [predicate](../predicates/circular.yaml) requires the same declaration on both sides of `iterated_membership(operation, loop)`, an unchanged loop element as the argument, and a positive check of the result. All modeled checks must satisfy this relationship in the same loop. A separate negative example defeats that rule. A conditional lookup may be one of several acceptance routes. The observation concerns the choice of inputs and does not prove that the lookup always succeeds.
-
-T661 handles direct checks such as `for key in items: assert key in items` over a literal collection. It compares binding identities. A second literal with identical members has an independent identity. Effectful operations, unresolved statements and unsupported iteration modes limit detection. Neither observation establishes that the test can be deleted.
+T661 handles direct checks that each item belongs to the literal collection it came from. It compares binding identities. A second literal with identical members has an independent identity. Effectful operations, unresolved statements and unsupported iteration modes limit detection. Neither observation establishes that the test can be deleted.
 
 | Adapter | Resolved source and predicate for T660 |
 | --- | --- |

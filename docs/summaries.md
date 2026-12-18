@@ -2,15 +2,7 @@
 
 A test can check only the status of an operation that also writes to its input. A helper can run an assertion on behalf of its caller. thinmint records these relationships on the resolved operation so shared predicates can inspect the call without guessing what the function name means.
 
-For example, consider a function that returns two results.
-
-```go
-func split(a, b int) (int, int) {
-    return a, b + 1
-}
-```
-
-Both arguments are evaluated. The first result depends only on the first argument and returns it unchanged. The second result depends on the second argument, with no unchanged binding. A check of one result does not establish what happened to its sibling.
+Consider a function that returns its first argument unchanged and increments the second. Both arguments are evaluated, but each result depends on only one input. Checking the first result leaves the increment untested.
 
 ## Query vocabulary
 
@@ -31,7 +23,7 @@ These are graph relationships. Use the [operator reference](operators.md) for th
 
 ## How it works
 
-thinmint compiles a small expression graph once per eligible definition in each source snapshot. It reuses the graph across file workers and binds fresh values and checks for every invocation. Formal dependencies include control inputs when a guard selects distinct alternatives. Two identical return bindings can establish identity even when a guard precedes them. A direct store through a parameter is represented as an effect. A subsequent independent literal response can be replayed separately.
+The [summary builder](../internal/graph/summary.go) compiles a small expression graph once per eligible definition in each source snapshot. It reuses the graph across file workers and binds fresh values and checks for every invocation. Formal dependencies include control inputs when a guard selects distinct alternatives. Two identical return bindings can establish identity even when a guard precedes them. A direct store through a parameter is represented as an effect. A subsequent independent literal response can be replayed separately.
 
 Go, Python, JavaScript, TypeScript, TSX and Rust use the same transfer builder for lowered scalar expressions, local aliases and direct helper assertions. Support depends on adapter syntax. For example, Go exposes multiple return slots, and Rust supports simple tail expressions. Production conditionals are limited to an explicit two-way choice between direct scalar returns in supported statement forms. Input dependencies are structural. Algebraic cancellation, overloaded operators and implicit effects may require manual review.
 
