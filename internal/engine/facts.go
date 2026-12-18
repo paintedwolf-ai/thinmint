@@ -140,6 +140,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Skipped)
 		case "lenient_mark":
 			return truth(v.LenientMark)
+		case "has_subtests":
+			return truth(v.HasSubtests)
 		case "file_constant":
 			ans, ok := a.fileConstant(v, other.(*graph.Value))
 			if !ok {

@@ -66,6 +66,7 @@ func (b *builder) goTable(n *node, u *unit, setup []event) bool {
 		}
 		rows = append(rows, values)
 	}
+	u.hasSubtests = true
 	b.collect(c, body, u.name+"/"+name, true, slices.DeleteFunc(slices.Clone(setup), func(e event) bool { return e.op != "bind" }))
 	child := &b.result[len(b.result)-1]
 	b.attachDeclaredRows(child, nil, c, item, DeclaredRows{Params: keys, Rows: rows})

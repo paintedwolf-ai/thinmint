@@ -87,6 +87,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 							setup = append(setup, x)
 						}
 					}
+					u.hasSubtests = true
 					b.collect(probe, body, u.name+"/"+name, true, setup)
 					continue
 				}

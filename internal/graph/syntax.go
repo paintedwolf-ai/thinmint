@@ -39,7 +39,7 @@ type unit struct {
 	name, lang, scope, owner                   string
 	params                                     []string
 	events                                     []event
-	test, skipped, unknown, async, lenientMark bool
+	test, skipped, unknown, async, lenientMark, hasSubtests bool
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.

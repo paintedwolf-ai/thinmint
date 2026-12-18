@@ -33,7 +33,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, LenientMark: u.lenientMark}
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, LenientMark: u.lenientMark, HasSubtests: u.hasSubtests}
 	if u.loss != nil {
 		t.lost = true
 		t.declarationUnknown("parse loss", *u.loss)
@@ -140,7 +140,11 @@ func (f *frame) resolve(x term) *Value {
 		}
 		if v.Args[0].Double && v.Args[0].DoubleAutoMembers {
 			v.Double = true
-			v.DoubleAutoMembers = true
+			if f.u.lang == "py" && (isPythonMockIntrospection(x.name) || hasDoubleAttrKeyword(v.Args[0].Args, x.name) || f.configuredDoubles[x.raw]) {
+				v.DoubleConfigured = true
+			} else {
+				v.DoubleAutoMembers = true
+			}
 		}
 		if target := f.projectMethodTarget(&Value{Name: x.raw}); target != nil && !target.unknown {
 			v.AlwaysTruthy = true

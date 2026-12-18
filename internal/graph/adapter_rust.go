@@ -97,6 +97,30 @@ func rustAdapter() *adapter {
 
 		loopIteratesItems: func(source, *node) bool { return true },
 
+		lowerCall: func(b *builder, _ *unit, n *node, add func(event)) bool {
+			if kind(n) != "call_expression" {
+				return false
+			}
+			fn := field(n, "function")
+			if kind(fn) != "field_expression" {
+				return false
+			}
+			method := b.text(field(fn, "field"))
+			args := children(field(n, "arguments"))
+			if (method == "expect_err" && len(args) == 1) || (method == "unwrap_err" && len(args) == 0) {
+				add(event{
+					op:      "check",
+					name:    "variant",
+					variant: "Err",
+					at:      b.span(n),
+					expr:    b.text(n),
+					args:    []term{b.term(field(fn, "value"), 0)},
+				})
+				return true
+			}
+			return false
+		},
+
 		normalizeCall: func(s source, n, fn *node, t *term, d int) {
 			t.iterSource, t.iterBound = s.rustIter(n)
 			if kind(fn) != "field_expression" {

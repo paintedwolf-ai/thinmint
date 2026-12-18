@@ -62,6 +62,38 @@ func hasSpecKeyword(args []*Value) bool {
 	return false
 }
 
+func hasDoubleConfigKeyword(args []*Value) bool {
+	for _, a := range args {
+		raw := strings.TrimSpace(a.Raw)
+		if strings.HasPrefix(raw, "return_value=") || strings.HasPrefix(raw, "return_value ") ||
+			strings.HasPrefix(raw, "side_effect=") || strings.HasPrefix(raw, "side_effect ") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasDoubleAttrKeyword(args []*Value, name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, a := range args {
+		raw := strings.TrimSpace(a.Raw)
+		if strings.HasPrefix(raw, name+"=") || strings.HasPrefix(raw, name+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+func isPythonMockIntrospection(name string) bool {
+	switch name {
+	case "call_count", "called", "call_args", "call_args_list", "mock_calls", "method_calls", "await_count", "await_args", "await_args_list":
+		return true
+	}
+	return false
+}
+
 func stripGenerics(name string) string {
 	if i := strings.IndexByte(name, '<'); i >= 0 {
 		return name[:i]
@@ -90,6 +122,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 			switch entry.Effect {
 			case fw.Double:
 				v.Double = true
+				v.DoubleConfigured = hasDoubleConfigKeyword(v.Args)
 				v.DoubleAutoMembers = entry.AutoMembers && !hasSpecKeyword(v.Args)
 				o.MockSetup = true
 				o.Target = "double:" + v.Name
@@ -263,7 +296,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 	}
 	if recv := f.vars[v.Name]; recv != nil && recv.Double {
 		o.Target = "double:" + v.Name
-		configured := f.configuredDoubles[v.Name]
+		configured := recv.DoubleConfigured || f.configuredDoubles[v.Name]
 		v.DoubleConfigured = configured
 		v.Double = recv.DoubleAutoMembers && !configured
 		v.DoubleAutoMembers = recv.DoubleAutoMembers && !configured
@@ -273,7 +306,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 		if recv := f.vars[base]; recv != nil {
 			if recv.Double && recv.DoubleAutoMembers {
 				o.Target = "double:" + v.Name
-				configured := f.configuredDoubles[v.Name] || f.configuredDoubles[base]
+				configured := f.configuredDoubles[v.Name] || f.configuredDoubles[base] || hasDoubleAttrKeyword(recv.Args, method)
 				v.DoubleConfigured = configured
 				v.Double = true
 				v.DoubleAutoMembers = !configured

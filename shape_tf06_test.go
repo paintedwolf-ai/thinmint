@@ -97,6 +97,36 @@ func TestTF06ExecutionOnlyT702(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "rust expect_err and unwrap_err clear T702",
+			files: map[string]string{
+				"lib.rs": "fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err(\"empty\") } else { Ok(1) } }\n#[test]\nfn rejects_empty() {\n    parse(\"\").expect_err(\"empty input must fail\");\n}\n#[test]\nfn rejects_empty_unwrap() {\n    parse(\"\").unwrap_err();\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "rust bare call without expect_err triggers T702",
+			files: map[string]string{
+				"lib.rs": "fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err(\"empty\") } else { Ok(1) } }\n#[test]\nfn bare_call() {\n    let _ = parse(\"\");\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go dynamic t.Run loop container clears T702",
+			files: map[string]string{
+				"calc.go":      "package calc\nfunc Double(x int) int { return x * 2 }\n",
+				"calc_test.go": "package calc\nimport \"testing\"\nfunc TestDoubleSubtests(t *testing.T) {\n\tfor name, got := range map[string]int{\"two\": Double(1), \"four\": Double(2)} {\n\t\tt.Run(name, func(t *testing.T) {\n\t\t\tif got == 0 { t.Fatalf(\"zero\") }\n\t\t})\n\t}\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "go execution-only subtest still triggers T702",
+			files: map[string]string{
+				"calc.go":      "package calc\nfunc Double(x int) int { return x * 2 }\n",
+				"calc_test.go": "package calc\nimport \"testing\"\nfunc TestDoubleSubtests(t *testing.T) {\n\tt.Run(\"only_runs\", func(t *testing.T) {\n\t\t_ = Double(1)\n\t})\n}\n",
+			},
+			want: true,
+		},
 	}
 
 	for _, tc := range cases {

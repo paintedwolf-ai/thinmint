@@ -24,7 +24,7 @@ type Test struct {
 	ReasonSites                  map[string]Span
 	Span
 	Name, Lang            string
-	Skipped, LenientMark  bool
+	Skipped, LenientMark, HasSubtests bool
 	Unknowns              []*Unknown
 	Reasons, Dependencies []string
 	Checks                []*Check
