@@ -592,6 +592,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "double_derived"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "early_return"
                 },
                 {
@@ -1266,6 +1279,22 @@
               "prefixItems": [
                 {
                   "const": "reached"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "replaces"
                 },
                 {
                   "$ref": "#/$defs/path"

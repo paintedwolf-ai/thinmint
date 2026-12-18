@@ -307,6 +307,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
+		case "replaces":
+			w := other.(*graph.Operation)
+			return truth(v.PatchTarget != "" && w.Target != "" && v.PatchTarget == w.Target)
 		}
 		if v.Unknown {
 			return query.Unknown
@@ -427,6 +430,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "wildcard":
 		return truth(v.Wildcard)
+	case "double_derived":
+		return truth(v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil))
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":

@@ -68,10 +68,10 @@ type Value struct {
 	iterationBound cardinality
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                   string
-	Args, Deps                                                                                    []*Value
-	Origin                                                                                        *Operation
-	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard bool
+	Kind, Raw, Name, Type, Tracked, Constructed                                                                     string
+	Args, Deps                                                                                                      []*Value
+	Origin                                                                                                          *Operation
+	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
@@ -105,7 +105,7 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target                                            string
+	Name, Target, PatchTarget                               string
 	Results, Arguments                                      []*Value
 	Effects                                                 []*Effect
 	Production, Pure, Total, Transforms, MockSetup, Unknown bool

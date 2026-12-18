@@ -73,6 +73,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `direct_observation(ConstraintObservation)`
 - `direct_operands(Check)`
 - `distinct_inputs(Case, Case)`
+- `double_derived(Value)`
 - `early_return(Path)`
 - `empty_input(Check)`
 - `empty_value(Value)`
@@ -122,6 +123,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `pure(Operation)`
 - `reachable(Check)`
 - `reached(Test, Value)`
+- `replaces(Operation, Operation)`
 - `resolved_output(Output)`
 - `returned_expression(Operation, Value)`
 - `same(T, T)`

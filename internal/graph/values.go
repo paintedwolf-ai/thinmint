@@ -20,15 +20,16 @@ type analysis struct {
 
 type frame struct {
 	*analysis
-	u          *unit
-	vars       map[string]*Value
-	mocks      map[*Value]*Value
-	invalid    map[string]bool
-	reassigned map[string]bool
-	controls   []*Value
-	caller     *Operation
-	ret        []*Value
-	steps      []instruction
+	u                 *unit
+	vars              map[string]*Value
+	mocks             map[*Value]*Value
+	invalid           map[string]bool
+	reassigned        map[string]bool
+	configuredDoubles map[string]bool
+	controls          []*Value
+	caller            *Operation
+	ret               []*Value
+	steps             []instruction
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
@@ -42,7 +43,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
-	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}}
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
@@ -486,6 +487,11 @@ func (f *frame) write(e event) {
 	if x.kind == "expression_list" && len(x.args) > 0 {
 		x = x.args[0]
 	}
+	if x.kind == "member" && (x.name == "return_value" || x.name == "side_effect") {
+		if recv, ok := strings.CutSuffix(x.raw, "."+x.name); ok {
+			f.configuredDoubles[recv] = true
+		}
+	}
 	v := f.resolve(x)
 	if f.caller != nil {
 		target := v
@@ -577,6 +583,7 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 	b.vars = maps.Clone(f.vars)
 	b.mocks = maps.Clone(f.mocks)
 	b.reassigned = maps.Clone(f.reassigned)
+	b.configuredDoubles = maps.Clone(f.configuredDoubles)
 	if guard != nil {
 		b.controls = append(slices.Clone(f.controls), guard)
 	}

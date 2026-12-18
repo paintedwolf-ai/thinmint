@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -97,11 +99,36 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 				o.Pure = true
 				o.Target = "wildcard:" + v.Name
 				return true
+			case fw.ScopedState:
+				if target := f.resolvePatchArgs(v.Name, v.Args); target != nil {
+					o.PatchTarget = target.Path + ":" + strconv.Itoa(target.Start)
+					o.MockSetup = true
+					o.Target = "patch:" + v.Name
+					return true
+				}
+				o.Target = "scoped_state:" + v.Name
+				return true
+			}
+		}
+		if v.Name == "monkeypatch.setattr" && len(v.Args) >= 2 {
+			if target := f.resolvePatchArgs(v.Name, v.Args); target != nil {
+				o.PatchTarget = target.Path + ":" + strconv.Itoa(target.Start)
+				o.MockSetup = true
+				o.Target = "patch:" + v.Name
+				return true
 			}
 		}
 	case "js", "ts", "tsx":
 		base, method, hasDot := strings.Cut(v.Name, ".")
 		if hasDot && f.vars[base] == nil {
+			if (base == "jest" || base == "vi") && method == "spyOn" && len(v.Args) >= 2 {
+				if target := f.resolvePatchArgs(v.Name, v.Args); target != nil {
+					o.PatchTarget = target.Path + ":" + strconv.Itoa(target.Start)
+					o.MockSetup = true
+					o.Target = "patch:" + v.Name
+					return true
+				}
+			}
 			if base == "expect" {
 				if t, _, ok := f.p.fw.Role(f.u.lang, "expect"); ok {
 					if e, listed := t.Names[method]; listed && e.Effect == fw.Wildcard {
@@ -236,16 +263,20 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 	}
 	if recv := f.vars[v.Name]; recv != nil && recv.Double {
 		o.Target = "double:" + v.Name
-		v.Double = recv.DoubleAutoMembers
-		v.DoubleAutoMembers = recv.DoubleAutoMembers
+		configured := f.configuredDoubles[v.Name]
+		v.DoubleConfigured = configured
+		v.Double = recv.DoubleAutoMembers && !configured
+		v.DoubleAutoMembers = recv.DoubleAutoMembers && !configured
 		return true
 	}
 	if base, method, hasDot := strings.Cut(v.Name, "."); hasDot {
 		if recv := f.vars[base]; recv != nil {
 			if recv.Double && recv.DoubleAutoMembers {
 				o.Target = "double:" + v.Name
+				configured := f.configuredDoubles[v.Name] || f.configuredDoubles[base]
+				v.DoubleConfigured = configured
 				v.Double = true
-				v.DoubleAutoMembers = true
+				v.DoubleAutoMembers = !configured
 				return true
 			}
 			for _, p := range recv.Args {
@@ -298,4 +329,57 @@ func isValueCheckKind(kind string) bool {
 		return true
 	}
 	return false
+}
+
+func (f *frame) resolvePatchArgs(fn string, args []*Value) *unit {
+	if len(args) == 0 {
+		return nil
+	}
+	var spec string
+	if strings.HasSuffix(fn, ".object") || strings.HasSuffix(fn, ".setattr") || strings.HasSuffix(fn, ".spyOn") {
+		if len(args) < 2 {
+			return nil
+		}
+		attr, ok := args[1].StringValue()
+		if !ok || attr == "" {
+			return nil
+		}
+		spec = args[0].Raw + "." + attr
+	} else {
+		s, ok := args[0].StringValue()
+		if !ok || s == "" {
+			return nil
+		}
+		spec = s
+	}
+	return f.resolvePatchTarget(spec)
+}
+
+func (f *frame) resolvePatchTarget(spec string) *unit {
+	if u := f.p.resolve(f.u, spec); u != nil {
+		return u
+	}
+	dot := strings.LastIndexByte(spec, '.')
+	if dot <= 0 || dot+1 >= len(spec) {
+		return nil
+	}
+	modSpec, sym := spec[:dot], spec[dot+1:]
+	relSuffix := strings.ReplaceAll(modSpec, ".", "/")
+	var matched *unit
+	for path, mod := range f.p.files {
+		stem := strings.TrimSuffix(path, filepath.Ext(path))
+		if stem != relSuffix && !strings.HasSuffix(stem, "/"+relSuffix) && filepath.Base(stem) != modSpec {
+			continue
+		}
+		for i := range mod.defs {
+			u := &mod.defs[i]
+			if u.name == sym {
+				if matched != nil {
+					return nil
+				}
+				matched = u
+			}
+		}
+	}
+	return matched
 }
