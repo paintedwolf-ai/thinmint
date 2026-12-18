@@ -39,7 +39,7 @@ reassigned in the test stays an unknown call.
 | Field | Meaning |
 |---|---|
 | `framework` | Unique table name. |
-| `surfaces` | Surfaces the table applies to: `go`, `py`, `js`, `ts`, `tsx`, `rs`, `java`, `kt`, `cs`, `rb`, `php`. |
+| `surfaces` | Surfaces the table applies to: `go`, `py`, `js`, `ts`, `tsx`, `rs`, `java`, `kt`, `cs`, `rb`, `php`, `swift`. |
 | `bind` | One or more structures that establish the framework. Each names exactly one of `import`, `global`, `qualifier`, `receiver`, `handle`, `member` or `macro`. |
 | `names` | Name to entry. A name has no meaning without a binding. |
 | `unlisted` | Optional entry for names the table does not list. Receiver and qualifier bindings apply it only to names starting with their `prefix`. |

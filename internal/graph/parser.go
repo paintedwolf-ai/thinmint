@@ -25,6 +25,8 @@ type source struct {
 	rubyImports              *rubyImportIndex
 	phpImports               *phpImportIndex
 	phpClasses               *phpClassIndex
+	swiftImports             *swiftImportIndex
+	swiftTypes               *swiftTypeIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }

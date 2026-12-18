@@ -132,6 +132,7 @@ func init() {
 		csharpAdapter(),
 		rubyAdapter(),
 		phpAdapter(),
+		swiftAdapter(),
 	} {
 		registerAdapter(a)
 	}

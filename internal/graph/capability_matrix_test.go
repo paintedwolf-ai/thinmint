@@ -527,6 +527,45 @@ class MyTest(unittest.TestCase):
 			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $mock = $this->createMock(Svc::class); $mock->expects($this->once())->method('run'); $mock->run(); }\n}\n",
 			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $svc->run(); }\n}\n",
 		},
+		// Swift
+		{"declarations", "swift"}: {
+			Path:     "DeclTests.swift",
+			Positive: "import Testing\n@Test func works() { #expect(f(1) == 3) }\n",
+			Control:  "import Testing\n@Test(.disabled(\"skip\")) func works() { #expect(f(1) == 3) }\n",
+		},
+		{"checks", "swift"}: {
+			Path:     "CheckTests.swift",
+			Positive: "import XCTest\nfinal class CheckTests: XCTestCase {\n  func testCheck() { XCTAssertEqual(f(1), 3) }\n}\n",
+			Control:  "import XCTest\nfinal class CheckTests: XCTestCase {\n  func testCheck() { checkEqual(f(1), 3) }\n}\n",
+		},
+		{"fatality", "swift"}: {
+			Path:     "FatalTests.swift",
+			Positive: "import Testing\n@Test func fatal() throws { try #require(false); #expect(f(1) == 3) }\n",
+			Control:  "import Testing\n@Test func fatal() throws { if false { try #require(false) }; #expect(f(1) == 3) }\n",
+		},
+		{"setup_scope", "swift"}: {
+			Path:     "SetupTests.swift",
+			Positive: "import XCTest\nfinal class SetupTests: XCTestCase {\n  var val: Int = 0\n  override func setUp() { self.val = f(1) }\n  func testReadsSetup() { XCTAssertEqual(val, 3) }\n}\n",
+			Control:  "import XCTest\nfinal class SetupTests: XCTestCase {\n  var val: Int = 0\n  override func setUp() { self.val = 3 }\n  func testReadsSetup() { XCTAssertEqual(val, 3) }\n}\n",
+		},
+		{"declared_rows", "swift"}: {
+			Path:     "RowsTests.swift",
+			Positive: "import Testing\n@Test(arguments: [(1, 2), (2, 4)])\nfunc rows(input: Int, want: Int) { #expect(f(input) == want) }\n",
+			Control:  "import Testing\n@Test func single() { #expect(f(1) == 2) }\n",
+		},
+		{"branches_and_loops", "swift"}: {
+			Path:     "LoopTests.swift",
+			Positive: "import XCTest\nfinal class LoopTests: XCTestCase {\n  func testRows() { let rows = fetch(); for row in rows { XCTAssertNotNil(row) } }\n}\n",
+			Control:  "import XCTest\nfinal class LoopTests: XCTestCase {\n  func testRows() { let rows = fetch(); XCTAssertTrue(rows.count > 0); for row in rows { XCTAssertNotNil(row) } }\n}\n",
+		},
+		{"value_flow", "swift"}: {
+			Path:     "FlowTests.swift",
+			Positive: "import Testing\n@Test func flow() { let x = f(1); var y = x; #expect(y == 3) }\n",
+			Control:  "import Testing\n@Test func flow() { let x = f(1); var y = x; y = 3; #expect(y == 3) }\n",
+		},
+		{"interactions", "swift"}: {
+			Unsupported: "no built-in Swift mock framework table",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -1000,6 +1039,20 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Source: "<?php\ntest('x', function (): void {\n  expect(f(1))->toEqual(3);\n});\n",
 			Verify: func(tests []*Test) bool {
 				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "pest"
+			},
+		},
+		{"swift", "xctest"}: {
+			Path:   "FwXCTestTests.swift",
+			Source: "import XCTest\nfinal class FwXCTestTests: XCTestCase {\n  func testX() { XCTAssertEqual(f(1), 3) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "xctest"
+			},
+		},
+		{"swift", "swift-testing"}: {
+			Path:   "FwSwiftTestingTests.swift",
+			Source: "import Testing\n@Test func x() { #expect(f(1) == 3) }\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "swift-testing"
 			},
 		},
 	}
