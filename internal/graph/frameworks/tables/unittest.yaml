@@ -5,7 +5,8 @@ surfaces: [py]
 bind:
   - receiver: self
     prefix: assert
-  - qualifier: unittest
+  - import: unittest
+    label: unittest
 unlisted: {effect: check, kind: condition}
 names:
   assertTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
@@ -27,5 +28,8 @@ names:
   assertGreater: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}}
   assertGreaterEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
   assertRaises: {effect: check, kind: throws, rest: true, context: expected_failure}
+  assertRaisesRegex: {effect: check, kind: throws, rest: true, context: expected_failure}
+  assertWarns: {effect: check, kind: throws, rest: true, context: expected_failure}
+  assertWarnsRegex: {effect: check, kind: throws, rest: true, context: expected_failure}
   skipTest: {effect: skip}
   skip: {effect: registration, registration: skip}

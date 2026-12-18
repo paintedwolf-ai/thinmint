@@ -1,0 +1,70 @@
+# Kotest spec styles, lifecycle hooks, and matchers (io.kotest).
+# Infix and extension matchers place actual as the receiver (position 0) and expected at position 1.
+framework: kotest
+surfaces: [kt]
+bind:
+  - import: io.kotest.core.spec.style
+    label: kotest
+  - import: io.kotest.matchers
+    label: kotest
+  - import: io.kotest.matchers.nulls
+    label: kotest
+  - import: io.kotest.matchers.booleans
+    label: kotest
+  - import: io.kotest.matchers.collections
+    label: kotest
+  - import: io.kotest.matchers.string
+    label: kotest
+  - import: io.kotest.matchers.types
+    label: kotest
+  - import: io.kotest.matchers.comparables
+    label: kotest
+  - import: io.kotest.assertions
+    label: kotest
+  - import: io.kotest.assertions.throwables
+    label: kotest
+names:
+  StringSpec: {effect: registration, registration: suite, variant: string}
+  FunSpec: {effect: registration, registration: suite, variant: fun}
+  DescribeSpec: {effect: registration, registration: suite, variant: describe}
+  test: {effect: registration, registration: test}
+  xtest: {effect: registration, registration: skip}
+  it: {effect: registration, registration: test}
+  xit: {effect: registration, registration: skip}
+  describe: {effect: registration, registration: suite}
+  xdescribe: {effect: registration, registration: skip}
+  context: {effect: registration, registration: suite}
+  xcontext: {effect: registration, registration: skip}
+  beforeEach: {effect: setup}
+  beforeTest: {effect: setup}
+  beforeSpec: {effect: setup}
+  afterEach: {effect: teardown}
+  afterTest: {effect: teardown}
+  afterSpec: {effect: teardown}
+  shouldBe: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldNotBe: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeSameInstanceAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldNotBeSameInstanceAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeTrue: {effect: check, kind: truthy, operands: {actual: 0}, fatal: true}
+  shouldBeFalse: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  shouldBeNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  shouldNotBeNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  shouldContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldNotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldHaveSize: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldHaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeEmpty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  shouldNotBeEmpty: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  shouldBeInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, short: condition, fatal: true}
+  shouldBeGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeGreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldBeLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
+  shouldThrow: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrowExactly: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrowAny: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrowMessage: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
+  shouldNotThrowAny: {effect: check, kind: condition, rest: true, fatal: true}
+  fail: {effect: failure, fatal: true}

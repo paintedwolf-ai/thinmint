@@ -76,7 +76,7 @@ def test_mutation():
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(plan, engine.Options{All: true, Severity: "low"})
+	r, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
