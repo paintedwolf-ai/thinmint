@@ -121,6 +121,7 @@ func javaAdapter() *adapter {
 			return kind(n) == "enhanced_for_statement"
 		},
 
+		catchClause: javaCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.javaLowerCall(u, n, add)
 		},

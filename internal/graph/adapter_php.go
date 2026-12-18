@@ -143,6 +143,7 @@ func phpAdapter() *adapter {
 			return kind(n) == "foreach_statement"
 		},
 
+		catchClause: phpCatchClause,
 		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 			return b.phpLowerCall(u, n, add)
 		},

@@ -119,6 +119,136 @@ test("throws", () => {
 	}
 }
 
+// Narrow exception handlers do not swallow test framework assertion failures,
+// so T624 withholds them while still reporting broad handlers across surfaces.
+func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
+	cases := []struct {
+		name, path, src string
+		want            bool
+	}{
+		{
+			name: "java broad Throwable",
+			path: "CatchTest.java",
+			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Throwable e) {} }\n}\n",
+			want: true,
+		},
+		{
+			name: "java narrow EOFException",
+			path: "CatchTest.java",
+			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (EOFException e) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "java narrow Exception",
+			path: "CatchTest.java",
+			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Exception e) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "kotlin broad Throwable",
+			path: "CatchTest.kt",
+			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: Throwable) {} }\n}\n",
+			want: true,
+		},
+		{
+			name: "kotlin narrow IOException",
+			path: "CatchTest.kt",
+			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: IOException) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "csharp broad Exception",
+			path: "CatchTests.cs",
+			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
+			want: true,
+		},
+		{
+			name: "csharp narrow InvalidOperationException",
+			path: "CatchTests.cs",
+			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (InvalidOperationException e) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "csharp filtered Exception",
+			path: "CatchTests.cs",
+			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) when (e.Message != null) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "ruby broad Exception",
+			path: "catch_test.rb",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue Exception\n    end\n  end\nend\n",
+			want: true,
+		},
+		{
+			name: "ruby narrow ArgumentError",
+			path: "catch_test.rb",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ArgumentError\n    end\n  end\nend\n",
+			want: false,
+		},
+		{
+			name: "ruby bare rescue",
+			path: "catch_test.rb",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue\n    end\n  end\nend\n",
+			want: false,
+		},
+		{
+			name: "php broad Throwable",
+			path: "CatchTest.php",
+			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\Throwable $e) {} }\n}\n",
+			want: true,
+		},
+		{
+			name: "php narrow InvalidArgumentException",
+			path: "CatchTest.php",
+			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\InvalidArgumentException $e) {} }\n}\n",
+			want: false,
+		},
+		{
+			name: "swift broad bare catch",
+			path: "CatchTests.swift",
+			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch {} }\n",
+			want: true,
+		},
+		{
+			name: "swift narrow pattern catch",
+			path: "CatchTests.swift",
+			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch MyError.bad {} }\n",
+			want: false,
+		},
+		{
+			name: "cpp broad catch ellipsis",
+			path: "catch_test.cc",
+			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (...) {} }\n",
+			want: true,
+		},
+		{
+			name: "cpp narrow runtime_error",
+			path: "catch_test.cc",
+			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (const std::runtime_error& e) {} }\n",
+			want: false,
+		},
+		{
+			name: "python tuple with AssertionError",
+			path: "test_catch.py",
+			src:  "def test_t():\n    try:\n        assert False\n    except (ValueError, AssertionError):\n        pass\n",
+			want: true,
+		},
+		{
+			name: "python narrow tuple",
+			path: "test_catch.py",
+			src:  "def test_t():\n    try:\n        assert False\n    except (ValueError, KeyError):\n        pass\n",
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		r := lossScan(t, nil, map[string]string{tc.path: tc.src})
+		if got := hasRule(r, "T624"); got != tc.want {
+			t.Errorf("%s: T624=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // With --compiler, a resolved cross-package Go function that returns a
 // nonempty literal excludes the empty path, while an unresolved callee does not.
 func TestT621GoCompilerNonemptyBound(t *testing.T) {
