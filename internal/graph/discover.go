@@ -59,6 +59,7 @@ type builder struct {
 	pyAssigned    map[string]bool
 	javaClasses   *javaClassIndex
 	kotlinClasses *kotlinClassIndex
+	csharpClasses *csharpClassIndex
 	goPackages    map[string]string
 	wrappers      map[string]rustForward
 	source

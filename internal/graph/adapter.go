@@ -129,6 +129,7 @@ func init() {
 		rustAdapter(),
 		javaAdapter(),
 		kotlinAdapter(),
+		csharpAdapter(),
 	} {
 		registerAdapter(a)
 	}

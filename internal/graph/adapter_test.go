@@ -10,7 +10,7 @@ import (
 )
 
 func TestRegisteredAdaptersValid(t *testing.T) {
-	want := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt"}
+	want := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs"}
 	surfaces := Surfaces()
 	if len(surfaces) != len(want) {
 		t.Fatalf("Surfaces() returned %d entries, want %d", len(surfaces), len(want))
@@ -70,6 +70,13 @@ func TestAdapterTestFileRules(t *testing.T) {
 		{"src/main/kotlin/com/example/CalcTests.kt", true},
 		{"src/main/kotlin/com/example/CalcSpec.kt", true},
 		{"src/main/kotlin/com/example/Calc.kt", false},
+		{"test/MyApp.Tests/Calc.cs", true},
+		{"test/MyApp.Test/Calc.cs", true},
+		{"test/MyApp.Specs/Calc.cs", true},
+		{"src/CalcTests.cs", true},
+		{"src/CalcTest.cs", true},
+		{"src/CalcSpecs.cs", true},
+		{"src/Calc.cs", false},
 	}
 	for _, tc := range cases {
 		if got := TestFile(tc.path); got != tc.want {

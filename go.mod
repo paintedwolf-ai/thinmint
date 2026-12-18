@@ -14,6 +14,7 @@ require (
 require github.com/tree-sitter/tree-sitter-java v0.23.5
 
 require github.com/tree-sitter-grammars/tree-sitter-kotlin v1.1.0
+require github.com/tree-sitter/tree-sitter-c-sharp v0.24.0
 
 require (
 	github.com/mattn/go-pointer v0.0.1 // indirect

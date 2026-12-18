@@ -1,0 +1,51 @@
+# FluentAssertions chains (FluentAssertions).
+# actual.Should() binds actual at position 0; chained matcher arguments follow.
+framework: fluentassertions
+surfaces: [cs]
+bind:
+  - import: FluentAssertions
+    label: fluentassertions
+  - import: FluentAssertions
+    export: Should
+    role: fluentassertions
+  - global: FluentAssertions
+    export: Should
+    role: fluentassertions
+names:
+  Be: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotBe: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeEquivalentTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotBeEquivalentTo: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeSameAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotBeSameAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
+  BeFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
+  BeNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
+  NotBeNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  BeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
+  NotBeEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  BeNullOrEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
+  NotBeNullOrEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  Contain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ContainSingle: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  StartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  EndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  Match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  MatchRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  HaveCount: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  HaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeGreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  BeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotBeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
+  BeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  NotBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
+  Throw: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowExactly: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  NotThrow: {effect: check, kind: condition, rest: true, fatal: true}
+  NotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
+  WithMessage: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
