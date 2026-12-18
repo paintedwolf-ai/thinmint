@@ -36,6 +36,7 @@ type Unit struct {
 	SourceHash  string   `json:"source_hash"`
 	Tier        string   `json:"tier"`
 	Rules       []string `json:"rules"`
+	Strongest   []string `json:"strongest,omitempty"`
 	Delta       *Delta   `json:"delta,omitempty"`
 }
 

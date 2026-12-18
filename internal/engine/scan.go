@@ -453,6 +453,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
+			g.strongest, g.completeProd = a.strongestProductionKinds(t)
 			if a.observationLimit {
 				r.cut(g, "observation limit")
 			}
@@ -505,10 +506,7 @@ func (r *Report) cut(g *Group, reason string) {
 }
 func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	var before string
-	if o.Diagnostics {
-		r.recordDiagnostics(g, t)
-	}
-	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Delta: g.delta}
+	unit := evaluation.Unit{Change: g.Change, Framework: t.Framework, Declaration: g.Test, Path: t.Path, Line: t.Line, SourceHash: hash, Language: t.Lang, Tier: "quiet", Rules: []string{}, Strongest: g.strongest, Delta: g.delta}
 	if t.Incomplete() || len(t.Checks) == 0 || len(g.Reasons) > 0 {
 		unit.Tier = "unresolved"
 	}
@@ -545,7 +543,11 @@ func (r *Report) include(g *Group, t *graph.Test, hash string, o Options) {
 	slices.Sort(unit.Rules)
 	r.Inventory = append(r.Inventory, unit)
 	g.Findings = keep
-	if len(keep) == 0 || levels[g.Severity] < levels[o.Severity] {
+	hasFindings := len(keep) > 0 && levels[g.Severity] >= levels[o.Severity]
+	if o.Diagnostics {
+		r.recordDiagnostics(g, t, hasFindings)
+	}
+	if !hasFindings {
 		return
 	}
 	slices.SortStableFunc(keep, func(a, b Finding) int {
