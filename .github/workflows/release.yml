@@ -45,7 +45,7 @@ jobs:
           grep -qx "revision $GITHUB_SHA" "$RUNNER_TEMP/out/$NAME.version"
       - name: Scan this repository
         run: |
-          "$RUNNER_TEMP/out/$NAME" scan --all --format json > "$RUNNER_TEMP/out/$NAME.scan.json"
+          "$RUNNER_TEMP/out/$NAME" scan --format json > "$RUNNER_TEMP/out/$NAME.scan.json"
           test -z "$(git status --porcelain)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

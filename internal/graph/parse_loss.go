@@ -78,7 +78,9 @@ var bindingFields = map[string][]string{
 	"global_statement": nil, "nonlocal_statement": nil,
 	"let_declaration": {"pattern"}, "const_item": {"name"}, "static_item": {"name"}, "function_item": {"name"},
 	"macro_definition": {"name"}, "struct_item": {"name"}, "enum_item": {"name"}, "use_declaration": nil,
-	"compound_assignment_expr": {"left"},
+	"compound_assignment_expr":   {"left"},
+	"local_variable_declaration": {"declarator"}, "enhanced_for_statement": {"name"},
+	"import_declaration": nil, "method_declaration": {"name"}, "field_declaration": {"declarator"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every
