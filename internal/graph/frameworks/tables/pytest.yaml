@@ -4,6 +4,7 @@ bind:
   - import: pytest
     label: pytest
 names:
+  fail: {effect: failure, fatal: true}
   skip: {effect: skip}
   raises: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
   warns: {effect: check, kind: throws, rest: true, context: expected_failure}

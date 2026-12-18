@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func parseFloatLiteral(v *graph.Value) (float64, bool) {
@@ -114,6 +115,56 @@ func normalizedInner(v *graph.Value) (*graph.Value, string) {
 	return nil, ""
 }
 
+func structurallyEqualValue(a, b *graph.Value) query.Truth {
+	if a == nil || b == nil {
+		return query.Unknown
+	}
+	if a == b {
+		return query.True
+	}
+	if a.Unknown || b.Unknown {
+		return query.Unknown
+	}
+	if la, okA := literal(a); okA {
+		if lb, okB := literal(b); okB {
+			return truth(la == lb)
+		}
+		return query.False
+	}
+	if a.Kind == "collection" && b.Kind == "collection" {
+		if len(a.Args) != len(b.Args) {
+			return query.False
+		}
+		for i := range a.Args {
+			res := structurallyEqualValue(a.Args[i], b.Args[i])
+			if res != query.True {
+				return res
+			}
+		}
+		return query.True
+	}
+	if a.Kind != "" && a.Kind == b.Kind && a.Name == b.Name && a.Raw == b.Raw && len(a.Args) == 0 && len(b.Args) == 0 && a.Origin == nil && b.Origin == nil {
+		return query.True
+	}
+	return query.Unknown
+}
+
+func equivalentOperations(a, b *graph.Operation) query.Truth {
+	if a == nil || b == nil || a.Target == "" || b.Target == "" {
+		return query.Unknown
+	}
+	if a.Target != b.Target || a.WriteState != b.WriteState || len(a.Arguments) != len(b.Arguments) {
+		return query.False
+	}
+	for i := range a.Arguments {
+		res := structurallyEqualValue(a.Arguments[i], b.Arguments[i])
+		if res != query.True {
+			return res
+		}
+	}
+	return query.True
+}
+
 func normalizedEquality(t *graph.Test, c *graph.Check) bool {
 	if c == nil || c.Idle || c.Inert || c.Kind != "equal" || len(c.Operands) != 2 {
 		return false
@@ -129,10 +180,18 @@ func normalizedEquality(t *graph.Test, c *graph.Check) bool {
 	if inner.Origin.ReturnsSet {
 		return false
 	}
-	// Withhold when another check constrains size (for set) or element order.
+	// Withhold when another check constrains size (for set), element order, or
+	// checks an equivalent call directly without normalization.
 	for _, other := range t.Checks {
 		if other == c || other.Idle || other.Inert {
 			continue
+		}
+		if other.Kind == "equal" && len(other.Operands) >= 2 {
+			for _, op := range other.Operands[:2] {
+				if op != nil && op.Origin != nil && equivalentOperations(inner.Origin, op.Origin) == query.True {
+					return false
+				}
+			}
 		}
 		if normKind == "set" && other.Kind == "length" && len(other.Operands) > 0 && other.Operands[0] == inner {
 			return false

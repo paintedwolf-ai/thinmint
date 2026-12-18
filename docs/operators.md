@@ -83,6 +83,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `empty_value(Value)`
 - `equality(Check)`
 - `equality_branch(Path)`
+- `equivalent(Operation, Operation)`
 - `equivalent_domain(Case, Case)`
 - `error_result(Value)`
 - `escapes(Effect)`

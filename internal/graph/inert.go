@@ -84,6 +84,9 @@ func (b *builder) inertExpression(u *unit, n *node) (event, bool) {
 	if expr == nil {
 		return event{}, false
 	}
+	if ev, ok := b.shortCircuitFailure(u, expr); ok {
+		return ev, true
+	}
 	if args, ok := b.comparisonOperands(expr); ok {
 		return event{at: b.span(expr), op: "check", name: "inert", variant: "discarded", expr: b.text(expr), args: args}, true
 	}
@@ -187,4 +190,110 @@ func (b *builder) inertUncalledWebMatcher(n *node) (event, bool) {
 		}
 	}
 	return event{}, false
+}
+
+func (b *builder) shortCircuitFailure(u *unit, expr *node) (event, bool) {
+	if expr == nil {
+		return event{}, false
+	}
+	var left, right *node
+	var op string
+	switch kind(expr) {
+	case "boolean_operator", "binary_expression", "binary":
+		left = field(expr, "left")
+		right = field(expr, "right")
+		if opNode := field(expr, "operator"); opNode != nil {
+			op = strings.TrimSpace(b.text(opNode))
+		}
+		if left == nil || right == nil {
+			ch := children(expr)
+			if len(ch) == 2 {
+				left, right = ch[0], ch[1]
+			}
+		}
+		if op == "" && expr.ChildCount() >= 3 {
+			op = strings.TrimSpace(b.text(expr.Child(1)))
+		}
+	case "elvis_expression":
+		ch := children(expr)
+		if len(ch) == 2 {
+			left, right, op = ch[0], ch[1], "?:"
+		}
+	default:
+		return event{}, false
+	}
+	if left == nil || right == nil || (op != "or" && op != "||" && op != "?:") {
+		return event{}, false
+	}
+	if b.isShortCircuitFailureCall(u, right) {
+		ev := b.predicate(left, false)
+		ev.at = b.span(expr)
+		ev.expr = b.text(expr)
+		return ev, true
+	}
+	if args, ok := b.comparisonOperands(left); ok {
+		return event{at: b.span(expr), op: "check", name: "inert", variant: "discarded", expr: b.text(expr), args: args}, true
+	}
+	return event{}, false
+}
+
+func (b *builder) isShortCircuitFailureCall(u *unit, n *node) bool {
+	if n == nil {
+		return false
+	}
+	for kind(n) == "parenthesized_expression" || kind(n) == "parenthesized_statements" {
+		n = n.NamedChild(0)
+	}
+	if n == nil {
+		return false
+	}
+	switch kind(n) {
+	case "call", "call_expression", "method_invocation", "invocation_expression", "function_call_expression", "member_call_expression":
+		fn := field(n, "function")
+		if fn == nil {
+			fn = field(n, "name")
+		}
+		name := b.text(fn)
+		if name == "" {
+			name = b.text(n)
+		}
+		if b.lang == "py" {
+			if e, ok := b.pythonImportEntry(name); ok && e.Effect == "failure" {
+				return true
+			}
+		}
+		if b.bindings != nil && b.bindings.web != nil {
+			if e, ok := b.webAssert(n); ok && (e.op == "fail" || e.op == "throw") {
+				return true
+			}
+		}
+		if strings.Contains(name, "->") || strings.Contains(name, ".") {
+			if i := strings.LastIndexAny(name, ">."); i >= 0 {
+				method := name[i+1:]
+				if _, _, e, ok := b.fw.Name(b.lang, "receiver", "$this", method); ok && e.Effect == "failure" {
+					return true
+				}
+				if _, _, e, ok := b.fw.Name(b.lang, "receiver", "self", method); ok && e.Effect == "failure" {
+					return true
+				}
+				if _, _, e, ok := b.fw.Name(b.lang, "qualifier", name[:i], method); ok && e.Effect == "failure" {
+					return true
+				}
+			}
+		}
+		if _, _, e, ok := b.fw.Name(b.lang, "global", "", name); ok && e.Effect == "failure" {
+			return true
+		}
+	case "macro_invocation":
+		if b.text(field(n, "macro")) == "panic" {
+			return true
+		}
+	case "identifier":
+		if b.lang == "rb" {
+			if _, _, e, ok := b.fw.Name("rb", "global", "", b.text(n)); ok && e.Effect == "failure" {
+				return true
+			}
+		}
+	}
+	return false
 }

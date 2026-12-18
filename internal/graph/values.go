@@ -10,12 +10,13 @@ import (
 )
 
 type analysis struct {
-	p       *program
-	test    *Test
-	active  map[*unit]bool
-	budget  int
-	targets int
-	state   int
+	p          *program
+	test       *Test
+	active     map[*unit]bool
+	budget     int
+	targets    int
+	state      int
+	writeState int
 }
 
 type frame struct {
@@ -219,7 +220,7 @@ func (f *frame) resolve(x term) *Value {
 }
 
 func (f *frame) call(v *Value) {
-	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
+	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}, WriteState: f.writeState}
 	v.Origin = o
 	ad := adapterFor(f.u.lang)
 	if ad.onCallOp != nil {
@@ -231,6 +232,9 @@ func (f *frame) call(v *Value) {
 		}
 	}
 	defer func() {
+		if len(o.Effects) > 0 {
+			f.writeState++
+		}
 		if !o.Pure {
 			if o.Configuration == nil && !o.MockSetup {
 				clear(f.mocks)
@@ -522,6 +526,7 @@ func (f *frame) write(e event) {
 	}
 	clear(f.mocks)
 	f.state++
+	f.writeState++
 	x := e.args[0]
 	if x.kind == "expression_list" && len(x.args) > 0 {
 		x = x.args[0]
@@ -785,6 +790,9 @@ func (f *frame) run(events []event) {
 			v := f.resolve(e.args[0])
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
+				if !v.Origin.Pure {
+					f.writeState++
+				}
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
