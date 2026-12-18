@@ -74,4 +74,10 @@ names:
   output: {effect: check, kind: condition, rest: true, fatal: true}
   receive: {effect: interaction, kind: interaction, rest: true, fatal: true}
   have_received: {effect: interaction, kind: interaction, rest: true, fatal: true}
+  double: {effect: double}
+  instance_double: {effect: double}
+  class_double: {effect: double}
+  object_double: {effect: double}
+  spy: {effect: double, auto_members: true}
+  anything: {effect: wildcard}
   fail: {effect: failure, fatal: true}

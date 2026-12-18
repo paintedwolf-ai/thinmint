@@ -89,3 +89,7 @@ names:
   expectExceptionObject: {effect: expected_failure}
   expectNotToPerformAssertions: {effect: none}
   addToAssertionCount: {effect: none}
+  createMock: {effect: double}
+  createStub: {effect: double}
+  getMockBuilder: {effect: double}
+  anything: {effect: wildcard}

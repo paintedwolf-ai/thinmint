@@ -87,7 +87,7 @@ func Registry() query.Registry {
 	add("contains", "[]T", "T")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
 	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert", "Check")
-	add("error_result literal immutable tracked_read killed text empty_value boolean number", "Value")
+	add("error_result literal immutable tracked_read killed text empty_value boolean number wildcard", "Value")
 	add("production pure total transforms mock_setup", "Operation")
 	add("same_target same_inputs same_state", "Operation", "Operation")
 	add("overwrites", "Operation", "Value")

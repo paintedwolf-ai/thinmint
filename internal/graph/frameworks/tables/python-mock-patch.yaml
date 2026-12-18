@@ -1,10 +1,16 @@
-# Python unittest.mock patching context managers.
+# Python unittest.mock patching context managers, double constructors and matchers.
 framework: python-mock-patch
 surfaces: [py]
 bind:
   - import: unittest.mock
+  - import: mock
 names:
   patch: {effect: scoped_state}
   patch.object: {effect: scoped_state}
   patch.dict: {effect: scoped_state}
   patch.multiple: {effect: scoped_state}
+  Mock: {effect: double, auto_members: true}
+  MagicMock: {effect: double, auto_members: true}
+  AsyncMock: {effect: double, auto_members: true}
+  create_autospec: {effect: double}
+  ANY: {effect: wildcard}

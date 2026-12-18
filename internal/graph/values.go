@@ -121,11 +121,20 @@ func (f *frame) resolve(x term) *Value {
 		for _, p := range v.Args[0].Args {
 			if p.Kind == "pair" && p.Name == x.name && len(p.Args) == 2 {
 				v.Deps = append(v.Deps, p.Args[1])
+				if p.Args[1].Double {
+					v.Double = true
+					v.DoubleAutoMembers = p.Args[1].DoubleAutoMembers
+				}
 			}
+		}
+		if v.Args[0].Double && v.Args[0].DoubleAutoMembers {
+			v.Double = true
+			v.DoubleAutoMembers = true
 		}
 		if target := f.projectMethodTarget(&Value{Name: x.raw}); target != nil && !target.unknown {
 			v.AlwaysTruthy = true
 		}
+		f.resolveWildcardValue(v)
 	}
 	if x.kind == "id" {
 		if f.caller == nil && f.u.testingParam != "" && x.raw == f.u.testingParam {
@@ -142,6 +151,7 @@ func (f *frame) resolve(x term) *Value {
 		if !slices.Contains(f.u.params, x.raw) && f.p.resolve(f.u, x.raw) != nil {
 			v.AlwaysTruthy = true
 		}
+		f.resolveWildcardValue(v)
 		f.vars[x.raw] = v
 	}
 	if x.kind == "call" {
@@ -196,7 +206,7 @@ func (f *frame) call(v *Value) {
 	}
 	defer func() {
 		if !o.Pure {
-			if o.Configuration == nil {
+			if o.Configuration == nil && !o.MockSetup {
 				clear(f.mocks)
 			}
 			f.state++
@@ -209,6 +219,9 @@ func (f *frame) call(v *Value) {
 		o.Target = "mock:" + v.Name
 		o.Configuration = mock.Origin
 		o.AsyncResponse = mock.Origin.AsyncResponse
+		return
+	}
+	if f.resolveDoubleCall(v, o) {
 		return
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
@@ -523,6 +536,19 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 		}
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, Operands: ops}
+	if len(ops) >= 2 && ops[0] != nil && ops[1] != nil {
+		if isValueCheckKind(c.Kind) && ops[1].Wildcard {
+			c.Kind = "present"
+			c.Variant = "wildcard"
+		} else if c.Kind == "equal" && ops[0].Wildcard && !ops[1].Wildcard {
+			c.Kind = "present"
+			c.Variant = "wildcard"
+			c.Operands = []*Value{ops[1], ops[0]}
+		} else if c.Kind == "subset" && c.Variant == "object" && ops[1].Kind == "collection" && len(ops[1].Args) == 0 {
+			c.Kind = "present"
+			c.Variant = "empty_pattern"
+		}
+	}
 	if e.hasMsg {
 		c.Message = f.resolve(e.msg)
 	}

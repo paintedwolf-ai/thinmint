@@ -153,6 +153,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `used(Value)`
 - `varying_input(Case, Case)`
 - `verifies_invocation(Check, Operation)`
+- `wildcard(Value)`
 
 ## Witnesses and allowed subjects
 
