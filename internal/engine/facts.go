@@ -228,6 +228,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "same_spelling":
 			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
 		case "positive_constant":
+			if v.Kind == "constant" && v.Variant == "always_true" {
+				return query.True
+			}
+			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
+				return query.True
+			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
 			return truth(v.Kind != "condition")
@@ -409,6 +415,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == "bool")
+	case "number":
+		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":

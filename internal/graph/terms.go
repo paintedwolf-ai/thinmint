@@ -1,6 +1,9 @@
 package graph
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
 func children(n *node) []*node {
@@ -56,11 +59,18 @@ func (s source) term(n *node, d int) term {
 		}
 	case "await_expression", "try_expression":
 		if expr := field(n, "expr"); expr != nil {
-			return s.term(expr, d+1)
+			inner := s.term(expr, d+1)
+			if kind(n) == "await_expression" {
+				inner.awaited = true
+			}
+			return inner
 		}
 		t.kind = "call"
 		t.name = map[string]string{"await_expression": "await", "try_expression": "?"}[kind(n)]
 		t.args = s.terms(children(n), d+1)
+		if kind(n) == "await_expression" && len(t.args) == 1 {
+			t.args[0].awaited = true
+		}
 	case "pair", "keyed_element", "field_initializer":
 		t.kind = "pair"
 		t.args = s.terms(children(n), d+1)
@@ -363,7 +373,11 @@ func (s source) term(n *node, d int) term {
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
 		if _, ok := ParseInt(strings.ReplaceAll(strings.TrimRight(t.raw, "uUlL"), "'", "")); ok {
 			t.kind = "number"
+		} else if _, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimRight(t.raw, "fFdDmM"), "_", ""), 64); err == nil {
+			t.kind = "float"
 		}
+	case "float", "float_literal", "decimal_floating_point_literal", "real_literal":
+		t.kind = "float"
 	case "true", "false", "boolean", "boolean_literal":
 		t.kind = "bool"
 	case "nil", "nil_literal", "null", "null_literal", "none", "undefined":
@@ -371,6 +385,12 @@ func (s source) term(n *node, d int) term {
 	case "condition_clause":
 		if v := field(n, "value"); v != nil {
 			return s.term(v, d+1)
+		}
+	case "await":
+		if n.NamedChildCount() >= 1 {
+			inner := s.term(n.NamedChild(0), d+1)
+			inner.awaited = true
+			return inner
 		}
 	case "parenthesized_expression", "parenthesized_statements", "expression_list":
 		if n.NamedChildCount() == 1 {
@@ -608,7 +628,16 @@ func (s source) predicate(n *node, neg bool) event {
 		return plain
 	}
 	switch kind(n) {
-	case "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression", "infix_expression":
+	case "tuple", "list", "array", "array_expression", "array_literal":
+		if n.NamedChildCount() > 0 {
+			plain.name = "constant"
+			plain.variant = "always_true"
+			if neg {
+				plain.variant = "negated"
+			}
+			plain.args = []term{s.term(n, 0)}
+		}
+	case "boolean_operator", "disjunction_expression", "conjunction_expression", "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression", "infix_expression":
 		var operands []*node
 		if lhs, rhs := field(n, "lhs"), field(n, "rhs"); lhs != nil && rhs != nil {
 			operands = []*node{lhs, rhs}
@@ -626,6 +655,25 @@ func (s source) predicate(n *node, neg bool) event {
 			op = s.text(n.Child(1))
 		}
 		a, b := s.term(operands[0], 0), s.term(operands[1], 0)
+		isTrue := func(t term) bool { return t.kind == "bool" && strings.ToLower(t.raw) == "true" }
+		if (op == "or" || op == "||") && (isTrue(a) || isTrue(b)) {
+			plain.name = "constant"
+			plain.variant = "always_true"
+			if neg {
+				plain.variant = "negated"
+			}
+			plain.args = []term{s.term(n, 0)}
+			return plain
+		}
+		if (op == "and" || op == "&&") && isTrue(a) && isTrue(b) {
+			plain.name = "constant"
+			plain.variant = "always_true"
+			if neg {
+				plain.variant = "negated"
+			}
+			plain.args = []term{s.term(n, 0)}
+			return plain
+		}
 		switch {
 		case op == "<" || op == ">" || op == "<=" || op == ">=":
 			plain.name = map[string]string{"<": "lt", ">": "gt", "<=": "le", ">=": "ge"}[op]

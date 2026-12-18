@@ -24,7 +24,7 @@ func Registry() query.Registry {
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
-			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "operands": "[]Value"},
+			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value"},
 			"CheckPair":             {"left": "Check", "right": "Check"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
@@ -87,7 +87,7 @@ func Registry() query.Registry {
 	add("contains", "[]T", "T")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
 	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction", "Check")
-	add("error_result literal immutable tracked_read killed text empty_value boolean", "Value")
+	add("error_result literal immutable tracked_read killed text empty_value boolean number", "Value")
 	add("production pure total transforms mock_setup", "Operation")
 	add("same_target same_inputs same_state", "Operation", "Operation")
 	add("overwrites", "Operation", "Value")

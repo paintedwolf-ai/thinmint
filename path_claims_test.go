@@ -249,6 +249,139 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 	}
 }
 
+func TestTF03ConstantChecksAndT410(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		rule  string
+		want  bool
+	}{
+		{
+			name: "python tuple condition T405",
+			files: map[string]string{
+				"test_t.py": "def test_tuple():\n    assert (price(100, 0.2) == 121.0, 'tax')\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python parenthesized condition with message control",
+			files: map[string]string{
+				"test_t.py": "def test_paren():\n    assert (price(100, 0.2) == 121.0), 'tax'\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python disjunction with True T405",
+			files: map[string]string{
+				"test_t.py": "def test_or():\n    assert x == 1 or True\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python disjunction computed control",
+			files: map[string]string{
+				"test_t.py": "def test_or_ctrl():\n    assert x or y\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "js disjunction with true T405",
+			files: map[string]string{
+				"or.test.js": "import assert from 'node:assert';\nit('or', () => { assert.ok(x === 1 || true); });\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python unawaited async call T405",
+			files: map[string]string{
+				"svc.py":    "async def fetch_total(cart):\n    return 1\n",
+				"test_s.py": "from svc import fetch_total\ndef test_unawaited():\n    assert fetch_total(cart)\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python awaited async call control",
+			files: map[string]string{
+				"svc.py":    "async def fetch_total(cart):\n    return 1\n",
+				"test_s.py": "from svc import fetch_total\nasync def test_awaited():\n    assert await fetch_total(cart)\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python method reference not called T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    def is_valid(self):\n        return True\n",
+				"test_c.py": "from cart import Cart\ndef test_ref():\n    obj = Cart()\n    assert obj.is_valid\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python fresh class without __bool__ T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    def total(self):\n        return 1\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python fresh class with __bool__ control",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    def __bool__(self):\n        return False\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python assertTrue with numeric message T410",
+			files: map[string]string{
+				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 121.0)\n",
+			},
+			rule: "T410",
+			want: true,
+		},
+		{
+			name: "python assertTrue with text message control",
+			files: map[string]string{
+				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 'positive price')\n",
+			},
+			rule: "T410",
+			want: false,
+		},
+		{
+			name: "node assert.ok with numeric message T410",
+			files: map[string]string{
+				"ok.test.js": "import assert from 'node:assert';\nit('x', () => { assert.ok(actual, 5); });\n",
+			},
+			rule: "T410",
+			want: true,
+		},
+		{
+			name: "php assertTrue with numeric message T410",
+			files: map[string]string{
+				"MsgTest.php": "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testX(): void { $this->assertTrue($got, 42); }\n}\n",
+			},
+			rule: "T410",
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		r := lossScan(t, nil, tc.files)
+		if got := hasRule(r, tc.rule); got != tc.want {
+			t.Errorf("%s: %s=%v, want %v", tc.name, tc.rule, got, tc.want)
+		}
+	}
+}
+
 // With --compiler, a resolved cross-package Go function that returns a
 // nonempty literal excludes the empty path, while an unresolved callee does not.
 func TestT621GoCompilerNonemptyBound(t *testing.T) {

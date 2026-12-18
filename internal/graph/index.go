@@ -36,6 +36,7 @@ type module struct {
 	globals        []string
 	classes        map[int]classScope
 	bases          map[string]string
+	truthHooks     map[string]bool
 	tsSource       string
 	tsTargets      map[tsCall]string
 	exports        map[string]string
