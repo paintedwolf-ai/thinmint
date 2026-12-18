@@ -60,7 +60,7 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if controls.Run.Tests != len(cases) || len(controls.Groups) != 0 {
-		t.Fatalf("stronger checks did not clear: %+v", controls.Inventory)
+		t.Fatalf("stronger checks did not clear: %+v", controls.Groups)
 	}
 }
 
@@ -118,7 +118,7 @@ func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}
 	scanRevisions(t, files, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if len(r.Groups) != len(files) {
-		t.Fatal(r.Inventory)
+		t.Fatal(r.Groups)
 	}
 	for _, g := range r.Groups {
 		if w := g.Findings[0].Witness; w.Type != "shape" || w.Value == "" {
@@ -155,7 +155,7 @@ func TestRange(t *testing.T){
 	for _, compiler := range []bool{false, true} {
 		r := scanCurrent(t, engine.Options{Compiler: compiler, Rules: []string{"T309"}})
 		if len(r.Groups) != 1 {
-			t.Fatal(compiler, r.Inventory)
+			t.Fatal(compiler, r.Groups)
 		}
 		f := r.Groups[0].Findings[0]
 		linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })

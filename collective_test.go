@@ -82,12 +82,12 @@ it.each([10,11])("row",n=>{expect(inc(n)).toBeGreaterThan(0)})`
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(r.Diagnostics) != len(r.Inventory) || len(r.Inventory) != r.Run.Tests {
-			t.Fatal("incomplete inventory")
+		if len(r.Diagnostics) != r.Run.Tests {
+			t.Fatal("incomplete diagnostics")
 		}
-		for i, u := range r.Inventory {
-			if u.Declaration != r.Diagnostics[i].Test || u.Path != r.Diagnostics[i].Declaration.Path {
-				t.Fatal("scrambled inventory")
+		for i, d := range r.Diagnostics {
+			if d.Test == "" || d.Declaration.Path == "" || i > 0 && d.Declaration.Path < r.Diagnostics[i-1].Declaration.Path {
+				t.Fatalf("missing or out-of-order declaration: %+v", d)
 			}
 		}
 		return r
@@ -103,15 +103,10 @@ it.each([10,11])("row",n=>{expect(inc(n)).toBeGreaterThan(0)})`
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			counts[g.Language+"/"+f.Rule.ID]++
-			seen := false
-			for _, u := range r.Inventory {
-				if u.Path == g.Declaration.Path && u.Declaration == g.Test && u.Tier == g.Severity && slices.Contains(u.Rules, f.Rule.ID) {
-					seen = true
-					break
-				}
-			}
-			if !seen {
-				t.Errorf("finding missing from inventory: %s %s", g.Test, f.Rule.ID)
+			if !slices.ContainsFunc(r.Diagnostics, func(d engine.Diagnostic) bool {
+				return d.Declaration == g.Declaration && d.Test == g.Test
+			}) {
+				t.Errorf("missing diagnostics for %s", g.Test)
 			}
 			if g.Language == "py" && !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path != f.Span.Path }) {
 				t.Errorf("missing peer declaration: %+v", f)

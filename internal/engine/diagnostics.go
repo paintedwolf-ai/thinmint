@@ -9,27 +9,17 @@ import (
 )
 
 type Diagnostic struct {
-	Change       string          `json:"change,omitempty"`
-	Trace        *operationTrace `json:"-"`
-	HasFindings  bool            `json:"-"`
-	CompleteProd bool            `json:"-"`
-	Strongest    []string        `json:"-"`
-	Stage        string          `json:"stage"`
-	Language     string          `json:"language"`
-	Framework    string          `json:"framework"`
-	Test         string          `json:"test"`
-	Declaration  graph.Span      `json:"declaration"`
-	Checks       int             `json:"checks"`
-	Skipped      bool            `json:"skipped"`
-	Unresolved   bool            `json:"unresolved"`
-	Causes       []Cause         `json:"causes"`
-}
-type QuietDeclaration struct {
-	Test        string     `json:"test"`
-	Declaration graph.Span `json:"declaration"`
-	Framework   string     `json:"framework"`
-	Checks      int        `json:"checks"`
-	Kinds       []string   `json:"kinds"`
+	Change      string          `json:"change,omitempty"`
+	Trace       *operationTrace `json:"-"`
+	Stage       string          `json:"stage"`
+	Language    string          `json:"language"`
+	Framework   string          `json:"framework"`
+	Test        string          `json:"test"`
+	Declaration graph.Span      `json:"declaration"`
+	Checks      int             `json:"checks"`
+	Skipped     bool            `json:"skipped"`
+	Unresolved  bool            `json:"unresolved"`
+	Causes      []Cause         `json:"causes"`
 }
 type Cause struct {
 	Reason string           `json:"reason"`
@@ -37,8 +27,8 @@ type Cause struct {
 	Shape  *graph.CallShape `json:"shape,omitempty"`
 }
 
-func (r *Report) recordDiagnostics(g *Group, t *graph.Test, hasFindings bool) {
-	d := Diagnostic{Change: g.Change, Trace: g.trace, HasFindings: hasFindings, CompleteProd: g.completeProd, Strongest: g.strongest, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete()}
+func diagnostic(g *Group, t *graph.Test) Diagnostic {
+	d := Diagnostic{Change: g.Change, Trace: g.trace, Language: t.Lang, Framework: t.Framework, Test: g.Test, Declaration: g.Declaration, Checks: len(t.Checks), Skipped: t.Skipped, Unresolved: t.Incomplete()}
 	for _, reason := range g.Reasons {
 		site := t.ReasonSites[reason]
 		if site.Path == "" {
@@ -90,7 +80,7 @@ func (r *Report) recordDiagnostics(g *Group, t *graph.Test, hasFindings bool) {
 	default:
 		d.Stage = "modeled"
 	}
-	r.Diagnostics = append(r.Diagnostics, d)
+	return d
 }
 
 type OperationObservation struct {
@@ -156,16 +146,15 @@ type Totals struct {
 }
 
 type Breakdown struct {
-	Observations  []OperationObservation                   `json:"observations"`
-	Run           Run                                      `json:"run"`
-	Languages     map[string]map[string]*Totals            `json:"languages"`
-	Affected      []Diagnostic                             `json:"affected"`
-	QuietComplete map[string]map[string][]QuietDeclaration `json:"quiet_complete"`
+	Observations []OperationObservation        `json:"observations"`
+	Run          Run                           `json:"run"`
+	Languages    map[string]map[string]*Totals `json:"languages"`
+	Affected     []Diagnostic                  `json:"affected"`
 }
 
-// Each reason counts a declaration at most once. Different reasons can overlap.
+// Stages partition declarations. Causes can overlap or occur at several sites.
 func (r *Report) Breakdown() Breakdown {
-	b := Breakdown{Observations: []OperationObservation{}, Run: r.Run, Languages: map[string]map[string]*Totals{}, Affected: []Diagnostic{}, QuietComplete: map[string]map[string][]QuietDeclaration{}}
+	b := Breakdown{Observations: []OperationObservation{}, Run: r.Run, Languages: map[string]map[string]*Totals{}, Affected: []Diagnostic{}}
 	for _, d := range r.Diagnostics {
 		byFramework := b.Languages[d.Language]
 		if byFramework == nil {
@@ -216,23 +205,6 @@ func (r *Report) Breakdown() Breakdown {
 				if cause.Shape != nil {
 					row.Shapes[cause.Reason+" ["+cause.Shape.String()+"]"]++
 				}
-			}
-		}
-		if !d.HasFindings && !d.Skipped && d.CompleteProd && len(d.Strongest) > 0 {
-			top := strongestKind(d.Strongest)
-			if top != "" {
-				byKind := b.QuietComplete[d.Language]
-				if byKind == nil {
-					byKind = map[string][]QuietDeclaration{}
-					b.QuietComplete[d.Language] = byKind
-				}
-				byKind[top] = append(byKind[top], QuietDeclaration{
-					Test:        d.Test,
-					Declaration: d.Declaration,
-					Framework:   d.Framework,
-					Checks:      d.Checks,
-					Kinds:       d.Strongest,
-				})
 			}
 		}
 	}

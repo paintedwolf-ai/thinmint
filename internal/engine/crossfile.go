@@ -4,13 +4,11 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// Reserve the original inventory position. Include the group exactly once,
-// after all findings are known, so filtering and diagnostics see the same set.
+// Delay filtering until cross-file comparisons have contributed their findings.
 type pendingCase struct {
 	part  *Report
 	test  *graph.Test
@@ -22,25 +20,14 @@ func (r *Report) deferCase(t *graph.Test, g *Group, o Options) pendingCase {
 	copy := *t
 	copy.Values = nil
 	copy.Dependencies = nil
-	ix := len(r.Inventory)
-	r.Inventory = append(r.Inventory, evaluation.Unit{})
+	ix := len(r.Diagnostics)
 	if o.Diagnostics {
 		r.Diagnostics = append(r.Diagnostics, Diagnostic{})
 	}
 	return pendingCase{r, &copy, g, ix}
 }
-func (c pendingCase) finish(current *snapshot, o Options) {
-	part := c.part
-	i := len(part.Inventory)
-	part.include(c.group, c.test, current.files[c.test.Path], o)
-	part.Inventory[c.index] = part.Inventory[i]
-	part.Inventory = part.Inventory[:i]
-	if o.Diagnostics {
-		part.Diagnostics[c.index] = part.Diagnostics[i]
-		part.Diagnostics = part.Diagnostics[:i]
-	}
-}
-func (r *Report) finishFamilies(p *query.Plan, o Options, current *snapshot, pending [][]pendingCase) {
+
+func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCase) {
 	families := map[string][]*graph.Test{}
 	groups := map[*graph.Test]*Group{}
 	for _, file := range pending {
@@ -65,7 +52,10 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, current *snapshot, pen
 	r.compareFamilies(p, families, groups, true)
 	for _, file := range pending {
 		for _, c := range file {
-			c.finish(current, o)
+			c.part.include(c.group, o)
+			if o.Diagnostics {
+				c.part.Diagnostics[c.index] = diagnostic(c.group, c.test)
+			}
 		}
 	}
 }

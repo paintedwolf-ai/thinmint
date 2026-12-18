@@ -215,13 +215,6 @@ func redact(r *engine.Report) {
 			c.Site.Path = path(c.Site.Path)
 		}
 	}
-	for i := range r.Inventory {
-		u := &r.Inventory[i]
-		u.SourceHash = token("digest", u.SourceHash)
-		u.Path = path(u.Path)
-		u.Declaration = token("test", u.Declaration)
-		u.Framework = token("framework", u.Framework)
-	}
 	for _, g := range r.Groups {
 		g.ID = token("group", g.ID)
 		g.Test = token("test", g.Test)
@@ -235,7 +228,6 @@ func redact(r *engine.Report) {
 			if f.Binding != "" {
 				f.Binding = token("binding", g.ID+"."+f.Binding)
 			}
-			f.BindingKey = token("binding-key", f.BindingKey)
 			f.Span.Path = path(f.Span.Path)
 			for i, s := range f.Related {
 				f.Related[i].Path = path(s.Path)

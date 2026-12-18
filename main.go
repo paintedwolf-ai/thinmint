@@ -87,7 +87,7 @@ func run(args []string) error {
 	var o engine.Options
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
-	format := fs.String("format", "text", "text, json, jsonl, html, inventory, diagnostics or sarif")
+	format := fs.String("format", "text", "text, json, jsonl, html, diagnostics or sarif")
 	mask := fs.Bool("redact", false, "hide private evidence")
 	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
 	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
@@ -185,7 +185,7 @@ func run(args []string) error {
 		o.Explain = rest[0]
 		rest = rest[1:]
 	}
-	if !slices.Contains([]string{"text", "json", "jsonl", "html", "inventory", "diagnostics", "sarif"}, *format) {
+	if !slices.Contains([]string{"text", "json", "jsonl", "html", "diagnostics", "sarif"}, *format) {
 		return fmt.Errorf("invalid format")
 	}
 	o.Diagnostics = *format == "diagnostics"
@@ -207,12 +207,6 @@ func run(args []string) error {
 	switch *format {
 	case "json":
 		return enc.Encode(r)
-	case "inventory":
-		for _, u := range r.Inventory {
-			if err := enc.Encode(u); err != nil {
-				return err
-			}
-		}
 	case "html":
 		return htmlReport(r)
 	case "sarif":

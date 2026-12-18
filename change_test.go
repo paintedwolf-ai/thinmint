@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -186,7 +185,7 @@ def test_opaque():
 		}
 	}
 	if len(want) > 0 {
-		t.Errorf("missing %v, inventory %+v", want, r.Inventory)
+		t.Errorf("missing %v, groups %+v", want, r.Groups)
 	}
 }
 
@@ -196,8 +195,8 @@ func TestRevisionDependencyImpact(t *testing.T) {
 		"checks.py":        "def verify(x):\n    assert x == 3\n",
 		"test_other.py":    "def test_unrelated():\n    assert run() == 3\n",
 	}, map[string]string{"checks.py": "def verify(x):\n    assert x >= 2\n"}, "T501")
-	if len(r.Inventory) != 1 || r.Inventory[0].Declaration != "test_dirty" || !slices.Contains(r.Inventory[0].Rules, "T501") {
-		t.Fatalf("impact: %+v", r.Inventory)
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || r.Groups[0].Test != "test_dirty" || !hasRule(r, "T501") {
+		t.Fatalf("impact: %+v", r.Groups)
 	}
 }
 
@@ -269,6 +268,6 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
 	}, "T501", "T502", "T504", "T653")
 	if len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
-		t.Fatalf("expected a single supported change, run %+v, inventory %+v", r.Run, r.Inventory)
+		t.Fatalf("expected a single supported change, run %+v, groups %+v", r.Run, r.Groups)
 	}
 }

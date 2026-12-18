@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/evaluation"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -270,20 +269,6 @@ func (c *change) replay(x answer, before bool) query.Truth {
 		return query.Unknown
 	}
 	return b.replay(x)
-}
-
-// checkDelta counts checks retained, added and removed between paired
-// declarations with the residual comparison the change rules use. Checks
-// hidden behind unresolved analysis are not counted, so an incomplete side
-// marks the counts as a lower bound.
-func checkDelta(before, after *graph.Test, sourcesChanged bool) *evaluation.Delta {
-	removed := residual(before.Checks, after.Checks)
-	added := residual(after.Checks, before.Checks)
-	return &evaluation.Delta{Retained: len(before.Checks) - len(removed), Added: len(added), Removed: len(removed), SourcesChanged: sourcesChanged, Complete: !before.Incomplete() && !after.Incomplete()}
-}
-
-func parseLoss(t *graph.Test) bool {
-	return t.ParseLoss() || slices.Contains(t.Reasons, "parse error")
 }
 
 func delta(before, after *graph.Test) *change {

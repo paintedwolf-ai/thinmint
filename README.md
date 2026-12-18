@@ -18,7 +18,7 @@ For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai
 
 Run `thinmint scan` from the root of a Git project. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`, including JSON, JSONL, SARIF and offline HTML.
 
-Bundled rules report observations pending independent evaluation. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
+Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
 Text and HTML [group repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments. Redacted IDs are local to one report.
 
@@ -28,7 +28,7 @@ Text and HTML [group repeated evidence](docs/analysis.md#repeated-evidence). For
 - Add `--direct` to a comparison for added and modified declarations only. Combine `--at REV` with `--changed BASE` to [compare two commits](docs/analysis.md#revision-selection) without checking them out.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Keep reports private. `--redact` hides source payloads and replaces names and paths with local tokens. Positions and rule IDs remain visible.
-- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests, or [inventory](docs/evaluation.md) for local studies.
+- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 
@@ -44,7 +44,7 @@ Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/an
 
 Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml). When the registry changes, regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference`.
 
-Use inert examples where one semantic change distinguishes a weak check from a useful one. Measure detector changes on pinned open-source repositories with [strengthened-test pairs](docs/evaluation.md#strengthened-test-pairs), and review candidates and quiet cases there.
+Use inert examples where one semantic change distinguishes a weak check from a useful one.
 
 ## License and contributions
 

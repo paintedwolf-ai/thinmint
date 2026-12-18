@@ -115,7 +115,7 @@ def test_third():
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := engine.Scan(p, engine.Options{Severity: "low"})
+	report, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,15 +123,16 @@ def test_third():
 		t.Run(c.name, func(t *testing.T) {
 			path := "test_" + c.name + ".py"
 			var hits []string
-			var analyzed bool
-			for _, u := range report.Inventory {
-				if u.Path != path {
+			analyzed := slices.ContainsFunc(report.Diagnostics, func(d engine.Diagnostic) bool { return d.Declaration.Path == path })
+			for _, g := range report.Groups {
+				if g.Declaration.Path != path {
 					continue
 				}
-				analyzed = true
-				hits = append(hits, u.Rules...)
-				if u.Declaration == "test_first" && slices.Contains(u.Rules, "T402") {
-					t.Error("unrelated case used as family anchor")
+				for _, f := range g.Findings {
+					hits = append(hits, f.Rule.ID)
+					if g.Test == "test_first" && f.Rule.ID == "T402" {
+						t.Error("unrelated case used as family anchor")
+					}
 				}
 			}
 			if c.name == "unrelated" {
@@ -186,8 +187,8 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Inventory) != 3 || len(report.Groups) != 1 || report.Groups[0].Test != "external" {
-		t.Fatalf("unexpected loop witnesses %+v", report.Inventory)
+	if report.Run.Tests != 3 || len(report.Groups) != 1 || report.Groups[0].Test != "external" {
+		t.Fatalf("unexpected loop witnesses %+v", report.Groups)
 	}
 }
 
@@ -216,16 +217,16 @@ it("parsed",()=>{const raw=readFileSync("data.txt","utf8"); expect(parse(raw)).t
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{Severity: "low", Rules: []string{"T101"}})
+	r, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true, Rules: []string{"T101"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Inventory) != 12 {
-		t.Fatalf("missing declarations %+v", r.Inventory)
+	if len(r.Diagnostics) != 12 {
+		t.Fatalf("missing declarations %+v", r.Diagnostics)
 	}
-	for _, u := range r.Inventory {
-		want := slices.Contains([]string{"test_search", "TestSearch", "search"}, u.Declaration)
-		if slices.Contains(u.Rules, "T101") != want {
+	for _, u := range r.Diagnostics {
+		want := slices.Contains([]string{"test_search", "TestSearch", "search"}, u.Test)
+		if slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return g.Test == u.Test && g.Declaration == u.Declaration }) != want {
 			t.Errorf("unexpected search classification %+v", u)
 		}
 	}

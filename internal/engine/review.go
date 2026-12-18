@@ -75,26 +75,6 @@ func (a *arena) binding(data any) string {
 	return ""
 }
 
-// bindingKey identifies the bound value across revisions by the identity
-// sameSubject compares: kind, operation and inputs, and the resolved target.
-// Node IDs are local to one analysis and shift when a declaration changes.
-func bindingKey(data any) string {
-	if v := boundValue(data); v != nil {
-		if k := v.Key(); len(k) <= 4096 {
-			name, target := "", ""
-			if v.Origin != nil {
-				name, target = v.Origin.Name, targetPath(v.Origin)
-			}
-			return digest("value", v.Kind, k, name, target)
-		}
-		return ""
-	}
-	if x, ok := data.(*constraintObservation); ok && x.result == nil && x.operation != nil {
-		return digest("operation", x.operation.Name, targetPath(x.operation))
-	}
-	return ""
-}
-
 func boundValue(data any) *graph.Value {
 	var v *graph.Value
 	switch x := data.(type) {

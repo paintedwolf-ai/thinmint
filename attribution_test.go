@@ -22,15 +22,15 @@ func TestDeclarationChanges(t *testing.T) {
 	if _, err := exec.Command("git", "-c", "core.hooksPath=/dev/null", "add", "-A").CombinedOutput(); err != nil {
 		t.Fatal(err)
 	}
-	opts := engine.Options{Base: "HEAD", Workers: 1}
+	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
 	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved", "test_sibling": "file-only", "repeat": "ambiguous", "repeat #2": "ambiguous"}
 	got := map[string]string{}
-	for _, u := range all.Inventory {
-		got[u.Declaration] = u.Change
+	for _, u := range all.Diagnostics {
+		got[u.Test] = u.Change
 	}
-	if !reflect.DeepEqual(got, expected) || len(all.Inventory) != len(expected) {
-		t.Fatalf("attribution %+v", all.Inventory)
+	if !reflect.DeepEqual(got, expected) || len(all.Diagnostics) != len(expected) {
+		t.Fatalf("attribution %+v", all.Diagnostics)
 	}
 	for _, g := range all.Groups {
 		if g.Change != expected[g.Test] {
@@ -40,8 +40,8 @@ func TestDeclarationChanges(t *testing.T) {
 	opts.Direct = true
 	opts.Workers = 5
 	direct := scanCurrent(t, opts)
-	if len(direct.Groups) != 2 || len(direct.Inventory) != 2 {
-		t.Fatalf("unexpected direct set %+v", direct.Inventory)
+	if len(direct.Groups) != 2 || len(direct.Diagnostics) != 2 {
+		t.Fatalf("unexpected direct set %+v", direct.Diagnostics)
 	}
 	for _, g := range direct.Groups {
 		if g.Change != "modified" && g.Change != "added" {

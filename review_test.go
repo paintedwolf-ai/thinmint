@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"testing"
 	"unicode"
 
@@ -19,8 +18,8 @@ func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
 		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
 	}
 	r := scanRevisions(t, files, map[string]string{"notes.md": "ready"})
-	if r.Run.Tests != 1 || len(r.Groups) != 1 || !slices.Contains(r.Inventory[0].Rules, "T101") {
-		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Inventory, r.Groups)
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "T101") {
+		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
 	}
 	p, err := compile("", false)
 	if err != nil {
@@ -72,8 +71,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	}
 	opts.Limit = 1
 	limited, err := engine.Scan(p, opts)
-	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || len(limited.Inventory) != 2 {
-		t.Fatalf("partial group or inventory: %v %+v", err, limited)
+	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 2 {
+		t.Fatalf("partial group or incorrect declaration count: %v %+v", err, limited)
 	}
 	opts.Explain = a.Groups[1].Findings[0].ID
 	explained, err := engine.Scan(p, opts)
@@ -147,11 +146,11 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
+	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Inventory) != 1 || r.Inventory[0].Line != 1 || slices.Contains(r.Inventory[0].Rules, "T101") {
-		t.Fatalf("wrong impacted declarations: %+v", r.Inventory)
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 || hasRule(r, "T101") {
+		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }

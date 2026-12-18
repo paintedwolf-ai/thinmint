@@ -25,14 +25,11 @@ type snapshot struct {
 	selected map[string]bool
 	bad      map[string]bool
 	tracked  map[string]bool
-	// production maps each readable file to a digest of its production
-	// source. Test-only files are absent.
-	production map[string]string
-	digest     string
-	warnings   []string
-	index      *graph.Index
-	lower      func(string) []*graph.Test
-	support    int
+	digest   string
+	warnings []string
+	index    *graph.Index
+	lower    func(string) []*graph.Test
+	support  int
 	// parsed tracks which paths have been indexed when demand-loading.
 	parsed map[string]bool
 }
@@ -456,7 +453,6 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 }
 
 func (s *snapshot) finish() error {
-	s.production = s.index.Production()
 	if err := s.index.BindTypeScript(); err != nil {
 		return err
 	}

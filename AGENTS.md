@@ -75,10 +75,8 @@ the systemic invariant worth testing.
   regressions and snapshots that merely freeze output. Fix the cause of a
   failure. Never skip a failing case or weaken a check to get green.
 - Measure detector changes on pinned open-source repositories and inert
-  examples, never on a private repository. Report strengthened-test pairs
-  flagged and matched with burden, as described in
-  [evaluation](docs/evaluation.md#strengthened-test-pairs). Sample newly
-  flagged, lost and quiet cases. Report false positives, missed cases and
+  examples, never on a private repository. Sample newly flagged, lost
+  and quiet cases. Report false positives, missed cases and
   unsupported constructs. Alert volume alone says little about usefulness.
 - Use scoped Go tests while iterating. For code changes run
   `go test -race ./...`, `go vet ./...` and `go build ./...` from the root
