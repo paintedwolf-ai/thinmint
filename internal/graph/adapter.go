@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unsafe"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 // SurfaceInfo describes a registered language surface for capability
@@ -55,6 +57,9 @@ type adapter struct {
 	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
+	receiverMethods     bool // resolves methods on locally constructed project receivers
+	expectedFailures    bool // lowers root failure types into broad expected-failure checks
+	settlement          bool // models detached execution and unsettled checks
 
 	// Optional module and discovery hooks.
 	frameworkLabels func(s source, root *node, add func(string))
@@ -194,7 +199,7 @@ func validateAdapter(a *adapter) error {
 	if a.capabilities == nil {
 		return missing("capabilities")
 	}
-	for _, cap := range sharedCapabilities {
+	for _, cap := range adapterCapabilities {
 		st, ok := a.capabilities[cap.ID]
 		if !ok {
 			return fmt.Errorf("adapter %q: missing capability status for %q", surface, cap.ID)
@@ -207,7 +212,7 @@ func validateAdapter(a *adapter) error {
 		}
 	}
 	for id := range a.capabilities {
-		if !knownCapability(id) {
+		if !knownAdapterCapability(id) {
 			return fmt.Errorf("adapter %q: unknown capability %q", surface, id)
 		}
 	}
@@ -243,16 +248,29 @@ func adapterForPath(path string) *adapter {
 }
 
 // Surfaces returns read-only metadata for every registered language surface
-// in registration order.
+// in registration order, deriving convention capabilities from built-in tables.
 func Surfaces() []SurfaceInfo {
+	return SurfacesWith(nil)
+}
+
+// SurfacesWith returns read-only metadata for every registered language surface
+// with convention capabilities derived from adapters and conventions.
+func SurfacesWith(conventions *fw.Set) []SurfaceInfo {
+	if conventions == nil {
+		conventions = fw.Builtin()
+	}
 	out := make([]SurfaceInfo, 0, len(adapterOrder))
 	for _, a := range adapterOrder {
+		caps := maps.Clone(a.capabilities)
+		for k, v := range deriveCapabilities(a, conventions) {
+			caps[k] = v
+		}
 		out = append(out, SurfaceInfo{
 			Name:             a.name,
 			DisplayName:      a.displayName,
 			Extensions:       slices.Clone(a.extensions),
 			DefaultFramework: a.defaultFramework,
-			Capabilities:     maps.Clone(a.capabilities),
+			Capabilities:     caps,
 		})
 	}
 	return out

@@ -31,7 +31,7 @@ func unsupportedCapability(reason string) CapabilityStatus {
 	return CapabilityStatus{Supported: false, Reason: reason}
 }
 
-var sharedCapabilities = []CapabilityInfo{
+var adapterCapabilities = []CapabilityInfo{
 	{ID: "declarations", Name: "Declarations", Description: "Test declaration discovery and skip state"},
 	{ID: "checks", Name: "Checks", Description: "Assertion recognition with operand roles"},
 	{ID: "fatality", Name: "Fatality", Description: "Failure paths and fatal vs. non-fatal termination"},
@@ -42,19 +42,87 @@ var sharedCapabilities = []CapabilityInfo{
 	{ID: "interactions", Name: "Interactions", Description: "Mock double setup and interaction verification checks"},
 }
 
+var derivedCapabilities = []CapabilityInfo{
+	{ID: "receiver_methods", Name: "Receiver methods", Description: "Method resolution on locally constructed project receivers"},
+	{ID: "expected_failures", Name: "Expected failures", Description: "Broad expected-failure root types and error-slot conventions"},
+	{ID: "settlement", Name: "Settlement", Description: "Detached execution and unsettled checks"},
+	{ID: "snapshots", Name: "Snapshots", Description: "Snapshot expectation conventions"},
+	{ID: "tolerances", Name: "Tolerances", Description: "Numeric tolerance and delta assertion conventions"},
+	{ID: "lenient_marks", Name: "Lenient marks", Description: "Non-strict expected-failure mark conventions"},
+	{ID: "ambient_reads", Name: "Ambient reads", Description: "Table-bound environment and platform ambient read conventions"},
+}
+
+var sharedCapabilities = append(slices.Clone(adapterCapabilities), derivedCapabilities...)
+
 // Capabilities returns the shared capabilities tracked across every registered
 // language surface in canonical order.
 func Capabilities() []CapabilityInfo {
 	return slices.Clone(sharedCapabilities)
 }
 
-func knownCapability(id string) bool {
-	for _, c := range sharedCapabilities {
+func knownAdapterCapability(id string) bool {
+	for _, c := range adapterCapabilities {
 		if c.ID == id {
 			return true
 		}
 	}
 	return false
+}
+
+func deriveCapabilities(a *adapter, conventions *fw.Set) map[string]CapabilityStatus {
+	fws := conventions.Frameworks(a.name)
+	fwSuffix := "bound frameworks"
+	if len(fws) > 0 {
+		fwSuffix = strings.Join(fws, ", ")
+	}
+	out := make(map[string]CapabilityStatus, len(derivedCapabilities))
+
+	if a.receiverMethods {
+		out["receiver_methods"] = supportedCapability()
+	} else {
+		out["receiver_methods"] = unsupportedCapability("no constructed receiver method resolution on " + a.name)
+	}
+
+	hasRootTypes := conventions.HasEntry(a.name, func(e fw.Entry) bool { return len(e.RootTypes) > 0 })
+	if a.expectedFailures && hasRootTypes {
+		out["expected_failures"] = supportedCapability()
+	} else if !hasRootTypes {
+		out["expected_failures"] = unsupportedCapability("no root failure types in " + fwSuffix)
+	} else {
+		out["expected_failures"] = unsupportedCapability("root failure types not lowered on " + a.name)
+	}
+
+	if a.settlement {
+		out["settlement"] = supportedCapability()
+	} else {
+		out["settlement"] = unsupportedCapability("no detached execution conventions in " + fwSuffix)
+	}
+
+	if conventions.HasEntry(a.name, func(e fw.Entry) bool { return e.Variant == "snapshot" }) {
+		out["snapshots"] = supportedCapability()
+	} else {
+		out["snapshots"] = unsupportedCapability("no snapshot conventions in " + fwSuffix)
+	}
+
+	if conventions.HasEntry(a.name, func(e fw.Entry) bool { return e.Kind == "allclose" }) {
+		out["tolerances"] = supportedCapability()
+	} else {
+		out["tolerances"] = unsupportedCapability("no tolerance conventions in " + fwSuffix)
+	}
+
+	if conventions.HasEntry(a.name, func(e fw.Entry) bool { return e.Effect == fw.LenientMark }) {
+		out["lenient_marks"] = supportedCapability()
+	} else {
+		out["lenient_marks"] = unsupportedCapability("no lenient mark conventions in " + fwSuffix)
+	}
+
+	if conventions.HasEntry(a.name, func(e fw.Entry) bool { return e.Effect == fw.Ambient }) {
+		out["ambient_reads"] = supportedCapability()
+	} else {
+		out["ambient_reads"] = unsupportedCapability("no ambient read rows in " + fwSuffix)
+	}
+
+	return out
 }
 
 // DescribeLanguages formats each registered surface with its extensions,
@@ -63,7 +131,7 @@ func DescribeLanguages(conventions *fw.Set) string {
 	if conventions == nil {
 		conventions = fw.Builtin()
 	}
-	surfaces := Surfaces()
+	surfaces := SurfacesWith(conventions)
 	caps := Capabilities()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d surfaces, %d capabilities\n", len(surfaces), len(caps))
@@ -99,7 +167,7 @@ func CapabilityMatrixMarkdown(conventions *fw.Set) string {
 	if conventions == nil {
 		conventions = fw.Builtin()
 	}
-	surfaces := Surfaces()
+	surfaces := SurfacesWith(conventions)
 	caps := Capabilities()
 
 	headers := make([]string, 0, 3+len(caps))

@@ -30,6 +30,7 @@ func pythonAdapter() *adapter {
 			"interactions":       supportedCapability(),
 		},
 		functionScopedBind: true,
+		expectedFailures:   true,
 		hasPathParent:      true,
 
 		params: defaultParams,

@@ -264,6 +264,25 @@ func (s *Set) Frameworks(surface string) []string {
 	return out
 }
 
+// HasEntry reports whether any framework table bound on surface contains a
+// listed entry satisfying match.
+func (s *Set) HasEntry(surface string, match func(Entry) bool) bool {
+	if s == nil {
+		s = defaults
+	}
+	for _, t := range s.Tables {
+		if !t.surface(surface) {
+			continue
+		}
+		for _, e := range t.Names {
+			if match(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 //go:embed tables/*.yaml
 var builtin embed.FS
 
