@@ -131,6 +131,7 @@ func init() {
 		kotlinAdapter(),
 		csharpAdapter(),
 		rubyAdapter(),
+		phpAdapter(),
 	} {
 		registerAdapter(a)
 	}

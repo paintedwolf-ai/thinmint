@@ -99,7 +99,7 @@ func (s source) discover(root *node) []unit {
 				b.collect(value, field(value, "body"), s.text(field(n, "name")), false, nil)
 				return false
 			}
-		case "call_expression", "call":
+		case "call_expression", "call", "function_call_expression", "member_call_expression":
 			if !b.tests {
 				return kind(n) == "call"
 			}

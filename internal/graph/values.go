@@ -617,10 +617,11 @@ func (f *frame) run(events []event) {
 			f.run(e.body)
 			f.ret = savedRet
 			if e.name != "" {
-				prefix := e.name + "."
+				dotPrefix := e.name + "."
+				arrowPrefix := e.name + "->"
 				nextVars := savedVars
 				for _, k := range slices.Sorted(maps.Keys(f.vars)) {
-					if strings.HasPrefix(k, prefix) {
+					if strings.HasPrefix(k, dotPrefix) || strings.HasPrefix(k, arrowPrefix) {
 						nextVars[k] = f.vars[k]
 					}
 				}

@@ -89,12 +89,19 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	}
 	if e.Kind == "type" {
 		if len(x.args) == 1 && e.Variant != "" {
-			return typeCheck(x.args[0], term{kind: "type", raw: e.Variant, at: s.span(actual)}, e.Negate)
+			c := typeCheck(x.args[0], term{kind: "type", raw: e.Variant, at: s.span(actual)}, e.Negate)
+			c.fatal = e.Fatal
+			return c
 		}
 		if len(x.args) < 2 {
 			return event{op: "check", name: "condition"}
 		}
-		return typeCheck(x.args[0], x.args[1], e.Negate)
+		c := typeCheck(x.args[0], x.args[1], e.Negate)
+		c.fatal = e.Fatal
+		if e.Variant != "" {
+			c.variant = e.Variant
+		}
+		return c
 	}
 	switch x.name {
 	case "equal", "not_equal", "identity", "nonidentity":

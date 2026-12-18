@@ -68,6 +68,17 @@ func (s source) term(n *node, d int) term {
 		if n.NamedChildCount() > 0 {
 			return s.term(n.NamedChild(n.NamedChildCount()-1), d+1)
 		}
+	case "array_element_initializer":
+		if n.NamedChildCount() == 1 {
+			return s.term(n.NamedChild(0), d+1)
+		}
+		if n.NamedChildCount() >= 2 {
+			t.kind = "pair"
+			t.args = s.terms(children(n), d+1)
+			if len(t.args) > 0 {
+				t.name = trim(t.args[0].raw)
+			}
+		}
 	case "composite_literal":
 		if typ := field(n, "type"); kind(typ) == "array_type" {
 			t.name = s.text(field(typ, "length"))
@@ -87,8 +98,13 @@ func (s source) term(n *node, d int) term {
 		t.args = s.terms(children(n), d+1)
 	case "object_creation_expression":
 		t.kind = "call"
-		t.name = "new " + s.text(field(n, "type"))
-		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if typ := field(n, "type"); typ != nil {
+			t.name = "new " + s.text(typ)
+			t.args = s.terms(children(field(n, "arguments")), d+1)
+		} else if n.NamedChildCount() > 0 {
+			t.name = "new " + s.text(n.NamedChild(0))
+			t.args = s.terms(phpCallArgs(n), d+1)
+		}
 	case "implicit_object_creation_expression":
 		t.kind = "call"
 		t.name = "new"
@@ -103,7 +119,7 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "binary_expression", "binary", "unary_expression", "unary", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
+	case "binary_expression", "binary", "unary_expression", "unary", "unary_op_expression", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension":
 		t.kind = "expression"
 		t.name = s.text(field(n, "operator"))
 		if t.name == "" && (kind(n) == "comparison_operator" || kind(n) == "binary_expression") && n.ChildCount() == 3 {
@@ -117,7 +133,11 @@ func (s source) term(n *node, d int) term {
 		}
 		if kind(n) == "subscript_expression" {
 			t.name = "index"
-			t.args = s.terms([]*node{field(n, "object"), field(n, "index")}, d+1)
+			if obj := field(n, "object"); obj != nil {
+				t.args = s.terms([]*node{obj, field(n, "index")}, d+1)
+			} else if args := children(n); len(args) == 2 {
+				t.args = s.terms(args, d+1)
+			}
 			break
 		}
 		if kind(n) == "array_access" {
@@ -153,13 +173,20 @@ func (s source) term(n *node, d int) term {
 		}
 	case "member_access_expression":
 		obj, mem := field(n, "expression"), field(n, "name")
+		if obj == nil {
+			obj = field(n, "object")
+		}
+		if obj == nil && n.NamedChildCount() >= 2 {
+			obj = n.NamedChild(0)
+			mem = n.NamedChild(n.NamedChildCount() - 1)
+		}
 		if obj == nil || mem == nil {
 			return t
 		}
 		t.kind = "member"
 		t.args = []term{s.term(obj, d+1)}
 		t.name = s.text(mem)
-		if kind(obj) == "identifier" || kind(obj) == "this" {
+		if kind(obj) == "identifier" || kind(obj) == "this" || kind(obj) == "variable_name" {
 			t.receiver = s.text(obj)
 			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
 				t.receiver = s.targetReceiver
@@ -169,7 +196,7 @@ func (s source) term(n *node, d int) term {
 				}
 			}
 		}
-	case "selector_expression", "member_expression", "field_expression", "field_access", "navigation_expression":
+	case "selector_expression", "member_expression", "field_expression", "field_access", "navigation_expression", "nullsafe_member_access_expression":
 		if n.NamedChildCount() < 2 {
 			return t
 		}
@@ -184,7 +211,7 @@ func (s source) term(n *node, d int) term {
 		t.kind = "member"
 		t.args = []term{s.term(n.NamedChild(0), d+1)}
 		t.name = s.text(n.NamedChild(n.NamedChildCount() - 1))
-		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" || kind(obj) == "this_expression" {
+		if obj := n.NamedChild(0); kind(obj) == "identifier" || kind(obj) == "this" || kind(obj) == "this_expression" || kind(obj) == "variable_name" {
 			t.receiver = s.text(obj)
 			if s.receiver != "" && s.targetReceiver != "" && t.receiver == s.receiver && s.receiver != s.targetReceiver && t.name != "" {
 				t.receiver = s.targetReceiver
@@ -196,7 +223,7 @@ func (s source) term(n *node, d int) term {
 		}
 	case "this":
 		t.kind = "id"
-	case "identifier":
+	case "identifier", "variable_name":
 		if s.lang == "kt" {
 			switch t.raw {
 			case "true", "false":
@@ -256,13 +283,13 @@ func (s source) term(n *node, d int) term {
 		t.kind = "id"
 	case "simple_symbol", "hash_key_symbol":
 		t.kind = "text"
-	case "string_literal", "verbatim_string_literal", "string", "interpreted_string_literal", "raw_string_literal", "template_string":
+	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "template_string":
 		t.kind = "text"
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
 		if _, ok := ParseInt(strings.TrimRight(t.raw, "uUlL")); ok {
 			t.kind = "number"
 		}
-	case "true", "false", "boolean_literal":
+	case "true", "false", "boolean", "boolean_literal":
 		t.kind = "bool"
 	case "nil", "null", "null_literal", "none", "undefined":
 		t.kind = "null"
@@ -323,6 +350,27 @@ func (s source) term(n *node, d int) term {
 				s.adapter.normalizeCall(s, n, field(n, "name"), &t, d)
 			}
 		}
+	case "function_call_expression":
+		t.kind = "call"
+		t.name = s.text(field(n, "function"))
+		t.args = s.terms(phpCallArgs(n), d+1)
+	case "member_call_expression", "nullsafe_member_call_expression":
+		t.kind = "call"
+		obj := field(n, "object")
+		method := s.text(field(n, "name"))
+		t.memberCall = true
+		t.name = s.text(obj) + "->" + method
+		if kind(obj) == "variable_name" || kind(obj) == "identifier" {
+			t.receiver = s.text(obj)
+		}
+		t.args = s.terms(phpCallArgs(n), d+1)
+	case "scoped_call_expression":
+		t.kind = "call"
+		scope := field(n, "scope")
+		method := s.text(field(n, "name"))
+		t.memberCall = true
+		t.name = s.text(scope) + "::" + method
+		t.args = s.terms(phpCallArgs(n), d+1)
 	case "infix_expression":
 		if n.NamedChildCount() == 3 {
 			t.kind = "call"
@@ -409,7 +457,7 @@ func (s source) predicate(n *node, neg bool) event {
 			n = n.NamedChild(0)
 			continue
 		}
-		if kind(n) == "unary_expression" || kind(n) == "unary" || kind(n) == "prefix_unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
+		if kind(n) == "unary_expression" || kind(n) == "unary" || kind(n) == "unary_op_expression" || kind(n) == "prefix_unary_expression" || kind(n) == "unary_operator" || kind(n) == "not_operator" {
 			switch s.text(n.Child(0)) {
 			case "!", "not":
 				neg = !neg
@@ -483,7 +531,7 @@ func (s source) predicate(n *node, neg bool) event {
 			}
 		}
 		return typeCheck(s.term(field(n, "left"), 0), s.term(field(n, "right"), 0), isNeg)
-	case "call", "call_expression", "method_invocation", "invocation_expression":
+	case "call", "call_expression", "method_invocation", "invocation_expression", "function_call_expression", "member_call_expression", "nullsafe_member_call_expression", "scoped_call_expression":
 		v := s.term(n, 0)
 		if s.adapter.predicateCall != nil {
 			if c, ok := s.adapter.predicateCall(s, n, v, neg); ok {
@@ -522,13 +570,13 @@ func (s source) predicate(n *node, neg bool) event {
 				}
 			}
 		}
-	case "true", "false":
+	case "true", "false", "boolean":
 		if neg {
 			plain.variant = "negated"
 		}
 		plain.name = "constant"
 		plain.args = []term{s.term(n, 0)}
-	case "identifier", "instance_variable", "attribute", "member_expression", "field_expression", "field_access", "member_access_expression", "navigation_expression", "selector_expression":
+	case "identifier", "variable_name", "instance_variable", "attribute", "member_expression", "field_expression", "field_access", "member_access_expression", "nullsafe_member_access_expression", "navigation_expression", "selector_expression":
 		if s.lang == "kt" && kind(n) == "identifier" {
 			if txt := s.text(n); txt == "true" || txt == "false" {
 				if (txt == "true") != neg {

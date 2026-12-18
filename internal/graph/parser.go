@@ -23,6 +23,8 @@ type source struct {
 	kotlinSpecs              *kotlinSpecIndex
 	csharpImports            *csharpImportIndex
 	rubyImports              *rubyImportIndex
+	phpImports               *phpImportIndex
+	phpClasses               *phpClassIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string
 }

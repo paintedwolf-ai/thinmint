@@ -487,6 +487,46 @@ class MyTest(unittest.TestCase):
 			Positive: "RSpec.describe 'mock' do\n  it 'interacts' do\n    expect(svc).to receive(:run)\n    svc.run\n  end\nend\n",
 			Control:  "RSpec.describe 'mock' do\n  it 'interacts' do\n    svc.run\n  end\nend\n",
 		},
+		{"declarations", "php"}: {
+			Path:     "DeclTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass DeclTest extends TestCase {\n  public function testWorks(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass DeclTest extends TestCase {\n  public function testWorks(): void { $this->markTestSkipped('skip'); $this->assertEquals(3, f(1)); }\n}\n",
+		},
+		{"checks", "php"}: {
+			Path:     "CheckTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CheckTest extends TestCase {\n  public function testCheck(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CheckTest extends TestCase {\n  public function testCheck(): void { checkEqual(3, f(1)); }\n}\n",
+		},
+		{"fatality", "php"}: {
+			Path:     "FatalTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FatalTest extends TestCase {\n  public function testFatal(): void { $this->fail('stop'); $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FatalTest extends TestCase {\n  public function testFatal(): void { if (false) { $this->fail('stop'); } $this->assertEquals(3, f(1)); }\n}\n",
+		},
+		{"setup_scope", "php"}: {
+			Path:     "SetupTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SetupTest extends TestCase {\n  private $val;\n  protected function setUp(): void { $this->val = f(1); }\n  public function testReadsSetup(): void { $this->assertEquals(3, $this->val); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SetupTest extends TestCase {\n  private $val;\n  protected function setUp(): void { $this->val = 3; }\n  public function testReadsSetup(): void { $this->assertEquals(3, $this->val); }\n}\n",
+		},
+		{"declared_rows", "php"}: {
+			Path:     "RowsTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse PHPUnit\\Framework\\Attributes\\TestWith;\nclass RowsTest extends TestCase {\n  #[TestWith([1, 2])]\n  #[TestWith([2, 4])]\n  public function testRows(int $input, int $want): void { $this->assertEquals($want, f($input)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RowsTest extends TestCase {\n  public function testSingle(): void { $this->assertEquals(2, f(1)); }\n}\n",
+		},
+		{"branches_and_loops", "php"}: {
+			Path:     "LoopTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass LoopTest extends TestCase {\n  public function testRows(): void { $rows = fetch(); foreach ($rows as $row) { $this->assertNotNull($row); } }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass LoopTest extends TestCase {\n  public function testRows(): void { $rows = fetch(); $this->assertTrue(count($rows) > 0); foreach ($rows as $row) { $this->assertNotNull($row); } }\n}\n",
+		},
+		{"value_flow", "php"}: {
+			Path:     "FlowTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $this->assertEquals(3, $y); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $y = 3; $this->assertEquals(3, $y); }\n}\n",
+		},
+		{"interactions", "php"}: {
+			Path:     "MockTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $mock = $this->createMock(Svc::class); $mock->expects($this->once())->method('run'); $mock->run(); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $svc->run(); }\n}\n",
+		},
 	}
 
 	for _, w := range []struct{ surface, ext string }{
@@ -946,6 +986,20 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Source: "require 'minitest/spec'\ndescribe 'x' do\n  it 'checks' do\n    _(f(1)).must_equal 3\n  end\nend\n",
 			Verify: func(tests []*Test) bool {
 				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "minitest-spec"
+			},
+		},
+		{"php", "phpunit"}: {
+			Path:   "FwPHPUnitTest.php",
+			Source: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FwPHPUnitTest extends TestCase {\n  public function testX(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "phpunit"
+			},
+		},
+		{"php", "pest"}: {
+			Path:   "tests/FwPestTest.php",
+			Source: "<?php\ntest('x', function (): void {\n  expect(f(1))->toEqual(3);\n});\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "pest"
 			},
 		},
 	}

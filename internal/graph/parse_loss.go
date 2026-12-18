@@ -85,6 +85,7 @@ var bindingFields = map[string][]string{
 	"using_directive": nil, "foreach_statement": {"left"}, "local_declaration_statement": nil,
 	"constructor_declaration": {"name"},
 	"method":                  {"name"}, "singleton_method": {"name"}, "class": {"name"}, "module": {"name"}, "operator_assignment": {"left"}, "for": {"pattern"},
+	"namespace_use_declaration": nil, "trait_declaration": {"name"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every
