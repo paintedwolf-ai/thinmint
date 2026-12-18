@@ -107,7 +107,7 @@ func Registry() query.Registry {
 	add("nonexact", "Case")
 	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
 	add("accepts_pair", "CasePair", "PairSubstitute")
-	add("complete closed_checks skipped joint_path lenient_mark", "Test")
+	add("complete closed_checks skipped joint_path lenient_mark has_subtests", "Test")
 	add("reached", "Test", "Value")
 	add("accepts_before accepts_after", "Change", "Value")
 	return r

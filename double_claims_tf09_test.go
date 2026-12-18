@@ -94,6 +94,32 @@ func TestTF09DoubleClaims(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "T608 python Mock with side_effect and call_count clears",
+			rule: "T608",
+			files: map[string]string{
+				"app.py":      "def run(fn):\n    return fn()\n",
+				"test_app.py": "from unittest.mock import Mock\nfrom app import run\n\ndef test_configured():\n    cb = Mock(side_effect=[1, 2])\n    assert run(cb) == 1\n    assert cb.call_count == 1\n",
+			},
+			want: false,
+		},
+		{
+			name: "T608 python Mock with attribute kwarg clears",
+			rule: "T608",
+			files: map[string]string{
+				"app.py":      "def read(resp):\n    return resp.status\n",
+				"test_app.py": "from unittest.mock import MagicMock\nfrom app import read\n\ndef test_attr_kwarg():\n    resp = MagicMock(status=200)\n    assert resp.status == 200\n    assert read(resp) == 200\n",
+			},
+			want: false,
+		},
+		{
+			name: "T608 python unconfigured MagicMock attribute still flags",
+			rule: "T608",
+			files: map[string]string{
+				"test_app.py": "from unittest.mock import MagicMock\n\ndef test_unconfigured():\n    resp = MagicMock()\n    assert resp.status\n",
+			},
+			want: true,
+		},
 	}
 
 	for _, tc := range cases {
