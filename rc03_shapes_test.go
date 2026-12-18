@@ -5,10 +5,10 @@ import (
 )
 
 func TestRC03DiagnosticCallShapes(t *testing.T) {
-	t.Run("discarded call on locally constructed tracked receiver", func(t *testing.T) {
+	t.Run("discarded unresolved call on locally constructed tracked receiver", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
-			"cart.py":      "class Cart:\n    def __init__(self):\n        self.items = []\n    def add(self, x):\n        self.items.append(x)\n    def total(self):\n        return sum(self.items)\n",
-			"test_cart.py": "from cart import Cart\n\ndef test_state():\n    c = Cart()\n    c.add(2)\n    assert c.total() == 2\n",
+			"cart.py":      "class Cart:\n    def __init__(self):\n        self.items = []\n    def total(self):\n        return sum(self.items)\n",
+			"test_cart.py": "from cart import Cart\n\ndef test_state():\n    c = Cart()\n    c.missing_method(2)\n    assert c.total() == 2\n",
 		})
 		b := r.Breakdown()
 		var found bool
