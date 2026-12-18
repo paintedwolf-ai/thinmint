@@ -56,7 +56,15 @@ func goAdapter() *adapter {
 			name := s.text(field(n, "name"))
 			body := field(n, "body")
 			switch n.Kind() {
-			case "function_declaration", "method_declaration":
+			case "function_declaration":
+				if goTest.MatchString(name) {
+					return name, body, true
+				}
+				if goExample.MatchString(name) && body != nil && goExampleOutput.MatchString(s.text(body)) {
+					return name, body, true
+				}
+				return name, body, false
+			case "method_declaration":
 				return name, body, goTest.MatchString(name)
 			case "call_expression":
 				target := field(n, "function")
@@ -125,6 +133,12 @@ func goAdapter() *adapter {
 			u.testingParam, u.testingParamIndex = b.goTestingParam(body.Parent())
 			if ps := children(field(n, "parameters")); len(ps) > 0 && kind(ps[len(ps)-1]) == "variadic_parameter_declaration" {
 				u.variadic = true
+			}
+		},
+
+		prepareTest: func(b *builder, u *unit, _, body *node, setup *[]event) {
+			if goExample.MatchString(u.name) && body != nil && goExampleOutput.MatchString(b.text(body)) {
+				*setup = append(*setup, event{op: "check", name: "equal", variant: "example_output", at: u.Span, expr: "Output:"})
 			}
 		},
 

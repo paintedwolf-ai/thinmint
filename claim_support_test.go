@@ -35,7 +35,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 		{"rows_test.go", "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) {\n\t%s\n\trows := fetch()\n\t%s\n\tfor _, row := range rows {\n\t\t%s\n\t\tif row == nil { t.Fatal() }\n\t}\n}\n",
 			`prepare(t, "start")`, `inspect(rows)`, `inspect(row)`, "alias := rows; inspect(alias)", "if len(rows) == 0 { t.Fatal() }", "prepare"},
 		{"test_rows.py", "def test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row.valid()\n",
-			`print("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "print"},
+			`setup("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "setup"},
 		{"rows.rs", "#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row.valid());\n    }\n}\n",
 			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(rows.len(), 0)", "setup"},
 	}

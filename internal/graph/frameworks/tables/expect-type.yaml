@@ -6,7 +6,13 @@ bind:
   - import: vitest
     export: expectTypeOf
     role: expect-type
+  - import: vitest
+    export: assertType
+    role: expect-type
   - import: expect-type
     export: expectTypeOf
+    role: expect-type
+  - import: expect-type
+    export: assertType
     role: expect-type
 unlisted: {effect: none}
