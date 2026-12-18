@@ -31,8 +31,22 @@ func kotlinAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		unwrapCast:     true,
-		skipDirectCall: true,
+		unwrapCast:      true,
+		skipDirectCall:  true,
+		receiverMethods: true,
+
+		indexModule: func(_ *Index, s source, root *node, m *module) {
+			imp := s.buildKotlinImports(root)
+			m.pkg = imp.pkg
+			if len(imp.imports) > 0 {
+				m.typeImports = make(map[string]string, len(imp.imports))
+				for alias, ki := range imp.imports {
+					if ki.owner != "" && ki.member != "" {
+						m.typeImports[alias] = ki.owner + "." + ki.member
+					}
+				}
+			}
+		},
 
 		params: func(s source, n *node) []string {
 			for _, c := range children(n) {

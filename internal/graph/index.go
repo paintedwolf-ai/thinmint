@@ -33,6 +33,8 @@ type module struct {
 	globals        []string
 	classes        map[int]classScope
 	bases          map[string]string
+	interfaces     map[string]bool
+	typeImports    map[string]string
 	truthHooks     map[string]bool
 	tsSource       string
 	tsTargets      map[tsCall]string
@@ -80,7 +82,7 @@ func (idx *Index) Add(path string, data []byte) error {
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root)}
+	m := module{collections: s.collections(root), defs: s.discover(root), imports: s.imports(root), interfaces: s.collectInterfaces(root)}
 	if a.indexModule != nil {
 		a.indexModule(idx, s, root, &m)
 	}
@@ -360,6 +362,8 @@ type program struct {
 	files       map[string]module
 	defs        map[string]*unit
 	types       map[string]string
+	typesByPkg  map[string]string
+	typesByLang map[string]string
 	methods     map[string]*unit
 	tracked     map[string]bool
 	rustMacros  map[string]map[string]rustForward

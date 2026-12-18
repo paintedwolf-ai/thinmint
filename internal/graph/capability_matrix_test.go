@@ -111,7 +111,15 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && hasInteractionCheck(tests)
 	},
 	"receiver_methods": func(tests []*Test) bool {
-		return len(tests) == 1 && !tests[0].Incomplete() && hasEqualCallLiteral(tests, "c.total", "2")
+		if len(tests) != 1 {
+			return false
+		}
+		for _, op := range tests[0].Operations {
+			if op.Target != "" && op.Production && (strings.HasSuffix(op.Name, ".total") || strings.HasSuffix(op.Name, ".Total") || strings.HasSuffix(op.Name, "->total")) {
+				return true
+			}
+		}
+		return false
 	},
 	"expected_failures": func(tests []*Test) bool {
 		for _, x := range tests {
@@ -700,6 +708,12 @@ TEST(RowTest, Single) {
 	} {
 		maps.Copy(cells, webCapabilityCells(w.surface, w.ext))
 		p := func(stem string) string { return stem + ".test." + w.ext }
+		cells[matrixKey{"receiver_methods", w.surface}] = capabilityCell{
+			Support:  map[string]string{"cart." + w.ext: "export class Cart { total() { return 2; } }\n"},
+			Path:     p("cart"),
+			Positive: `import { Cart } from "./cart"; test("total", () => { const c = new Cart(); expect(c.total()).toBe(2); })`,
+			Control:  `test("total", () => { const c = unknownCart(); expect(c.total()).toBe(2); })`,
+		}
 		cells[matrixKey{"expected_failures", w.surface}] = capabilityCell{
 			Path:     p("throws"),
 			Positive: `test("broad", () => { expect(() => f(1)).toThrow(); })`,
@@ -720,6 +734,67 @@ TEST(RowTest, Single) {
 			Positive: `import { expect } from "chai"; test("near", () => { expect(f(1)).to.be.closeTo(3, 0.1); })`,
 			Control:  `import { expect } from "chai"; test("exact", () => { expect(f(1)).to.equal(3); })`,
 		}
+	}
+
+	// Paired fixtures for receiver_methods across all non-web surfaces.
+	cells[matrixKey{"receiver_methods", "go"}] = capabilityCell{
+		Support:  map[string]string{"cart.go": "package shop\ntype Cart struct{}\nfunc (c *Cart) Total() int { return 2 }\n"},
+		Path:     "cart_test.go",
+		Positive: "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { var c Cart; if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
+		Control:  "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { c := unknownCart(); if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "py"}] = capabilityCell{
+		Support:  map[string]string{"cart.py": "class Cart:\n    def total(self):\n        return 2\n"},
+		Path:     "test_cart.py",
+		Positive: "from cart import Cart\ndef test_cart():\n    c = Cart()\n    assert c.total() == 2\n",
+		Control:  "def test_cart():\n    c = unknown_cart()\n    assert c.total() == 2\n",
+	}
+	cells[matrixKey{"receiver_methods", "rs"}] = capabilityCell{
+		Path:     "src/lib.rs",
+		Positive: "pub struct Cart {}\nimpl Cart { pub fn new() -> Self { Cart {} } pub fn total(&self) -> i32 { 2 } }\n#[test] fn total() { let c = Cart::new(); assert_eq!(c.total(), 2); }\n",
+		Control:  "#[test] fn total() { let c = unknown_cart(); assert_eq!(c.total(), 2); }\n",
+	}
+	cells[matrixKey{"receiver_methods", "java"}] = capabilityCell{
+		Support:  map[string]string{"src/main/java/shop/Cart.java": "package shop;\npublic class Cart { public int total() { return 2; } }\n"},
+		Path:     "src/test/java/shop/CartTest.java",
+		Positive: "package shop;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass CartTest { @Test void total() { Cart c = new Cart(); assertEquals(2, c.total()); } }\n",
+		Control:  "package shop;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass CartTest { @Test void total() { var c = unknownCart(); assertEquals(2, c.total()); } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "kt"}] = capabilityCell{
+		Support:  map[string]string{"src/main/kotlin/Cart.kt": "package shop\nclass Cart { fun total(): Int = 2 }\n"},
+		Path:     "src/test/kotlin/CartTest.kt",
+		Positive: "package shop\nimport kotlin.test.*\nclass CartTest { @Test fun total() { val c = Cart(); assertEquals(2, c.total()) } }\n",
+		Control:  "package shop\nimport kotlin.test.*\nclass CartTest { @Test fun total() { val c = unknownCart(); assertEquals(2, c.total()) } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "cs"}] = capabilityCell{
+		Support:  map[string]string{"Shop/Cart.cs": "namespace Shop { public class Cart { public int Total() => 2; } }\n"},
+		Path:     "Shop.Tests/CartTests.cs",
+		Positive: "using Xunit;\nusing Shop;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = new Cart(); Assert.Equal(2, c.Total()); } } }\n",
+		Control:  "using Xunit;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = UnknownCart(); Assert.Equal(2, c.Total()); } } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "rb"}] = capabilityCell{
+		Support:  map[string]string{"lib/cart.rb": "class Cart\n  def total; 2; end\nend\n"},
+		Path:     "spec/cart_spec.rb",
+		Positive: "require 'cart'\nRSpec.describe Cart do\n  it 'total' do\n    c = Cart.new\n    expect(c.total).to eq 2\n  end\nend\n",
+		Control:  "RSpec.describe 'Cart' do\n  it 'total' do\n    c = unknown_cart\n    expect(c.total).to eq 2\n  end\nend\n",
+	}
+	cells[matrixKey{"receiver_methods", "php"}] = capabilityCell{
+		Support:  map[string]string{"src/Cart.php": "<?php\nnamespace Shop;\nclass Cart { public function total(): int { return 2; } }\n"},
+		Path:     "tests/CartTest.php",
+		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse Shop\\Cart;\nclass CartTest extends TestCase { public function testTotal(): void { $c = new Cart(); $this->assertSame(2, $c->total()); } }\n",
+		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CartTest extends TestCase { public function testTotal(): void { $c = unknownCart(); $this->assertSame(2, $c->total()); } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "swift"}] = capabilityCell{
+		Support:  map[string]string{"Sources/Shop/Cart.swift": "public final class Cart { public init() {} public func total() -> Int { return 2 } }\n"},
+		Path:     "Tests/ShopTests/CartTests.swift",
+		Positive: "import XCTest\n@testable import Shop\nfinal class CartTests: XCTestCase { func testTotal() { let c = Cart(); XCTAssertEqual(c.total(), 2) } }\n",
+		Control:  "import XCTest\nfinal class CartTests: XCTestCase { func testTotal() { let c = unknownCart(); XCTAssertEqual(c.total(), 2) } }\n",
+	}
+	cells[matrixKey{"receiver_methods", "cpp"}] = capabilityCell{
+		Support:  map[string]string{"cart.h": "struct Cart { int total() const { return 2; } };\n"},
+		Path:     "cart_test.cc",
+		Positive: "#include <gtest/gtest.h>\n#include \"cart.h\"\nTEST(Cart, Total) { Cart c; EXPECT_EQ(c.total(), 2); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(Cart, Total) { auto c = unknownCart(); EXPECT_EQ(c.total(), 2); }\n",
 	}
 
 	// Paired fixtures for baseline-supported derived capabilities on non-web surfaces.

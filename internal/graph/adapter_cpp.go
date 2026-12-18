@@ -35,9 +35,10 @@ func cppAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		hasAddressOf:   true,
-		unwrapCast:     true,
-		skipDirectCall: true,
+		hasAddressOf:    true,
+		unwrapCast:      true,
+		skipDirectCall:  true,
+		receiverMethods: true,
 
 		params: func(s source, n *node) []string {
 			fd := cppFunctionDeclarator(n)

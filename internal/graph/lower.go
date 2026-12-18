@@ -68,6 +68,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
+		if kind(n) == "declaration" && b.lang == "cpp" {
+			if ev, ok := b.cppObjectDecl(n); ok {
+				add(ev)
+				return events
+			}
+		}
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -261,6 +267,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		typ := strings.TrimSpace(strings.TrimPrefix(b.text(field(n, "type")), ":"))
+		if len(e.args) == 0 && kind(n) == "var_spec" && typ != "" && len(e.names) > 0 {
+			ctor := strings.TrimPrefix(typ, "*")
+			e.args = []term{{at: at, kind: "object", raw: b.text(n), ctorType: ctor}}
+		}
+		if len(e.args) == 1 && kind(n) == "let_declaration" && typ != "" && e.args[0].ctorType == "" {
+			if e.args[0].name == "Default::default" || e.args[0].kind == "collection" {
+				e.args[0].ctorType = typ
+			}
+		}
 		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
 			e.args[0].typ = "text"
 		}

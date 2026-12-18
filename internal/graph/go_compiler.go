@@ -76,8 +76,14 @@ func (f *frame) callTarget(v *Value) *unit {
 		f.test.callUnknown(m.bindingFailure, v.Span, nil, v.Deps)
 		return nil
 	}
-	if (f.vars[alias] != nil && f.vars[alias].Kind != "id") || strings.Contains(v.Name, "->") {
+	if (f.vars[alias] != nil && (f.vars[alias].Kind != "id" || f.vars[alias].Constructed != "")) || strings.Contains(v.Name, "->") {
 		return f.projectMethodTarget(v)
 	}
-	return f.p.resolve(f.u, v.Name)
+	if u := f.p.resolve(f.u, v.Name); u != nil {
+		return u
+	}
+	if f.vars[alias] == nil {
+		return f.projectStaticTarget(v)
+	}
+	return nil
 }
