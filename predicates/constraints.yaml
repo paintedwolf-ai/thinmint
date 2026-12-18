@@ -59,3 +59,23 @@ predicates:
           - any:
             - fact: [establishes, link, projection]
             - fact: [establishes, link, type]
+- name: observation.strongest_weak
+  params: [{op: Operation}]
+  where:
+    all:
+    - fact: [observations_complete, op]
+    - exists:
+        from: op.observations
+        as: link
+        where:
+          fact: [direct_observation, link]
+    - every:
+        from: op.observations
+        as: link
+        where:
+          all:
+          - fact: [direct_observation, link]
+          - any:
+            - fact: [establishes, link, presence]
+            - fact: [establishes, link, type]
+            - fact: [establishes, link, cardinality]

@@ -136,8 +136,8 @@ def test_flagged():
 	r := lossScan(t, nil, files)
 	b := r.Breakdown()
 	py := b.QuietComplete["py"]
-	if len(py["cardinality"]) != 1 || py["cardinality"][0].Test != "test_cardinality" {
-		t.Fatalf("expected test_cardinality under cardinality, got %+v", py["cardinality"])
+	if len(py["cardinality"]) != 0 || !hasRule(r, "T703") {
+		t.Fatalf("expected test_cardinality to be flagged by T703 (not quiet), got %+v", py["cardinality"])
 	}
 	if len(py["equality"]) != 1 || py["equality"][0].Test != "test_equality" {
 		t.Fatalf("expected test_equality under equality, got %+v", py["equality"])

@@ -47,3 +47,20 @@ rules:
   witness: source_span
   risk: Every modeled check in this test is absent, inert or unreachable, so the test passes whenever its calls return without throwing.
   advice: Check the returned value or observable effect of the production call.
+- id: T703
+  title: Strongest check is presence, type or size
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.constraints
+    as: link
+    where:
+      all:
+      - fact: [production, link.operation]
+      - not:
+          fact: [error_result, link.result]
+      - call: [observation.strongest_weak, link.operation]
+  witness: observation_trace
+  risk: Every modeled check on this result establishes only presence, type or size, so another value of the same shape still passes.
+  advice: If the contract includes content, check a value or element property of the result.
