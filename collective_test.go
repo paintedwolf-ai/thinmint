@@ -12,10 +12,10 @@ import (
 
 func collectivePairs() []rulePair {
 	const prefix = "from lib import bump\ndef test_strong():\n    assert bump(2)==3\ndef test_other():\n    "
-	const table = "from lib import bump\n@pytest.mark.parametrize('arg',[2,3])\ndef test_table(arg):\n    "
+	const table = "import pytest\nfrom lib import bump\n@pytest.mark.parametrize('arg',[2,3])\ndef test_table(arg):\n    "
 	return []rulePair{
 		{"T645", "test_stronger.py", "", prefix + "assert bump(2)>0\n", prefix + "assert bump(3)>0\n"},
-		{"T646", "test_partition.py", "", table + "assert bump(arg)>0\n", "from lib import bump\n@pytest.mark.parametrize('arg,expected',[(2,3),(3,4)])\ndef test_table(arg,expected):\n    assert bump(arg)==expected\n"},
+		{"T646", "test_partition.py", "", table + "assert bump(arg)>0\n", "import pytest\nfrom lib import bump\n@pytest.mark.parametrize('arg,expected',[(2,3),(3,4)])\ndef test_table(arg,expected):\n    assert bump(arg)==expected\n"},
 	}
 }
 

@@ -58,7 +58,7 @@ func (s source) lossSite(n *node) *Span {
 
 func identifierLike(n *node) bool {
 	switch kind(n) {
-	case "identifier", "simple_identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "self", "self_expression":
+	case "identifier", "simple_identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "this_expression", "self", "self_expression", "constant", "instance_variable":
 		return true
 	}
 	return false
@@ -81,7 +81,11 @@ var bindingFields = map[string][]string{
 	"compound_assignment_expr":   {"left"},
 	"local_variable_declaration": {"declarator"}, "enhanced_for_statement": {"name"},
 	"import_declaration": nil, "method_declaration": {"name"}, "field_declaration": {"declarator"},
-	"property_declaration": {"name"}, "typealias_declaration": {"name"},
+	"property_declaration": {"name"}, "typealias_declaration": {"name"}, "import": nil, "object_declaration": {"name"},
+	"using_directive": nil, "foreach_statement": {"left"}, "local_declaration_statement": nil,
+	"constructor_declaration": {"name"},
+	"method":                  {"name"}, "singleton_method": {"name"}, "class": {"name"}, "module": {"name"}, "operator_assignment": {"left"}, "for": {"pattern"},
+	"namespace_use_declaration": nil, "trait_declaration": {"name"},
 }
 
 // boundNames over-approximates the names a statement may bind. Every

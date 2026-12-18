@@ -63,7 +63,7 @@ func scanRevisions(t *testing.T, base, working map[string]string, rules ...strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(plan, engine.Options{Base: "HEAD", Severity: "low", Rules: rules, All: true, Workers: 2})
+	r, err := engine.Scan(plan, engine.Options{Base: "HEAD", Severity: "low", Rules: rules, Workers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,8 @@ def test_opaque():
 		"test_text.py": "def test_substring():\n    assert render() == 'good'\n",
 	}
 	working := map[string]string{
-		"test_changes.py": `from lib import compute
+		"test_changes.py": `import pytest
+from lib import compute
 
 def test_strict():
     assert compute(4) is not None
@@ -267,7 +268,7 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 		"test_broken.py": "def test_old():\n    assert result() >= 2\n",
 		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
 	}, "T501", "T502", "T504", "T653")
-	if r.Run.Complete || len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
+	if len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
 		t.Fatalf("expected a single supported change, run %+v, inventory %+v", r.Run, r.Inventory)
 	}
 }

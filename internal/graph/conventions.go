@@ -28,7 +28,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		c.fatal = e.Fatal
 		return c
 	case "throws":
-		if e.Callable && len(args) == 1 {
+		if e.Callable && !e.Negate && len(args) == 1 {
 			return s.failureExit(args[0])
 		}
 	}
@@ -43,12 +43,19 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 	}
 	if len(args) < need {
-		if e.Short == "unknown" {
-			return event{op: "unknown", name: "unmodeled assertion"}
+		if e.Literal == "unknown" && actual != nil {
+			expected = nil
+		} else {
+			if e.Short == "unknown" {
+				return event{op: "unknown", name: "unmodeled assertion"}
+			}
+			return x
 		}
-		return x
 	}
 	if e.Positional && !positional(args[:need]) {
+		return x
+	}
+	if e.Rest && e.Kind == "subset" && e.Variant == "property" && len(args) < 2 {
 		return x
 	}
 	x.name = e.Kind
@@ -60,31 +67,68 @@ func (s source) apply(e fw.Entry, args []*node) event {
 	case actual != nil:
 		x.args = []term{s.term(actual, 0)}
 		if expected != nil {
-			x.args = append(x.args, s.term(expected, 0))
-		} else if e.Literal != "" {
-			null := term{kind: "null", at: s.span(actual)}
-			if e.Literal == "undefined" {
-				null.raw = "undefined"
+			want := s.term(expected, 0)
+			if e.Literal == "unknown" && (len(args) != need || !isLiteralTerm(want)) {
+				want = term{at: s.span(actual)}
 			}
-			x.args = append(x.args, null)
+			x.args = append(x.args, want)
+		} else if e.Literal != "" {
+			switch e.Literal {
+			case "unknown":
+				x.args = append(x.args, term{at: s.span(actual)})
+			case "true", "false":
+				x.args = append(x.args, term{kind: "bool", raw: e.Literal, at: s.span(actual)})
+			default:
+				null := term{kind: "null", at: s.span(actual)}
+				if e.Literal == "undefined" {
+					null.raw = "undefined"
+				}
+				x.args = append(x.args, null)
+			}
 		}
 	}
 	if e.Kind == "type" {
-		return typeCheck(x.args[0], x.args[1], e.Negate)
+		if len(x.args) == 1 && e.Variant != "" {
+			c := typeCheck(x.args[0], term{kind: "type", raw: e.Variant, at: s.span(actual)}, e.Negate)
+			c.fatal = e.Fatal
+			return c
+		}
+		if len(x.args) < 2 {
+			return event{op: "check", name: "condition"}
+		}
+		c := typeCheck(x.args[0], x.args[1], e.Negate)
+		c.fatal = e.Fatal
+		if e.Variant != "" {
+			c.variant = e.Variant
+		}
+		return c
 	}
 	switch x.name {
 	case "equal", "not_equal", "identity", "nonidentity":
-		if len(args) >= 2 && s.adapter.projectedType != nil && len(x.args) == 2 && x.args[1].kind != "null" {
+		if len(args) >= 2 && s.adapter.projectedType != nil && len(x.args) == 2 && x.args[1].kind != "null" && x.args[1].kind != "" {
 			if c, ok := s.projectedType(args[0], args[1], x.name == "not_equal" || x.name == "nonidentity"); ok {
 				return c
 			}
 		}
 	}
 	x.variant = e.Variant
+	if e.Negate && (x.name == "pattern" || x.name == "throws" || x.name == "subset") {
+		x.variant = "negated"
+	}
 	if x.name == "not_equal" || x.name == "nonidentity" {
 		x.nullExclusion()
 	}
 	return x
+}
+
+func isLiteralTerm(t term) bool {
+	switch t.kind {
+	case "number", "bool", "null":
+		return true
+	case "text":
+		return !strings.Contains(t.raw, "${")
+	}
+	return false
 }
 
 // A regular-expression literal in the message position of a truth check is
@@ -134,16 +178,6 @@ func (s source) qualified(name string) (fw.Entry, bool) {
 func (s source) expectedFailure(fn string) bool {
 	e, ok := s.qualified(fn)
 	return ok && (e.Effect == fw.ExpectedFailure || e.Context == fw.ExpectedFailure)
-}
-
-// hook reports whether an ambient call registers per-test setup or teardown.
-func (s source) hook(name string) bool {
-	t, _, ok := s.fw.Bound(s.lang, fw.Global, name)
-	if !ok {
-		return false
-	}
-	e, listed := t.Names[name]
-	return listed && (e.Effect == fw.Setup || e.Effect == fw.Teardown)
 }
 
 // macro returns the entry of an assertion macro.

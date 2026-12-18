@@ -1,0 +1,10 @@
+# Python tempfile context managers that cannot suppress a failure.
+framework: python-tempfile
+surfaces: [py]
+bind:
+  - import: tempfile
+names:
+  TemporaryDirectory: {effect: scoped_state}
+  NamedTemporaryFile: {effect: scoped_state}
+  TemporaryFile: {effect: scoped_state}
+  SpooledTemporaryFile: {effect: scoped_state}

@@ -1,0 +1,437 @@
+package graph
+
+import (
+	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+func csharpSplitName(s source, n *node) (string, []*node) {
+	if n == nil {
+		return "", nil
+	}
+	if kind(n) == "generic_name" {
+		var name string
+		var typeArgs []*node
+		for _, c := range children(n) {
+			switch kind(c) {
+			case "identifier":
+				if name == "" {
+					name = s.text(c)
+				}
+			case "type_argument_list":
+				typeArgs = children(c)
+			}
+		}
+		return name, typeArgs
+	}
+	return s.text(n), nil
+}
+
+func csharpCallArgs(n *node) []*node {
+	argList := field(n, "arguments")
+	if argList == nil {
+		return nil
+	}
+	raw := children(argList)
+	out := make([]*node, 0, len(raw))
+	for _, a := range raw {
+		if kind(a) == "argument" && a.NamedChildCount() > 0 {
+			out = append(out, a.NamedChild(a.NamedChildCount()-1))
+		} else {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (b *builder) csharpIsLocalMethod(n *node, name string) bool {
+	if b.csharpClasses == nil {
+		return false
+	}
+	for cls := csharpEnclosingClass(n); cls != nil; cls = csharpEnclosingClass(cls) {
+		if info := b.csharpClasses.byID[cls.Id()]; info != nil && info.methods[name] {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) csharpShadowed(n *node, obj, method string) bool {
+	if obj == "" {
+		return b.shadow[method] || b.csharpIsLocalMethod(n, method)
+	}
+	return b.shadow[obj]
+}
+
+func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
+	if b.csharpImports == nil || kind(n) != "invocation_expression" {
+		return false
+	}
+
+	// 1. Check FluentAssertions chains: actual.Should().Be(3), actual.Should().NotBeNull().And.Be(3).
+	if actual, steps, ok := b.csharpFluentChain(n); ok {
+		return b.csharpLowerFluent(actual, steps, n, add)
+	}
+
+	fn := field(n, "function")
+	if fn == nil {
+		return false
+	}
+
+	var (
+		objNode  *node
+		objText  string
+		method   string
+		typeArgs []*node
+	)
+	switch kind(fn) {
+	case "member_access_expression":
+		objNode = field(fn, "expression")
+		method, typeArgs = csharpSplitName(b.source, field(fn, "name"))
+		switch kind(objNode) {
+		case "identifier", "member_access_expression", "qualified_name":
+			objText = b.text(objNode)
+		}
+	case "identifier", "generic_name":
+		method, typeArgs = csharpSplitName(b.source, fn)
+	default:
+		return false
+	}
+
+	args := csharpCallArgs(n)
+
+	// 2. Check static / type-qualified framework calls: Assert.Equal, ClassicAssert.AreEqual,
+	// Assert.That, Should.Throw, StringAssert.Contains, static imports.
+	if objNode == nil || objText != "" {
+		if !b.csharpShadowed(n, objText, method) {
+			if t, _, entry, role, ok := b.csharpImports.resolveCall(b.source, objText, method); ok {
+				if role == "nunit-that" {
+					return b.csharpLowerNUnitThat(t, n, args, add)
+				}
+				return b.csharpEmitEntry(u, n, entry, args, typeArgs, add)
+			}
+		}
+	}
+
+	// 3. Check Shouldly extension methods on any expression: actual.ShouldBe(expected), etc.
+	if objNode != nil && strings.HasPrefix(method, "Should") && !b.csharpImports.localMethods[method] && !b.shadow[method] {
+		if t, _, ok := b.fw.Bound(b.lang, fw.Import, "Shouldly"); ok {
+			if entry, listed := t.Names[method]; listed {
+				extArgs := append([]*node{objNode}, args...)
+				if entry.Kind == "type" && len(typeArgs) == 1 && len(args) == 0 {
+					extArgs = []*node{objNode, typeArgs[0]}
+				}
+				return b.csharpEmitEntry(u, n, entry, extArgs, nil, add)
+			}
+		}
+	}
+
+	// 4. Check Moq interaction verification: mock.Verify(...), mock.VerifyAll(), etc.
+	if objNode != nil && b.csharpImports.hasNamespace("Moq") && !b.csharpImports.localMethods[method] && !b.shadow[method] {
+		if t, _, ok := b.fw.Bound(b.lang, fw.Import, "Moq"); ok {
+			if entry, listed := t.Names[method]; listed && entry.Effect == fw.Interaction {
+				allArgs := append([]*node{objNode}, args...)
+				check := b.apply(entry, allArgs)
+				check.at = b.span(n)
+				check.expr = b.text(n)
+				add(check)
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeArgs []*node, add func(event)) bool {
+	if entry.Registration == "skip" {
+		u.skipped = true
+		add(event{op: "skip", at: b.span(n)})
+		return true
+	}
+	switch entry.Effect {
+	case fw.Check, fw.Interaction:
+		if entry.Kind == "type" && len(typeArgs) == 1 && len(args) == 1 {
+			if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected {
+				args = []*node{typeArgs[0], args[0]}
+			} else {
+				args = []*node{args[0], typeArgs[0]}
+			}
+		}
+		check := b.apply(entry, args)
+		check.at = b.span(n)
+		check.expr = b.text(n)
+		add(check)
+		return true
+	case fw.Failure:
+		if entry.Fatal {
+			add(event{op: "fail", at: b.span(n)})
+		} else {
+			add(event{op: "nonfatal", at: b.span(n)})
+		}
+		return true
+	case fw.Skip:
+		u.skipped = true
+		add(event{op: "skip", at: b.span(n)})
+		return true
+	case fw.None:
+		return true
+	}
+	return false
+}
+
+func (b *builder) csharpFluentChain(outer *node) (*node, []*node, bool) {
+	if b.csharpImports.localMethods["Should"] || b.shadow["Should"] {
+		return nil, nil, false
+	}
+	var steps []*node
+	cur := outer
+	for depth := 0; depth < 12 && cur != nil; depth++ {
+		if kind(cur) != "invocation_expression" {
+			break
+		}
+		fn := field(cur, "function")
+		if kind(fn) != "member_access_expression" {
+			break
+		}
+		expr := field(fn, "expression")
+		method, _ := csharpSplitName(b.source, field(fn, "name"))
+		if method == "Should" && len(csharpCallArgs(cur)) == 0 && expr != nil {
+			if len(steps) == 0 {
+				return nil, nil, false
+			}
+			for i, j := 0, len(steps)-1; i < j; i, j = i+1, j-1 {
+				steps[i], steps[j] = steps[j], steps[i]
+			}
+			return expr, steps, true
+		}
+		steps = append(steps, cur)
+		// Unwrap .And / .Which connectors between chained FluentAssertions steps.
+		for kind(expr) == "member_access_expression" {
+			prop := b.text(field(expr, "name"))
+			if prop == "And" || prop == "Which" {
+				expr = field(expr, "expression")
+				continue
+			}
+			break
+		}
+		cur = expr
+	}
+	return nil, nil, false
+}
+
+func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
+	t, _, ok := b.fw.Role(b.lang, "fluentassertions")
+	if !ok {
+		return false
+	}
+	emitted := false
+	for _, step := range steps {
+		fn := field(step, "function")
+		method, typeArgs := csharpSplitName(b.source, field(fn, "name"))
+		stepArgs := csharpCallArgs(step)
+		entry, listed := t.Lookup(method)
+		if !listed {
+			add(event{
+				op:   "check",
+				name: "condition",
+				at:   b.span(step),
+				expr: b.text(outer),
+				args: b.terms(append([]*node{actual}, stepArgs...), 0),
+			})
+			emitted = true
+			continue
+		}
+		if entry.Effect == fw.None {
+			continue
+		}
+		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
+			callArgs := append([]*node{actual}, stepArgs...)
+			if entry.Kind == "type" && len(typeArgs) == 1 && len(stepArgs) == 0 {
+				callArgs = []*node{actual, typeArgs[0]}
+			}
+			check := b.apply(entry, callArgs)
+			check.at = b.span(step)
+			check.expr = b.text(outer)
+			add(check)
+			emitted = true
+		}
+	}
+	if !emitted {
+		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{b.term(actual, 0)}})
+	}
+	return true
+}
+
+func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add func(event)) bool {
+	if len(args) == 0 {
+		add(event{op: "unknown", at: b.span(n), name: "missing assertion operand"})
+		return true
+	}
+	if len(args) == 1 {
+		check := b.predicate(args[0], false)
+		check.at = b.span(n)
+		check.expr = b.text(n)
+		check.fatal = true
+		add(check)
+		return true
+	}
+	actual, constraint := args[0], args[1]
+
+	// Unwrap NUnit constraint modifiers like .IgnoreCase, .Within(0.01), .NoClip.
+	neg := false
+	cur := constraint
+	for depth := 0; depth < 8 && cur != nil; depth++ {
+		if kind(cur) == "member_access_expression" {
+			prop := b.text(field(cur, "name"))
+			switch prop {
+			case "IgnoreCase", "NoClip", "Ordered", "Unique":
+				cur = field(cur, "expression")
+				continue
+			}
+		}
+		if kind(cur) == "invocation_expression" {
+			fn := field(cur, "function")
+			if kind(fn) == "member_access_expression" {
+				m, _ := csharpSplitName(b.source, field(fn, "name"))
+				switch m {
+				case "Within", "Using", "Percent", "Ulps", "After":
+					cur = field(fn, "expression")
+					continue
+				}
+			}
+		}
+		break
+	}
+
+	// Decompose root chain: Is.Not.EqualTo(x), Is.True, Is.Not.Null, Does.Contain(x),
+	// Has.Count.EqualTo(n), Throws.TypeOf<Ex>(), Throws.Exception.
+	var (
+		rootName  string
+		leafName  string
+		leafArgs  []*node
+		leafTypes []*node
+		hasCount  bool
+	)
+
+	walkConstraint := func(c *node) bool {
+		if kind(c) == "invocation_expression" {
+			fn := field(c, "function")
+			if kind(fn) != "member_access_expression" {
+				return false
+			}
+			leafName, leafTypes = csharpSplitName(b.source, field(fn, "name"))
+			leafArgs = csharpCallArgs(c)
+			c = field(fn, "expression")
+		} else if kind(c) == "member_access_expression" {
+			leafName, leafTypes = csharpSplitName(b.source, field(c, "name"))
+			c = field(c, "expression")
+		} else {
+			return false
+		}
+		for depth := 0; depth < 6 && c != nil; depth++ {
+			switch kind(c) {
+			case "member_access_expression":
+				seg := b.text(field(c, "name"))
+				switch seg {
+				case "Not", "No":
+					neg = !neg
+				case "Count", "Length":
+					hasCount = true
+				}
+				c = field(c, "expression")
+			case "identifier":
+				rootName = b.text(c)
+				return true
+			default:
+				return false
+			}
+		}
+		return false
+	}
+
+	if !walkConstraint(cur) || (rootName != "Is" && rootName != "Does" && rootName != "Has" && rootName != "Throws") {
+		add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: true, args: b.terms([]*node{actual, constraint}, 0)})
+		return true
+	}
+
+	if rootName == "Throws" {
+		check := event{op: "check", name: "throws", at: b.span(n), expr: b.text(n), fatal: true, args: b.terms([]*node{actual, constraint}, 0)}
+		if leafName == "Nothing" {
+			check.name = "condition"
+		}
+		add(check)
+		return true
+	}
+
+	if hasCount && leafName == "EqualTo" && len(leafArgs) == 1 {
+		check := event{op: "check", name: "length", at: b.span(n), expr: b.text(n), fatal: true, args: b.terms([]*node{actual, leafArgs[0]}, 0)}
+		if neg {
+			csharpNegateCheck(&check)
+		}
+		add(check)
+		return true
+	}
+
+	entry, listed := t.Lookup(leafName)
+	if !listed || entry.Effect != fw.Check {
+		add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: true, args: b.terms([]*node{actual, constraint}, 0)})
+		return true
+	}
+
+	callArgs := append([]*node{actual}, leafArgs...)
+	if entry.Kind == "type" && len(leafTypes) == 1 && len(leafArgs) == 0 {
+		callArgs = []*node{actual, leafTypes[0]}
+	}
+	check := b.apply(entry, callArgs)
+	if neg {
+		csharpNegateCheck(&check)
+	}
+	check.at = b.span(n)
+	check.expr = b.text(n)
+	add(check)
+	return true
+}
+
+func csharpNegateCheck(check *event) {
+	switch check.name {
+	case "equal":
+		check.name = "not_equal"
+		check.nullExclusion()
+	case "not_equal":
+		check.name = "equal"
+	case "identity":
+		check.name = "nonidentity"
+		check.nullExclusion()
+	case "nonidentity":
+		check.name = "identity"
+	case "contains":
+		check.name = "excludes"
+	case "excludes":
+		check.name = "contains"
+	case "truthy":
+		check.name = "falsy"
+	case "falsy":
+		check.name = "truthy"
+	case "present":
+		if len(check.args) == 1 {
+			check.name = "equal"
+			check.args = append(check.args, term{kind: "null", at: check.args[0].at})
+		} else {
+			check.name = "condition"
+		}
+	case "type", "pattern":
+		check.variant = "negated"
+	case "lt":
+		check.name = "ge"
+	case "le":
+		check.name = "gt"
+	case "gt":
+		check.name = "le"
+	case "ge":
+		check.name = "lt"
+	default:
+		check.name = "condition"
+	}
+}
