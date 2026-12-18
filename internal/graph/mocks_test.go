@@ -159,3 +159,12 @@ func TestTF08WebDoublesAndWildcards(t *testing.T) {
 		}
 	})
 }
+
+func TestHelperDoubleConfiguration(t *testing.T) {
+	ts := testSingle(t, map[string]string{
+		"test_helper_mock.py": "from unittest.mock import MagicMock\n\ndef make_client():\n    client = MagicMock()\n    client.fetch.return_value = 42\n    return client\n\ndef test_uses_helper():\n    c = make_client()\n    assert c.fetch() == 42\n",
+	}, "test_uses_helper")
+	if len(ts.Checks) != 1 {
+		t.Fatalf("want 1 check, got %+v", ts.Checks)
+	}
+}
