@@ -64,6 +64,9 @@ func (s source) pythonClasses(root *node, m *module) {
 	m.classes = map[int]classScope{}
 	m.bases = map[string]string{}
 	for _, class := range children(root) {
+		if kind(class) == "decorated_definition" {
+			class = field(class, "definition")
+		}
 		if kind(class) != "class_definition" {
 			continue
 		}
@@ -145,6 +148,10 @@ func (s source) rustScopes(root *node, m *module) {
 			case "mod_item":
 				if nested := field(child, "body"); nested != nil {
 					walk(nested, scope+"::"+s.text(field(child, "name")), depth+1)
+				}
+			case "impl_item":
+				if nested := field(child, "body"); nested != nil {
+					walk(nested, scope, depth+1)
 				}
 			case "use_declaration":
 				arg := field(child, "argument")

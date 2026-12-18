@@ -139,23 +139,15 @@ func webCapabilityCells(surface, ext string) map[matrixKey]capabilityCell {
 		{"setup_scope", surface}: {
 			Path: p("setup"),
 			Positive: `describe("suite", () => {
-  beforeEach(() => { prepare() })
-  test("reads setup", () => { expect(f(1)).toBe(3) })
+  let got
+  beforeEach(() => { got = f(1) })
+  test("reads setup", () => { expect(got).toBe(3) })
 })`,
 			Control: `describe("suite", () => {
-  test("reads setup", () => { expect(f(1)).toBe(3) })
+  let got
+  beforeEach(() => { got = 3 })
+  test("reads setup", () => { expect(got).toBe(3) })
 })`,
-			Verify: func(tests []*Test) bool {
-				if len(tests) != 1 {
-					return false
-				}
-				for _, u := range tests[0].Unknowns {
-					if u.Reason == "fixture hook" {
-						return true
-					}
-				}
-				return false
-			},
 		},
 		{"declared_rows", surface}: {
 			Path:     p("rows"),
@@ -373,7 +365,207 @@ class MyTest(unittest.TestCase):
 			Positive: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass MockTest {\n  @Test void interacts() { svc.run(); verify(svc).run(); }\n}\n",
 			Control:  "import org.junit.jupiter.api.Test;\nclass MockTest {\n  @Test void interacts() { svc.run(); }\n}\n",
 		},
+		{"declarations", "kt"}: {
+			Path:     "DeclTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass DeclTest {\n  @Test fun `works well`() { assertEquals(3, f(1)) }\n}\n",
+			Control:  "import kotlin.test.Ignore\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\nclass DeclTest {\n  @Ignore @Test fun `works well`() { assertEquals(3, f(1)) }\n}\n",
+		},
+		{"checks", "kt"}: {
+			Path:     "CheckTest.kt",
+			Positive: "import io.kotest.core.spec.style.StringSpec\nimport io.kotest.matchers.shouldBe\nclass CheckSpec : StringSpec({\n  \"check\" { f(1) shouldBe 3 }\n})\n",
+			Control:  "import io.kotest.core.spec.style.StringSpec\nclass CheckSpec : StringSpec({\n  \"check\" { checkEqual(f(1), 3) }\n})\n",
+		},
+		{"fatality", "kt"}: {
+			Path:     "FatalTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nimport kotlin.test.fail\nclass FatalTest {\n  @Test fun fatal() { fail(\"stop\"); assertEquals(3, f(1)) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nimport kotlin.test.fail\nclass FatalTest {\n  @Test fun fatal() { if (false) { fail(\"stop\") }; assertEquals(3, f(1)) }\n}\n",
+		},
+		{"setup_scope", "kt"}: {
+			Path:     "SetupTest.kt",
+			Positive: "import org.junit.jupiter.api.BeforeEach\nimport org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SetupTest {\n  var v: Int = 0\n  @BeforeEach fun setUp() { this.v = f(1) }\n  @Test fun readsSetup() { assertEquals(3, this.v) }\n}\n",
+			Control:  "import org.junit.jupiter.api.BeforeEach\nimport org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SetupTest {\n  var v: Int = 0\n  @BeforeEach fun setUp() { this.v = 3 }\n  @Test fun readsSetup() { assertEquals(3, this.v) }\n}\n",
+		},
+		{"declared_rows", "kt"}: {
+			Path:     "RowsTest.kt",
+			Positive: "import org.junit.jupiter.params.ParameterizedTest\nimport org.junit.jupiter.params.provider.CsvSource\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass RowsTest {\n  @ParameterizedTest\n  @CsvSource(\"1, 2\", \"2, 4\")\n  fun rows(input: Int, want: Int) { assertEquals(want, f(input)) }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass RowsTest {\n  @Test fun single() { assertEquals(2, f(1)) }\n}\n",
+		},
+		{"branches_and_loops", "kt"}: {
+			Path:     "LoopTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nclass LoopTest {\n  @Test fun rows() { val rows = fetch(); for (row in rows) { assertNotNull(row) } }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nimport kotlin.test.assertTrue\nclass LoopTest {\n  @Test fun rows() { val rows = fetch(); assertTrue(rows.size > 0); for (row in rows) { assertNotNull(row) } }\n}\n",
+		},
+		{"value_flow", "kt"}: {
+			Path:     "FlowTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; assertEquals(3, y) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; y = 3; assertEquals(3, y) }\n}\n",
+		},
+		{"interactions", "kt"}: {
+			Path:     "MockTest.kt",
+			Positive: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.verify\nclass MockTest {\n  @Test fun interacts() { svc.run(); verify(svc).run() }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test\nclass MockTest {\n  @Test fun interacts() { svc.run() }\n}\n",
+		},
 
+		// C#
+		{"declarations", "cs"}: {
+			Path:     "DeclTests.cs",
+			Positive: "using Xunit;\npublic class DeclTests {\n  [Fact] public void Works() { Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class DeclTests {\n  [Fact(Skip = \"wip\")] public void Works() { Assert.Equal(3, f(1)); }\n}\n",
+		},
+		{"checks", "cs"}: {
+			Path:     "CheckTests.cs",
+			Positive: "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { CheckEqual(3, f(1)); }\n}\n",
+		},
+		{"fatality", "cs"}: {
+			Path:     "FatalTests.cs",
+			Positive: "using Xunit;\npublic class FatalTests {\n  [Fact] public void Fatal() { Assert.Fail(\"stop\"); Assert.Equal(3, f(1)); }\n}\n",
+			Control:  "using Xunit;\npublic class FatalTests {\n  [Fact] public void Fatal() { if (false) { Assert.Fail(\"stop\"); } Assert.Equal(3, f(1)); }\n}\n",
+		},
+		{"setup_scope", "cs"}: {
+			Path:     "SetupTests.cs",
+			Positive: "using Xunit;\npublic class SetupTests {\n  private int _x;\n  public SetupTests() { _x = f(1); }\n  [Fact] public void Reads() { Assert.Equal(3, _x); }\n}\n",
+			Control:  "using Xunit;\npublic class SetupTests {\n  private int _x;\n  public SetupTests() { _x = 3; }\n  [Fact] public void Reads() { Assert.Equal(3, _x); }\n}\n",
+		},
+		{"declared_rows", "cs"}: {
+			Path:     "RowsTests.cs",
+			Positive: "using Xunit;\npublic class RowsTests {\n  [Theory]\n  [InlineData(1, 2)]\n  [InlineData(3, 4)]\n  public void Row(int a, int b) { Assert.Equal(b, f(a)); }\n}\n",
+			Control:  "using Xunit;\npublic class RowsTests {\n  [Fact] public void Row() { Assert.Equal(2, f(1)); }\n}\n",
+		},
+		{"branches_and_loops", "cs"}: {
+			Path:     "LoopTests.cs",
+			Positive: "using Xunit;\npublic class LoopTests {\n  [Fact] public void Loop() { var rows = fetch(); foreach (var row in rows) { Assert.NotNull(row); } }\n}\n",
+			Control:  "using Xunit;\npublic class LoopTests {\n  [Fact] public void Loop() { var rows = fetch(); Assert.True(rows.Length > 0); foreach (var row in rows) { Assert.NotNull(row); } }\n}\n",
+		},
+		{"value_flow", "cs"}: {
+			Path:     "FlowTests.cs",
+			Positive: "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; Assert.Equal(3, y); }\n}\n",
+			Control:  "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; y = 3; Assert.Equal(3, y); }\n}\n",
+		},
+		{"interactions", "cs"}: {
+			Path:     "InteractTests.cs",
+			Positive: "using Xunit;\nusing Moq;\npublic class InteractTests {\n  [Fact] public void Mock() { m.Verify(x => x.Run(), Times.Once); }\n}\n",
+			Control:  "using Xunit;\npublic class InteractTests {\n  [Fact] public void Mock() { Assert.Equal(3, m.Run()); }\n}\n",
+		},
+		{"declarations", "rb"}: {
+			Path:     "decl_spec.rb",
+			Positive: "RSpec.describe 'decl' do\n  it 'works' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'decl' do\n  xit 'works' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+		},
+		{"checks", "rb"}: {
+			Path:     "check_spec.rb",
+			Positive: "RSpec.describe 'check' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'check' do\n  it 'checks' do\n    check_equal(f(1), 3)\n  end\nend\n",
+		},
+		{"fatality", "rb"}: {
+			Path:     "fatal_test.rb",
+			Positive: "require 'minitest/autorun'\nclass FatalTest < Minitest::Test\n  def test_fatal\n    flunk 'stop'\n    assert_equal 3, f(1)\n  end\nend\n",
+			Control:  "require 'minitest/autorun'\nclass FatalTest < Minitest::Test\n  def test_fatal\n    flunk 'stop' if false\n    assert_equal 3, f(1)\n  end\nend\n",
+		},
+		{"setup_scope", "rb"}: {
+			Path:     "setup_spec.rb",
+			Positive: "RSpec.describe 'setup' do\n  let(:val) { f(1) }\n  it 'reads let' do\n    expect(val).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'setup' do\n  let(:val) { 3 }\n  it 'reads let' do\n    expect(val).to eq(3)\n  end\nend\n",
+		},
+		{"declared_rows", "rb"}: {
+			Path:     "rows_spec.rb",
+			Positive: "RSpec.describe 'rows' do\n  [[1, 2], [3, 4]].each do |input, want|\n    it 'checks row' do\n      expect(f(input)).to eq(want)\n    end\n  end\nend\n",
+			Control:  "RSpec.describe 'rows' do\n  it 'single' do\n    expect(f(1)).to eq(2)\n  end\nend\n",
+		},
+		{"branches_and_loops", "rb"}: {
+			Path:     "loop_spec.rb",
+			Positive: "RSpec.describe 'loop' do\n  it 'iterates' do\n    rows = fetch()\n    rows.each do |row|\n      expect(row).to be_truthy\n    end\n  end\nend\n",
+			Control:  "RSpec.describe 'loop' do\n  it 'iterates' do\n    rows = fetch()\n    expect(rows.length).to be > 0\n    rows.each do |row|\n      expect(row).to be_truthy\n    end\n  end\nend\n",
+		},
+		{"value_flow", "rb"}: {
+			Path:     "flow_spec.rb",
+			Positive: "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    expect(y).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    y = 3\n    expect(y).to eq(3)\n  end\nend\n",
+		},
+		{"interactions", "rb"}: {
+			Path:     "mock_spec.rb",
+			Positive: "RSpec.describe 'mock' do\n  it 'interacts' do\n    expect(svc).to receive(:run)\n    svc.run\n  end\nend\n",
+			Control:  "RSpec.describe 'mock' do\n  it 'interacts' do\n    svc.run\n  end\nend\n",
+		},
+		{"declarations", "php"}: {
+			Path:     "DeclTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass DeclTest extends TestCase {\n  public function testWorks(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass DeclTest extends TestCase {\n  public function testWorks(): void { $this->markTestSkipped('skip'); $this->assertEquals(3, f(1)); }\n}\n",
+		},
+		{"checks", "php"}: {
+			Path:     "CheckTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CheckTest extends TestCase {\n  public function testCheck(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CheckTest extends TestCase {\n  public function testCheck(): void { checkEqual(3, f(1)); }\n}\n",
+		},
+		{"fatality", "php"}: {
+			Path:     "FatalTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FatalTest extends TestCase {\n  public function testFatal(): void { $this->fail('stop'); $this->assertEquals(3, f(1)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FatalTest extends TestCase {\n  public function testFatal(): void { if (false) { $this->fail('stop'); } $this->assertEquals(3, f(1)); }\n}\n",
+		},
+		{"setup_scope", "php"}: {
+			Path:     "SetupTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SetupTest extends TestCase {\n  private $val;\n  protected function setUp(): void { $this->val = f(1); }\n  public function testReadsSetup(): void { $this->assertEquals(3, $this->val); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SetupTest extends TestCase {\n  private $val;\n  protected function setUp(): void { $this->val = 3; }\n  public function testReadsSetup(): void { $this->assertEquals(3, $this->val); }\n}\n",
+		},
+		{"declared_rows", "php"}: {
+			Path:     "RowsTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse PHPUnit\\Framework\\Attributes\\TestWith;\nclass RowsTest extends TestCase {\n  #[TestWith([1, 2])]\n  #[TestWith([2, 4])]\n  public function testRows(int $input, int $want): void { $this->assertEquals($want, f($input)); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RowsTest extends TestCase {\n  public function testSingle(): void { $this->assertEquals(2, f(1)); }\n}\n",
+		},
+		{"branches_and_loops", "php"}: {
+			Path:     "LoopTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass LoopTest extends TestCase {\n  public function testRows(): void { $rows = fetch(); foreach ($rows as $row) { $this->assertNotNull($row); } }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass LoopTest extends TestCase {\n  public function testRows(): void { $rows = fetch(); $this->assertTrue(count($rows) > 0); foreach ($rows as $row) { $this->assertNotNull($row); } }\n}\n",
+		},
+		{"value_flow", "php"}: {
+			Path:     "FlowTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $this->assertEquals(3, $y); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $y = 3; $this->assertEquals(3, $y); }\n}\n",
+		},
+		{"interactions", "php"}: {
+			Path:     "MockTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $mock = $this->createMock(Svc::class); $mock->expects($this->once())->method('run'); $mock->run(); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MockTest extends TestCase {\n  public function testInteracts(): void { $svc->run(); }\n}\n",
+		},
+		// Swift
+		{"declarations", "swift"}: {
+			Path:     "DeclTests.swift",
+			Positive: "import Testing\n@Test func works() { #expect(f(1) == 3) }\n",
+			Control:  "import Testing\n@Test(.disabled(\"skip\")) func works() { #expect(f(1) == 3) }\n",
+		},
+		{"checks", "swift"}: {
+			Path:     "CheckTests.swift",
+			Positive: "import XCTest\nfinal class CheckTests: XCTestCase {\n  func testCheck() { XCTAssertEqual(f(1), 3) }\n}\n",
+			Control:  "import XCTest\nfinal class CheckTests: XCTestCase {\n  func testCheck() { checkEqual(f(1), 3) }\n}\n",
+		},
+		{"fatality", "swift"}: {
+			Path:     "FatalTests.swift",
+			Positive: "import Testing\n@Test func fatal() throws { try #require(false); #expect(f(1) == 3) }\n",
+			Control:  "import Testing\n@Test func fatal() throws { if false { try #require(false) }; #expect(f(1) == 3) }\n",
+		},
+		{"setup_scope", "swift"}: {
+			Path:     "SetupTests.swift",
+			Positive: "import XCTest\nfinal class SetupTests: XCTestCase {\n  var val: Int = 0\n  override func setUp() { self.val = f(1) }\n  func testReadsSetup() { XCTAssertEqual(val, 3) }\n}\n",
+			Control:  "import XCTest\nfinal class SetupTests: XCTestCase {\n  var val: Int = 0\n  override func setUp() { self.val = 3 }\n  func testReadsSetup() { XCTAssertEqual(val, 3) }\n}\n",
+		},
+		{"declared_rows", "swift"}: {
+			Path:     "RowsTests.swift",
+			Positive: "import Testing\n@Test(arguments: [(1, 2), (2, 4)])\nfunc rows(input: Int, want: Int) { #expect(f(input) == want) }\n",
+			Control:  "import Testing\n@Test func single() { #expect(f(1) == 2) }\n",
+		},
+		{"branches_and_loops", "swift"}: {
+			Path:     "LoopTests.swift",
+			Positive: "import XCTest\nfinal class LoopTests: XCTestCase {\n  func testRows() { let rows = fetch(); for row in rows { XCTAssertNotNil(row) } }\n}\n",
+			Control:  "import XCTest\nfinal class LoopTests: XCTestCase {\n  func testRows() { let rows = fetch(); XCTAssertTrue(rows.count > 0); for row in rows { XCTAssertNotNil(row) } }\n}\n",
+		},
+		{"value_flow", "swift"}: {
+			Path:     "FlowTests.swift",
+			Positive: "import Testing\n@Test func flow() { let x = f(1); var y = x; #expect(y == 3) }\n",
+			Control:  "import Testing\n@Test func flow() { let x = f(1); var y = x; y = 3; #expect(y == 3) }\n",
+		},
+		{"interactions", "swift"}: {
+			Unsupported: "no built-in Swift mock framework table",
+		},
 		// C++
 		{"declarations", "cpp"}: {
 			Path:     "decl_test.cc",
@@ -595,10 +787,34 @@ type frameworkFixture struct {
 func webFrameworkFixtures(surface, ext string) map[frameworkKey]frameworkFixture {
 	p := func(stem string) string { return stem + ".test." + ext }
 	return map[frameworkKey]frameworkFixture{
+		{surface, "chai-assert"}: {
+			Path:   p("fw_chai_assert"),
+			Source: `import { assert } from "chai"; test("x", () => { assert.equal(f(1), 3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "chai-expect"}: {
+			Path:   p("fw_chai_expect"),
+			Source: `import { expect } from "chai"; test("x", () => { expect(f(1)).to.equal(3) })`,
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "console"}: {
+			Path:   p("fw_console"),
+			Source: `test("x", () => { const v = f(1); console.log(v) })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) == 0
+			},
+		},
 		{surface, "expect"}: {
 			Path:   p("fw_expect"),
 			Source: `test("x", () => { expect(f(1)).toBe(3) })`,
 			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{surface, "expect-type"}: {
+			Path:   p("fw_expect_type"),
+			Source: `import { expectTypeOf } from "vitest"; test("x", () => { expectTypeOf(f(1)).toBeNumber() })`,
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) == 0
+			},
 		},
 		{surface, "node-assert"}: {
 			Path:   p("fw_assert"),
@@ -655,6 +871,13 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 		},
 		{"py", "numpy"}: {
 			Path:   "test_fw_numpy.py",
+			Source: "import numpy as np\n\ndef test_x():\n    np.testing.assert_equal(f(1), 3)\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "numpy_equal"
+			},
+		},
+		{"py", "numpy-testing"}: {
+			Path:   "test_fw_numpy_testing.py",
 			Source: "from numpy.testing import assert_equal\n\ndef test_x():\n    assert_equal(f(1), 3)\n",
 			Verify: func(tests []*Test) bool {
 				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "numpy_equal"
@@ -665,12 +888,30 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Source: "import pytest\n\ndef test_x():\n    pytest.skip()\n",
 			Verify: func(tests []*Test) bool { return len(tests) == 1 && tests[0].Skipped },
 		},
-		{"py", "python-runners"}: {
-			Path:   "test_fw_runners.py",
-			Source: "import unittest\n\ndef test_x():\n    assert f(1) == 3\n",
-			Verify: func(tests []*Test) bool {
-				return len(tests) == 1 && tests[0].Framework == "unittest"
-			},
+		{"py", "pytest-fixtures"}: {
+			Path:   "test_fw_pytest_fixtures.py",
+			Source: "def test_x(monkeypatch):\n    with monkeypatch.context():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-builtins"}: {
+			Path:   "test_fw_python_builtins.py",
+			Source: "def test_x():\n    with open('a'):\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-mock-patch"}: {
+			Path:   "test_fw_python_mock_patch.py",
+			Source: "from unittest.mock import patch\n\ndef test_x():\n    with patch('m.g'):\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-tempfile"}: {
+			Path:   "test_fw_python_tempfile.py",
+			Source: "import tempfile\n\ndef test_x():\n    with tempfile.TemporaryDirectory():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
+		},
+		{"py", "python-warnings"}: {
+			Path:   "test_fw_python_warnings.py",
+			Source: "import warnings\n\ndef test_x():\n    with warnings.catch_warnings():\n        assert f(1) == 3\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") && len(tests[0].Unknowns) == 0 },
 		},
 		{"py", "unittest"}: {
 			Path:   "test_fw_unittest.py",
@@ -682,9 +923,26 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Source: "def test_x():\n    m.assert_called_once()\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
 		},
+		{"rs", "assert-matches"}: {
+			Path:   "fw_assert_matches.rs",
+			Source: "use assert_matches::assert_matches;\n#[test]\nfn x() { assert_matches!(f(1), Ok(_)); }\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Kind == "variant"
+			},
+		},
+		{"rs", "pretty-assertions"}: {
+			Path:   "fw_pretty_assertions.rs",
+			Source: "use pretty_assertions::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
 		{"rs", "rust-assert"}: {
 			Path:   "fw_assert.rs",
 			Source: "#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"rs", "similar-asserts"}: {
+			Path:   "fw_similar_asserts.rs",
+			Source: "use similar_asserts::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
 			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
 		},
 		{"rs", "unittest-mock"}: {
@@ -732,6 +990,139 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Path:   "FwMockitoTest.java",
 			Source: "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.verify;\nclass FwMockitoTest {\n  @Test void x() { verify(m).run(); }\n}\n",
 			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"kt", "junit4"}: {
+			Path:   "FwJUnit4Test.kt",
+			Source: "import org.junit.Test\nimport org.junit.Assert.assertEquals\nclass FwJUnit4Test {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit4"
+			},
+		},
+		{"kt", "junit5"}: {
+			Path:   "FwJUnit5Test.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass FwJUnit5Test {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "junit5"
+			},
+		},
+		{"kt", "kotlin-test"}: {
+			Path:   "FwKotlinTest.kt",
+			Source: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FwKotlinTest {\n  @Test fun x() { assertEquals(3, f(1)) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "kotlin-test"
+			},
+		},
+		{"kt", "kotest"}: {
+			Path:   "FwKotestSpec.kt",
+			Source: "import io.kotest.core.spec.style.StringSpec\nimport io.kotest.matchers.shouldBe\nclass FwKotestSpec : StringSpec({\n  \"x\" { f(1) shouldBe 3 }\n})\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "kotest"
+			},
+		},
+		{"kt", "assertj"}: {
+			Path:   "FwAssertJTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.assertj.core.api.Assertions.assertThat\nclass FwAssertJTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "truth"}: {
+			Path:   "FwTruthTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport com.google.common.truth.Truth.assertThat\nclass FwTruthTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "hamcrest"}: {
+			Path:   "FwHamcrestTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.hamcrest.MatcherAssert.assertThat\nimport org.hamcrest.Matchers.equalTo\nclass FwHamcrestTest {\n  @Test fun x() { assertThat(f(1), equalTo(3)) }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"kt", "mockito"}: {
+			Path:   "FwMockitoTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.verify\nclass FwMockitoTest {\n  @Test fun x() { verify(m).run() }\n}\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"cs", "xunit"}: {
+			Path:   "FwXunitTests.cs",
+			Source: "using Xunit;\npublic class FwXunitTests {\n  [Fact] public void X() { Assert.Equal(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "xunit"
+			},
+		},
+		{"cs", "nunit"}: {
+			Path:   "FwNUnitTests.cs",
+			Source: "using NUnit.Framework;\npublic class FwNUnitTests {\n  [Test] public void X() { Assert.That(f(1), Is.EqualTo(3)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "nunit"
+			},
+		},
+		{"cs", "mstest"}: {
+			Path:   "FwMSTestTests.cs",
+			Source: "using Microsoft.VisualStudio.TestTools.UnitTesting;\npublic class FwMSTestTests {\n  [TestMethod] public void X() { Assert.AreEqual(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "mstest"
+			},
+		},
+		{"cs", "shouldly"}: {
+			Path:   "FwShouldlyTests.cs",
+			Source: "using Xunit;\nusing Shouldly;\npublic class FwShouldlyTests {\n  [Fact] public void X() { f(1).ShouldBe(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"cs", "fluentassertions"}: {
+			Path:   "FwFluentTests.cs",
+			Source: "using Xunit;\nusing FluentAssertions;\npublic class FwFluentTests {\n  [Fact] public void X() { f(1).Should().Be(3); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"cs", "moq"}: {
+			Path:   "FwMoqTests.cs",
+			Source: "using Xunit;\nusing Moq;\npublic class FwMoqTests {\n  [Fact] public void X() { m.Verify(x => x.Run()); }\n}\n",
+			Verify: func(tests []*Test) bool { return hasInteractionCheck(tests) },
+		},
+		{"rb", "rspec"}: {
+			Path:   "fw_rspec_spec.rb",
+			Source: "require 'rspec'\nRSpec.describe 'x' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "rspec"
+			},
+		},
+		{"rb", "minitest"}: {
+			Path:   "fw_minitest_test.rb",
+			Source: "require 'minitest/autorun'\nclass FwMinitestTest < Minitest::Test\n  def test_x\n    assert_equal 3, f(1)\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "minitest"
+			},
+		},
+		{"rb", "minitest-spec"}: {
+			Path:   "fw_minitest_spec.rb",
+			Source: "require 'minitest/spec'\ndescribe 'x' do\n  it 'checks' do\n    _(f(1)).must_equal 3\n  end\nend\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "minitest-spec"
+			},
+		},
+		{"php", "phpunit"}: {
+			Path:   "FwPHPUnitTest.php",
+			Source: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FwPHPUnitTest extends TestCase {\n  public function testX(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "phpunit"
+			},
+		},
+		{"php", "pest"}: {
+			Path:   "tests/FwPestTest.php",
+			Source: "<?php\ntest('x', function (): void {\n  expect(f(1))->toEqual(3);\n});\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "pest"
+			},
+		},
+		{"swift", "xctest"}: {
+			Path:   "FwXCTestTests.swift",
+			Source: "import XCTest\nfinal class FwXCTestTests: XCTestCase {\n  func testX() { XCTAssertEqual(f(1), 3) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "xctest"
+			},
+		},
+		{"swift", "swift-testing"}: {
+			Path:   "FwSwiftTestingTests.swift",
+			Source: "import Testing\n@Test func x() { #expect(f(1) == 3) }\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3") && tests[0].Framework == "swift-testing"
+			},
 		},
 		{"cpp", "gtest"}: {
 			Path:   "fw_gtest_test.cc",

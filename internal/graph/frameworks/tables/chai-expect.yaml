@@ -1,0 +1,45 @@
+# Chai expect chain matchers bound through an explicit chai import or require.
+framework: chai-expect
+surfaces: [js, ts, tsx]
+bind:
+  - import: chai
+    export: expect
+    role: chai-expect
+unlisted: {effect: check, kind: condition}
+names:
+  equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, variant: reference}
+  equals: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, variant: reference}
+  eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, variant: reference}
+  eql: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  eqls: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  above: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
+  gt: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
+  greaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
+  least: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
+  gte: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
+  greaterThanOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
+  below: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
+  lt: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
+  lessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
+  most: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
+  lte: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
+  lessThanOrEqual: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
+  include: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  includes: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  contain: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  contains: {effect: check, kind: contains, operands: {actual: 0, expected: 1}}
+  match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  matches: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}}
+  lengthOf: {effect: check, kind: length, operands: {actual: 0, expected: 1}}
+  length: {effect: check, kind: length, operands: {actual: 0, expected: 1}}
+  members: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, variant: members}
+  property: {effect: check, kind: subset, rest: true, variant: property}
+  throw: {effect: check, kind: throws, rest: true, callable: true}
+  throws: {effect: check, kind: throws, rest: true, callable: true}
+  Throw: {effect: check, kind: throws, rest: true, callable: true}
+  instanceof: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
+  instanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
+  a: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
+  an: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
+  closeTo: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}}
+  approximately: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}}

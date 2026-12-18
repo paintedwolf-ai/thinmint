@@ -19,6 +19,14 @@ type source struct {
 	localShadow              map[string]bool
 	classFields              map[string]bool
 	javaImports              *javaImportIndex
+	kotlinImports            *kotlinImportIndex
+	kotlinSpecs              *kotlinSpecIndex
+	csharpImports            *csharpImportIndex
+	rubyImports              *rubyImportIndex
+	phpImports               *phpImportIndex
+	phpClasses               *phpClassIndex
+	swiftImports             *swiftImportIndex
+	swiftTypes               *swiftTypeIndex
 	cppImports               *cppImportIndex
 	fw                       *frameworks.Set
 	receiver, targetReceiver string

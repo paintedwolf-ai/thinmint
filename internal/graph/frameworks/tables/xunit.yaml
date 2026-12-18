@@ -1,0 +1,55 @@
+# xUnit.net attributes and assertions (Xunit).
+# Assertions take expected before actual.
+framework: xunit
+surfaces: [cs]
+bind:
+  - import: Xunit
+    label: xunit
+  - import: Xunit.Assert
+    label: xunit
+names:
+  Fact: {effect: registration, registration: test}
+  Theory: {effect: registration, registration: test, variant: parameterized}
+  InlineData: {effect: registration, registration: rows, variant: inline}
+  MemberData: {effect: registration, registration: rows, variant: dynamic}
+  ClassData: {effect: registration, registration: rows, variant: dynamic}
+  Equal: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
+  NotEqual: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, fatal: true}
+  StrictEqual: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
+  NotStrictEqual: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, fatal: true}
+  Equivalent: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
+  Same: {effect: check, kind: identity, operands: {expected: 0, actual: 1}, fatal: true}
+  NotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1}, fatal: true}
+  "True": {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
+  "False": {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
+  "Null": {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  NotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  Empty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  NotEmpty: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  Single: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  Contains: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  DoesNotContain: {effect: check, kind: excludes, operands: {expected: 0, actual: 1}, fatal: true}
+  StartsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  EndsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  Matches: {effect: check, kind: pattern, operands: {expected: 0, actual: 1}, fatal: true}
+  DoesNotMatch: {effect: check, kind: pattern, operands: {expected: 0, actual: 1}, negate: true, fatal: true}
+  Subset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  ProperSubset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  Superset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  ProperSuperset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  IsType: {effect: check, kind: type, operands: {expected: 0, actual: 1}, fatal: true}
+  IsNotType: {effect: check, kind: type, operands: {expected: 0, actual: 1}, negate: true, fatal: true}
+  IsAssignableFrom: {effect: check, kind: type, operands: {expected: 0, actual: 1}, fatal: true}
+  Throws: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowsAny: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowsAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowsAnyAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  InRange: {effect: check, kind: condition, rest: true, fatal: true}
+  NotInRange: {effect: check, kind: condition, rest: true, fatal: true}
+  All: {effect: check, kind: condition, rest: true, fatal: true}
+  Collection: {effect: check, kind: condition, rest: true, fatal: true}
+  Multiple: {effect: check, kind: condition, rest: true, fatal: true}
+  Fail: {effect: failure, fatal: true}
+  Skip: {effect: skip}
+  SkipUnless: {effect: skip}
+  SkipWhen: {effect: skip}

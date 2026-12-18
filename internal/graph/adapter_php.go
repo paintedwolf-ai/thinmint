@@ -1,0 +1,182 @@
+package graph
+
+import (
+	"path/filepath"
+	"strings"
+
+	php "github.com/tree-sitter/tree-sitter-php/bindings/go"
+)
+
+func phpAdapter() *adapter {
+	return &adapter{
+		name:        "php",
+		displayName: "PHP",
+		extensions:  []string{"php"},
+		testFile: func(path, stem string) bool {
+			slash := "/" + filepath.ToSlash(path)
+			if strings.Contains(slash, "/tests/") {
+				return true
+			}
+			return strings.HasSuffix(stem, "Test")
+		},
+		grammar:          php.LanguagePHP,
+		defaultFramework: "phpunit",
+		capabilities: map[string]CapabilityStatus{
+			"declarations":       supportedCapability(),
+			"checks":             supportedCapability(),
+			"fatality":           supportedCapability(),
+			"setup_scope":        supportedCapability(),
+			"declared_rows":      supportedCapability(),
+			"branches_and_loops": supportedCapability(),
+			"value_flow":         supportedCapability(),
+			"interactions":       supportedCapability(),
+		},
+		unwrapCast:         true,
+		skipDirectCall:     true,
+		functionScopedBind: true,
+
+		params: func(s source, n *node) []string {
+			target := n
+			if kind(n) == "function_call_expression" || kind(n) == "member_call_expression" {
+				target = phpPestCallback(n)
+			}
+			if target == nil {
+				return nil
+			}
+			p := field(target, "parameters")
+			if p == nil {
+				return nil
+			}
+			var args []string
+			for _, c := range children(p) {
+				switch kind(c) {
+				case "simple_parameter", "variadic_parameter", "property_promotion_parameter":
+					if name := field(c, "name"); name != nil {
+						args = append(args, s.text(name))
+					}
+				}
+			}
+			return args
+		},
+
+		function: func(s source, n *node) (string, *node, bool) {
+			switch kind(n) {
+			case "method_declaration":
+				body := field(n, "body")
+				if body == nil {
+					return "", nil, false
+				}
+				return phpQualifiedMethodName(s, n), body, s.phpIsTestMethod(n)
+			case "function_definition":
+				body := field(n, "body")
+				if body == nil {
+					return "", nil, false
+				}
+				return s.text(field(n, "name")), body, false
+			case "function_call_expression", "member_call_expression":
+				if title, body, _, ok := s.phpPestTestChain(n); ok {
+					return title, body, true
+				}
+			}
+			return "", nil, false
+		},
+
+		imports: func(s source, root *node) map[string]string {
+			out := map[string]string{}
+			idx := s.buildPHPImports(root)
+			for simple, fqn := range idx.types {
+				if fqn != "" {
+					out[simple] = strings.ReplaceAll(fqn, `\`, "/") + ".php\x00*"
+				}
+			}
+			return out
+		},
+
+		frameworkLabels: phpFrameworkLabels,
+
+		initBuilder: func(b *builder, root *node) {
+			b.phpImports = b.buildPHPImports(root)
+			if b.tests {
+				b.phpClasses = b.phpClassSetupIndex(root)
+			}
+		},
+
+		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+			b.phpPrepareTest(u, n)
+		},
+
+		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+			return b.phpDeclaredRows(u, n)
+		},
+
+		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+			return b.phpSetupScope(u, n)
+		},
+
+		postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
+			return b.phpPostLowerTest(u, n, setup, bodyEvents)
+		},
+
+		loopParts: func(_ *builder, n *node) (*node, *node) {
+			if kind(n) != "foreach_statement" {
+				return nil, nil
+			}
+			body := field(n, "body")
+			var parts []*node
+			for _, c := range children(n) {
+				if body != nil && c.Id() == body.Id() {
+					continue
+				}
+				parts = append(parts, c)
+			}
+			if len(parts) < 2 {
+				return nil, nil
+			}
+			iterable, target := parts[0], parts[1]
+			if kind(target) == "pair" && target.NamedChildCount() >= 2 {
+				target = target.NamedChild(1)
+			}
+			return target, iterable
+		},
+
+		loopIteratesItems: func(_ source, n *node) bool {
+			return kind(n) == "foreach_statement"
+		},
+
+		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+			return b.phpLowerCall(u, n, add)
+		},
+
+		resolveDef: func(p *program, caller *unit, name string) *unit {
+			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
+				return u
+			}
+			if cls, _, ok := strings.Cut(caller.name, "::"); ok {
+				if strings.HasPrefix(name, "$this->") {
+					if u := p.defs[caller.scope+"\x00"+cls+"::"+strings.TrimPrefix(name, "$this->")]; u != nil {
+						return u
+					}
+				}
+				if strings.HasPrefix(name, "self::") || strings.HasPrefix(name, "static::") {
+					if _, method, ok := strings.Cut(name, "::"); ok {
+						if u := p.defs[caller.scope+"\x00"+cls+"::"+method]; u != nil {
+							return u
+						}
+					}
+				}
+			}
+			return nil
+		},
+
+		sizeOf: func(v *Value) *Value {
+			if v.Kind == "call" && (v.Name == "count" || v.Name == "sizeof" || v.Name == "strlen") && len(v.Args) == 1 {
+				return v.Args[0]
+			}
+			return nil
+		},
+
+		messageOf: func(v, source *Value) bool {
+			return v.Kind == "call" && (strings.HasSuffix(v.Name, "->getMessage") || strings.HasSuffix(v.Name, "->__toString")) && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+	}
+}

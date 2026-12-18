@@ -65,7 +65,7 @@ func (s source) lossSite(n *node) *Span {
 
 func identifierLike(n *node) bool {
 	switch kind(n) {
-	case "identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "self":
+	case "identifier", "simple_identifier", "type_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern", "this", "this_expression", "self", "self_expression", "constant", "instance_variable":
 		return true
 	}
 	return false
@@ -80,14 +80,19 @@ var bindingFields = map[string][]string{
 	"update_expression": {"argument"}, "generator_function_declaration": {"name"}, "class_declaration": {"name"},
 	"abstract_class_declaration": {"name"}, "enum_declaration": {"name"}, "for_in_statement": {"left"},
 	"import_statement": nil, "import_alias": nil,
-	"assignment": {"left"}, "augmented_assignment": {"left"}, "function_definition": {"name"}, "class_definition": {"name"},
-	"for_statement": {"left"}, "as_pattern": {"alias"}, "named_expression": {"name"}, "import_from_statement": nil,
+	"assignment": {"left", "target"}, "augmented_assignment": {"left"}, "function_definition": {"name"}, "class_definition": {"name"},
+	"for_statement": {"left", "item"}, "as_pattern": {"alias"}, "named_expression": {"name"}, "import_from_statement": nil,
 	"global_statement": nil, "nonlocal_statement": nil,
 	"let_declaration": {"pattern"}, "const_item": {"name"}, "static_item": {"name"}, "function_item": {"name"},
 	"macro_definition": {"name"}, "struct_item": {"name"}, "enum_item": {"name"}, "use_declaration": nil,
 	"compound_assignment_expr":   {"left"},
 	"local_variable_declaration": {"declarator"}, "enhanced_for_statement": {"name"},
 	"import_declaration": nil, "method_declaration": {"name"}, "field_declaration": {"declarator"},
+	"property_declaration": {"name"}, "typealias_declaration": {"name"}, "import": nil, "object_declaration": {"name"},
+	"using_directive": nil, "foreach_statement": {"left"}, "local_declaration_statement": nil,
+	"constructor_declaration": {"name"},
+	"method":                  {"name"}, "singleton_method": {"name"}, "class": {"name"}, "module": {"name"}, "operator_assignment": {"left"}, "for": {"pattern"},
+	"namespace_use_declaration": nil, "trait_declaration": {"name"},
 	"init_declarator": {"declarator"}, "declaration": {"declarator"}, "for_range_loop": {"declarator"},
 	"class_specifier": {"name"}, "struct_specifier": {"name"},
 	"preproc_include": nil, "preproc_def": {"name"}, "preproc_function_def": {"name"},

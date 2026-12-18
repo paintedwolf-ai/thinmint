@@ -115,7 +115,7 @@ def test_third():
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := engine.Scan(p, engine.Options{All: true, Severity: "low"})
+	report, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,13 +76,12 @@ type adapter struct {
 	// Optional statement and expression lowering hooks.
 	tableLoop                  func(b *builder, n *node, u *unit, setup []event) bool
 	capturedFailure            func(b *builder, n *node) (event, bool)
-	broadContext               func(b *builder, n *node) (event, bool)
 	lowerIfGuard               func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool
 	lowerIfCond                func(b *builder, u *unit, cond *node, add func(event), other *[]event)
 	loopParts                  func(b *builder, n *node) (left, right *node)
 	enrichLoopInput            func(b *builder, n, right *node, input *term)
 	loopIteratesItems          func(s source, n *node) bool
-	importedCall               func(b *builder, u *unit, n *node, name string) (event, bool)
+	importedCall               func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool)
 	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
 	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
 	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
@@ -131,6 +130,11 @@ func init() {
 		tsxAdapter(),
 		rustAdapter(),
 		javaAdapter(),
+		kotlinAdapter(),
+		csharpAdapter(),
+		rubyAdapter(),
+		phpAdapter(),
+		swiftAdapter(),
 		cppAdapter(),
 	} {
 		registerAdapter(a)

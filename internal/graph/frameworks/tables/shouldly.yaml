@@ -1,0 +1,54 @@
+# Shouldly extension assertions and static Should helpers (Shouldly).
+# Receiver is actual at position 0; expected follows at position 1.
+framework: shouldly
+surfaces: [cs]
+bind:
+  - import: Shouldly
+    label: shouldly
+  - import: Shouldly.Should
+    label: shouldly
+  - global: Shouldly
+    label: shouldly
+names:
+  ShouldBe: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldNotBe: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeEquivalentTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeSameAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldNotBeSameAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldBeFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
+  ShouldBeNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
+  ShouldNotBeNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldBeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldBeNullOrEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeNullOrEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldBeNullOrWhiteSpace: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeNullOrWhiteSpace: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldNotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldStartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldEndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeGreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldNotBeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
+  ShouldBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldNotBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
+  ShouldBeSubsetOf: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldHaveSingleItem: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldAllBe: {effect: check, kind: condition, rest: true, fatal: true}
+  ShouldThrow: {effect: check, kind: throws, rest: true, fatal: true}
+  ShouldThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  ShouldNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
+  ShouldNotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
+  ShouldSatisfyAllConditions: {effect: check, kind: condition, rest: true, fatal: true}
+  Throw: {effect: check, kind: throws, rest: true, fatal: true}
+  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  NotThrow: {effect: check, kind: condition, rest: true, fatal: true}
+  NotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
+  CompleteIn: {effect: check, kind: condition, rest: true, fatal: true}
+  SatisfyAllConditions: {effect: check, kind: condition, rest: true, fatal: true}
