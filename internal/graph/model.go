@@ -40,6 +40,7 @@ type Check struct {
 	Fatal            bool
 	Inert            bool
 	Idle             bool
+	Unsettled        bool
 	BroadFailure     bool
 	AmbiguousFailure bool
 	Caught           *Value

@@ -62,6 +62,14 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
+	for _, c := range t.Checks {
+		if c.Variant == "assertion_count" {
+			for _, other := range t.Checks {
+				other.Unsettled = false
+			}
+			break
+		}
+	}
 	t.clearCheckedCaughtFailures()
 	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
@@ -550,7 +558,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}
@@ -647,6 +655,13 @@ func (f *frame) run(events []event) {
 		if f.budget <= 0 {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
+		}
+		if isGoSettleEvent(e) {
+			for _, c := range f.test.Checks {
+				if c.Unsettled && c.Variant == "goroutine" {
+					c.Unsettled = false
+				}
+			}
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {

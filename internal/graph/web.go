@@ -87,7 +87,9 @@ func (s source) webExpect(n *node) (event, bool) {
 		for kind(p) == "parenthesized_expression" {
 			p = p.Parent()
 		}
-		if kind(p) != "return_statement" && kind(p) != "await_expression" && kind(p) != "arrow_function" {
+		if kind(p) == "expression_statement" {
+			check.unsettled = true
+		} else if kind(p) != "return_statement" && kind(p) != "await_expression" && kind(p) != "arrow_function" {
 			return event{op: "unknown", name: "unobserved promise assertion"}, true
 		}
 		// The assertion observes a settled payload. Treating the promise
