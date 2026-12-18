@@ -12,12 +12,29 @@ func TestTF10ExpectedFailure(t *testing.T) {
 		want  bool
 	}{
 		{
-			name: "T626 pytest.raises(Exception) reports",
+			name: "T626 pytest.raises(Exception) with competing argument call reports",
 			rule: "T626",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(-1)\n",
+				"test_ef.py": "import pytest\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(make_item(), -1)\n",
 			},
 			want: true,
+		},
+		{
+			name: "T626 pytest.raises(Exception) with resolved callee having two failure exits reports",
+			rule: "T626",
+			files: map[string]string{
+				"app.py":     "def work(x):\n    if x < 0:\n        raise ValueError('neg')\n    if x == 0:\n        raise KeyError('zero')\n    return x\n",
+				"test_ef.py": "import pytest\nfrom app import work\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(-1)\n",
+			},
+			want: true,
+		},
+		{
+			name: "T626 pytest.raises(Exception) single opaque call withholds",
+			rule: "T626",
+			files: map[string]string{
+				"test_ef.py": "import pytest\n\ndef test_single_opaque():\n    with pytest.raises(Exception):\n        work(-1)\n",
+			},
+			want: false,
 		},
 		{
 			name: "T626 pytest.raises(ValueError) clears",
@@ -44,18 +61,26 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T626 bare toThrow() reports",
+			name: "T626 bare toThrow() with competing call reports",
 			rule: "T626",
 			files: map[string]string{
-				"ef.test.ts": "test('broad', () => {\n  expect(() => work(-1)).toThrow();\n});\n",
+				"ef.test.ts": "test('broad', () => {\n  expect(() => work(makeItem(), -1)).toThrow();\n});\n",
 			},
 			want: true,
 		},
 		{
-			name: "T626 toThrow(Error) reports",
+			name: "T626 bare toThrow() single opaque call withholds",
 			rule: "T626",
 			files: map[string]string{
-				"ef.test.ts": "test('broad err', () => {\n  expect(() => work(-1)).toThrow(Error);\n});\n",
+				"ef.test.ts": "test('single opaque', () => {\n  expect(() => work(-1)).toThrow();\n});\n",
+			},
+			want: false,
+		},
+		{
+			name: "T626 toThrow(Error) with two calls reports",
+			rule: "T626",
+			files: map[string]string{
+				"ef.test.ts": "test('broad err', () => {\n  expect(() => { prep(); work(-1); }).toThrow(Error);\n});\n",
 			},
 			want: true,
 		},
@@ -68,12 +93,20 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T626 rust #[should_panic] without expected reports",
+			name: "T626 rust #[should_panic] with competing call reports",
 			rule: "T626",
 			files: map[string]string{
-				"lib.rs": "#[test]\n#[should_panic]\nfn broad() { work(-1); }\n",
+				"lib.rs": "#[test]\n#[should_panic]\nfn broad() { prep(); work(-1); }\n",
 			},
 			want: true,
+		},
+		{
+			name: "T626 rust #[should_panic] single opaque call withholds",
+			rule: "T626",
+			files: map[string]string{
+				"lib.rs": "#[test]\n#[should_panic]\nfn single_opaque() { work(-1); }\n",
+			},
+			want: false,
 		},
 		{
 			name: "T626 rust #[should_panic(expected = ...)] clears",

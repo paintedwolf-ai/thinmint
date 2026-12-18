@@ -37,14 +37,16 @@ type Test struct {
 }
 
 type Check struct {
-	CallSite         Span
-	Fatal            bool
-	Inert            bool
-	Idle             bool
-	Unsettled        bool
-	BroadFailure     bool
-	AmbiguousFailure bool
-	Caught           *Value
+	CallSite              Span
+	Fatal                 bool
+	Inert                 bool
+	Idle                  bool
+	Unsettled             bool
+	BroadFailure          bool
+	AmbiguousFailure      bool
+	CompetingFailure      *Span
+	CompetingFailureLabel string
+	Caught                *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span

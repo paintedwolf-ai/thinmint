@@ -240,6 +240,16 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
+			if step.Op == "competing_failure" && len(step.Args) == 1 {
+				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok && c.CompetingFailure != nil {
+					related(*c.CompetingFailure)
+					label := c.CompetingFailureLabel
+					if label == "" {
+						label = fmt.Sprintf("line %d", c.CompetingFailure.Line)
+					}
+					f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				}
+			}
 			if step.Op == "iterated_membership" {
 				a.membershipSites(step.Args, related)
 			}

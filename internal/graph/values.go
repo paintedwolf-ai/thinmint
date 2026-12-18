@@ -63,6 +63,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	}
 	f.run(u.instructions())
 	t.markTruncatingLoops()
+	t.resolveCompetingFailures(p, u)
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, other := range t.Checks {
@@ -580,6 +581,11 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 		}
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
+	if e.competingFailure.Path != "" {
+		sp := e.competingFailure
+		c.CompetingFailure = &sp
+		c.CompetingFailureLabel = e.competingFailureLabel
+	}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}
@@ -855,14 +861,26 @@ func (f *frame) run(events []event) {
 			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
 			opStart := len(f.test.Operations)
 			f.run(e.body)
-			mayFail := 0
+			var mayFail []*Operation
 			for _, op := range f.test.Operations[opStart:] {
 				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail++
+					mayFail = append(mayFail, op)
 				}
 			}
-			if mayFail >= 2 && checkIdx < len(f.test.Checks) {
-				f.test.Checks[checkIdx].AmbiguousFailure = true
+			if len(mayFail) >= 2 && checkIdx < len(f.test.Checks) {
+				c := f.test.Checks[checkIdx]
+				c.AmbiguousFailure = true
+				sp := mayFail[1].Span
+				c.CompetingFailure = &sp
+				c.CompetingFailureLabel = mayFail[1].Name
+			} else if len(mayFail) == 1 && checkIdx < len(f.test.Checks) {
+				c := f.test.Checks[checkIdx]
+				if c.BroadFailure && c.CompetingFailure == nil {
+					if sp, label, ok := findCompetingInOperation(f.p, f.u, mayFail[0]); ok {
+						c.CompetingFailure = &sp
+						c.CompetingFailureLabel = label
+					}
+				}
 			}
 			continue
 		case "with":

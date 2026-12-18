@@ -10,6 +10,8 @@ type event struct {
 	body, other, cleanup                                                          []event
 	bare, declare, fatal, hasMsg, idle, broadFailure, ambiguousFailure, unsettled bool
 	msg                                                                           term
+	competingFailure                                                              Span
+	competingFailureLabel                                                         string
 }
 type term struct {
 	iterSource                               string
@@ -43,8 +45,9 @@ type unit struct {
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.
-	head      int
-	reads     []string
-	rows      [][]term
-	paramUses []paramUse
+	head         int
+	reads        []string
+	rows         [][]term
+	failureExits []Span
+	paramUses    []paramUse
 }

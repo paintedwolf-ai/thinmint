@@ -260,6 +260,7 @@ rules:
       all:
       - fact: [reachable, item]
       - fact: [broad_failure, item]
+      - fact: [competing_failure, item]
   witness: source_span
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.

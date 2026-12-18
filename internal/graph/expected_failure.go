@@ -2,6 +2,7 @@ package graph
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -140,6 +141,181 @@ func (t *Test) clearCheckedCaughtFailures() {
 				}
 			}
 			if !c.BroadFailure {
+				break
+			}
+		}
+	}
+}
+
+func collectFailureExits(s source, body *node) []Span {
+	if body == nil {
+		return nil
+	}
+	var exits []Span
+	traverse(body, func(n *node) bool {
+		if n != body {
+			switch kind(n) {
+			case "function_definition", "function_declaration", "method_declaration", "method_definition",
+				"function_item", "arrow_function", "function_expression", "lambda", "closure_expression",
+				"func_literal", "anonymous_function", "lambda_expression", "lambda_literal":
+				return false
+			}
+		}
+		switch kind(n) {
+		case "raise_statement", "throw_statement", "throw_expression":
+			exits = append(exits, s.span(n))
+		case "control_transfer_statement":
+			if n.ChildCount() > 0 && s.text(n.Child(0)) == "throw" {
+				exits = append(exits, s.span(n))
+			}
+		case "macro_invocation":
+			if s.text(field(n, "macro")) == "panic" {
+				exits = append(exits, s.span(n))
+			}
+		case "call_expression":
+			if s.text(field(n, "function")) == "panic" {
+				exits = append(exits, s.span(n))
+			}
+		}
+		return true
+	})
+	return exits
+}
+
+func countThrows(events []event, out *[]Span) {
+	for _, e := range events {
+		if e.op == "throw" {
+			*out = append(*out, e.at)
+		}
+		if len(e.body) > 0 {
+			countThrows(e.body, out)
+		}
+		if len(e.other) > 0 {
+			countThrows(e.other, out)
+		}
+		if len(e.cleanup) > 0 {
+			countThrows(e.cleanup, out)
+		}
+	}
+}
+
+func findCompetingInValue(v *Value, root *Operation) (Span, string, bool) {
+	if v == nil {
+		return Span{}, "", false
+	}
+	seen := map[*Value]bool{}
+	var walk func(*Value) (Span, string, bool)
+	walk = func(cur *Value) (Span, string, bool) {
+		if cur == nil || seen[cur] {
+			return Span{}, "", false
+		}
+		seen[cur] = true
+		if cur.Origin != nil && cur.Origin != root && !cur.Origin.Total && !cur.Origin.Pure && !cur.Origin.MockSetup {
+			return cur.Origin.Span, cur.Origin.Name, true
+		}
+		for _, arg := range cur.Args {
+			if sp, lbl, ok := walk(arg); ok {
+				return sp, lbl, true
+			}
+		}
+		return Span{}, "", false
+	}
+	for _, arg := range v.Args {
+		if sp, lbl, ok := walk(arg); ok {
+			return sp, lbl, true
+		}
+	}
+	return Span{}, "", false
+}
+
+func findCompetingInOperation(p *program, caller *unit, op *Operation) (Span, string, bool) {
+	if op == nil {
+		return Span{}, "", false
+	}
+	for _, arg := range op.Arguments {
+		if arg == nil {
+			continue
+		}
+		if arg.Origin != nil && arg.Origin != op && !arg.Origin.Total && !arg.Origin.Pure && !arg.Origin.MockSetup {
+			return arg.Origin.Span, arg.Origin.Name, true
+		}
+		if sp, lbl, ok := findCompetingInValue(arg, op); ok {
+			return sp, lbl, true
+		}
+	}
+	if op.Target != "" && p != nil {
+		if target := p.unitByTarget(op.Target); target != nil {
+			if len(target.failureExits) >= 2 {
+				return target.failureExits[1], target.name + " second failure exit", true
+			}
+		}
+	}
+	return Span{}, "", false
+}
+
+func (p *program) unitByTarget(target string) *unit {
+	i := strings.LastIndexByte(target, ':')
+	if i <= 0 {
+		return nil
+	}
+	path := target[:i]
+	m, ok := p.files[path]
+	if !ok {
+		return nil
+	}
+	want := target[i+1:]
+	for j := range m.defs {
+		u := &m.defs[j]
+		if strconv.Itoa(u.Start) == want {
+			return u
+		}
+	}
+	return nil
+}
+
+func (t *Test) resolveCompetingFailures(p *program, u *unit) {
+	for _, c := range t.Checks {
+		if !c.BroadFailure || c.CompetingFailure != nil {
+			continue
+		}
+		if c.Expr == "should_panic" {
+			var mayFail []*Operation
+			for _, op := range t.Operations {
+				if !op.Total && !op.Pure && !op.MockSetup {
+					mayFail = append(mayFail, op)
+				}
+			}
+			if len(mayFail) >= 2 {
+				sp := mayFail[1].Span
+				c.CompetingFailure = &sp
+				c.CompetingFailureLabel = mayFail[1].Name
+				continue
+			}
+			if len(mayFail) == 1 {
+				if sp, lbl, ok := findCompetingInOperation(p, u, mayFail[0]); ok {
+					c.CompetingFailure = &sp
+					c.CompetingFailureLabel = lbl
+				}
+			}
+			continue
+		}
+		for _, operand := range c.Operands {
+			if operand == nil {
+				continue
+			}
+			if operand.Kind == "exception" && len(operand.Args) == 1 && operand.Args[0] != nil {
+				operand = operand.Args[0]
+			}
+			if operand.Origin != nil {
+				if sp, lbl, ok := findCompetingInOperation(p, u, operand.Origin); ok {
+					c.CompetingFailure = &sp
+					c.CompetingFailureLabel = lbl
+					break
+				}
+			}
+			if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
+				c.CompetingFailure = &sp
+				c.CompetingFailureLabel = lbl
 				break
 			}
 		}
