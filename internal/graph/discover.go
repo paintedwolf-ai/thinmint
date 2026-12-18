@@ -56,6 +56,7 @@ func (s source) function(n *node) (string, *node, bool) {
 type builder struct {
 	pyImports     map[string]string
 	pyClasses     *pyClassIndex
+	pyAssigned    map[string]bool
 	javaClasses   *javaClassIndex
 	kotlinClasses *kotlinClassIndex
 	goPackages    map[string]string
@@ -102,7 +103,7 @@ func (s source) discover(root *node) []unit {
 				b.collect(n, body, name, true, nil)
 				return false
 			}
-			if s.hook(s.text(field(n, "function"))) {
+			if role := s.webRole(field(n, "function"), 0); role == "setup" || role == "teardown" {
 				return false
 			}
 		}
@@ -124,6 +125,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
 	}
 	u.probe = b.membershipProbe(&u, body)
+	u.testingParamIndex = -1
 	if b.adapter.enrichUnit != nil {
 		b.adapter.enrichUnit(b, &u, n, body)
 	}
@@ -135,7 +137,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, count := b.shadow, b.count
+	prev, prevAssigned, count := b.shadow, b.pyAssigned, b.count
 	b.count = 0
 	if test {
 		fn := field(n, "function")
@@ -167,11 +169,53 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		}
 	}
 	b.shadow = map[string]bool{}
+	b.pyAssigned = map[string]bool{}
 	for _, p := range u.params {
 		b.shadow[p] = true
 	}
 	if b.adapter.enterScope != nil {
 		b.adapter.enterScope(b, body)
+	}
+	if test && u.loss == nil && b.bindings != nil && b.bindings.web != nil {
+		var scopes []*node
+		for p := webScope(n); p != nil; p = webScope(p.Parent()) {
+			scopes = append(scopes, p)
+		}
+		slices.Reverse(scopes)
+		lowerHook := func(hookBody *node) []event {
+			saved := b.shadow
+			b.shadow = map[string]bool{}
+			evs := b.block(&u, hookBody, 0)
+			b.shadow = saved
+			return evs
+		}
+		for _, scope := range scopes {
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil {
+					setup = append(setup, event{op: "unknown", at: h.at, name: "fixture hook"})
+					continue
+				}
+				if h.kind == "setup" {
+					setup = append(setup, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+				}
+			}
+		}
+		for _, scope := range scopes {
+			var teardown []event
+			var firstAt Span
+			for _, h := range b.bindings.web.hooks[scope.Id()] {
+				if h.conditional || h.body == nil || h.kind != "teardown" {
+					continue
+				}
+				if firstAt.Path == "" {
+					firstAt = h.at
+				}
+				teardown = append(teardown, event{op: "setup", at: h.at, body: lowerHook(h.body)})
+			}
+			if len(teardown) > 0 {
+				setup = append(setup, event{op: "defer", at: firstAt, body: teardown})
+			}
+		}
 	}
 	if plan := b.conditionalReturn(&u, body); plan != nil {
 		u.transfer = func() *transfer { return plan }
@@ -221,7 +265,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.count = prev, count
+	b.shadow, b.pyAssigned, b.count = prev, prevAssigned, count
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

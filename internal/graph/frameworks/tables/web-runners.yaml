@@ -5,20 +5,88 @@ surfaces: [js, ts, tsx]
 bind:
   - import: "node:test"
     label: "node:test"
+  - import: "node:test"
+    export: beforeEach
+    role: setup
+  - import: "node:test"
+    export: before
+    role: setup
+  - import: "node:test"
+    export: afterEach
+    role: teardown
+  - import: "node:test"
+    export: after
+    role: teardown
   - import: mocha
     label: mocha
+  - import: mocha
+    export: beforeEach
+    role: setup
+  - import: mocha
+    export: beforeAll
+    role: setup
+  - import: mocha
+    export: afterEach
+    role: teardown
+  - import: mocha
+    export: afterAll
+    role: teardown
   - import: "@jest/globals"
     label: "@jest/globals"
+  - import: "@jest/globals"
+    export: beforeEach
+    role: setup
+  - import: "@jest/globals"
+    export: beforeAll
+    role: setup
+  - import: "@jest/globals"
+    export: afterEach
+    role: teardown
+  - import: "@jest/globals"
+    export: afterAll
+    role: teardown
   - import: vitest
     label: vitest
+  - import: vitest
+    export: beforeEach
+    role: setup
+  - import: vitest
+    export: beforeAll
+    role: setup
+  - import: vitest
+    export: afterEach
+    role: teardown
+  - import: vitest
+    export: afterAll
+    role: teardown
   - import: "@playwright/test"
     label: "@playwright/test"
   - import: "bun:test"
     label: "bun:test"
+  - import: "bun:test"
+    export: beforeEach
+    role: setup
+  - import: "bun:test"
+    export: beforeAll
+    role: setup
+  - import: "bun:test"
+    export: afterEach
+    role: teardown
+  - import: "bun:test"
+    export: afterAll
+    role: teardown
   - global: beforeEach
+    export: beforeEach
+    role: setup
   - global: afterEach
+    export: afterEach
+    role: teardown
   - global: beforeAll
+    export: beforeAll
+    role: setup
   - global: afterAll
+    export: afterAll
+    role: teardown
 names:
   beforeEach: {effect: setup}
   beforeAll: {effect: setup}

@@ -60,38 +60,14 @@ func (s source) failureExit(n *node) event {
 	return event{op: "check", name: "throws", variant: "any", args: []term{{at: s.span(n), kind: "exception", raw: s.text(n)}}}
 }
 
-// Only a single call inside one unrestricted exception context qualifies.
-// An as-binding, match parameter, second context or extra statement can
-// introduce independent observations.
-func (b *builder) pythonBroadContext(n *node) (event, bool) {
-	if n.NamedChildCount() != 2 {
-		return event{}, false
-	}
-	clause := n.NamedChild(0)
-	if clause.NamedChildCount() != 1 {
-		return event{}, false
-	}
-	item := clause.NamedChild(0)
-	if kind(item) != "with_item" || item.NamedChildCount() != 1 {
-		return event{}, false
-	}
-	ctx := item.NamedChild(0)
+// isBroadExceptionCall reports whether ctx is a single-argument call whose
+// sole argument is unshadowed Exception or BaseException.
+func (b *builder) isBroadExceptionCall(ctx *node) bool {
 	if kind(ctx) != "call" {
-		return event{}, false
-	}
-	fn := b.text(field(ctx, "function"))
-	if !b.expectedFailure(fn) {
-		return event{}, false
+		return false
 	}
 	args := children(field(ctx, "arguments"))
-	if len(args) != 1 || kind(args[0]) != "identifier" || !slices.Contains([]string{"Exception", "BaseException"}, b.text(args[0])) || b.shadow[b.text(args[0])] {
-		return event{}, false
-	}
-	body := statements(field(n, "body"))
-	if len(body) != 1 || kind(body[0]) != "expression_statement" || body[0].NamedChildCount() != 1 || kind(body[0].NamedChild(0)) != "call" {
-		return event{}, false
-	}
-	return b.failureExit(body[0].NamedChild(0)), true
+	return len(args) == 1 && kind(args[0]) == "identifier" && slices.Contains([]string{"Exception", "BaseException"}, b.text(args[0])) && !b.shadow[b.text(args[0])]
 }
 
 // Recover an explicit catch binding only when the entire test consists of

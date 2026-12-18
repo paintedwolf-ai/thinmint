@@ -145,7 +145,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 	}
 	for _, m := range result.Matches {
 		data := m.Subject.Data
-		f := Finding{Binding: a.binding(data), Rule: m.Rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		f := Finding{Binding: a.binding(data), BindingKey: bindingKey(data), Rule: m.Rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -159,14 +159,14 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			for _, o := range v.after {
 				observationSites(o, related)
 			}
-			f.Witness = &Witness{"revision_pair", v.candidate, "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
+			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
 			observationSites(v, related)
 			trace := v.kind
 			if v.check != nil {
 				trace += ", independent expectation = " + string(v.independent)
 			}
-			f.Witness = &Witness{"observation_trace", trace, "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
+			f.Witness = &Witness{Type: "observation_trace", Value: trace, Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
 		case *observation:
 			related(v.result.Span)
 			for _, c := range v.checks {
@@ -176,6 +176,9 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 		case *graph.Path:
 			for _, step := range v.Steps {
 				related(step)
+			}
+			for _, op := range v.Assumptions {
+				related(op.Span)
 			}
 		case *checkPair:
 			related(v.a.Span)
@@ -210,7 +213,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
 				l := a.byID[step.Args[1]].Data.(*graph.Loop)
 				if proof, ok := a.iterations[l]; ok {
-					f.Witness = &Witness{proof.Kind, proof.Raw, proof.assumption}
+					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Assumptions: proof.assumption}
 					f.Evidence = clip(proof.operation + " can give the same answer for every item")
 					f.ReplayScope = "loop"
 					f.iterationTarget = proof.target
@@ -228,7 +231,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{x.Kind, x.Raw, "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
 					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
 						related(arg.Span)
 					}
@@ -242,7 +245,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_observation" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{x.Kind, x.Raw, "Replay only the checks on this result, holding independent results fixed."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replay only the checks on this result, holding independent results fixed."}
 					switch step.Args[1] {
 					case "identity", "duplicate", "reversed":
 						f.Witness.Assumptions += " Assume standard string operations on a text result."
@@ -266,7 +269,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_family" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against all modeled cases in this family."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
 					if n := a.byID[step.Args[0]]; n != nil {
 						if members, ok := n.Data.(*[]*graph.Test); ok {
 							for _, member := range *members {
@@ -278,13 +281,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "file_constant" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
-					f.Witness = &Witness{x.Kind, x.Raw, "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
 			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
-					f.Witness = &Witness{x.Kind, x.Raw, "Replayed on supported predicates. Unknown behavior may add constraints."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
 					if step.Op == "accepts_comparison" {
 						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
 					}
@@ -300,7 +303,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				r.cut(g, "combined replacement evidence exceeds limit")
 				continue
 			}
-			f.Witness = &Witness{"alternatives", values, "Each example passes separately. " + strings.Join(assumptions, " ")}
+			f.Witness = &Witness{Type: "alternatives", Value: values, Assumptions: "Each example passes separately. " + strings.Join(assumptions, " ")}
 		}
 		if m.Rule.Scope == "change" {
 			for key := range a.nodes {
@@ -316,7 +319,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 					if val, ok := data.(*graph.Value); ok {
 						if x, ok := literal(val); ok {
-							f.Witness = &Witness{x.Kind, x.Raw, "Accepted by current checks and rejected by the base."}
+							f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
 						}
 					}
 				}
@@ -330,15 +333,20 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			f.Evidence = m.Rule.Risk
 		}
 		if f.Witness == nil {
-			f.Witness = &Witness{m.Rule.Witness, f.Evidence, "Scope limited to the matched graph relations."}
+			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok && len(path.Visits) > 0 {
-			for _, visit := range path.Visits {
-				if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
-					f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
-				}
+		if path, ok := data.(*graph.Path); ok {
+			for _, op := range path.Assumptions {
+				f.Witness.AssumedCalls = append(f.Witness.AssumedCalls, AssumedCall{Name: clip(op.Name), Span: op.Span})
 			}
-			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
+			if len(path.Visits) > 0 {
+				for _, visit := range path.Visits {
+					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
+						f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
+					}
+				}
+				f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
+			}
 		}
 		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {

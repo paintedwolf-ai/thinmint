@@ -8,7 +8,7 @@ import (
 func TestRowAccessOutsideOrdinaryArguments(t *testing.T) {
 	for _, c := range []struct{ path, used, idle string }{
 		{"title.test.ts", "it.each(['x','y'])('case %s', (key)=>{expect(ok).toBe(true)})", "it.each(['x','y'])('case %%s', (key)=>{expect(ok).toBe(true)})"},
-		{"test_rows.py", "@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert f'/dir/{key}' == expected\n", "@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert '/dir/{key}' == expected\n"},
+		{"test_rows.py", "import pytest\n@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert f'/dir/{key}' == expected\n", "import pytest\n@pytest.mark.parametrize('key', ['x','y'])\ndef test_keys(key):\n    assert '/dir/{key}' == expected\n"},
 		{"rows.test.ts", "it.each(['x','y'])('case', (key:string)=>{expect(`/dir/${key}`).toBe(expected)})", "it.each(['x','y'])('case', (key:string)=>{expect('/dir/${key}').toBe(expected)})"},
 		{"rows.test.tsx", "it.each(['x','y'])('case', key=>{expect(<View value={key}/>).toBe(expected)})", "it.each(['x','y'])('case', key=>{expect(<View value='key'/>).toBe(expected)})"},
 		{"rows.test.js", "it.each(['x','y'])('case', key=>{expect(build({key})).toBe(expected)})", "it.each(['x','y'])('case', key=>{expect(build({key:0})).toBe(expected)})"},
@@ -72,7 +72,7 @@ func TestRows(t *testing.T){
 
 func TestIndirectRowBindingsStayUnknown(t *testing.T) {
 	for path, src := range map[string]string{
-		"test_rows.py": "@pytest.mark.parametrize('db', [1,2], indirect=True)\ndef test_data(request):\n    assert request.getfixturevalue('db')\n",
+		"test_rows.py": "import pytest\n@pytest.mark.parametrize('db', [1,2], indirect=True)\ndef test_data(request):\n    assert request.getfixturevalue('db')\n",
 		"rows.test.ts": "it.each([{value:1},{value:2}])('data', ({value})=>{expect(value).toBe(1)})",
 	} {
 		rows := tests(t, map[string]string{path: src})
