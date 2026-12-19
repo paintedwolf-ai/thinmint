@@ -12,26 +12,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-const usage = `thinmint · No relation to the cookie
-
-Review test behavior without running project code.
-
-thinmint scan [options] [paths...]
-thinmint explain [options] FINDING_ID
-thinmint rules [show ID | validate PATH | schema | reference]
-thinmint predicates [show NAME]
-thinmint frameworks
-thinmint languages [--format text|markdown]
-thinmint version
-
-Use --rules-file PATH with a file or directory of YAML and JSON modules.
-Use --frameworks-file PATH to add framework convention tables.
-Run thinmint scan --help for options.`
+var usage = cli.Usage()
 
 // Keep control sequences from a checkout or policy out of terminals.
 func terminal(text string) string {
@@ -59,6 +46,10 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	spec, ok := cli.Lookup(cmd)
+	if !ok {
+		return errors.New(usage)
+	}
 	if cmd == "version" {
 		if len(args) > 1 {
 			return errors.New("version takes no arguments")
@@ -70,20 +61,17 @@ func run(args []string) error {
 		info, _ := debug.ReadBuildInfo()
 		return writeVersion(os.Stdout, info, plan.Digest)
 	}
-	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks", "languages"}, cmd) {
-		return errors.New(usage)
-	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var o engine.Options
-	path := fs.String("rules-file", "", "YAML/JSON bundle path")
-	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
-	format := fs.String("format", "text", "text, json or sarif")
-	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
-	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
-	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
-	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
-	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
-	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
+	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
+	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
+	format := fs.String("format", "text", cli.FlagUsage("format"))
+	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
+	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
+	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
+	fs.StringVar(&o.Base, "changed", "", cli.FlagUsage("changed"))
+	fs.StringVar(&o.Severity, "severity", "low", cli.FlagUsage("severity"))
+	fs.Func("rule", cli.FlagUsage("rule"), func(id string) error { o.Rules = append(o.Rules, id); return nil })
 	if err := fs.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -106,13 +94,14 @@ func run(args []string) error {
 		if len(rest) > 0 {
 			return errors.New(usage)
 		}
+		if !spec.SupportsFormat(*format) {
+			return fmt.Errorf("invalid format")
+		}
 		switch *format {
 		case "text":
 			fmt.Print(graph.DescribeLanguages(conventions))
 		case "markdown":
 			fmt.Print(graph.CapabilityMatrixMarkdown(conventions))
-		default:
-			return fmt.Errorf("invalid format")
 		}
 		return nil
 	}
@@ -162,7 +151,7 @@ func run(args []string) error {
 		o.Explain = rest[0]
 		rest = rest[1:]
 	}
-	if !slices.Contains([]string{"text", "json", "sarif"}, *format) {
+	if !spec.SupportsFormat(*format) {
 		return fmt.Errorf("invalid format")
 	}
 	o.Diagnostics = *format == "json"
