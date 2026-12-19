@@ -12,4 +12,4 @@ names:
   notEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
   ok: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
   notOk: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true}
-  throws: {effect: check, kind: throws, rest: true, callable: true}
+  throws: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}

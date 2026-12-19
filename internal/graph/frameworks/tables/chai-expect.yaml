@@ -34,9 +34,9 @@ names:
   length: {effect: check, kind: length, operands: {actual: 0, expected: 1}}
   members: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, variant: members}
   property: {effect: check, kind: subset, rest: true, variant: property}
-  throw: {effect: check, kind: throws, rest: true, callable: true}
-  throws: {effect: check, kind: throws, rest: true, callable: true}
-  Throw: {effect: check, kind: throws, rest: true, callable: true}
+  throw: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  throws: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  Throw: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
   instanceof: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
   instanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
   a: {effect: check, kind: type, operands: {actual: 0, expected: 1}, positional: true}
