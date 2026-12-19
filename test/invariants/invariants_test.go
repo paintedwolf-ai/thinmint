@@ -7,11 +7,15 @@ import (
 
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 )
 
 var families = []invariants.Family{
 	readonly.Family,
+	architecture.Family,
+	catalog.Family,
 }
 
 func TestMain(m *testing.M) {
