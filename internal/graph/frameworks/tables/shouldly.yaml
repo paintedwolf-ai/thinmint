@@ -41,13 +41,13 @@ names:
   ShouldBeSubsetOf: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   ShouldHaveSingleItem: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   ShouldAllBe: {effect: check, kind: condition, rest: true, fatal: true}
-  ShouldThrow: {effect: check, kind: throws, rest: true, fatal: true}
-  ShouldThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  ShouldThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
+  ShouldThrowAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
   ShouldNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   ShouldNotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
   ShouldSatisfyAllConditions: {effect: check, kind: condition, rest: true, fatal: true}
-  Throw: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  Throw: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
+  ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
   NotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   NotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
   CompleteIn: {effect: check, kind: condition, rest: true, fatal: true}
