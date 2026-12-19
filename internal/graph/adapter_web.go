@@ -135,16 +135,9 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 		},
 
-		indexModule: func(idx *Index, s source, root *node, m *module) {
+		indexModule: func(_ *Index, s source, root *node, m *module) {
 			m.exports = s.jsExports(root)
 			s.jsClasses(root, m)
-			if idx.TypeScript != "" && len(m.imports) > 0 && !root.HasError() {
-				if len(s.data) > 512<<10 {
-					m.bindingFailure = "TypeScript binding byte limit"
-				} else {
-					m.tsSource = string(s.data)
-				}
-			}
 		},
 
 		initBuilder: func(b *builder, root *node) {

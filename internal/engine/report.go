@@ -16,8 +16,6 @@ type UnknownSummary struct {
 	Causes  map[string]int `json:"causes"`
 }
 type Run struct {
-	TypeScript      bool           `json:"typescript"`
-	Compiler        bool           `json:"compiler"`
 	Schema          string         `json:"schema"`
 	Version         string         `json:"version"`
 	OperatorVersion string         `json:"operator_version"`

@@ -118,17 +118,11 @@ func workingFile(path string) ([]byte, error) {
 // snapshotOf reads the committed blobs of rev, or the index and working tree
 // when rev is empty. A committed snapshot never reads the index or the
 // working tree, so local edits and unmerged entries cannot affect it.
-func snapshotOf(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	return buildSnapshot(rev, paths, workers, compiler, ts, conventions, reuse, nil)
+func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
+	return buildSnapshot(rev, paths, workers, conventions, reuse, nil)
 }
 
-func buildSnapshot(rev string, paths []string, workers int, compiler bool, ts string, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
-	if ts != "" {
-		prefix, err := git("rev-parse", "--show-prefix")
-		if err != nil || prefix != "\n" && prefix != "" {
-			return nil, fmt.Errorf("--typescript requires the checkout root")
-		}
-	}
+func buildSnapshot(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
 	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
 	var list string
 	var err error
@@ -207,7 +201,7 @@ func buildSnapshot(rev string, paths []string, workers int, compiler bool, ts st
 		}
 		inputs = append(inputs, it)
 	}
-	index := &graph.Index{Compiler: compiler, TypeScript: ts, Frameworks: conventions}
+	index := &graph.Index{Frameworks: conventions}
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
@@ -453,9 +447,6 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 }
 
 func (s *snapshot) finish() error {
-	if err := s.index.BindTypeScript(); err != nil {
-		return err
-	}
 	s.lower = s.index.Lowerer(s.tracked)
 	for path, affected := range s.index.ParseLoss() {
 		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))

@@ -16,41 +16,32 @@ import (
 
 // Index retains Go-owned facts only. Add files concurrently, then call Tests.
 type Index struct {
-	// Compiler enables optional, source-only compiler bindings before Add.
-	Compiler   bool
-	TypeScript string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
-	tsSize     int
-	tsOverflow bool
 	mu         sync.Mutex
 	settle     sync.Once
 	files      map[string]module
 }
 type module struct {
-	contextHash    [32]byte
-	collections    map[string]Span
-	globals        []string
-	classes        map[int]classScope
-	bases          map[string]string
-	interfaces     map[string]bool
-	typeImports    map[string]string
-	truthHooks     map[string]bool
-	tsSource       string
-	tsTargets      map[tsCall]string
-	exports        map[string]string
-	qualifiers     map[int]string
-	bindingFailure string
-	modulePath     string
-	framework      string
-	defs           []unit
-	imports        map[string]string
-	rustMacros     map[string]rustForward
-	crateRoot      bool
-	pyImports      map[string]string
-	pkg            string
-	lossy          bool
-	losses         []lossSetup
+	contextHash [32]byte
+	collections map[string]Span
+	globals     []string
+	classes     map[int]classScope
+	bases       map[string]string
+	interfaces  map[string]bool
+	typeImports map[string]string
+	truthHooks  map[string]bool
+	exports     map[string]string
+	modulePath  string
+	framework   string
+	defs        []unit
+	imports     map[string]string
+	rustMacros  map[string]rustForward
+	crateRoot   bool
+	pyImports   map[string]string
+	pkg         string
+	lossy       bool
+	losses      []lossSetup
 }
 
 func (idx *Index) Add(path string, data []byte) error {
@@ -104,18 +95,13 @@ func (idx *Index) store(path string, m module) {
 	if idx.files == nil {
 		idx.files = map[string]module{}
 	}
-	idx.tsSize += len(m.tsSource)
-	if idx.tsSize > 64<<20 {
-		idx.tsOverflow = true
-		m.tsSource = ""
-	}
 	idx.files[path] = m
 }
 
 // Reuse shares a parsed module from another index for a path with identical
-// content. Call before BindTypeScript or Lowerer runs on either index.
+// content. Call before Lowerer runs on either index.
 func (idx *Index) Reuse(from *Index, path string) bool {
-	if from == nil || (idx.TypeScript != "" && from.tsOverflow) {
+	if from == nil {
 		return false
 	}
 	from.mu.Lock()
@@ -125,7 +111,6 @@ func (idx *Index) Reuse(from *Index, path string) bool {
 		return false
 	}
 	m.defs = slices.Clone(m.defs)
-	m.tsTargets = nil
 	idx.store(path, m)
 	return true
 }
@@ -279,14 +264,6 @@ func (idx *Index) MayDependOn(path string, changed map[string]bool) bool {
 		}
 		return false
 	case "js", "ts", "tsx":
-		if idx.TypeScript != "" {
-			for _, c := range changedCode {
-				if l := Language(c); l == "js" || l == "ts" || l == "tsx" {
-					return true
-				}
-			}
-			return false
-		}
 		seen := map[string]bool{path: true}
 		queue := []string{path}
 		exts := []string{"", ".ts", ".js", ".tsx", ".jsx", "/index.ts", "/index.js"}

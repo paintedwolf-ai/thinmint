@@ -108,10 +108,7 @@ func goAdapter() *adapter {
 			}
 		},
 
-		indexModule: func(idx *Index, s source, root *node, m *module) {
-			if idx.Compiler && len(m.imports) > 0 && !root.HasError() {
-				m.qualifiers, m.bindingFailure = s.goQualifiers()
-			}
+		indexModule: func(_ *Index, s source, root *node, m *module) {
 			m.globals = s.goGlobals(root)
 			m.pkg = s.goPackage(root)
 			s.goMethods(root, m)
@@ -275,15 +272,7 @@ func goAdapter() *adapter {
 			if target := f.projectMethodTarget(v); target != nil {
 				return target
 			}
-			m := f.p.files[f.u.Path]
-			if m.bindingFailure != "" && m.imports[alias] != "" {
-				f.test.callUnknown(m.bindingFailure, v.Span, nil, v.Deps)
-				return nil
-			}
-			if m.qualifiers != nil && m.qualifiers[v.Start] != m.imports[alias] {
-				return nil
-			}
-			return f.importedTarget(alias, symbol, m.qualifiers != nil)
+			return f.importedTarget(alias, symbol, false)
 		},
 
 		isReversible: func(v *Value) bool {

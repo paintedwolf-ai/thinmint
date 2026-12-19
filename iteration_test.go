@@ -152,16 +152,14 @@ func TestRange(t *testing.T){
 }`,
 	}
 	scanRevisions(t, files, files)
-	for _, compiler := range []bool{false, true} {
-		r := scanCurrent(t, engine.Options{Compiler: compiler, Rules: []string{"T309"}})
-		if len(r.Groups) != 1 {
-			t.Fatal(compiler, r.Groups)
-		}
-		f := r.Groups[0].Findings[0]
-		linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
-		if linked != compiler || f.ReplayScope != "loop" || f.Witness.Type != "member" {
-			t.Fatal(compiler, f)
-		}
+	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
+	if len(r.Groups) != 1 {
+		t.Fatal(r.Groups)
+	}
+	f := r.Groups[0].Findings[0]
+	linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
+	if linked || f.ReplayScope != "loop" || f.Witness.Type != "member" {
+		t.Fatal(f)
 	}
 }
 

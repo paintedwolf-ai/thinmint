@@ -1,9 +1,6 @@
 package graph
 
 import (
-	"os"
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -13,9 +10,6 @@ func resolutionTest(t *testing.T, idx *Index, files map[string]string, test stri
 		if err := idx.Add(p, []byte(source)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := idx.BindTypeScript(); err != nil {
-		t.Fatal(err)
 	}
 	tests := idx.Lowerer(nil)(test)
 	if len(tests) != 1 || len(tests[0].Checks) != 1 || len(tests[0].Operations) == 0 {
@@ -51,51 +45,6 @@ func TestModuleResolution(t *testing.T) {
 	}
 	for _, name := range []string{"super::add", "local", "add"} {
 		resolutionTest(t, &Index{}, map[string]string{"lib.rs": "fn add(n:i32)->i32{n+1} mod test {use super::add as local; #[test] fn math(){assert_eq!(" + name + "(2),3);}}"}, "lib.rs", name != "add")
-	}
-}
-
-func TestCompilerBinding(t *testing.T) {
-	for _, tc := range []struct {
-		name, prelude  string
-		compiler, want bool
-	}{
-		{"qualified", "", true, true}, {"package member before call", "_ = lib.Value;", true, true}, {"default", "", false, false}, {"shadow", "lib:=replacement;", true, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			resolutionTest(t, &Index{Compiler: tc.compiler}, map[string]string{
-				"go.mod":       "module example.test/demo",
-				"calc/add.go":  "package calc\nfunc Add(n int)int{return n+1}",
-				"math_test.go": "package math\nimport lib \"example.test/demo/calc\"\nfunc TestAdd(t *testing.T){" + tc.prelude + "if lib.Add(2)!=3 {t.Fatal()}}",
-			}, "math_test.go", tc.want)
-		})
-	}
-	idx := &Index{Compiler: true}
-	src := "package math\nimport lib \"example.test/demo/calc\"\nfunc TestAdd(t *testing.T){if lib.Add(2)!=3 {t.Fatal()}}\n//" + strings.Repeat("x", 512<<10)
-	if err := idx.Add("math_test.go", []byte(src)); err != nil {
-		t.Fatal(err)
-	}
-	u := idx.Lowerer(nil)("math_test.go")[0]
-	if !u.Incomplete() || !slices.Contains(u.Reasons, "Go binding byte limit") {
-		t.Fatalf("missing limit %+v", u)
-	}
-}
-
-func TestTypeScriptToolBoundary(t *testing.T) {
-	for _, name := range []string{"relative.js", "ts_bindings.js"} {
-		if name == "ts_bindings.js" {
-			wd, err := os.Getwd()
-			if err != nil {
-				t.Fatal(err)
-			}
-			name = wd + "/" + name
-		}
-		if (&Index{TypeScript: name}).BindTypeScript() == nil {
-			t.Errorf("accepted unsafe tool %s", name)
-		}
-	}
-	var out cappedOutput
-	if _, err := out.Write(make([]byte, 8<<20+1)); err == nil {
-		t.Error("over-budget output accepted")
 	}
 }
 
