@@ -184,7 +184,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity risk advice select witness observation")
+		s.keys("id title scope severity claim risk advice select witness")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -192,20 +192,20 @@ func (c *compiler) define(s *syntax, kind string) {
 		if len(p.Rules) >= 512 {
 			s.fail("too many rules")
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: s.get("witness").str()}
-		if o := s.object["observation"]; o != nil {
-			var ok bool
-			r.Observation, ok = o.scalar.(bool)
-			if !ok {
-				o.fail("observation must be boolean")
-			}
+		claim := s.get("claim").str()
+		if claim != "cannot_fail" && claim != "admits" {
+			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
 		}
+		witness := s.get("witness").str()
+		if claim == "admits" && witness == "source_span" {
+			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
+		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
 		if !slices.Contains([]string{"low", "medium", "high"}, r.Severity) || c.reg.Scopes[r.Scope] == nil {
 			s.fail("invalid severity or scope in %s", name)
 		}
 		p.Rules = append(p.Rules, r)
 		raw := s.plain().(map[string]any)
-		raw["observation"] = r.Observation
 		p.raw[name] = raw
 	} else {
 		s.keys("name params where")

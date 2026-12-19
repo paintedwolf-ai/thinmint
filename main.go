@@ -183,11 +183,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
-			note := ""
-			if f.Rule.Observation {
-				note = " (observation)"
-			}
-			fmt.Fprintf(w, "  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), f.Rule.Claim, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}

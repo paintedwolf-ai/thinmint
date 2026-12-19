@@ -4,7 +4,7 @@ rules:
   title: Fragment-only output
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.observations
     as: item
@@ -19,7 +19,7 @@ rules:
   title: Membership supplied by the fixture
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -46,7 +46,7 @@ rules:
   title: Only the input is asserted
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: item
