@@ -99,3 +99,60 @@ rules:
   witness: source_span
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
+- id: T639
+  title: Checks hold for an empty result
+  scope: test
+  severity: low
+  observation: true
+  select:
+    from: test.operations
+    as: op
+    where:
+      all:
+      - fact: [production, op]
+      - fact: [closed_checks, test]
+      - exists:
+          from: op.results
+          as: res
+          where:
+            all:
+            - not:
+                fact: [reached, test, res]
+            - exists:
+                from: test.checks
+                as: item
+                where:
+                  all:
+                  - fact: [reachable, item]
+                  - any:
+                    - all:
+                      - fact: [universal, item]
+                      - fact: [contains, item.slice.values, res]
+                    - exists:
+                        from: test.loops
+                        as: loop
+                        where:
+                          all:
+                          - fact: [contains, loop.checks, item]
+                          - fact: [depends_on, loop.element, res]
+            - every:
+                from: test.checks
+                as: item
+                where:
+                  any:
+                  - all:
+                    - not:
+                        fact: [contains, item.slice.values, res]
+                    - not:
+                        fact: [depends_on, item.subject, res]
+                  - fact: [universal, item]
+                  - exists:
+                      from: test.loops
+                      as: loop
+                      where:
+                        all:
+                        - fact: [contains, loop.checks, item]
+                        - fact: [depends_on, loop.element, res]
+  witness: effect_trace
+  risk: Every modeled check on this production result runs only inside an iteration or universal quantifier over it, so an empty result still passes.
+  advice: Assert the expected size or at least one expected element before iterating.
