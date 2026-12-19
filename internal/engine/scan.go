@@ -16,14 +16,14 @@ import (
 )
 
 type Options struct {
-	Direct                      bool
-	TypeScript                  string
-	Compiler                    bool
-	Diagnostics                 bool
-	Paths                       []string
-	Workers, Limit              int
-	Base, At, Severity, Explain string
-	Rules                       []string
+	Direct                  bool
+	TypeScript              string
+	Compiler                bool
+	Diagnostics             bool
+	Paths                   []string
+	Workers, Limit          int
+	Base, Severity, Explain string
+	Rules                   []string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -67,13 +67,9 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	at, e := commitRevision(o.At)
-	if e != nil {
-		return nil, e
-	}
 	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
-	if base != "" && at == "" && o.Direct && o.TypeScript == "" {
+	if base != "" && o.Direct && o.TypeScript == "" {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
 		if err != nil {
 			return nil, err
@@ -117,7 +113,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, e
 		}
 	} else {
-		current, e = snapshotOf(at, o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
+		current, e = snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
 		if e != nil {
 			return nil, e
 		}

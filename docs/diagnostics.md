@@ -1,6 +1,6 @@
 # Investigate incomplete analysis
 
-Run `thinmint scan --format diagnostics` from the project root for a single [JSON breakdown](../internal/engine/diagnostics.go). Add `--redact` to hide private identifiers.
+Run `thinmint scan --format diagnostics` from the project root for a single [JSON breakdown](../internal/engine/diagnostics.go).
 
 Read `languages` first. Each language contains framework groups. For example, `languages.go.testing.reasons` counts the declarations affected by each limitation in that group. Select a common cause, then inspect the matching entries in `affected`. Each entry includes the declaration, check count and first known site of each cause, which can be in a helper file. Declaration-level limitations and query limits point to the declaration. Lines and columns are one-based.
 

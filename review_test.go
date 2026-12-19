@@ -120,10 +120,10 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	}
 }
 
-func TestTerminalAndRedactionBoundaries(t *testing.T) {
-	for _, arg := range []string{"--redact", "-redact", "-redact=true", "--redact=1"} {
-		if !requestsRedaction([]string{"scan", arg, "--bad"}) {
-			t.Errorf("diagnostic exposure with %s", arg)
+func TestTerminalBoundariesAndRemovedFlags(t *testing.T) {
+	for _, args := range [][]string{{"scan", "--at", "HEAD"}, {"scan", "--redact"}} {
+		if err := run(args); err == nil {
+			t.Errorf("expected error for removed flag in %v", args)
 		}
 	}
 	for _, r := range terminal("שלום\x1b]8;;url\a\n\r\t\u202e\u009b") {
