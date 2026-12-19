@@ -23,6 +23,7 @@ Review test behavior without running project code.
 
 thinmint scan [options] [paths...]
 thinmint explain [options] FINDING_ID
+thinmint facts [options] PATH::TEST
 thinmint rules [show ID | validate PATH | schema | reference]
 thinmint predicates [show NAME]
 thinmint frameworks
@@ -70,7 +71,7 @@ func run(args []string) error {
 		info, _ := debug.ReadBuildInfo()
 		return writeVersion(os.Stdout, info, plan.Digest)
 	}
-	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "frameworks", "languages"}, cmd) {
+	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "facts", "frameworks", "languages"}, cmd) {
 		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -78,6 +79,9 @@ func run(args []string) error {
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
 	format := fs.String("format", "text", "text, json or sarif")
+	entityFilter := fs.String("entity", "", "filter facts by entity kind")
+	factFilter := fs.String("fact", "", "filter facts by fact name")
+	diffMode := fs.Bool("diff", false, "diff facts between two PATH::TEST declarations")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
@@ -100,6 +104,40 @@ func run(args []string) error {
 			return errors.New(usage)
 		}
 		fmt.Print(describeFrameworks(conventions))
+		return nil
+	}
+	if cmd == "facts" {
+		o.Frameworks = conventions
+		if *diffMode {
+			if len(rest) != 2 {
+				return errors.New("facts --diff requires two PATH::TEST arguments")
+			}
+			left, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			right, err := engine.InspectFacts(o, rest[1], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			diff := engine.DiffFacts(left, right)
+			if *format == "json" {
+				return json.NewEncoder(os.Stdout).Encode(diff)
+			}
+			writeFactDiff(os.Stdout, diff)
+			return nil
+		}
+		if len(rest) != 1 {
+			return errors.New("facts requires one PATH::TEST argument")
+		}
+		rep, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+		if err != nil {
+			return err
+		}
+		if *format == "json" {
+			return json.NewEncoder(os.Stdout).Encode(rep)
+		}
+		writeFactReport(os.Stdout, rep)
 		return nil
 	}
 	if cmd == "languages" {
@@ -281,4 +319,38 @@ func describeFrameworks(s *frameworks.Set) string {
 		}
 	}
 	return b.String()
+}
+
+func writeFactReport(w io.Writer, rep *engine.FactReport) {
+	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
+	for _, e := range rep.Entities {
+		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		for _, f := range e.Facts {
+			if f.Arg != "" {
+				fmt.Fprintf(w, "  %s(%s) = %s\n", f.Name, f.Arg, f.Truth)
+			} else {
+				fmt.Fprintf(w, "  %s = %s\n", f.Name, f.Truth)
+			}
+		}
+	}
+	if len(rep.Unknowns) > 0 {
+		fmt.Fprintln(w, "\nUnknowns:")
+		for _, u := range rep.Unknowns {
+			fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+		}
+	}
+}
+
+func writeFactDiff(w io.Writer, d *engine.FactDiff) {
+	fmt.Fprintf(w, "diff %s vs %s\n", terminal(d.Left), terminal(d.Right))
+	for _, warn := range d.Warnings {
+		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
+	}
+	for _, row := range d.Diffs {
+		name := row.Fact
+		if row.Arg != "" {
+			name += "(" + row.Arg + ")"
+		}
+		fmt.Fprintf(w, "  %s#%d %s: %s -> %s\n", row.EntityKind, row.EntityIndex, name, row.Left, row.Right)
+	}
 }
