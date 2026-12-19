@@ -33,16 +33,10 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	if len(plain.Groups) == 0 || plain.Run.Observations == 0 {
 		t.Fatalf("expected observations on plain scan: %+v", plain.Run)
 	}
-	var textBuf, htmlBuf bytes.Buffer
+	var textBuf bytes.Buffer
 	writeText(&textBuf, plain, false)
-	if err := writeHTML(&htmlBuf, plain); err != nil {
-		t.Fatal(err)
-	}
 	if !strings.Contains(textBuf.String(), "(observation)") {
 		t.Fatalf("text output missing observation label:\n%s", textBuf.String())
-	}
-	if !strings.Contains(htmlBuf.String(), "· observation") {
-		t.Fatalf("HTML output missing observation label:\n%s", htmlBuf.String())
 	}
 
 	// --severity medium filters out low-only groups while preserving medium/high.
@@ -207,15 +201,9 @@ func TestRows(t *testing.T) {
 		t.Fatalf("unexpected witness assumed calls: %+v", w)
 	}
 
-	var textBuf, htmlBuf bytes.Buffer
+	var textBuf bytes.Buffer
 	writeText(&textBuf, r, false)
-	if err := writeHTML(&htmlBuf, r); err != nil {
-		t.Fatal(err)
-	}
 	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
 		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
-	}
-	if !strings.Contains(htmlBuf.String(), "<code>setup</code> (rows_test.go:4)") {
-		t.Fatalf("HTML output missing assumed calls:\n%s", htmlBuf.String())
 	}
 }

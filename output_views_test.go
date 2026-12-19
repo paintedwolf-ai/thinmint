@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -37,14 +36,11 @@ func exampleReport(private string) *engine.Report {
 	}
 }
 
-func TestReviewEscapesHostileSource(t *testing.T) {
-	payload := "</script><script>alert(1)</script>"
-	var w bytes.Buffer
-	if err := writeHTML(&w, exampleReport(payload)); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(w.String(), "<script>") != 1 || strings.Contains(w.String(), payload) {
-		t.Fatal("rendered an executable source fragment")
+func TestRemovedFormatsRejected(t *testing.T) {
+	for _, fmtName := range []string{"html", "jsonl", "diagnostics"} {
+		if err := run([]string{"scan", "--format", fmtName}); err == nil {
+			t.Fatalf("expected invalid format error for %q", fmtName)
+		}
 	}
 }
 
