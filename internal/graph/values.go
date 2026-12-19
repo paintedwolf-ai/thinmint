@@ -27,6 +27,7 @@ type frame struct {
 	invalid           map[string]bool
 	reassigned        map[string]bool
 	configuredDoubles map[string]bool
+	configuredMockOps map[string]*Operation
 	controls          []*Value
 	caller            *Operation
 	ret               []*Value
@@ -44,7 +45,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
-	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}}
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
@@ -351,7 +352,7 @@ func (f *frame) call(v *Value) {
 	o.Summary = &Summary{Span: target.Span}
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, caller: o, controls: f.controls}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}, caller: o, controls: f.controls}
 	if target.variadic {
 		fixed := len(target.params) - 1
 		for i := 0; i < fixed; i++ {
@@ -540,6 +541,15 @@ func (f *frame) write(e event) {
 	if x.kind == "member" && (x.name == "return_value" || x.name == "side_effect") {
 		if recv, ok := strings.CutSuffix(x.raw, "."+x.name); ok {
 			f.configuredDoubles[recv] = true
+			if len(e.args) >= 2 {
+				rhs := f.resolve(e.args[1])
+				sv := &Value{Span: e.at, Kind: "call", Name: recv, Raw: recv, Args: []*Value{rhs}, Deps: []*Value{rhs}}
+				so := &Operation{Span: e.at, Name: recv, MockSetup: true, Arguments: []*Value{rhs}, Results: []*Value{sv}}
+				sv.Origin = so
+				f.add(sv)
+				f.test.Operations = append(f.test.Operations, so)
+				f.configuredMockOps[recv] = so
+			}
 		}
 	}
 	v := f.resolve(x)
@@ -642,6 +652,7 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 	b.mocks = maps.Clone(f.mocks)
 	b.reassigned = maps.Clone(f.reassigned)
 	b.configuredDoubles = maps.Clone(f.configuredDoubles)
+	b.configuredMockOps = maps.Clone(f.configuredMockOps)
 	if guard != nil {
 		b.controls = append(slices.Clone(f.controls), guard)
 	}
@@ -798,6 +809,10 @@ func (f *frame) run(events []event) {
 				v.Origin.Discarded = true
 				if !v.Origin.Pure {
 					f.writeState++
+				}
+				if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && strings.Contains(v.Name, ".") && f.caller == nil {
+					f.recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})
+					continue
 				}
 			}
 			if f.confineReceiverStateChange(e, v) {
