@@ -56,8 +56,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	scanRevisions(t, files, files)
 	opts := engine.Options{Severity: "low", Workers: 1}
 	shown, err := engine.Scan(p, opts)
-	if err != nil || len(shown.Groups) != 2 || shown.Run.Observations != 2 || !shown.Groups[0].Findings[0].Rule.Observation {
-		t.Fatalf("observation policy: %v %+v", err, shown)
+	if err != nil || len(shown.Groups) != 2 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
+		t.Fatalf("claim policy: %v %+v", err, shown)
 	}
 	opts.Rules = []string{"Study01"}
 	a, err := engine.Scan(p, opts)

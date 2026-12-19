@@ -2028,12 +2028,15 @@
         "advice": {
           "$ref": "#/$defs/text"
         },
+        "claim": {
+          "enum": [
+            "cannot_fail",
+            "admits"
+          ]
+        },
         "id": {
           "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
           "type": "string"
-        },
-        "observation": {
-          "type": "boolean"
         },
         "risk": {
           "$ref": "#/$defs/text"
@@ -2079,6 +2082,7 @@
         "title",
         "scope",
         "severity",
+        "claim",
         "risk",
         "advice",
         "select",

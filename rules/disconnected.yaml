@@ -4,7 +4,7 @@ rules:
   title: Disconnected operation
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: op

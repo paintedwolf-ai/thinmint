@@ -4,7 +4,7 @@ rules:
   title: Mirrored computation
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item

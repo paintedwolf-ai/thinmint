@@ -269,7 +269,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
-		a.Observations += b.Observations
 		a.Warnings = append(a.Warnings, b.Warnings...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
@@ -532,9 +531,6 @@ func (r *Report) include(g *Group, o Options) {
 	keep := g.Findings[:0]
 	for _, f := range g.Findings {
 		before = higher(before, f.Rule.Severity)
-		if f.Rule.Observation {
-			r.Run.Observations++
-		}
 		if o.Explain != "" {
 			if f.ID != o.Explain {
 				continue
