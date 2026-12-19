@@ -17,8 +17,6 @@ import (
 
 type Options struct {
 	Direct                  bool
-	TypeScript              string
-	Compiler                bool
 	Diagnostics             bool
 	Paths                   []string
 	Workers, Limit          int
@@ -67,14 +65,14 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{TypeScript: o.TypeScript != "", Compiler: o.Compiler, Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
-	if base != "" && o.Direct && o.TypeScript == "" {
+	if base != "" && o.Direct {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
 		if err != nil {
 			return nil, err
 		}
-		current, e = buildSnapshot("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil, map[string]bool{})
+		current, e = buildSnapshot("", o.Paths, o.Workers, o.Frameworks, nil, map[string]bool{})
 		if e != nil {
 			return nil, e
 		}
@@ -99,7 +97,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 				oldSeeds[p] = true
 			}
 		}
-		old, e = buildSnapshot(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, current, oldSeeds)
+		old, e = buildSnapshot(base, nil, o.Workers, o.Frameworks, current, oldSeeds)
 		if e != nil {
 			return nil, e
 		}
@@ -113,12 +111,12 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 			return nil, e
 		}
 	} else {
-		current, e = snapshotOf("", o.Paths, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, nil)
+		current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil)
 		if e != nil {
 			return nil, e
 		}
 		if base != "" {
-			old, e = snapshotOf(base, nil, o.Workers, o.Compiler, o.TypeScript, o.Frameworks, current)
+			old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current)
 			if e != nil {
 				return nil, e
 			}

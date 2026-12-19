@@ -188,6 +188,23 @@ func unitOwnerMethod(u *unit) (owner, method string) {
 	return "", ""
 }
 
+func (f *frame) callTarget(v *Value) *unit {
+	alias, _, qualified := strings.Cut(v.Name, ".")
+	if ad := adapterFor(f.u.lang); ad.callTarget != nil && qualified {
+		return ad.callTarget(f, v)
+	}
+	if (f.vars[alias] != nil && (f.vars[alias].Kind != "id" || f.vars[alias].Constructed != "")) || strings.Contains(v.Name, "->") {
+		return f.projectMethodTarget(v)
+	}
+	if u := f.p.resolve(f.u, v.Name); u != nil {
+		return u
+	}
+	if f.vars[alias] == nil {
+		return f.projectStaticTarget(v)
+	}
+	return nil
+}
+
 // projectMethodTarget resolves recv.method(...) when recv is a local bound
 // once to a constructor call or composite literal of a tracked project type.
 func (f *frame) projectMethodTarget(v *Value) *unit {

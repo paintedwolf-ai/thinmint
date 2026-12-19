@@ -78,8 +78,6 @@ func run(args []string) error {
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
 	format := fs.String("format", "text", "text, json or sarif")
-	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
-	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
