@@ -3,12 +3,15 @@ package invariants_test
 import (
 	"errors"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/findings"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
@@ -20,6 +23,8 @@ var families = []invariants.Family{
 	catalog.Family,
 	surfaces.Family,
 	logic.Family,
+	findings.Family,
+	cliinterface.Family,
 }
 
 func TestMain(m *testing.M) {
@@ -119,4 +124,18 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 
 	snibtest.Expect(t, invariants.Evaluate(c, consumer), snibtest.Fails, 0)
 	snibtest.Expect(t, invariants.Evaluate(c, unrelated), snibtest.Passes, 0)
+}
+
+var cardOwnerPattern = regexp.MustCompile(`^(permanent|(FC|SI|RC|RM|WB|FM|RL|DR|WE|YP)[0-9]{2}):\s+\S`)
+
+func TestEveryExemptionHasCardOwner(t *testing.T) {
+	for _, family := range families {
+		for _, rule := range family.Invariants {
+			for _, ex := range rule.Exempt {
+				if !cardOwnerPattern.MatchString(ex.Reason) {
+					t.Errorf("%s/%s exemption %q reason %q must start with '<CARD>:' or 'permanent:'", family.Name, rule.Name, ex.Key, ex.Reason)
+				}
+			}
+		}
+	}
 }
