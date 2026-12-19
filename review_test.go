@@ -111,8 +111,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = engine.Scan(other, opts); err == nil {
-		t.Fatal("reused an explanation across different policy semantics")
+	if explained, err := engine.Scan(other, opts); err != nil || len(explained.Groups) != 1 {
+		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: %v", err)
 	}
 	opts.Explain = ""
 	if changed, err := engine.Scan(other, opts); err != nil || len(changed.Groups) != 1 {

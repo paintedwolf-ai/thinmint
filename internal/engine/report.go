@@ -55,6 +55,7 @@ type Finding struct {
 	ReplayScope     string `json:"replay_scope,omitempty"`
 	iterationTarget string
 	loopKeys        []string
+	dedupKey        string
 	Binding         string       `json:"binding,omitempty"`
 	ID              string       `json:"id"`
 	Rule            query.Rule   `json:"rule"`
