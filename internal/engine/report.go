@@ -6,9 +6,10 @@ import (
 )
 
 type Report struct {
-	Diagnostics []Diagnostic `json:"-"`
-	Run         Run          `json:"run"`
-	Groups      []*Group     `json:"groups"`
+	Diagnostics        []Diagnostic `json:"-"`
+	Run                Run          `json:"run"`
+	Groups             []*Group     `json:"groups"`
+	DiagnosticsSummary *Breakdown   `json:"diagnostics,omitempty"`
 }
 type UnknownSummary struct {
 	Extents map[string]int `json:"extents"`

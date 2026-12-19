@@ -77,7 +77,7 @@ func run(args []string) error {
 	var o engine.Options
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
-	format := fs.String("format", "text", "text, json, jsonl, html, diagnostics or sarif")
+	format := fs.String("format", "text", "text, json or sarif")
 	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
 	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
@@ -164,40 +164,24 @@ func run(args []string) error {
 		o.Explain = rest[0]
 		rest = rest[1:]
 	}
-	if !slices.Contains([]string{"text", "json", "jsonl", "html", "diagnostics", "sarif"}, *format) {
+	if !slices.Contains([]string{"text", "json", "sarif"}, *format) {
 		return fmt.Errorf("invalid format")
 	}
-	o.Diagnostics = *format == "diagnostics"
+	o.Diagnostics = *format == "json"
 	o.Paths = rest
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		return err
 	}
 	enc := json.NewEncoder(os.Stdout)
-	if o.Diagnostics {
-		b := r.Breakdown()
-		fmt.Fprintf(os.Stderr, "%d tests, %d unresolved, %d with no recognized checks, %d warnings, showing %d affected declarations\n", r.Run.Tests, r.Run.Unresolved, r.Run.Unrecognized, len(r.Run.Warnings), len(b.Affected))
-		return enc.Encode(b)
-	}
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
 	switch *format {
 	case "json":
+		b := r.Breakdown()
+		r.DiagnosticsSummary = &b
 		return enc.Encode(r)
-	case "html":
-		return htmlReport(r)
 	case "sarif":
 		return sarif(r)
-	case "jsonl":
-		if err := enc.Encode(r.Run); err != nil {
-			return err
-		}
-		for _, g := range r.Groups {
-			for _, f := range g.Findings {
-				if err := enc.Encode(map[string]any{"group_id": g.ID, "change": g.Change, "test": g.Test, "declaration": g.Declaration, "finding": f}); err != nil {
-					return err
-				}
-			}
-		}
 	default:
 		writeText(os.Stdout, r, o.Explain != "")
 	}
