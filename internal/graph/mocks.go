@@ -297,6 +297,9 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 	if recv := f.vars[v.Name]; recv != nil && recv.Double {
 		o.Target = "double:" + v.Name
 		configured := recv.DoubleConfigured || f.configuredDoubles[v.Name]
+		if cfg := f.configuredMockOps[v.Name]; cfg != nil {
+			o.Configuration = cfg
+		}
 		v.DoubleConfigured = configured
 		v.Double = recv.DoubleAutoMembers && !configured
 		v.DoubleAutoMembers = recv.DoubleAutoMembers && !configured
@@ -307,6 +310,11 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 			if recv.Double && recv.DoubleAutoMembers {
 				o.Target = "double:" + v.Name
 				configured := f.configuredDoubles[v.Name] || f.configuredDoubles[base] || hasDoubleAttrKeyword(recv.Args, method)
+				if cfg := f.configuredMockOps[v.Name]; cfg != nil {
+					o.Configuration = cfg
+				} else if cfg := f.configuredMockOps[base]; cfg != nil {
+					o.Configuration = cfg
+				}
 				v.DoubleConfigured = configured
 				v.Double = true
 				v.DoubleAutoMembers = !configured
