@@ -2,7 +2,7 @@
 
 *No relation to the cookie*
 
-thinmint finds tests that can pass for the wrong reason. It parses tracked source with Tree-sitter, follows values into checks and looks for specific ways a defect could escape detection. It can also compare the working tree with a Git revision. It never runs the project, installs its dependencies or asks a model for a verdict.
+thinmint finds thin tests, whether run by a person or in a pipeline. It parses tracked source with Tree-sitter, follows values into checks and looks for specific ways a defect could escape detection. It can also compare the working tree with a Git revision. It never runs the project, installs its dependencies or asks a model for a verdict.
 
 A test that checks every search hit can pass when the search returns nothing. thinmint looks for a successful path with zero iterations and a check that depends on the loop element. If a match is required, check for the expected record. If no match is expected, check that the result is empty.
 
@@ -16,11 +16,11 @@ For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai
 
 ## Run locally
 
-Run `thinmint scan` from the root of a Git project. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`, including JSON, JSONL, SARIF and offline HTML.
+Run `thinmint scan` from the root of a Git project. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json` or `sarif`.
 
 Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text and HTML [group repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments.
+Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments.
 
 ### Practical scope
 
@@ -37,7 +37,7 @@ Inspect the catalog with `thinmint rules` and `thinmint predicates`. Use `thinmi
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 
-Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/analysis.md). Use `thinmint languages` to check adapter support and `thinmint frameworks` to inspect [framework conventions](docs/frameworks.md). Optional [compiler bindings](docs/resolution.md) can resolve additional calls. The TypeScript option runs external code and requires trusted tools outside the scanned checkout.
+Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/analysis.md). Use `thinmint languages` to check adapter support and `thinmint frameworks` to inspect [framework conventions](docs/frameworks.md).
 
 ## Develop
 

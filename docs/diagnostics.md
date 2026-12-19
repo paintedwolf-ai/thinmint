@@ -1,6 +1,6 @@
 # Investigate incomplete analysis
 
-Run `thinmint scan --format diagnostics` from the project root for a single [JSON breakdown](../internal/engine/diagnostics.go).
+Run `thinmint scan --format json` from the project root and inspect its top-level `diagnostics` [breakdown](../internal/engine/diagnostics.go).
 
 Read `languages` first. Each language contains framework groups. For example, `languages.go.testing.reasons` counts the declarations affected by each limitation in that group. Select a common cause, then inspect the matching entries in `affected`. Each entry includes the declaration, check count and first known site of each cause, which can be in a helper file. Declaration-level limitations and query limits point to the declaration. Lines and columns are one-based.
 
@@ -17,7 +17,7 @@ When available, `shapes` breaks down a cause by how the call result is used, rec
 
 ## Go helper boundaries
 
-[Go resolution](resolution.md) uses tracked module declarations and import bindings. A helper can forward checks through the active testing handle. The evidence may point into the helper body. Shadowed imports, ambiguous definitions and unsupported bodies can leave the caller unresolved.
+Go resolution uses tracked module declarations and import bindings. A helper can forward checks through the active testing handle. The evidence may point into the helper body. Shadowed imports, ambiguous definitions and unsupported bodies can leave the caller unresolved.
 
 ## Reading the stage breakdown
 
@@ -33,7 +33,7 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 | analysis_limit | Graph construction succeeded but subsequent analysis recorded a limitation. |
 | modeled | No limitation was reported. thinmint can still miss an important weakness. |
 
-The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations thinmint never discovered require comparison with an independent source inventory.
+The stage describes evidence availability. It cannot establish which missing fact would change the result. The overlapping reasons and their source sites remain available. Declarations thinmint never discovered are outside the breakdown.
 
 ## Operation evidence
 
