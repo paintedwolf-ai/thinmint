@@ -403,7 +403,22 @@ func positiveConstantCause(c *graph.Check) string {
 			return "operand is always truthy by construction"
 		}
 	}
+	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+			return "empty affix matches every string"
+		}
+	}
 	if c.Kind == "constant" && c.Variant == "always_true" {
+		if len(c.Operands) == 1 && c.Operands[0] != nil {
+			switch c.Operands[0].Kind {
+			case "text":
+				return "string literal is always truthy"
+			case "number":
+				return "non-zero number literal is always truthy"
+			case "collection":
+				return "non-empty tuple or collection literal is always truthy"
+			}
+		}
 		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
 			return "disjunction contains a constant truthy branch"
 		}
