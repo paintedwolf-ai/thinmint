@@ -3,8 +3,9 @@
 // enumerates X nodes. T is a type variable scoped to one fact invocation.
 package query
 
-// FactMeta documents a registered fact for rule authors.
+// FactMeta documents a registered fact for rule authors and invariants.
 type FactMeta struct {
+	Class       string // "primitive", "derivable", or "replay"
 	Question    string
 	Description string
 	UnknownWhen string

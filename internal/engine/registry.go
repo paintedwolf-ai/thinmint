@@ -152,5 +152,29 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 			}
 		}
 	}
+	derivable := map[string]bool{
+		"inert": true, "broad_failure": true, "competing_failure": true, "ambiguous_failure": true,
+		"unsettled": true, "lenient_mark": true, "positive_constant": true, "pattern_message": true,
+		"tracked_expectation": true, "universal": true, "empty_input": true, "double_derived": true,
+		"equivalent": true, "replaces": true, "iterated_membership": true, "reachable": true,
+		"wide_tolerance": true, "complementary": true, "strict_subset": true, "varying_input": true,
+		"equivalent_domain": true,
+	}
+	replay := map[string]bool{
+		"accepts": true, "accepts_observation": true, "accepts_iteration": true, "accepts_sequence": true,
+		"accepts_pair": true, "accepts_family": true, "accepts_effect": true, "accepts_comparison": true,
+		"accepts_literal": true, "file_constant": true, "alternatives": true,
+	}
+	for name, meta := range docs {
+		switch {
+		case replay[name]:
+			meta.Class = "replay"
+		case derivable[name]:
+			meta.Class = "derivable"
+		default:
+			meta.Class = "primitive"
+		}
+		docs[name] = meta
+	}
 	return docs
 }

@@ -130,13 +130,22 @@ def test_unresolved():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// WB06: every registered fact has a description, and --by question groups early-stop facts.
+	// WB06 + FM01: every registered fact has a description, question, and class.
 	reg := engine.Registry()
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
 		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" {
 			t.Errorf("fact %s missing FactDocs description or question", name)
 		}
+		if meta.Class != "primitive" && meta.Class != "derivable" && meta.Class != "replay" {
+			t.Errorf("fact %s has invalid class %q", name, meta.Class)
+		}
+	}
+	if reg.FactDocs["inert"].Class != "derivable" {
+		t.Errorf("inert class = %q, want derivable", reg.FactDocs["inert"].Class)
+	}
+	if reg.FactDocs["accepts_family"].Class != "replay" {
+		t.Errorf("accepts_family class = %q, want replay", reg.FactDocs["accepts_family"].Class)
 	}
 	byQ := reg.ReferenceByQuestion()
 	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure("} {
