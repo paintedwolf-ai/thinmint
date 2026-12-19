@@ -9,13 +9,17 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
 )
 
 var families = []invariants.Family{
 	readonly.Family,
 	architecture.Family,
 	catalog.Family,
+	surfaces.Family,
+	logic.Family,
 }
 
 func TestMain(m *testing.M) {
