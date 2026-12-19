@@ -24,7 +24,7 @@ Review test behavior without running project code.
 thinmint scan [options] [paths...]
 thinmint explain [options] FINDING_ID
 thinmint facts [options] PATH::TEST
-thinmint rules [show ID | validate PATH | schema | reference]
+thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]
 thinmint predicates [show NAME]
 thinmint frameworks
 thinmint languages [--format text|markdown]
@@ -82,6 +82,7 @@ func run(args []string) error {
 	entityFilter := fs.String("entity", "", "filter facts by entity kind")
 	factFilter := fs.String("fact", "", "filter facts by fact name")
 	diffMode := fs.Bool("diff", false, "diff facts between two PATH::TEST declarations")
+	byOrder := fs.String("by", "entity", "reference ordering (entity or question)")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
@@ -161,9 +162,41 @@ func run(args []string) error {
 			fmt.Print(string(engine.Registry().Schema()))
 			return nil
 		case "reference":
-			fmt.Print(engine.Registry().Reference())
+			if *byOrder == "question" {
+				fmt.Print(engine.Registry().ReferenceByQuestion())
+			} else {
+				fmt.Print(engine.Registry().Reference())
+			}
 			return nil
 		}
+	}
+	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
+		testPath := *path
+		if len(rest) == 2 {
+			testPath = rest[1]
+		} else if len(rest) > 2 {
+			return errors.New("rules test takes at most one path")
+		}
+		plan, err := compile(testPath, false)
+		if err != nil {
+			return err
+		}
+		rep, err := engine.TestRuleExamples(plan, o)
+		if err != nil {
+			return err
+		}
+		if *format == "json" {
+			_ = json.NewEncoder(os.Stdout).Encode(rep)
+		} else {
+			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			for _, f := range rep.Failures {
+				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
+			}
+		}
+		if len(rep.Failures) > 0 {
+			return fmt.Errorf("%d rule examples failed", len(rep.Failures))
+		}
+		return nil
 	}
 	validate := cmd == "rules" && len(rest) == 2 && rest[0] == "validate"
 	if validate {

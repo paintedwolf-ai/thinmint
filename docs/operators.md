@@ -44,131 +44,131 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Native facts
 
-- `accepts(Test, Value, ScalarSubstitute)`
-- `accepts_after(Change, Value)`
-- `accepts_before(Change, Value)`
-- `accepts_comparison(Test, Check, ComparisonSubstitute)`
-- `accepts_effect(Test, Operation, EffectSubstitute)`
-- `accepts_family(Family, FamilySubstitute)`
-- `accepts_iteration(Test, Loop)`
-- `accepts_literal(Check, Value)`
-- `accepts_observation(Observation, ObservationSubstitute)`
-- `accepts_pair(CasePair, PairSubstitute)`
-- `accepts_sequence(Test, Value)`
-- `alternatives(Test, Value)`
-- `ambient(Value)`
-- `ambiguous_failure(Check)`
-- `boolean(Value)`
-- `boundary(Check)`
-- `broad_failure(Check)`
-- `call_free(Slice)`
-- `caught_failure(Path)`
-- `check_kind(Check, ObservationKind)`
-- `closed_checks(Test)`
-- `collection(Value)`
-- `competing_failure(Check)`
-- `complementary(Check, Value)`
-- `complete(Test)`
-- `conditional(Path)`
-- `configured_value(Operation, Value)`
-- `consistent(Test, Value, Value)`
-- `contains([]T, T)`
-- `depends_on(Value, Value)`
-- `direct_observation(ConstraintObservation)`
-- `direct_operands(Check)`
-- `distinct_inputs(Case, Case)`
-- `double_derived(Value)`
-- `early_return(Path)`
-- `empty_input(Check)`
-- `empty_value(Value)`
-- `equality(Check)`
-- `equality_branch(Path)`
-- `equivalent(Operation, Operation)`
-- `equivalent_domain(Case, Case)`
-- `error_result(Value)`
-- `escapes(Effect)`
-- `establishes(ConstraintObservation, ObservationKind)`
-- `excludes(Check)`
-- `file_constant(Test, Value)`
-- `handler_path(Path)`
-- `has_subtests(Test)`
-- `identity_projection(Value, Value)`
-- `immutable(Value)`
-- `implies(Check, Check)`
-- `independent_expectation(ConstraintObservation)`
-- `independently_constrains(Check, Operation)`
-- `inert(Check)`
-- `interaction(Check)`
-- `isolated_result(Observation)`
-- `item_iteration(Loop)`
-- `iterated_membership(Operation, Loop)`
-- `joint_path(Test)`
-- `killed(Value)`
-- `lenient_mark(Test)`
-- `literal(Value)`
-- `lost_oracle(Check, Check)`
-- `member(Value)`
-- `member_call(Value)`
-- `membership(Check)`
-- `message_of(Value, Value)`
-- `mock_setup(Operation)`
-- `nonexact(Case)`
-- `normalized_equality(Test, Check)`
-- `null_literal(Value)`
-- `nullable_lookup(Value)`
-- `number(Value)`
-- `observable(Effect)`
-- `observations_complete(Operation)`
-- `observes_effect(Check, Operation)`
-- `ordering(Check)`
-- `overwrites(Operation, Value)`
-- `paired(Check, Check)`
-- `pattern(Check)`
-- `pattern_message(Check)`
-- `positive_constant(Check)`
-- `presence(Check)`
-- `production(Operation)`
-- `projects_from(Value, Value)`
-- `pure(Operation)`
-- `reachable(Check)`
-- `reached(Test, Value)`
-- `replaces(Operation, Operation)`
-- `resolved_output(Output)`
-- `returned_expression(Operation, Value)`
-- `same(T, T)`
-- `same_expression(Case, Case)`
-- `same_inputs(Operation, Operation)`
-- `same_operation(Case, Case)`
-- `same_origin(Value, Value)`
-- `same_setup(Case, Case)`
-- `same_shape(Case, Case)`
-- `same_slice(Case, Case)`
-- `same_spelling(Check)`
-- `same_state(Operation, Operation)`
-- `same_target(Operation, Operation)`
-- `same_value(Value, Value)`
-- `same_view(Value, Value)`
-- `scalar_projection(Operation, Value)`
-- `size(Value)`
-- `skipped(Test)`
-- `strict_subset(Case, Case)`
-- `successful(Path)`
-- `summarized(Summary)`
-- `text(Value)`
-- `total(Operation)`
-- `tracked_expectation(Check)`
-- `tracked_read(Value)`
-- `transforms(Operation)`
-- `true_literal(Value)`
-- `truncating_loop(Loop)`
-- `truthiness(Check)`
-- `universal(Check)`
-- `unsettled(Check)`
-- `used(Value)`
-- `varying_input(Case, Case)`
-- `verifies_invocation(Check, Operation)`
-- `wide_tolerance(Test, Check)`
-- `wildcard(Value)`
+- `accepts(Test, Value, ScalarSubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_after(Change, Value)` — Evaluates accepts_after(Change, Value).
+- `accepts_before(Change, Value)` — Evaluates accepts_before(Change, Value).
+- `accepts_comparison(Test, Check, ComparisonSubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_effect(Test, Operation, EffectSubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_family(Family, FamilySubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_iteration(Test, Loop)` — Static replay of candidate replacements against modeled checks.
+- `accepts_literal(Check, Value)` — Assertion operator, operands, and strength.
+- `accepts_observation(Observation, ObservationSubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_pair(CasePair, PairSubstitute)` — Static replay of candidate replacements against modeled checks.
+- `accepts_sequence(Test, Value)` — Static replay of candidate replacements against modeled checks.
+- `alternatives(Test, Value)` — Static replay of candidate replacements against modeled checks.
+- `ambient(Value)` — Value origins, dataflow dependencies, and projections.
+- `ambiguous_failure(Check)` — Assertion operator, operands, and strength.
+- `boolean(Value)` — Value origins, dataflow dependencies, and projections.
+- `boundary(Check)` — Assertion operator, operands, and strength.
+- `broad_failure(Check)` — Assertion operator, operands, and strength.
+- `call_free(Slice)` — Value origins, dataflow dependencies, and projections.
+- `caught_failure(Path)` — Control-flow reachability and early termination.
+- `check_kind(Check, ObservationKind)` — Assertion operator, operands, and strength.
+- `closed_checks(Test)` — Completeness and closure over checks, paths, and observations.
+- `collection(Value)` — Value origins, dataflow dependencies, and projections.
+- `competing_failure(Check)` — Assertion operator, operands, and strength.
+- `complementary(Check, Value)` — Assertion operator, operands, and strength.
+- `complete(Test)` — Evaluates complete(Test).
+- `conditional(Path)` — Control-flow reachability and early termination.
+- `configured_value(Operation, Value)` — Value origins, dataflow dependencies, and projections.
+- `consistent(Test, Value, Value)` — Evaluates consistent(Test, Value, Value).
+- `contains([]T, T)` — Pairwise case domains, families, and revision deltas.
+- `depends_on(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `direct_observation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
+- `direct_operands(Check)` — Assertion operator, operands, and strength.
+- `distinct_inputs(Case, Case)` — Evaluates distinct_inputs(Case, Case).
+- `double_derived(Value)` — Value origins, dataflow dependencies, and projections.
+- `early_return(Path)` — Control-flow reachability and early termination.
+- `empty_input(Check)` — Assertion operator, operands, and strength.
+- `empty_value(Value)` — Value origins, dataflow dependencies, and projections.
+- `equality(Check)` — Assertion operator, operands, and strength.
+- `equality_branch(Path)` — Control-flow reachability and early termination.
+- `equivalent(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
+- `equivalent_domain(Case, Case)` — Pairwise case domains, families, and revision deltas.
+- `error_result(Value)` — Value origins, dataflow dependencies, and projections.
+- `escapes(Effect)` — Operations, side effects, summaries, and test doubles.
+- `establishes(ConstraintObservation, ObservationKind)` — Assertion operator, operands, and strength.
+- `excludes(Check)` — Assertion operator, operands, and strength.
+- `file_constant(Test, Value)` — Static replay of candidate replacements against modeled checks.
+- `handler_path(Path)` — Control-flow reachability and early termination.
+- `has_subtests(Test)` — Pairwise case domains, families, and revision deltas.
+- `identity_projection(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `immutable(Value)` — Value origins, dataflow dependencies, and projections.
+- `implies(Check, Check)` — Evaluates implies(Check, Check).
+- `independent_expectation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
+- `independently_constrains(Check, Operation)` — Evaluates independently_constrains(Check, Operation).
+- `inert(Check)` — Assertion operator, operands, and strength.
+- `interaction(Check)` — Operations, side effects, summaries, and test doubles.
+- `isolated_result(Observation)` — Value origins, dataflow dependencies, and projections.
+- `item_iteration(Loop)` — Operations, side effects, summaries, and test doubles.
+- `iterated_membership(Operation, Loop)` — Operations, side effects, summaries, and test doubles.
+- `joint_path(Test)` — Control-flow reachability and early termination.
+- `killed(Value)` — Value origins, dataflow dependencies, and projections.
+- `lenient_mark(Test)` — Control-flow reachability and early termination.
+- `literal(Value)` — Value origins, dataflow dependencies, and projections.
+- `lost_oracle(Check, Check)` — Evaluates lost_oracle(Check, Check).
+- `member(Value)` — Value origins, dataflow dependencies, and projections.
+- `member_call(Value)` — Value origins, dataflow dependencies, and projections.
+- `membership(Check)` — Assertion operator, operands, and strength.
+- `message_of(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `mock_setup(Operation)` — Operations, side effects, summaries, and test doubles.
+- `nonexact(Case)` — Evaluates nonexact(Case).
+- `normalized_equality(Test, Check)` — Evaluates normalized_equality(Test, Check).
+- `null_literal(Value)` — Value origins, dataflow dependencies, and projections.
+- `nullable_lookup(Value)` — Evaluates nullable_lookup(Value).
+- `number(Value)` — Value origins, dataflow dependencies, and projections.
+- `observable(Effect)` — Operations, side effects, summaries, and test doubles.
+- `observations_complete(Operation)` — Completeness and closure over checks, paths, and observations.
+- `observes_effect(Check, Operation)` — Evaluates observes_effect(Check, Operation).
+- `ordering(Check)` — Assertion operator, operands, and strength.
+- `overwrites(Operation, Value)` — Operations, side effects, summaries, and test doubles.
+- `paired(Check, Check)` — Evaluates paired(Check, Check).
+- `pattern(Check)` — Assertion operator, operands, and strength.
+- `pattern_message(Check)` — Assertion operator, operands, and strength.
+- `positive_constant(Check)` — Assertion operator, operands, and strength.
+- `presence(Check)` — Assertion operator, operands, and strength.
+- `production(Operation)` — Operations, side effects, summaries, and test doubles.
+- `projects_from(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `pure(Operation)` — Operations, side effects, summaries, and test doubles.
+- `reachable(Check)` — Control-flow reachability and early termination.
+- `reached(Test, Value)` — Completeness and closure over checks, paths, and observations.
+- `replaces(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
+- `resolved_output(Output)` — Value origins, dataflow dependencies, and projections.
+- `returned_expression(Operation, Value)` — Value origins, dataflow dependencies, and projections.
+- `same(T, T)` — Pairwise case domains, families, and revision deltas.
+- `same_expression(Case, Case)` — Evaluates same_expression(Case, Case).
+- `same_inputs(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
+- `same_operation(Case, Case)` — Evaluates same_operation(Case, Case).
+- `same_origin(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `same_setup(Case, Case)` — Evaluates same_setup(Case, Case).
+- `same_shape(Case, Case)` — Evaluates same_shape(Case, Case).
+- `same_slice(Case, Case)` — Evaluates same_slice(Case, Case).
+- `same_spelling(Check)` — Assertion operator, operands, and strength.
+- `same_state(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
+- `same_target(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
+- `same_value(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `same_view(Value, Value)` — Value origins, dataflow dependencies, and projections.
+- `scalar_projection(Operation, Value)` — Evaluates scalar_projection(Operation, Value).
+- `size(Value)` — Value origins, dataflow dependencies, and projections.
+- `skipped(Test)` — Evaluates skipped(Test).
+- `strict_subset(Case, Case)` — Pairwise case domains, families, and revision deltas.
+- `successful(Path)` — Control-flow reachability and early termination.
+- `summarized(Summary)` — Operations, side effects, summaries, and test doubles.
+- `text(Value)` — Value origins, dataflow dependencies, and projections.
+- `total(Operation)` — Operations, side effects, summaries, and test doubles.
+- `tracked_expectation(Check)` — Assertion operator, operands, and strength.
+- `tracked_read(Value)` — Value origins, dataflow dependencies, and projections.
+- `transforms(Operation)` — Operations, side effects, summaries, and test doubles.
+- `true_literal(Value)` — Value origins, dataflow dependencies, and projections.
+- `truncating_loop(Loop)` — Operations, side effects, summaries, and test doubles.
+- `truthiness(Check)` — Assertion operator, operands, and strength.
+- `universal(Check)` — Assertion operator, operands, and strength.
+- `unsettled(Check)` — Control-flow reachability and early termination.
+- `used(Value)` — Value origins, dataflow dependencies, and projections.
+- `varying_input(Case, Case)` — Pairwise case domains, families, and revision deltas.
+- `verifies_invocation(Check, Operation)` — Evaluates verifies_invocation(Check, Operation).
+- `wide_tolerance(Test, Check)` — Assertion operator, operands, and strength.
+- `wildcard(Value)` — Value origins, dataflow dependencies, and projections.
 
 ## Witnesses and allowed subjects
 

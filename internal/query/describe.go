@@ -149,7 +149,43 @@ func (r Registry) Reference() string {
 	} {
 		fmt.Fprintf(&b, "\n## %s\n\n", group.title)
 		for _, name := range slices.Sorted(maps.Keys(group.sets)) {
+			if group.title == "Native facts" {
+				if meta, ok := r.FactDocs[name]; ok && meta.Description != "" {
+					fmt.Fprintf(&b, "- `%s(%s)` — %s\n", name, strings.Join(group.sets[name], ", "), meta.Description)
+					continue
+				}
+			}
 			fmt.Fprintf(&b, "- `%s(%s)`\n", name, strings.Join(group.sets[name], ", "))
+		}
+	}
+	return b.String()
+}
+
+// ReferenceByQuestion groups registered facts by the authoring question they answer.
+func (r Registry) ReferenceByQuestion() string {
+	var b bytes.Buffer
+	b.WriteString("# Query vocabulary by question\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
+	byQ := map[string][]string{}
+	for name := range r.Facts {
+		q := "Other facts"
+		if meta, ok := r.FactDocs[name]; ok && meta.Question != "" {
+			q = meta.Question
+		}
+		byQ[q] = append(byQ[q], name)
+	}
+	for _, q := range slices.Sorted(maps.Keys(byQ)) {
+		fmt.Fprintf(&b, "\n## %s\n\n", q)
+		slices.Sort(byQ[q])
+		for _, name := range byQ[q] {
+			meta := r.FactDocs[name]
+			line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(r.Facts[name], ", "))
+			if meta.Description != "" {
+				line += " — " + meta.Description
+			}
+			if meta.UnknownWhen != "" {
+				line += " (unknown when: " + meta.UnknownWhen + ")"
+			}
+			b.WriteString(line + "\n")
 		}
 	}
 	return b.String()
@@ -170,10 +206,18 @@ func (r Registry) Schema() []byte {
 	}
 	enum := func(items ...string) obj { return obj{"enum": items} }
 	selector := mapping(obj{"from": ref("path"), "as": ref("variable"), "where": ref("expression")}, "from", "as", "where")
+	example := mapping(obj{
+		"name":    ref("text"),
+		"surface": ref("text"),
+		"expect":  enum("match", "clear", "unknown"),
+		"files":   obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"witness": ref("text"),
+	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
 		"severity": enum("low", "medium", "high"), "risk": ref("text"), "advice": ref("text"), "select": ref("selector"),
 		"witness": enum(slices.Sorted(maps.Keys(r.Witnesses))...), "observation": obj{"type": "boolean"},
+		"examples": seq(example),
 	}, "id", "title", "scope", "severity", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")
 	param := obj{"type": "object", "propertyNames": ref("variable"), "minProperties": 1, "maxProperties": 1, "additionalProperties": enum(types...)}

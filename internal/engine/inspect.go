@@ -359,3 +359,103 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	}
 	return rep, nil
 }
+
+// ExampleFailure records one inline rule example whose outcome differed from its expectation.
+type ExampleFailure struct {
+	RuleID  string `json:"rule_id"`
+	Example string `json:"example"`
+	Surface string `json:"surface"`
+	Expect  string `json:"expect"`
+	Got     string `json:"got"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// ExampleTestReport summarizes running inline rule examples in memory.
+type ExampleTestReport struct {
+	Total    int              `json:"total"`
+	Passed   int              `json:"passed"`
+	Failures []ExampleFailure `json:"failures,omitempty"`
+}
+
+// TestRuleExamples runs every inline example on every rule in p in memory,
+// without touching disk or executing scanned code.
+func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
+	conventions := o.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	rep := &ExampleTestReport{}
+	for _, rule := range p.Rules {
+		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
+			continue
+		}
+		for _, ex := range rule.Examples {
+			rep.Total++
+			idx := &graph.Index{Frameworks: conventions}
+			tracked := map[string]bool{}
+			var paths []string
+			for fpath, body := range ex.Files {
+				tracked[fpath] = true
+				paths = append(paths, fpath)
+				if err := idx.Add(fpath, []byte(body)); err != nil {
+					rep.Failures = append(rep.Failures, ExampleFailure{
+						RuleID: rule.ID, Example: ex.Name, Surface: ex.Surface,
+						Expect: ex.Expect, Got: "error", Detail: err.Error(),
+					})
+					continue
+				}
+			}
+			slices.Sort(paths)
+			lower := idx.Lowerer(tracked)
+			var tests []*graph.Test
+			for _, fpath := range paths {
+				tests = append(tests, lower(fpath)...)
+			}
+			if len(tests) == 0 {
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID: rule.ID, Example: ex.Name, Surface: ex.Surface,
+					Expect: ex.Expect, Got: "no_tests", Detail: "no test declarations discovered",
+				})
+				continue
+			}
+
+			matched := false
+			sawUnknown := false
+			domains := fileDomains(tests)
+			for _, t := range tests {
+				if len(t.Unknowns) > 0 {
+					sawUnknown = true
+				}
+				a := newArena()
+				a.domains = domains
+				a.tracked = tracked
+				root := a.wrap(t)
+				res := p.Eval("test", fields{"test": root}, a.fact)
+				for _, m := range res.Matches {
+					if m.Rule.ID == rule.ID {
+						matched = true
+					}
+				}
+				if res.Unknown > 0 {
+					sawUnknown = true
+				}
+			}
+
+			got := "clear"
+			if matched {
+				got = "match"
+			} else if sawUnknown && ex.Expect == "unknown" {
+				got = "unknown"
+			}
+			if got != ex.Expect {
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID: rule.ID, Example: ex.Name, Surface: ex.Surface,
+					Expect: ex.Expect, Got: got,
+				})
+			} else {
+				rep.Passed++
+			}
+		}
+	}
+	return rep, nil
+}

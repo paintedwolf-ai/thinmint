@@ -110,5 +110,47 @@ func Registry() query.Registry {
 	add("complete closed_checks skipped joint_path lenient_mark has_subtests", "Test")
 	add("reached", "Test", "Value")
 	add("accepts_before accepts_after", "Change", "Value")
+	r.FactDocs = defaultFactDocs(r.Facts)
 	return r
+}
+
+func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
+	docs := make(map[string]query.FactMeta, len(facts))
+	set := func(question, desc, unknown string, names ...string) {
+		for _, n := range names {
+			if _, ok := facts[n]; ok {
+				docs[n] = query.FactMeta{Question: question, Description: desc, UnknownWhen: unknown}
+			}
+		}
+	}
+	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
+		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark")
+	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
+		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
+		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",
+		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance")
+	set("Where a value came from", "Value origins, dataflow dependencies, and projections.", "calls or aliases are unresolved",
+		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",
+		"error_result", "literal", "immutable", "tracked_read", "killed", "text", "empty_value", "boolean", "number", "wildcard", "double_derived", "ambient",
+		"member", "used", "collection", "null_literal", "member_call", "size", "true_literal", "call_free", "returned_expression", "configured_value",
+		"direct_observation", "independent_expectation", "isolated_result", "resolved_output")
+	set("What effects or mocks do", "Operations, side effects, summaries, and test doubles.", "callees are opaque or unmodeled",
+		"production", "pure", "total", "transforms", "mock_setup", "interaction", "same_target", "same_inputs", "same_state", "equivalent", "replaces",
+		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership")
+	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
+		"closed_checks", "observations_complete", "reached")
+	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
+		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
+	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",
+		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests")
+
+	for name, sig := range facts {
+		if _, ok := docs[name]; !ok {
+			docs[name] = query.FactMeta{
+				Question:    "General graph relations",
+				Description: "Evaluates " + name + "(" + strings.Join(sig, ", ") + ").",
+			}
+		}
+	}
+	return docs
 }

@@ -3,12 +3,29 @@
 // enumerates X nodes. T is a type variable scoped to one fact invocation.
 package query
 
+// FactMeta documents a registered fact for rule authors.
+type FactMeta struct {
+	Question    string
+	Description string
+	UnknownWhen string
+}
+
 type Registry struct {
 	Choices   map[string][]string
 	Fields    map[string]map[string]string
 	Scopes    map[string]map[string]string
 	Facts     map[string][]string
+	FactDocs  map[string]FactMeta
 	Witnesses map[string][]string
+}
+
+// Example is an inline inert test case carried by a rule.
+type Example struct {
+	Name    string            `json:"name"`
+	Surface string            `json:"surface"`
+	Expect  string            `json:"expect"` // "match", "clear", or "unknown"
+	Files   map[string]string `json:"files"`
+	Witness string            `json:"witness,omitempty"`
 }
 
 type Node struct {
@@ -29,15 +46,16 @@ type Span struct {
 }
 
 type Rule struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Scope       string `json:"scope"`
-	Severity    string `json:"severity"`
-	Risk        string `json:"risk"`
-	Advice      string `json:"advice"`
-	Witness     string `json:"witness"`
-	Observation bool   `json:"observation"`
-	Span        Span   `json:"span"`
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Scope       string    `json:"scope"`
+	Severity    string    `json:"severity"`
+	Risk        string    `json:"risk"`
+	Advice      string    `json:"advice"`
+	Witness     string    `json:"witness"`
+	Observation bool      `json:"observation"`
+	Examples    []Example `json:"examples,omitempty"`
+	Span        Span      `json:"span"`
 }
 type Predicate struct {
 	Name   string   `json:"name"`

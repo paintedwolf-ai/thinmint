@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -125,5 +126,65 @@ def test_unresolved():
 	}
 	if len(whyClean.Bindings) == 0 || whyClean.Bindings[0].Truth == query.True || whyClean.Bindings[0].Decisive == nil {
 		t.Fatalf("expected non-matching binding with decisive clause for T405 on clean test, got %+v", whyClean.Bindings)
+	}
+}
+
+func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
+	// WB06: every registered fact has a description, and --by question groups early-stop facts.
+	reg := engine.Registry()
+	for name := range reg.Facts {
+		meta, ok := reg.FactDocs[name]
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" {
+			t.Errorf("fact %s missing FactDocs description or question", name)
+		}
+	}
+	byQ := reg.ReferenceByQuestion()
+	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure("} {
+		if !strings.Contains(byQ, want) {
+			t.Errorf("ReferenceByQuestion missing %q", want)
+		}
+	}
+
+	// WB05: inline rule examples compile and run in memory.
+	ruleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: Ex01
+    title: Constant check
+    scope: test
+    severity: medium
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Constant check always passes.
+    advice: Assert a computed result.
+    examples:
+      - name: positive_py
+        surface: py
+        expect: match
+        files:
+          test_pos.py: |
+            def test_const():
+                assert True
+      - name: control_py
+        surface: py
+        expect: clear
+        files:
+          test_ctrl.py: |
+            def test_real():
+                assert compute() == 1
+`
+	plan, err := query.Compile([]query.Source{{Name: "ex.yaml", Data: []byte(ruleYAML)}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := engine.TestRuleExamples(plan, engine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Total != 2 || rep.Passed != 2 || len(rep.Failures) != 0 {
+		t.Fatalf("expected 2/2 inline examples to pass, got %+v", rep)
 	}
 }

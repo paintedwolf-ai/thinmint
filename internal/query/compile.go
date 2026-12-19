@@ -184,7 +184,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity risk advice select witness observation")
+		s.keys("id title scope severity risk advice select witness observation examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -198,6 +198,39 @@ func (c *compiler) define(s *syntax, kind string) {
 			r.Observation, ok = o.scalar.(bool)
 			if !ok {
 				o.fail("observation must be boolean")
+			}
+		}
+		if exNode := s.object["examples"]; exNode != nil {
+			if len(exNode.list) == 0 {
+				exNode.fail("examples must be a non-empty list")
+			}
+			seenEx := map[string]bool{}
+			for _, item := range exNode.list {
+				item.keys("name surface expect files witness")
+				ex := Example{
+					Name:    item.get("name").str(),
+					Surface: item.get("surface").str(),
+					Expect:  item.get("expect").str(),
+					Files:   map[string]string{},
+				}
+				if seenEx[ex.Name] {
+					item.fail("duplicate example %q in rule %s", ex.Name, name)
+				}
+				seenEx[ex.Name] = true
+				if !slices.Contains([]string{"match", "clear", "unknown"}, ex.Expect) {
+					item.get("expect").fail("example expect must be match, clear, or unknown")
+				}
+				filesNode := item.get("files")
+				if len(filesNode.object) == 0 {
+					filesNode.fail("example files must be a non-empty map")
+				}
+				for fpath, bodyNode := range filesNode.object {
+					ex.Files[fpath] = bodyNode.str()
+				}
+				if w := item.object["witness"]; w != nil {
+					ex.Witness = w.str()
+				}
+				r.Examples = append(r.Examples, ex)
 			}
 		}
 		if !slices.Contains([]string{"low", "medium", "high"}, r.Severity) || c.reg.Scopes[r.Scope] == nil {

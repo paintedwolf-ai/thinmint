@@ -2028,6 +2028,45 @@
         "advice": {
           "$ref": "#/$defs/text"
         },
+        "examples": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "expect": {
+                "enum": [
+                  "match",
+                  "clear",
+                  "unknown"
+                ]
+              },
+              "files": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "minProperties": 1,
+                "type": "object"
+              },
+              "name": {
+                "$ref": "#/$defs/text"
+              },
+              "surface": {
+                "$ref": "#/$defs/text"
+              },
+              "witness": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "required": [
+              "name",
+              "surface",
+              "expect",
+              "files"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "id": {
           "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
           "type": "string"
