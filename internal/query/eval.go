@@ -134,6 +134,60 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 	return res
 }
 
+// TraceBinding records the bounded evaluation trace for one candidate subject
+// tried by a rule selector, whether it matched, failed, or stayed unknown.
+type TraceBinding struct {
+	Subject   *Node
+	Truth     Truth
+	Steps     []Step
+	Truncated bool
+}
+
+// TraceRule replays one rule's selector against roots and returns a bounded
+// trace for every candidate binding tried (up to 64 bindings).
+func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(string, []any) Truth) ([]TraceBinding, bool, error) {
+	sel, ok := p.rules[ruleID]
+	if !ok {
+		return nil, false, fmt.Errorf("unknown rule %q", ruleID)
+	}
+	var ruleScope string
+	for _, r := range p.Rules {
+		if r.ID == ruleID {
+			ruleScope = r.Scope
+			break
+		}
+	}
+	if ruleScope != scope {
+		return nil, false, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
+	}
+	e := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits}
+	var f frame
+	values, missing := e.ref(sel.args[0], &f)
+	set, ok := values.([]*Node)
+	if !ok {
+		return nil, missing, nil
+	}
+	var out []TraceBinding
+	for i, v := range set {
+		if i >= 64 {
+			return out, true, nil
+		}
+		if v == nil {
+			continue
+		}
+		f[sel.slot] = v
+		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true}
+		truth := tr.test(sel.args[1], &f)
+		out = append(out, TraceBinding{
+			Subject:   v,
+			Truth:     truth,
+			Steps:     tr.proof,
+			Truncated: tr.truncated || tr.budget < 0,
+		})
+	}
+	return out, missing, nil
+}
+
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
 func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
 	var v any

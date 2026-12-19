@@ -106,4 +106,24 @@ def test_unresolved():
 	if !sawTypeDiff || !sawEqDiff {
 		t.Fatalf("expected type and equality check_kind diffs, got %+v", diff.Diffs)
 	}
+
+	// WB04: why-not trace explains silence on unresolved helper and clean control.
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	whyUnres, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_facts.py::test_unresolved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(whyUnres.Unknowns) == 0 {
+		t.Fatal("expected declaration unknowns in why-not report for test_unresolved")
+	}
+	whyClean, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_facts.py::test_exact_eq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(whyClean.Bindings) == 0 || whyClean.Bindings[0].Truth == query.True || whyClean.Bindings[0].Decisive == nil {
+		t.Fatalf("expected non-matching binding with decisive clause for T405 on clean test, got %+v", whyClean.Bindings)
+	}
 }

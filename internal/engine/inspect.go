@@ -266,3 +266,96 @@ func mapsKeys[V any](m map[string]V) func(func(string) bool) {
 		}
 	}
 }
+
+// WhyNotBinding summarizes one candidate binding evaluated for a rule.
+type WhyNotBinding struct {
+	SubjectID string       `json:"subject_id"`
+	Label     string       `json:"label"`
+	Span      graph.Span   `json:"span"`
+	Truth     query.Truth  `json:"truth"`
+	Decisive  *query.Step  `json:"decisive,omitempty"`
+	Steps     []query.Step `json:"steps,omitempty"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// WhyNotReport explains why a rule matched or stayed silent on one test.
+type WhyNotReport struct {
+	RuleID     string          `json:"rule_id"`
+	Path       string          `json:"path"`
+	Test       string          `json:"test"`
+	Incomplete bool            `json:"incomplete,omitempty"`
+	Bindings   []WhyNotBinding `json:"bindings"`
+	Unknowns   []UnknownEntry  `json:"unknowns,omitempty"`
+}
+
+// ExplainRule replays one rule against PATH::TEST and returns each binding
+// tried together with the first false/unknown clause and declaration unknowns.
+func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport, error) {
+	filePath, testName, ok := strings.Cut(target, "::")
+	if !ok || filePath == "" || testName == "" {
+		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
+	}
+	conventions := o.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	workers := o.Workers
+	if workers < 1 {
+		workers = 1
+	}
+	snap, err := buildSnapshot("", []string{filePath}, workers, conventions, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := snap.finish(); err != nil {
+		return nil, err
+	}
+	tests := snap.lower(filePath)
+	var match *graph.Test
+	for _, t := range tests {
+		if t.Name == testName {
+			match = t
+			break
+		}
+	}
+	if match == nil {
+		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)
+	}
+	a := newArena()
+	a.domains = fileDomains(tests)
+	a.tracked = snap.tracked
+	root := a.wrap(match)
+
+	traces, incomplete, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
+	if err != nil {
+		return nil, err
+	}
+	rep := &WhyNotReport{
+		RuleID:     ruleID,
+		Path:       filePath,
+		Test:       match.Name,
+		Incomplete: incomplete,
+	}
+	for _, u := range match.Unknowns {
+		rep.Unknowns = append(rep.Unknowns, UnknownEntry{Reason: u.Reason, Span: u.Site})
+	}
+	for _, tr := range traces {
+		b := WhyNotBinding{
+			SubjectID: tr.Subject.ID,
+			Label:     clip(evidence(tr.Subject.Data)),
+			Span:      location(tr.Subject.Data),
+			Truth:     tr.Truth,
+			Steps:     tr.Steps,
+			Truncated: tr.Truncated,
+		}
+		for i := range tr.Steps {
+			if tr.Steps[i].Truth != query.True {
+				s := tr.Steps[i]
+				b.Decisive = &s
+				break
+			}
+		}
+		rep.Bindings = append(rep.Bindings, b)
+	}
+	return rep, nil
+}
