@@ -33,13 +33,6 @@ Use --rules-file PATH with a file or directory of YAML and JSON modules.
 Use --frameworks-file PATH to add framework convention tables.
 Run thinmint scan --help for options.`
 
-func requestsRedaction(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool {
-		key, _, _ := strings.Cut(arg, "=")
-		return key == "-redact" || key == "--redact"
-	})
-}
-
 // Keep control sequences from a checkout or policy out of terminals.
 func terminal(text string) string {
 	var b strings.Builder
@@ -56,9 +49,6 @@ func terminal(text string) string {
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
-		if requestsRedaction(os.Args) {
-			err = errors.New("request failed (details withheld)")
-		}
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
 		os.Exit(2)
 	}
@@ -88,19 +78,14 @@ func run(args []string) error {
 	path := fs.String("rules-file", "", "YAML/JSON bundle path")
 	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
 	format := fs.String("format", "text", "text, json, jsonl, html, diagnostics or sarif")
-	mask := fs.Bool("redact", false, "hide private evidence")
 	fs.StringVar(&o.TypeScript, "typescript", "", "absolute path to a trusted external typescript.js compiler")
 	fs.BoolVar(&o.Compiler, "compiler", false, "enable tracked-source compiler resolution")
 	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
 	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
 	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
 	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
-	fs.StringVar(&o.At, "at", "", "scan the committed blobs of a Git revision instead of the working tree")
 	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
 	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
-	if requestsRedaction(args) {
-		fs.SetOutput(io.Discard)
-	}
 	if err := fs.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -156,9 +141,6 @@ func run(args []string) error {
 		return err
 	}
 	if validate {
-		if *mask {
-			return errors.New("inspection unavailable under redaction")
-		}
 		fmt.Printf("%d rules, %d predicates, digest %s\n", len(plan.Rules), len(plan.Predicates), plan.Digest)
 		return nil
 	}
@@ -168,9 +150,6 @@ func run(args []string) error {
 			id = rest[1]
 		} else if len(rest) > 0 {
 			return errors.New(usage)
-		}
-		if *mask {
-			return errors.New("inspection unavailable under redaction")
 		}
 		out, err := plan.Describe(cmd, id)
 		if err == nil {
@@ -193,9 +172,6 @@ func run(args []string) error {
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		return err
-	}
-	if *mask {
-		redact(r)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	if o.Diagnostics {

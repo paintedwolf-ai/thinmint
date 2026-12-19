@@ -48,32 +48,6 @@ func TestReviewEscapesHostileSource(t *testing.T) {
 	}
 }
 
-func TestRedactionIsConsistentAcrossViews(t *testing.T) {
-	const secret = "sensitiveXYZ"
-	r := exampleReport(secret)
-	redact(r)
-	var out bytes.Buffer
-	for _, data := range []any{r, r.Breakdown()} {
-		if err := json.NewEncoder(&out).Encode(data); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := writeHTML(&out, r); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeSARIF(&out, r); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), secret) {
-		t.Fatal("sensitive data escaped")
-	}
-	g := r.Groups[0]
-	f := g.Findings[0]
-	if g.Test != r.Diagnostics[0].Test || g.Declaration.Path != f.Span.Path || f.Span.Path != f.Related[0].Path || f.Span.Line != 3 || f.Witness.Type != "typed_value" || f.Rule.ID != "T1" || f.Proof[0].Truth != query.True {
-		t.Fatal("lost pseudonymous relationship or typed evidence")
-	}
-}
-
 func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 	var out bytes.Buffer
 	report := exampleReport("bad #1?%.go")

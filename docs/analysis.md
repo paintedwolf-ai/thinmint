@@ -31,7 +31,7 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 ## Revision selection
 
-Use `thinmint scan --changed HEAD` for a working-tree review. Use `--at REV` to read committed blobs, optionally with `--changed BASE` to compare two commits. Neither committed snapshot depends on local edits or index state. Paths select literal files and directories in the target tree.
+Use `thinmint scan --changed HEAD` for a working-tree review. Paths select literal files and directories in the working tree.
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations.
 

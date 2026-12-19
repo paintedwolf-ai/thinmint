@@ -20,14 +20,13 @@ Run `thinmint scan` from the root of a Git project. Start with `thinmint scan --
 
 Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text and HTML [group repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments. Redacted IDs are local to one report.
+Text and HTML [group repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments.
 
 ### Practical scope
 
 - Put paths after flags to restrict reported declarations. thinmint still reads support definitions. By default it reads tracked working files, including staged additions, subject to [directory and file exclusions](internal/engine/repository.go). Use a stable checkout.
-- Add `--direct` to a comparison for added and modified declarations only. Combine `--at REV` with `--changed BASE` to [compare two commits](docs/analysis.md#revision-selection) without checking them out.
+- Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
-- Keep reports private. `--redact` hides source payloads and replaces names and paths with local tokens. Positions and rule IDs remain visible.
 - Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector

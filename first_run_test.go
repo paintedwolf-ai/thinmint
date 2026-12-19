@@ -218,20 +218,4 @@ func TestRows(t *testing.T) {
 	if !strings.Contains(htmlBuf.String(), "<code>setup</code> (rows_test.go:4)") {
 		t.Fatalf("HTML output missing assumed calls:\n%s", htmlBuf.String())
 	}
-
-	// Redaction hides the assumed call name and path across views.
-	redact(r)
-	var redText, redHTML, redSARIF bytes.Buffer
-	writeText(&redText, r, false)
-	if err := writeHTML(&redHTML, r); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeSARIF(&redSARIF, r); err != nil {
-		t.Fatal(err)
-	}
-	for name, out := range map[string]string{"text": redText.String(), "html": redHTML.String(), "sarif": redSARIF.String()} {
-		if strings.Contains(out, "setup") || strings.Contains(out, "rows_test.go") {
-			t.Fatalf("redacted %s leaked assumed call or path:\n%s", name, out)
-		}
-	}
 }

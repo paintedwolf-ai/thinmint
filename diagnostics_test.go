@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -56,14 +54,6 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 				t.Fatalf("expected first call: %+v", d)
 			}
 		}
-		// Preserve the original for the second worker comparison.
-		if workers == 4 {
-			redact(r)
-			out, err := json.Marshal(r.Breakdown())
-			if err != nil || bytes.Contains(bytes.ToLower(out), []byte("private")) {
-				t.Fatal("diagnostic leaked source metadata", err)
-			}
-		}
 	}
 }
 
@@ -110,11 +100,10 @@ func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.ClosedOperations != 2 || len(b.Observations) != 2 {
 		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
 	}
-	redact(r)
 	kinds := map[string]bool{}
-	for _, o := range r.Breakdown().Observations {
-		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path || o.Check.Path == "test_readout.py" || o.Test == "test_readout" {
-			t.Fatalf("inconsistent redacted trace %+v", o)
+	for _, o := range b.Observations {
+		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
+			t.Fatalf("inconsistent trace %+v", o)
 		}
 		kinds[o.Kind] = true
 	}
