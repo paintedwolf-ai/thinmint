@@ -347,40 +347,66 @@ func (d domain) booleanResult() bool {
 }
 
 func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
+	ans, truth := replacementTruth(t, v, mode)
+	return ans, truth == query.True
+}
+
+// replacementTruth evaluates whether mode's candidate replacements pass all
+// modeled checks on v. For finite candidate sets ("argument", "success",
+// "empty"), returns query.False when every candidate is definitively rejected
+// and query.Unknown whenever any candidate cannot be modeled or replayed.
+func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query.Truth) {
 	d, ok := requirements(t)
 	if !ok || v != d.subject {
-		return answer{}, false
+		return answer{}, query.Unknown
 	}
 	var values []answer
+	exhaustive := false
 	switch mode {
 	case "argument":
 		if len(v.Args) > 256 {
-			return answer{}, false
+			return answer{}, query.Unknown
 		}
+		exhaustive = true
 		for _, arg := range v.Args {
 			if x, ok := literal(arg); ok {
 				values = append(values, x)
+			} else {
+				exhaustive = false
 			}
 		}
 	case "success":
 		if !d.booleanResult() {
-			return answer{}, false
+			return answer{}, query.False
 		}
+		exhaustive = true
 		values = []answer{{"bool", "true"}}
 	case "empty", "constant":
 		values = candidates(d)
+		exhaustive = mode == "empty"
 	default:
-		return answer{}, false
+		return answer{}, query.Unknown
 	}
+	sawUnknown := false
 	for _, x := range values {
 		if mode == "empty" && !x.empty() {
 			continue
 		}
-		if len(x.Raw) <= 4096 && d.replay(x) == query.True {
-			return x, true
+		if len(x.Raw) > 4096 {
+			sawUnknown = true
+			continue
+		}
+		switch d.replay(x) {
+		case query.True:
+			return x, query.True
+		case query.Unknown:
+			sawUnknown = true
 		}
 	}
-	return answer{}, false
+	if exhaustive && !sawUnknown {
+		return answer{}, query.False
+	}
+	return answer{}, query.Unknown
 }
 func common(tests []*graph.Test) (answer, bool) {
 	var ds []domain
