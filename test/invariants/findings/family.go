@@ -10,38 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
-// JSONReport is the subset of thinmint scan --format json inspected by
-// behavioral finding-relation invariants.
-type JSONReport struct {
-	Run struct {
-		Unresolved int `json:"unresolved_tests"`
-	} `json:"run"`
-	Groups []JSONGroup `json:"groups"`
-}
-
-// JSONGroup is one test group in a JSON scan report.
-type JSONGroup struct {
-	ID       string        `json:"id"`
-	Test     string        `json:"test"`
-	Reasons  []string      `json:"reasons"`
-	Findings []JSONFinding `json:"findings"`
-}
-
-// JSONFinding is one finding entry in a JSON scan report.
-type JSONFinding struct {
-	ID   string `json:"id"`
-	Rule struct {
-		ID    string `json:"id"`
-		Scope string `json:"scope"`
-		Claim string `json:"claim"`
-	} `json:"rule"`
-}
-
-// ScanFunc runs a scan over repoDir with extraArgs and returns its JSONReport.
-type ScanFunc func(repoDir string, extraArgs ...string) JSONReport
+// ScanFunc runs a scan over repoDir with extraArgs and returns its decoded engine.Report.
+type ScanFunc func(repoDir string, extraArgs ...string) engine.Report
 
 func initGitFixture(r *invariants.Run, files map[string]string) string {
 	dir, err := os.MkdirTemp(r.Scratch(), "fixture-repo-")
@@ -71,7 +45,7 @@ func initGitFixture(r *invariants.Run, files map[string]string) string {
 }
 
 func binaryScanner(r *invariants.Run, bin string) ScanFunc {
-	return func(repoDir string, extraArgs ...string) JSONReport {
+	return func(repoDir string, extraArgs ...string) engine.Report {
 		args := append([]string{"scan", "--format", "json"}, extraArgs...)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = repoDir
@@ -79,7 +53,7 @@ func binaryScanner(r *invariants.Run, bin string) ScanFunc {
 		if err != nil {
 			r.Fatalf("thinmint %v: %v", args, err)
 		}
-		var rep JSONReport
+		var rep engine.Report
 		r.Must(json.Unmarshal(out, &rep))
 		return rep
 	}
@@ -87,7 +61,7 @@ func binaryScanner(r *invariants.Run, bin string) ScanFunc {
 
 // FindingIdentityMultiset returns the sorted multiset of "Test|RuleID|FindingID"
 // entries, optionally restricted to testName and/or excluding change-scoped rules.
-func FindingIdentityMultiset(rep JSONReport, testName string, excludeChangeScope bool) []string {
+func FindingIdentityMultiset(rep engine.Report, testName string, excludeChangeScope bool) []string {
 	var out []string
 	for _, g := range rep.Groups {
 		if testName != "" && g.Test != testName {
@@ -106,7 +80,7 @@ func FindingIdentityMultiset(rep JSONReport, testName string, excludeChangeScope
 
 // FindingRuleMultiset returns the sorted multiset of "Test|RuleID" entries,
 // preserving exact multiplicity while abstracting local binding spellings.
-func FindingRuleMultiset(rep JSONReport, testName string) []string {
+func FindingRuleMultiset(rep engine.Report, testName string) []string {
 	var out []string
 	for _, g := range rep.Groups {
 		if testName != "" && g.Test != testName {
@@ -120,12 +94,29 @@ func FindingRuleMultiset(rep JSONReport, testName string) []string {
 	return out
 }
 
+// CheckNonEmptyFindingIDs fails closed if any finding in rep has an empty ID.
+func CheckNonEmptyFindingIDs(rep engine.Report) []string {
+	var errs []string
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.ID == "" {
+				errs = append(errs, fmt.Sprintf("finding for %s|%s has empty ID", g.Test, f.Rule.ID))
+			}
+		}
+	}
+	return errs
+}
+
 // CheckMoveFormatAndRename verifies:
+//   - Every finding carries a non-empty ID.
 //   - Moving and reformatting a test preserves exact finding identity and multiplicity.
 //   - Consistently renaming local identifiers (without changing resolution) preserves
 //     exact (Test, RuleID) multiplicity under the existing identity contract.
-func CheckMoveFormatAndRename(base, movedFormatted, renamed JSONReport) []string {
+func CheckMoveFormatAndRename(base, movedFormatted, renamed engine.Report) []string {
 	var errs []string
+	errs = append(errs, CheckNonEmptyFindingIDs(base)...)
+	errs = append(errs, CheckNonEmptyFindingIDs(movedFormatted)...)
+	errs = append(errs, CheckNonEmptyFindingIDs(renamed)...)
 	baseIDs := FindingIdentityMultiset(base, "", false)
 	movedIDs := FindingIdentityMultiset(movedFormatted, "", false)
 	if len(baseIDs) == 0 {
@@ -143,9 +134,11 @@ func CheckMoveFormatAndRename(base, movedFormatted, renamed JSONReport) []string
 }
 
 // CheckLocalityBothDirections verifies that adding an unrelated test neither drops,
-// adds, duplicates, nor swaps any finding identity on targetTest.
-func CheckLocalityBothDirections(base, withUnrelated JSONReport, targetTest string) []string {
+// adds, duplicates, nor swaps any finding identity on targetTest, and all IDs are non-empty.
+func CheckLocalityBothDirections(base, withUnrelated engine.Report, targetTest string) []string {
 	var errs []string
+	errs = append(errs, CheckNonEmptyFindingIDs(base)...)
+	errs = append(errs, CheckNonEmptyFindingIDs(withUnrelated)...)
 	baseIDs := FindingIdentityMultiset(base, targetTest, false)
 	afterIDs := FindingIdentityMultiset(withUnrelated, targetTest, false)
 	if len(baseIDs) == 0 {
@@ -158,20 +151,31 @@ func CheckLocalityBothDirections(base, withUnrelated JSONReport, targetTest stri
 }
 
 // CheckChangedSubset verifies that:
-//   - A finding-bearing edit produces at least one non-change finding in --changed.
+//   - Every finding carries a non-empty ID.
+//   - A finding-bearing edit produces at least one non-change finding attributed to editedTest.
+//   - No findings leak from unrelated/untouched declarations into --changed.
 //   - Every non-change finding in --changed appears in the full scan with identical
 //     (Test, RuleID, FindingID) and multiplicity <= full scan multiplicity.
 //   - Change-scoped rules (scope == "change") are distinguished from full-scan findings.
 //   - A quiet (non-weakening) edit produces zero findings in --changed.
-func CheckChangedSubset(full, changed, quietChanged JSONReport, editedTest string) []string {
+func CheckChangedSubset(full, changed, quietChanged engine.Report, editedTest string) []string {
 	var errs []string
+	errs = append(errs, CheckNonEmptyFindingIDs(full)...)
+	errs = append(errs, CheckNonEmptyFindingIDs(changed)...)
+	errs = append(errs, CheckNonEmptyFindingIDs(quietChanged)...)
 	fullNonChange := FindingIdentityMultiset(full, "", true)
 	changedNonChange := FindingIdentityMultiset(changed, "", true)
+	editedChangedNonChange := FindingIdentityMultiset(changed, editedTest, true)
 	if len(fullNonChange) == 0 {
 		errs = append(errs, "full scan produced zero findings on finding-bearing edit")
 	}
-	if len(changedNonChange) == 0 {
-		errs = append(errs, fmt.Sprintf("--changed scan produced zero non-change findings on finding-bearing edit of %s", editedTest))
+	if len(editedChangedNonChange) == 0 {
+		errs = append(errs, fmt.Sprintf("--changed scan produced zero non-change findings attributed to %s", editedTest))
+	}
+	for _, g := range changed.Groups {
+		if g.Test != editedTest && len(g.Findings) > 0 {
+			errs = append(errs, fmt.Sprintf("--changed leaked findings from untouched declaration %s", g.Test))
+		}
 	}
 	fullCounts := map[string]int{}
 	for _, k := range fullNonChange {
@@ -206,8 +210,6 @@ func TestAlwaysPasses(t *testing.T) {
 }
 `
 
-// sampleMovedFormattedGoTest moves TestAlwaysPasses downward after a helper and
-// reformats whitespace/comments without changing any identifier or behavior.
 const sampleMovedFormattedGoTest = `package sample
 
 import "testing"
@@ -229,8 +231,6 @@ func TestAlwaysPasses(t *testing.T) {
 }
 `
 
-// sampleRenamedGoTest consistently renames local variables (items -> records, x -> rec)
-// without changing symbol resolution.
 const sampleRenamedGoTest = `package sample
 
 import "testing"
@@ -305,8 +305,6 @@ def test_edited():
     assert got == 4
 `
 
-// sampleChangedWeakenedPy weakens test_edited into an inert/constant check
-// (firing non-change rule T405 plus change-scoped rule T501/T502).
 const sampleChangedWeakenedPy = `def compute(n):
     return n * 2
 
@@ -319,7 +317,6 @@ def test_edited():
     assert True
 `
 
-// sampleChangedQuietControlPy edits test_edited while keeping an exact check.
 const sampleChangedQuietControlPy = `def compute(n):
     return n * 2
 
@@ -332,13 +329,27 @@ def test_edited():
     assert got == 6
 `
 
-const sampleUnresolvedPy = `def compute():
-    return [1, 2]
+const sampleProdPy = `def compute_list(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+`
 
-def test_with_unresolved_helper():
-    x = compute()
+// sampleUnresolvedDependentPy pairs an unresolved helper call on x with a
+// size-only check (T703 depends on closed observations of x and must stay quiet)
+// and a second unresolved declaration that ALSO has an independently provable
+// local tautology (T405 on assert True, which must survive).
+const sampleUnresolvedDependentPy = `from prod import compute_list
+
+def test_unresolved_suppresses_dependent_claim():
+    x = compute_list(1)
     missing_helper(x)
     assert len(x) == 2
+
+def test_unresolved_preserves_local_tautology():
+    x = compute_list(1)
+    missing_helper(x)
+    assert True
 `
 
 // Family is the behavioral finding-relations invariant table.
@@ -431,13 +442,11 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				scan := binaryScanner(r, invariants.Binary(r.Corpus))
 
-				// Positive finding-bearing edit on test_edited (leaving test_untouched_weak untouched).
 				dirWeak := initGitFixture(r, map[string]string{"test_changed.py": sampleChangedBasePy})
 				r.Must(os.WriteFile(filepath.Join(dirWeak, "test_changed.py"), []byte(sampleChangedWeakenedPy), 0o644))
 				fullRep := scan(dirWeak)
 				changedRep := scan(dirWeak, "--changed", "HEAD")
 
-				// Quiet control edit on test_edited (must produce zero findings in --changed).
 				dirQuiet := initGitFixture(r, map[string]string{"test_changed.py": sampleChangedBasePy})
 				r.Must(os.WriteFile(filepath.Join(dirQuiet, "test_changed.py"), []byte(sampleChangedQuietControlPy), 0o644))
 				quietChangedRep := scan(dirQuiet, "--changed", "HEAD")
@@ -455,11 +464,27 @@ var Family = invariants.Family{
 			},
 			Check: func(r *invariants.Run) {
 				scan := binaryScanner(r, invariants.Binary(r.Corpus))
-				dir := initGitFixture(r, map[string]string{"test_unres.py": sampleUnresolvedPy})
+				dir := initGitFixture(r, map[string]string{
+					"prod.py":       sampleProdPy,
+					"test_unres.py": sampleUnresolvedDependentPy,
+				})
 				rep := scan(dir)
 				r.Expect(rep.Run.Unresolved, "unresolved test count")
-				if ids := FindingIdentityMultiset(rep, "test_with_unresolved_helper", false); len(ids) > 0 {
-					r.Report("unresolved declaration emitted findings %v", ids)
+
+				// 1. Dependent closed-observation claim (T703) must be withheld when an
+				// unresolved helper receives x.
+				for _, rulePair := range FindingRuleMultiset(rep, "test_unresolved_suppresses_dependent_claim") {
+					if rulePair == "test_unresolved_suppresses_dependent_claim|T703" ||
+						rulePair == "test_unresolved_suppresses_dependent_claim|T702" {
+						r.Report("unresolved declaration emitted dependent closed-check claim %s", rulePair)
+					}
+				}
+
+				// 2. Independently provable local finding (T405 on assert True) must
+				// survive even when the same declaration contains an unresolved call.
+				localRules := FindingRuleMultiset(rep, "test_unresolved_preserves_local_tautology")
+				if !slices.Contains(localRules, "test_unresolved_preserves_local_tautology|T405") {
+					r.Report("independently provable local finding T405 was suppressed on unresolved declaration (got %v)", localRules)
 				}
 			},
 		},
