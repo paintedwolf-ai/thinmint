@@ -189,6 +189,7 @@ func run(args []string) error {
 		}
 	}
 	o.Diagnostics = *format == "json"
+	o.OrderByClaim = *format == "text" || *format == "markdown"
 	o.Paths = rest
 	o.Acknowledgements = acks
 	o.BaseAcknowledgements = baseAcks

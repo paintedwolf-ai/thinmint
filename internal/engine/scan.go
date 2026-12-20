@@ -18,6 +18,7 @@ import (
 type Options struct {
 	Direct                  bool
 	Diagnostics             bool
+	OrderByClaim            bool
 	Paths                   []string
 	Workers, Limit          int
 	Base, Severity, Explain string
@@ -153,6 +154,11 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	}
 	r.analyzeFiles(p, o, current, old)
 	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if o.OrderByClaim {
+			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
+				return ra - rb
+			}
+		}
 		if a.Severity != b.Severity {
 			return levels[b.Severity] - levels[a.Severity]
 		}
@@ -405,7 +411,7 @@ type selectedTest struct {
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
-	r.evaluateTests(p, o, current, old, tests, selected, groups, families)
+	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families)
 	return r.collectGroups(o, old, selected)
 }
 
@@ -476,8 +482,18 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	return selected, groups, families
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
 	domains := fileDomains(tests)
+	var prevDomains map[string][]domain
+	if old != nil && len(previous) > 0 {
+		prevDomains = fileDomains(previous)
+	}
+	type baseEval struct {
+		test      *graph.Test
+		group     *Group
+		prevGroup *Group
+	}
+	var baseEvals []baseEval
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		if !t.Skipped {
@@ -516,7 +532,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				prevGroup := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
 				prevRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 				pa := newArena()
-				pa.domains = fileDomains([]*graph.Test{prev})
+				pa.domains = prevDomains
 				pa.tracked = old.tracked
 				proot := pa.wrap(prev)
 				prevRep.collect(prevGroup, pa, p.Eval("test", fields{"test": proot}, pa.fact))
@@ -525,32 +541,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					roots := fields{"test": proot, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
 					prevRep.collect(prevGroup, pa, p.Eval("assertion", roots, pa.fact))
 				}
-				assignFindingOrdinals(prevGroup.Findings)
-				curIDs := map[string]bool{}
-				curCopy := slices.Clone(g.Findings)
-				assignFindingOrdinals(curCopy)
-				for _, f := range curCopy {
-					curIDs[f.ID] = true
-				}
-				for _, pf := range prevGroup.Findings {
-					r.baseFindingIDs[pf.ID] = true
-					if len(o.Rules) != 0 && !slices.Contains(o.Rules, pf.Rule.ID) {
-						continue
-					}
-					if levels[pf.Rule.Severity] < levels[o.Severity] {
-						continue
-					}
-					if !curIDs[pf.ID] {
-						r.Resolved = append(r.Resolved, ResolvedFinding{
-							ID:     pf.ID,
-							RuleID: pf.Rule.ID,
-							Title:  pf.Rule.Title,
-							Claim:  pf.Rule.Claim,
-							Test:   g.Test,
-							Span:   pf.Span,
-						})
-					}
-				}
+				baseEvals = append(baseEvals, baseEval{test: t, group: g, prevGroup: prevGroup})
 			}
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
@@ -572,6 +563,40 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	}
 	r.compareFamilies(p, families, groups, false)
 	r.compareRows(p, tests, groups)
+
+	// Reconcile base findings and resolved findings AFTER family/row evaluation.
+	// Never report a finding as Resolved if the declaration became unresolved.
+	for _, be := range baseEvals {
+		assignFindingOrdinals(be.prevGroup.Findings)
+		curIDs := map[string]bool{}
+		curCopy := slices.Clone(be.group.Findings)
+		assignFindingOrdinals(curCopy)
+		for _, f := range curCopy {
+			curIDs[f.ID] = true
+		}
+		for _, pf := range be.prevGroup.Findings {
+			r.baseFindingIDs[pf.ID] = true
+			if be.test.Incomplete() {
+				continue
+			}
+			if len(o.Rules) != 0 && !slices.Contains(o.Rules, pf.Rule.ID) {
+				continue
+			}
+			if levels[pf.Rule.Severity] < levels[o.Severity] {
+				continue
+			}
+			if !curIDs[pf.ID] {
+				r.Resolved = append(r.Resolved, ResolvedFinding{
+					ID:     pf.ID,
+					RuleID: pf.Rule.ID,
+					Title:  pf.Rule.Title,
+					Claim:  pf.Rule.Claim,
+					Test:   be.group.Test,
+					Span:   pf.Span,
+				})
+			}
+		}
+	}
 }
 
 func (r *Report) collectGroups(o Options, old *snapshot, selected []selectedTest) []pendingCase {

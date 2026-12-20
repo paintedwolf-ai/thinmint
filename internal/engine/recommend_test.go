@@ -231,4 +231,29 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 	); got != "" {
 		t.Fatalf("expected abstention when no grounded expected value exists, got %q", got)
 	}
+
+	// Control (c): comma inside a single element ["a,b"] has length 1, not 2.
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `["a,b"]`},
+		answer{Kind: "collection", Raw: `["a", "b"]`},
+		"presence",
+	); got != "cardinality" {
+		t.Fatalf(`["a,b"] (len 1) vs ["a","b"] (len 2) must prove cardinality, got %q`, got)
+	}
+
+	// Control (d): 0 and false are not absent; presence must NOT be suggested.
+	if got := RejectingKindForWitness(
+		answer{Kind: "number", Raw: "1"},
+		answer{Kind: "number", Raw: "0"},
+		"execution",
+	); got != "equality" {
+		t.Fatalf("expected equality (not presence) for 1 vs 0, got %q", got)
+	}
+	if got := RejectingKindForWitness(
+		answer{Kind: "bool", Raw: "true"},
+		answer{Kind: "bool", Raw: "false"},
+		"execution",
+	); got != "equality" {
+		t.Fatalf("expected equality (not presence) for true vs false, got %q", got)
+	}
 }

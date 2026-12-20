@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -20,92 +21,138 @@ func RejectingKindForWitness(expected, witness answer, currentKind string) strin
 		return ""
 	}
 	if expected.Kind == witness.Kind && expected.Raw == witness.Raw {
-		// Candidate witness is identical to the expected value; no check rejects it.
 		return ""
 	}
-	// 1. Presence: rejects when expected is non-empty/non-null and witness is empty/null.
+	// 1. Presence: rejects only when expected is non-absent and witness is absent (null/none).
+	// Never treat numeric 0 or boolean false as absent.
 	if currentKind == "" || currentKind == "execution" {
-		if !isEmptyAnswer(expected) && isEmptyAnswer(witness) {
+		if !isAbsentAnswer(expected) && isAbsentAnswer(witness) {
 			return "presence"
 		}
 	}
 	// 2. Type: rejects when expected and witness have distinct modeled kinds.
 	if expected.Kind != witness.Kind {
-		return "type"
-	}
-	// 3. Sequence / collection semantics (element-level replay).
-	if expElems, okE := parseSequenceElements(expected); okE {
-		if witElems, okW := parseSequenceElements(witness); okW {
-			// Cardinality rejects only when lengths actually differ.
-			if len(expElems) != len(witElems) && currentKind != "cardinality" {
-				return "cardinality"
-			}
-			// Membership rejects only when an expected element is absent from witness.
-			// A reversal preserves membership, so membership does not reject it.
-			if missingExpectedElement(expElems, witElems) && currentKind != "membership" {
-				return "membership"
-			}
-			// Ordering (relationship) rejects when same multiset/elements appear in a different order.
-			if len(expElems) == len(witElems) && !sameSequenceOrder(expElems, witElems) {
-				return "relationship"
-			}
+		if currentKind != "type" {
+			return "type"
 		}
+		return ""
 	}
-	// 4. Text semantics.
-	if expected.Kind == "text" && witness.Kind == "text" {
-		if len(expected.Raw) != len(witness.Raw) && currentKind != "cardinality" && currentKind != "membership" && currentKind != "equality" {
+	// 3. Collection semantics using JSON-decoded structured elements (never raw comma splitting).
+	if expected.Kind == "collection" && witness.Kind == "collection" {
+		expElems, okE := decodeCollectionElements(expected.Raw)
+		witElems, okW := decodeCollectionElements(witness.Raw)
+		if !okE || !okW {
+			return ""
+		}
+		// Cardinality rejects only when lengths actually differ.
+		if len(expElems) != len(witElems) && currentKind != "cardinality" {
 			return "cardinality"
 		}
-		if expected.Raw != "" && !strings.Contains(witness.Raw, expected.Raw) && currentKind != "membership" && currentKind != "equality" {
+		// Membership rejects only when an expected element is absent from witness.
+		// A reversal preserves membership, so membership does not reject it.
+		if missingExpectedElement(expElems, witElems) && currentKind != "membership" {
 			return "membership"
 		}
-		if expected.Raw != witness.Raw {
+		// Ordering (relationship) rejects when same length and elements appear in a different order.
+		if len(expElems) == len(witElems) && !sameSequenceOrder(expElems, witElems) {
+			return "relationship"
+		}
+		if expected.Raw != witness.Raw && currentKind != "equality" {
 			return "equality"
 		}
 		return ""
 	}
-	// 5. General grounded equality: only when expected and witness are proven distinct.
-	if expected.Raw != witness.Raw {
+	// 4. Text semantics (ASCII length only, matching constraints.go).
+	if expected.Kind == "text" && witness.Kind == "text" {
+		if isASCII(expected.Raw) && isASCII(witness.Raw) && len(expected.Raw) != len(witness.Raw) &&
+			currentKind != "cardinality" && currentKind != "membership" && currentKind != "equality" {
+			return "cardinality"
+		}
+		if expected.Raw != "" && !strings.Contains(witness.Raw, expected.Raw) &&
+			currentKind != "membership" && currentKind != "equality" {
+			return "membership"
+		}
+		if expected.Raw != witness.Raw && currentKind != "equality" {
+			return "equality"
+		}
+		return ""
+	}
+	// 5. Grounded scalar equality: only when expected and witness are proven distinct.
+	if (expected.Kind == "number" || expected.Kind == "bool") && expected.Raw != witness.Raw && currentKind != "equality" {
 		return "equality"
 	}
 	return ""
 }
 
-func isEmptyAnswer(a answer) bool {
-	switch a.Kind {
-	case "null", "none":
-		return true
-	case "text":
-		return a.Raw == "" || a.Raw == `""`
-	case "collection":
-		s := strings.TrimSpace(a.Raw)
-		return s == "[]" || s == "{}" || s == "()"
-	case "number":
-		return a.Raw == "0"
-	case "boolean":
-		return a.Raw == "false"
-	}
-	return false
+func isAbsentAnswer(a answer) bool {
+	return a.Kind == "null" || a.Kind == "none"
 }
 
-func parseSequenceElements(a answer) ([]string, bool) {
-	if a.Kind != "collection" {
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] > 127 {
+			return false
+		}
+	}
+	return true
+}
+
+// decodeCollectionElements parses a JSON-encoded collection answer into
+// canonical JSON element strings without raw comma splitting.
+func decodeCollectionElements(raw string) ([]string, bool) {
+	var elems []json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &elems); err != nil {
 		return nil, false
 	}
-	s := strings.TrimSpace(a.Raw)
-	if len(s) < 2 || s[0] != '[' || s[len(s)-1] != ']' {
-		return nil, false
-	}
-	inner := strings.TrimSpace(s[1 : len(s)-1])
-	if inner == "" {
-		return []string{}, true
-	}
-	parts := strings.Split(inner, ",")
-	out := make([]string, len(parts))
-	for i, p := range parts {
-		out[i] = strings.TrimSpace(p)
+	out := make([]string, len(elems))
+	for i, e := range elems {
+		var v any
+		if err := json.Unmarshal(e, &v); err != nil {
+			return nil, false
+		}
+		norm, err := json.Marshal(v)
+		if err != nil {
+			return nil, false
+		}
+		out[i] = string(norm)
 	}
 	return out, true
+}
+
+// literalValue converts a typed *graph.Value (scalar or collection literal of
+// literal elements) into a typed answer without inspecting display text.
+func literalValue(v *graph.Value) (answer, bool) {
+	if v == nil || v.Unknown {
+		return answer{}, false
+	}
+	if x, ok := literal(v); ok {
+		return x, true
+	}
+	if v.Kind == "collection" {
+		elems := make([]any, 0, len(v.Args))
+		for _, arg := range v.Args {
+			x, ok := literal(arg)
+			if !ok {
+				return answer{}, false
+			}
+			switch x.Kind {
+			case "text":
+				elems = append(elems, x.Raw)
+			case "number":
+				elems = append(elems, x.int())
+			case "bool":
+				elems = append(elems, x.Raw == "true")
+			default:
+				return answer{}, false
+			}
+		}
+		data, err := json.Marshal(elems)
+		if err != nil {
+			return answer{}, false
+		}
+		return answer{Kind: "collection", Raw: string(data)}, true
+	}
+	return answer{}, false
 }
 
 func missingExpectedElement(expected, witness []string) bool {
@@ -133,30 +180,19 @@ func sameSequenceOrder(a, b []string) bool {
 	return true
 }
 
-// groundedExpectedForObservation extracts a concrete expected value already
-// named by the test for o.result (from literal check operands or literal inputs).
-// Returns (answer{}, false) when no grounded expected value exists.
+// groundedExpectedForObservation extracts a whole-result expected value from a
+// direct equality check on o.result. Never treats call input arguments,
+// membership needles, or size bounds as whole-result expectations.
 func groundedExpectedForObservation(o *observation) (answer, bool) {
 	if o == nil {
 		return answer{}, false
 	}
 	for _, c := range o.checks {
-		if len(c.Operands) < 2 {
+		if observationKind(c) != "equality" || len(c.Operands) < 2 {
 			continue
 		}
-		if x, ok := literal(c.Operands[1]); ok {
-			// A cardinality check operand (e.g. len(x) == 2) is a length, not an element value.
-			if observationKind(c) == "cardinality" {
-				continue
-			}
+		if x, ok := literalValue(c.Operands[1]); ok {
 			return x, true
-		}
-	}
-	if o.result != nil {
-		for _, arg := range o.result.Args {
-			if x, ok := literal(arg); ok {
-				return x, true
-			}
 		}
 	}
 	return answer{}, false
@@ -185,9 +221,9 @@ func strongestObservedKind(checks []*graph.Check) string {
 }
 
 // rejectingKindForObservation computes the weakest observation kind proven to
-// reject a specific admitted witness against a grounded expected value named in
-// the test. Returns Unknown when an unknown reaches the result, and False when
-// no grounded expected value or rejecting check kind can be proved.
+// reject a specific admitted witness against a grounded whole-result expected
+// value named in the test. Returns Unknown when an unknown reaches the result,
+// and False when no grounded expected value or rejecting check kind can be proved.
 func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth) {
 	if o == nil || o.result == nil || o.test == nil {
 		return "", query.Unknown
@@ -211,8 +247,8 @@ func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth
 }
 
 // rejectingKindForObservationWitness proves a rejecting check kind for a
-// specific reported witness on o, abstaining ("") when no grounded expected
-// value exists or when the candidate check still passes the witness.
+// specific reported witness on o, abstaining ("") when no grounded whole-result
+// expected value exists or when the candidate check still passes the witness.
 func rejectingKindForObservationWitness(o *observation, witness answer) string {
 	if o == nil || o.result == nil || o.result.Unknown || o.result.Killed {
 		return ""
@@ -225,28 +261,21 @@ func rejectingKindForObservationWitness(o *observation, witness answer) string {
 }
 
 // rejectingKindForConstraintObservation proves a rejecting check kind for a
-// validated constraint-observation alternative against a grounded expected value
-// named by the test. Abstains ("") when uncertain or ungrounded.
-func rejectingKindForConstraintObservation(v *constraintObservation, alt string) string {
-	if v == nil || v.uncertain || alt == "" {
+// typed constraint-observation alternative against a grounded whole-result
+// expected value. Abstains ("") when uncertain, ungrounded, or when v.check is
+// not a whole-result equality expectation.
+func rejectingKindForConstraintObservation(v *constraintObservation, alt answer) string {
+	if v == nil || v.uncertain || alt.Kind == "" || v.check == nil || v.expected == nil {
 		return ""
 	}
-	if v.expected == nil {
+	if observationKind(v.check) != "equality" {
 		return ""
 	}
-	expected, ok := literal(v.expected)
+	expected, ok := literalValue(v.expected)
 	if !ok {
 		return ""
 	}
-	witKind := "text"
-	if strings.HasPrefix(alt, "[") && strings.HasSuffix(alt, "]") {
-		witKind = "collection"
-	} else if alt == "0" {
-		witKind = "number"
-	} else if alt == "false" {
-		witKind = "boolean"
-	}
-	return RejectingKindForWitness(expected, answer{Kind: witKind, Raw: alt}, v.kind)
+	return RejectingKindForWitness(expected, alt, v.kind)
 }
 
 // populateRecommendation renders finding-specific advice from the rule's

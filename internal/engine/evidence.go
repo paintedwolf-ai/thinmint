@@ -178,7 +178,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				callName = v.operation.Name
 			}
 			if alt, ok := alternativeForObservation(v); ok {
-				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt, ValidatedValue: alt, Cause: v.kind, RejectingKind: rejectingKindForConstraintObservation(v, alt), CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejectingKindForConstraintObservation(v, alt), CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
 			} else {
 				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; no concrete alternative validated", Cause: "no_witness", CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
 			}
@@ -566,9 +566,9 @@ func positiveConstantCause(c *graph.Check) string {
 	return "literal boolean constant always passes"
 }
 
-func alternativeForObservation(v *constraintObservation) (string, bool) {
+func alternativeForObservation(v *constraintObservation) (answer, bool) {
 	if v == nil || v.check == nil {
-		return "", false
+		return answer{}, false
 	}
 	c := v.check
 	switch v.kind {
@@ -579,16 +579,16 @@ func alternativeForObservation(v *constraintObservation) (string, bool) {
 			}
 			if n, err := strconv.Atoi(strings.TrimSpace(op.Raw)); err == nil && n >= 0 {
 				if n == 0 {
-					return "[]", true
+					return answer{Kind: "collection", Raw: "[]"}, true
 				}
 				if n <= 4 {
 					elems := make([]string, n)
 					for i := range elems {
 						elems[i] = `""`
 					}
-					return "[" + strings.Join(elems, ", ") + "]", true
+					return answer{Kind: "collection", Raw: "[" + strings.Join(elems, ", ") + "]"}, true
 				}
-				return fmt.Sprintf("[%d empty elements]", n), true
+				return answer{Kind: "collection", Raw: fmt.Sprintf("[%d empty elements]", n)}, true
 			}
 		}
 	case "type":
@@ -598,19 +598,19 @@ func alternativeForObservation(v *constraintObservation) (string, bool) {
 			}
 			switch strings.ToLower(strings.TrimSpace(op.Raw)) {
 			case "str", "string":
-				return `""`, true
+				return answer{Kind: "text", Raw: `""`}, true
 			case "int", "float", "number", "i32", "i64", "u32", "u64":
-				return "0", true
+				return answer{Kind: "number", Raw: "0"}, true
 			case "list", "array", "vec", "slice":
-				return "[]", true
+				return answer{Kind: "collection", Raw: "[]"}, true
 			case "dict", "map", "object":
-				return "{}", true
+				return answer{Kind: "object", Raw: "{}"}, true
 			case "bool", "boolean":
-				return "false", true
+				return answer{Kind: "bool", Raw: "false"}, true
 			}
 		}
 	case "presence", "present":
-		return `""`, true
+		return answer{Kind: "text", Raw: `""`}, true
 	}
-	return "", false
+	return answer{}, false
 }

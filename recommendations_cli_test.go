@@ -599,3 +599,137 @@ rules:
 		t.Fatalf("expected exit 2 on unknown revision, got code=%d", code)
 	}
 }
+
+func TestEndToEndRM03AbstentionUnresolvedNotResolvedAndClaimLimit(t *testing.T) {
+	// 1. RM03 end-to-end through engine.Scan: input arg "42" in parse("42") and
+	// size bound 2 in len(res) == 2 must NOT be treated as whole-result expectations;
+	// RecommendedCheck must abstain ("").
+	repo := t.TempDir()
+	basePy := `def test_shape_only():
+    res = parse("42")
+    assert len(res) == 2
+
+def test_becomes_unresolved():
+    assert True
+
+def test_low_certain():
+    assert True
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_e2e.py"), []byte(basePy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "test_e2e.py")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := runGit(t, repo, "rev-parse", "HEAD")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repBundled, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range repBundled.Groups {
+		if g.Test == "test_shape_only" {
+			for _, f := range g.Findings {
+				if f.Rule.Claim == "admits" && f.RecommendedCheck != "" {
+					t.Fatalf("expected RM03 abstention for parse(\"42\") + len(res)==2, got RecommendedCheck=%q", f.RecommendedCheck)
+				}
+			}
+		}
+	}
+
+	// 2. RM08: a test that had a finding at BASE and becomes unresolved MUST appear
+	// in NewlyUnresolved and MUST NOT be falsely reported as Resolved.
+	editedPy := `def test_shape_only():
+    res = parse("42")
+    assert len(res) == 2
+
+def test_becomes_unresolved():
+    exec("assert True")
+
+def test_low_certain():
+    assert True
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_e2e.py"), []byte(editedPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repChanged, err := engine.Scan(bundledPlan, engine.Options{Base: baseSHA, Direct: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repChanged.NewlyUnresolved) == 0 {
+		t.Fatalf("expected test_becomes_unresolved in NewlyUnresolved, got none")
+	}
+	for _, res := range repChanged.Resolved {
+		if res.Test == "test_becomes_unresolved" {
+			t.Fatalf("test_becomes_unresolved became unresolved and must NOT be reported as Resolved: %+v", res)
+		}
+	}
+
+	// 3. --limit 1 claim ordering: high-severity admits vs low-severity cannot_fail.
+	competingRules := `schema: thinmint.rules/v1
+rules:
+- id: C_HIGH_ADMITS
+  title: High severity admits
+  scope: test
+  severity: high
+  claim: admits
+  select:
+    from: test.constraints
+    as: link
+    where:
+      fact: [establishes, link, cardinality]
+  witness: observation_trace
+  risk: Size only.
+  advice: If contents matter, check them.
+- id: C_LOW_CERTAIN
+  title: Low severity certain
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [positive_constant, item]
+  witness: source_span
+  risk: Constant check.
+  advice: Replace constant check.
+`
+	compPath := filepath.Join(t.TempDir(), "competing.yaml")
+	if err := os.WriteFile(compPath, []byte(competingRules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	compPlan, err := compile(compPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With OrderByClaim=true (text/markdown) and Limit=1, cannot_fail wins over high-severity admits.
+	repClaim, err := engine.Scan(compPlan, engine.Options{Severity: "low", Limit: 1, OrderByClaim: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repClaim.Groups) != 1 || repClaim.Groups[0].Findings[0].Rule.Claim != "cannot_fail" {
+		t.Fatalf("expected cannot_fail first under OrderByClaim+Limit=1, got %+v", repClaim.Groups)
+	}
+	// With OrderByClaim=false (json/sarif) and Limit=1, severity order keeps high-severity admits first.
+	repSev, err := engine.Scan(compPlan, engine.Options{Severity: "low", Limit: 1, OrderByClaim: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repSev.Groups) != 1 || repSev.Groups[0].Findings[0].Rule.Claim != "admits" {
+		t.Fatalf("expected high-severity admits first under default JSON/SARIF order+Limit=1, got %+v", repSev.Groups)
+	}
+}
