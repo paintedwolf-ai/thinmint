@@ -851,14 +851,14 @@ def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 2 (T625): universal predicate accepts empty input vs exact equality
+# Pair 2 (T625): universal predicate on dynamic iterable accepts empty input vs exact equality
 def test_t625_pos():
-    x = compute_list(1)
-    assert all(v > 0 for v in x)
+    rows = fetch()
+    assert all(v > 0 for v in rows)
 
 def test_t625_ctrl():
-    x = compute_list(1)
-    assert x == [1, 2]
+    rows = fetch()
+    assert rows == [1, 2]
 
 # Pair 3 (T103): presence on literal input with alternatives vs equality
 def test_t103_pos():
@@ -1007,6 +1007,10 @@ def test_t637_ctrl():
 			if !hasDiff(diff, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1]) {
 				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
 					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
+			}
+			if tc.rule == "T625" && !hasDiff(diff, "Check", "empty_input", "", query.True, query.False) {
+				t.Fatalf("T625: expected Check.empty_input true->false alongside Check.universal; got diffs=%+v warnings=%+v",
+					diff.Diffs, diff.Warnings)
 			}
 		})
 	}
