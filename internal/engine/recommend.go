@@ -200,57 +200,130 @@ func sameSequenceOrder(a, b []string) bool {
 	return true
 }
 
-// groundedExpectedForOperation searches sibling tests in the same file for a
-// whole-result equality check on the exact same target operation and arguments.
-// Never infers a contract from unrelated targets or different inputs.
-func (a *arena) groundedExpectedForOperation(curTest *graph.Test, op *graph.Operation) (answer, bool) {
-	if a == nil || op == nil || op.Name == "" {
-		return answer{}, false
+func answersEqual(a, b answer) bool {
+	if a.Kind != b.Kind {
+		return false
 	}
-	wantArgs := valuesKey(op.Arguments, false)
+	switch a.Kind {
+	case "collection":
+		ae, okA := decodeCollectionElements(a.Raw)
+		be, okB := decodeCollectionElements(b.Raw)
+		return okA && okB && sameSequenceOrder(ae, be)
+	case "number":
+		eq, ok := numbersEqual(a.Raw, b.Raw)
+		return ok && eq
+	case "bool":
+		return strings.EqualFold(strings.TrimSpace(a.Raw), strings.TrimSpace(b.Raw))
+	default:
+		return a.Raw == b.Raw
+	}
+}
+
+func testPatchesTarget(t *graph.Test, target string) bool {
+	if t == nil || target == "" {
+		return false
+	}
+	for _, op := range t.Operations {
+		if op == nil {
+			continue
+		}
+		if op.MockSetup || op.Configuration != nil {
+			if op.Target == target || op.PatchTarget == target {
+				return true
+			}
+		}
+		if op.PatchTarget != "" && op.PatchTarget == target {
+			return true
+		}
+	}
+	return false
+}
+
+// groundedExpectedForOperation searches sibling tests in the same file for
+// whole-result equality checks on the exact same resolved target definition
+// (op.Target, never bare name spelling), with equivalent supported inputs and
+// compatible pure/total non-double context. Scans ALL matching siblings and
+// abstains when any two siblings disagree on the expected value.
+func (a *arena) groundedExpectedForOperation(curTest *graph.Test, op *graph.Operation) (answer, graph.Span, bool) {
+	if a == nil || op == nil || !closedCall(op) || op.MockSetup || op.Configuration != nil {
+		return answer{}, graph.Span{}, false
+	}
+	if curTest == nil {
+		for _, s := range a.fileTests {
+			if s != nil && slices.Contains(s.Operations, op) {
+				curTest = s
+				break
+			}
+		}
+	}
+	if testPatchesTarget(curTest, op.Target) {
+		return answer{}, graph.Span{}, false
+	}
+	var found answer
+	var foundSpan graph.Span
+	matched := false
 	for _, s := range a.fileTests {
 		if s == nil || s == curTest || s.Skipped || slices.Contains(s.Operations, op) {
 			continue
 		}
+		if testPatchesTarget(s, op.Target) {
+			continue
+		}
 		for _, c := range s.Checks {
-			if c == nil || c.Inert || c.Idle || observationKind(c) != "equality" || len(c.Operands) < 2 {
+			if c == nil || c.Inert || c.Idle || c.Kind != "equal" || len(c.Operands) < 2 {
 				continue
 			}
 			subj := c.Operands[0]
-			if subj == nil || subj.Origin == nil {
+			if subj == nil || subj.Origin == nil || graph.SizeOf(subj) != nil {
 				continue
 			}
 			sop := subj.Origin
-			if sop.Name == op.Name && valuesKey(sop.Arguments, false) == wantArgs {
-				if x, ok := literalValue(c.Operands[1]); ok {
-					return x, true
-				}
+			if !closedCall(sop) || sop.MockSetup || sop.Configuration != nil {
+				continue
+			}
+			if sop.Target != op.Target || equalInputs(op, sop) != query.True {
+				continue
+			}
+			x, ok := literalValue(c.Operands[1])
+			if !ok {
+				continue
+			}
+			if !matched {
+				found = x
+				foundSpan = c.Span
+				matched = true
+			} else if !answersEqual(found, x) {
+				// Conflicting sibling expectations: abstain regardless of order.
+				return answer{}, graph.Span{}, false
 			}
 		}
 	}
-	return answer{}, false
+	if !matched {
+		return answer{}, graph.Span{}, false
+	}
+	return found, foundSpan, true
 }
 
 // groundedExpectedForObservation extracts a whole-result expected value from a
-// direct equality check on o.result or a sibling case calling the exact same
-// operation with identical arguments. Never treats call input arguments,
-// membership needles, or size bounds as whole-result expectations.
-func (a *arena) groundedExpectedForObservation(o *observation) (answer, bool) {
+// direct equality check on o.result or a consistent sibling case calling the
+// exact same resolved target with equivalent inputs. Never treats call input
+// arguments, membership needles, or size bounds as whole-result expectations.
+func (a *arena) groundedExpectedForObservation(o *observation) (answer, graph.Span, bool) {
 	if o == nil {
-		return answer{}, false
+		return answer{}, graph.Span{}, false
 	}
 	for _, c := range o.checks {
-		if observationKind(c) != "equality" || len(c.Operands) < 2 {
+		if c == nil || c.Kind != "equal" || len(c.Operands) < 2 || graph.SizeOf(c.Operands[0]) != nil {
 			continue
 		}
 		if x, ok := literalValue(c.Operands[1]); ok {
-			return x, true
+			return x, graph.Span{}, true
 		}
 	}
 	if o.result != nil && o.result.Origin != nil {
 		return a.groundedExpectedForOperation(o.test, o.result.Origin)
 	}
-	return answer{}, false
+	return answer{}, graph.Span{}, false
 }
 
 func strongestObservedKind(checks []*graph.Check) string {
@@ -286,7 +359,7 @@ func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth
 	if a.isolatedResult(o) != query.True {
 		return "", query.Unknown
 	}
-	expected, ok := a.groundedExpectedForObservation(o)
+	expected, _, ok := a.groundedExpectedForObservation(o)
 	if !ok {
 		return "", query.False
 	}
@@ -302,40 +375,51 @@ func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth
 }
 
 // rejectingKindForObservationWitness proves a rejecting check kind for a
-// specific reported witness on o, abstaining ("") when no grounded whole-result
-// expected value exists or when the candidate check still passes the witness.
-func (a *arena) rejectingKindForObservationWitness(o *observation, witness answer) string {
+// specific reported witness on o, returning the sibling expectation span when
+// grounded from another declaration. Abstains ("") when ungrounded or when the
+// candidate check still passes the witness.
+func (a *arena) rejectingKindForObservationWitness(o *observation, witness answer) (string, graph.Span) {
 	if o == nil || o.result == nil || o.result.Unknown || o.result.Killed {
-		return ""
+		return "", graph.Span{}
 	}
-	expected, ok := a.groundedExpectedForObservation(o)
+	expected, span, ok := a.groundedExpectedForObservation(o)
 	if !ok {
-		return ""
+		return "", graph.Span{}
 	}
-	return RejectingKindForWitness(expected, witness, strongestObservedKind(o.checks))
+	rej := RejectingKindForWitness(expected, witness, strongestObservedKind(o.checks))
+	if rej == "" {
+		return "", graph.Span{}
+	}
+	return rej, span
 }
 
 // rejectingKindForConstraintObservation proves a rejecting check kind for a
 // typed constraint-observation alternative against a grounded whole-result
-// expected value (either from a direct equality check or a sibling case calling
-// the exact same operation with identical arguments). Abstains ("") when
-// uncertain or ungrounded.
-func (a *arena) rejectingKindForConstraintObservation(v *constraintObservation, alt answer) string {
+// expected value (either from a direct whole-result equality check where
+// v.kind == "equality", or from a consistent sibling case calling the exact
+// same resolved target with equivalent inputs). Abstains ("") when uncertain,
+// ungrounded, or conflicting.
+func (a *arena) rejectingKindForConstraintObservation(v *constraintObservation, alt answer) (string, graph.Span) {
 	if v == nil || v.uncertain || alt.Kind == "" {
-		return ""
+		return "", graph.Span{}
 	}
 	var expected answer
+	var groundSpan graph.Span
 	var ok bool
-	if v.check != nil && v.expected != nil && observationKind(v.check) == "equality" {
+	if v.kind == "equality" && v.expected != nil {
 		expected, ok = literalValue(v.expected)
 	}
 	if !ok && v.operation != nil {
-		expected, ok = a.groundedExpectedForOperation(nil, v.operation)
+		expected, groundSpan, ok = a.groundedExpectedForOperation(nil, v.operation)
 	}
 	if !ok {
-		return ""
+		return "", graph.Span{}
 	}
-	return RejectingKindForWitness(expected, alt, v.kind)
+	rej := RejectingKindForWitness(expected, alt, v.kind)
+	if rej == "" {
+		return "", graph.Span{}
+	}
+	return rej, groundSpan
 }
 
 // populateRecommendation renders finding-specific advice from the rule's

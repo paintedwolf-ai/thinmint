@@ -104,6 +104,7 @@ type Witness struct {
 	ValidatedValue string        `json:"validated_value,omitempty"`
 	Cause          string        `json:"cause,omitempty"`
 	RejectingKind  string        `json:"rejecting_kind,omitempty"`
+	GroundSite     string        `json:"ground_site,omitempty"`
 	SecondSite     string        `json:"second_site,omitempty"`
 	CallName       string        `json:"call_name,omitempty"`
 	Assumptions    string        `json:"assumptions"`

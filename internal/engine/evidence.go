@@ -178,7 +178,15 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				callName = v.operation.Name
 			}
 			if alt, ok := alternativeForObservation(v); ok {
-				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: a.rejectingKindForConstraintObservation(v, alt), CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
+				rejKind, groundSpan := a.rejectingKindForConstraintObservation(v, alt)
+				assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
+				groundSite := ""
+				if groundSpan.Path != "" {
+					related(groundSpan)
+					groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
+					assumptions += " Grounded by sibling expectation at " + groundSite + "."
+				}
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 			} else {
 				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; no concrete alternative validated", Cause: "no_witness", CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
 			}
@@ -279,7 +287,15 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					if n := a.byID[step.Args[0]]; n != nil {
 						obs, _ = n.Data.(*observation)
 					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: a.rejectingKindForObservationWitness(obs, x), Assumptions: "Replay only the checks on this result, holding independent results fixed."}
+					rejKind, groundSpan := a.rejectingKindForObservationWitness(obs, x)
+					assumptions := "Replay only the checks on this result, holding independent results fixed."
+					groundSite := ""
+					if groundSpan.Path != "" {
+						related(groundSpan)
+						groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
+						assumptions += " Grounded by sibling expectation at " + groundSite + "."
+					}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumptions}
 					switch step.Args[1] {
 					case "identity", "duplicate", "reversed":
 						f.Witness.Assumptions += " Assume standard string operations on a text result."
