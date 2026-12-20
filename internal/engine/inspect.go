@@ -944,8 +944,8 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	}
 	recordUnmatched("Check", uChkL, uChkR)
 
-	// 4b. Value (Pass 2): align unmatched operand Values unambiguously by matching
-	// operand slot on already-aligned Checks (e.g. expected literal "" vs "ok").
+	// 4b. Value (Pass 2): align unmatched operand Values only when aligned Checks
+	// induce a strictly unique 1-to-1 correspondence across all aligned slots.
 	if len(uValL) > 0 && len(uValR) > 0 {
 		uValLByRef := make(map[string]EntityFacts, len(uValL))
 		for _, v := range uValL {
@@ -955,6 +955,8 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		for _, v := range uValR {
 			uValRByRef[fmt.Sprintf("Value#%d", v.Index)] = v
 		}
+		rightCands := map[string]map[string]bool{}
+		leftCands := map[string]map[string]bool{}
 		for _, p := range pairs {
 			if p.left.Kind != "Check" || len(p.left.Operands) == 0 || len(p.left.Operands) != len(p.right.Operands) {
 				continue
@@ -971,14 +973,47 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 				if _, alreadyR := alignedLeftOfRight[rref]; alreadyR {
 					continue
 				}
-				lv, okL := uValLByRef[lref]
-				rv, okR := uValRByRef[rref]
-				if okL && okR {
-					recordPair(lv, rv)
-					delete(uValLByRef, lref)
-					delete(uValRByRef, rref)
+				if _, okL := uValLByRef[lref]; !okL {
+					continue
 				}
+				if _, okR := uValRByRef[rref]; !okR {
+					continue
+				}
+				if rightCands[lref] == nil {
+					rightCands[lref] = map[string]bool{}
+				}
+				rightCands[lref][rref] = true
+				if leftCands[rref] == nil {
+					leftCands[rref] = map[string]bool{}
+				}
+				leftCands[rref][lref] = true
 			}
+		}
+		ambiguousSlots := false
+		for _, v := range uValL {
+			lref := fmt.Sprintf("Value#%d", v.Index)
+			rc := rightCands[lref]
+			if len(rc) == 0 {
+				continue
+			}
+			if len(rc) > 1 {
+				ambiguousSlots = true
+				continue
+			}
+			var rref string
+			for k := range rc {
+				rref = k
+			}
+			if len(leftCands[rref]) != 1 {
+				ambiguousSlots = true
+				continue
+			}
+			recordPair(uValLByRef[lref], uValRByRef[rref])
+			delete(uValLByRef, lref)
+			delete(uValRByRef, rref)
+		}
+		if ambiguousSlots {
+			out.Warnings = append(out.Warnings, "alignment warning: ambiguous operand-slot correspondence left unmatched")
 		}
 		var remL, remR []EntityFacts
 		for _, v := range uValL {

@@ -731,6 +731,92 @@ def test_unrelated_beta():
 	}
 }
 
+func TestFactsDiffAmbiguousOperandSlot(t *testing.T) {
+	src := `def first_text():
+    return "alpha"
+
+def second_text():
+    return "beta"
+
+def test_ambig_left():
+    x = first_text()
+    y = second_text()
+    shared = ""
+    assert shared in x
+    assert shared in y
+
+def test_ambig_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+
+def test_unique_left():
+    x = first_text()
+    y = second_text()
+    assert "" in x
+    assert "z" in y
+
+def test_unique_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+`
+	initFactTestRepo(t, map[string]string{"test_ambig.py": src})
+
+	inspect := func(name string) *engine.FactReport {
+		t.Helper()
+		rep, err := engine.InspectFacts(engine.Options{}, "test_ambig.py::"+name, "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(%s): %v", name, err)
+		}
+		return rep
+	}
+
+	// 1. Ambiguous reuse: one shared Value ("") corresponds to both "a" and "b"
+	// across aligned Checks; all three must remain unmatched with an ambiguity warning.
+	ambigDiff := engine.DiffFacts(inspect("test_ambig_left"), inspect("test_ambig_right"))
+	for _, a := range ambigDiff.Alignments {
+		if a.Kind == "Value" && (a.LeftLabel == `""` || a.RightLabel == `"a"` || a.RightLabel == `"b"`) {
+			t.Fatalf("ambiguous operand slot must NOT align %+v", a)
+		}
+	}
+	var sawAmbigWarn bool
+	for _, w := range ambigDiff.Warnings {
+		if strings.Contains(w, "ambiguous operand-slot") {
+			sawAmbigWarn = true
+		}
+	}
+	if !sawAmbigWarn {
+		t.Fatalf("expected ambiguous operand-slot warning, got warnings=%+v", ambigDiff.Warnings)
+	}
+	var sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB bool
+	for _, u := range ambigDiff.Unmatched {
+		if u.Side == "left" && u.Kind == "Value" && u.Label == `""` {
+			sawUnmatchedEmpty = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"a"` {
+			sawUnmatchedA = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"b"` {
+			sawUnmatchedB = true
+		}
+	}
+	if !sawUnmatchedEmpty || !sawUnmatchedA || !sawUnmatchedB {
+		t.Fatalf("expected all three ambiguous operand values unmatched (empty=%v a=%v b=%v), unmatched=%+v",
+			sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB, ambigDiff.Unmatched)
+	}
+
+	// 2. Paired control: unique 1-to-1 operand slots ("" <-> "a" and "z" <-> "b")
+	// still align cleanly and surface Value.empty_value true->false.
+	uniqueDiff := engine.DiffFacts(inspect("test_unique_left"), inspect("test_unique_right"))
+	if !hasDiff(uniqueDiff, "Value", "empty_value", "", query.True, query.False) {
+		t.Fatalf("expected unique 1-to-1 slot alignment to surface Value.empty_value true->false, got diffs=%+v warnings=%+v",
+			uniqueDiff.Diffs, uniqueDiff.Warnings)
+	}
+}
+
 func TestFactsTenMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
     if n > 0:
