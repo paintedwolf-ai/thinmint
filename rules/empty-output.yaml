@@ -4,7 +4,7 @@ rules:
   scope: test
   title: Empty output passes
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: result
@@ -15,3 +15,29 @@ rules:
   witness: typed_value
   risk: All relevant exclusions still hold when the content disappears.
   advice: Check whether required content survives.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_empty_out.py: |
+        from prod import tag
+        def test_only_excludes():
+            out = tag("a")
+            assert "bad" not in out
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_empty_out.py: |
+        from prod import tag
+        def test_checks_content():
+            out = tag("a")
+            assert "bad" not in out
+            assert "a" in out

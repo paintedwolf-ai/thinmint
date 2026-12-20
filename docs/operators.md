@@ -49,8 +49,8 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 ## Native facts
 
 - `accepts(Test, Value, ScalarSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_after(Change, Value)` — Evaluates accepts_after(Change, Value).
-- `accepts_before(Change, Value)` — Evaluates accepts_before(Change, Value).
+- `accepts_after(Change, Value)` — Static replay of candidate replacements against modeled checks.
+- `accepts_before(Change, Value)` — Static replay of candidate replacements against modeled checks.
 - `accepts_comparison(Test, Check, ComparisonSubstitute)` — Static replay of candidate replacements against modeled checks.
 - `accepts_effect(Test, Operation, EffectSubstitute)` — Static replay of candidate replacements against modeled checks.
 - `accepts_family(Family, FamilySubstitute)` — Static replay of candidate replacements against modeled checks.
@@ -72,15 +72,15 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `collection(Value)` — Value origins, dataflow dependencies, and projections.
 - `competing_failure(Check)` — Assertion operator, operands, and strength.
 - `complementary(Check, Value)` — Assertion operator, operands, and strength.
-- `complete(Test)` — Evaluates complete(Test).
+- `complete(Test)` — Completeness and closure over checks, paths, and observations.
 - `conditional(Path)` — Control-flow reachability and early termination.
 - `configured_value(Operation, Value)` — Value origins, dataflow dependencies, and projections.
-- `consistent(Test, Value, Value)` — Evaluates consistent(Test, Value, Value).
+- `consistent(Test, Value, Value)` — Assertion operator, operands, and strength.
 - `contains([]T, T)` — Pairwise case domains, families, and revision deltas.
 - `depends_on(Value, Value)` — Value origins, dataflow dependencies, and projections.
 - `direct_observation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
 - `direct_operands(Check)` — Assertion operator, operands, and strength.
-- `distinct_inputs(Case, Case)` — Evaluates distinct_inputs(Case, Case).
+- `distinct_inputs(Case, Case)` — Pairwise case domains, families, and revision deltas.
 - `double_derived(Value)` — Value origins, dataflow dependencies, and projections.
 - `early_return(Path)` — Control-flow reachability and early termination.
 - `empty_input(Check)` — Assertion operator, operands, and strength.
@@ -99,9 +99,9 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `has_subtests(Test)` — Pairwise case domains, families, and revision deltas.
 - `identity_projection(Value, Value)` — Value origins, dataflow dependencies, and projections.
 - `immutable(Value)` — Value origins, dataflow dependencies, and projections.
-- `implies(Check, Check)` — Evaluates implies(Check, Check).
+- `implies(Check, Check)` — Assertion operator, operands, and strength.
 - `independent_expectation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
-- `independently_constrains(Check, Operation)` — Evaluates independently_constrains(Check, Operation).
+- `independently_constrains(Check, Operation)` — Assertion operator, operands, and strength.
 - `inert(Check)` — Assertion operator, operands, and strength.
 - `interaction(Check)` — Operations, side effects, summaries, and test doubles.
 - `isolated_result(Observation)` — Value origins, dataflow dependencies, and projections.
@@ -111,23 +111,23 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `killed(Value)` — Value origins, dataflow dependencies, and projections.
 - `lenient_mark(Test)` — Control-flow reachability and early termination.
 - `literal(Value)` — Value origins, dataflow dependencies, and projections.
-- `lost_oracle(Check, Check)` — Evaluates lost_oracle(Check, Check).
+- `lost_oracle(Check, Check)` — Assertion operator, operands, and strength.
 - `member(Value)` — Value origins, dataflow dependencies, and projections.
 - `member_call(Value)` — Value origins, dataflow dependencies, and projections.
 - `membership(Check)` — Assertion operator, operands, and strength.
 - `message_of(Value, Value)` — Value origins, dataflow dependencies, and projections.
 - `mock_setup(Operation)` — Operations, side effects, summaries, and test doubles.
-- `nonexact(Case)` — Evaluates nonexact(Case).
-- `normalized_equality(Test, Check)` — Evaluates normalized_equality(Test, Check).
+- `nonexact(Case)` — Pairwise case domains, families, and revision deltas.
+- `normalized_equality(Test, Check)` — Assertion operator, operands, and strength.
 - `null_literal(Value)` — Value origins, dataflow dependencies, and projections.
-- `nullable_lookup(Value)` — Evaluates nullable_lookup(Value).
+- `nullable_lookup(Value)` — Value origins, dataflow dependencies, and projections.
 - `number(Value)` — Value origins, dataflow dependencies, and projections.
 - `observable(Effect)` — Operations, side effects, summaries, and test doubles.
 - `observations_complete(Operation)` — Completeness and closure over checks, paths, and observations.
-- `observes_effect(Check, Operation)` — Evaluates observes_effect(Check, Operation).
+- `observes_effect(Check, Operation)` — Operations, side effects, summaries, and test doubles.
 - `ordering(Check)` — Assertion operator, operands, and strength.
 - `overwrites(Operation, Value)` — Operations, side effects, summaries, and test doubles.
-- `paired(Check, Check)` — Evaluates paired(Check, Check).
+- `paired(Check, Check)` — Assertion operator, operands, and strength.
 - `pattern(Check)` — Assertion operator, operands, and strength.
 - `pattern_message(Check)` — Assertion operator, operands, and strength.
 - `positive_constant(Check)` — Assertion operator, operands, and strength.
@@ -143,21 +143,21 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `resolved_output(Output)` — Value origins, dataflow dependencies, and projections.
 - `returned_expression(Operation, Value)` — Value origins, dataflow dependencies, and projections.
 - `same(T, T)` — Pairwise case domains, families, and revision deltas.
-- `same_expression(Case, Case)` — Evaluates same_expression(Case, Case).
+- `same_expression(Case, Case)` — Pairwise case domains, families, and revision deltas.
 - `same_inputs(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `same_operation(Case, Case)` — Evaluates same_operation(Case, Case).
+- `same_operation(Case, Case)` — Pairwise case domains, families, and revision deltas.
 - `same_origin(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `same_setup(Case, Case)` — Evaluates same_setup(Case, Case).
-- `same_shape(Case, Case)` — Evaluates same_shape(Case, Case).
-- `same_slice(Case, Case)` — Evaluates same_slice(Case, Case).
+- `same_setup(Case, Case)` — Pairwise case domains, families, and revision deltas.
+- `same_shape(Case, Case)` — Pairwise case domains, families, and revision deltas.
+- `same_slice(Case, Case)` — Pairwise case domains, families, and revision deltas.
 - `same_spelling(Check)` — Assertion operator, operands, and strength.
 - `same_state(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
 - `same_target(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
 - `same_value(Value, Value)` — Value origins, dataflow dependencies, and projections.
 - `same_view(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `scalar_projection(Operation, Value)` — Evaluates scalar_projection(Operation, Value).
+- `scalar_projection(Operation, Value)` — Value origins, dataflow dependencies, and projections.
 - `size(Value)` — Value origins, dataflow dependencies, and projections.
-- `skipped(Test)` — Evaluates skipped(Test).
+- `skipped(Test)` — Control-flow reachability and early termination.
 - `strict_subset(Case, Case)` — Pairwise case domains, families, and revision deltas.
 - `successful(Path)` — Control-flow reachability and early termination.
 - `summarized(Summary)` — Operations, side effects, summaries, and test doubles.
@@ -174,7 +174,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `unsettled(Check)` — Control-flow reachability and early termination.
 - `used(Value)` — Value origins, dataflow dependencies, and projections.
 - `varying_input(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `verifies_invocation(Check, Operation)` — Evaluates verifies_invocation(Check, Operation).
+- `verifies_invocation(Check, Operation)` — Operations, side effects, summaries, and test doubles.
 - `wide_tolerance(Test, Check)` — Assertion operator, operands, and strength.
 - `wildcard(Value)` — Value origins, dataflow dependencies, and projections.
 

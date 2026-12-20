@@ -71,11 +71,10 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 		} else {
 			i, _ := slices.BinarySearchFunc(p.Rules, id, func(r Rule, k string) int { return strings.Compare(r.ID, k) })
 			r := p.Rules[i]
-			level := r.Severity
-			if r.Observation {
-				level += " observation"
+			fmt.Fprintf(&buf, "%s  [%s %s] %q  %q:%d:%d\n", id, r.Severity, r.Claim, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
+			if name != "" {
+				fmt.Fprintf(&buf, "  claim: %s\n", r.Claim)
 			}
-			fmt.Fprintf(&buf, "%s  [%s] %q  %q:%d:%d\n", id, level, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
 		}
 		list := func(label string, values []string) {
 			if len(values) > 0 {
@@ -211,14 +210,16 @@ func (r Registry) Schema() []byte {
 		"surface": ref("text"),
 		"expect":  enum("match", "clear", "unknown"),
 		"files":   obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"target":  ref("text"),
+		"span":    ref("text"),
 		"witness": ref("text"),
 	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
-		"severity": enum("low", "medium", "high"), "risk": ref("text"), "advice": ref("text"), "select": ref("selector"),
-		"witness": enum(slices.Sorted(maps.Keys(r.Witnesses))...), "observation": obj{"type": "boolean"},
+		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "risk": ref("text"), "advice": ref("text"), "select": ref("selector"),
+		"witness":  enum(slices.Sorted(maps.Keys(r.Witnesses))...),
 		"examples": seq(example),
-	}, "id", "title", "scope", "severity", "risk", "advice", "select", "witness")
+	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")
 	param := obj{"type": "object", "propertyNames": ref("variable"), "minProperties": 1, "maxProperties": 1, "additionalProperties": enum(types...)}
 	predicate := mapping(obj{"name": ref("qualified"), "params": seq(param), "where": ref("expression")}, "name", "params", "where")

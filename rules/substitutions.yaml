@@ -4,7 +4,7 @@ rules:
   title: Every case accepts success
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: families
     as: group
@@ -19,7 +19,7 @@ rules:
   title: Same argument passes every case
   scope: family
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: families
     as: group
@@ -34,7 +34,7 @@ rules:
   title: Parameter cannot influence the checked return
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.parameters
     as: item
@@ -61,7 +61,7 @@ rules:
   title: Two absent lookups compare equal
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item

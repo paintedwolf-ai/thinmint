@@ -2,6 +2,8 @@
 package engine
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -9,6 +11,12 @@ import (
 
 type node = query.Node
 type fields = map[string]any
+
+const (
+	FactClassPrimitive = "primitive"
+	FactClassDerivable = "derivable"
+	FactClassReplay    = "replay"
+)
 
 func Registry() query.Registry {
 	r := query.Registry{
@@ -58,132 +66,166 @@ func Registry() query.Registry {
 			"source_span": {"Check", "Value", "Operation", "CheckPair"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path"}, "typed_value": {"Loop", "Value", "Check", "Observation"}, "paired_slice": {"Value", "Operation", "Check", "CheckPair"}, "implication": {"CheckPair"}, "case_matrix": {"Case", "CasePair", "Family"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
 		},
 	}
-	add := func(names string, types ...string) {
+	classes := map[string]string{}
+	add := func(class, names string, types ...string) {
 		for _, name := range strings.Fields(names) {
 			r.Facts[name] = types
+			classes[name] = class
 		}
 	}
-	add("accepts_iteration", "Test", "Loop")
-	add("accepts_sequence", "Test", "Value")
-	add("check_kind", "Check", "ObservationKind")
-	add("establishes", "ConstraintObservation", "ObservationKind")
-	add("direct_observation independent_expectation", "ConstraintObservation")
-	add("observations_complete", "Operation")
-	add("item_iteration truncating_loop", "Loop")
-	add("iterated_membership", "Operation", "Loop")
-	add("true_literal", "Value")
-	add("member_call size", "Value")
-	add("isolated_result", "Observation")
-	add("accepts_observation", "Observation", "ObservationSubstitute")
-	add("accepts_literal complementary", "Check", "Value")
-	add("call_free", "Slice")
-	add("returned_expression configured_value", "Operation", "Value")
-	add("universal empty_input", "Check")
-	add("summarized", "Summary")
-	add("resolved_output", "Output")
-	add("strict_subset varying_input", "Case", "Case")
-	add("equivalent_domain", "Case", "Case")
-	add("same_view message_of", "Value", "Value")
-	add("member used collection null_literal", "Value")
-	add("identity_projection", "Value", "Value")
-	add("direct_operands same_spelling positive_constant", "Check")
-	add("same", "T", "T")
-	add("contains", "[]T", "T")
-	add("region_kind", "Region", "RegionKind")
-	add("exit_kind", "Exit", "ExitKind")
-	add("unconditional_exit", "Exit")
-	add("precedes_in_region", "Exit", "Check")
-	add("depends_on same_origin same_value projects_from", "Value", "Value")
-	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
-	add("error_result literal immutable tracked_read killed text empty_value boolean number wildcard double_derived ambient", "Value")
-	add("production pure total transforms mock_setup", "Operation")
-	add("same_target same_inputs same_state equivalent replaces", "Operation", "Operation")
-	add("overwrites", "Operation", "Value")
-	add("escapes observable", "Effect")
-	add("successful equality_branch early_return conditional caught_failure handler_path", "Path")
-	add("implies paired lost_oracle", "Check", "Check")
-	add("independently_constrains observes_effect verifies_invocation", "Check", "Operation")
-	add("scalar_projection", "Operation", "Value")
-	add("consistent", "Test", "Value", "Value")
-	add("alternatives file_constant", "Test", "Value")
-	add("accepts", "Test", "Value", "ScalarSubstitute")
-	add("accepts_family", "Family", "FamilySubstitute")
-	add("accepts_effect", "Test", "Operation", "EffectSubstitute")
-	add("accepts_comparison", "Test", "Check", "ComparisonSubstitute")
-	add("wide_tolerance normalized_equality", "Test", "Check")
-	add("nullable_lookup", "Value")
-	add("nonexact", "Case")
-	add("same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
-	add("accepts_pair", "CasePair", "PairSubstitute")
-	add("complete closed_checks skipped joint_path lenient_mark has_subtests", "Test")
-	add("reached", "Test", "Value")
-	add("accepts_before accepts_after", "Change", "Value")
-	r.FactDocs = defaultFactDocs(r.Facts)
+	// Generic graph primitives.
+	add(FactClassPrimitive, "same", "T", "T")
+	add(FactClassPrimitive, "contains", "[]T", "T")
+
+	// Region & Exit primitives.
+	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
+	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
+	add(FactClassPrimitive, "unconditional_exit", "Exit")
+	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
+
+	// Test / declaration facts.
+	add(FactClassPrimitive, "complete closed_checks skipped has_subtests", "Test")
+	add(FactClassDerivable, "joint_path lenient_mark", "Test")
+	add(FactClassPrimitive, "reached", "Test", "Value")
+
+	// Check facts.
+	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
+	add(FactClassPrimitive, "direct_operands same_spelling", "Check")
+	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
+	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
+	add(FactClassDerivable, "complementary", "Check", "Value")
+	add(FactClassDerivable, "implies paired lost_oracle", "Check", "Check")
+	add(FactClassDerivable, "independently_constrains observes_effect verifies_invocation", "Check", "Operation")
+	add(FactClassDerivable, "wide_tolerance normalized_equality", "Test", "Check")
+
+	// ConstraintObservation & Observation facts.
+	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
+	add(FactClassDerivable, "direct_observation independent_expectation", "ConstraintObservation")
+	add(FactClassDerivable, "isolated_result", "Observation")
+
+	// Value & Slice facts.
+	add(FactClassPrimitive, "true_literal member_call size member used collection null_literal nullable_lookup", "Value")
+	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient", "Value")
+	add(FactClassDerivable, "double_derived", "Value")
+	add(FactClassPrimitive, "depends_on same_origin same_value same_view message_of", "Value", "Value")
+	add(FactClassDerivable, "projects_from identity_projection", "Value", "Value")
+	add(FactClassDerivable, "call_free", "Slice")
+
+	// Operation, Summary, Output, Effect, Path, Loop facts.
+	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup", "Operation")
+	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
+	add(FactClassDerivable, "equivalent replaces", "Operation", "Operation")
+	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
+	add(FactClassDerivable, "overwrites scalar_projection", "Operation", "Value")
+	add(FactClassDerivable, "iterated_membership", "Operation", "Loop")
+	add(FactClassPrimitive, "summarized", "Summary")
+	add(FactClassPrimitive, "resolved_output", "Output")
+	add(FactClassPrimitive, "escapes", "Effect")
+	add(FactClassDerivable, "observable", "Effect")
+	add(FactClassPrimitive, "successful equality_branch early_return conditional caught_failure handler_path", "Path")
+	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
+
+	// Case comparison facts.
+	add(FactClassDerivable, "nonexact", "Case")
+	add(FactClassDerivable, "strict_subset varying_input equivalent_domain", "Case", "Case")
+	add(FactClassDerivable, "same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
+
+	// Replay facts (static witness replay and alternative-answer simulation).
+	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
+	add(FactClassReplay, "accepts_observation", "Observation", "ObservationSubstitute")
+	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
+	add(FactClassReplay, "accepts_sequence", "Test", "Value")
+	add(FactClassReplay, "accepts_pair", "CasePair", "PairSubstitute")
+	add(FactClassReplay, "accepts_family", "Family", "FamilySubstitute")
+	add(FactClassReplay, "accepts_effect", "Test", "Operation", "EffectSubstitute")
+	add(FactClassReplay, "accepts_comparison", "Test", "Check", "ComparisonSubstitute")
+	add(FactClassReplay, "accepts_literal", "Check", "Value")
+	add(FactClassReplay, "accepts_before accepts_after", "Change", "Value")
+	add(FactClassReplay, "consistent", "Test", "Value", "Value")
+	add(FactClassReplay, "alternatives file_constant", "Test", "Value")
+
+	r.FactDocs = defaultFactDocs(r.Facts, classes)
 	return r
 }
 
-func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
+// ValidateRegistryClasses fails closed if any registered fact lacks an explicit
+// valid class ("primitive", "derivable", or "replay") or if FactDocs contains
+// an unregistered entry.
+func ValidateRegistryClasses(r query.Registry) error {
+	var problems []string
+	for _, name := range slices.Sorted(mapsKeys(r.Facts)) {
+		meta, ok := r.FactDocs[name]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("fact %q missing FactDocs entry", name))
+			continue
+		}
+		switch meta.Class {
+		case FactClassPrimitive, FactClassDerivable, FactClassReplay:
+		default:
+			problems = append(problems, fmt.Sprintf("fact %q has invalid or empty class %q", name, meta.Class))
+		}
+	}
+	for _, name := range slices.Sorted(mapsKeys(r.FactDocs)) {
+		if _, ok := r.Facts[name]; !ok {
+			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("registry fact classification invalid: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func defaultFactDocs(facts map[string][]string, classes map[string]string) map[string]query.FactMeta {
 	docs := make(map[string]query.FactMeta, len(facts))
 	set := func(question, desc, unknown string, names ...string) {
 		for _, n := range names {
 			if _, ok := facts[n]; ok {
-				docs[n] = query.FactMeta{Question: question, Description: desc, UnknownWhen: unknown}
+				docs[n] = query.FactMeta{
+					Class:       classes[n],
+					Question:    question,
+					Description: desc,
+					UnknownWhen: unknown,
+				}
 			}
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
+<<<<<<< HEAD
 		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark",
 		"region_kind", "exit_kind", "unconditional_exit", "precedes_in_region")
+=======
+		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark", "skipped")
+>>>>>>> aab69126f08a9327976faf790c8d55c023d040f2
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",
-		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance")
+		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance",
+		"normalized_equality", "implies", "paired", "lost_oracle", "independently_constrains", "consistent")
 	set("Where a value came from", "Value origins, dataflow dependencies, and projections.", "calls or aliases are unresolved",
 		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",
 		"error_result", "literal", "immutable", "tracked_read", "killed", "text", "empty_value", "boolean", "number", "wildcard", "double_derived", "ambient",
 		"member", "used", "collection", "null_literal", "member_call", "size", "true_literal", "call_free", "returned_expression", "configured_value",
-		"direct_observation", "independent_expectation", "isolated_result", "resolved_output")
+		"direct_observation", "independent_expectation", "isolated_result", "resolved_output", "scalar_projection", "nullable_lookup")
 	set("What effects or mocks do", "Operations, side effects, summaries, and test doubles.", "callees are opaque or unmodeled",
 		"production", "pure", "total", "transforms", "mock_setup", "interaction", "same_target", "same_inputs", "same_state", "equivalent", "replaces",
-		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership")
+		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership",
+		"observes_effect", "verifies_invocation")
 	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
-		"closed_checks", "observations_complete", "reached")
+		"complete", "closed_checks", "observations_complete", "reached")
 	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
-		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
+		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison",
+		"accepts_before", "accepts_after", "file_constant", "alternatives")
 	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",
-		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests")
+		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests",
+		"nonexact", "same_shape", "same_setup", "same_slice", "same_expression", "same_operation", "distinct_inputs")
 
-	for name, sig := range facts {
+	// Never default an unlisted fact to primitive: leave Class empty if absent
+	// from classes so ValidateRegistryClasses and catalog invariants fail closed.
+	for name := range facts {
 		if _, ok := docs[name]; !ok {
-			docs[name] = query.FactMeta{
-				Question:    "General graph relations",
-				Description: "Evaluates " + name + "(" + strings.Join(sig, ", ") + ").",
-			}
+			docs[name] = query.FactMeta{Class: classes[name]}
 		}
-	}
-	derivable := map[string]bool{
-		"inert": true, "broad_failure": true, "competing_failure": true, "ambiguous_failure": true,
-		"unsettled": true, "lenient_mark": true, "positive_constant": true, "pattern_message": true,
-		"tracked_expectation": true, "universal": true, "empty_input": true, "double_derived": true,
-		"equivalent": true, "replaces": true, "iterated_membership": true, "reachable": true,
-		"wide_tolerance": true, "complementary": true, "strict_subset": true, "varying_input": true,
-		"equivalent_domain": true,
-	}
-	replay := map[string]bool{
-		"accepts": true, "accepts_observation": true, "accepts_iteration": true, "accepts_sequence": true,
-		"accepts_pair": true, "accepts_family": true, "accepts_effect": true, "accepts_comparison": true,
-		"accepts_literal": true, "file_constant": true, "alternatives": true,
-	}
-	for name, meta := range docs {
-		switch {
-		case replay[name]:
-			meta.Class = "replay"
-		case derivable[name]:
-			meta.Class = "derivable"
-		default:
-			meta.Class = "primitive"
-		}
-		docs[name] = meta
 	}
 	return docs
 }

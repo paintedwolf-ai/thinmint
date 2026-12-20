@@ -55,6 +55,7 @@ rules:
     title: Find an active item
     scope: unit
     severity: low
+    claim: cannot_fail
     risk: The block contains an active item.
     advice: Inspect item state.
     witness: trace
@@ -113,7 +114,7 @@ func TestModuleEquivalence(t *testing.T) {
 	y := rule("{call: [scope.some, block]}")
 	j := Source{"unit.json", []byte(`{"schema":"thinmint.rules/v1","rules":[{
  "id":"Sample","title":"Find an active item","scope":"unit","severity":"low","risk":"The block contains an active item.",
- "advice":"Inspect item state.","witness":"trace","observation":false,
+ "advice":"Inspect item state.","witness":"trace","claim":"cannot_fail",
  "select":{"from":"program.blocks","as":"block","where":{"call":["scope.some","block"]}}
  }]}`)}
 	var digest string
@@ -355,8 +356,41 @@ predicates:
 
 func TestSourceLocations(t *testing.T) {
 	s := strings.Replace(predJSON, "active", "unregistered", 1)
-	if _, err := Compile([]Source{{"a.json", []byte(s)}, {"b.yaml", rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:13:") {
+	if _, err := Compile([]Source{{"a.json", []byte(s)}, {"b.yaml", rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:14:") {
 		t.Fatal(err)
+	}
+}
+
+func TestClaimClassValidation(t *testing.T) {
+	reg := toy
+	reg.Witnesses = map[string][]string{"source_span": {"Block"}, "trace": {"Block"}}
+
+	base := `schema: thinmint.rules/v1
+rules:
+  - id: R1
+    title: Sample
+    scope: unit
+    severity: low
+    %s
+    select:
+      from: program.blocks
+      as: block
+      where: {fact: [same, block, block]}
+    witness: %s
+    risk: Risk.
+    advice: Advice.
+`
+	if _, err := Compile([]Source{{"missing.yaml", []byte(strings.ReplaceAll(base, "%s", "source_span"))}}, reg); err == nil {
+		t.Fatal("expected missing claim to fail")
+	}
+	if _, err := Compile([]Source{{"obs.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: cannot_fail\n    observation: true\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
+		t.Fatal("expected removed observation key to fail")
+	}
+	if _, err := Compile([]Source{{"bad_admits.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
+		t.Fatal("expected admits with source_span witness to fail")
+	}
+	if _, err := Compile([]Source{{"ok_admits.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: trace\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err != nil {
+		t.Fatalf("expected admits with structured witness to pass, got: %v", err)
 	}
 }
 

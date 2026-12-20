@@ -4,7 +4,7 @@ rules:
   title: Unchanged text satisfies a boundary check
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.observations
     as: group
@@ -19,7 +19,7 @@ rules:
   title: Reordered and duplicated fragments both pass
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.observations
     as: group
@@ -37,7 +37,7 @@ rules:
   title: Pattern used as a failure message
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
