@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -132,19 +135,39 @@ def test_unresolved():
 	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "type"); !ok || tr != query.True {
 		t.Fatalf("expected check_kind(type)=true, got %q (%v)", tr, ok)
 	}
-	// Verify false choice facts are explicitly reported (not suppressed).
 	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "equality"); !ok || tr != query.False {
 		t.Fatalf("expected false choice check_kind(equality)=false to be reported, got %q (%v)", tr, ok)
 	}
 	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
 		t.Fatalf("expected false choice check_kind(cardinality)=false to be reported, got %q (%v)", tr, ok)
 	}
-	// Verify binary relational facts are evaluated (e.g., independently_constrains on Check->Operation).
 	if tr, ok := findEntityFact(typeRep, "Check", "independently_constrains", "Operation#0"); !ok || tr != query.True {
 		t.Fatalf("expected relational fact independently_constrains(Operation#0)=true, got %q (%v)", tr, ok)
 	}
+	// Verify same-node binary combinations (e.g. depends_on(Value#0) on Value#0) and
+	// nonliteral ternary combinations (consistent(Value#i, Value#j)) are NOT omitted.
+	var sawSelfDepends, sawNonLiteralConsistent bool
+	for _, e := range typeRep.Entities {
+		if e.Kind == "Value" && e.Index == 0 {
+			for _, f := range e.Facts {
+				if f.Name == "depends_on" && f.Arg == "Value#0" && f.Truth == query.True {
+					sawSelfDepends = true
+				}
+			}
+		}
+		if e.Kind == "Test" {
+			for _, f := range e.Facts {
+				if f.Name == "consistent" && f.Truth == query.Unknown {
+					sawNonLiteralConsistent = true
+				}
+			}
+		}
+	}
+	if !sawSelfDepends || !sawNonLiteralConsistent {
+		t.Fatalf("expected same-node depends_on (%v) and nonliteral ternary consistent (%v)", sawSelfDepends, sawNonLiteralConsistent)
+	}
 
-	// 2. Effect entities enumerated and relational value facts (depends_on / same_origin / projects_from).
+	// 2. Effect entities enumerated and relational value facts.
 	effRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_effect_and_relations", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -168,13 +191,13 @@ def test_unresolved():
 		}
 	}
 	if !sawEffect || !sawObservable {
-		t.Fatalf("expected Effect entity with observable fact, sawEffect=%v sawObservable=%v entities=%+v", sawEffect, sawObservable, effRep.Entities)
+		t.Fatalf("expected Effect entity with observable fact, sawEffect=%v sawObservable=%v", sawEffect, sawObservable)
 	}
 	if !sawDependsOn {
-		t.Fatalf("expected Value depends_on relational fact, got %+v", effRep.Entities)
+		t.Fatalf("expected Value depends_on relational fact")
 	}
 
-	// 3. Unknowns attributed directly to affected Operation and Value/Check entities.
+	// 3. Unknowns attributed directly to affected Operation and Value entities.
 	unresRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_unresolved", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -195,12 +218,376 @@ def test_unresolved():
 		}
 	}
 	if !opAttributed || !valAttributed {
-		t.Fatalf("expected unknowns attributed to Operation (%v) and Value (%v), entities=%+v", opAttributed, valAttributed, unresRep.Entities)
+		t.Fatalf("expected unknowns attributed to Operation (%v) and Value (%v)", opAttributed, valAttributed)
 	}
 
 	// 4. Nonexistent test returns an error.
 	if _, err := engine.InspectFacts(engine.Options{}, "test_facts.py::does_not_exist", "", ""); err == nil {
 		t.Fatal("expected error for missing test")
+	}
+}
+
+func TestFactsFilterInvariance(t *testing.T) {
+	src := `def compute():
+    return [1, 2]
+
+def test_filter_check():
+    x = compute()
+    assert len(x) == 2
+`
+	initFactTestRepo(t, map[string]string{"test_filter.py": src})
+
+	full, err := engine.InspectFacts(engine.Options{}, "test_filter.py::test_filter_check", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		entity string
+		fact   string
+	}{
+		{"Check", ""},
+		{"Value", "depends_on"},
+		{"Test", "consistent"},
+		{"Check", "check_kind"},
+		{"ConstraintObservation", "establishes"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.entity+"_"+tc.fact, func(t *testing.T) {
+			narrow, err := engine.InspectFacts(engine.Options{}, "test_filter.py::test_filter_check", tc.entity, tc.fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Build expected map from full report filtered by (tc.entity, tc.fact).
+			expected := map[string]query.Truth{}
+			for _, e := range full.Entities {
+				if tc.entity != "" && !strings.EqualFold(e.Kind, tc.entity) {
+					continue
+				}
+				for _, f := range e.Facts {
+					if tc.fact != "" && f.Name != tc.fact {
+						continue
+					}
+					key := fmt.Sprintf("%s#%d|%s|%s", e.Kind, e.Index, f.Name, f.Arg)
+					expected[key] = f.Truth
+				}
+			}
+			got := map[string]query.Truth{}
+			for _, e := range narrow.Entities {
+				for _, f := range e.Facts {
+					key := fmt.Sprintf("%s#%d|%s|%s", e.Kind, e.Index, f.Name, f.Arg)
+					got[key] = f.Truth
+				}
+			}
+			if len(got) == 0 {
+				t.Fatalf("expected at least one fact for filter (%q, %q)", tc.entity, tc.fact)
+			}
+			if len(got) != len(expected) {
+				t.Fatalf("filter (%q, %q) count mismatch: got %d, want %d", tc.entity, tc.fact, len(got), len(expected))
+			}
+			for k, wantTruth := range expected {
+				if gotTruth, ok := got[k]; !ok || gotTruth != wantTruth {
+					t.Fatalf("filter (%q, %q) mismatch on %s: got %q (%v), want %q", tc.entity, tc.fact, k, gotTruth, ok, wantTruth)
+				}
+			}
+		})
+	}
+}
+
+func TestFactsAllRegisteredSurfaces(t *testing.T) {
+	surfaces := []struct {
+		lang string
+		path string
+		test string
+		src  string
+	}{
+		{
+			lang: "go",
+			path: "sample_test.go",
+			test: "TestSample",
+			src: `package sample
+
+import "testing"
+
+func compute() int { return 3 }
+
+func TestSample(t *testing.T) {
+	got := compute()
+	if got != 3 {
+		t.Fatalf("got %d", got)
+	}
+}
+`,
+		},
+		{
+			lang: "py",
+			path: "test_sample.py",
+			test: "test_sample",
+			src: `def compute():
+    return 3
+
+def test_sample():
+    got = compute()
+    assert got == 3
+`,
+		},
+		{
+			lang: "js",
+			path: "sample.test.js",
+			test: "sample",
+			src: `function compute() { return 3 }
+test("sample", () => {
+  const got = compute()
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "ts",
+			path: "sample.test.ts",
+			test: "sample",
+			src: `function compute(): number { return 3 }
+test("sample", () => {
+  const got: number = compute()
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "tsx",
+			path: "sample.test.tsx",
+			test: "sample",
+			src: `function compute(el: any): number { return 3 }
+test("sample", () => {
+  const el = <div />
+  const got = compute(el)
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "rs",
+			path: "sample_test.rs",
+			test: "sample",
+			src: `fn compute() -> i32 { 3 }
+
+#[test]
+fn sample() {
+    let got = compute();
+    assert_eq!(got, 3);
+}
+`,
+		},
+		{
+			lang: "java",
+			path: "SampleTest.java",
+			test: "SampleTest.sample",
+			src: `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class SampleTest {
+    int compute() { return 3; }
+
+    @Test
+    void sample() {
+        int got = compute();
+        assertEquals(3, got);
+    }
+}
+`,
+		},
+		{
+			lang: "kt",
+			path: "SampleTest.kt",
+			test: "SampleTest.sample",
+			src: `import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+
+class SampleTest {
+    fun compute(): Int = 3
+
+    @Test
+    fun sample() {
+        val got = compute()
+        assertEquals(3, got)
+    }
+}
+`,
+		},
+		{
+			lang: "cs",
+			path: "SampleTests.cs",
+			test: "SampleTests.Sample",
+			src: `using Xunit;
+
+public class SampleTests {
+    int Compute() => 3;
+
+    [Fact]
+    public void Sample() {
+        var got = Compute();
+        Assert.Equal(3, got);
+    }
+}
+`,
+		},
+		{
+			lang: "rb",
+			path: "sample_test.rb",
+			test: "SampleTest::test_sample",
+			src: `def compute
+  3
+end
+
+class SampleTest < Minitest::Test
+  def test_sample
+    got = compute()
+    assert_equal 3, got
+  end
+end
+`,
+		},
+		{
+			lang: "php",
+			path: "SampleTest.php",
+			test: "SampleTest::testSample",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+
+final class SampleTest extends TestCase {
+    private function compute(): int { return 3; }
+
+    public function testSample(): void {
+        $got = $this->compute();
+        $this->assertEquals(3, $got);
+    }
+}
+`,
+		},
+		{
+			lang: "swift",
+			path: "SampleTests.swift",
+			test: "SampleTests.testSample",
+			src: `import XCTest
+
+final class SampleTests: XCTestCase {
+    func compute() -> Int { return 3 }
+
+    func testSample() {
+        let got = compute()
+        XCTAssertEqual(got, 3)
+    }
+}
+`,
+		},
+		{
+			lang: "cpp",
+			path: "sample_test.cpp",
+			test: "SampleSuite.Basic",
+			src: `#include <gtest/gtest.h>
+
+int compute() { return 3; }
+
+TEST(SampleSuite, Basic) {
+    int got = compute();
+    EXPECT_EQ(got, 3);
+}
+`,
+		},
+	}
+
+	// Verify our test covers every registered surface in graph.Surfaces().
+	wantSurfaces := map[string]bool{}
+	for _, surf := range graph.Surfaces() {
+		wantSurfaces[surf.Name] = true
+	}
+	files := map[string]string{
+		"go.mod": "module example.com/sample\n\ngo 1.24\n",
+	}
+	for _, s := range surfaces {
+		files[s.path] = s.src
+		delete(wantSurfaces, s.lang)
+	}
+	if len(wantSurfaces) > 0 {
+		t.Fatalf("missing registered surfaces in TestFactsAllRegisteredSurfaces: %v", wantSurfaces)
+	}
+
+	initFactTestRepo(t, files)
+
+	for _, s := range surfaces {
+		t.Run(s.lang, func(t *testing.T) {
+			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
+			if err != nil {
+				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
+			}
+			if rep.Language != s.lang {
+				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
+			}
+			if tr, ok := findEntityFact(rep, "Test", "closed_checks", ""); !ok || tr != query.True {
+				t.Fatalf("%s: expected closed_checks=true, got %q (%v)", s.lang, tr, ok)
+			}
+			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
+				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
+			}
+			if tr, ok := findEntityFact(rep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
+				t.Fatalf("%s: expected false choice check_kind(cardinality)=false, got %q (%v)", s.lang, tr, ok)
+			}
+		})
+	}
+}
+
+func TestFactsBoundedLargeDeclaration(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("def compute(n):\n    return n + 1\n\ndef test_large():\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "    v%d = compute(%d)\n", i, i)
+	}
+	b.WriteString("    assert v0 == 1\n\n")
+	b.WriteString("def test_small():\n    v0 = compute(0)\n    assert v0 == 1\n")
+
+	initFactTestRepo(t, map[string]string{"test_large.py": b.String()})
+
+	largeRep, err := engine.InspectFacts(engine.Options{}, "test_large.py::test_large", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !largeRep.Truncated || len(largeRep.Warnings) == 0 {
+		t.Fatalf("expected explicit truncation marker and warnings on large declaration, got truncated=%v warnings=%v", largeRep.Truncated, largeRep.Warnings)
+	}
+	var sawTruncatedEntity bool
+	for _, e := range largeRep.Entities {
+		if e.Truncated && len(e.TruncatedFacts) > 0 {
+			sawTruncatedEntity = true
+			break
+		}
+	}
+	if !sawTruncatedEntity {
+		t.Fatalf("expected at least one entity marked Truncated with TruncatedFacts")
+	}
+
+	smallRep, err := engine.InspectFacts(engine.Options{}, "test_large.py::test_small", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := engine.DiffFacts(largeRep, smallRep)
+	var sawTruncWarn, sawAbsent bool
+	for _, w := range diff.Warnings {
+		if strings.Contains(w, "truncated") {
+			sawTruncWarn = true
+		}
+	}
+	for _, row := range diff.Diffs {
+		if row.Left == engine.TruthAbsent || row.Right == engine.TruthAbsent {
+			sawAbsent = true
+			break
+		}
+	}
+	if !sawTruncWarn {
+		t.Fatalf("expected truncation warning in DiffFacts, got warnings=%v", diff.Warnings)
+	}
+	if !sawAbsent {
+		t.Fatalf("expected DiffFacts to report TruthAbsent (%q) for absent/unmatched keys rather than false", engine.TruthAbsent)
 	}
 }
 
@@ -268,6 +655,10 @@ def test_unrelated_beta():
 	}
 	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
 		t.Fatalf("expected establishes(equality) false->true, got %+v", cardDiff.Diffs)
+	}
+	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent, not query.False.
+	if !hasDiff(cardDiff, "Check", "independently_constrains", "Operation#1", query.True, engine.TruthAbsent) {
+		t.Fatalf("expected unmatched Operation#1 to diff as true->absent, got %+v", cardDiff.Diffs)
 	}
 
 	// 2. Shifted roles: extra setup value before subject must NOT misalign x with cfg.
@@ -340,11 +731,97 @@ def test_unrelated_beta():
 	}
 }
 
-func TestFactsTenMarkedPairs(t *testing.T) {
-	src := `import pytest
+func TestFactsDiffAmbiguousOperandSlot(t *testing.T) {
+	src := `def first_text():
+    return "alpha"
 
-def compute_list():
-    return [1, 2]
+def second_text():
+    return "beta"
+
+def test_ambig_left():
+    x = first_text()
+    y = second_text()
+    shared = ""
+    assert shared in x
+    assert shared in y
+
+def test_ambig_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+
+def test_unique_left():
+    x = first_text()
+    y = second_text()
+    assert "" in x
+    assert "z" in y
+
+def test_unique_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+`
+	initFactTestRepo(t, map[string]string{"test_ambig.py": src})
+
+	inspect := func(name string) *engine.FactReport {
+		t.Helper()
+		rep, err := engine.InspectFacts(engine.Options{}, "test_ambig.py::"+name, "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(%s): %v", name, err)
+		}
+		return rep
+	}
+
+	// 1. Ambiguous reuse: one shared Value ("") corresponds to both "a" and "b"
+	// across aligned Checks; all three must remain unmatched with an ambiguity warning.
+	ambigDiff := engine.DiffFacts(inspect("test_ambig_left"), inspect("test_ambig_right"))
+	for _, a := range ambigDiff.Alignments {
+		if a.Kind == "Value" && (a.LeftLabel == `""` || a.RightLabel == `"a"` || a.RightLabel == `"b"`) {
+			t.Fatalf("ambiguous operand slot must NOT align %+v", a)
+		}
+	}
+	var sawAmbigWarn bool
+	for _, w := range ambigDiff.Warnings {
+		if strings.Contains(w, "ambiguous operand-slot") {
+			sawAmbigWarn = true
+		}
+	}
+	if !sawAmbigWarn {
+		t.Fatalf("expected ambiguous operand-slot warning, got warnings=%+v", ambigDiff.Warnings)
+	}
+	var sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB bool
+	for _, u := range ambigDiff.Unmatched {
+		if u.Side == "left" && u.Kind == "Value" && u.Label == `""` {
+			sawUnmatchedEmpty = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"a"` {
+			sawUnmatchedA = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"b"` {
+			sawUnmatchedB = true
+		}
+	}
+	if !sawUnmatchedEmpty || !sawUnmatchedA || !sawUnmatchedB {
+		t.Fatalf("expected all three ambiguous operand values unmatched (empty=%v a=%v b=%v), unmatched=%+v",
+			sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB, ambigDiff.Unmatched)
+	}
+
+	// 2. Paired control: unique 1-to-1 operand slots ("" <-> "a" and "z" <-> "b")
+	// still align cleanly and surface Value.empty_value true->false.
+	uniqueDiff := engine.DiffFacts(inspect("test_unique_left"), inspect("test_unique_right"))
+	if !hasDiff(uniqueDiff, "Value", "empty_value", "", query.True, query.False) {
+		t.Fatalf("expected unique 1-to-1 slot alignment to surface Value.empty_value true->false, got diffs=%+v warnings=%+v",
+			uniqueDiff.Diffs, uniqueDiff.Warnings)
+	}
+}
+
+func TestFactsTenMarkedPairs(t *testing.T) {
+	prodSrc := `def compute_list(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
 
 def compute_text():
     return "ok"
@@ -352,50 +829,65 @@ def compute_text():
 def compute_num():
     return 42
 
-# Pair 1 (T703): cardinality vs equality
+def parse_text(s):
+    if s == "ok":
+        return "ok"
+    return "other"
+
+def format_msg(s):
+    if s == "ok":
+        return "status: ok"
+    return "status: err"
+`
+	src := `import pytest
+from prod import compute_list, compute_text, compute_num, parse_text, format_msg
+
+# Pair 1 (T703): cardinality vs equality on production call
 def test_t703_pos():
-    x = compute_list()
+    x = compute_list(1)
     assert len(x) == 2
 
 def test_t703_ctrl():
-    x = compute_list()
+    x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 2 (T701): type-only vs equality
-def test_t701_pos():
-    x = compute_list()
-    assert isinstance(x, list)
+# Pair 2 (T639): universal predicate holds for empty result vs exact equality
+def test_t639_pos():
+    x = compute_list(1)
+    assert all(v > 0 for v in x)
 
-def test_t701_ctrl():
-    x = compute_list()
+def test_t639_ctrl():
+    x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 3 (T103): presence vs equality
+# Pair 3 (T103): presence on literal input with alternatives vs equality
 def test_t103_pos():
-    x = compute_text()
+    x = parse_text("ok")
     assert x is not None
 
 def test_t103_ctrl():
-    x = compute_text()
+    x = parse_text("ok")
     assert x == "ok"
 
-# Pair 4 (T201): literal membership vs equality
-def test_t201_pos():
-    x = compute_text()
+# Pair 4 (T203): text membership vs exact equality
+def test_t203_pos():
+    x = format_msg("ok")
     assert "ok" in x
 
-def test_t201_ctrl():
-    x = compute_text()
-    assert x == "ok"
+def test_t203_ctrl():
+    x = format_msg("ok")
+    assert x == "status: ok"
 
-# Pair 5 (T404): reflexive equality vs independent expected
-def test_t404_pos():
-    x = compute_text()
-    assert x == x
+# Pair 5 (T638): truncating zip loop vs strict=True zip loop
+def test_t638_pos():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2]):
+        assert a == b
 
-def test_t404_ctrl():
-    x = compute_text()
-    assert x == "ok"
+def test_t638_ctrl():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2], strict=True):
+        assert a == b
 
 # Pair 6 (T405): true constant vs result check
 def test_t405_pos():
@@ -406,25 +898,25 @@ def test_t405_ctrl():
     x = compute_num()
     assert x == 42
 
-# Pair 7 (T406): shared result binding vs independent expected
-def test_t406_pos():
-    x = compute_text()
-    y = x
-    assert x == y
+# Pair 7 (T306): exclusion-only check (accepts empty output) vs exact equality
+def test_t306_pos():
+    x = format_msg("ok")
+    assert "err" not in x
 
-def test_t406_ctrl():
-    x = compute_text()
-    y = "ok"
-    assert x == y
+def test_t306_ctrl():
+    x = format_msg("ok")
+    assert x == "status: ok"
 
-# Pair 8 (T407): empty substring vs non-empty substring
+# Pair 8 (T407): empty substring expected value vs non-empty substring expected value
 def test_t407_pos():
     x = compute_text()
-    assert "" in x
+    needle = ""
+    assert needle in x
 
 def test_t407_ctrl():
     x = compute_text()
-    assert "ok" in x
+    needle = "ok"
+    assert needle in x
 
 # Pair 9 (T408): inert bare comparison vs asserted comparison
 def test_t408_pos():
@@ -445,7 +937,34 @@ def test_t637_ctrl():
     x = compute_num()
     assert x == 42
 `
-	initFactTestRepo(t, map[string]string{"test_pairs.py": src})
+	initFactTestRepo(t, map[string]string{
+		"prod.py":       prodSrc,
+		"test_pairs.py": src,
+	})
+
+	// Run production engine.Scan with the bundled catalog to prove every named rule
+	// actually fires on its positive test and clears on its control test.
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile bundled rules: %v", err)
+	}
+	scanRep, err := engine.Scan(plan, engine.Options{
+		Severity:   "low",
+		Frameworks: frameworks.Builtin(),
+		Paths:      []string{"test_pairs.py"},
+	})
+	if err != nil {
+		t.Fatalf("engine.Scan: %v", err)
+	}
+	fired := map[string]map[string]bool{}
+	for _, g := range scanRep.Groups {
+		if fired[g.Test] == nil {
+			fired[g.Test] = map[string]bool{}
+		}
+		for _, f := range g.Findings {
+			fired[g.Test][f.Rule.ID] = true
+		}
+	}
 
 	pairs := []struct {
 		rule   string
@@ -457,19 +976,25 @@ def test_t637_ctrl():
 		expect [2]query.Truth
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
-		{"T701", "test_t701_pos", "test_t701_ctrl", "Check", "check_kind", "type", [2]query.Truth{query.True, query.False}},
+		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
 		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
-		{"T201", "test_t201_pos", "test_t201_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
-		{"T404", "test_t404_pos", "test_t404_ctrl", "Check", "same_spelling", "", [2]query.Truth{query.True, query.False}},
+		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
+		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
-		{"T406", "test_t406_pos", "test_t406_ctrl", "Check", "independently_constrains", "Operation#0", [2]query.Truth{query.False, query.True}},
-		{"T407", "test_t407_pos", "test_t407_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
+		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "excludes", "", [2]query.Truth{query.True, query.False}},
+		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
 		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "inert", "", [2]query.Truth{query.True, query.False}},
 		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
 	}
 
 	for _, tc := range pairs {
 		t.Run(tc.rule, func(t *testing.T) {
+			if !fired[tc.pos][tc.rule] {
+				t.Fatalf("%s did NOT fire on positive %s under production engine.Scan (fired=%v)", tc.rule, tc.pos, fired[tc.pos])
+			}
+			if fired[tc.ctrl][tc.rule] {
+				t.Fatalf("%s unexpectedly fired on control %s under production engine.Scan (fired=%v)", tc.rule, tc.ctrl, fired[tc.ctrl])
+			}
 			posRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::"+tc.pos, "", "")
 			if err != nil {
 				t.Fatalf("InspectFacts(%s): %v", tc.pos, err)
