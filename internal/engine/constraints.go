@@ -68,10 +68,13 @@ func (p constraint) eval(x answer) query.Truth {
 			return truth(!x.empty())
 		}
 		return query.Unknown
-	case "length":
+	case "type":
+		return truth(x.Kind == p.want.Kind)
+	case "length", "length_ne", "length_gt", "length_ge", "length_lt", "length_le":
 		if p.want.Kind != "number" {
 			return query.Unknown
 		}
+		var n int64
 		switch x.Kind {
 		case "text":
 			// ASCII has identical byte, code point and UTF-16 lengths.
@@ -80,12 +83,30 @@ func (p constraint) eval(x answer) query.Truth {
 					return query.Unknown
 				}
 			}
-			return truth(int64(len(x.Raw)) == p.want.int())
+			n = int64(len(x.Raw))
 		case "collection":
-			var items []string
-			if json.Unmarshal([]byte(x.Raw), &items) == nil {
-				return truth(int64(len(items)) == p.want.int())
+			var items []json.RawMessage
+			if json.Unmarshal([]byte(x.Raw), &items) != nil {
+				return query.Unknown
 			}
+			n = int64(len(items))
+		default:
+			return query.Unknown
+		}
+		want := p.want.int()
+		switch p.op {
+		case "length":
+			return truth(n == want)
+		case "length_ne":
+			return truth(n != want)
+		case "length_gt":
+			return truth(n > want)
+		case "length_ge":
+			return truth(n >= want)
+		case "length_lt":
+			return truth(n < want)
+		case "length_le":
+			return truth(n <= want)
 		}
 		return query.Unknown
 	case "prefix", "not_prefix", "suffix", "not_suffix":

@@ -269,10 +269,15 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 }
 
 // pureResolvedCall verifies that op has a resolved definition identity,
-// pure/total non-double semantics, a non-unknown result, and literal arguments
-// (allowing both scalar and collection results).
+// pure/total or completely summarized effect-free non-double semantics, a
+// non-unknown result, and literal arguments (allowing both scalar and
+// collection results).
 func pureResolvedCall(op *graph.Operation) bool {
-	if op == nil || op.Unknown || !op.Pure || !op.Total || op.Target == "" || len(op.Results) != 1 || op.MockSetup || op.Configuration != nil {
+	if op == nil || op.Unknown || op.Target == "" || len(op.Results) != 1 || op.MockSetup || op.Configuration != nil {
+		return false
+	}
+	pure := (op.Pure && op.Total) || (op.Summary != nil && op.Summary.Complete && len(op.Effects) == 0)
+	if !pure {
 		return false
 	}
 	if op.Results[0] == nil || op.Results[0].Unknown {

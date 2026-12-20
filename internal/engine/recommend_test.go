@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -295,5 +296,52 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 		"cardinality",
 	); got != "membership" {
 		t.Fatalf("adjacent int64 beyond 2^53 inside collections must prove membership, got %q", got)
+	}
+}
+
+func TestReplayAlternativeSoundness(t *testing.T) {
+	makeSizeCheck := func(subj *graph.Value, kind string, n string) *graph.Check {
+		sizeVal := &graph.Value{Kind: "size", Name: "len", Args: []*graph.Value{subj}, Deps: []*graph.Value{subj}}
+		numVal := &graph.Value{Kind: "number", Raw: n, Type: "number"}
+		return &graph.Check{Kind: kind, Operands: []*graph.Value{sizeVal, numVal}}
+	}
+
+	// 1. Strict bound len(x) > 3 vs len(x) == 3.
+	subjEq := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	testEq := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjEq, "equal", "3")}}
+	if got, ok := replayAlternativeForSubject(newArena(), testEq, subjEq, "cardinality"); !ok || got.Kind != "collection" || got.Raw != `["", "", ""]` {
+		t.Fatalf("len(x) == 3 expected 3-element collection, got %+v (ok=%v)", got, ok)
+	}
+
+	subjGt := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	testGt := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjGt, "gt", "3")}}
+	if got, ok := replayAlternativeForSubject(newArena(), testGt, subjGt, "cardinality"); !ok || got.Kind != "collection" || got.Raw != `["", "", "", ""]` {
+		t.Fatalf("len(x) > 3 must NOT admit length 3; expected 4-element collection, got %+v (ok=%v)", got, ok)
+	}
+
+	// 2. Mixed content check: len(x) == 2 && x[0] == "a" -> MUST abstain.
+	subjMixed := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	elem0 := &graph.Value{Kind: "index", Raw: "items[0]", Deps: []*graph.Value{subjMixed}}
+	strA := &graph.Value{Kind: "text", Raw: `"a"`, Type: "text"}
+	testMixed := &graph.Test{Checks: []*graph.Check{
+		makeSizeCheck(subjMixed, "equal", "2"),
+		{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
+	}}
+	if got, ok := replayAlternativeForSubject(newArena(), testMixed, subjMixed, "cardinality"); ok {
+		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
+	}
+
+	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.
+	subjText := &graph.Value{Kind: "call", Name: "label", Type: "text"}
+	testText := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjText, "equal", "2")}}
+	if got, ok := replayAlternativeForSubject(newArena(), testText, subjText, "cardinality"); !ok || got.Kind != "text" || got.Raw != "aa" {
+		t.Fatalf("text subject len(s)==2 expected text \"aa\", got %+v (ok=%v)", got, ok)
+	}
+
+	// 4. Large length len(x) == 1000000 -> MUST abstain without large allocation or prose fabrication.
+	subjHuge := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	testHuge := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjHuge, "equal", "1000000")}}
+	if got, ok := replayAlternativeForSubject(newArena(), testHuge, subjHuge, "cardinality"); ok {
+		t.Fatalf("len(x)==1000000 must abstain without fabricating prose, got %+v", got)
 	}
 }

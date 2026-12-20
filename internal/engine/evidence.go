@@ -177,7 +177,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if v.operation != nil {
 				callName = v.operation.Name
 			}
-			if alt, ok := alternativeForObservation(v); ok {
+			if alt, ok := a.validatedAlternativeForObservation(v); ok {
 				rejKind, groundSpan := a.rejectingKindForConstraintObservation(v, alt)
 				assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 				groundSite := ""
@@ -582,51 +582,211 @@ func positiveConstantCause(c *graph.Check) string {
 	return "literal boolean constant always passes"
 }
 
-func alternativeForObservation(v *constraintObservation) (answer, bool) {
-	if v == nil || v.check == nil {
+const maxReplayCandidateLen = 16
+
+func normalizedTypeKind(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "str", "string":
+		return "text"
+	case "int", "float", "number", "i32", "i64", "u32", "u64":
+		return "number"
+	case "list", "array", "vec", "slice":
+		return "collection"
+	case "bool", "boolean":
+		return "bool"
+	}
+	return ""
+}
+
+func sizeConstraintOp(kind string) (string, bool) {
+	switch kind {
+	case "equal":
+		return "length", true
+	case "not_equal":
+		return "length_ne", true
+	case "gt":
+		return "length_gt", true
+	case "ge":
+		return "length_ge", true
+	case "lt":
+		return "length_lt", true
+	case "le":
+		return "length_le", true
+	}
+	return "", false
+}
+
+func flipComparison(kind string) string {
+	switch kind {
+	case "gt":
+		return "lt"
+	case "ge":
+		return "le"
+	case "lt":
+		return "gt"
+	case "le":
+		return "ge"
+	default:
+		return kind
+	}
+}
+
+func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool) {
+	if c == nil || subject == nil || len(c.Controls) > 0 || len(c.Operands) == 0 {
+		return constraint{}, false
+	}
+	if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 && graph.SameView(c.Operands[0], subject) {
+		if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
+			return constraint{op: "type", want: answer{Kind: k}}, true
+		}
+		return constraint{}, false
+	}
+	if len(c.Operands) == 2 {
+		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
+			if op, ok := sizeConstraintOp(c.Kind); ok {
+				if n, ok := literal(c.Operands[1]); ok && n.Kind == "number" {
+					return constraint{op: op, want: n}, true
+				}
+			}
+			return constraint{}, false
+		}
+		if s1 := graph.SizeOf(c.Operands[1]); s1 != nil && graph.SameView(s1, subject) {
+			if op, ok := sizeConstraintOp(flipComparison(c.Kind)); ok {
+				if n, ok := literal(c.Operands[0]); ok && n.Kind == "number" {
+					return constraint{op: op, want: n}, true
+				}
+			}
+			return constraint{}, false
+		}
+	}
+	v, p, ok := lower(c)
+	if !ok || !graph.SameView(v, subject) {
+		return constraint{}, false
+	}
+	return p, true
+}
+
+func boundedCandidatesForKind(kind string, checks []constraint) []answer {
+	switch kind {
+	case "collection":
+		out := make([]answer, 0, maxReplayCandidateLen+1)
+		out = append(out, answer{Kind: "collection", Raw: "[]"})
+		for n := 1; n <= maxReplayCandidateLen; n++ {
+			elems := make([]string, n)
+			for i := range elems {
+				elems[i] = `""`
+			}
+			out = append(out, answer{Kind: "collection", Raw: "[" + strings.Join(elems, ", ") + "]"})
+		}
+		return out
+	case "text":
+		out := make([]answer, 0, maxReplayCandidateLen+1)
+		for n := 0; n <= maxReplayCandidateLen; n++ {
+			out = append(out, answer{Kind: "text", Raw: strings.Repeat("a", n)})
+		}
+		return out
+	case "number":
+		out := []answer{number(0), number(1), number(-1)}
+		for _, p := range checks {
+			if p.want.Kind == "number" {
+				out = append(out, boundaries(p.want.int())...)
+			}
+		}
+		return out
+	case "bool":
+		return []answer{{Kind: "bool", Raw: "false"}, {Kind: "bool", Raw: "true"}}
+	}
+	return nil
+}
+
+// validatedAlternativeForObservation constructs a bounded candidate and
+// replays it against EVERY check referencing or depending on v.result in the
+// owning test. Abstains (false) on unmodeled constraints, mixed content checks,
+// type mismatches, or unbounded lengths (> maxReplayCandidateLen).
+func (a *arena) validatedAlternativeForObservation(v *constraintObservation) (answer, bool) {
+	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
 		return answer{}, false
 	}
-	c := v.check
-	switch v.kind {
-	case "cardinality", "length", "size":
-		for _, op := range c.Operands {
-			if op == nil {
+	var owner *graph.Test
+	for _, t := range a.fileTests {
+		if t != nil && slices.Contains(t.Operations, v.operation) {
+			owner = t
+			break
+		}
+	}
+	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
+		return answer{}, false
+	}
+	return replayAlternativeForSubject(a, owner, v.result, v.kind)
+}
+
+func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value, obsKind string) (answer, bool) {
+	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
+		return answer{}, false
+	}
+	d := domain{subject: subject, kind: subject.Type}
+	for _, c := range owner.Checks {
+		if c == nil || c.Inert || c.Idle {
+			continue
+		}
+		touches := false
+		for _, arg := range c.Operands {
+			if arg == nil {
 				continue
 			}
-			if n, err := strconv.Atoi(strings.TrimSpace(op.Raw)); err == nil && n >= 0 {
-				if n == 0 {
-					return answer{Kind: "collection", Raw: "[]"}, true
+			if graph.SameView(arg, subject) {
+				touches = true
+				break
+			}
+			if sz := graph.SizeOf(arg); sz != nil && graph.SameView(sz, subject) {
+				touches = true
+				break
+			}
+			if a != nil {
+				dep := a.depends(arg, subject)
+				if dep == query.Unknown {
+					return answer{}, false
 				}
-				if n <= 4 {
-					elems := make([]string, n)
-					for i := range elems {
-						elems[i] = `""`
-					}
-					return answer{Kind: "collection", Raw: "[" + strings.Join(elems, ", ") + "]"}, true
+				if dep == query.True {
+					touches = true
+					break
 				}
-				return answer{Kind: "collection", Raw: fmt.Sprintf("[%d empty elements]", n)}, true
 			}
 		}
-	case "type":
-		for _, op := range c.Operands {
-			if op == nil {
-				continue
-			}
-			switch strings.ToLower(strings.TrimSpace(op.Raw)) {
-			case "str", "string":
-				return answer{Kind: "text", Raw: `""`}, true
-			case "int", "float", "number", "i32", "i64", "u32", "u64":
-				return answer{Kind: "number", Raw: "0"}, true
-			case "list", "array", "vec", "slice":
-				return answer{Kind: "collection", Raw: "[]"}, true
-			case "dict", "map", "object":
-				return answer{Kind: "object", Raw: "{}"}, true
-			case "bool", "boolean":
-				return answer{Kind: "bool", Raw: "false"}, true
-			}
+		if !touches {
+			continue
 		}
-	case "presence", "present":
-		return answer{Kind: "text", Raw: `""`}, true
+		p, ok := lowerCheckOnSubject(c, subject)
+		if !ok {
+			// An unmodeled or projection check (e.g. x[0] == "a") constrains
+			// subject; withhold any unverified candidate.
+			return answer{}, false
+		}
+		if p.op == "type" {
+			if d.kind != "" && d.kind != p.want.Kind {
+				return answer{}, false
+			}
+			d.kind = p.want.Kind
+		}
+		d.checks = append(d.checks, p)
+	}
+	if len(d.checks) == 0 {
+		return answer{}, false
+	}
+	if d.kind == "" {
+		switch obsKind {
+		case "cardinality", "length", "size":
+			d.kind = "collection"
+		case "presence", "present":
+			d.kind = "text"
+		default:
+			return answer{}, false
+		}
+	}
+	for _, cand := range boundedCandidatesForKind(d.kind, d.checks) {
+		if d.replay(cand) == query.True {
+			return cand, true
+		}
 	}
 	return answer{}, false
 }
