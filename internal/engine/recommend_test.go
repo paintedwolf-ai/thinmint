@@ -194,3 +194,41 @@ func TestRecommendedCheckIndependentOfWitnessProse(t *testing.T) {
 		t.Fatalf("expected semantic RejectingKind=membership regardless of prose, got %q", fSemantic.RecommendedCheck)
 	}
 }
+
+func TestCandidateSpecificRejectionProof(t *testing.T) {
+	// Reversal preserves cardinality (2) and membership ({a, b}); only ordering rejects it.
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `["a", "b"]`},
+		answer{Kind: "collection", Raw: `["b", "a"]`},
+		"membership",
+	); got != "relationship" {
+		t.Fatalf("reversal must recommend relationship (ordering), got %q", got)
+	}
+
+	// Duplicate preserving cardinality (len 2 == len 2): cardinality still passes, membership rejects it.
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `["a", "b"]`},
+		answer{Kind: "collection", Raw: `["a", "a"]`},
+		"cardinality",
+	); got != "membership" {
+		t.Fatalf("same-length duplicate must recommend membership (not cardinality), got %q", got)
+	}
+
+	// Control (a): identical witness still passes every check -> must abstain.
+	if got := RejectingKindForWitness(
+		answer{Kind: "text", Raw: "ok"},
+		answer{Kind: "text", Raw: "ok"},
+		"presence",
+	); got != "" {
+		t.Fatalf("expected abstention when witness matches expected, got %q", got)
+	}
+
+	// Control (b): ungrounded expected value -> must abstain, never default to equality.
+	if got := RejectingKindForWitness(
+		answer{},
+		answer{Kind: "collection", Raw: `["", ""]`},
+		"cardinality",
+	); got != "" {
+		t.Fatalf("expected abstention when no grounded expected value exists, got %q", got)
+	}
+}

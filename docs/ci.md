@@ -78,16 +78,21 @@ revision so a pull request cannot silence its own gate failure unseen.
     if [ -f "$RUNNER_TEMP/base-ack.yaml" ]; then
       ack_args=(--acknowledged "$RUNNER_TEMP/base-ack.yaml")
     fi
-    ./thinmint scan \
+    if ./thinmint scan \
       --changed "${{ github.event.pull_request.base.sha }}" \
       --direct \
       --gate \
       --format markdown \
       "${ack_args[@]}" \
-      . > "$RUNNER_TEMP/thinmint-summary.md"
-    status=$?
-    cat "$RUNNER_TEMP/thinmint-summary.md" >> "$GITHUB_STEP_SUMMARY"
-    exit $status
+      . > "$RUNNER_TEMP/thinmint-summary.md"; then
+      rc=0
+    else
+      rc=$?
+    fi
+    if [ -s "$RUNNER_TEMP/thinmint-summary.md" ]; then
+      cat "$RUNNER_TEMP/thinmint-summary.md" >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit "$rc"
 ```
 
 ## Acknowledgements

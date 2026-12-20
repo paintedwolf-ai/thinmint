@@ -525,3 +525,77 @@ func TestMarkdownEscapesUntrustedText(t *testing.T) {
 		t.Fatalf("markdown failed to escape pipe character:\n%s", out)
 	}
 }
+
+func TestBinaryExitCodes012(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "thinmint")
+	build := exec.Command("go", "build", "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, string(out))
+	}
+
+	gatingRules := `schema: thinmint.rules/v1
+rules:
+- id: G405
+  title: True constant
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [positive_constant, item]
+  witness: source_span
+  risk: The check succeeds on literals alone.
+  advice: Replace the constant condition.
+`
+	rulesPath := filepath.Join(t.TempDir(), "gating.yaml")
+	if err := os.WriteFile(rulesPath, []byte(gatingRules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "test_exit.py"), []byte("def test_ok():\n    assert 1 == int('1')\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "test_exit.py")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := runGit(t, repo, "rev-parse", "HEAD")
+
+	// Introduce a new cannot_fail finding.
+	if err := os.WriteFile(filepath.Join(repo, "test_exit.py"), []byte("def test_ok():\n    assert 1 == int('1')\n\ndef test_bad():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	runBin := func(args ...string) (int, string) {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = repo
+		out, err := cmd.Output()
+		if err == nil {
+			return 0, string(out)
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode(), string(out)
+		}
+		t.Fatalf("exec %v: %v", args, err)
+		return -1, ""
+	}
+
+	// Exit 0: advisory scan without --gate even when gating finding exists.
+	if code, out := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--format", "markdown", "."); code != 0 || !strings.Contains(out, "G405") {
+		t.Fatalf("expected exit 0 with markdown output, got code=%d out=%s", code, out)
+	}
+
+	// Exit 1: --gate fails on new unacknowledged cannot_fail finding, still emitting valid Markdown on stdout.
+	if code, out := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "markdown", "."); code != 1 || !strings.Contains(out, "Gate: **failed**") {
+		t.Fatalf("expected exit 1 with failed gate markdown, got code=%d out=%s", code, out)
+	}
+
+	// Exit 2: fatal request (unknown revision).
+	if code, _ := runBin("scan", "--changed", "does-not-exist-rev", "--gate", "--format", "markdown", "."); code != 2 {
+		t.Fatalf("expected exit 2 on unknown revision, got code=%d", code)
+	}
+}
