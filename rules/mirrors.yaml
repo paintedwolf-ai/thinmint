@@ -23,22 +23,24 @@ rules:
     expect: match
     files:
       prod.py: |
-        def double(x):
-            return x * 2
+        def bump(x):
+            return x + 1
       test_mirror.py: |
-        from prod import double
+        from prod import bump
         def test_mirrored():
-            n = 3
-            assert double(n) == n * 2
+            x = 3
+            assert bump(x) == x + 1
   - name: py_control
     surface: py
     expect: clear
     files:
       prod.py: |
-        def double(x):
-            return x * 2
+        def bump(x):
+            return x + 1
+        def other(x):
+            return x + 2
       test_mirror.py: |
-        from prod import double
-        def test_literal():
-            n = 3
-            assert double(n) == 6
+        from prod import bump, other
+        def test_distinct_formula():
+            x = 3
+            assert bump(x) == other(x)
