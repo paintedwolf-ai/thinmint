@@ -77,6 +77,9 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 	if v.Unknown || v.Kind != "call" {
 		return query.Unknown
 	}
+	if t.Widest() > graph.VariableExtent || t.Reached(v) {
+		return query.Unknown
+	}
 	for _, c := range t.Checks {
 		for _, arg := range slices.Concat(c.Operands, c.Controls) {
 			switch a.depends(arg, v) {

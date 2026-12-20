@@ -368,6 +368,16 @@ def test_local_echo_guarded_by_alias():
     assert "red" in alias
     assert result == "red!"
 
+def test_local_echo_with_unrelated_opaque_helper():
+    result = label("red")
+    assert "red" in result
+    opaque_helper(1)
+
+def test_local_echo_with_subject_opaque_helper():
+    result = label("red")
+    assert "red" in result
+    opaque_helper(result)
+
 def test_universal_admits_empty():
     rows = fetch()
     assert all(row > 0 for row in rows)
@@ -399,8 +409,8 @@ test("catch with fail after call clears T628", () => {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 7 {
-		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	if r.Run.Tests != 9 {
+		t.Fatalf("got %d discovered tests, want 9", r.Run.Tests)
 	}
 
 	for _, tc := range []struct {
@@ -408,6 +418,7 @@ test("catch with fail after call clears T628", () => {
 	}{
 		{"test_presence_replays_alternatives", "T103"},
 		{"test_local_echo_with_independent_check", "T310"},
+		{"test_local_echo_with_unrelated_opaque_helper", "T310"},
 		{"test_universal_admits_empty", "T625"},
 		{"test_caught_failure_admits", "T624"},
 		{"catch only checks admits normal return", "T628"},
@@ -440,6 +451,15 @@ test("catch with fail after call clears T628", () => {
 	for _, f := range findingsForTest(r, "test_local_echo_guarded_by_alias") {
 		if f.Rule.ID == "T310" || f.Rule.ID == "T301" || f.Rule.ID == "T307" {
 			t.Errorf("test_local_echo_guarded_by_alias: unexpected echo finding %s", f.Rule.ID)
+		}
+	}
+	dOpaque := requireDiagnostic(t, r, "test_local_echo_with_subject_opaque_helper")
+	if dOpaque.Checks < 1 || !dOpaque.Unresolved {
+		t.Errorf("test_local_echo_with_subject_opaque_helper: expected Checks>=1 and Unresolved=true, got %+v", dOpaque)
+	}
+	for _, f := range findingsForTest(r, "test_local_echo_with_subject_opaque_helper") {
+		if f.Rule.ID == "T310" || f.Rule.ID == "T301" || f.Rule.ID == "T307" {
+			t.Errorf("test_local_echo_with_subject_opaque_helper: opaque helper reaching subject must withhold %s", f.Rule.ID)
 		}
 	}
 	dClear := requireDiagnostic(t, r, "catch with fail after call clears T628")
