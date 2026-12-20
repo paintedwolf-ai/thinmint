@@ -48,6 +48,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: cannot_fail
     risk: r
     advice: a
     witness: check_span
@@ -66,14 +67,11 @@ rules:
 	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
 	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
 
-	// During the non-tracing matching pass, cheap(c1) is referenced three times
-	// across R1, p2, and p1, yet the fact callback should be invoked once per
-	// declaration during matching (plus tracing replay for the winning witness).
 	calls := 0
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		if name == "cheap" {
 			calls++
-			return False // False skips replay, isolating matching-pass memoization
+			return False
 		}
 		return False
 	})
@@ -81,10 +79,10 @@ rules:
 		t.Fatalf("expected 0 matches, got %d", len(res.Matches))
 	}
 	if calls != 1 {
-		t.Fatalf("expected cheap(c1) to be evaluated once via fact cache, got %d", calls)
+		t.Fatalf("expected cheap(c1) to be evaluated once per declaration, got %d", calls)
 	}
 
-	// A second Eval on a separate declaration must not reuse the first declaration's cache.
+	// Memoization must never cross declarations.
 	res2 := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		if name == "cheap" {
 			calls++
@@ -107,6 +105,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: cannot_fail
     risk: r
     advice: a
     witness: check_span
@@ -143,7 +142,97 @@ rules:
 		return False
 	})
 	if pairCalls != 0 {
-		t.Fatalf("expected cheap clause to be ordered before exists and short-circuit, but pair was called %d times", pairCalls)
+		t.Fatalf("expected cheap clause to short-circuit before exists, but pair was called %d times", pairCalls)
+	}
+}
+
+func TestProofOrderAndWinningBranchPreservedAcrossCostReordering(t *testing.T) {
+	// Author writes an expensive existential branch BEFORE a cheap fact branch in `any`.
+	// Non-tracing evaluation may short-circuit via fastArgs, but proof replay MUST
+	// evaluate in author-written order and select the first true branch (exists/pair).
+	src := `schema: thinmint.rules/v1
+rules:
+  - id: RAny
+    title: t
+    scope: test
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: check_span
+    select:
+      as: c
+      from: test.checks
+      where:
+        any:
+          - exists:
+              as: other
+              from: test.checks
+              where: { fact: [pair, c, other] }
+          - { fact: [cheap, c] }
+`
+	plan, err := Compile([]Source{{Name: "any.yaml", Data: []byte(src)}}, evalCostRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
+	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
+
+	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
+		return True
+	})
+	if len(res.Matches) != 1 {
+		t.Fatalf("expected 1 match, got %d", len(res.Matches))
+	}
+	proof := res.Matches[0].Proof
+	if len(proof) == 0 || proof[0].Op != "pair" {
+		t.Fatalf("expected author-first true branch (pair/exists) in proof, got %+v", proof)
+	}
+}
+
+func TestWB04TraceRulePreservesAuthorOrderCausality(t *testing.T) {
+	// Author writes `exists(pair)` BEFORE `cheap` in `all`. When BOTH fail,
+	// WB04 TraceRule must report the author-first failing clause (`exists`),
+	// not the cost-reordered `cheap` clause.
+	src := `schema: thinmint.rules/v1
+rules:
+  - id: RWhyNot
+    title: t
+    scope: test
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: check_span
+    select:
+      as: c
+      from: test.checks
+      where:
+        all:
+          - exists:
+              as: other
+              from: test.checks
+              where: { fact: [pair, c, other] }
+          - { fact: [cheap, c] }
+`
+	plan, err := Compile([]Source{{Name: "whynot.yaml", Data: []byte(src)}}, evalCostRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
+	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
+
+	tr, err := plan.TraceRule("RWhyNot", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
+		return False
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Bindings) != 1 {
+		t.Fatalf("expected 1 traced binding, got %d", len(tr.Bindings))
+	}
+	if tr.Bindings[0].Decisive == nil || tr.Bindings[0].Decisive.Op != "exists" {
+		t.Fatalf("WB04 decisive cause should be author-first failing clause (exists), got %+v", tr.Bindings[0].Decisive)
 	}
 }
 
@@ -154,6 +243,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: cannot_fail
     risk: r
     advice: a
     witness: check_span

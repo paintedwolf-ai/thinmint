@@ -467,9 +467,9 @@ func (c *compiler) checkDAG() {
 	}
 }
 
-// orderClauses sorts commutative logical conjunctions and disjunctions in
-// ascending estimated evaluation cost so cheap local facts short-circuit
-// before expensive quantifiers and predicate joins.
+// orderClauses computes a separate cost-ordered fastArgs slice for commutative
+// conjunctions and disjunctions using purely structural AST cost, leaving
+// e.args untouched in author-written order for proof replay and WB04 tracing.
 func (p *Plan) orderClauses() {
 	predCost := make(map[string]int, len(p.predicates))
 	var cost func(*expression) int
@@ -479,9 +479,6 @@ func (p *Plan) orderClauses() {
 		}
 		switch e.op {
 		case "fact":
-			if strings.HasPrefix(e.name, "accepts_") || strings.HasPrefix(e.name, "tolerates_") {
-				return 4
-			}
 			return 1
 		case "compare":
 			total := 1
@@ -516,8 +513,18 @@ func (p *Plan) orderClauses() {
 			sort.SliceStable(items, func(i, j int) bool {
 				return items[i].cost < items[j].cost
 			})
+			reordered := false
 			for i := range items {
-				e.args[i] = items[i].expr
+				if items[i].expr != e.args[i] {
+					reordered = true
+					break
+				}
+			}
+			if reordered {
+				e.fastArgs = make([]*expression, len(items))
+				for i := range items {
+					e.fastArgs[i] = items[i].expr
+				}
 			}
 			return total
 		case "exists", "none", "every", "count":

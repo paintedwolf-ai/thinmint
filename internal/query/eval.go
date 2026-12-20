@@ -460,7 +460,11 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		}
 		t := negate(decisive)
 		start := len(e.proof)
-		for _, arg := range x.args {
+		clauses := x.args
+		if !e.tracing && e.trace == nil && len(x.fastArgs) > 0 {
+			clauses = x.fastArgs
+		}
+		for _, arg := range clauses {
 			at := len(e.proof)
 			v := e.test(arg, f)
 			if v == decisive {
