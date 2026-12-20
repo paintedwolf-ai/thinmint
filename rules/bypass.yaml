@@ -105,54 +105,15 @@ rules:
   severity: low
   claim: admits
   select:
-    from: test.operations
-    as: op
+    from: test.results
+    as: res
     where:
       all:
-      - fact: [production, op]
+      - fact: [production, res.origin]
       - fact: [closed_checks, test]
-      - exists:
-          from: op.results
-          as: res
-          where:
-            all:
-            - not:
-                fact: [reached, test, res]
-            - exists:
-                from: test.checks
-                as: item
-                where:
-                  all:
-                  - fact: [reachable, item]
-                  - any:
-                    - all:
-                      - fact: [universal, item]
-                      - fact: [contains, item.slice.values, res]
-                    - exists:
-                        from: test.loops
-                        as: loop
-                        where:
-                          all:
-                          - fact: [contains, loop.checks, item]
-                          - fact: [depends_on, loop.element, res]
-            - every:
-                from: test.checks
-                as: item
-                where:
-                  any:
-                  - all:
-                    - not:
-                        fact: [contains, item.slice.values, res]
-                    - not:
-                        fact: [depends_on, item.subject, res]
-                  - fact: [universal, item]
-                  - exists:
-                      from: test.loops
-                      as: loop
-                      where:
-                        all:
-                        - fact: [contains, loop.checks, item]
-                        - fact: [depends_on, loop.element, res]
-  witness: effect_trace
-  risk: Every modeled check on this production result runs only inside an iteration or universal quantifier over it, so an empty result still passes.
+      - not:
+          fact: [reached, test, res]
+      - fact: [accepts_empty_collection, test, res]
+  witness: typed_value
+  risk: Every modeled check on this production result still holds when the result is empty, because checks run only inside an iteration or universal quantifier over it.
   advice: Assert the expected size or at least one expected element before iterating.

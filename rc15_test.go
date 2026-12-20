@@ -9,39 +9,8 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func TestRC15VacuousIterationT639(t *testing.T) {
-	appSrc := `def normalize(xs):
-    out = list(xs)
-    return out
-`
-	src := `from app import normalize
-
-def test_for_loop_over_prod():
-    for name in normalize(["a"]):
-        assert name == "a"
-
-def test_all_quantifier_over_prod():
-    assert all(n == "z" for n in normalize(["z"]))
-
-def test_control_len_checked():
-    out = normalize(["a", "b"])
-    assert len(out) == 2
-    for name in out:
-        assert name == "a"
-
-def test_control_literal_loop():
-    for name in ["a", "b"]:
-        assert name == "a"
-
-def test_control_any_quantifier():
-    assert any(n == "z" for n in normalize(["z"]))
-
-def test_control_unknown_escape():
-    out = normalize(["a"])
-    unknown_check(out)
-    for name in out:
-        assert name == "a"
-`
+func scanRC15Files(t *testing.T, files map[string]string) map[string]*engine.Witness {
+	t.Helper()
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -57,11 +26,14 @@ def test_control_unknown_escape():
 		}
 	}
 	runGit("init", "-q")
-	if err := os.WriteFile(filepath.Join(dir, "app.py"), []byte(appSrc), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "test_rc15.py"), []byte(src), 0o644); err != nil {
-		t.Fatal(err)
+	for rel, body := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
@@ -80,23 +52,281 @@ def test_control_unknown_escape():
 	if err != nil {
 		t.Fatal(err)
 	}
-	flagged := map[string]bool{}
+	witnesses := map[string]*engine.Witness{}
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
 			if f.Rule.ID == "T639" {
-				flagged[g.Test] = true
+				witnesses[g.Test] = f.Witness
 			}
 		}
 	}
+	return witnesses
+}
 
-	for _, pos := range []string{"test_for_loop_over_prod", "test_all_quantifier_over_prod"} {
-		if !flagged[pos] {
-			t.Errorf("%s: expected T639, got %v", pos, flagged)
+func assertRC15Results(t *testing.T, witnesses map[string]*engine.Witness, positives, controls []string) {
+	t.Helper()
+	for _, pos := range positives {
+		w, ok := witnesses[pos]
+		if !ok {
+			t.Errorf("%s: expected T639, got %v", pos, witnesses)
+			continue
+		}
+		if w == nil || w.Type != "collection" || w.Value != "[]" {
+			t.Errorf("%s: expected validated empty collection witness, got %+v", pos, w)
 		}
 	}
-	for _, ctrl := range []string{"test_control_len_checked", "test_control_literal_loop", "test_control_any_quantifier", "test_control_unknown_escape"} {
-		if flagged[ctrl] {
-			t.Errorf("control %s unexpectedly reported T639", ctrl)
+	for _, ctrl := range controls {
+		if w, ok := witnesses[ctrl]; ok {
+			t.Errorf("control %s unexpectedly reported T639 with witness %+v", ctrl, w)
 		}
 	}
+}
+
+func TestRC15VacuousIterationPython(t *testing.T) {
+	witnesses := scanRC15Files(t, map[string]string{
+		"app.py": `def normalize(xs):
+    out = list(xs)
+    return out
+`,
+		"conftest.py": `def make_cases():
+    return ["a", "b"]
+`,
+		"test_rc15.py": `from app import normalize
+from conftest import make_cases
+
+def test_for_loop_over_prod():
+    for name in normalize(["a"]):
+        assert name == "a"
+
+def test_all_quantifier_over_prod():
+    assert all(n == "z" for n in normalize(["z"]))
+
+def test_nonnegative_len_still_vacuous():
+    out = normalize(["a"])
+    assert len(out) >= 0
+    for name in out:
+        assert name == "a"
+
+def test_control_len_checked():
+    out = normalize(["a", "b"])
+    assert len(out) == 2
+    for name in out:
+        assert name == "a"
+
+def test_control_len_gt_zero():
+    out = normalize(["a"])
+    assert len(out) > 0
+    for name in out:
+        assert name == "a"
+
+def test_control_literal_loop():
+    for name in ["a", "b"]:
+        assert name == "a"
+
+def test_control_any_quantifier():
+    assert any(n == "z" for n in normalize(["z"]))
+
+def test_control_unknown_escape():
+    out = normalize(["a"])
+    unknown_check(out)
+    for name in out:
+        assert name == "a"
+
+def test_control_conftest_helper():
+    for name in make_cases():
+        assert name == "a"
+
+def test_nonstrict_zip_vacuous():
+    got = normalize(["B", "a"])
+    for a, b in zip(got, ["b", "a"]):
+        assert a == b
+
+def test_control_strict_zip_raises_on_empty():
+    got = normalize(["B", "a"])
+    for a, b in zip(got, ["b", "a"], strict=True):
+        assert a == b
+`,
+	})
+	assertRC15Results(t, witnesses,
+		[]string{"test_for_loop_over_prod", "test_all_quantifier_over_prod", "test_nonnegative_len_still_vacuous", "test_nonstrict_zip_vacuous"},
+		[]string{"test_control_len_checked", "test_control_len_gt_zero", "test_control_literal_loop", "test_control_any_quantifier", "test_control_unknown_escape", "test_control_conftest_helper", "test_control_strict_zip_raises_on_empty"},
+	)
+}
+
+func TestRC15RustProductionAttributionAndReplay(t *testing.T) {
+	witnesses := scanRC15Files(t, map[string]string{
+		"src/weekday_set.rs": `pub struct WeekdaySet(u8);
+
+pub fn normalize(xs: Vec<i32>) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if x > 0 {
+            out.push(x);
+        }
+    }
+    out
+}
+
+pub fn fixed_cases() -> impl Iterator<Item = u8> {
+    (0b0000_0000..0b1000_0000).map(|x| x)
+}
+
+#[cfg(test)]
+/// Test-only impl on a production type
+impl WeekdaySet {
+    fn test_only_cases() -> Vec<u8> {
+        let mut v = Vec::new();
+        v.push(1);
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WeekdaySet, normalize, fixed_cases};
+
+    impl WeekdaySet {
+        fn iter_all() -> impl Iterator<Item = Self> {
+            (0b0000_0000..0b1000_0000).map(Self)
+        }
+    }
+
+    #[test]
+    fn prod_loop_vacuous() {
+        for x in normalize(vec![1]) {
+            assert_eq!(x, 1);
+        }
+    }
+
+    #[test]
+    fn prod_all_quantifier_vacuous() {
+        let out = normalize(vec![1]);
+        assert!(out.iter().all(|x| *x > 0));
+    }
+
+    #[test]
+    fn control_prod_len_checked() {
+        let out = normalize(vec![1]);
+        assert_eq!(out.len(), 1);
+        for x in out {
+            assert_eq!(x, 1);
+        }
+    }
+
+    #[test]
+    fn control_prod_any_quantifier() {
+        let out = normalize(vec![1]);
+        assert!(out.iter().any(|x| *x > 0));
+    }
+
+    #[test]
+    fn control_cfg_test_impl_iter_all() {
+        for set1 in WeekdaySet::iter_all() {
+            assert!(set1.0 < 128);
+        }
+    }
+
+    #[test]
+    fn control_cfg_test_top_level_impl() {
+        for x in WeekdaySet::test_only_cases() {
+            assert!(x > 0);
+        }
+    }
+
+    #[test]
+    fn control_fixed_nonempty_generator() {
+        for x in fixed_cases() {
+            assert!(x < 128);
+        }
+    }
+}
+`,
+		"tests/integration.rs": `fn integration_cases() -> Vec<i32> {
+    let mut v = Vec::new();
+    v.push(1);
+    v
+}
+
+#[test]
+fn control_integration_test_helper() {
+    for x in integration_cases() {
+        assert_eq!(x, 1);
+    }
+}
+`,
+	})
+	assertRC15Results(t, witnesses,
+		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous"},
+		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
+	)
+}
+
+func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
+	jsWitnesses := scanRC15Files(t, map[string]string{
+		"app.ts": `export function normalize(xs: string[]): string[] {
+  const out = xs.filter((x) => x.length > 0);
+  return out;
+}
+`,
+		"app.test.ts": `import { normalize } from "./app";
+
+test("foreach_vacuous", () => {
+  normalize(["a"]).forEach((x) => {
+    expect(x).toBe("a");
+  });
+});
+
+test("every_vacuous", () => {
+  expect(normalize(["a"]).every((x) => x === "a")).toBe(true);
+});
+
+test("control_foreach_len_checked", () => {
+  const out = normalize(["a"]);
+  expect(out).toHaveLength(1);
+  out.forEach((x) => {
+    expect(x).toBe("a");
+  });
+});
+
+test("control_some_quantifier", () => {
+  expect(normalize(["a"]).some((x) => x === "a")).toBe(true);
+});
+`,
+	})
+	assertRC15Results(t, jsWitnesses,
+		[]string{"foreach_vacuous", "every_vacuous"},
+		[]string{"control_foreach_len_checked", "control_some_quantifier"},
+	)
+
+	rbWitnesses := scanRC15Files(t, map[string]string{
+		"lib/app.rb": `def normalize(xs)
+  xs.select { |x| !x.empty? }
+end
+`,
+		"spec/spec_helper.rb": `def fixture_rows
+  ["a", "b"]
+end
+`,
+		"spec/app_spec.rb": `require_relative '../lib/app'
+require_relative 'spec_helper'
+
+RSpec.describe 'app' do
+  it 'each_vacuous' do
+    normalize(["a"]).each do |x|
+      expect(x).to eq("a")
+    end
+  end
+
+  it 'control_spec_helper_each' do
+    fixture_rows.each do |x|
+      expect(x).to eq("a")
+    end
+  end
+end
+`,
+	})
+	assertRC15Results(t, rbWitnesses,
+		[]string{"app each_vacuous"},
+		[]string{"app control_spec_helper_each"},
+	)
 }

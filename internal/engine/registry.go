@@ -61,6 +61,7 @@ func Registry() query.Registry {
 	}
 	add("accepts_iteration", "Test", "Loop")
 	add("accepts_sequence", "Test", "Value")
+	add("accepts_empty_collection", "Test", "Value")
 	add("check_kind", "Check", "ObservationKind")
 	add("establishes", "ConstraintObservation", "ObservationKind")
 	add("direct_observation independent_expectation", "ConstraintObservation")

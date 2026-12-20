@@ -244,6 +244,26 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
+			if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
+					t := a.byID[step.Args[0]].Data.(*graph.Test)
+					val := a.byID[step.Args[1]].Data.(*graph.Value)
+					for _, l := range t.Loops {
+						if a.loopEmptyBehavior(l.Guard, val) == loopEmptyOnEmpty {
+							related(l.Span)
+							for _, c := range l.Checks {
+								related(c.Span)
+							}
+						}
+					}
+					for _, c := range t.Checks {
+						if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesOver(c.Operands[0].Args[0], val, 0) {
+							related(c.Span)
+						}
+					}
+				}
+			}
 			if step.Op == "competing_failure" && len(step.Args) == 1 {
 				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok && c.CompetingFailure != nil {
 					related(*c.CompetingFailure)

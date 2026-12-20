@@ -332,7 +332,7 @@ func (f *frame) call(v *Value) {
 	f.project(target, v)
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
-	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
+	o.Production = !target.test && !target.helper && !target.testOnly
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
 	arityBad := len(target.params) != len(v.Args)

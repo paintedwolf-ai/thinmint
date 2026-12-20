@@ -36,6 +36,7 @@ type unit struct {
 	receiver          string
 	transfer          func() *transfer
 	helper            bool
+	testOnly          bool
 	body              packed
 	Span
 	name, lang, scope, owner                                string

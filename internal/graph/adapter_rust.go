@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"path/filepath"
 	"strings"
 
 	rs "github.com/tree-sitter/tree-sitter-rust/bindings/go"
@@ -58,6 +59,10 @@ func rustAdapter() *adapter {
 
 		initBuilder: func(b *builder, root *node) {
 			b.wrappers = b.rustWrappers(root)
+		},
+
+		enrichUnit: func(b *builder, u *unit, n, _ *node) {
+			u.testOnly = rustTestOnlyPath(b.path) || b.source.rustInCfgTest(n)
 		},
 
 		declHead: func(_ source, n *node) int {
@@ -311,4 +316,97 @@ func rustAdapter() *adapter {
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
+}
+
+func rustTestOnlyPath(path string) bool {
+	slash := "/" + filepath.ToSlash(path)
+	return strings.Contains(slash, "/tests/")
+}
+
+func (s source) rustInCfgTest(n *node) bool {
+	for cur := n; cur != nil; cur = cur.Parent() {
+		for p := cur.PrevNamedSibling(); p != nil; p = p.PrevNamedSibling() {
+			switch kind(p) {
+			case "attribute_item":
+				if isCfgTestAttr(s.text(p)) {
+					return true
+				}
+			case "line_comment", "block_comment":
+				continue
+			default:
+				p = nil
+			}
+			if p == nil {
+				break
+			}
+		}
+		var container *node
+		switch kind(cur) {
+		case "mod_item":
+			container = field(cur, "body")
+		case "source_file":
+			container = cur
+		}
+		if container != nil {
+			for _, child := range children(container) {
+				if kind(child) == "inner_attribute_item" && isCfgTestAttr(s.text(child)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func isCfgTestAttr(raw string) bool {
+	s := strings.Join(strings.Fields(raw), "")
+	switch {
+	case strings.HasPrefix(s, "#[") && strings.HasSuffix(s, "]"):
+		s = s[2 : len(s)-1]
+	case strings.HasPrefix(s, "#![") && strings.HasSuffix(s, "]"):
+		s = s[3 : len(s)-1]
+	default:
+		return false
+	}
+	if !strings.HasPrefix(s, "cfg(") || !strings.HasSuffix(s, ")") {
+		return false
+	}
+	inner := s[4 : len(s)-1]
+	if inner == "test" {
+		return true
+	}
+	if strings.HasPrefix(inner, "all(") && strings.HasSuffix(inner, ")") {
+		parts := splitTopLevel(inner[4 : len(inner)-1])
+		for _, part := range parts {
+			if part == "test" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func splitTopLevel(s string) []string {
+	var out []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	if start <= len(s) {
+		out = append(out, s[start:])
+	}
+	return out
 }

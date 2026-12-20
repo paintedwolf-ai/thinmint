@@ -295,6 +295,43 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 		},
 
+		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+			if kind(n) != "call_expression" {
+				return false
+			}
+			fn := field(n, "function")
+			if kind(fn) != "member_expression" || b.text(field(fn, "property")) != "forEach" {
+				return false
+			}
+			args := children(field(n, "arguments"))
+			if len(args) != 1 {
+				return false
+			}
+			cb := args[0]
+			if kind(cb) != "arrow_function" && kind(cb) != "function_expression" {
+				return false
+			}
+			body := field(cb, "body")
+			if body == nil {
+				return false
+			}
+			itemName := ""
+			if p := field(cb, "parameter"); p != nil && kind(p) == "identifier" {
+				itemName = b.text(p)
+			} else if params := b.params(cb); len(params) > 0 {
+				itemName = params[0]
+			}
+			add(event{
+				op:   "loop",
+				expr: "items",
+				at:   b.span(n),
+				name: itemName,
+				args: []term{b.term(field(fn, "object"), 0)},
+				body: b.block(u, body, 0),
+			})
+			return true
+		},
+
 		textBoundary: func(v term, neg bool) (event, bool) {
 			if len(v.args) != 2 {
 				return event{}, false
