@@ -70,6 +70,90 @@ func (b *builder) comparisonOperands(n *node) ([]term, bool) {
 	return nil, false
 }
 
+// inertStatementEvents handles expression statements that may be inert
+// comparisons or uncompleted check builders. When an uncompleted builder wraps
+// an active check (such as expect(expect(x).toBe(false))), it preserves the
+// inner active check events instead of reporting the outer expression as inert.
+func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+	if !u.test || b.inExpectedFailure || n == nil {
+		return nil, false
+	}
+	expr := n
+	for kind(expr) == "parenthesized_expression" || kind(expr) == "parenthesized_statements" {
+		expr = expr.NamedChild(0)
+	}
+	if expr == nil {
+		return nil, false
+	}
+	if arg := b.uncompletedBuilderArg(expr); arg != nil {
+		if inner := b.lower(u, arg, depth+1); hasActiveCheck(inner) {
+			return inner, true
+		}
+	}
+	if ev, ok := b.inertExpression(u, expr); ok {
+		return []event{ev}, true
+	}
+	return nil, false
+}
+
+func hasActiveCheck(evs []event) bool {
+	for _, ev := range evs {
+		if ev.op == "check" && ev.name != "inert" {
+			return true
+		}
+		if hasActiveCheck(ev.body) || hasActiveCheck(ev.other) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) uncompletedBuilderArg(n *node) *node {
+	switch kind(n) {
+	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
+		if b.bindings != nil && b.bindings.web != nil && kind(n) == "call_expression" {
+			if b.webRole(field(n, "function"), 0) == "expect" {
+				if args := children(field(n, "arguments")); len(args) >= 1 {
+					return args[0]
+				}
+			}
+		}
+		if b.phpImports != nil && kind(n) == "function_call_expression" && b.text(field(n, "function")) == "expect" {
+			if args := phpCallArgs(n); len(args) >= 1 {
+				return args[0]
+			}
+		}
+		if (b.javaImports != nil || b.kotlinImports != nil) && (kind(n) == "method_invocation" || kind(n) == "call_expression") {
+			name := b.text(field(n, "name"))
+			if name == "" {
+				name = b.text(field(n, "function"))
+			}
+			if name == "assertThat" {
+				if args := children(field(n, "arguments")); len(args) == 1 {
+					return args[0]
+				}
+			}
+		}
+	case "member_expression":
+		if b.bindings == nil || b.bindings.web == nil {
+			return nil
+		}
+		if _, ok := b.webExpect(n); ok {
+			return nil
+		}
+		cur := field(n, "object")
+		for kind(cur) == "member_expression" {
+			cur = field(cur, "object")
+		}
+		if kind(cur) == "call_expression" && b.webRole(field(cur, "function"), 0) == "expect" {
+			if args := children(field(cur, "arguments")); len(args) >= 1 {
+				return args[0]
+			}
+		}
+	}
+	return nil
+}
+
 // inertExpression returns an inert check event when an expression statement
 // evaluates a comparison or uncompleted check builder whose outcome cannot
 // fail the test.

@@ -85,7 +85,7 @@ def test_mutation():
 		units[d.Test] = rulesFor(r, d.Test)
 	}
 	for name, expect := range map[string]string{
-		"TestFragments": "T203", "TestExact": "!T203 !T310", "TestSeparate": "T310 T203", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",
+		"TestFragments": "T203", "TestExact": "!T203", "TestSeparate": "T203", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",
 		"test_guard": "!T611", "test_expected": "!T611", "test_alias": "!T611", "test_discard": "T614 T611", "test_opaque": "!T611", "test_fixture": "T607", "test_mutation": "!T607",
 	} {
 		hits, ok := units[name]

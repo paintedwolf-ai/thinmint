@@ -150,7 +150,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			a.answers[x[1].(*node).ID+"file_constant"] = ans
 			return query.True
 		case "alternatives":
-			return alternatives(v, other.(*graph.Value))
+			first, second, ok := alternativesWitness(v, other.(*graph.Value))
+			if ok == query.True {
+				a.answers[name+":"+x[1].(*node).ID] = answer{second.Kind, first.Raw + " or " + second.Raw}
+			}
+			return ok
 		case "consistent":
 			ans, ok := literal(x[2].(*node).Data.(*graph.Value))
 			if !ok {
@@ -245,7 +249,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
 				return query.True
 			}
-			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
+			if (v.Kind == "prefix" || v.Kind == "suffix" || (v.Kind == "contains" && len(v.Operands) == 2 && (v.Operands[0].Type == "text" || v.Operands[0].Kind == "text"))) && len(v.Operands) == 2 {
 				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
 					return query.True
 				}
@@ -485,7 +489,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth((v.Kind == "member" || v.Kind == "call" && len(v.Args) == 0) && slices.Contains(deps(v), other.(*graph.Value)))
 	case "same_origin":
 		w := other.(*graph.Value)
-		return truth(v == w || v.Origin != nil && v.Origin == w.Origin)
+		return truth(v == w || v.Origin != nil && v.Origin == w.Origin && len(v.Origin.Results) <= 1)
 	case "same_value":
 		w := other.(*graph.Value)
 		y, ok := literal(w)

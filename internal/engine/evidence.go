@@ -303,6 +303,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
+			if step.Op == "alternatives" && len(step.Args) == 2 && f.Witness == nil {
+				if x, ok := a.answers[step.Op+":"+step.Args[1]]; ok {
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. Both distinct values satisfy every modeled check on this result."}
+				}
+			}
 			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
