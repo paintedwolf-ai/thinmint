@@ -380,7 +380,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 					if val, ok := data.(*graph.Value); ok {
 						if x, ok := literal(val); ok {
-							f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
+							f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
 						}
 					}
 				}

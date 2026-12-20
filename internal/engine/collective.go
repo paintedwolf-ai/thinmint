@@ -41,7 +41,7 @@ func (a *arena) relationEvidence(step query.Step) *Witness {
 	}
 	strong := a.byID[step.Args[0]].Data.(*graph.Test)
 	weak := a.byID[step.Args[1]].Data.(*graph.Test)
-	return &Witness{Type: x.Kind, Value: x.Raw, Assumptions: clip(fmt.Sprintf("Accepted by %s at %s:%d and rejected by %s at %s:%d. Every modeled answer admitted by the latter passes the former.", weak.Name, weak.Path, weak.Line, strong.Name, strong.Path, strong.Line))}
+	return &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: clip(fmt.Sprintf("Accepted by %s at %s:%d and rejected by %s at %s:%d. Every modeled answer admitted by the latter passes the former.", weak.Name, weak.Path, weak.Line, strong.Name, strong.Path, strong.Line))}
 }
 
 // Match row values by binding identity and argument position. Different
