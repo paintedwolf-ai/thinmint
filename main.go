@@ -144,19 +144,34 @@ func run(args []string) error {
 		return nil
 	}
 	o.Frameworks = conventions
-	if cmd == "rules" && len(rest) == 1 {
-		switch rest[0] {
-		case "schema":
-			fmt.Print(string(engine.Registry().Schema()))
-			return nil
-		case "reference":
-			if *byOrder == "question" {
-				fmt.Print(engine.Registry().ReferenceByQuestion())
-			} else {
-				fmt.Print(engine.Registry().Reference())
+	if cmd == "rules" && len(rest) == 1 && rest[0] == "schema" {
+		fmt.Print(string(engine.Registry().Schema()))
+		return nil
+	}
+	if cmd == "rules" && len(rest) >= 1 && rest[0] == "reference" {
+		order := *byOrder
+		if len(rest) > 1 {
+			sub := flag.NewFlagSet("rules reference", flag.ContinueOnError)
+			sub.StringVar(&order, "by", order, cli.FlagUsage("by"))
+			if err := sub.Parse(rest[1:]); err != nil {
+				if err == flag.ErrHelp {
+					return nil
+				}
+				return err
 			}
-			return nil
+			if len(sub.Args()) > 0 {
+				return errors.New(usage)
+			}
 		}
+		switch order {
+		case "entity":
+			fmt.Print(engine.Registry().Reference())
+		case "question":
+			fmt.Print(engine.Registry().ReferenceByQuestion())
+		default:
+			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
+		}
+		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
 		testPath := *path
