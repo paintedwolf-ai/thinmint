@@ -815,12 +815,15 @@ def test_totals_contents():
 		t.Fatalf("expected admits finding with validated witness on test_totals_size, got groups=%+v", repPos.Groups)
 	}
 
-	// Control 1: unrelated sibling (different target, different arg, or same spelling shadowing target) -> MUST abstain.
-	ctrlRepo := t.TempDir()
-	if err := os.WriteFile(filepath.Join(ctrlRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctrlPy := `from cart import totals, other_totals
+	// Controls: separate each unrelated/shadowed sibling case into its own repo
+	// so each independently proves abstention while retaining the underlying finding.
+	controlCases := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "different_target",
+			src: `from cart import totals, other_totals
 
 def test_totals_size():
     items = totals("cart")
@@ -829,47 +832,74 @@ def test_totals_size():
 def test_other_call():
     items = other_totals("cart")
     assert items == ["a", "b"]
+`,
+		},
+		{
+			name: "different_argument",
+			src: `from cart import totals
+
+def test_totals_size():
+    items = totals("cart")
+    assert len(items) == 2
 
 def test_other_arg():
     items = totals("other_cart")
     assert items == ["a", "b"]
+`,
+		},
+		{
+			name: "nested_def_shadow",
+			src: `from cart import totals
+
+def test_totals_size():
+    items = totals("cart")
+    assert len(items) == 2
 
 def test_shadowed_same_spelling():
     def totals(c):
         return ["a", "b"]
     items = totals("cart")
     assert items == ["a", "b"]
-`
-	if err := os.WriteFile(filepath.Join(ctrlRepo, "test_sibling.py"), []byte(ctrlPy), 0o600); err != nil {
-		t.Fatal(err)
+`,
+		},
 	}
-	runGit(t, ctrlRepo, "init", "-q")
-	runGit(t, ctrlRepo, "add", "cart.py", "test_sibling.py")
-	runGit(t, ctrlRepo, "commit", "-q", "-m", "init")
-	if err := os.Chdir(ctrlRepo); err != nil {
-		t.Fatal(err)
-	}
-
-	repCtrl, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	matchedCtrl := 0
-	for _, g := range repCtrl.Groups {
-		if g.Test != "test_totals_size" {
-			continue
-		}
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
-				matchedCtrl++
-				if f.RecommendedCheck != "" {
-					t.Fatalf("unrelated/shadowed sibling must abstain (empty RecommendedCheck), got %q", f.RecommendedCheck)
+	for _, tc := range controlCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrlRepo := t.TempDir()
+			if err := os.WriteFile(filepath.Join(ctrlRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(ctrlRepo, "test_sibling.py"), []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, ctrlRepo, "init", "-q")
+			runGit(t, ctrlRepo, "add", "cart.py", "test_sibling.py")
+			runGit(t, ctrlRepo, "commit", "-q", "-m", "init")
+			if err := os.Chdir(ctrlRepo); err != nil {
+				t.Fatal(err)
+			}
+			repCtrl, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			matchedCtrl := 0
+			for _, g := range repCtrl.Groups {
+				if g.Test != "test_totals_size" {
+					continue
+				}
+				for _, f := range g.Findings {
+					if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
+						matchedCtrl++
+						if f.RecommendedCheck != "" || f.Witness.GroundSite != "" {
+							t.Fatalf("%s must abstain, got check=%q ground=%q", tc.name, f.RecommendedCheck, f.Witness.GroundSite)
+						}
+					}
 				}
 			}
-		}
-	}
-	if matchedCtrl == 0 {
-		t.Fatalf("expected admits finding with validated witness on control test_totals_size, got groups=%+v", repCtrl.Groups)
+			if matchedCtrl == 0 {
+				t.Fatalf("%s: expected admits finding with validated witness on test_totals_size, got groups=%+v", tc.name, repCtrl.Groups)
+			}
+		})
 	}
 
 	// Control 2: conflicting sibling expectations in BOTH declaration orders -> MUST abstain in both orders.

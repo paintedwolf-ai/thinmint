@@ -105,6 +105,8 @@ func (f *frame) resolve(x term) *Value {
 	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
+	} else if v.Type == "" && x.kind == "float" {
+		v.Type = "number"
 	}
 	for _, arg := range x.args {
 		if f.budget < 0 {

@@ -474,7 +474,8 @@ func scalarInput(v *graph.Value) (answer, bool) {
 const maxReplayCandidateLen = 16
 
 func normalizedTypeKind(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
+	cleaned := strings.Trim(strings.TrimSpace(raw), "\"'`")
+	switch strings.ToLower(cleaned) {
 	case "str", "string":
 		return "text"
 	case "int", "float", "number", "i32", "i64", "u32", "u64":
