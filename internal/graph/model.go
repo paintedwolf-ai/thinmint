@@ -93,11 +93,12 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if len(t.Paths) > 0 {
 		anyUnknown := false
 		for _, p := range t.Paths {
-			if slices.Contains(p.Checks, c) {
-				return true, true
-			}
 			if p.Unknown {
 				anyUnknown = true
+				continue
+			}
+			if slices.Contains(p.Checks, c) {
+				return true, true
 			}
 		}
 		if t.Widest() == DeclarationExtent || anyUnknown {
