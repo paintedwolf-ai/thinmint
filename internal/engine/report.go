@@ -101,6 +101,7 @@ type AssumedCall struct {
 type Witness struct {
 	Type           string        `json:"type"`
 	Value          string        `json:"value"`
+	Validated      bool          `json:"validated,omitempty"`
 	ValidatedValue string        `json:"validated_value,omitempty"`
 	Cause          string        `json:"cause,omitempty"`
 	RejectingKind  string        `json:"rejecting_kind,omitempty"`

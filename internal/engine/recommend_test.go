@@ -44,14 +44,14 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 		t.Fatalf("unexpected admits recommendation: %q", fAdmits.Recommendation)
 	}
 
-	// RM02 + RM03 countercase: no validated witness selects no_witness variant and withholds RecommendedCheck.
+	// RM02 + RM03 countercase: unvalidated witness selects no_witness variant and withholds RecommendedCheck.
 	fNoWitness := Finding{
 		ID:   "id-nowitness",
 		Rule: fAdmits.Rule,
 		Witness: &Witness{
-			Type:  "observation_trace",
-			Value: "cardinality; no concrete alternative validated",
-			Cause: "no_witness",
+			Type:      "observation_trace",
+			Value:     "cardinality; unvalidated",
+			Validated: false,
 		},
 	}
 	populateRecommendation(&fNoWitness)
@@ -60,6 +60,28 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 	}
 	if fNoWitness.AdviceVariant != "no_witness" {
 		t.Fatalf("expected no_witness variant, got %q", fNoWitness.AdviceVariant)
+	}
+
+	// RM02 positive: validated empty-string text witness ("") MUST select the
+	// validated template (NOT no_witness) and render "" cleanly.
+	fEmptyText := Finding{
+		ID:   "id-empty-text",
+		Rule: fAdmits.Rule,
+		Witness: &Witness{
+			Type:           "observation_trace",
+			Value:          `presence, independent expectation = true; alternative `,
+			Validated:      true,
+			ValidatedValue: "",
+			Cause:          "presence",
+			RejectingKind:  "equality",
+		},
+	}
+	populateRecommendation(&fEmptyText)
+	if fEmptyText.AdviceVariant != "default" {
+		t.Fatalf("validated empty-string witness must not fall back to no_witness, got variant=%q", fEmptyText.AdviceVariant)
+	}
+	if !strings.Contains(fEmptyText.Recommendation, `""`) || !strings.Contains(fEmptyText.Recommendation, "equality") {
+		t.Fatalf("expected validated empty-string witness rendered as \"\" with equality, got %q", fEmptyText.Recommendation)
 	}
 
 	// RM02 positive: cannot_fail cause variants select tuple_literal and unawaited_call.

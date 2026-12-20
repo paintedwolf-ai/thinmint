@@ -166,7 +166,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					callName = v.before.operation.Name
 				}
 			}
-			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
+			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
 			alt, ok := a.replayConstraintObservation(v)
 			if !ok {
@@ -194,7 +194,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
-			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 		case *observation:
 			related(v.result.Span)
 			for _, c := range v.checks {
@@ -241,7 +241,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
 				l := a.byID[step.Args[1]].Data.(*graph.Loop)
 				if proof, ok := a.iterations[l]; ok {
-					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
+					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Validated: true, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
 					f.Evidence = clip(proof.operation + " can give the same answer for every item")
 					f.ReplayScope = "loop"
 					f.iterationTarget = proof.target
@@ -259,7 +259,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
 					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
 						related(arg.Span)
 					}
@@ -300,7 +300,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 						assumption += " Grounded by sibling expectation at " + groundSite + "."
 					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumption}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumption}
 					switch step.Args[1] {
 					case "identity", "duplicate", "reversed":
 						f.Witness.Assumptions += " Assume standard string operations on a text result."
@@ -324,7 +324,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_family" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
 					if n := a.byID[step.Args[0]]; n != nil {
 						if members, ok := n.Data.(*[]*graph.Test); ok {
 							for _, member := range *members {
@@ -336,7 +336,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "file_constant" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
 			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
@@ -348,7 +348,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					} else if step.Op == "accepts_effect" {
 						rej = "effect"
 					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[k-1], RejectingKind: rej, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[k-1], RejectingKind: rej, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
 					if step.Op == "accepts_comparison" {
 						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
 					}
