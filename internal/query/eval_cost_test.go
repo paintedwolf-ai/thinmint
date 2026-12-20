@@ -24,7 +24,8 @@ func evalCostRegistry() Registry {
 			"check_span": {"check"},
 		},
 		Choices: map[string][]string{
-			"severity": {"high"},
+			"severity":    {"high"},
+			"claim_class": {"static"},
 		},
 	}
 }
@@ -48,6 +49,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: static
     risk: r
     advice: a
     witness: check_span
@@ -107,6 +109,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: static
     risk: r
     advice: a
     witness: check_span
@@ -154,6 +157,7 @@ rules:
     title: t
     scope: test
     severity: high
+    claim: static
     risk: r
     advice: a
     witness: check_span

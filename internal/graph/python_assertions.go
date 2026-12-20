@@ -485,11 +485,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		c.at = at
 		c.expr = b.text(n)
 		c.broadFailure = broad
-		return []event{c}
+		return []event{{op: "region", expr: "expected_failure", at: at, body: []event{c}}}
 	}
 	if singleCall != nil {
 		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, args: []term{b.term(singleCall, 0)}}
-		return append(asBindings, c)
+		return append(asBindings, event{op: "region", expr: "expected_failure", at: at, body: []event{c}})
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
