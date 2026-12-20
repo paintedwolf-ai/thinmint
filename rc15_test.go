@@ -445,6 +445,10 @@ test("control_shadowed_array_foreach", () => {
   xs.select { |x| !x.empty? }
 end
 `,
+		"lib/alt/app.rb": `def normalize(xs)
+  xs.select { |x| !x.empty? }
+end
+`,
 		"spec/app_spec.rb": `require_relative '../lib/app'
 
 def fixture_rows
@@ -465,10 +469,47 @@ RSpec.describe 'app' do
   end
 end
 `,
+		"spec/dup_spec.rb": `require_relative '../lib/app'
+require_relative '../lib/alt/app'
+
+RSpec.describe 'dup' do
+  it 'control_duplicate_require_abstains' do
+    normalize(["a"]).each do |x|
+      expect(x).to eq("a")
+    end
+  end
+end
+`,
+		"spec/shadow_spec.rb": `require_relative '../lib/app'
+
+def normalize(xs)
+  ["a"]
+end
+
+RSpec.describe 'shadow' do
+  it 'control_local_shadow_wins' do
+    normalize(["a"]).each do |x|
+      expect(x).to eq("a")
+    end
+  end
+end
+`,
+		"spec/uncalled_req_spec.rb": `def unused_loader
+  require_relative '../lib/app'
+end
+
+RSpec.describe 'uncalled' do
+  it 'control_uncalled_method_require_abstains' do
+    normalize(["a"]).each do |x|
+      expect(x).to eq("a")
+    end
+  end
+end
+`,
 	})
 	assertRC15Results(t, rbRes,
 		[]string{"each_vacuous"},
-		[]string{"control_spec_file_helper_each"},
-		nil,
+		[]string{"control_spec_file_helper_each", "control_local_shadow_wins"},
+		[]string{"control_duplicate_require_abstains", "control_uncalled_method_require_abstains"},
 	)
 }
