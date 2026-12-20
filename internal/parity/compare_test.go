@@ -429,6 +429,63 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		}
 	})
 
+	t.Run("affected_unresolved_mismatch_does_not_claim_resolution", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Unresolved = 2
+		before.DiagnosticsSummary = &engine.Breakdown{
+			Affected: []engine.Diagnostic{
+				{
+					Stage:       "incomplete_graph",
+					Test:        "TestUnresA",
+					Declaration: graph.Span{Path: "a_test.go", Line: 3},
+					Unresolved:  true,
+				},
+				{
+					Stage:       "incomplete_graph",
+					Test:        "TestUnresB",
+					Declaration: graph.Span{Path: "b_test.go", Line: 9},
+					Unresolved:  true,
+				},
+			},
+		}
+		// Remove one unresolved entry from affected while keeping run.unresolved_tests=2
+		// and keeping affected non-nil: must NOT report TestUnresB as resolved!
+		after := makeReport(10, "id-1")
+		after.Run.Unresolved = 2
+		after.DiagnosticsSummary = &engine.Breakdown{
+			Affected: []engine.Diagnostic{
+				{
+					Stage:       "incomplete_graph",
+					Test:        "TestUnresA",
+					Declaration: graph.Span{Path: "a_test.go", Line: 3},
+					Unresolved:  true,
+				},
+			},
+		}
+
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.ResolutionKnown || !diff.Incomplete || diff.Empty() {
+			t.Fatalf("inconsistent affected unresolved count must mark Incomplete & ResolutionKnown=false: %+v", diff)
+		}
+		if len(diff.BecameResolved) != 0 || len(diff.BecameUnresolved) != 0 {
+			t.Fatalf("must not fabricate resolution when affected disagrees with run.unresolved_tests: resolved=%v unresolved=%v", diff.BecameResolved, diff.BecameUnresolved)
+		}
+
+		// Valid empty diagnostics (unresolved_tests == 0, affected: []) must still pass cleanly.
+		cleanA := makeReport(10, "id-1")
+		cleanB := makeReport(10, "id-1")
+		cleanDiff, err := Compare(cleanA, cleanB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cleanDiff.ResolutionKnown || !cleanDiff.CompleteParity() {
+			t.Fatalf("valid empty diagnostics should report CompleteParity & ResolutionKnown=true: %+v", cleanDiff)
+		}
+	})
+
 	t.Run("zero_tests_after_nonzero_baseline", func(t *testing.T) {
 		before := makeReport(10, "id-1")
 		before.Run.Files = 3
@@ -665,6 +722,67 @@ func TestTautology(t *testing.T) {
 	}
 	if mutDiff.Empty() || len(mutDiff.Added) == 0 || len(mutDiff.Lost) != 0 {
 		t.Fatalf("weakening clean test should add findings without losses, got %+v", mutDiff)
+	}
+}
+
+func TestRealScanAffectedUnresolvedMismatch(t *testing.T) {
+	unresSrc := `package fixture
+
+import "testing"
+
+func TestPrivate(t *testing.T) {
+	outside.Unknown()
+	outside.Another()
+}
+`
+	rep, raw := scanRealFixture(t, map[string]string{"private_test.go": unresSrc}, nil)
+	if rep.Run.Unresolved < 1 {
+		t.Fatalf("expected unresolved_tests >= 1, got %d", rep.Run.Unresolved)
+	}
+	base, err := DecodeReport(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Mutate raw JSON by removing one unresolved entry from diagnostics.affected
+	// while keeping the affected array present and run.unresolved_tests unchanged.
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		t.Fatal(err)
+	}
+	diag := obj["diagnostics"].(map[string]any)
+	affected := diag["affected"].([]any)
+	filtered := make([]any, 0, len(affected))
+	removedOne := false
+	for _, item := range affected {
+		m := item.(map[string]any)
+		if !removedOne && m["unresolved"] == true {
+			removedOne = true
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	if !removedOne {
+		t.Fatal("expected at least one unresolved entry in diagnostics.affected")
+	}
+	diag["affected"] = filtered
+	mutRaw, err := json.Marshal(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated, err := DecodeReport(mutRaw)
+	if err != nil {
+		t.Fatalf("DecodeReport(mutated): %v", err)
+	}
+	diff, err := Compare(base, mutated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff.ResolutionKnown || !diff.Incomplete || diff.Empty() {
+		t.Fatalf("removing unresolved entry from affected must mark Incomplete and ResolutionKnown=false: %+v", diff)
+	}
+	if len(diff.BecameResolved) != 0 || len(diff.BecameUnresolved) != 0 {
+		t.Fatalf("must not report spurious resolution changes: resolved=%v unresolved=%v", diff.BecameResolved, diff.BecameUnresolved)
 	}
 }
 

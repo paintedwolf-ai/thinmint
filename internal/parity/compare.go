@@ -309,12 +309,12 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			fmt.Sprintf("parse_loss: baseline=%d candidate=%d", len(d.ParseLossBefore), len(d.ParseLossAfter)))
 	}
 
-	// Flag scan degradation or missing diagnostic coverage as Incomplete.
+	// Flag scan degradation or missing/inconsistent diagnostic coverage as Incomplete.
 	if !bHasDiag {
-		d.IncompleteReasons = append(d.IncompleteReasons, "baseline report missing diagnostics; per-test resolution changes unknown")
+		d.IncompleteReasons = append(d.IncompleteReasons, "baseline report missing or inconsistent diagnostics; per-test resolution changes unknown")
 	}
 	if !aHasDiag {
-		d.IncompleteReasons = append(d.IncompleteReasons, "candidate report missing diagnostics; per-test resolution changes unknown")
+		d.IncompleteReasons = append(d.IncompleteReasons, "candidate report missing or inconsistent diagnostics; per-test resolution changes unknown")
 	}
 	if after.Run.Truncated > before.Run.Truncated {
 		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan truncated more than baseline (%d -> %d)", before.Run.Truncated, after.Run.Truncated))
@@ -479,7 +479,16 @@ func sortEntries(entries []Entry) {
 }
 
 func hasDiagnostics(rep *engine.Report) bool {
-	return rep.DiagnosticsSummary != nil && rep.DiagnosticsSummary.Affected != nil
+	if rep.DiagnosticsSummary == nil || rep.DiagnosticsSummary.Affected == nil {
+		return false
+	}
+	unresCount := 0
+	for _, a := range rep.DiagnosticsSummary.Affected {
+		if a.Unresolved {
+			unresCount++
+		}
+	}
+	return unresCount == rep.Run.Unresolved
 }
 
 func unresolvedSet(rep *engine.Report) map[string]bool {
