@@ -34,7 +34,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 
 A rule selects a graph object and states the claim, risk and suggested improvement. Named predicates compose typed relationships and can call other predicates. Adapters only translate language and framework semantics. All rules and predicates use the same language in YAML or JSON.
 
-Inspect the catalog with `thinmint rules` and `thinmint predicates`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
+Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity` or `--fact`) or compare two declarations with `thinmint facts --diff PATH::TEST_A PATH::TEST_B`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 
