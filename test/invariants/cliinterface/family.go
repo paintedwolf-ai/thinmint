@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
@@ -142,6 +143,125 @@ func ExtractMainFlags(file *ast.File) []string {
 	})
 	slices.Sort(out)
 	return out
+}
+
+// ParseHelpFlags parses Go flag.FlagSet.PrintDefaults output into a map from
+// flag name to its documented usage text (with trailing "(default ...)"
+// annotations stripped so flags with empty usage descriptions remain empty).
+func ParseHelpFlags(helpText string) map[string]string {
+	out := map[string]string{}
+	var current string
+	var lines []string
+	flush := func() {
+		if current == "" {
+			return
+		}
+		text := strings.TrimSpace(strings.Join(lines, " "))
+		if idx := strings.LastIndex(text, "(default "); idx >= 0 && strings.HasSuffix(text, ")") {
+			text = strings.TrimSpace(text[:idx])
+		}
+		out[current] = text
+		current = ""
+		lines = nil
+	}
+	for _, rawLine := range strings.Split(helpText, "\n") {
+		if strings.HasPrefix(rawLine, "  -") {
+			flush()
+			rest := strings.TrimPrefix(rawLine, "  -")
+			rest = strings.TrimPrefix(rest, "-")
+			fields := strings.Fields(rest)
+			if len(fields) == 0 {
+				continue
+			}
+			current = fields[0]
+			continue
+		}
+		if current != "" {
+			if strings.HasPrefix(rawLine, "\t") || strings.HasPrefix(rawLine, "    ") {
+				lines = append(lines, strings.TrimSpace(rawLine))
+			} else if strings.TrimSpace(rawLine) != "" {
+				flush()
+			}
+		}
+	}
+	flush()
+	return out
+}
+
+// CheckCommandFlagParity compares per-command flags declared in cli.Commands
+// against each command's rendered `--help` documentation and main.go's AST
+// flag registrations. It catches:
+//   - flags assigned to the wrong command (even when the global union matches)
+//   - flags present in both spec.go and main.go that lack usage documentation
+//   - undocumented flags in main.go or --help, missing flags, and removed flags
+func CheckCommandFlagParity(
+	specByCmd map[string][]cli.FlagSpec,
+	helpByCmd map[string]map[string]string,
+	mainImplFlags []string,
+) []string {
+	var errs []string
+	var cmdNames []string
+	for cmd := range specByCmd {
+		cmdNames = append(cmdNames, cmd)
+	}
+	slices.Sort(cmdNames)
+
+	unionSpecSet := map[string]bool{}
+	var unionSpec []string
+
+	for _, cmd := range cmdNames {
+		specFlags := specByCmd[cmd]
+		helpFlags := helpByCmd[cmd]
+		cmdSpecSet := map[string]bool{}
+		for _, fl := range specFlags {
+			cmdSpecSet[fl.Name] = true
+			if !unionSpecSet[fl.Name] {
+				unionSpecSet[fl.Name] = true
+				unionSpec = append(unionSpec, fl.Name)
+			}
+			if removedFlags[fl.Name] {
+				errs = append(errs, fmt.Sprintf("command %q: removed flag --%s present in cli spec", cmd, fl.Name))
+			}
+			wantUsage := strings.TrimSpace(fl.Usage)
+			if wantUsage == "" {
+				errs = append(errs, fmt.Sprintf("command %q: flag --%s has empty usage documentation in cli spec", cmd, fl.Name))
+			}
+			helpUsage, ok := helpFlags[fl.Name]
+			if !ok {
+				errs = append(errs, fmt.Sprintf("command %q: flag --%s declared in cli spec is missing from thinmint %s --help", cmd, fl.Name, cmd))
+				continue
+			}
+			if strings.TrimSpace(helpUsage) == "" {
+				errs = append(errs, fmt.Sprintf("command %q: flag --%s has empty usage documentation in thinmint %s --help", cmd, fl.Name, cmd))
+			} else if wantUsage != "" && !strings.Contains(helpUsage, wantUsage) {
+				errs = append(errs, fmt.Sprintf("command %q: flag --%s help usage %q does not match cli spec usage %q", cmd, fl.Name, helpUsage, wantUsage))
+			}
+		}
+
+		var helpNames []string
+		for name := range helpFlags {
+			helpNames = append(helpNames, name)
+		}
+		slices.Sort(helpNames)
+		for _, name := range helpNames {
+			if removedFlags[name] {
+				errs = append(errs, fmt.Sprintf("command %q: removed flag --%s present in thinmint %s --help", cmd, name, cmd))
+			}
+			if !cmdSpecSet[name] {
+				errs = append(errs, fmt.Sprintf("command %q: undocumented flag --%s accepted by thinmint %s --help is missing from cli spec", cmd, name, cmd))
+			}
+		}
+	}
+
+	for cmd := range helpByCmd {
+		if _, ok := specByCmd[cmd]; !ok {
+			errs = append(errs, fmt.Sprintf("undocumented command %q present in CLI help output", cmd))
+		}
+	}
+
+	slices.Sort(unionSpec)
+	errs = append(errs, CheckFlagBidirectionalParity(unionSpec, mainImplFlags)...)
+	return errs
 }
 
 // CheckFlagBidirectionalParity detects undocumented flags in BOTH directions:
@@ -344,26 +464,26 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				cmds := invariants.Commands(r.Corpus)
 				r.Expect(len(cmds), "CLI commands")
+				bin := invariants.Binary(r.Corpus)
 				wantFormats := []string{"text", "json", "sarif"}
-				specFlagSet := map[string]bool{}
-				var specFlags []string
+				specByCmd := map[string][]cli.FlagSpec{}
+				helpByCmd := map[string]map[string]string{}
 				for _, cmd := range cmds {
 					if removedCommands[cmd.Name] {
 						r.Report("removed command %q reappeared in cli.Commands", cmd.Name)
 					}
-					for _, fl := range cmd.Flags {
-						if !specFlagSet[fl.Name] {
-							specFlagSet[fl.Name] = true
-							specFlags = append(specFlags, fl.Name)
-						}
-					}
+					specByCmd[cmd.Name] = cmd.Flags
 					if cmd.Name == "scan" || cmd.Name == "explain" {
 						if !slices.Equal(cmd.Formats, wantFormats) {
 							r.Report("command %q formats = %v, want %v", cmd.Name, cmd.Formats, wantFormats)
 						}
 					}
+					helpOut, err := exec.Command(bin, cmd.Name, "--help").CombinedOutput()
+					if len(cmd.Flags) > 0 && err != nil {
+						r.Report("thinmint %s --help failed: %v\n%s", cmd.Name, err, string(helpOut))
+					}
+					helpByCmd[cmd.Name] = ParseHelpFlags(string(helpOut))
 				}
-				slices.Sort(specFlags)
 
 				mainFile := r.GoFile("main.go")
 				if mainFile == nil {
@@ -371,7 +491,7 @@ var Family = invariants.Family{
 				}
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
-				for _, msg := range CheckFlagBidirectionalParity(specFlags, implFlags) {
+				for _, msg := range CheckCommandFlagParity(specByCmd, helpByCmd, implFlags) {
 					r.Report("%s", msg)
 				}
 			},
@@ -493,7 +613,14 @@ var Family = invariants.Family{
 					r.Report("invalid format exit code = %v, want 2", err)
 				}
 
-				// Target-state examples: T408 (cannot_fail) and T703 (admits) exit 0 without --gate.
+				// Target-state examples: inert bare comparison (cannot_fail) and
+				// size-only check (admits) exit 0 without --gate and fire distinct
+				// bundled rules.
+				plan := invariants.Catalog(r.Corpus)
+				bundled := map[string]bool{}
+				for _, rule := range plan.Rules {
+					bundled[rule.ID] = true
+				}
 				cmd := exec.Command(bin, "scan", "--format", "json")
 				cmd.Dir = dir
 				raw, err := cmd.Output()
@@ -501,22 +628,25 @@ var Family = invariants.Family{
 				var rep engine.Report
 				r.Must(json.Unmarshal(raw, &rep))
 
-				var sawT408CannotFail, sawT703Admits bool
+				var bareRule, sizeRule string
 				for _, g := range rep.Groups {
 					for _, f := range g.Findings {
-						if g.Test == "test_bare_comparison" && f.Rule.ID == "T408" && f.Rule.Claim == "cannot_fail" {
-							sawT408CannotFail = true
+						if g.Test == "test_bare_comparison" && bundled[f.Rule.ID] && f.Rule.Claim == "cannot_fail" {
+							bareRule = f.Rule.ID
 						}
-						if g.Test == "test_size_only" && f.Rule.ID == "T703" && f.Rule.Claim == "admits" {
-							sawT703Admits = true
+						if g.Test == "test_size_only" && bundled[f.Rule.ID] && f.Rule.Claim == "admits" {
+							sizeRule = f.Rule.ID
 						}
 					}
 				}
-				if !sawT408CannotFail {
-					r.Report("target example test_bare_comparison did not produce T408 with claim cannot_fail")
+				if bareRule == "" {
+					r.Report("target example test_bare_comparison did not produce a bundled cannot_fail finding")
 				}
-				if !sawT703Admits {
-					r.Report("target example test_size_only did not produce T703 with claim admits")
+				if sizeRule == "" {
+					r.Report("target example test_size_only did not produce a bundled admits finding")
+				}
+				if bareRule != "" && bareRule == sizeRule {
+					r.Report("target examples produced identical rule ID %q for cannot_fail and admits", bareRule)
 				}
 			},
 		},

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -63,6 +64,76 @@ func TestSeededUndocumentedFlagsBothDirections(t *testing.T) {
 	// Removed flag reappearing fails.
 	if errs := cliinterface.CheckFlagBidirectionalParity([]string{"at"}, []string{"at"}); len(errs) == 0 {
 		t.Fatal("expected removed flag --at to fail CheckFlagBidirectionalParity")
+	}
+}
+
+func TestSeededCommandFlagAssignmentAndUndocumentedSpecFlag(t *testing.T) {
+	t.Parallel()
+
+	helpScan := cliinterface.ParseHelpFlags(`Usage of scan:
+  -changed string
+        compare with a Git revision
+  -format string
+        text, json or sarif (default "text")
+`)
+	helpVersion := cliinterface.ParseHelpFlags("thinmint: version takes no arguments\n")
+
+	baseSpec := map[string][]cli.FlagSpec{
+		"scan": {
+			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
+			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+		},
+		"version": nil,
+	}
+	baseHelp := map[string]map[string]string{
+		"scan":    helpScan,
+		"version": helpVersion,
+	}
+	baseImpl := []string{"changed", "format"}
+
+	// Valid control passes.
+	if errs := cliinterface.CheckCommandFlagParity(baseSpec, baseHelp, baseImpl); len(errs) != 0 {
+		t.Fatalf("expected matching per-command flags and docs to pass, got %v", errs)
+	}
+
+	// Seeded violation (a): flag assigned to the WRONG command even though the
+	// global union of flags across commands still matches main.go.
+	wrongCmdSpec := map[string][]cli.FlagSpec{
+		"scan": {
+			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
+		},
+		"version": {
+			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+		},
+	}
+	if errs := cliinterface.CheckCommandFlagParity(wrongCmdSpec, baseHelp, baseImpl); len(errs) == 0 {
+		t.Fatal("expected flag assigned to wrong command to fail CheckCommandFlagParity")
+	}
+
+	// Seeded violation (b): flag present in BOTH spec.go AND main.go (and --help),
+	// yet undocumented (empty usage description, even with a default value).
+	undocSpec := map[string][]cli.FlagSpec{
+		"scan": {
+			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
+			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+			{Name: "secret", Kind: "string", Default: "1", Usage: ""},
+		},
+		"version": nil,
+	}
+	undocHelp := map[string]map[string]string{
+		"scan": cliinterface.ParseHelpFlags(`Usage of scan:
+  -changed string
+        compare with a Git revision
+  -format string
+        text, json or sarif (default "text")
+  -secret string
+        (default "1")
+`),
+		"version": helpVersion,
+	}
+	undocImpl := []string{"changed", "format", "secret"}
+	if errs := cliinterface.CheckCommandFlagParity(undocSpec, undocHelp, undocImpl); len(errs) == 0 {
+		t.Fatal("expected undocumented flag present in both spec.go and main.go to fail CheckCommandFlagParity")
 	}
 }
 
