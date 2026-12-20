@@ -23,7 +23,7 @@ names:
   BeNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
   NotBeNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   BeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  NotBeEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  NotBeEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   BeNullOrEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
   NotBeNullOrEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   Contain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}

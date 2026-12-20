@@ -35,7 +35,7 @@ names:
   assertNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
   assertNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   assertEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  assertNotEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  assertNotEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   assertCount: {effect: check, kind: length, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertNotCount: {effect: check, kind: condition, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertSameSize: {effect: check, kind: condition, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
