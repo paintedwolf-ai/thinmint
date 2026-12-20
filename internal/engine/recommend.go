@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 
@@ -95,13 +96,42 @@ func RejectingKindForWitness(expected, witness answer, currentKind string) strin
 }
 
 func numbersEqual(a, b string) (bool, bool) {
-	var x, y json.Number = json.Number(strings.TrimSpace(a)), json.Number(strings.TrimSpace(b))
-	fx, errX := x.Float64()
-	fy, errY := y.Float64()
-	if errX != nil || errY != nil {
+	ra, okA := new(big.Rat).SetString(strings.TrimSpace(a))
+	rb, okB := new(big.Rat).SetString(strings.TrimSpace(b))
+	if !okA || !okB {
 		return false, false
 	}
-	return fx == fy, true
+	return ra.Cmp(rb) == 0, true
+}
+
+func canonicalJSONValue(v any) (string, bool) {
+	switch x := v.(type) {
+	case json.Number:
+		r, ok := new(big.Rat).SetString(strings.TrimSpace(x.String()))
+		if !ok {
+			return "", false
+		}
+		return "num:" + r.RatString(), true
+	case string:
+		b, err := json.Marshal(x)
+		if err != nil {
+			return "", false
+		}
+		return "str:" + string(b), true
+	case bool:
+		if x {
+			return "bool:true", true
+		}
+		return "bool:false", true
+	case nil:
+		return "null", true
+	default:
+		b, err := json.Marshal(x)
+		if err != nil {
+			return "", false
+		}
+		return "raw:" + string(b), true
+	}
 }
 
 func isAbsentAnswer(a answer) bool {
@@ -118,23 +148,22 @@ func isASCII(s string) bool {
 }
 
 // decodeCollectionElements parses a JSON-encoded collection answer into
-// canonical JSON element strings without raw comma splitting.
+// exact canonical element keys (preserving arbitrary-precision integer/rational
+// equality without float64 precision loss or raw comma splitting).
 func decodeCollectionElements(raw string) ([]string, bool) {
-	var elems []json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &elems); err != nil {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	var elems []any
+	if err := dec.Decode(&elems); err != nil {
 		return nil, false
 	}
 	out := make([]string, len(elems))
 	for i, e := range elems {
-		var v any
-		if err := json.Unmarshal(e, &v); err != nil {
+		key, ok := canonicalJSONValue(e)
+		if !ok {
 			return nil, false
 		}
-		norm, err := json.Marshal(v)
-		if err != nil {
-			return nil, false
-		}
-		out[i] = string(norm)
+		out[i] = key
 	}
 	return out, true
 }
@@ -239,13 +268,31 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 	return false
 }
 
+// pureResolvedCall verifies that op has a resolved definition identity,
+// pure/total non-double semantics, a non-unknown result, and literal arguments
+// (allowing both scalar and collection results).
+func pureResolvedCall(op *graph.Operation) bool {
+	if op == nil || op.Unknown || !op.Pure || !op.Total || op.Target == "" || len(op.Results) != 1 || op.MockSetup || op.Configuration != nil {
+		return false
+	}
+	if op.Results[0] == nil || op.Results[0].Unknown {
+		return false
+	}
+	for _, arg := range op.Arguments {
+		if _, ok := literalValue(arg); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // groundedExpectedForOperation searches sibling tests in the same file for
 // whole-result equality checks on the exact same resolved target definition
 // (op.Target, never bare name spelling), with equivalent supported inputs and
 // compatible pure/total non-double context. Scans ALL matching siblings and
 // abstains when any two siblings disagree on the expected value.
 func (a *arena) groundedExpectedForOperation(curTest *graph.Test, op *graph.Operation) (answer, graph.Span, bool) {
-	if a == nil || op == nil || !closedCall(op) || op.MockSetup || op.Configuration != nil {
+	if a == nil || !pureResolvedCall(op) {
 		return answer{}, graph.Span{}, false
 	}
 	if curTest == nil {
@@ -278,7 +325,7 @@ func (a *arena) groundedExpectedForOperation(curTest *graph.Test, op *graph.Oper
 				continue
 			}
 			sop := subj.Origin
-			if !closedCall(sop) || sop.MockSetup || sop.Configuration != nil {
+			if !pureResolvedCall(sop) {
 				continue
 			}
 			if sop.Target != op.Target || equalInputs(op, sop) != query.True {

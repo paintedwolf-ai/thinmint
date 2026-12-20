@@ -280,4 +280,20 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 	); got != "" {
 		t.Fatalf("numerically equivalent 1 vs 1.0 must abstain, got %q", got)
 	}
+
+	// Control (f): adjacent int64 values beyond 2^53 must NOT be conflated.
+	if got := RejectingKindForWitness(
+		answer{Kind: "number", Raw: "9007199254740992"},
+		answer{Kind: "number", Raw: "9007199254740993"},
+		"presence",
+	); got != "equality" {
+		t.Fatalf("adjacent int64 beyond 2^53 must prove equality, got %q", got)
+	}
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `[9007199254740992]`},
+		answer{Kind: "collection", Raw: `[9007199254740993]`},
+		"cardinality",
+	); got != "membership" {
+		t.Fatalf("adjacent int64 beyond 2^53 inside collections must prove membership, got %q", got)
+	}
 }
