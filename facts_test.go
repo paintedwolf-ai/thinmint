@@ -851,12 +851,12 @@ def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 2 (T639): universal predicate holds for empty result vs exact equality
-def test_t639_pos():
+# Pair 2 (T625): universal predicate accepts empty input vs exact equality
+def test_t625_pos():
     x = compute_list(1)
     assert all(v > 0 for v in x)
 
-def test_t639_ctrl():
+def test_t625_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
@@ -976,7 +976,7 @@ def test_t637_ctrl():
 		expect [2]query.Truth
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
-		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
+		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
 		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
 		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
@@ -1010,4 +1010,13 @@ def test_t637_ctrl():
 			}
 		})
 	}
+
+	// Explicit T639 control: RC15 retired T639 from the default bundled catalog
+	// (while preserving explicit T639 replay controls in rc15_test.go).
+	t.Run("T639_retired_default_control", func(t *testing.T) {
+		if fired["test_t625_pos"]["T639"] || fired["test_t625_ctrl"]["T639"] {
+			t.Fatalf("retired rule T639 unexpectedly fired under default bundled catalog: pos=%v ctrl=%v",
+				fired["test_t625_pos"], fired["test_t625_ctrl"])
+		}
+	})
 }
