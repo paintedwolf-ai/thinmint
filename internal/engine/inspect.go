@@ -42,6 +42,7 @@ type EntityFacts struct {
 	Label          string         `json:"label"`
 	Role           string         `json:"role,omitempty"`
 	Signature      string         `json:"signature,omitempty"`
+	Operands       []string       `json:"operands,omitempty"`
 	Span           graph.Span     `json:"span"`
 	Facts          []FactEntry    `json:"facts"`
 	Unknowns       []UnknownEntry `json:"unknowns,omitempty"`
@@ -304,10 +305,25 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		}
 	}
 
+	valueRefByPtr := map[*graph.Value]string{}
+	for i, v := range match.Values {
+		valueRefByPtr[v] = fmt.Sprintf("Value#%d", i)
+	}
+
 	factNames := slices.Sorted(mapsKeys(reg.Facts))
 	for _, item := range allItems {
 		if entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
 			continue
+		}
+		var operands []string
+		if c, ok := item.raw.(*graph.Check); ok {
+			for _, opnd := range c.Operands {
+				if ref, exists := valueRefByPtr[opnd]; exists {
+					operands = append(operands, ref)
+				} else {
+					operands = append(operands, "")
+				}
+			}
 		}
 		ef := EntityFacts{
 			Kind:      item.kind,
@@ -315,6 +331,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			Label:     item.label,
 			Role:      item.role,
 			Signature: item.sig,
+			Operands:  operands,
 			Span:      item.span,
 			Unknowns:  attributeEntityUnknowns(a, match, item),
 		}
@@ -876,7 +893,7 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	})
 	recordUnmatched("Operation", uOpL, uOpR)
 
-	// 3. Value: align by variable name, aligned origin, or exact label.
+	// 3. Value (Pass 1): align by variable name, aligned origin, or exact label.
 	uValL, uValR := matchKind("Value", 4, func(l, r EntityFacts) int {
 		sc := 0
 		if l.Signature != "" && l.Signature == r.Signature && !strings.HasPrefix(l.Signature, "kind=") {
@@ -898,7 +915,6 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		}
 		return sc
 	})
-	recordUnmatched("Value", uValL, uValR)
 
 	sharedContext := len(alignedOpSigs) > 0 || len(alignedValSigs) > 0 || (len(lg["Operation"]) == 0 && len(rg["Operation"]) == 0 && len(lg["Value"]) > 0 && len(rg["Value"]) > 0 && len(pairs) > 1)
 
@@ -927,6 +943,57 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		uChkL, uChkR = nil, nil
 	}
 	recordUnmatched("Check", uChkL, uChkR)
+
+	// 4b. Value (Pass 2): align unmatched operand Values unambiguously by matching
+	// operand slot on already-aligned Checks (e.g. expected literal "" vs "ok").
+	if len(uValL) > 0 && len(uValR) > 0 {
+		uValLByRef := make(map[string]EntityFacts, len(uValL))
+		for _, v := range uValL {
+			uValLByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		uValRByRef := make(map[string]EntityFacts, len(uValR))
+		for _, v := range uValR {
+			uValRByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		for _, p := range pairs {
+			if p.left.Kind != "Check" || len(p.left.Operands) == 0 || len(p.left.Operands) != len(p.right.Operands) {
+				continue
+			}
+			for slot := range p.left.Operands {
+				lref := p.left.Operands[slot]
+				rref := p.right.Operands[slot]
+				if lref == "" || rref == "" {
+					continue
+				}
+				if _, alreadyL := alignedRightOfLeft[lref]; alreadyL {
+					continue
+				}
+				if _, alreadyR := alignedLeftOfRight[rref]; alreadyR {
+					continue
+				}
+				lv, okL := uValLByRef[lref]
+				rv, okR := uValRByRef[rref]
+				if okL && okR {
+					recordPair(lv, rv)
+					delete(uValLByRef, lref)
+					delete(uValRByRef, rref)
+				}
+			}
+		}
+		var remL, remR []EntityFacts
+		for _, v := range uValL {
+			if _, still := uValLByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remL = append(remL, v)
+			}
+		}
+		for _, v := range uValR {
+			if _, still := uValRByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remR = append(remR, v)
+			}
+		}
+		uValL, uValR = remL, remR
+	}
+	recordUnmatched("Value", uValL, uValR)
 
 	nonTestAligned := 0
 	for _, a := range out.Alignments {
