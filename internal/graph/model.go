@@ -37,7 +37,18 @@ type Test struct {
 	Exits                             []*Exit
 	Parameters                        []*Value
 	idleChecks                        map[*Check]bool
+	unsettledChecks                   map[*Check]bool
+	failureScopes                     map[*Check]*FailureScope
 	checkOrder                        map[*Check]int
+}
+
+// FailureScope records primitive expected-failure scope metadata for a check
+// without storing detector flags on Check.
+type FailureScope struct {
+	Broad          bool
+	Ambiguous      bool
+	CompetingSpan  *Span
+	CompetingLabel string
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -94,25 +105,100 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
+func (t *Test) MarkUnsettled(c *Check) {
+	if t == nil || c == nil {
+		return
+	}
+	if t.unsettledChecks == nil {
+		t.unsettledChecks = map[*Check]bool{}
+	}
+	t.unsettledChecks[c] = true
+}
+
+func (t *Test) MarkSettled(c *Check) {
+	if t == nil || t.unsettledChecks == nil {
+		return
+	}
+	delete(t.unsettledChecks, c)
+}
+
+func (t *Test) IsUnsettled(c *Check) bool {
+	return t != nil && t.unsettledChecks[c]
+}
+
+func (t *Test) failureScope(c *Check) *FailureScope {
+	if t.failureScopes == nil {
+		t.failureScopes = map[*Check]*FailureScope{}
+	}
+	fs := t.failureScopes[c]
+	if fs == nil {
+		fs = &FailureScope{}
+		t.failureScopes[c] = fs
+	}
+	return fs
+}
+
+func (t *Test) SetBroadFailure(c *Check, broad bool) {
+	if t == nil || c == nil {
+		return
+	}
+	if !broad && (t.failureScopes == nil || t.failureScopes[c] == nil) {
+		return
+	}
+	t.failureScope(c).Broad = broad
+}
+
+func (t *Test) IsBroadFailure(c *Check) bool {
+	return t != nil && t.failureScopes != nil && t.failureScopes[c] != nil && t.failureScopes[c].Broad
+}
+
+func (t *Test) SetAmbiguousFailure(c *Check, amb bool) {
+	if t == nil || c == nil {
+		return
+	}
+	if !amb && (t.failureScopes == nil || t.failureScopes[c] == nil) {
+		return
+	}
+	t.failureScope(c).Ambiguous = amb
+}
+
+func (t *Test) IsAmbiguousFailure(c *Check) bool {
+	return t != nil && t.failureScopes != nil && t.failureScopes[c] != nil && t.failureScopes[c].Ambiguous
+}
+
+func (t *Test) SetCompetingFailure(c *Check, sp Span, label string) {
+	if t == nil || c == nil {
+		return
+	}
+	fs := t.failureScope(c)
+	copySpan := sp
+	fs.CompetingSpan = &copySpan
+	fs.CompetingLabel = label
+}
+
+func (t *Test) CompetingFailure(c *Check) (*Span, string) {
+	if t == nil || t.failureScopes == nil || t.failureScopes[c] == nil {
+		return nil, ""
+	}
+	fs := t.failureScopes[c]
+	return fs.CompetingSpan, fs.CompetingLabel
+}
+
 type Check struct {
-	CallSite              Span
-	Fatal                 bool
-	Inert                 bool
-	Unsettled             bool
-	BroadFailure          bool
-	AmbiguousFailure      bool
-	CompetingFailure      *Span
-	CompetingFailureLabel string
-	Caught                *Value
+	CallSite Span
+	Fatal    bool
+	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span
 	Kind, Expr, Variant string
-	Bare                bool
 	Operands, Controls  []*Value
 	Message             *Value
 	Original            []string
 }
+
+// IsInert reports whether c is a discarded comparison or auto-member call.
+func (c *Check) IsInert() bool { return c != nil && c.Kind == "inert" }
 
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {

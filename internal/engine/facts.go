@@ -250,7 +250,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if a.isIdle(v) {
 				return query.False
 			}
-			if v.Kind == "condition" || v.Inert {
+			if v.Kind == "condition" || v.IsInert() {
 				return query.Unknown
 			}
 			return query.True
@@ -271,15 +271,19 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "interaction", "excludes", "pattern":
 			return truth(v.Kind == name)
 		case "inert":
-			return truth(v.Inert)
+			return truth(v.IsInert())
 		case "broad_failure":
-			return truth(v.BroadFailure)
+			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsBroadFailure(v))
 		case "competing_failure":
-			return truth(v.CompetingFailure != nil)
+			if t := a.checkOwner[v]; t != nil {
+				comp, _ := t.CompetingFailure(v)
+				return truth(comp != nil)
+			}
+			return query.False
 		case "ambiguous_failure":
-			return truth(v.AmbiguousFailure)
+			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsAmbiguousFailure(v))
 		case "unsettled":
-			return truth(v.Unsettled)
+			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsUnsettled(v))
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":

@@ -124,7 +124,7 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 	"expected_failures": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if c.BroadFailure {
+				if x.IsBroadFailure(c) {
 					return true
 				}
 			}
@@ -134,7 +134,7 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 	"settlement": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if c.Unsettled {
+				if x.IsUnsettled(c) {
 					return true
 				}
 			}

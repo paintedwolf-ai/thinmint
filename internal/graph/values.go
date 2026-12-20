@@ -68,7 +68,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, other := range t.Checks {
-				other.Unsettled = false
+				t.MarkSettled(other)
 			}
 			break
 		}
@@ -591,11 +591,18 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, Operands: ops}
+	if e.broadFailure {
+		f.test.SetBroadFailure(c, true)
+	}
+	if e.ambiguousFailure {
+		f.test.SetAmbiguousFailure(c, true)
+	}
+	if e.unsettled {
+		f.test.MarkUnsettled(c)
+	}
 	if e.competingFailure.Path != "" {
-		sp := e.competingFailure
-		c.CompetingFailure = &sp
-		c.CompetingFailureLabel = e.competingFailureLabel
+		f.test.SetCompetingFailure(c, e.competingFailure, e.competingFailureLabel)
 	}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
@@ -698,8 +705,8 @@ func (f *frame) run(events []event) {
 		}
 		if isGoSettleEvent(e) {
 			for _, c := range f.test.Checks {
-				if c.Unsettled && c.Variant == "goroutine" {
-					c.Unsettled = false
+				if f.test.IsUnsettled(c) && c.Variant == "goroutine" {
+					f.test.MarkSettled(c)
 				}
 			}
 		}
@@ -888,16 +895,14 @@ func (f *frame) run(events []event) {
 			}
 			if len(mayFail) >= 2 && checkIdx < len(f.test.Checks) {
 				c := f.test.Checks[checkIdx]
-				c.AmbiguousFailure = true
-				sp := mayFail[1].Span
-				c.CompetingFailure = &sp
-				c.CompetingFailureLabel = mayFail[1].Name
+				f.test.SetAmbiguousFailure(c, true)
+				f.test.SetCompetingFailure(c, mayFail[1].Span, mayFail[1].Name)
 			} else if len(mayFail) == 1 && checkIdx < len(f.test.Checks) {
 				c := f.test.Checks[checkIdx]
-				if c.BroadFailure && c.CompetingFailure == nil {
+				comp, _ := f.test.CompetingFailure(c)
+				if f.test.IsBroadFailure(c) && comp == nil {
 					if sp, label, ok := findCompetingInOperation(f.p, f.u, mayFail[0]); ok {
-						c.CompetingFailure = &sp
-						c.CompetingFailureLabel = label
+						f.test.SetCompetingFailure(c, sp, label)
 					}
 				}
 			}
