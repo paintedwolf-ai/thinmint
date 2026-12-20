@@ -198,6 +198,7 @@ func TestRM01NestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
 		"nested.test.ts": `import { expect, test } from 'vitest';
 
 function exists(p: string): boolean { return p.length > 0; }
+function recordSideEffect(v: boolean): void {}
 
 test("bare expect is inert", () => {
   expect(exists("a"));
@@ -206,12 +207,67 @@ test("bare expect is inert", () => {
 test("nested expect preserves inner check", () => {
   expect(expect(exists("a")).toBe(false));
 });
+
+test("nested expect preserves additional argument evaluation", () => {
+  expect(expect(exists("a")).toBe(false), recordSideEffect(true));
+});
+
+test("shadowed expect is not treated as inert framework builder", () => {
+  const expect = (v: unknown, extra?: unknown) => recordSideEffect(Boolean(v) || Boolean(extra));
+  expect(exists("a"), true);
+});
+`,
+		"AssertThatTest.java": `import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AssertThatTest {
+    @Test
+    void bareBoundAssertThatIsInert() {
+        assertThat(compute());
+    }
+    int compute() { return 1; }
+}
+`,
+		"UserAssertThatTest.java": `import org.junit.jupiter.api.Test;
+
+class UserAssertThatTest {
+    void assertThat(int v) { if (v != 1) throw new AssertionError(); }
+    int compute() { return 1; }
+
+    @Test
+    void userDefinedAssertThatIsNotInert() {
+        assertThat(compute());
+    }
+}
+`,
+		"tests/ShadowedExpectTest.php": `<?php
+function expect($value) {
+    if (!$value) { throw new RuntimeException("failed"); }
+}
+
+test('shadowed php expect is not inert', function () {
+    expect(compute());
+});
 `,
 	}
 	r := scanAllRules(t, files)
 
 	if cf := hasCannotFail(findingsForTest(r, "bare expect is inert")); !slices.Contains(cf, "T408") {
 		t.Errorf("bare expect is inert: want T408 cannot_fail, got %v", cf)
+	}
+	if cf := hasCannotFail(findingsForTest(r, "AssertThatTest.bareBoundAssertThatIsInert")); !slices.Contains(cf, "T408") {
+		t.Errorf("AssertThatTest.bareBoundAssertThatIsInert: want T408 cannot_fail, got %v", cf)
+	}
+	for _, name := range []string{
+		"nested expect preserves inner check",
+		"nested expect preserves additional argument evaluation",
+		"shadowed expect is not treated as inert framework builder",
+		"UserAssertThatTest.userDefinedAssertThatIsNotInert",
+		"shadowed php expect is not inert",
+	} {
+		if cf := hasCannotFail(findingsForTest(r, name)); slices.Contains(cf, "T408") {
+			t.Errorf("%s: unexpected T408 cannot_fail in %v", name, cf)
+		}
 	}
 	if cf := hasCannotFail(findingsForTest(r, "nested expect preserves inner check")); len(cf) > 0 {
 		t.Errorf("nested expect preserves inner check: unexpected cannot_fail %v (should not fire T408 or T702)", cf)
