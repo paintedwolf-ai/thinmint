@@ -62,13 +62,19 @@ type Exit struct {
 	Caught        bool
 }
 
-// IsIdle derives whether c is unreachable from typed Regions and Exits:
-// either c lies inside an uninvoked region, an exit precedes c in its own
-// region, or an unconditional exit precedes c in an enclosing active region
-// without crossing a handler or cleanup boundary.
-func (t *Test) IsIdle(c *Check) bool {
+// CheckReachability derives whether c is reachable from typed Regions, Exits,
+// and modeled path membership:
+//   - A check inside an uninvoked region is definitely unreachable (false, true).
+//   - A check executed on any modeled path is definitely reachable (true, true).
+//   - If declaration analysis is incomplete or any modeled path is Unknown and
+//     no modeled path executes c, reachability is unknown (false, false).
+//   - Otherwise, if an exit precedes c in its region (or an enclosing active
+//     region without crossing a handler/cleanup boundary), or every modeled
+//     path exits via return/fail/skip/uncaught throw before c, c is definitely
+//     unreachable (false, true).
+func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if t == nil || c == nil {
-		return false
+		return true, true
 	}
 	ord, hasOrd := t.checkOrder[c]
 	for _, r := range t.Regions {
@@ -77,21 +83,75 @@ func (t *Test) IsIdle(c *Check) bool {
 		}
 		for cur := r; cur != nil; cur = cur.Parent {
 			if cur.Kind == "uninvoked" {
-				return true
-			}
-			if hasOrd {
-				for _, ex := range cur.Exits {
-					if (cur == r || ex.Unconditional) && ex.Order < ord {
-						return true
-					}
-				}
+				return false, true
 			}
 			if cur.Kind == "cleanup" || cur.Kind == "handler" {
 				break
 			}
 		}
 	}
-	return false
+	if len(t.Paths) > 0 {
+		anyUnknown := false
+		for _, p := range t.Paths {
+			if slices.Contains(p.Checks, c) {
+				return true, true
+			}
+			if p.Unknown || p.Construct {
+				anyUnknown = true
+			}
+		}
+		if t.Widest() == DeclarationExtent || anyUnknown {
+			return false, false
+		}
+		if hasOrd {
+			allExitedBefore := true
+			for _, p := range t.Paths {
+				exitedBefore := false
+				for _, ex := range p.Exits {
+					if ex == nil {
+						continue
+					}
+					if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+						exitedBefore = true
+						break
+					}
+				}
+				if !exitedBefore {
+					allExitedBefore = false
+					break
+				}
+			}
+			if allExitedBefore {
+				return false, true
+			}
+		}
+	} else if t.Widest() == DeclarationExtent {
+		return false, false
+	}
+	if hasOrd {
+		for _, r := range t.Regions {
+			if !slices.Contains(r.Checks, c) {
+				continue
+			}
+			for cur := r; cur != nil; cur = cur.Parent {
+				for _, ex := range cur.Exits {
+					if (cur == r || ex.Unconditional) && ex.Order < ord {
+						return false, true
+					}
+				}
+				if cur.Kind == "cleanup" || cur.Kind == "handler" {
+					break
+				}
+			}
+		}
+	}
+	return true, true
+}
+
+// IsIdle reports whether c is definitely unreachable.
+func (t *Test) IsIdle(c *Check) bool {
+	reachable, known := t.CheckReachability(c)
+	return known && !reachable
 }
 
 // IsUnsettled reports whether c lies inside an unsettled detached region.

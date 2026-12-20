@@ -108,7 +108,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				r.failed = true
 				r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
 			case "check":
-				r.Checks = append(r.Checks, i.check)
+				if !r.Construct {
+					r.Checks = append(r.Checks, i.check)
+				}
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
 					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
 						r.exit = "throw"
