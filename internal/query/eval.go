@@ -562,7 +562,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			}
 			b := e.budget
 			t := e.test(body, &child)
-			if e.budget >= 0 && len(e.cache) < 4096 {
+			if e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
