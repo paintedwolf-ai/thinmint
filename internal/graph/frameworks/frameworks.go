@@ -286,7 +286,7 @@ func (s *Set) HasEntry(surface string, match func(Entry) bool) bool {
 //go:embed tables/*.yaml
 var builtin embed.FS
 
-var sources = func() []source {
+var sources = func() []docload.Source {
 	entries, err := builtin.ReadDir("tables")
 	if err != nil {
 		panic(err)

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 const SchemaVersion = "thinmint.rules/v1"
@@ -88,8 +90,9 @@ func (c *compiler) attempt(path string, fn func()) {
 }
 
 func Compile(src []Source, reg Registry) (*Plan, error) {
-	if len(src) == 0 || len(src) > maxModules {
-		return nil, errors.New("expected 1 to 128 modules")
+	lim := docload.DefaultLimits()
+	if len(src) == 0 || len(src) > lim.MaxModules {
+		return nil, fmt.Errorf("expected 1 to %d modules", lim.MaxModules)
 	}
 	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
 	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
@@ -98,7 +101,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	sort.Slice(src, func(i, j int) bool { return src[i].Name < src[j].Name })
 	for _, f := range src {
 		total += len(f.Data)
-		if total > maxBundle {
+		if total > lim.MaxBundle {
 			return nil, errors.New("bundle exceeds 8 MiB")
 		}
 		if _, exists := p.SourceDigests[f.Name]; exists {
