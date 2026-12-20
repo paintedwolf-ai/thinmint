@@ -4,7 +4,7 @@ rules:
   title: Checks depend on a nonempty iteration
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.paths
     as: route
@@ -26,11 +26,110 @@ rules:
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_loop.py: |
+        def test_items():
+            assert rows
+            for item in rows:
+                assert item
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      rows_test.go: |
+        package p
+        import "testing"
+        func TestRows(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row == nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      rows_test.go: |
+        package p
+        import "testing"
+        func TestRows(t *testing.T) {
+            rows := fetch()
+            if len(rows) == 0 {
+                t.Fatal()
+            }
+            for _, row := range rows {
+                if row == nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      rows_loop.test.ts: |
+        test("rows", () => {
+            const rows = fetch();
+            for (const row of rows) {
+                expect(row).toBeTruthy();
+            }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      rows_loop.test.ts: |
+        test("rows", () => {
+            const rows = fetch();
+            expect(rows.length).toBeGreaterThan(0);
+            for (const row of rows) {
+                expect(row).toBeTruthy();
+            }
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    files:
+      lib.rs: |
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row.valid());
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      lib.rs: |
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            assert_ne!(rows.len(), 0);
+            for row in rows {
+                assert!(row.valid());
+            }
+        }
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -46,11 +145,29 @@ rules:
   witness: source_span
   risk: If the inputs are empty, every modeled assertion passes without invoking its predicate.
   advice: Check a required result or cardinality if the operation must return something.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_univ.py: |
+        def test_all_pos():
+            rows = fetch()
+            assert not any(row < 1 for row in rows)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_univ.py: |
+        def test_all_pos():
+            rows = fetch()
+            assert len(rows) > 0
+            assert not any(row < 1 for row in rows)
 - id: T636
   title: Ambient switch skips every check
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.paths
     as: route
@@ -63,11 +180,33 @@ rules:
   witness: feasible_path
   risk: Returning early on an environment or platform switch reports a pass instead of a skip.
   advice: Use the framework's skip helper instead of returning early.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_env.py: |
+        import os
+        def test_env_return():
+            if os.environ.get("CI"):
+                return
+            assert compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        import os
+        import pytest
+        def test_env_skip():
+            if os.environ.get("CI"):
+                pytest.skip("ci")
+            assert compute() == 1
 - id: T637
   title: Marked test passes whether or not it fails
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -75,14 +214,33 @@ rules:
       all:
       - fact: [lenient_mark, test]
       - fact: [reachable, item]
-  witness: source_span
+  witness: paired_slice
   risk: This test carries a lenient expected-failure mark without strict=True (project configuration such as xfail_strict is not read), so it passes whether or not it fails.
   advice: Set strict=True on the mark or remove it once the defect is fixed.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_xfail.py: |
+        import pytest
+        @pytest.mark.xfail
+        def test_lenient():
+            assert compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_xfail.py: |
+        import pytest
+        @pytest.mark.xfail(strict=True)
+        def test_strict():
+            assert compute() == 1
 - id: T638
   title: Iteration can stop before the expected items
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -96,6 +254,90 @@ rules:
             all:
             - fact: [truncating_loop, loop]
             - fact: [contains, loop.checks, item]
-  witness: source_span
+  witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_zip_short():
+            items = collect(1)
+            for got, want in zip(items, [1, 2]):
+                assert got == want
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_zip_strict():
+            items = collect(1)
+            for got, want in zip(items, [1, 2], strict=True):
+                assert got == want
+- id: T639
+  title: Checks hold for an empty result
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.operations
+    as: op
+    where:
+      all:
+      - fact: [production, op]
+      - fact: [closed_checks, test]
+      - exists:
+          from: op.results
+          as: res
+          where:
+            all:
+            - not:
+                fact: [reached, test, res]
+            - exists:
+                from: test.checks
+                as: item
+                where:
+                  all:
+                  - fact: [reachable, item]
+                  - any:
+                    - all:
+                      - fact: [universal, item]
+                      - fact: [contains, item.slice.values, res]
+                    - exists:
+                        from: test.loops
+                        as: loop
+                        where:
+                          all:
+                          - fact: [contains, loop.checks, item]
+                          - fact: [depends_on, loop.element, res]
+            - every:
+                from: test.checks
+                as: item
+                where:
+                  any:
+                  - all:
+                    - not:
+                        fact: [contains, item.slice.values, res]
+                    - not:
+                        fact: [depends_on, item.subject, res]
+                  - fact: [universal, item]
+                  - exists:
+                      from: test.loops
+                      as: loop
+                      where:
+                        all:
+                        - fact: [contains, loop.checks, item]
+                        - fact: [depends_on, loop.element, res]
+  witness: effect_trace
+  risk: Every modeled check on this production result runs only inside an iteration or universal quantifier over it, so an empty result still passes.
+  advice: Assert the expected size or at least one expected element before iterating.

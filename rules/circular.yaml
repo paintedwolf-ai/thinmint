@@ -4,7 +4,7 @@ rules:
   title: Lookup supplies its own positive cases
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -30,7 +30,7 @@ rules:
   title: Membership in the iterated collection
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item

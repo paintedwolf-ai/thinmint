@@ -185,7 +185,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity risk advice select witness observation examples")
+		s.keys("id title scope severity claim risk advice select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -193,21 +193,22 @@ func (c *compiler) define(s *syntax, kind string) {
 		if len(p.Rules) >= 512 {
 			s.fail("too many rules")
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: s.get("witness").str()}
-		if o := s.object["observation"]; o != nil {
-			var ok bool
-			r.Observation, ok = o.scalar.(bool)
-			if !ok {
-				o.fail("observation must be boolean")
-			}
+		claim := s.get("claim").str()
+		if claim != "cannot_fail" && claim != "admits" {
+			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
 		}
+		witness := s.get("witness").str()
+		if claim == "admits" && witness == "source_span" {
+			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
+		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect files witness")
+				item.keys("name surface expect files target span witness")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -228,6 +229,12 @@ func (c *compiler) define(s *syntax, kind string) {
 				for fpath, bodyNode := range filesNode.object {
 					ex.Files[fpath] = bodyNode.str()
 				}
+				if tgt := item.object["target"]; tgt != nil {
+					ex.Target = tgt.str()
+				}
+				if sp := item.object["span"]; sp != nil {
+					ex.Span = sp.str()
+				}
 				if w := item.object["witness"]; w != nil {
 					ex.Witness = w.str()
 				}
@@ -239,7 +246,6 @@ func (c *compiler) define(s *syntax, kind string) {
 		}
 		p.Rules = append(p.Rules, r)
 		raw := s.plain().(map[string]any)
-		raw["observation"] = r.Observation
 		p.raw[name] = raw
 	} else {
 		s.keys("name params where")

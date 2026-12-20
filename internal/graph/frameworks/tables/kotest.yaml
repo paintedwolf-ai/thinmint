@@ -54,17 +54,17 @@ names:
   shouldHaveSize: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
   shouldHaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeEmpty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
-  shouldNotBeEmpty: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  shouldNotBeEmpty: {effect: check, kind: nonempty, operands: {actual: 0}, fatal: true}
   shouldBeInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, short: condition, fatal: true}
   shouldBeGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeGreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
   shouldMatch: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, fatal: true}
-  shouldThrow: {effect: check, kind: throws, rest: true, fatal: true}
-  shouldThrowExactly: {effect: check, kind: throws, rest: true, fatal: true}
-  shouldThrowAny: {effect: check, kind: throws, rest: true, fatal: true}
-  shouldThrowMessage: {effect: check, kind: throws, rest: true, fatal: true}
+  shouldThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
+  shouldThrowExactly: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
+  shouldThrowAny: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
+  shouldThrowMessage: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
   shouldNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   shouldNotThrowAny: {effect: check, kind: condition, rest: true, fatal: true}
   fail: {effect: failure, fatal: true}

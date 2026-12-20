@@ -193,12 +193,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		case "accepts":
 			mode := x[2].(string)
-			ans, ok := replacement(v, other.(*graph.Value), mode)
-			if ok {
+			ans, tr := replacementTruth(v, other.(*graph.Value), mode)
+			if tr == query.True {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
-				return query.True
 			}
-			return query.Unknown
+			return tr
 		case "strict_subset":
 			return a.strictSubset(n, x[1].(*node))
 		case "varying_input", "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
@@ -244,6 +243,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
 				return query.True
+			}
+			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
+				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
+					return query.True
+				}
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
