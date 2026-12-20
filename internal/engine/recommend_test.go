@@ -405,4 +405,33 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	if got, ok := replayAlternativeForSubject(newArena(), testContra, subjObj); ok {
 		t.Fatalf("contradictory member types must withhold, got %+v", got)
 	}
+
+	// 9. Paired nonempty (isNotEmpty) vs present (isNotNull) for collection and text:
+	// nonempty MUST reject [] and "" and admit [""] / "a", while present admits [] / "".
+	subjCol := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	testColNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjCol}}}}
+	if got, ok := replayAlternativeForSubject(newArena(), testColNonEmpty, subjCol); !ok || got.Kind != "collection" || got.Raw == "[]" || got.Raw != `[""]` {
+		t.Fatalf("nonempty collection must reject [] and return [\"\"], got %+v (ok=%v)", got, ok)
+	}
+	testColPresent := &graph.Test{Checks: []*graph.Check{{Kind: "present", Operands: []*graph.Value{subjCol}}}}
+	if got, ok := replayAlternativeForSubject(newArena(), testColPresent, subjCol); !ok || got.Kind != "collection" || got.Raw != "[]" {
+		t.Fatalf("present collection expected [], got %+v (ok=%v)", got, ok)
+	}
+
+	subjTxt := &graph.Value{Kind: "call", Name: "label", Type: "text"}
+	testTxtNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjTxt}}}}
+	if got, ok := replayAlternativeForSubject(newArena(), testTxtNonEmpty, subjTxt); !ok || got.Kind != "text" || got.Raw == "" || got.Raw != "a" {
+		t.Fatalf("nonempty text must reject \"\" and return \"a\", got %+v (ok=%v)", got, ok)
+	}
+	testTxtPresent := &graph.Test{Checks: []*graph.Check{{Kind: "present", Operands: []*graph.Value{subjTxt}}}}
+	if got, ok := replayAlternativeForSubject(newArena(), testTxtPresent, subjTxt); !ok || got.Kind != "text" || got.Raw != "" {
+		t.Fatalf("present text expected \"\", got %+v (ok=%v)", got, ok)
+	}
+
+	// Ambiguous kind (number) under nonempty -> MUST abstain (Unknown).
+	subjNum := &graph.Value{Kind: "call", Name: "count", Type: "number"}
+	testNumNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjNum}}}}
+	if got, ok := replayAlternativeForSubject(newArena(), testNumNonEmpty, subjNum); ok {
+		t.Fatalf("nonempty on ambiguous number kind must abstain, got %+v", got)
+	}
 }

@@ -58,6 +58,17 @@ func (p constraint) eval(x answer) query.Truth {
 	switch p.op {
 	case "present":
 		return query.True
+	case "nonempty":
+		switch x.Kind {
+		case "text":
+			return truth(x.Raw != "")
+		case "collection":
+			var items []json.RawMessage
+			if json.Unmarshal([]byte(x.Raw), &items) == nil {
+				return truth(len(items) > 0)
+			}
+		}
+		return query.Unknown
 	case "falsy":
 		switch x.Kind {
 		case "bool", "number", "text":
@@ -202,7 +213,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
-	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "truthy") {
+	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "nonempty" || c.Kind == "truthy") {
 		return v, constraint{op: c.Kind}, true
 	}
 	if len(c.Operands) != 2 {

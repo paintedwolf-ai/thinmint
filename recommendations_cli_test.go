@@ -1087,3 +1087,98 @@ def test_impure_contents():
 		}
 	}
 }
+
+func TestEndToEndIsNotEmptyVsIsNotNullReplay(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	javaProd := `package demo;
+public class Cart {
+    public static String[] items() { return new String[]{"a", "b"}; }
+    public static String label() { return "ok"; }
+}
+`
+	javaTest := `package demo;
+import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
+
+public class CartTest {
+    @Test
+    void testListNotEmpty() {
+        assertThat(Cart.items()).isNotEmpty();
+    }
+    @Test
+    void testListNotNull() {
+        assertThat(Cart.items()).isNotNull();
+    }
+    @Test
+    void testStringNotEmpty() {
+        assertThat(Cart.label()).isNotEmpty();
+    }
+    @Test
+    void testStringNotNull() {
+        assertThat(Cart.label()).isNotNull();
+    }
+}
+`
+	if err := os.WriteFile(filepath.Join(repo, "Cart.java"), []byte(javaProd), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "CartTest.java"), []byte(javaTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "Cart.java", "CartTest.java")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]*engine.Witness{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim != "admits" || f.Witness == nil {
+				continue
+			}
+			if _, ok := seen[g.Test]; !ok {
+				seen[g.Test] = f.Witness
+			}
+		}
+	}
+	for _, name := range []string{"testListNotEmpty", "testListNotNull", "testStringNotEmpty", "testStringNotNull"} {
+		w, ok := seen[name]
+		if !ok || !w.Validated {
+			t.Fatalf("expected validated admits witness for %s, got %+v (all=%+v)", name, w, seen)
+		}
+		switch name {
+		case "testListNotEmpty":
+			if w.ValidatedValue == "[]" {
+				t.Fatalf("isNotEmpty() on array must NEVER claim [] passes: %+v", w)
+			}
+		case "testListNotNull":
+			if w.ValidatedValue != "[]" {
+				t.Fatalf("isNotNull() on array expected [] witness, got %+v", w)
+			}
+		case "testStringNotEmpty":
+			if w.ValidatedValue == "" {
+				t.Fatalf("isNotEmpty() on String must NEVER claim \"\" passes: %+v", w)
+			}
+		case "testStringNotNull":
+			if w.ValidatedValue != "" {
+				t.Fatalf("isNotNull() on String expected \"\" witness, got %+v", w)
+			}
+		}
+	}
+}
