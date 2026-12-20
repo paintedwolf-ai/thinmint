@@ -15,6 +15,29 @@ rules:
   witness: typed_value
   risk: The displayed fixed text passes every modeled fragment check for this example.
   advice: If order or association matters, verify which record owns each value.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t203.py: |
+        from prod import tag
+        def test_frag():
+            assert "a" in tag("a")
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t203.py: |
+        from prod import tag
+        def test_full():
+            assert tag("a") == "a!"
 - id: T607
   title: Membership supplied by the fixture
   scope: test
@@ -42,6 +65,27 @@ rules:
   witness: paired_slice
   risk: A literal in the collection already supplies the searched value.
   advice: Verify membership in the result produced by the operation.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_t607.py: |
+        def test_fixture_member():
+            xs = [1, 2]
+            assert 1 in xs
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t607.py: |
+        from prod import bump
+        def test_computed_member():
+            xs = [1, 2]
+            assert bump(1) in xs
 - id: T614
   title: Only the input is asserted
   scope: test
@@ -69,3 +113,30 @@ rules:
   witness: effect_trace
   risk: The checks revalidate the supplied input while the pure operation's output can change.
   advice: Assert the relation between input and result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t614.py: |
+        from prod import bump
+        def test_input_only():
+            a = 1
+            x = bump(a)
+            assert a == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t614.py: |
+        from prod import bump
+        def test_output():
+            a = 1
+            x = bump(a)
+            assert x == 2

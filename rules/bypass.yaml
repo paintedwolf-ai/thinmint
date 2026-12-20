@@ -44,6 +44,87 @@ rules:
             assert rows
             for item in rows:
                 assert item
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      rows_test.go: |
+        package p
+        import "testing"
+        func TestRows(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row == nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      rows_test.go: |
+        package p
+        import "testing"
+        func TestRows(t *testing.T) {
+            rows := fetch()
+            if len(rows) == 0 {
+                t.Fatal()
+            }
+            for _, row := range rows {
+                if row == nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      rows_loop.test.ts: |
+        test("rows", () => {
+            const rows = fetch();
+            for (const row of rows) {
+                expect(row).toBeTruthy();
+            }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      rows_loop.test.ts: |
+        test("rows", () => {
+            const rows = fetch();
+            expect(rows.length).toBeGreaterThan(0);
+            for (const row of rows) {
+                expect(row).toBeTruthy();
+            }
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    files:
+      lib.rs: |
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row.valid());
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      lib.rs: |
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            assert_ne!(rows.len(), 0);
+            for row in rows {
+                assert!(row.valid());
+            }
+        }
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
