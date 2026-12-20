@@ -37,15 +37,6 @@ func newArena() *arena {
 	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, checkOwner: map[*graph.Check]*graph.Test{}, answers: map[string]answer{}}
 }
 
-func (a *arena) isIdle(c *graph.Check) bool {
-	if a == nil || c == nil {
-		return false
-	}
-	if t := a.checkOwner[c]; t != nil {
-		return t.IsIdle(c)
-	}
-	return false
-}
 func (a *arena) make(kind string, x any) *node {
 	a.n++
 	n := &node{Type: kind, ID: fmt.Sprintf("%s%d", kind, a.n), Fields: fields{}, Data: x}
