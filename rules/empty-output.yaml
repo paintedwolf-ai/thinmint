@@ -22,7 +22,7 @@ rules:
     files:
       prod.py: |
         def tag(x):
-            return x + "!"
+            return str(x + "!")
       test_empty_out.py: |
         from prod import tag
         def test_only_excludes():
@@ -34,7 +34,7 @@ rules:
     files:
       prod.py: |
         def tag(x):
-            return x + "!"
+            return str(x + "!")
       test_empty_out.py: |
         from prod import tag
         def test_checks_content():
