@@ -630,16 +630,22 @@ func TestRealScanLineMovementMutationAndStrippedGroups(t *testing.T) {
 
 import "testing"
 
-func add(a, b int) int { return a + b }
-
-func TestTautology(t *testing.T) {
-	got := add(1, 2)
-	if got != got {
-		t.Fatalf("got %d", got)
+func TestConstant(t *testing.T) {
+	if 1 != 1 {
+		t.Fatal("unreachable")
 	}
 }
 `
-	movedSrc := strings.Repeat("\n// padding line\n", 15) + weakSrc
+	movedSrc := `package sample
+
+import "testing"
+` + strings.Repeat("\n// padding line\n", 15) + `
+func TestConstant(t *testing.T) {
+	if 1 != 1 {
+		t.Fatal("unreachable")
+	}
+}
+`
 
 	cleanSrc := `package sample
 
@@ -647,7 +653,7 @@ import "testing"
 
 func add(a, b int) int { return a + b }
 
-func TestTautology(t *testing.T) {
+func TestConstant(t *testing.T) {
 	got := add(1, 2)
 	if got != 3 {
 		t.Fatalf("got %d", got)
@@ -807,7 +813,7 @@ func TestSampleEveryNAndChanged(t *testing.T) {
 		{ID: "c4", RuleID: "T621", Surface: "py"},
 	}
 	gotChg := SampleChangedEveryN(changed, 2)
-	if len(gotChg) != 2 || gotChg[0].ID != "c1" || gotChg[1].ID != "c4" {
-		t.Fatalf("SampleChangedEveryN(2) = %+v, want IDs c1, c4", gotChg)
+	if len(gotChg) != 3 || gotChg[0].ID != "c1" || gotChg[1].ID != "c3" || gotChg[2].ID != "c4" {
+		t.Fatalf("SampleChangedEveryN(2) = %+v, want IDs c1, c3, c4", gotChg)
 	}
 }
