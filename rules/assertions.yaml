@@ -38,6 +38,45 @@ rules:
   witness: source_span
   risk: Multiple distinct answers pass the same presence checks.
   advice: Consider whether an unrelated value would pass.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_t103.py: |
+        from prod import tag
+        def test_presence_only():
+            assert tag("a") is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_t103.py: |
+        from prod import tag
+        def test_checks_value():
+            assert tag("a") == "a!"
+  - name: js_match
+    surface: js
+    expect: match
+    files:
+      test_t103.test.js: |
+        test("presence", () => {
+          expect(tag("a")).toBeDefined();
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      test_t103.test.js: |
+        test("value", () => {
+          expect(tag("a")).toBe("a!");
+        });
 - id: T201
   title: Literal membership
   scope: test
@@ -119,6 +158,29 @@ rules:
   witness: typed_value
   risk: One supplied argument can pass unchanged.
   advice: Verify the required transformation.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_t301.py: |
+        from prod import tag
+        def test_echo():
+            assert "red" in tag("red")
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_t301.py: |
+        from prod import tag
+        def test_transformed():
+            assert "red!" in tag("red")
 - id: T302
   title: Repeated computation
   scope: test
@@ -407,6 +469,35 @@ rules:
   witness: source_span
   risk: This check searches the result for an argument supplied to the call. Other checks may still constrain the result.
   advice: Check a property that distinguishes correct output from an echo.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+        def tag(x):
+            return str(x + "!")
+      test_t310.py: |
+        from prod import bump, tag
+        def test_echo_alongside_independent():
+            assert bump(1) == 2
+            assert "red" in tag("red")
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+        def tag(x):
+            return str(x + "!")
+      test_t310.py: |
+        from prod import bump, tag
+        def test_transformed_alongside_independent():
+            assert bump(1) == 2
+            assert "red!" in tag("red")
 - id: T655
   title: Snapshot has no tracked expectation
   scope: test
@@ -423,3 +514,22 @@ rules:
   witness: paired_slice
   risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
   advice: Commit the expected snapshot file or replace it with an explicit inline assertion.
+  examples:
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      ui.test.ts: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ui.test.ts: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+      __snapshots__/ui.test.ts.snap: |
+        exports[`snap 1`] = `"ok"`;

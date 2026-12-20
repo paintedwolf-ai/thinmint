@@ -17,6 +17,33 @@ rules:
   witness: observation_trace
   risk: These calls use different inputs but check only type or presence. They may miss a mix-up between results.
   advice: If the contract includes content, check a property that distinguishes the intended result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def parse(x):
+            return x
+      test_parse.py: |
+        from lib import parse
+        def test_distinct():
+            assert parse("a") is not None
+            assert parse("b") is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def parse(x):
+            return x
+      test_parse.py: |
+        from lib import parse
+        def test_content():
+            x = parse("a")
+            assert x is not None
+            assert x.id == "a"
+            assert parse("b") is not None
 - id: T701
   title: Result and fields checked only by type
   scope: test
@@ -32,6 +59,70 @@ rules:
   witness: observation_trace
   risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
   advice: If the operation should preserve or transform data, check the resulting values against the input.
+  examples:
+  - name: js_match
+    surface: js
+    expect: match
+    files:
+      test.test.js: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      test.test.js: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      test.test.ts: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      test.test.ts: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    files:
+      test.test.tsx: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      test.test.tsx: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
 - id: T702
   title: Only execution is checked
   scope: test

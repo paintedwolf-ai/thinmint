@@ -27,6 +27,33 @@ rules:
   witness: typed_value
   risk: Independent checks leave this output constrained only by literal membership. The example passes those searches without requiring the rest of the output.
   advice: Check the parsed result or the association between the fragments on this output.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_mixed.py: |
+        def test_case():
+            assert parse(2) == 4
+            assert "alpha" in emit(2)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_mixed.py: |
+        def test_case():
+            assert parse(2) == 4
+            assert emit(2) == "alpha"
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_mixed.py: |
+        def test_case():
+            assert parse(2) == 4
+            out = emit(2)
+            verify(out)
+            assert "alpha" in out
 - id: T671
   title: Size bounds admit an empty result
   scope: test
@@ -44,3 +71,30 @@ rules:
   witness: typed_value
   risk: Both zero and one satisfy these size bounds. No modeled check requires an element.
   advice: If results must be retained, assert the identity of an expected element.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_bound.py: |
+        def test_case():
+            rows = fetch()
+            assert len(rows) < 4
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_bound.py: |
+        def test_case():
+            rows = fetch()
+            assert len(rows) < 4
+            assert len(rows) > 0
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_bound.py: |
+        def test_case():
+            rows = fetch()
+            verify(rows)
+            assert len(rows) < 4

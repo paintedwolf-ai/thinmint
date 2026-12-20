@@ -1113,7 +1113,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 	}
 
-	// WB05: bundled rules carry inline examples across test, assertion, and change scopes that all pass.
+	// WB05: derive example obligations from the live catalog and capability matrix.
 	bundled, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
@@ -1122,8 +1122,34 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundledRep.Total < 70 || bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
-		t.Fatalf("expected all bundled inline examples to pass (>=70), got %+v", bundledRep)
+	if bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+		t.Fatalf("bundled inline examples failed (%d/%d passed): %+v", bundledRep.Passed, bundledRep.Total, bundledRep.Failures)
+	}
+	if len(bundledRep.Coverage) != len(bundled.Rules) {
+		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
+	}
+	coveredSurfaces := map[string]bool{}
+	migratedRules, unknownRules := 0, 0
+	for _, cov := range bundledRep.Coverage {
+		if len(cov.SupportedSurfaces) == 0 {
+			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
+		}
+		if cov.Examples == 0 {
+			continue
+		}
+		migratedRules++
+		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
+			t.Errorf("migrated rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
+		}
+		if cov.HasUnknown {
+			unknownRules++
+		}
+		for _, s := range cov.CoveredSurfaces {
+			coveredSurfaces[s] = true
+		}
+	}
+	if migratedRules == 0 || unknownRules == 0 || len(coveredSurfaces) < 6 {
+		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
 	compileOne := func(t *testing.T, yamlText string) *query.Plan {
@@ -1478,6 +1504,58 @@ rules:
 		zeroPlan := compileOne(t, zeroYAML)
 		if rep, err := engine.TestRuleExamples(zeroPlan, engine.Options{RequireExamples: true}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "no_examples" {
 			t.Fatalf("expected no_examples failure under RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+
+		// 1b. Removing either half of a required positive/control pair MUST fail under RequireExamples.
+		mkPairRule := func(includeMatch, includeControl bool) string {
+			var b strings.Builder
+			b.WriteString(`schema: thinmint.rules/v1
+rules:
+  - id: PairReq
+    title: Constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+`)
+			if includeMatch {
+				b.WriteString(`      - name: py_match
+        surface: py
+        expect: match
+        files:
+          test_p.py: |
+            def test_p():
+                assert True
+`)
+			}
+			if includeControl {
+				b.WriteString(`      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_p.py: |
+            def test_p():
+                assert compute() == 1
+`)
+			}
+			return b.String()
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(true, true)), engine.Options{RequireExamples: true}); err != nil || rep.Passed != 2 || len(rep.Failures) != 0 {
+			t.Fatalf("expected full pair to pass RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(false, true)), engine.Options{RequireExamples: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].Got != "missing_positive" {
+			t.Fatalf("expected removing positive to fail with missing_positive, got rep=%+v err=%v", rep, err)
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(true, false)), engine.Options{RequireExamples: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].Got != "missing_control" {
+			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
 		}
 
 		// 2. Capability-matrix surface rejection: lenient_mark requires lenient_marks, which go lacks.

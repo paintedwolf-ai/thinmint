@@ -1461,11 +1461,26 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
+// RuleExampleCoverage reports live-catalog and capability-matrix example
+// coverage for one rule.
+type RuleExampleCoverage struct {
+	RuleID            string   `json:"rule_id"`
+	Scope             string   `json:"scope"`
+	Examples          int      `json:"examples"`
+	HasMatch          bool     `json:"has_match"`
+	HasControl        bool     `json:"has_control"`
+	HasUnknown        bool     `json:"has_unknown"`
+	SupportedSurfaces []string `json:"supported_surfaces"`
+	CoveredSurfaces   []string `json:"covered_surfaces,omitempty"`
+	MissingSurfaces   []string `json:"missing_surfaces,omitempty"`
+}
+
 // ExampleTestReport summarizes running inline rule examples in memory.
 type ExampleTestReport struct {
-	Total    int              `json:"total"`
-	Passed   int              `json:"passed"`
-	Failures []ExampleFailure `json:"failures,omitempty"`
+	Total    int                   `json:"total"`
+	Passed   int                   `json:"passed"`
+	Failures []ExampleFailure      `json:"failures,omitempty"`
+	Coverage []RuleExampleCoverage `json:"coverage,omitempty"`
 }
 
 // TestRuleExamples runs every inline example on every rule in p in memory,
@@ -1479,14 +1494,40 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		conventions = frameworks.Builtin()
 	}
 	reg := Registry()
+	allSurfaces := graph.SurfacesWith(conventions)
 	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
-	for _, s := range graph.SurfacesWith(conventions) {
+	for _, s := range allSurfaces {
 		surfaceCaps[s.Name] = s.Capabilities
 	}
 	rep := &ExampleTestReport{}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
+		}
+		reqCaps := map[string]bool{}
+		for _, f := range p.RulePositiveFacts(rule.ID) {
+			if meta, ok := reg.FactDocs[f]; ok && meta.Capability != "" {
+				reqCaps[meta.Capability] = true
+			}
+		}
+		var supportedSurfaces []string
+		for _, s := range allSurfaces {
+			ok := true
+			for capID := range reqCaps {
+				if st, exists := s.Capabilities[capID]; exists && !st.Supported {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				supportedSurfaces = append(supportedSurfaces, s.Name)
+			}
+		}
+		cov := RuleExampleCoverage{
+			RuleID:            rule.ID,
+			Scope:             rule.Scope,
+			Examples:          len(rule.Examples),
+			SupportedSurfaces: supportedSurfaces,
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++
@@ -1496,15 +1537,21 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				Got:    "no_examples",
 				Detail: "rule has no inline examples",
 			})
+			cov.MissingSurfaces = append([]string(nil), supportedSurfaces...)
+			rep.Coverage = append(rep.Coverage, cov)
 			continue
 		}
-		reqCaps := map[string]bool{}
-		for _, f := range p.RulePositiveFacts(rule.ID) {
-			if meta, ok := reg.FactDocs[f]; ok && meta.Capability != "" {
-				reqCaps[meta.Capability] = true
-			}
-		}
+		surfMatch := map[string]bool{}
+		surfControl := map[string]bool{}
 		for _, ex := range rule.Examples {
+			switch ex.Expect {
+			case "match":
+				cov.HasMatch = true
+			case "clear":
+				cov.HasControl = true
+			case "unknown":
+				cov.HasUnknown = true
+			}
 			rep.Total++
 			fail := func(got, detail string) {
 				rep.Failures = append(rep.Failures, ExampleFailure{
@@ -1806,8 +1853,41 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					continue
 				}
 			}
+			if ex.Expect == "match" {
+				surfMatch[ex.Surface] = true
+			} else if ex.Expect == "clear" {
+				surfControl[ex.Surface] = true
+			}
 			rep.Passed++
 		}
+		for _, s := range supportedSurfaces {
+			if surfMatch[s] && surfControl[s] {
+				cov.CoveredSurfaces = append(cov.CoveredSurfaces, s)
+			} else {
+				cov.MissingSurfaces = append(cov.MissingSurfaces, s)
+			}
+		}
+		if o.RequireExamples {
+			if !cov.HasMatch {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID: rule.ID,
+					Expect: "match",
+					Got:    "missing_positive",
+					Detail: "rule has no expect: match example",
+				})
+			}
+			if !cov.HasControl {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID: rule.ID,
+					Expect: "clear",
+					Got:    "missing_control",
+					Detail: "rule has no expect: clear example",
+				})
+			}
+		}
+		rep.Coverage = append(rep.Coverage, cov)
 	}
 	return rep, nil
 }

@@ -202,3 +202,28 @@ rules:
   witness: paired_slice
   risk: The tolerance admits a distinct candidate such as zero or an input argument.
   advice: Tighten the tolerance so distinct candidates fail the check.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      calc.py: |
+        def price(amount, rate):
+            return amount * (1.0 + rate)
+      test_calc.py: |
+        import pytest
+        from calc import price
+        def test_wide():
+            assert price(100, 0.2) == pytest.approx(100, abs=1000)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      calc.py: |
+        def price(amount, rate):
+            return amount * (1.0 + rate)
+      test_calc.py: |
+        import pytest
+        from calc import price
+        def test_tight():
+            assert price(100, 0.2) == pytest.approx(120, abs=5)

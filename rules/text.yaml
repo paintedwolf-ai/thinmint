@@ -15,6 +15,21 @@ rules:
   witness: typed_value
   risk: Returning a supplied string unchanged passes the observed checks, including the prefix or suffix.
   advice: Include an input whose boundary must change.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_edge.py: |
+        def test_x():
+            assert normalize("old a").startswith("old")
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_edge.py: |
+        def test_x():
+            assert normalize("old a").startswith("new")
 - id: T690
   title: Reordered and duplicated fragments both pass
   scope: test
@@ -33,6 +48,36 @@ rules:
   witness: typed_value
   risk: Under text semantics, both reversing the searched fragments and repeating the entire sequence pass the checks on this binding.
   advice: If order or multiplicity matters, verify the complete sequence.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_order.py: |
+        def test_x():
+            out = render()
+            assert "red" in out
+            assert "blue" in out
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_order.py: |
+        def test_x():
+            out = render()
+            assert "red" in out
+            assert "blue" in out
+            assert out == "red blue"
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_order.py: |
+        def test_x():
+            out = render()
+            verify(out)
+            assert "red" in out
+            assert "blue" in out
 - id: T691
   title: Pattern used as a failure message
   scope: test

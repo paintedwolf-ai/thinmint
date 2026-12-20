@@ -16,6 +16,88 @@ rules:
   witness: typed_value
   risk: Repeating one element can preserve the checked count while losing distinct values.
   advice: Check that each required element is represented.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_repeat.py: |
+        def test_example():
+            result = process([1, 2])
+            assert len(result) == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_repeat.py: |
+        def test_example():
+            result = process([1, 2])
+            assert len(result) == 2
+            assert 2 in result
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      list_test.go: |
+        package p
+        import "testing"
+        func TestSize(t *testing.T) {
+            x := process([]int{1, 2})
+            if len(x) != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      list.go: |
+        package p
+        func ids() []int { return []int{1, 2} }
+      list_test.go: |
+        package p
+        import "testing"
+        func TestSecond(t *testing.T) {
+            x := ids()
+            if len(x) != 2 || x[1] != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    files:
+      list_test.go: |
+        package p
+        import "testing"
+        func TestUnknownHelper(t *testing.T) {
+            x := process([]int{1, 2})
+            verify(x)
+            if len(x) != 2 {
+                t.Fatal()
+            }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    files:
+      list.rs: |
+        #[test]
+        fn size() {
+            let x = process([1, 2]);
+            assert_eq!(x.len(), 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      list.rs: |
+        #[test]
+        fn both() {
+            let x = process([1, 2]);
+            assert_eq!(x[0], 1);
+            assert_eq!(x[1], 2);
+        }
 - id: T682
   title: Normalization hides order or duplicates
   scope: test
@@ -31,3 +113,28 @@ rules:
   witness: paired_slice
   risk: Comparing after set or sort normalization discards order or duplicates with no separate check on what was discarded.
   advice: Check the length or order separately if the contract depends on multiplicity or ordering.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      norm.py: |
+        def normalize(xs):
+            return [x.lower() for x in xs]
+      test_norm.py: |
+        from norm import normalize
+        def test_set():
+            assert set(normalize(["A", "B"])) == {"a", "b"}
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      norm.py: |
+        def normalize(xs):
+            return [x.lower() for x in xs]
+      test_norm.py: |
+        from norm import normalize
+        def test_set_len():
+            got = normalize(["A", "B"])
+            assert len(got) == 2
+            assert set(got) == {"a", "b"}
