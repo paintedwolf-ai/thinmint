@@ -86,7 +86,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 		return nil, false
 	}
 	if arg := b.uncompletedBuilderArg(expr); arg != nil {
-		if inner := b.lower(u, arg, depth+1); hasActiveCheck(inner) {
+		if inner := b.block(u, arg, depth+1); hasActiveCheck(inner) {
 			return inner, true
 		}
 	}
