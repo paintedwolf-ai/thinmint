@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,13 +42,9 @@ func TestRecommendationsAndAcknowledgements(t *testing.T) {
 		t.Fatalf("expected 1 gated finding (id-certain), got %+v", got)
 	}
 
-	// Load explicit acknowledgement file and suppress id-certain.
-	ackFile := filepath.Join(t.TempDir(), "ack.yaml")
+	// Decode explicit acknowledgement source and suppress id-certain.
 	ackYAML := "schema: thinmint.ack/v1\nacknowledged:\n  - id: id-certain\n    reason: Intentional smoke check\n"
-	if err := os.WriteFile(ackFile, []byte(ackYAML), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	acks, err := LoadAcknowledgements(ackFile)
+	acks, err := DecodeAcknowledgements([]query.Source{{Name: "ack.yaml", Data: []byte(ackYAML)}})
 	if err != nil {
 		t.Fatal(err)
 	}

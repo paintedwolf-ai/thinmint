@@ -23,15 +23,12 @@ type AcknowledgedFinding struct {
 	Reason string `json:"reason"`
 }
 
-// LoadAcknowledgements reads an explicit operator-supplied YAML or JSON
-// acknowledgement file. It is never auto-loaded from a scanned checkout.
-func LoadAcknowledgements(path string) (map[string]string, error) {
-	if path == "" {
+// DecodeAcknowledgements parses explicit operator-supplied YAML or JSON
+// acknowledgement sources. Acknowledgements are never auto-loaded from a
+// scanned checkout; callers load them from an explicit CLI path.
+func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
+	if len(sources) == 0 {
 		return nil, nil
-	}
-	sources, err := query.Load(path)
-	if err != nil {
-		return nil, err
 	}
 	acks := map[string]string{}
 	for _, src := range sources {

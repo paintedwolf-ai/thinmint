@@ -16,6 +16,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 var usage = cli.Usage()
@@ -166,9 +167,16 @@ func run(args []string) error {
 	if !spec.SupportsFormat(*format) {
 		return fmt.Errorf("invalid format")
 	}
-	acks, err := engine.LoadAcknowledgements(*ackPath)
-	if err != nil {
-		return err
+	var acks map[string]string
+	if *ackPath != "" {
+		ackSources, err := query.Load(*ackPath)
+		if err != nil {
+			return err
+		}
+		acks, err = engine.DecodeAcknowledgements(ackSources)
+		if err != nil {
+			return err
+		}
 	}
 	o.Diagnostics = *format == "json"
 	o.Paths = rest

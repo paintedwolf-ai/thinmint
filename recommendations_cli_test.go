@@ -92,8 +92,15 @@ func TestGateExitErrorOnCannotFail(t *testing.T) {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
-	t.Chdir(dir)
-	err := run([]string{"scan", "--gate", "--format", "markdown", "."})
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+	err = run([]string{"scan", "--gate", "--format", "markdown", "."})
 	var ge gateError
 	if !errors.As(err, &ge) || ge.count < 1 {
 		t.Fatalf("expected gateError with count>=1, got %v", err)

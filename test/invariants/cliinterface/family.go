@@ -77,7 +77,7 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				cmds := invariants.Commands(r.Corpus)
 				r.Expect(len(cmds), "CLI commands")
-				wantFormats := []string{"text", "json", "sarif"}
+				wantFormats := []string{"text", "json", "sarif", "markdown"}
 				for _, cmd := range cmds {
 					if removedCommands[cmd.Name] {
 						r.Report("removed command %q reappeared in cli.Commands", cmd.Name)
