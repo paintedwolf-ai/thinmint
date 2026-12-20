@@ -49,8 +49,9 @@ func (x answer) empty() bool {
 }
 
 type constraint struct {
-	op   string
-	want answer
+	op    string
+	field string
+	want  answer
 }
 
 func (p constraint) eval(x answer) query.Truth {
@@ -71,6 +72,36 @@ func (p constraint) eval(x answer) query.Truth {
 		return query.Unknown
 	case "type":
 		return truth(x.Kind == p.want.Kind)
+	case "field_type":
+		if x.Kind != "object" || p.field == "" {
+			return query.False
+		}
+		var obj map[string]any
+		if json.Unmarshal([]byte(x.Raw), &obj) != nil {
+			return query.Unknown
+		}
+		val, exists := obj[p.field]
+		if !exists {
+			return query.False
+		}
+		switch p.want.Kind {
+		case "text":
+			_, ok := val.(string)
+			return truth(ok)
+		case "number":
+			_, ok := val.(float64)
+			return truth(ok)
+		case "bool":
+			_, ok := val.(bool)
+			return truth(ok)
+		case "collection":
+			_, ok := val.([]any)
+			return truth(ok)
+		case "object":
+			_, ok := val.(map[string]any)
+			return truth(ok)
+		}
+		return query.Unknown
 	case "length", "length_ne", "length_gt", "length_ge", "length_lt", "length_le":
 		if p.want.Kind != "number" {
 			return query.Unknown
@@ -458,7 +489,7 @@ func normalizedTypeKind(raw string) string {
 	return ""
 }
 
-func inferredValueType(v *graph.Value) string {
+func concreteValueType(v *graph.Value) string {
 	if v == nil || v.Unknown {
 		return ""
 	}
@@ -468,28 +499,6 @@ func inferredValueType(v *graph.Value) string {
 	switch v.Kind {
 	case "collection", "text", "number", "bool", "object":
 		return v.Kind
-	case "expression":
-		switch v.Name {
-		case "-", "*", "/", "%":
-			return "number"
-		}
-	case "call":
-		switch v.Name {
-		case "list", "tuple", "set", "frozenset":
-			return "collection"
-		case "dict":
-			return "object"
-		case "str":
-			return "text"
-		case "int", "float":
-			return "number"
-		case "bool":
-			return "bool"
-		}
-	}
-	raw := strings.TrimSpace(v.Raw)
-	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
-		return "collection"
 	}
 	return ""
 }
@@ -498,16 +507,11 @@ func subjectType(subject *graph.Value) string {
 	if subject == nil {
 		return ""
 	}
-	if k := inferredValueType(subject); k != "" {
+	if k := concreteValueType(subject); k != "" {
 		return k
 	}
 	if subject.Origin != nil && subject.Origin.Returned != nil {
-		if k := inferredValueType(subject.Origin.Returned); k != "" {
-			return k
-		}
-	}
-	if subject.Origin != nil && len(subject.Deps) > 0 {
-		if k := inferredValueType(subject.Deps[len(subject.Deps)-1]); k != "" {
+		if k := concreteValueType(subject.Origin.Returned); k != "" {
 			return k
 		}
 	}
@@ -551,11 +555,20 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 	if c == nil || subject == nil || len(c.Controls) > 0 || len(c.Operands) == 0 {
 		return constraint{}, false
 	}
-	if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 && graph.SameView(c.Operands[0], subject) {
-		if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
-			return constraint{op: "type", want: answer{Kind: k}}, true
+	if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 {
+		if graph.SameView(c.Operands[0], subject) {
+			if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
+				return constraint{op: "type", want: answer{Kind: k}}, true
+			}
+			return constraint{}, false
 		}
-		return constraint{}, false
+		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
+			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
+			if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
+				return constraint{op: "field_type", field: c.Operands[0].Name, want: answer{Kind: k}}, true
+			}
+			return constraint{}, false
+		}
 	}
 	if len(c.Operands) == 2 {
 		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
@@ -612,7 +625,31 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 	case "bool":
 		return []answer{{Kind: "bool", Raw: "false"}, {Kind: "bool", Raw: "true"}}
 	case "object":
-		return []answer{{Kind: "object", Raw: "{}"}}
+		obj := map[string]any{}
+		for _, p := range checks {
+			if p.op == "field_type" && p.field != "" {
+				if _, exists := obj[p.field]; exists {
+					continue
+				}
+				switch p.want.Kind {
+				case "text":
+					obj[p.field] = ""
+				case "number":
+					obj[p.field] = 0
+				case "bool":
+					obj[p.field] = false
+				case "collection":
+					obj[p.field] = []any{}
+				case "object":
+					obj[p.field] = map[string]any{}
+				}
+			}
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return nil
+		}
+		return []answer{{Kind: "object", Raw: string(raw)}}
 	}
 	return nil
 }
@@ -691,12 +728,6 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		}
 		p, ok := lowerCheckOnSubject(c, subject)
 		if !ok {
-			// A pure type check on a projected member of an object (e.g.
-			// typeof p.name == "string" alongside typeof p == "object") still
-			// admits any object whose field has that type; content checks do not.
-			if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 && c.Operands[0] != nil && c.Operands[0].Kind == "member" && normalizedTypeKind(c.Operands[1].Raw) != "" {
-				continue
-			}
 			return answer{}, false
 		}
 		if p.op == "type" {

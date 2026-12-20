@@ -999,4 +999,46 @@ def test_huge_len():
 			}
 		}
 	}
+
+	// Incomplete callee (has unknown call inside body) must NOT ground sibling advice.
+	incompRepo := t.TempDir()
+	incompProd := `def impure_totals(c):
+    log_external(c)
+    return ["a", "b"]
+`
+	incompTest := `from cart import impure_totals
+
+def test_impure_size():
+    items = impure_totals("cart")
+    assert len(items) == 2
+
+def test_impure_contents():
+    items = impure_totals("cart")
+    assert items == ["a", "b"]
+`
+	if err := os.WriteFile(filepath.Join(incompRepo, "cart.py"), []byte(incompProd), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(incompRepo, "test_impure.py"), []byte(incompTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, incompRepo, "init", "-q")
+	runGit(t, incompRepo, "add", "cart.py", "test_impure.py")
+	runGit(t, incompRepo, "commit", "-q", "-m", "init")
+	if err := os.Chdir(incompRepo); err != nil {
+		t.Fatal(err)
+	}
+	repImpure, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range repImpure.Groups {
+		if g.Test == "test_impure_size" {
+			for _, f := range g.Findings {
+				if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+					t.Fatalf("incomplete callee must not ground sibling advice, got check=%q witness=%+v", f.RecommendedCheck, f.Witness)
+				}
+			}
+		}
+	}
 }

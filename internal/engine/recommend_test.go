@@ -361,4 +361,26 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	if got, ok := replayAlternativeForSubject(newArena(), testCtrl, subjCtrl); ok {
 		t.Fatalf("branch-dependent failure on subject must abstain, got %+v", got)
 	}
+
+	// 7. Projected object member type: typeof p == "object" && typeof p.name == "string"
+	// must produce a concrete candidate {"name":""} that passes BOTH checks, NEVER {}.
+	subjObj := &graph.Value{Kind: "call", Name: "read"}
+	memberName := &graph.Value{Kind: "member", Name: "name", Args: []*graph.Value{subjObj}, Deps: []*graph.Value{subjObj}}
+	testObj := &graph.Test{Checks: []*graph.Check{
+		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+	}}
+	if got, ok := replayAlternativeForSubject(newArena(), testObj, subjObj); !ok || got.Kind != "object" || got.Raw != `{"name":""}` {
+		t.Fatalf("projected member type expected validated object {\"name\":\"\"}, got %+v (ok=%v)", got, ok)
+	}
+
+	// 8. Contradictory projected member types (string AND number) -> MUST withhold.
+	testContra := &graph.Test{Checks: []*graph.Check{
+		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
+	}}
+	if got, ok := replayAlternativeForSubject(newArena(), testContra, subjObj); ok {
+		t.Fatalf("contradictory member types must withhold, got %+v", got)
+	}
 }

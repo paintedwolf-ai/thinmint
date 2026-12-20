@@ -112,6 +112,12 @@ func (f *frame) resolve(x term) *Value {
 		}
 		v.Args = append(v.Args, f.resolve(arg))
 	}
+	if v.Type == "" && x.kind == "expression" && len(v.Args) == 2 &&
+		(x.name == "+" || x.name == "-" || x.name == "*" || x.name == "/" || x.name == "%") &&
+		v.Args[0] != nil && v.Args[1] != nil &&
+		v.Args[0].Type == "number" && v.Args[1].Type == "number" {
+		v.Type = "number"
+	}
 	if f.budget < 0 {
 		v.Unknown = true
 		return f.add(v)
@@ -308,6 +314,9 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
+		if f.u.lang == "py" && v.Kind == "call" && v.Name == "list" && f.vars["list"] == nil && len(v.Args) <= 1 {
+			v.Type = "collection"
+		}
 		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
 			if typeFile, _, owner := f.p.resolveTrackedType(f.u, v.Name); owner != "" && !f.p.classHasTruthHook(typeFile, owner) {
 				v.AlwaysTruthy = true
@@ -468,6 +477,13 @@ func (f *frame) call(v *Value) {
 func totalExpr(t term) bool {
 	switch t.kind {
 	case "number", "id", "text", "bool", "null":
+		return true
+	case "collection":
+		for _, a := range t.args {
+			if !totalExpr(a) {
+				return false
+			}
+		}
 		return true
 	case "expression":
 		switch t.name {
