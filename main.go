@@ -309,6 +309,9 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
 		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		for _, u := range e.Unknowns {
+			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
 				fmt.Fprintf(w, "  %s(%s) = %s\n", f.Name, f.Arg, f.Truth)
@@ -320,7 +323,11 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
-			fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			if u.Extent != "" {
+				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			}
 		}
 	}
 }
@@ -330,11 +337,18 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 	for _, warn := range d.Warnings {
 		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
 	}
+	for _, u := range d.Unmatched {
+		fmt.Fprintf(w, "  unmatched (%s): %s#%d %s\n", u.Side, u.Kind, u.Index, terminal(u.Label))
+	}
 	for _, row := range d.Diffs {
 		name := row.Fact
 		if row.Arg != "" {
 			name += "(" + row.Arg + ")"
 		}
-		fmt.Fprintf(w, "  %s#%d %s: %s -> %s\n", row.EntityKind, row.EntityIndex, name, row.Left, row.Right)
+		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
+		if row.Shifted {
+			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
+		}
+		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
 	}
 }
