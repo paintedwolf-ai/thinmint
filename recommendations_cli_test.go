@@ -947,16 +947,28 @@ func TestEndToEndReplayWithholdsUntypedBranchAndNoCandidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := t.TempDir()
-	prodPy := `def totals(c):
+	prodPy := `from external import list as imported_list
+
+def totals(c):
     return ["a", "b"]
 
 def untyped(c):
     return external_unknown(c)
 `
+	shadowedListProd := `from external import list
+
+def shadowed_list(c):
+    return list(c)
+`
 	testPy := `from cart import totals, untyped
+from shadowed import shadowed_list
 
 def test_untyped_len():
     res = untyped("cart")
+    assert len(res) == 2
+
+def test_imported_list_shadow():
+    res = shadowed_list("cart")
     assert len(res) == 2
 
 def test_branch_dependent_fail():
@@ -972,11 +984,14 @@ def test_huge_len():
 	if err := os.WriteFile(filepath.Join(repo, "cart.py"), []byte(prodPy), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(repo, "shadowed.py"), []byte(shadowedListProd), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(repo, "test_withhold.py"), []byte(testPy), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "cart.py", "test_withhold.py")
+	runGit(t, repo, "add", "cart.py", "shadowed.py", "test_withhold.py")
 	runGit(t, repo, "commit", "-q", "-m", "init")
 
 	orig, err := os.Getwd()

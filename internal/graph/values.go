@@ -314,7 +314,7 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
-		if f.u.lang == "py" && v.Kind == "call" && v.Name == "list" && f.vars["list"] == nil && len(v.Args) <= 1 {
+		if f.u.lang == "py" && v.Kind == "call" && v.Name == "list" && !f.shadowedQuantifier("list") && len(v.Args) <= 1 {
 			v.Type = "collection"
 		}
 		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
