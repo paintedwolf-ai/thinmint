@@ -25,10 +25,10 @@ names:
   BeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
   NotBeEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   BeNullOrEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  NotBeNullOrEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  NotBeNullOrEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   Contain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   NotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  ContainSingle: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ContainSingle: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}
   StartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   EndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   Match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}

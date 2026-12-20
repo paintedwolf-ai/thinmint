@@ -58,8 +58,13 @@ func (p constraint) eval(x answer) query.Truth {
 		return query.True
 	case "nonempty":
 		switch x.Kind {
-		case "text", "collection":
-			return truth(!x.empty())
+		case "text":
+			return truth(x.Raw != "")
+		case "collection":
+			var items []json.RawMessage
+			if json.Unmarshal([]byte(x.Raw), &items) == nil {
+				return truth(len(items) > 0)
+			}
 		}
 		return query.Unknown
 	case "falsy":

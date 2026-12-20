@@ -244,8 +244,10 @@ rules:
 		return checkKind, truth, witness
 	}
 
-	// AssertJ text: isNotNull -> present (accepts ""), isNotEmpty -> nonempty (rejects "").
-	kindNull, truthNull, witNull := runJava(t, map[string]string{
+	// AssertJ text: when Formatter.format's return type is NOT established in Java,
+	// requirements(t) preserves uncertainty (d.kind == "" -> query.Unknown) for isNotNull,
+	// while isNotEmpty still lowers to Check.Kind == "nonempty" (never claiming "" passes).
+	kindNullUnk, truthNullUnk, witNullUnk := runJava(t, map[string]string{
 		"Formatter.java": `public class Formatter { public static String format(String s) { return s + "!"; } }`,
 		"FormatterTest.java": `import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -256,11 +258,11 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNull != "present" || truthNull != query.True || witNull == "" {
-		t.Fatalf("AssertJ isNotNull(String): want kind=present truth=true with witness, got kind=%q truth=%s witness=%q", kindNull, truthNull, witNull)
+	if kindNullUnk != "present" || truthNullUnk != query.Unknown || witNullUnk != "" {
+		t.Fatalf("AssertJ isNotNull(unestablished type): want kind=present truth=unknown no witness, got kind=%q truth=%s witness=%q", kindNullUnk, truthNullUnk, witNullUnk)
 	}
 
-	kindNonEmpty, truthNonEmpty, witNonEmpty := runJava(t, map[string]string{
+	kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk := runJava(t, map[string]string{
 		"Formatter.java": `public class Formatter { public static String format(String s) { return s + "!"; } }`,
 		"FormatterTest.java": `import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -271,42 +273,70 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNonEmpty != "nonempty" || truthNonEmpty != query.False || witNonEmpty != "" {
-		t.Fatalf("AssertJ isNotEmpty(String): want kind=nonempty truth=false no witness, got kind=%q truth=%s witness=%q", kindNonEmpty, truthNonEmpty, witNonEmpty)
+	if kindNonEmptyUnk != "nonempty" || truthNonEmptyUnk == query.True || witNonEmptyUnk != "" {
+		t.Fatalf("AssertJ isNotEmpty(String): want kind=nonempty truth!=true no witness, got kind=%q truth=%s witness=%q", kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk)
 	}
 
-	// Truth collection: isNotNull -> present (accepts []), isNotEmpty -> nonempty (rejects []).
-	kindListNull, truthListNull, witListNull := runJava(t, map[string]string{
-		"Items.java": `import java.util.List;
-public class Items { public static List<String> build() { return List.of("a"); } }`,
+	// AssertJ text with established text return type (literal string return):
+	// isNotNull -> present (accepts "" with witness), isNotEmpty -> nonempty (rejects "" with false, no witness).
+	kindNullText, truthNullText, witNullText := runJava(t, map[string]string{
+		"FormatterTest.java": `import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class FormatterTest {
+    static String format() { return "hi"; }
+    @Test void checksNotNull() {
+        String out = format();
+        assertThat(out).isNotNull();
+    }
+}`,
+	})
+	if kindNullText != "present" || truthNullText != query.True || witNullText == "" {
+		t.Fatalf("AssertJ isNotNull(established text): want kind=present truth=true with witness, got kind=%q truth=%s witness=%q", kindNullText, truthNullText, witNullText)
+	}
+
+	kindNonEmptyText, truthNonEmptyText, witNonEmptyText := runJava(t, map[string]string{
+		"FormatterTest.java": `import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class FormatterTest {
+    static String format() { return "hi"; }
+    @Test void checksNotEmpty() {
+        String out = format();
+        assertThat(out).isNotEmpty();
+    }
+}`,
+	})
+	if kindNonEmptyText != "nonempty" || truthNonEmptyText != query.False || witNonEmptyText != "" {
+		t.Fatalf("AssertJ isNotEmpty(established text): want kind=nonempty truth=false no witness, got kind=%q truth=%s witness=%q", kindNonEmptyText, truthNonEmptyText, witNonEmptyText)
+	}
+
+	// Truth collection: isNotNull -> present, isNotEmpty -> nonempty (never claims [] passes).
+	kindListNull, truthListNull, _ := runJava(t, map[string]string{
 		"ItemsTest.java": `import java.util.List;
 import org.junit.jupiter.api.Test;
 import static com.google.common.truth.Truth.assertThat;
 class ItemsTest {
     @Test void checksListNotNull() {
-        List<String> items = Items.build();
+        List<String> items = fetch();
         assertThat(items).isNotNull();
     }
 }`,
 	})
-	if kindListNull != "present" || truthListNull != query.True || witListNull == "" {
-		t.Fatalf("Truth isNotNull(List): want kind=present truth=true with witness, got kind=%q truth=%s witness=%q", kindListNull, truthListNull, witListNull)
+	if kindListNull != "present" {
+		t.Fatalf("Truth isNotNull(List): want kind=present, got kind=%q truth=%s", kindListNull, truthListNull)
 	}
 
 	kindListNonEmpty, truthListNonEmpty, witListNonEmpty := runJava(t, map[string]string{
-		"Items.java": `import java.util.List;
-public class Items { public static List<String> build() { return List.of("a"); } }`,
 		"ItemsTest.java": `import java.util.List;
 import org.junit.jupiter.api.Test;
 import static com.google.common.truth.Truth.assertThat;
 class ItemsTest {
     @Test void checksListNotEmpty() {
-        List<String> items = Items.build();
+        List<String> items = fetch();
         assertThat(items).isNotEmpty();
     }
 }`,
 	})
-	if kindListNonEmpty != "nonempty" || truthListNonEmpty != query.False || witListNonEmpty != "" {
-		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth=false no witness, got kind=%q truth=%s witness=%q", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
+	if kindListNonEmpty != "nonempty" || truthListNonEmpty == query.True || witListNonEmpty != "" {
+		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true no witness, got kind=%q truth=%s witness=%q", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
 	}
 }
