@@ -1644,16 +1644,14 @@ rules:
 		// production Scan discovers the test, marks it skipped, and suppresses T636
 		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
 		// test as an expect:clear control (no_evaluated_targets).
-		skipRoot := t.TempDir()
-		skipFile := filepath.Join(skipRoot, "test_env.py")
 		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
-		if err := os.WriteFile(skipFile, []byte(skipSrc), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		initFactTestRepo(t, map[string]string{
+			"test_env.py": skipSrc,
+		})
 		skipRep, err := engine.Scan(bundled, engine.Options{
 			Severity:   "low",
 			Frameworks: frameworks.Builtin(),
-			Paths:      []string{skipFile},
+			Paths:      []string{"test_env.py"},
 		})
 		if err != nil {
 			t.Fatal(err)
