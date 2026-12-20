@@ -285,7 +285,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "inert":
 			return truth(v.Kind == "inert")
 		case "root_failure":
-			return truth(v.Kind == "throws" && v.Variant == "root_failure")
+			return truth(v.Kind == "throws" && (v.Variant == "root_failure" || v.Variant == "any"))
+		case "binds_caught":
+			return truth(v.Caught != nil)
 		case "inspects_caught":
 			target := other.(*graph.Check)
 			if v == target || target.Caught == nil {
@@ -330,6 +332,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
 			return truth(v.MockSetup)
+		case "fallible":
+			return truth(!v.Total && !v.Pure && !v.MockSetup)
 		case "configured_value":
 			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":

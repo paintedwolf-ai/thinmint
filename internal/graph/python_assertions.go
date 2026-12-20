@@ -487,7 +487,6 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		c := b.failureExit(singleCall)
 		c.at = at
 		c.expr = b.text(n)
-		c.variant = failureVariant
 		return []event{{op: "region", expr: "expected_failure", at: at, body: []event{c}}}
 	}
 	if singleCall != nil {

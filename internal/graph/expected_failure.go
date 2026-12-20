@@ -128,7 +128,7 @@ func hasCallStep(steps []instruction) bool {
 // IsBroadFailure derives whether c is a root expected-failure check whose
 // caught failure value is not inspected by any other reachable non-inert check.
 func (t *Test) IsBroadFailure(c *Check) bool {
-	if t == nil || c == nil || c.Kind != "throws" || c.Variant != "root_failure" {
+	if t == nil || c == nil || c.Kind != "throws" || (c.Variant != "root_failure" && c.Variant != "any") {
 		return false
 	}
 	if c.Caught == nil {

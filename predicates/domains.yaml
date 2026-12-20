@@ -11,16 +11,19 @@ predicates:
   where:
     all:
     - fact: [root_failure, c]
-    - not:
-        exists:
-          from: t.checks
-          as: other
-          where:
-            all:
-            - fact: [reachable, other]
-            - not:
-                fact: [inert, other]
-            - fact: [inspects_caught, other, c]
+    - any:
+      - not:
+          fact: [binds_caught, c]
+      - not:
+          exists:
+            from: t.checks
+            as: other
+            where:
+              all:
+              - fact: [reachable, other]
+              - not:
+                  fact: [inert, other]
+              - fact: [inspects_caught, other, c]
 - name: check.ambiguous_failure
   params: [{t: Test}, {c: Check}]
   where:
@@ -37,23 +40,13 @@ predicates:
             as: op1
             where:
               all:
-              - not:
-                  fact: [total, op1]
-              - not:
-                  fact: [pure, op1]
-              - not:
-                  fact: [mock_setup, op1]
+              - fact: [fallible, op1]
               - exists:
                   from: r.operations
                   as: op2
                   where:
                     all:
-                    - not:
-                        fact: [total, op2]
-                    - not:
-                        fact: [pure, op2]
-                    - not:
-                        fact: [mock_setup, op2]
+                    - fact: [fallible, op2]
                     - not:
                         fact: [same, op1, op2]
 - name: check.competing_failure

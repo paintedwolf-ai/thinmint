@@ -72,7 +72,7 @@ func rustAdapter() *adapter {
 			var ignored, shouldPanic, hasExpected, quickcheck bool
 			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
 				attr := p.NamedChild(0)
-				if attr == nil || kind(attr) != "attribute" {
+				if attr == nil {
 					continue
 				}
 				nameNode := attr.NamedChild(0)
@@ -88,8 +88,8 @@ func rustAdapter() *adapter {
 					ignored = true
 				case "should_panic":
 					shouldPanic = true
-					if args := field(attr, "arguments"); args != nil {
-						traverse(args, func(c *node) bool {
+					for i := uint(1); i < attr.NamedChildCount(); i++ {
+						traverse(attr.NamedChild(i), func(c *node) bool {
 							if kind(c) == "identifier" && b.text(c) == "expected" {
 								hasExpected = true
 								return false

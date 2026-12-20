@@ -350,7 +350,20 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "ambiguous_failure"
+                  "const": "binds_caught"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "block_region"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -377,19 +390,6 @@
               "prefixItems": [
                 {
                   "const": "boundary"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "broad_failure"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -467,7 +467,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "competing_failure"
+                  "const": "competing_failure_site"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -813,6 +813,19 @@
             },
             {
               "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "fallible"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -920,6 +933,22 @@
               "prefixItems": [
                 {
                   "const": "inert"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "inspects_caught"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1476,6 +1505,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "root_failure"
                 },
                 {
                   "$ref": "#/$defs/path"

@@ -93,7 +93,7 @@ func Registry() query.Registry {
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
-	add(FactClassPrimitive, "direct_operands same_spelling root_failure competing_failure_site", "Check")
+	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught competing_failure_site", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
 	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert tracked_expectation", "Check")
@@ -116,7 +116,7 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "call_free", "Slice")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
-	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup", "Operation")
+	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup fallible", "Operation")
 	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
 	add(FactClassDerivable, "equivalent replaces", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
@@ -246,6 +246,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
 	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
 	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "never")
+	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("competing_failure_site", qCheck, "expected_failures", "Expected-failure check has a second potentially failing call or callee failure exit inside its scope.", "never")
 	doc("tracked_expectation", qCheck, "snapshots", "Snapshot check has a tracked snapshot expectation file in the repository.", "never")
@@ -302,6 +303,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("total", qEffect, "value_flow", "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
 	doc("transforms", qEffect, "value_flow", "Operation transforms its inputs rather than returning a constant or identity.", "callee summary is unresolved")
 	doc("mock_setup", qEffect, "interactions", "Operation configures a test double, stub, or mock.", "never")
+	doc("fallible", qEffect, "expected_failures", "Operation is not known total, pure, or mock setup, so it may raise or panic.", "never")
 	doc("interaction", qEffect, "interactions", "Check verifies a mock/spy invocation rather than a return value.", "never")
 	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
