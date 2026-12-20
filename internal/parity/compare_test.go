@@ -18,27 +18,43 @@ func makeReport(line int, ids ...string) *engine.Report {
 	var findings []engine.Finding
 	for _, id := range ids {
 		findings = append(findings, engine.Finding{
-			ID:      id,
-			Rule:    query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
-			Span:    graph.Span{Path: "a_test.go", Line: line},
-			Witness: &engine.Witness{Type: "feasible_path", Value: "empty"},
+			ID:          id,
+			Rule:        query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
+			Span:        graph.Span{Path: "a_test.go", Line: line},
+			ReplayScope: "expression",
+			Witness:     &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
 		})
+	}
+	groups := []*engine.Group{}
+	after := map[string]int{}
+	if len(findings) > 0 {
+		groups = append(groups, &engine.Group{
+			Test:        "TestA",
+			Language:    "go",
+			Severity:    "medium",
+			Declaration: graph.Span{Path: "a_test.go", Line: line},
+			Findings:    findings,
+		})
+		after["medium"] = 1
 	}
 	return &engine.Report{
 		Run: engine.Run{
-			Schema:  ExpectedSchema,
-			Version: "test-rev",
-			Catalog: "cat-digest",
-			Source:  "src-digest",
-			Files:   1,
-			Tests:   1,
+			Schema:          ExpectedSchema,
+			Version:         "test-rev",
+			OperatorVersion: "1",
+			Catalog:         "cat-digest",
+			Source:          "src-digest",
+			Frameworks:      "fw-digest",
+			Files:           1,
+			Tests:           1,
+			Languages:       map[string]int{"go": 1},
+			Before:          map[string]int{},
+			After:           after,
 		},
-		Groups: []*engine.Group{{
-			Test:        "TestA",
-			Language:    "go",
-			Declaration: graph.Span{Path: "a_test.go", Line: line},
-			Findings:    findings,
-		}},
+		Groups: groups,
+		DiagnosticsSummary: &engine.Breakdown{
+			Affected: []engine.Diagnostic{},
+		},
 	}
 }
 
@@ -100,6 +116,7 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chdir(origDir) }()
+
 	rep, err := engine.Scan(plan, engine.Options{
 		Frameworks:  fw,
 		Severity:    "low",
@@ -118,29 +135,62 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 	return rep, raw
 }
 
-func TestCompareIdenticalAndLineMove(t *testing.T) {
+func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	before := makeReport(10, "id-1")
-	before.Groups[0].Findings[0].Witness.Value = "loop at line 10 modeled with 0 iterations, 0 checks executed"
 	moved := makeReport(42, "id-1")
-	moved.Groups[0].Findings[0].Witness.Value = "loop at line 42 modeled with 0 iterations, 0 checks executed"
 
 	diff, err := Compare(before, moved)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !diff.Empty() {
-		t.Fatalf("expected empty diff for line-only move, got %+v", diff)
+	if !diff.CompleteParity() || diff.PartialParity() || diff.Status() != "complete_parity" {
+		t.Fatalf("expected complete parity for line-only move, got %+v", diff)
 	}
 
-	// Semantic witness change at same or different line must still be reported.
-	changed := makeReport(42, "id-1")
-	changed.Groups[0].Findings[0].Witness.Value = "loop at line 42 modeled with 1 iterations, 0 checks executed"
-	diff2, err := Compare(before, changed)
+	// Literal witness text containing "line 1" vs "line 2" must NOT be rewritten away.
+	litA := makeReport(10, "id-1")
+	litA.Groups[0].Findings[0].Witness.Value = `"line 1"`
+	litB := makeReport(10, "id-1")
+	litB.Groups[0].Findings[0].Witness.Value = `"line 2"`
+	litDiff, err := Compare(litA, litB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(diff2.Changed) != 1 {
-		t.Fatalf("expected semantic witness change to be reported, got %+v", diff2)
+	if len(litDiff.Changed) != 1 {
+		t.Fatalf("literal witness text change (line 1 -> line 2) must report Changed, got %+v", litDiff)
+	}
+
+	// Same ID + witness value with changed Assumptions must report Changed.
+	assumpChanged := makeReport(10, "id-1")
+	assumpChanged.Groups[0].Findings[0].Witness.Assumptions = "assumes helper returns nil"
+	assumpDiff, err := Compare(before, assumpChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(assumpDiff.Changed) != 1 || assumpDiff.Changed[0].After.Assumptions != "assumes helper returns nil" {
+		t.Fatalf("changed Assumptions must report Changed, got %+v", assumpDiff)
+	}
+
+	// Changed Witness.Type must report Changed.
+	typeChanged := makeReport(10, "id-1")
+	typeChanged.Groups[0].Findings[0].Witness.Type = "substitution"
+	typeDiff, err := Compare(before, typeChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(typeDiff.Changed) != 1 || typeDiff.Changed[0].After.WitnessType != "substitution" {
+		t.Fatalf("changed Witness.Type must report Changed, got %+v", typeDiff)
+	}
+
+	// Changed ReplayScope must report Changed.
+	scopeChanged := makeReport(10, "id-1")
+	scopeChanged.Groups[0].Findings[0].ReplayScope = "function"
+	scopeDiff, err := Compare(before, scopeChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scopeDiff.Changed) != 1 || scopeDiff.Changed[0].After.ReplayScope != "function" {
+		t.Fatalf("changed ReplayScope must report Changed, got %+v", scopeDiff)
 	}
 }
 
@@ -160,8 +210,8 @@ func TestCompareAddedLostChangedAndVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff.Empty() {
-		t.Fatal("expected non-empty diff")
+	if diff.Empty() || diff.Status() != "diff" {
+		t.Fatalf("expected diff status, got %+v", diff)
 	}
 	if diff.BaseVersion != "base-sha" || diff.CandVersion != "cand-sha" {
 		t.Fatalf("versions = (%q, %q), want (base-sha, cand-sha)", diff.BaseVersion, diff.CandVersion)
@@ -183,7 +233,7 @@ func TestCompareAddedLostChangedAndVersions(t *testing.T) {
 	}
 }
 
-func TestDecodeReportRejectsEmptyAndMalformed(t *testing.T) {
+func TestDecodeReportRejectsEmptyStubsAndInconsistentGroups(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
@@ -195,15 +245,20 @@ func TestDecodeReportRejectsEmptyAndMalformed(t *testing.T) {
 		{"empty_object", "{}"},
 		{"missing_run", `{"groups":[]}`},
 		{"empty_run", `{"run":{},"groups":[]}`},
-		{"wrong_schema", `{"run":{"schema":"thinmint.report/v0"},"groups":[]}`},
+		{"schema_only_stub", `{"run":{"schema":"thinmint.report/v1"}}`},
+		{"schema_stub_with_groups", `{"run":{"schema":"thinmint.report/v1"},"groups":[]}`},
+		{"wrong_schema", `{"run":{"schema":"thinmint.report/v0","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}},"groups":[]}`},
+		{"missing_groups_field", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}}}`},
+		{"null_group_element", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":1}},"groups":[null]}`},
+		{"stripped_groups_vs_after_filter", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":2}},"groups":[]}`},
 		{"truncated_json", `{"run":{"schema":"thinmint.report/v1"`},
-		{"trailing_garbage", `{"run":{"schema":"thinmint.report/v1"},"groups":[]} trailing`},
-		{"negative_count", `{"run":{"schema":"thinmint.report/v1","files":-1},"groups":[]}`},
+		{"trailing_garbage", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}},"groups":[]} trailing`},
+		{"negative_count", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","files":-1,"languages":{},"before_filter":{},"after_filter":{}},"groups":[]}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := DecodeReport([]byte(tc.body)); err == nil {
-				t.Fatalf("DecodeReport(%q) succeeded, want error", tc.body)
+				t.Fatalf("DecodeReport(%s) succeeded, want error", tc.name)
 			}
 		})
 	}
@@ -238,12 +293,14 @@ func TestRejectsDuplicateAndEmptyFindingIDs(t *testing.T) {
 	dupAcrossGroups.Groups = append(dupAcrossGroups.Groups, &engine.Group{
 		Test:        "TestB",
 		Language:    "go",
+		Severity:    "medium",
 		Declaration: graph.Span{Path: "b_test.go", Line: 20},
 		Findings: []engine.Finding{{
 			ID:   "id-dup",
 			Rule: query.Rule{ID: "T621", Severity: "medium"},
 		}},
 	})
+	dupAcrossGroups.Run.After["medium"] = 2
 	if err := ValidateReport(dupAcrossGroups); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
 		t.Fatalf("ValidateReport(dupAcrossGroups) = %v, want duplicate finding ID error", err)
 	}
@@ -254,7 +311,7 @@ func TestRejectsDuplicateAndEmptyFindingIDs(t *testing.T) {
 	}
 }
 
-func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
+func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 	t.Run("truncated_with_dropped_findings", func(t *testing.T) {
 		before := makeReport(10, "id-1")
 		after := makeReport(10)
@@ -264,11 +321,11 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !diff.Incomplete || diff.Empty() {
+		if !diff.Incomplete || diff.Empty() || diff.Status() != "incomplete" {
 			t.Fatalf("expected Incomplete=true and Empty()=false, got %+v", diff)
 		}
-		if diff.TruncatedAfter != 4 {
-			t.Fatalf("TruncatedAfter = %d, want 4", diff.TruncatedAfter)
+		if diff.TruncatedAfter != 4 || diff.TruncatedDelta != 4 {
+			t.Fatalf("TruncatedAfter=%d TruncatedDelta=%d, want 4", diff.TruncatedAfter, diff.TruncatedDelta)
 		}
 	})
 
@@ -282,7 +339,7 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !diff.Incomplete || diff.Empty() {
-			t.Fatalf("truncated scan must not report Empty()==true: %+v", diff)
+			t.Fatalf("newly truncated scan must not report Empty()==true: %+v", diff)
 		}
 	})
 
@@ -303,14 +360,14 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !diff.Incomplete || diff.Empty() {
-			t.Fatalf("expected Incomplete=true for warnings/parse_loss: %+v", diff)
+			t.Fatalf("expected Incomplete=true for new warnings/parse_loss: %+v", diff)
 		}
 		if len(diff.WarningsAdded) != 1 || len(diff.ParseLossAdded) != 1 {
 			t.Fatalf("warnings_added=%v parse_loss_added=%v, want 1 each", diff.WarningsAdded, diff.ParseLossAdded)
 		}
 	})
 
-	t.Run("stable_baseline_warning_same_revision_is_parity", func(t *testing.T) {
+	t.Run("identical_partial_reports_surface_partial_parity_and_limitations", func(t *testing.T) {
 		before := makeReport(10, "id-1")
 		before.Run.Truncated = 1
 		before.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
@@ -323,7 +380,13 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 			t.Fatal(err)
 		}
 		if diff.Incomplete || !diff.Empty() {
-			t.Fatalf("identical baseline and candidate with stable warning should be parity: %+v", diff)
+			t.Fatalf("identical partial scans should agree over observed data: %+v", diff)
+		}
+		if diff.CompleteParity() || !diff.PartialParity() || diff.Status() != "partial_parity" {
+			t.Fatalf("expected partial_parity (not complete_parity), got status=%q limitations=%v", diff.Status(), diff.ObservedLimitations)
+		}
+		if len(diff.ObservedLimitations) < 2 {
+			t.Fatalf("expected truncated & warnings in ObservedLimitations, got %v", diff.ObservedLimitations)
 		}
 
 		// Removing a warning is a non-empty improvement diff (not incomplete).
@@ -334,6 +397,33 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 		}
 		if diff2.Incomplete || diff2.Empty() || diff2.TruncatedDelta != -1 || len(diff2.WarningsRemoved) != 1 {
 			t.Fatalf("expected non-empty improvement diff, got %+v", diff2)
+		}
+	})
+
+	t.Run("stripped_diagnostics_does_not_claim_resolution_changes", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Unresolved = 1
+		before.DiagnosticsSummary = &engine.Breakdown{
+			Affected: []engine.Diagnostic{{
+				Stage:       "incomplete_graph",
+				Test:        "TestOldUnresolved",
+				Declaration: graph.Span{Path: "old_test.go", Line: 3},
+				Unresolved:  true,
+			}},
+		}
+		after := makeReport(10, "id-1")
+		after.Run.Unresolved = 1
+		after.DiagnosticsSummary = nil
+
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.ResolutionKnown || !diff.Incomplete || diff.Empty() {
+			t.Fatalf("stripped diagnostics must set ResolutionKnown=false, Incomplete=true: %+v", diff)
+		}
+		if len(diff.BecameResolved) != 0 || len(diff.BecameUnresolved) != 0 {
+			t.Fatalf("must not fabricate resolution changes when diagnostics are missing: resolved=%v unresolved=%v", diff.BecameResolved, diff.BecameUnresolved)
 		}
 	})
 
@@ -392,8 +482,8 @@ func TestResolutionChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff.Empty() {
-		t.Fatal("expected non-empty diff on resolution changes")
+	if !diff.ResolutionKnown || diff.Empty() {
+		t.Fatalf("expected ResolutionKnown=true and non-empty diff, got %+v", diff)
 	}
 	if diff.UnresolvedDelta != 1 {
 		t.Fatalf("UnresolvedDelta = %d, want 1", diff.UnresolvedDelta)
@@ -406,7 +496,7 @@ func TestResolutionChanges(t *testing.T) {
 	}
 }
 
-func TestValidZeroFindingProductionReportVsMalformed(t *testing.T) {
+func TestValidZeroFindingProductionReportVsMutations(t *testing.T) {
 	cleanSrc := `package sample
 
 import "testing"
@@ -440,30 +530,53 @@ func TestAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !diff.Empty() || diff.Incomplete {
-		t.Fatalf("expected clean parity for valid zero-finding report, got %+v", diff)
+	if !diff.CompleteParity() || diff.Incomplete {
+		t.Fatalf("expected complete parity for valid zero-finding report, got %+v", diff)
 	}
 
-	// Contrast: empty object or truncated prefix of the real JSON must fail closed.
-	if _, err := DecodeReport([]byte("{}")); err == nil {
-		t.Fatal("expected error for {}")
+	// Contrast against mutations of the real report:
+	// 1. Minimal schema stub must be rejected.
+	if _, err := DecodeReport([]byte(`{"run":{"schema":"thinmint.report/v1"}}`)); err == nil {
+		t.Fatal("expected error for schema-only stub")
 	}
+	// 2. Truncated prefix of real JSON must be rejected.
 	if _, err := DecodeReport(raw[:len(raw)/2]); err == nil {
 		t.Fatal("expected error for truncated production JSON")
 	}
+	// 3. Stripping diagnostics from real JSON must mark comparison Incomplete (never clean parity).
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		t.Fatal(err)
+	}
+	delete(obj, "diagnostics")
+	noDiagRaw, err := json.Marshal(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noDiagRep, err := DecodeReport(noDiagRaw)
+	if err != nil {
+		t.Fatalf("DecodeReport(no diagnostics): %v", err)
+	}
+	noDiagDiff, err := Compare(decoded1, noDiagRep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !noDiagDiff.Incomplete || noDiagDiff.ResolutionKnown || noDiagDiff.Empty() {
+		t.Fatalf("stripped diagnostics must not yield clean parity: %+v", noDiagDiff)
+	}
 }
 
-func TestRealScanLineMovementAndMutationControls(t *testing.T) {
+func TestRealScanLineMovementMutationAndStrippedGroups(t *testing.T) {
 	weakSrc := `package sample
 
 import "testing"
 
-func TestEmptyLoop(t *testing.T) {
-	items := []int{}
-	for _, x := range items {
-		if x != 1 {
-			t.Fatalf("got %d", x)
-		}
+func add(a, b int) int { return a + b }
+
+func TestTautology(t *testing.T) {
+	got := add(1, 2)
+	if got != got {
+		t.Fatalf("got %d", got)
 	}
 }
 `
@@ -473,17 +586,17 @@ func TestEmptyLoop(t *testing.T) {
 
 import "testing"
 
-func TestEmptyLoop(t *testing.T) {
-	items := []int{1, 2}
-	for _, x := range items {
-		if x < 1 {
-			t.Fatalf("got %d", x)
-		}
+func add(a, b int) int { return a + b }
+
+func TestTautology(t *testing.T) {
+	got := add(1, 2)
+	if got != 3 {
+		t.Fatalf("got %d", got)
 	}
 }
 `
 
-	// Line-movement control: shifting lines must yield 0 parity diff.
+	// Line-movement control: shifting lines must yield complete parity without witness rewriting.
 	baseRep, baseRaw := scanRealFixture(t, map[string]string{"sample_test.go": weakSrc}, nil)
 	movedRep, movedRaw := scanRealFixture(t, map[string]string{"sample_test.go": movedSrc}, nil)
 	if len(baseRep.Groups) == 0 || len(baseRep.Groups[0].Findings) == 0 {
@@ -504,8 +617,22 @@ func TestEmptyLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !moveDiff.Empty() {
+	if !moveDiff.CompleteParity() {
 		t.Fatalf("line-only movement produced non-empty diff: %+v", moveDiff)
+	}
+
+	// Stripping groups from a real finding-bearing report must fail closed (never report confident losses).
+	var obj map[string]any
+	if err := json.Unmarshal(baseRaw, &obj); err != nil {
+		t.Fatal(err)
+	}
+	obj["groups"] = []any{}
+	strippedRaw, err := json.Marshal(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeReport(strippedRaw); err == nil {
+		t.Fatal("stripping groups while run.after_filter claims findings must be rejected")
 	}
 
 	// Mutation control: weakening a clean test must surface added finding(s).
@@ -523,7 +650,7 @@ func TestEmptyLoop(t *testing.T) {
 	}
 }
 
-func TestSampleEveryN(t *testing.T) {
+func TestSampleEveryNAndChanged(t *testing.T) {
 	entries := []Entry{
 		{ID: "1", RuleID: "T621", Surface: "go"},
 		{ID: "2", RuleID: "T621", Surface: "go"},
@@ -535,5 +662,16 @@ func TestSampleEveryN(t *testing.T) {
 	got := SampleEveryN(entries, 2)
 	if len(got) != 3 || got[0].ID != "1" || got[1].ID != "3" || got[2].ID != "5" {
 		t.Fatalf("SampleEveryN(2) = %+v, want IDs 1, 3, 5", got)
+	}
+
+	changed := []ChangedEntry{
+		{ID: "c1", RuleID: "T621", Surface: "go"},
+		{ID: "c2", RuleID: "T621", Surface: "go"},
+		{ID: "c3", RuleID: "T621", Surface: "go"},
+		{ID: "c4", RuleID: "T621", Surface: "py"},
+	}
+	gotChg := SampleChangedEveryN(changed, 2)
+	if len(gotChg) != 2 || gotChg[0].ID != "c1" || gotChg[1].ID != "c4" {
+		t.Fatalf("SampleChangedEveryN(2) = %+v, want IDs c1, c4", gotChg)
 	}
 }

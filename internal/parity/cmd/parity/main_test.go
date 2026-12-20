@@ -31,27 +31,43 @@ func validReport(version string, ids ...string) *engine.Report {
 	var findings []engine.Finding
 	for _, id := range ids {
 		findings = append(findings, engine.Finding{
-			ID:      id,
-			Rule:    query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
-			Span:    graph.Span{Path: "a_test.go", Line: 10},
-			Witness: &engine.Witness{Type: "feasible_path", Value: "empty"},
+			ID:          id,
+			Rule:        query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
+			Span:        graph.Span{Path: "a_test.go", Line: 10},
+			ReplayScope: "expression",
+			Witness:     &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
 		})
+	}
+	groups := []*engine.Group{}
+	after := map[string]int{}
+	if len(findings) > 0 {
+		groups = append(groups, &engine.Group{
+			Test:        "TestA",
+			Language:    "go",
+			Severity:    "medium",
+			Declaration: graph.Span{Path: "a_test.go", Line: 10},
+			Findings:    findings,
+		})
+		after["medium"] = 1
 	}
 	return &engine.Report{
 		Run: engine.Run{
-			Schema:  parity.ExpectedSchema,
-			Version: version,
-			Catalog: "cat-1",
-			Source:  "src-1",
-			Files:   1,
-			Tests:   1,
+			Schema:          parity.ExpectedSchema,
+			Version:         version,
+			OperatorVersion: "1",
+			Source:          "src-1",
+			Catalog:         "cat-1",
+			Frameworks:      "fw-1",
+			Files:           1,
+			Tests:           1,
+			Languages:       map[string]int{"go": 1},
+			Before:          map[string]int{},
+			After:           after,
 		},
-		Groups: []*engine.Group{{
-			Test:        "TestA",
-			Language:    "go",
-			Declaration: graph.Span{Path: "a_test.go", Line: 10},
-			Findings:    findings,
-		}},
+		Groups: groups,
+		DiagnosticsSummary: &engine.Breakdown{
+			Affected: []engine.Diagnostic{},
+		},
 	}
 }
 
@@ -59,7 +75,15 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 	dir := t.TempDir()
 	base := writeReportFile(t, dir, "base.json", validReport("v1", "id-1"))
 	same := writeReportFile(t, dir, "same.json", validReport("v2", "id-1"))
-	diff := writeReportFile(t, dir, "diff.json", validReport("v2", "id-1", "id-2"))
+	diffRep := validReport("v2", "id-1", "id-2")
+	diffRep.Groups[0].Findings[0].Witness.Assumptions = "changed assumption"
+	diff := writeReportFile(t, dir, "diff.json", diffRep)
+
+	partialRep := validReport("v1", "id-1")
+	partialRep.Run.Truncated = 1
+	partialRep.Run.Warnings = []string{"flag_groups_test.go:164: tuple budget exhausted"}
+	partial1 := writeReportFile(t, dir, "partial1.json", partialRep)
+	partial2 := writeReportFile(t, dir, "partial2.json", partialRep)
 
 	truncRep := validReport("v2")
 	truncRep.Run.Truncated = 3
@@ -70,16 +94,26 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Parity -> exit 0.
+	// Complete parity -> exit 0.
 	var out, errBuf bytes.Buffer
 	if code := run([]string{"--repo", "demo", base, same}, &out, &errBuf); code != 0 {
 		t.Fatalf("parity exit = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errBuf.String())
 	}
-	if !strings.Contains(out.String(), "status: PARITY") || !strings.Contains(out.String(), "version=v1") || !strings.Contains(out.String(), "version=v2") {
+	if !strings.Contains(out.String(), "status: COMPLETE PARITY") || !strings.Contains(out.String(), "version=v1") || !strings.Contains(out.String(), "version=v2") {
 		t.Fatalf("unexpected parity text output:\n%s", out.String())
 	}
 
-	// Added finding -> exit 1 + JSON output.
+	// Partial parity (identical limitations) -> exit 0, visibly PARTIAL PARITY.
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"--repo", "demo-partial", partial1, partial2}, &out, &errBuf); code != 0 {
+		t.Fatalf("partial parity exit = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), "status: PARTIAL PARITY") || !strings.Contains(out.String(), "limitation:") {
+		t.Fatalf("expected PARTIAL PARITY and limitation lines:\n%s", out.String())
+	}
+
+	// Added + changed finding -> exit 1 + JSON output with sampled.changed populated.
 	out.Reset()
 	errBuf.Reset()
 	if code := run([]string{"--format", "json", "--sample", "2", base, diff}, &out, &errBuf); code != 1 {
@@ -89,11 +123,14 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
 		t.Fatalf("unmarshal json output: %v\n%s", err, out.String())
 	}
-	if parsed.Empty || len(parsed.Diff.Added) != 1 || parsed.Diff.Added[0].ID != "id-2" {
+	if parsed.Status != "diff" || parsed.Empty || len(parsed.Diff.Added) != 1 || len(parsed.Diff.Changed) != 1 {
 		t.Fatalf("unexpected json diff: %+v", parsed)
 	}
+	if parsed.Sampled == nil || len(parsed.Sampled.Added) != 1 || len(parsed.Sampled.Changed) != 1 {
+		t.Fatalf("expected sampled added and changed entries, got %+v", parsed.Sampled)
+	}
 
-	// Truncated scan -> exit 2 (incomplete).
+	// Degraded truncated scan -> exit 2 (incomplete).
 	out.Reset()
 	errBuf.Reset()
 	if code := run([]string{base, trunc}, &out, &errBuf); code != 2 {
