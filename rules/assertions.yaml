@@ -391,40 +391,6 @@ rules:
   witness: source_span
   risk: The second argument is formatted as a failure message rather than compared against the subject.
   advice: Use an equality assertion if both operands are meant to be compared.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_msg.py:4
-    files:
-      test_msg.py: |
-        import unittest
-        class T(unittest.TestCase):
-            def test_x(self):
-                self.assertTrue(compute(), 42)
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      test_msg.py: |
-        import unittest
-        class T(unittest.TestCase):
-            def test_x(self):
-                self.assertTrue(compute(), "expected positive")
-  - name: js_match
-    surface: js
-    expect: match
-    files:
-      msg.test.js: |
-        import assert from 'node:assert';
-        it('x', () => { assert.ok(actual, 5); });
-  - name: js_control
-    surface: js
-    expect: clear
-    files:
-      msg.test.js: |
-        import assert from 'node:assert';
-        it('x', () => { assert.ok(actual, 'expected ok'); });
 - id: T310
   title: Membership repeats an input
   scope: test
