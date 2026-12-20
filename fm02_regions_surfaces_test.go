@@ -40,7 +40,7 @@ rules:
   title: Probe conditional exit leaves check reachable on continuing path
   scope: test
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
