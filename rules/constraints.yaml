@@ -4,7 +4,7 @@ rules:
   title: Unchanged argument
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -25,11 +25,34 @@ rules:
   witness: typed_value
   risk: Returning a supplied argument passes.
   advice: Check selection or transformation.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_unchanged():
+            assert "re" in tag("red")
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_transformed():
+            assert "ed!" in tag("red")
 - id: T631
   title: Equivalent checks
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.pairs
     as: item
@@ -41,11 +64,38 @@ rules:
   witness: implication
   risk: These checks accept the same values.
   advice: Check for a missing independent property.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t631.py: |
+        from prod import bump
+        def test_equiv():
+            x = bump(1)
+            assert x > 1
+            assert x >= 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t631.py: |
+        from prod import bump
+        def test_distinct():
+            x = bump(1)
+            assert x > 1
+            assert x >= 1
 - id: T632
   title: Implied check
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.pairs
     as: item
@@ -61,11 +111,38 @@ rules:
   witness: implication
   risk: One check adds no restriction.
   advice: Consider a distinct boundary or property.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t632.py: |
+        from prod import bump
+        def test_implied():
+            x = bump(1)
+            assert x > 1
+            assert x >= 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t632.py: |
+        from prod import bump
+        def test_both_bounds():
+            x = bump(1)
+            assert x > 1
+            assert x < 3
 - id: T633
   title: Degenerate result
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -84,11 +161,37 @@ rules:
   witness: typed_value
   risk: A simple constant satisfies the constraints.
   advice: Check the intended boundary.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t633.py: |
+        from prod import bump
+        def test_degenerate():
+            x = bump(1)
+            assert x > 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t633.py: |
+        from prod import bump
+        def test_exact():
+            x = bump(1)
+            assert x > 1
+            assert x == 2
 - id: T635
   title: Tolerance admits a different answer
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -96,6 +199,6 @@ rules:
       all:
       - fact: [reachable, item]
       - fact: [wide_tolerance, test, item]
-  witness: source_span
+  witness: paired_slice
   risk: The tolerance admits a distinct candidate such as zero or an input argument.
   advice: Tighten the tolerance so distinct candidates fail the check.

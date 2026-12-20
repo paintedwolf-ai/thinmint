@@ -1,0 +1,178 @@
+// Package catalog holds invariants over thinmint's compiled bundled rule and
+// predicate catalog.
+package catalog
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/invariants"
+	"go.yaml.in/yaml/v4"
+)
+
+var forbiddenHeuristicSubstrings = []string{
+	"comment",
+	"source_length",
+	"line_count",
+	"assertion_count",
+	"coverage",
+	"author",
+	"keyword",
+}
+
+// Family is the catalog invariant table.
+var Family = invariants.Family{
+	Name: "catalog",
+	Invariants: []invariants.Invariant{
+		{
+			Name: "unique-ids-and-resolved-references",
+			Anchors: []invariants.Anchor{
+				invariants.Dir("rules"),
+				invariants.Dir("predicates"),
+			},
+			Check: func(r *invariants.Run) {
+				plan := invariants.Catalog(r.Corpus)
+				r.Expect(len(plan.Rules), "bundled rules")
+				r.Expect(len(plan.Predicates), "bundled predicates")
+
+				seenRules := map[string]bool{}
+				for _, rule := range plan.Rules {
+					if strings.TrimSpace(rule.ID) == "" {
+						r.Report("rule at %s:%d has empty ID", rule.Span.File, rule.Span.Line)
+						continue
+					}
+					if seenRules[rule.ID] {
+						r.Report("duplicate rule ID %s", rule.ID)
+					}
+					seenRules[rule.ID] = true
+				}
+
+				seenPreds := map[string]bool{}
+				for _, pred := range plan.Predicates {
+					if strings.TrimSpace(pred.Name) == "" {
+						r.Report("predicate at %s:%d has empty name", pred.Span.File, pred.Span.Line)
+						continue
+					}
+					if seenPreds[pred.Name] {
+						r.Report("duplicate predicate name %s", pred.Name)
+					}
+					seenPreds[pred.Name] = true
+				}
+			},
+		},
+		{
+			Name: "yaml-and-json-normalize-identically",
+			Anchors: []invariants.Anchor{
+				invariants.Dir("rules"),
+				invariants.Dir("predicates"),
+			},
+			Check: func(r *invariants.Run) {
+				orig := invariants.Catalog(r.Corpus)
+				var jsonSources []query.Source
+				for _, dir := range []string{"predicates", "rules"} {
+					for _, f := range r.Tree(dir, ".yaml", ".yml", ".json") {
+						var doc any
+						if err := yaml.Unmarshal(f.Bytes(), &doc); err != nil {
+							r.Fatalf("unmarshal %s/%s: %v", dir, f.Rel, err)
+						}
+						rawJSON, err := json.Marshal(doc)
+						if err != nil {
+							r.Fatalf("marshal %s/%s to JSON: %v", dir, f.Rel, err)
+						}
+						jsonSources = append(jsonSources, query.Source{
+							Name: dir + "/" + f.Rel,
+							Data: rawJSON,
+						})
+					}
+				}
+				r.Expect(len(jsonSources), "catalog files converted to JSON")
+				recompiled, err := query.Compile(jsonSources, invariants.Registry(r.Corpus))
+				if err != nil {
+					r.Fatalf("compile JSON-normalized catalog: %v", err)
+				}
+				if orig.Digest != recompiled.Digest {
+					r.Report("YAML digest %s != JSON-normalized digest %s", orig.Digest, recompiled.Digest)
+				}
+				if len(orig.Rules) != len(recompiled.Rules) {
+					r.Report("YAML rules %d != JSON rules %d", len(orig.Rules), len(recompiled.Rules))
+				}
+				if len(orig.Predicates) != len(recompiled.Predicates) {
+					r.Report("YAML predicates %d != JSON predicates %d", len(orig.Predicates), len(recompiled.Predicates))
+				}
+			},
+		},
+		{
+			Name: "rules-carry-required-metadata",
+			Anchors: []invariants.Anchor{
+				invariants.Dir("rules"),
+			},
+			Check: func(r *invariants.Run) {
+				plan := invariants.Catalog(r.Corpus)
+				r.Expect(len(plan.Rules), "bundled rules")
+				for _, rule := range plan.Rules {
+					if strings.TrimSpace(rule.Title) == "" && !r.Exempt(rule.ID+":title") {
+						r.Report("%s: missing title", rule.ID)
+					}
+					if strings.TrimSpace(rule.Risk) == "" && !r.Exempt(rule.ID+":risk") {
+						r.Report("%s: missing risk", rule.ID)
+					}
+					if strings.TrimSpace(rule.Advice) == "" && !r.Exempt(rule.ID+":advice") {
+						r.Report("%s: missing advice", rule.ID)
+					}
+					if strings.TrimSpace(rule.Scope) == "" && !r.Exempt(rule.ID+":scope") {
+						r.Report("%s: missing scope", rule.ID)
+					}
+					if strings.TrimSpace(rule.Severity) == "" && !r.Exempt(rule.ID+":severity") {
+						r.Report("%s: missing severity", rule.ID)
+					}
+				}
+			},
+		},
+		{
+			Name: "no-heuristic-fact-names",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/engine", "Registry"),
+			},
+			Check: func(r *invariants.Run) {
+				reg := invariants.Registry(r.Corpus)
+				r.Expect(len(reg.Facts), "registered facts")
+				for name := range reg.Facts {
+					lower := strings.ToLower(name)
+					for _, sub := range forbiddenHeuristicSubstrings {
+						if strings.Contains(lower, sub) && !r.Exempt("fact:"+name) {
+							r.Report("fact %q contains forbidden heuristic term %q", name, sub)
+						}
+					}
+				}
+			},
+		},
+		{
+			Name: "every-fact-explicitly-classified",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/engine", "Registry"),
+			},
+			Check: func(r *invariants.Run) {
+				reg := invariants.Registry(r.Corpus)
+				r.Expect(len(reg.Facts), "registered facts")
+				for name := range reg.Facts {
+					meta, ok := reg.FactDocs[name]
+					if !ok {
+						r.Report("fact %q has no FactDocs entry", name)
+						continue
+					}
+					switch meta.Class {
+					case "primitive", "derivable", "replay":
+					default:
+						r.Report("fact %q has unclassified or invalid class %q", name, meta.Class)
+					}
+				}
+				for name := range reg.FactDocs {
+					if _, ok := reg.Facts[name]; !ok {
+						r.Report("FactDocs entry %q is not registered in Facts", name)
+					}
+				}
+			},
+		},
+	},
+}

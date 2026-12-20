@@ -29,7 +29,7 @@ func observationKind(c *graph.Check) string {
 		return "equality"
 	case "type":
 		return "type"
-	case "length", "not_length":
+	case "length", "not_length", "nonempty":
 		return "cardinality"
 	case "contains", "excludes":
 		return "membership"
