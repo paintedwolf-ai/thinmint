@@ -310,6 +310,33 @@ func TestIncompleteScansCannotMasqueradeAsParityOrCleanLosses(t *testing.T) {
 		}
 	})
 
+	t.Run("stable_baseline_warning_same_revision_is_parity", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Truncated = 1
+		before.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
+		after := makeReport(10, "id-1")
+		after.Run.Truncated = 1
+		after.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
+
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.Incomplete || !diff.Empty() {
+			t.Fatalf("identical baseline and candidate with stable warning should be parity: %+v", diff)
+		}
+
+		// Removing a warning is a non-empty improvement diff (not incomplete).
+		improved := makeReport(10, "id-1")
+		diff2, err := Compare(before, improved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff2.Incomplete || diff2.Empty() || diff2.TruncatedDelta != -1 || len(diff2.WarningsRemoved) != 1 {
+			t.Fatalf("expected non-empty improvement diff, got %+v", diff2)
+		}
+	})
+
 	t.Run("zero_tests_after_nonzero_baseline", func(t *testing.T) {
 		before := makeReport(10, "id-1")
 		before.Run.Files = 3

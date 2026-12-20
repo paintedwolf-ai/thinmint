@@ -77,6 +77,7 @@ type Diff struct {
 	UnresolvedDelta  int `json:"unresolved_delta,omitempty"`
 	TruncatedBefore  int `json:"truncated_before,omitempty"`
 	TruncatedAfter   int `json:"truncated_after,omitempty"`
+	TruncatedDelta   int `json:"truncated_delta,omitempty"`
 
 	WarningsBefore   []string `json:"warnings_before,omitempty"`
 	WarningsAfter    []string `json:"warnings_after,omitempty"`
@@ -97,13 +98,14 @@ type Diff struct {
 	BecameResolved   []string       `json:"became_resolved,omitempty"`
 }
 
-// Empty reports whether before and after are both complete scans that agree on
-// every finding, scan count, and declaration resolution state.
+// Empty reports whether before and after agree on every finding, scan count,
+// truncation/warning/parse-loss state, and declaration resolution state.
 func (d Diff) Empty() bool {
 	return !d.Incomplete &&
 		len(d.Added) == 0 && len(d.Lost) == 0 && len(d.Changed) == 0 &&
 		len(d.BecameUnresolved) == 0 && len(d.BecameResolved) == 0 &&
-		d.UnresolvedDelta == 0 && d.TestsDelta == 0 && d.FilesDelta == 0
+		d.UnresolvedDelta == 0 && d.TestsDelta == 0 && d.FilesDelta == 0 &&
+		d.TruncatedDelta == 0 && len(d.WarningsRemoved) == 0 && len(d.ParseLossRemoved) == 0
 }
 
 // DecodeReport decodes and validates a JSON report from raw bytes, failing closed
@@ -205,6 +207,7 @@ func Compare(before, after *engine.Report) (Diff, error) {
 		UnresolvedDelta:  after.Run.Unresolved - before.Run.Unresolved,
 		TruncatedBefore:  before.Run.Truncated,
 		TruncatedAfter:   after.Run.Truncated,
+		TruncatedDelta:   after.Run.Truncated - before.Run.Truncated,
 		WarningsBefore:   sortedUnique(before.Run.Warnings),
 		WarningsAfter:    sortedUnique(after.Run.Warnings),
 		ParseLossBefore:  parseLossSet(before),
@@ -213,23 +216,14 @@ func Compare(before, after *engine.Report) (Diff, error) {
 	d.WarningsAdded, d.WarningsRemoved = stringSetDiff(d.WarningsBefore, d.WarningsAfter)
 	d.ParseLossAdded, d.ParseLossRemoved = stringSetDiff(d.ParseLossBefore, d.ParseLossAfter)
 
-	if before.Run.Truncated > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("baseline scan truncated (%d)", before.Run.Truncated))
+	if after.Run.Truncated > before.Run.Truncated {
+		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan truncated more than baseline (%d -> %d)", before.Run.Truncated, after.Run.Truncated))
 	}
-	if after.Run.Truncated > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan truncated (%d)", after.Run.Truncated))
+	if len(d.WarningsAdded) > 0 {
+		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan introduced %d new warning(s)", len(d.WarningsAdded)))
 	}
-	if len(d.WarningsBefore) > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("baseline scan has %d warning(s)", len(d.WarningsBefore)))
-	}
-	if len(d.WarningsAfter) > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan has %d warning(s)", len(d.WarningsAfter)))
-	}
-	if len(d.ParseLossBefore) > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("baseline scan has %d parse_loss declaration(s)", len(d.ParseLossBefore)))
-	}
-	if len(d.ParseLossAfter) > 0 {
-		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan has %d parse_loss declaration(s)", len(d.ParseLossAfter)))
+	if len(d.ParseLossAdded) > 0 {
+		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan introduced %d new parse_loss declaration(s)", len(d.ParseLossAdded)))
 	}
 	if before.Run.Files > 0 && after.Run.Files == 0 {
 		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate scan analyzed 0 files (baseline had %d)", before.Run.Files))
