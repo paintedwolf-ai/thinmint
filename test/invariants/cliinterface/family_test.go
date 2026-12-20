@@ -276,9 +276,17 @@ func TestSeededCrossFormatIdentityAndFieldDrift(t *testing.T) {
 		t.Fatalf("expected valid JSON/SARIF agreement to pass, got %v", errs)
 	}
 
-	// Seeded violation 1: swapped/drifted same-rule finding identity in SARIF fails.
-	if errs := cliinterface.CheckFormatAgreement(validJSON, makeSARIF("fp-a", "fp-wrong", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
-		t.Fatal("expected swapped same-rule finding ID across formats to fail")
+	// Reordering complete SARIF results (each carrying its own fingerprint + site) passes.
+	reordered := makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0")
+	reordered.Runs[0].Results[0], reordered.Runs[0].Results[1] = reordered.Runs[0].Results[1], reordered.Runs[0].Results[0]
+	if errs := cliinterface.CheckFormatAgreement(validJSON, reordered, dir); len(errs) != 0 {
+		t.Fatalf("expected reordered complete SARIF results to pass, got %v", errs)
+	}
+
+	// Seeded violation 1: swapping ONLY the two fingerprints across sites
+	// (fp-b at line 2, fp-a at line 4) fails.
+	if errs := cliinterface.CheckFormatAgreement(validJSON, makeSARIF("fp-b", "fp-a", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
+		t.Fatal("expected swapping fingerprints across sites to fail CheckFormatAgreement")
 	}
 
 	// Seeded violation 2: claim class mismatch between JSON and SARIF fails.
@@ -286,18 +294,24 @@ func TestSeededCrossFormatIdentityAndFieldDrift(t *testing.T) {
 		t.Fatal("expected claim class drift across formats to fail")
 	}
 
-	// Seeded violation 3: out-of-bounds span line fails.
+	// Seeded violation 3: out-of-bounds span line (line 5 on a 4-line file ending
+	// in a trailing newline) fails even when JSON and SARIF agree on the span.
 	badSpan := validJSON
-	badSpan.Groups = []*engine.Group{{
-		Test: "test_a",
-		Findings: []engine.Finding{{
-			ID:   "fp-a",
-			Span: graph.Span{Path: "sample_test.py", Line: 999},
-			Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Check the computed result."},
-		}},
-	}}
-	if errs := cliinterface.CheckFormatAgreement(badSpan, makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
-		t.Fatal("expected out-of-bounds span line to fail")
+	badSpan.Groups = []*engine.Group{
+		{
+			Test: "test_a",
+			Findings: []engine.Finding{{
+				ID:   "fp-a",
+				Span: graph.Span{Path: "sample_test.py", Line: 5},
+				Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Check the computed result."},
+			}},
+		},
+		validJSON.Groups[1],
+	}
+	badSpanSARIF := makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0")
+	badSpanSARIF.Runs[0].Results[0].Locations[0].PhysicalLocation.Region.StartLine = 5
+	if errs := cliinterface.CheckFormatAgreement(badSpan, badSpanSARIF, dir); len(errs) == 0 {
+		t.Fatal("expected out-of-bounds span line (trailing newline off-by-one) to fail")
 	}
 
 	// Seeded violation 4: unfilled placeholder in advice fails.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -489,7 +490,12 @@ func CheckFormatAgreement(jRep engine.Report, sRep SARIFReport, repoRoot string)
 		if err != nil {
 			return 0, false
 		}
-		n := strings.Count(string(raw), "\n") + 1
+		if len(raw) == 0 {
+			lineCache[rel] = 0
+			return 0, true
+		}
+		trimmed := strings.TrimSuffix(string(raw), "\n")
+		n := strings.Count(trimmed, "\n") + 1
 		lineCache[rel] = n
 		return n, true
 	}
@@ -512,7 +518,8 @@ func CheckFormatAgreement(jRep engine.Report, sRep SARIFReport, repoRoot string)
 			} else if maxLine > 0 && f.Span.Line > maxLine {
 				errs = append(errs, fmt.Sprintf("JSON finding %s span line %d exceeds %s line count %d", f.ID, f.Span.Line, f.Span.Path, maxLine))
 			}
-			jsonKeys = append(jsonKeys, fmt.Sprintf("%s|%s|%s", f.Rule.ID, f.ID, f.Rule.Claim))
+			wantURI := (&url.URL{Path: "./" + f.Span.Path}).String()
+			jsonKeys = append(jsonKeys, fmt.Sprintf("%s|%s|%s|%s:%d", f.Rule.ID, f.ID, f.Rule.Claim, wantURI, f.Span.Line))
 		}
 	}
 	slices.Sort(jsonKeys)
@@ -553,7 +560,13 @@ func CheckFormatAgreement(jRep engine.Report, sRep SARIFReport, repoRoot string)
 			if fp == "" {
 				errs = append(errs, fmt.Sprintf("SARIF result %q missing partialFingerprints[thinmint/v1]", res.RuleID))
 			}
-			sarifKeys = append(sarifKeys, fmt.Sprintf("%s|%s|%s", res.RuleID, fp, res.Properties.Claim))
+			var uri string
+			var startLine int
+			if len(res.Locations) > 0 {
+				uri = res.Locations[0].PhysicalLocation.ArtifactLocation.URI
+				startLine = res.Locations[0].PhysicalLocation.Region.StartLine
+			}
+			sarifKeys = append(sarifKeys, fmt.Sprintf("%s|%s|%s|%s:%d", res.RuleID, fp, res.Properties.Claim, uri, startLine))
 		}
 	}
 	slices.Sort(sarifKeys)
