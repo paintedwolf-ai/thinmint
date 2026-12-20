@@ -42,21 +42,36 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 	}
 }
 
-func scanAllRules(t *testing.T, files map[string]string) engine.Report {
+func scanAllRules(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
 	scanRevisions(t, files, files)
 	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	r, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return r
 }
 
-func findingsForTest(r engine.Report, testName string) []engine.Finding {
+func requireDiagnostic(t *testing.T, r *engine.Report, testName string) engine.Diagnostic {
+	t.Helper()
+	for _, d := range r.Diagnostics {
+		if d.Test == testName {
+			return d
+		}
+	}
+	var seen []string
+	for _, d := range r.Diagnostics {
+		seen = append(seen, d.Test)
+	}
+	t.Fatalf("declaration %q not discovered (seen %v)", testName, seen)
+	return engine.Diagnostic{}
+}
+
+func findingsForTest(r *engine.Report, testName string) []engine.Finding {
 	var out []engine.Finding
 	for _, g := range r.Groups {
 		if g.Test == testName {
@@ -126,22 +141,35 @@ test("negated membership can fail", () => {
 `,
 	}
 	r := scanAllRules(t, files)
+	if r.Run.Tests != 7 {
+		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	}
 
-	// Positive and negative membership on container/ErrorTree can fail: no cannot_fail claim.
+	// Positive and negative membership on container/ErrorTree, negated empty substring,
+	// swapped operand role, and non-text container can all fail: verify each declaration
+	// was discovered with at least one modeled check and emitted no cannot_fail claim.
 	for _, name := range []string{
-		"TestErrorTree.test_positive_membership_can_fail",
-		"TestErrorTree.test_negative_membership_can_fail",
+		"test_positive_membership_can_fail",
+		"test_negative_membership_can_fail",
 		"test_empty_substring_negated_can_fail",
 		"test_empty_haystack_swapped_role_can_fail",
 		"test_empty_member_in_non_text_collection_can_fail",
 		"negated membership can fail",
 	} {
+		d := requireDiagnostic(t, r, name)
+		if d.Checks < 1 {
+			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)
+		}
 		if cf := hasCannotFail(findingsForTest(r, name)); len(cf) > 0 {
 			t.Errorf("%s: unexpected cannot_fail findings %v", name, cf)
 		}
 	}
 
 	// Positive empty substring on known text truly cannot fail.
+	d := requireDiagnostic(t, r, "test_empty_substring_text_cannot_fail")
+	if d.Checks < 1 {
+		t.Errorf("test_empty_substring_text_cannot_fail: expected >= 1 modeled check, got %d", d.Checks)
+	}
 	pos := findingsForTest(r, "test_empty_substring_text_cannot_fail")
 	if cf := hasCannotFail(pos); !slices.Contains(cf, "T405") && !slices.Contains(cf, "T407") {
 		t.Errorf("test_empty_substring_text_cannot_fail: expected T405 or T407 cannot_fail, got %v", cf)
@@ -178,6 +206,21 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 `,
 	}
 	r := scanAllRules(t, files)
+	if r.Run.Tests != 4 {
+		t.Fatalf("got %d discovered tests, want 4", r.Run.Tests)
+	}
+
+	for _, name := range []string{
+		"test_reflexive_positive_cannot_fail",
+		"test_reflexive_negated_can_fail",
+		"test_shared_alias_cannot_fail",
+		"TestMultiReturnNotSameOrigin",
+	} {
+		d := requireDiagnostic(t, r, name)
+		if d.Checks < 1 {
+			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)
+		}
+	}
 
 	if cf := hasCannotFail(findingsForTest(r, "test_reflexive_positive_cannot_fail")); !slices.Contains(cf, "T404") {
 		t.Errorf("test_reflexive_positive_cannot_fail: want T404, got %v", cf)
@@ -251,26 +294,49 @@ test('shadowed php expect is not inert', function () {
 `,
 	}
 	r := scanAllRules(t, files)
+	if r.Run.Tests != 7 {
+		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	}
 
+	requireDiagnostic(t, r, "bare expect is inert")
 	if cf := hasCannotFail(findingsForTest(r, "bare expect is inert")); !slices.Contains(cf, "T408") {
 		t.Errorf("bare expect is inert: want T408 cannot_fail, got %v", cf)
 	}
+
+	requireDiagnostic(t, r, "AssertThatTest.bareBoundAssertThatIsInert")
 	if cf := hasCannotFail(findingsForTest(r, "AssertThatTest.bareBoundAssertThatIsInert")); !slices.Contains(cf, "T408") {
 		t.Errorf("AssertThatTest.bareBoundAssertThatIsInert: want T408 cannot_fail, got %v", cf)
 	}
+
 	for _, name := range []string{
 		"nested expect preserves inner check",
 		"nested expect preserves additional argument evaluation",
-		"shadowed expect is not treated as inert framework builder",
+	} {
+		d := requireDiagnostic(t, r, name)
+		if d.Checks < 1 {
+			t.Errorf("%s: expected inner active check to be preserved (Checks >= 1), got %d", name, d.Checks)
+		}
+		if cf := hasCannotFail(findingsForTest(r, name)); len(cf) > 0 {
+			t.Errorf("%s: unexpected cannot_fail %v (should not fire T408 or T702)", name, cf)
+		}
+	}
+
+	dShadow := requireDiagnostic(t, r, "shadowed expect is not treated as inert framework builder")
+	if !dShadow.Unresolved {
+		t.Errorf("shadowed expect: expected Unresolved=true due to shadowed matcher, got %+v", dShadow)
+	}
+	if cf := hasCannotFail(findingsForTest(r, dShadow.Test)); slices.Contains(cf, "T408") {
+		t.Errorf("%s: unexpected T408 in %v", dShadow.Test, cf)
+	}
+
+	for _, name := range []string{
 		"UserAssertThatTest.userDefinedAssertThatIsNotInert",
 		"shadowed php expect is not inert",
 	} {
+		requireDiagnostic(t, r, name)
 		if cf := hasCannotFail(findingsForTest(r, name)); slices.Contains(cf, "T408") {
 			t.Errorf("%s: unexpected T408 cannot_fail in %v", name, cf)
 		}
-	}
-	if cf := hasCannotFail(findingsForTest(r, "nested expect preserves inner check")); len(cf) > 0 {
-		t.Errorf("nested expect preserves inner check: unexpected cannot_fail %v (should not fire T408 or T702)", cf)
 	}
 }
 
@@ -315,6 +381,9 @@ test("catch with fail after call clears T628", () => {
 `,
 	}
 	r := scanAllRules(t, files)
+	if r.Run.Tests != 5 {
+		t.Fatalf("got %d discovered tests, want 5", r.Run.Tests)
+	}
 
 	for _, tc := range []struct {
 		test, rule string
@@ -324,6 +393,7 @@ test("catch with fail after call clears T628", () => {
 		{"test_caught_failure_admits", "T624"},
 		{"catch only checks admits normal return", "T628"},
 	} {
+		requireDiagnostic(t, r, tc.test)
 		fs := findingsForTest(r, tc.test)
 		found := false
 		for _, f := range fs {
@@ -340,6 +410,10 @@ test("catch with fail after call clears T628", () => {
 		if !found {
 			t.Errorf("%s: expected finding %s, got %+v", tc.test, tc.rule, fs)
 		}
+	}
+	dClear := requireDiagnostic(t, r, "catch with fail after call clears T628")
+	if dClear.Checks < 2 {
+		t.Errorf("catch with fail after call clears T628: expected >= 2 checks, got %d", dClear.Checks)
 	}
 	for _, f := range findingsForTest(r, "catch with fail after call clears T628") {
 		if f.Rule.ID == "T628" {
