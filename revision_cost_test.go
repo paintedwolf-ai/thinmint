@@ -41,7 +41,7 @@ test("rows", () => {
 
 	t.Run("helper dependency edit selects unchanged test", func(t *testing.T) {
 		base := map[string]string{
-			"helper.py": "def tag(x):\n    return x\n",
+			"helper.py": "def tag(x):\n    return str(x)\n",
 			"test_dep.py": `from helper import tag
 
 def test_dep():
@@ -49,7 +49,7 @@ def test_dep():
 `,
 		}
 		working := map[string]string{
-			"helper.py":   "def tag(x):\n    return x + ''\n",
+			"helper.py":   "def tag(x):\n    return str(x + '')\n",
 			"test_dep.py": base["test_dep.py"],
 		}
 		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 1})

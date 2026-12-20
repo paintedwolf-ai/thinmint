@@ -150,9 +150,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			a.answers[x[1].(*node).ID+"file_constant"] = ans
 			return query.True
 		case "alternatives":
-			first, second, ok := alternativesWitness(v, other.(*graph.Value))
+			_, second, ok := alternativesWitness(v, other.(*graph.Value))
 			if ok == query.True {
-				a.answers[name+":"+x[1].(*node).ID] = answer{second.Kind, first.Raw + " or " + second.Raw}
+				a.answers[name+":"+x[1].(*node).ID] = second
 			}
 			return ok
 		case "consistent":

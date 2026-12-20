@@ -305,7 +305,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "alternatives" && len(step.Args) == 2 && f.Witness == nil {
 				if x, ok := a.answers[step.Op+":"+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. Both distinct values satisfy every modeled check on this result."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. At least two distinct values satisfy every modeled check on this result, including this value."}
 				}
 			}
 			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {

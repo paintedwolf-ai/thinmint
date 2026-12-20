@@ -343,7 +343,7 @@ test('shadowed php expect is not inert', function () {
 func TestRM01PathAndQuantifierClaimsAreAdmits(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `def tag(s):
-    return s + "!"
+    return str(s + "!")
 `,
 		"test_claims.py": `from lib import tag
 

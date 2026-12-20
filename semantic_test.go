@@ -15,7 +15,7 @@ func TestEvidenceRequiresAnUnprotectedDistinction(t *testing.T) {
     return n*2
 
 def label(s):
-    return s+'!'
+    return str(s+'!')
 
 def changed(n):
     return n+offset
