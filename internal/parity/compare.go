@@ -216,6 +216,9 @@ func ValidateReport(rep *engine.Report) error {
 		if g == nil {
 			return fmt.Errorf("groups[%d] is null", i)
 		}
+		if len(g.Findings) == 0 {
+			return fmt.Errorf("groups[%d] (%s::%s) has missing or empty findings", i, g.Declaration.Path, g.Test)
+		}
 		groupBySev[g.Severity]++
 	}
 	afterTotal := 0

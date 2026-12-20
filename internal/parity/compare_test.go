@@ -250,6 +250,8 @@ func TestDecodeReportRejectsEmptyStubsAndInconsistentGroups(t *testing.T) {
 		{"wrong_schema", `{"run":{"schema":"thinmint.report/v0","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}},"groups":[]}`},
 		{"missing_groups_field", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}}}`},
 		{"null_group_element", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":1}},"groups":[null]}`},
+		{"retained_group_empty_findings", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":1}},"groups":[{"test":"TestA","language":"go","severity":"medium","findings":[]}]}`},
+		{"retained_group_null_findings", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":1}},"groups":[{"test":"TestA","language":"go","severity":"medium","findings":null}]}`},
 		{"stripped_groups_vs_after_filter", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{"medium":2}},"groups":[]}`},
 		{"truncated_json", `{"run":{"schema":"thinmint.report/v1"`},
 		{"trailing_garbage", `{"run":{"schema":"thinmint.report/v1","version":"v1","operator_version":"1","source_digest":"s","catalog_digest":"c","frameworks_digest":"f","languages":{},"before_filter":{},"after_filter":{}},"groups":[]} trailing`},
@@ -633,6 +635,22 @@ func TestTautology(t *testing.T) {
 	}
 	if _, err := DecodeReport(strippedRaw); err == nil {
 		t.Fatal("stripping groups while run.after_filter claims findings must be rejected")
+	}
+
+	// Stripping findings from a retained group (while keeping groups count & after_filter intact)
+	// must also fail closed instead of yielding clean lost findings.
+	var retainedObj map[string]any
+	if err := json.Unmarshal(baseRaw, &retainedObj); err != nil {
+		t.Fatal(err)
+	}
+	retainedGroups := retainedObj["groups"].([]any)
+	retainedGroups[0].(map[string]any)["findings"] = []any{}
+	retainedRaw, err := json.Marshal(retainedObj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeReport(retainedRaw); err == nil {
+		t.Fatal("stripping findings from a retained group must be rejected")
 	}
 
 	// Mutation control: weakening a clean test must surface added finding(s).
