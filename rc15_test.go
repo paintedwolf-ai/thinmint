@@ -15,6 +15,28 @@ type rc15ScanResult struct {
 	witnesses  map[string]*engine.Witness
 }
 
+const rc15RuleYAML = `schema: thinmint.rules/v1
+rules:
+- id: T639
+  title: Checks hold for an empty result
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.results
+    as: res
+    where:
+      all:
+      - fact: [production, res.origin]
+      - fact: [closed_checks, test]
+      - not:
+          fact: [reached, test, res]
+      - fact: [accepts_empty_collection, test, res]
+  witness: typed_value
+  risk: Every modeled check on this production result still holds when the result is empty, because checks run only inside an iteration or universal quantifier over it.
+  advice: Assert the expected size or at least one expected element before iterating.
+`
+
 func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	t.Helper()
 	dir := t.TempDir()
@@ -50,7 +72,11 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	plan, err := compile("", false)
+	rulePath := filepath.Join(t.TempDir(), "rc15.yaml")
+	if err := os.WriteFile(rulePath, []byte(rc15RuleYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compile(rulePath, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,5 +537,33 @@ end
 		[]string{"each_vacuous"},
 		[]string{"control_spec_file_helper_each", "control_local_shadow_wins"},
 		[]string{"control_duplicate_require_abstains", "control_uncalled_method_require_abstains"},
+	)
+
+	javaRes := scanRC15Files(t, map[string]string{
+		"src/main/java/App.java": `public class App {
+  public static String[] names(String x) {
+    return new String[] { x };
+  }
+}
+`,
+		"src/test/java/AppTest.java": `import static com.google.common.truth.Truth.assertThat;
+import org.junit.jupiter.api.Test;
+
+public class AppTest {
+  @Test
+  public void controlTruthIsNotEmptyBeforeLoop() {
+    String[] names = App.names("a");
+    assertThat(names).isNotEmpty();
+    for (String name : names) {
+      assertThat(name).isEqualTo("a");
+    }
+  }
+}
+`,
+	})
+	assertRC15Results(t, javaRes,
+		nil,
+		[]string{"AppTest.controlTruthIsNotEmptyBeforeLoop"},
+		nil,
 	)
 }
