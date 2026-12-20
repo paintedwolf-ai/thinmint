@@ -96,7 +96,7 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 			if len(ev.body) > 0 {
 				harvest(ev.body)
 			}
-			if len(ev.other) > 0 {
+			if ev.op != "eval" && len(ev.other) > 0 {
 				harvest(ev.other)
 			}
 		}
