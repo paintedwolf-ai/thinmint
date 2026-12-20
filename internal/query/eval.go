@@ -79,81 +79,109 @@ const maxSteps = 256
 // Graph IDs must be unique per type and each identity has one canonical pointer.
 func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any) Truth) Result {
 	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
 	var res Result
 	for i := range p.Rules {
 		r := &p.Rules[i]
 		if r.Scope != scope {
 			continue
 		}
-		sel := p.rules[r.ID]
-		e.budget = maxVisits
-		var f frame
-		values, missing := e.ref(sel.args[0], &f)
-		set, ok := values.([]*Node)
-		if missing || !ok {
-			res.Unknown++
-		}
-		hits := 0
-		var seen map[*Node]bool
-		for _, v := range set {
-			if !e.visit() {
-				break
-			}
-			if v == nil {
-				res.Unknown++
-				continue
-			}
-			e.proof = e.proof[:0]
-			f[sel.slot] = v
-			t := e.test(sel.args[1], &f)
-			if e.budget < 0 {
-				break
-			}
-			if t == Unknown {
-				res.Unknown++
-				continue
-			}
-			if t != True || seen[v] {
-				continue
-			}
-			if seen == nil {
-				seen = map[*Node]bool{}
-			}
-			seen[v] = true
-			hits++
-			if hits <= 32 {
-				// Only replay reportable matches to materialize evidence. Keep the
-				// original tuple budget independent of proof construction.
-				trace := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, scratch: e.scratch}
-				if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
-					res.Unknown++
-					res.Bounded = true
-					if trace.budget < 0 {
-						res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
-					} else {
-						res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
-					}
-					continue
-				}
-				if trace.truncated {
-					res.Bounded = true
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
-				}
-				res.Matches = append(res.Matches, Match{*r, v, trace.proof})
-			}
-		}
-		if hits > 32 {
-			res.Bounded = true
-			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
-		}
-		if e.budget < 0 {
-			res.Unknown++
-			res.Bounded = true
-			res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
+		p.evalRule(&e, r, &res)
+	}
+	return res
+}
+
+// EvalRule runs a single rule from an immutable plan on a single root using
+// the exact production evaluation path, 32-match cap, visit budget, and bounded
+// diagnostics shared with Eval.
+func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth) (Result, error) {
+	var target *Rule
+	for i := range p.Rules {
+		if p.Rules[i].ID == id {
+			target = &p.Rules[i]
+			break
 		}
 	}
-	e.release()
-	return res
+	if target == nil {
+		return Result{}, fmt.Errorf("unknown rule %q", id)
+	}
+	if target.Scope != scope {
+		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
+	}
+	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
+	var res Result
+	p.evalRule(&e, target, &res)
+	return res, nil
+}
+
+func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
+	sel := p.rules[r.ID]
+	e.budget = maxVisits
+	var f frame
+	values, missing := e.ref(sel.args[0], &f)
+	set, ok := values.([]*Node)
+	if missing || !ok {
+		res.Unknown++
+	}
+	hits := 0
+	var seen map[*Node]bool
+	for _, v := range set {
+		if !e.visit() {
+			break
+		}
+		if v == nil {
+			res.Unknown++
+			continue
+		}
+		e.proof = e.proof[:0]
+		f[sel.slot] = v
+		t := e.test(sel.args[1], &f)
+		if e.budget < 0 {
+			break
+		}
+		if t == Unknown {
+			res.Unknown++
+			continue
+		}
+		if t != True || seen[v] {
+			continue
+		}
+		if seen == nil {
+			seen = map[*Node]bool{}
+		}
+		seen[v] = true
+		hits++
+		if hits <= 32 {
+			// Only replay reportable matches to materialize evidence. Keep the
+			// original tuple budget independent of proof construction.
+			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
+			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
+				res.Unknown++
+				res.Bounded = true
+				if trace.budget < 0 {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
+				} else {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+				}
+				continue
+			}
+			if trace.truncated {
+				res.Bounded = true
+				res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
+			}
+			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
+		}
+	}
+	if hits > 32 {
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
+	}
+	if e.budget < 0 {
+		res.Unknown++
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
+	}
 }
 
 // TraceBinding records the bounded evaluation trace for one candidate subject
