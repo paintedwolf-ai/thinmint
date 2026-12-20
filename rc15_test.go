@@ -551,6 +551,15 @@ import org.junit.jupiter.api.Test;
 
 public class AppTest {
   @Test
+  public void truthIsNotNullStillVacuous() {
+    String[] names = App.names("a");
+    assertThat(names).isNotNull();
+    for (String name : names) {
+      assertThat(name).isEqualTo("a");
+    }
+  }
+
+  @Test
   public void controlTruthIsNotEmptyBeforeLoop() {
     String[] names = App.names("a");
     assertThat(names).isNotEmpty();
@@ -562,8 +571,103 @@ public class AppTest {
 `,
 	})
 	assertRC15Results(t, javaRes,
-		nil,
+		[]string{"AppTest.truthIsNotNullStillVacuous"},
 		[]string{"AppTest.controlTruthIsNotEmptyBeforeLoop"},
 		nil,
 	)
+}
+
+func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, string(out))
+		}
+	}
+	runGit("init", "-q")
+	files := map[string]string{
+		"src/main/java/Labels.java": `public class Labels {
+  public static String format(String x) {
+    return x.trim();
+  }
+}
+`,
+		"src/test/java/LabelsTest.java": `import static com.google.common.truth.Truth.assertThat;
+import org.junit.jupiter.api.Test;
+
+public class LabelsTest {
+  @Test
+  public void notNullOnlyAdmitsEmptyString() {
+    String out = Labels.format("hello");
+    assertThat(out).isNotNull();
+  }
+
+  @Test
+  public void notEmptyRejectsEmptyString() {
+    String out = Labels.format("hello");
+    assertThat(out).isNotEmpty();
+  }
+}
+`,
+	}
+	for rel, body := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit("add", ".")
+	runGit("commit", "-q", "-m", "init")
+
+	orig, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovered := map[string]bool{}
+	for _, d := range rep.Diagnostics {
+		discovered[d.Test] = true
+	}
+	for _, name := range []string{"LabelsTest.notNullOnlyAdmitsEmptyString", "LabelsTest.notEmptyRejectsEmptyString"} {
+		if !discovered[name] {
+			t.Fatalf("test %s was not discovered (discovered=%v)", name, discovered)
+		}
+	}
+	notNullAdmittedEmpty := false
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim != "admits" || f.Witness == nil {
+				continue
+			}
+			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
+				notNullAdmittedEmpty = true
+			}
+			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]") {
+				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
+			}
+		}
+	}
+	if !notNullAdmittedEmpty {
+		t.Errorf("expected isNotNull-only test to emit an admits finding accepting empty string, got groups=%+v", rep.Groups)
+	}
 }

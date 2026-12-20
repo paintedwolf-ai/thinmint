@@ -206,12 +206,6 @@ func (a *arena) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
 }
 
 func replayEmptyCheck(c *graph.Check, v *graph.Value, empty answer) query.Truth {
-	// Framework tables map both not-null and not-empty matchers (e.g.
-	// AssertJ/Truth isNotEmpty, xUnit NotEmpty, PHPUnit assertNotEmpty) to
-	// kind "present", so present cannot safely accept an empty collection.
-	if c.Kind == "present" {
-		return query.Unknown
-	}
 	subj, p, ok := lower(c)
 	if !ok || subj == nil || subj.Unknown {
 		return query.Unknown

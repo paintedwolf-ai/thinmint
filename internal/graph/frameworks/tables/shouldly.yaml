@@ -20,11 +20,11 @@ names:
   ShouldBeNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
   ShouldNotBeNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   ShouldBeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  ShouldNotBeEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   ShouldBeNullOrEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  ShouldNotBeNullOrEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeNullOrEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   ShouldBeNullOrWhiteSpace: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  ShouldNotBeNullOrWhiteSpace: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldNotBeNullOrWhiteSpace: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   ShouldContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   ShouldNotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   ShouldStartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
@@ -39,7 +39,7 @@ names:
   ShouldBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   ShouldNotBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
   ShouldBeSubsetOf: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  ShouldHaveSingleItem: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  ShouldHaveSingleItem: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   ShouldAllBe: {effect: check, kind: condition, rest: true, fatal: true}
   ShouldThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
   ShouldThrowAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
