@@ -37,8 +37,8 @@ names:
   refute_instance_of: {effect: check, kind: type, operands: {expected: 0, actual: 1, message: 2}, negate: true, fatal: true}
   assert_kind_of: {effect: check, kind: type, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   refute_kind_of: {effect: check, kind: type, operands: {expected: 0, actual: 1, message: 2}, negate: true, fatal: true}
-  assert_raises: {effect: check, kind: throws, rest: true, fatal: true}
-  assert_throws: {effect: check, kind: throws, rest: true, fatal: true}
+  assert_raises: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, StandardError]}
+  assert_throws: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, StandardError]}
   assert_operator: {effect: check, kind: condition, rest: true, fatal: true}
   refute_operator: {effect: check, kind: condition, rest: true, fatal: true}
   assert_predicate: {effect: check, kind: condition, rest: true, fatal: true}

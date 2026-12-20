@@ -2028,6 +2028,12 @@
         "advice": {
           "$ref": "#/$defs/text"
         },
+        "claim": {
+          "enum": [
+            "cannot_fail",
+            "admits"
+          ]
+        },
         "examples": {
           "items": {
             "additionalProperties": false,
@@ -2049,7 +2055,13 @@
               "name": {
                 "$ref": "#/$defs/text"
               },
+              "span": {
+                "$ref": "#/$defs/text"
+              },
               "surface": {
+                "$ref": "#/$defs/text"
+              },
+              "target": {
                 "$ref": "#/$defs/text"
               },
               "witness": {
@@ -2070,9 +2082,6 @@
         "id": {
           "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
           "type": "string"
-        },
-        "observation": {
-          "type": "boolean"
         },
         "risk": {
           "$ref": "#/$defs/text"
@@ -2118,6 +2127,7 @@
         "title",
         "scope",
         "severity",
+        "claim",
         "risk",
         "advice",
         "select",

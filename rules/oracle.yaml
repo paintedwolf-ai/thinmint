@@ -4,7 +4,7 @@ rules:
   title: Shared transformation
   scope: assertion
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: assertion.actual_slice.operations
     as: producer

@@ -69,8 +69,8 @@ names:
   notDeepPropertyVal: {effect: check, kind: subset, rest: true, variant: property, negate: true}
   nestedPropertyVal: {effect: check, kind: subset, rest: true, variant: property}
   notNestedPropertyVal: {effect: check, kind: subset, rest: true, variant: property, negate: true}
-  throws: {effect: check, kind: throws, rest: true, callable: true}
-  throw: {effect: check, kind: throws, rest: true, callable: true}
+  throws: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
+  throw: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
   doesNotThrow: {effect: check, kind: throws, rest: true, callable: true, negate: true}
   isArray: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: array}
   isNotArray: {effect: check, kind: type, operands: {actual: 0, message: 1}, variant: array, negate: true}

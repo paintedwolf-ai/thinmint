@@ -12,27 +12,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-const usage = `thinmint · No relation to the cookie
-
-Review test behavior without running project code.
-
-thinmint scan [options] [paths...]
-thinmint explain [options] FINDING_ID
-thinmint facts [options] PATH::TEST
-thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]
-thinmint predicates [show NAME]
-thinmint frameworks
-thinmint languages [--format text|markdown]
-thinmint version
-
-Use --rules-file PATH with a file or directory of YAML and JSON modules.
-Use --frameworks-file PATH to add framework convention tables.
-Run thinmint scan --help for options.`
+var usage = cli.Usage()
 
 // Keep control sequences from a checkout or policy out of terminals.
 func terminal(text string) string {
@@ -60,6 +46,10 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	spec, ok := cli.Lookup(cmd)
+	if !ok {
+		return errors.New(usage)
+	}
 	if cmd == "version" {
 		if len(args) > 1 {
 			return errors.New("version takes no arguments")
@@ -71,24 +61,21 @@ func run(args []string) error {
 		info, _ := debug.ReadBuildInfo()
 		return writeVersion(os.Stdout, info, plan.Digest)
 	}
-	if !slices.Contains([]string{"rules", "predicates", "scan", "explain", "facts", "frameworks", "languages"}, cmd) {
-		return errors.New(usage)
-	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var o engine.Options
-	path := fs.String("rules-file", "", "YAML/JSON bundle path")
-	tables := fs.String("frameworks-file", "", "trusted YAML/JSON framework table path")
-	format := fs.String("format", "text", "text, json or sarif")
-	entityFilter := fs.String("entity", "", "filter facts by entity kind")
-	factFilter := fs.String("fact", "", "filter facts by fact name")
-	diffMode := fs.Bool("diff", false, "diff facts between two PATH::TEST declarations")
-	byOrder := fs.String("by", "entity", "reference ordering (entity or question)")
-	fs.IntVar(&o.Workers, "workers", 0, "parser workers (1–6, zero for automatic)")
-	fs.IntVar(&o.Limit, "limit", 0, "maximum groups (zero for unlimited)")
-	fs.BoolVar(&o.Direct, "direct", false, "only added or edited declarations with --changed")
-	fs.StringVar(&o.Base, "changed", "", "compare with a Git revision")
-	fs.StringVar(&o.Severity, "severity", "low", "minimum priority (low, medium, high)")
-	fs.Func("rule", "include a rule by ID (repeatable)", func(id string) error { o.Rules = append(o.Rules, id); return nil })
+	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
+	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
+	format := fs.String("format", "text", cli.FlagUsage("format"))
+	entityFilter := fs.String("entity", "", cli.FlagUsage("entity"))
+	factFilter := fs.String("fact", "", cli.FlagUsage("fact"))
+	diffMode := fs.Bool("diff", false, cli.FlagUsage("diff"))
+	byOrder := fs.String("by", "entity", cli.FlagUsage("by"))
+	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
+	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
+	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
+	fs.StringVar(&o.Base, "changed", "", cli.FlagUsage("changed"))
+	fs.StringVar(&o.Severity, "severity", "low", cli.FlagUsage("severity"))
+	fs.Func("rule", cli.FlagUsage("rule"), func(id string) error { o.Rules = append(o.Rules, id); return nil })
 	if err := fs.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -145,13 +132,14 @@ func run(args []string) error {
 		if len(rest) > 0 {
 			return errors.New(usage)
 		}
+		if !spec.SupportsFormat(*format) {
+			return fmt.Errorf("invalid format")
+		}
 		switch *format {
 		case "text":
 			fmt.Print(graph.DescribeLanguages(conventions))
 		case "markdown":
 			fmt.Print(graph.CapabilityMatrixMarkdown(conventions))
-		default:
-			return fmt.Errorf("invalid format")
 		}
 		return nil
 	}
@@ -244,7 +232,7 @@ func run(args []string) error {
 		o.Explain = rest[0]
 		rest = rest[1:]
 	}
-	if !slices.Contains([]string{"text", "json", "sarif"}, *format) {
+	if !spec.SupportsFormat(*format) {
 		return fmt.Errorf("invalid format")
 	}
 	o.Diagnostics = *format == "json"
@@ -276,11 +264,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
-			note := ""
-			if f.Rule.Observation {
-				note = " (observation)"
-			}
-			fmt.Fprintf(w, "  %s %s%s · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), note, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), f.Rule.Claim, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}
@@ -369,6 +353,9 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
 		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		for _, u := range e.Unknowns {
+			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
 				fmt.Fprintf(w, "  %s(%s) = %s\n", f.Name, f.Arg, f.Truth)
@@ -380,7 +367,11 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
-			fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			if u.Extent != "" {
+				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			}
 		}
 	}
 }
@@ -390,25 +381,44 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 	for _, warn := range d.Warnings {
 		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
 	}
+	for _, u := range d.Unmatched {
+		fmt.Fprintf(w, "  unmatched (%s): %s#%d %s\n", u.Side, u.Kind, u.Index, terminal(u.Label))
+	}
 	for _, row := range d.Diffs {
 		name := row.Fact
 		if row.Arg != "" {
 			name += "(" + row.Arg + ")"
 		}
-		fmt.Fprintf(w, "  %s#%d %s: %s -> %s\n", row.EntityKind, row.EntityIndex, name, row.Left, row.Right)
+		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
+		if row.Shifted {
+			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
+		}
+		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
 	}
 }
 
 func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, terminal(rep.Path), terminal(rep.Test))
+	if rep.Skipped {
+		fmt.Fprint(w, " (skipped test)")
+	}
 	if rep.Incomplete {
 		fmt.Fprint(w, " (incomplete selector)")
+	}
+	if rep.BindingsTruncated {
+		fmt.Fprint(w, " (bindings display limit reached)")
+	}
+	if rep.BudgetExhausted {
+		fmt.Fprint(w, " (evaluation budget exhausted)")
 	}
 	fmt.Fprintln(w)
 	for _, b := range rep.Bindings {
 		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, terminal(b.Span.Path), b.Span.Line, b.Truth)
-		if b.Truncated {
-			fmt.Fprint(w, " [truncated]")
+		if b.ProofTruncated {
+			fmt.Fprint(w, " [proof display truncated]")
+		}
+		if b.BudgetExhausted {
+			fmt.Fprint(w, " [evaluation budget exhausted]")
 		}
 		fmt.Fprintln(w)
 		if b.Decisive != nil {
@@ -418,7 +428,11 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			fmt.Fprintf(w, "    %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			if u.Extent != "" {
+				fmt.Fprintf(w, "    %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "    %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			}
 		}
 	}
 }

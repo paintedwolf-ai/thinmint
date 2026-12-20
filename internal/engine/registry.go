@@ -124,33 +124,29 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark")
+		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark", "skipped")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",
-		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance")
+		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance",
+		"normalized_equality", "implies", "paired", "lost_oracle", "independently_constrains", "consistent")
 	set("Where a value came from", "Value origins, dataflow dependencies, and projections.", "calls or aliases are unresolved",
 		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",
 		"error_result", "literal", "immutable", "tracked_read", "killed", "text", "empty_value", "boolean", "number", "wildcard", "double_derived", "ambient",
 		"member", "used", "collection", "null_literal", "member_call", "size", "true_literal", "call_free", "returned_expression", "configured_value",
-		"direct_observation", "independent_expectation", "isolated_result", "resolved_output")
+		"direct_observation", "independent_expectation", "isolated_result", "resolved_output", "scalar_projection", "nullable_lookup")
 	set("What effects or mocks do", "Operations, side effects, summaries, and test doubles.", "callees are opaque or unmodeled",
 		"production", "pure", "total", "transforms", "mock_setup", "interaction", "same_target", "same_inputs", "same_state", "equivalent", "replaces",
-		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership")
+		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership",
+		"observes_effect", "verifies_invocation")
 	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
-		"closed_checks", "observations_complete", "reached")
+		"complete", "closed_checks", "observations_complete", "reached")
 	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
-		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
+		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison",
+		"accepts_before", "accepts_after", "file_constant", "alternatives")
 	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",
-		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests")
+		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests",
+		"nonexact", "same_shape", "same_setup", "same_slice", "same_expression", "same_operation", "distinct_inputs")
 
-	for name, sig := range facts {
-		if _, ok := docs[name]; !ok {
-			docs[name] = query.FactMeta{
-				Question:    "General graph relations",
-				Description: "Evaluates " + name + "(" + strings.Join(sig, ", ") + ").",
-			}
-		}
-	}
 	return docs
 }

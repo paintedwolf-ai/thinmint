@@ -25,6 +25,8 @@ type Example struct {
 	Surface string            `json:"surface"`
 	Expect  string            `json:"expect"` // "match", "clear", or "unknown"
 	Files   map[string]string `json:"files"`
+	Target  string            `json:"target,omitempty"`
+	Span    string            `json:"span,omitempty"`
 	Witness string            `json:"witness,omitempty"`
 }
 
@@ -46,16 +48,16 @@ type Span struct {
 }
 
 type Rule struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Scope       string    `json:"scope"`
-	Severity    string    `json:"severity"`
-	Risk        string    `json:"risk"`
-	Advice      string    `json:"advice"`
-	Witness     string    `json:"witness"`
-	Observation bool      `json:"observation"`
-	Examples    []Example `json:"examples,omitempty"`
-	Span        Span      `json:"span"`
+	ID       string    `json:"id"`
+	Title    string    `json:"title"`
+	Scope    string    `json:"scope"`
+	Severity string    `json:"severity"`
+	Claim    string    `json:"claim"`
+	Risk     string    `json:"risk"`
+	Advice   string    `json:"advice"`
+	Witness  string    `json:"witness"`
+	Examples []Example `json:"examples,omitempty"`
+	Span     Span      `json:"span"`
 }
 type Predicate struct {
 	Name   string   `json:"name"`

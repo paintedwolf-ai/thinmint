@@ -4,7 +4,7 @@ rules:
   title: Tracked content search
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -21,7 +21,7 @@ rules:
   title: Presence on literal input
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -42,7 +42,7 @@ rules:
   title: Literal membership
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -65,7 +65,7 @@ rules:
   title: Presence and wording
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.subjects
     as: item
@@ -104,7 +104,7 @@ rules:
   title: Input echo
   scope: test
   severity: high
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -123,7 +123,7 @@ rules:
   title: Repeated computation
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -136,7 +136,7 @@ rules:
   title: Reflexive equality
   scope: test
   severity: high
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -150,11 +150,69 @@ rules:
   witness: source_span
   risk: The same value supplies both operands.
   advice: Compare with an independent result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_reflexive.py:4
+    files:
+      prod.py: |
+        def compute_text():
+            return "ok"
+      test_reflexive.py: |
+        from prod import compute_text
+        def test_same_var():
+            val = compute_text()
+            assert val == val
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute_text():
+            return "ok"
+      test_reflexive.py: |
+        from prod import compute_text
+        def test_distinct_vars():
+            val = compute_text()
+            assert val == "ok"
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      prod.go: |
+        package p
+        func compute() int { return 1 }
+      reflexive_test.go: |
+        package p
+        import "testing"
+        func TestSameVar(t *testing.T) {
+            val := compute()
+            if val != val {
+                t.Fatal("mismatch")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute() int { return 1 }
+      reflexive_test.go: |
+        package p
+        import "testing"
+        func TestDistinctVars(t *testing.T) {
+            val := compute()
+            if val != 42 {
+                t.Fatal("mismatch")
+            }
+        }
 - id: T405
   title: True constant
   scope: test
   severity: high
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -165,11 +223,52 @@ rules:
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Check the computed result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_const.py:2
+    witness: "True"
+    files:
+      test_const.py: |
+        def test_always_true():
+            assert True
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_const.py: |
+        def test_computed():
+            assert compute() == 1
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      const_test.go: |
+        package p
+        import "testing"
+        func TestConst(t *testing.T) {
+            if 1 != 1 {
+                t.Fatal("impossible")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      const_test.go: |
+        package p
+        import "testing"
+        func TestComputed(t *testing.T) {
+            if compute() != 1 {
+                t.Fatal("wrong")
+            }
+        }
 - id: T406
   title: Shared result binding
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -183,11 +282,39 @@ rules:
   witness: source_span
   risk: The values share a producer.
   advice: Check whether the aliases diverge.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_alias.py:5
+    files:
+      prod.py: |
+        def compute():
+            return "ok"
+      test_alias.py: |
+        from prod import compute
+        def test_shared():
+            a = compute()
+            b = a
+            assert a == b
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return "ok"
+      test_alias.py: |
+        from prod import compute
+        def test_independent():
+            a = compute()
+            b = "ok"
+            assert a == b
 - id: T407
   title: Empty substring
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -200,11 +327,29 @@ rules:
   witness: source_span
   risk: Every string contains empty text.
   advice: Check a meaningful part or the full result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_empty.py:3
+    files:
+      test_empty.py: |
+        def test_empty_in():
+            out = str(compute())
+            assert "" in out
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_empty.py: |
+        def test_nonempty_in():
+            out = str(compute())
+            assert "ready" in out
 - id: T408
   title: Comparison cannot fail the test
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -213,11 +358,27 @@ rules:
   witness: source_span
   risk: The comparison is evaluated or named without failing the test on mismatch.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_inert.py:2
+    files:
+      test_inert.py: |
+        def test_bare_cmp():
+            compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_inert.py: |
+        def test_asserted_cmp():
+            assert compute() == 1
 - id: T410
   title: Expected value passed as a message
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -230,11 +391,45 @@ rules:
   witness: source_span
   risk: The second argument is formatted as a failure message rather than compared against the subject.
   advice: Use an equality assertion if both operands are meant to be compared.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_msg.py:4
+    files:
+      test_msg.py: |
+        import unittest
+        class T(unittest.TestCase):
+            def test_x(self):
+                self.assertTrue(compute(), 42)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_msg.py: |
+        import unittest
+        class T(unittest.TestCase):
+            def test_x(self):
+                self.assertTrue(compute(), "expected positive")
+  - name: js_match
+    surface: js
+    expect: match
+    files:
+      msg.test.js: |
+        import assert from 'node:assert';
+        it('x', () => { assert.ok(actual, 5); });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      msg.test.js: |
+        import assert from 'node:assert';
+        it('x', () => { assert.ok(actual, 'expected ok'); });
 - id: T310
   title: Membership repeats an input
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -249,7 +444,7 @@ rules:
   title: Snapshot has no tracked expectation
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -258,6 +453,6 @@ rules:
       - fact: [reachable, item]
       - not:
           fact: [tracked_expectation, item]
-  witness: source_span
+  witness: paired_slice
   risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
   advice: Commit the expected snapshot file or replace it with an explicit inline assertion.

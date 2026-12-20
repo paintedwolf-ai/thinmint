@@ -4,7 +4,7 @@ rules:
   title: One response across cases
   scope: family
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: families
     as: group
@@ -26,7 +26,7 @@ rules:
   title: Repeated expressions
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -41,7 +41,7 @@ rules:
   title: Literal variants
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -57,7 +57,7 @@ rules:
   title: Equivalent slices
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -70,7 +70,7 @@ rules:
   title: Repeated property
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -85,7 +85,7 @@ rules:
   title: Interchangeable cases
   scope: family
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -100,7 +100,7 @@ rules:
   title: Unused parameter
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.parameters
     as: item
@@ -125,7 +125,7 @@ rules:
   title: A stronger case subsumes this result contract
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -138,7 +138,7 @@ rules:
   title: Varying inputs admit the same interchangeable answers
   scope: family
   severity: low
-  observation: true
+  claim: admits
   select:
     from: family.pairs
     as: item
@@ -151,7 +151,7 @@ rules:
   title: One answer across iterations
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.loops
     as: loop

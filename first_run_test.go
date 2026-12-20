@@ -20,23 +20,23 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range plan.Rules {
-		if !r.Observation {
-			t.Fatalf("rule %s lost its observation flag", r.ID)
+		if r.Claim != "cannot_fail" && r.Claim != "admits" {
+			t.Fatalf("rule %s missing valid claim class: %q", r.ID, r.Claim)
 		}
 	}
 
-	// Plain scan shows observations labeled as observations.
+	// Plain scan shows findings labeled with their claim class.
 	plain, err := engine.Scan(plan, engine.Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plain.Groups) == 0 || plain.Run.Observations == 0 {
-		t.Fatalf("expected observations on plain scan: %+v", plain.Run)
+	if len(plain.Groups) == 0 {
+		t.Fatalf("expected findings on plain scan: %+v", plain.Run)
 	}
 	var textBuf bytes.Buffer
 	writeText(&textBuf, plain, false)
-	if !strings.Contains(textBuf.String(), "(observation)") {
-		t.Fatalf("text output missing observation label:\n%s", textBuf.String())
+	if !strings.Contains(textBuf.String(), "(cannot_fail)") && !strings.Contains(textBuf.String(), "(admits)") {
+		t.Fatalf("text output missing claim class label:\n%s", textBuf.String())
 	}
 
 	// --severity medium filters out low-only groups while preserving medium/high.
