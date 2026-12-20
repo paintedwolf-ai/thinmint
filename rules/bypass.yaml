@@ -103,7 +103,7 @@ rules:
   title: Checks hold for an empty result
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: op
