@@ -1,21 +1,28 @@
 package cliinterface_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 )
 
-func TestCLIIsClosedSet(t *testing.T) {
+func TestInterfaceFamilyInvariantsExist(t *testing.T) {
 	t.Parallel()
-	c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
-		"internal/cli/spec.go": "package cli\n\nvar Commands []string\n",
-	})
-	defer c.Close()
-	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	for _, name := range []string{
+		"cli-is-closed-set",
+		"formats-agree-on-findings",
+		"no-autoload-from-scanned-repo",
+		"target-examples-and-exit-codes",
+	} {
+		_ = snibtest.Rule(t, cliinterface.Family, name)
+	}
 }
 
 func TestInterfaceFailsOnMissingAnchor(t *testing.T) {
@@ -26,4 +33,150 @@ func TestInterfaceFailsOnMissingAnchor(t *testing.T) {
 	defer c.Close()
 	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.MissesAnchor, 0)
+}
+
+func TestSeededUndocumentedFlagsBothDirections(t *testing.T) {
+	t.Parallel()
+
+	spec := []string{"changed", "format", "rules-file"}
+	impl := []string{"changed", "format", "rules-file"}
+
+	// Exact match passes.
+	if errs := cliinterface.CheckFlagBidirectionalParity(spec, impl); len(errs) != 0 {
+		t.Fatalf("expected matching flags to pass, got %v", errs)
+	}
+
+	// Direction 1: undocumented flag added to main.go (missing from cli spec) fails.
+	implExtra := append([]string{}, impl...)
+	implExtra = append(implExtra, "secret-debug")
+	if errs := cliinterface.CheckFlagBidirectionalParity(spec, implExtra); len(errs) == 0 {
+		t.Fatal("expected undocumented flag in main.go to fail CheckFlagBidirectionalParity")
+	}
+
+	// Direction 2: documented flag in cli spec absent from main.go fails.
+	specExtra := append([]string{}, spec...)
+	specExtra = append(specExtra, "phantom-flag")
+	if errs := cliinterface.CheckFlagBidirectionalParity(specExtra, impl); len(errs) == 0 {
+		t.Fatal("expected documented flag missing from main.go to fail CheckFlagBidirectionalParity")
+	}
+
+	// Removed flag reappearing fails.
+	if errs := cliinterface.CheckFlagBidirectionalParity([]string{"at"}, []string{"at"}); len(errs) == 0 {
+		t.Fatal("expected removed flag --at to fail CheckFlagBidirectionalParity")
+	}
+}
+
+func TestSeededCrossFormatIdentityAndFieldDrift(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sample_test.py"), []byte("def test_a():\n    assert True\ndef test_b():\n    assert True\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	validJSON := engine.Report{
+		Groups: []*engine.Group{
+			{
+				Test: "test_a",
+				Findings: []engine.Finding{{
+					ID:   "fp-a",
+					Span: graph.Span{Path: "sample_test.py", Line: 2},
+					Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Check the computed result."},
+				}},
+			},
+			{
+				Test: "test_b",
+				Findings: []engine.Finding{{
+					ID:   "fp-b",
+					Span: graph.Span{Path: "sample_test.py", Line: 4},
+					Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Check the computed result."},
+				}},
+			},
+		},
+	}
+
+	makeSARIF := func(fpA, fpB, claimA, version string) cliinterface.SARIFReport {
+		var s cliinterface.SARIFReport
+		s.Version = version
+		var run cliinterface.SARIFRun
+		run.Tool.Driver.Name = "thinmint"
+		run.Tool.Driver.Rules = append(run.Tool.Driver.Rules, struct {
+			ID   string `json:"id"`
+			Help struct {
+				Text string `json:"text"`
+			} `json:"help"`
+		}{
+			ID: "T405",
+			Help: struct {
+				Text string `json:"text"`
+			}{Text: "Check the computed result."},
+		})
+		addRes := func(fp, claim string, line int) {
+			var res cliinterface.SARIFResult
+			res.RuleID = "T405"
+			res.Message.Text = "Always true."
+			res.PartialFingerprints = map[string]string{"thinmint/v1": fp}
+			res.Properties.Claim = claim
+			res.Locations = append(res.Locations, struct {
+				PhysicalLocation struct {
+					ArtifactLocation struct {
+						URI string `json:"uri"`
+					} `json:"artifactLocation"`
+					Region struct {
+						StartLine int `json:"startLine"`
+					} `json:"region"`
+				} `json:"physicalLocation"`
+			}{})
+			res.Locations[0].PhysicalLocation.ArtifactLocation.URI = "./sample_test.py"
+			res.Locations[0].PhysicalLocation.Region.StartLine = line
+			run.Results = append(run.Results, res)
+		}
+		addRes(fpA, claimA, 2)
+		addRes(fpB, "cannot_fail", 4)
+		s.Runs = []cliinterface.SARIFRun{run}
+		return s
+	}
+
+	// Valid control passes.
+	if errs := cliinterface.CheckFormatAgreement(validJSON, makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0"), dir); len(errs) != 0 {
+		t.Fatalf("expected valid JSON/SARIF agreement to pass, got %v", errs)
+	}
+
+	// Seeded violation 1: swapped/drifted same-rule finding identity in SARIF fails.
+	if errs := cliinterface.CheckFormatAgreement(validJSON, makeSARIF("fp-a", "fp-wrong", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
+		t.Fatal("expected swapped same-rule finding ID across formats to fail")
+	}
+
+	// Seeded violation 2: claim class mismatch between JSON and SARIF fails.
+	if errs := cliinterface.CheckFormatAgreement(validJSON, makeSARIF("fp-a", "fp-b", "admits", "2.1.0"), dir); len(errs) == 0 {
+		t.Fatal("expected claim class drift across formats to fail")
+	}
+
+	// Seeded violation 3: out-of-bounds span line fails.
+	badSpan := validJSON
+	badSpan.Groups = []*engine.Group{{
+		Test: "test_a",
+		Findings: []engine.Finding{{
+			ID:   "fp-a",
+			Span: graph.Span{Path: "sample_test.py", Line: 999},
+			Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Check the computed result."},
+		}},
+	}}
+	if errs := cliinterface.CheckFormatAgreement(badSpan, makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
+		t.Fatal("expected out-of-bounds span line to fail")
+	}
+
+	// Seeded violation 4: unfilled placeholder in advice fails.
+	badAdvice := validJSON
+	badAdvice.Groups = []*engine.Group{{
+		Test: "test_a",
+		Findings: []engine.Finding{{
+			ID:   "fp-a",
+			Span: graph.Span{Path: "sample_test.py", Line: 2},
+			Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Replace {{placeholder}}."},
+		}},
+	}}
+	if errs := cliinterface.CheckFormatAgreement(badAdvice, makeSARIF("fp-a", "fp-b", "cannot_fail", "2.1.0"), dir); len(errs) == 0 {
+		t.Fatal("expected unfilled advice placeholder to fail")
+	}
 }
