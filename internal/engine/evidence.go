@@ -288,14 +288,14 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						obs, _ = n.Data.(*observation)
 					}
 					rejKind, groundSpan := a.rejectingKindForObservationWitness(obs, x)
-					assumptions := "Replay only the checks on this result, holding independent results fixed."
+					assumption := "Replay only the checks on this result, holding independent results fixed."
 					groundSite := ""
 					if groundSpan.Path != "" {
 						related(groundSpan)
 						groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
-						assumptions += " Grounded by sibling expectation at " + groundSite + "."
+						assumption += " Grounded by sibling expectation at " + groundSite + "."
 					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumptions}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumption}
 					switch step.Args[1] {
 					case "identity", "duplicate", "reversed":
 						f.Witness.Assumptions += " Assume standard string operations on a text result."
