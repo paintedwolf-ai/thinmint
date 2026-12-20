@@ -792,14 +792,16 @@ def test_t203_ctrl():
     x = format_msg("ok")
     assert x == "status: ok"
 
-# Pair 5 (T404): reflexive equality vs independent expected
-def test_t404_pos():
-    x = compute_text()
-    assert x == x
+# Pair 5 (T638): truncating zip loop vs strict=True zip loop
+def test_t638_pos():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2]):
+        assert a == b
 
-def test_t404_ctrl():
-    x = compute_text()
-    assert x == "ok"
+def test_t638_ctrl():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2], strict=True):
+        assert a == b
 
 # Pair 6 (T405): true constant vs result check
 def test_t405_pos():
@@ -810,25 +812,25 @@ def test_t405_ctrl():
     x = compute_num()
     assert x == 42
 
-# Pair 7 (T406): shared result binding vs independent expected
-def test_t406_pos():
-    x = compute_text()
-    y = x
-    assert x == y
+# Pair 7 (T306): exclusion-only check (accepts empty output) vs exact equality
+def test_t306_pos():
+    x = format_msg("ok")
+    assert "err" not in x
 
-def test_t406_ctrl():
-    x = compute_text()
-    y = "ok"
-    assert x == y
+def test_t306_ctrl():
+    x = format_msg("ok")
+    assert x == "status: ok"
 
-# Pair 8 (T407): empty substring vs non-empty substring
+# Pair 8 (T407): empty substring expected value vs non-empty substring expected value
 def test_t407_pos():
     x = compute_text()
-    assert "" in x
+    needle = ""
+    assert needle in x
 
 def test_t407_ctrl():
     x = compute_text()
-    assert "ok" in x
+    needle = "ok"
+    assert needle in x
 
 # Pair 9 (T408): inert bare comparison vs asserted comparison
 def test_t408_pos():
@@ -891,10 +893,10 @@ def test_t637_ctrl():
 		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
 		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
 		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
-		{"T404", "test_t404_pos", "test_t404_ctrl", "Check", "same_spelling", "", [2]query.Truth{query.True, query.False}},
+		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
-		{"T406", "test_t406_pos", "test_t406_ctrl", "Check", "independently_constrains", "Operation#0", [2]query.Truth{query.False, query.True}},
-		{"T407", "test_t407_pos", "test_t407_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
+		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "excludes", "", [2]query.Truth{query.True, query.False}},
+		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
 		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "inert", "", [2]query.Truth{query.True, query.False}},
 		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
 	}
