@@ -151,6 +151,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				u.captured = b.captures(n, b.params(body.Parent()))
 			} else {
 				u.projection = b.projectText(body, u.params)
+				u.returnsArray = webReturnsArray(b.source, n)
 			}
 		},
 
@@ -258,10 +259,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				(body != nil && strings.Contains(b.text(body), "@ts-expect-error")) {
 				*setup = append(*setup, event{op: "check", name: "type", variant: "type_test", at: u.Span, expr: "typecheck"})
 			}
-		},
-
-		enrichUnit: func(b *builder, u *unit, n, _ *node) {
-			u.returnsArray = webReturnsArray(b.source, n)
 		},
 
 		isPatternLiteral: func(n *node) bool { return kind(n) == "regex" },
