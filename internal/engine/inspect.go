@@ -1611,44 +1611,36 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			var findings []Finding
 			ruleUnknown := false
 			dummyReport := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
-			recordTrace := func(g *Group, a *arena, tr query.TraceResult) {
-				if tr.Incomplete || tr.BudgetExhausted {
+			recordEval := func(g *Group, a *arena, res query.Result) {
+				if res.Unknown > 0 {
 					ruleUnknown = true
 				}
-				for _, tb := range tr.Bindings {
-					switch tb.Truth {
-					case query.True:
-						dummyReport.collect(g, a, query.Result{
-							Matches: []query.Match{{Rule: rule, Subject: tb.Subject, Proof: tb.Steps}},
-						})
-					case query.Unknown:
-						ruleUnknown = true
-					}
-					if tb.BudgetExhausted {
-						ruleUnknown = true
-					}
+				if len(res.Matches) > 0 {
+					dummyReport.collect(g, a, res)
 				}
 			}
 
 			evalErr := false
+			evaluated := 0
 			switch rule.Scope {
 			case "test":
 				for _, t := range targets {
 					if t.Skipped {
 						continue
 					}
+					evaluated++
 					a := newArena()
 					a.domains = fileDomains(testsByFile[t.Path])
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					tr, err := p.TraceRule(rule.ID, "test", fields{"test": root}, a.fact)
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
 						break
 					}
-					recordTrace(g, a, tr)
+					recordEval(g, a, res)
 					findings = append(findings, g.Findings...)
 				}
 			case "assertion":
@@ -1662,15 +1654,16 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					for _, c := range t.Checks {
+						evaluated++
 						check := a.wrap(c)
 						roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-						tr, err := p.TraceRule(rule.ID, "assertion", roots, a.fact)
+						res, err := p.EvalRule(rule.ID, "assertion", roots, a.fact)
 						if err != nil {
 							fail("error", err.Error())
 							evalErr = true
 							break
 						}
-						recordTrace(g, a, tr)
+						recordEval(g, a, res)
 					}
 					if evalErr {
 						break
@@ -1696,18 +1689,19 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					if ex.Target != "" && !slices.ContainsFunc(famTests, func(t *graph.Test) bool { return targetSet[t] }) {
 						continue
 					}
+					evaluated++
 					a := newArena()
 					a.tracked = tracked
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
-					tr, err := p.TraceRule(rule.ID, "family", roots, a.fact)
+					res, err := p.EvalRule(rule.ID, "family", roots, a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
 						break
 					}
-					recordTrace(g, a, tr)
+					recordEval(g, a, res)
 					findings = append(findings, g.Findings...)
 				}
 			case "change":
@@ -1736,16 +1730,17 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					if change == nil {
 						continue
 					}
+					evaluated++
 					a := newArena()
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					tr, err := p.TraceRule(rule.ID, "change", a.revision(change), a.fact)
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
 						break
 					}
-					recordTrace(g, a, tr)
+					recordEval(g, a, res)
 					findings = append(findings, g.Findings...)
 				}
 			default:
@@ -1753,6 +1748,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 			if evalErr {
+				continue
+			}
+			if evaluated == 0 {
+				fail("no_evaluated_targets", "rule was never evaluated (all targets skipped or no applicable scope inputs)")
 				continue
 			}
 

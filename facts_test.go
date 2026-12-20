@@ -1567,6 +1567,78 @@ rules:
 			rep.Failures[1].Example != "substring_must_fail" || rep.Failures[1].Got != "evidence_mismatch" {
 			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
 		}
+
+		// 4. Production selection parity past TraceRule's 64-binding cap:
+		// a matching check at position 65 MUST be detected (so expect: clear fails
+		// and expect: match at that exact span passes), and skipping every target
+		// MUST fail with no_evaluated_targets rather than earning clear.
+		var checks65Late, checks65Early strings.Builder
+		checks65Late.WriteString("def test_many():\n    x = compute()\n")
+		for i := range 64 {
+			fmt.Fprintf(&checks65Late, "    assert x == %d\n", i)
+		}
+		checks65Late.WriteString("    assert True\n") // line 67
+
+		checks65Early.WriteString("def test_many():\n    x = compute()\n    assert True\n") // line 3
+		for i := range 64 {
+			fmt.Fprintf(&checks65Early, "    assert x == %d\n", i)
+		}
+
+		indentYAML := func(s string) string {
+			return "            " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n            ") + "\n"
+		}
+		boundaryYAML := `schema: thinmint.rules/v1
+rules:
+  - id: BoundaryCheck
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: pos65_clear_must_fail
+        surface: py
+        expect: clear
+        files:
+          test_b.py: |
+` + indentYAML(checks65Late.String()) + `      - name: pos65_match_passes
+        surface: py
+        expect: match
+        span: test_b.py:67
+        files:
+          test_b.py: |
+` + indentYAML(checks65Late.String()) + `      - name: pos1_match_passes
+        surface: py
+        expect: match
+        span: test_b.py:3
+        files:
+          test_b.py: |
+` + indentYAML(checks65Early.String()) + `      - name: all_skipped_must_fail
+        surface: py
+        expect: clear
+        files:
+          test_s.py: |
+            import pytest
+            @pytest.mark.skip
+            def test_skipped():
+                assert True
+`
+		brep, err := engine.TestRuleExamples(compileOne(t, boundaryYAML), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if brep.Total != 4 || brep.Passed != 2 || len(brep.Failures) != 2 ||
+			brep.Failures[0].Example != "pos65_clear_must_fail" || brep.Failures[0].Got != "match" ||
+			brep.Failures[1].Example != "all_skipped_must_fail" || brep.Failures[1].Got != "no_evaluated_targets" {
+			t.Fatalf("unexpected boundary/skipped results: %+v", brep)
+		}
 	})
 }
 
