@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -199,10 +200,42 @@ func sameSequenceOrder(a, b []string) bool {
 	return true
 }
 
+// groundedExpectedForOperation searches sibling tests in the same file for a
+// whole-result equality check on the exact same target operation and arguments.
+// Never infers a contract from unrelated targets or different inputs.
+func (a *arena) groundedExpectedForOperation(curTest *graph.Test, op *graph.Operation) (answer, bool) {
+	if a == nil || op == nil || op.Name == "" {
+		return answer{}, false
+	}
+	wantArgs := valuesKey(op.Arguments, false)
+	for _, s := range a.fileTests {
+		if s == nil || s == curTest || s.Skipped || slices.Contains(s.Operations, op) {
+			continue
+		}
+		for _, c := range s.Checks {
+			if c == nil || c.Inert || c.Idle || observationKind(c) != "equality" || len(c.Operands) < 2 {
+				continue
+			}
+			subj := c.Operands[0]
+			if subj == nil || subj.Origin == nil {
+				continue
+			}
+			sop := subj.Origin
+			if sop.Name == op.Name && valuesKey(sop.Arguments, false) == wantArgs {
+				if x, ok := literalValue(c.Operands[1]); ok {
+					return x, true
+				}
+			}
+		}
+	}
+	return answer{}, false
+}
+
 // groundedExpectedForObservation extracts a whole-result expected value from a
-// direct equality check on o.result. Never treats call input arguments,
+// direct equality check on o.result or a sibling case calling the exact same
+// operation with identical arguments. Never treats call input arguments,
 // membership needles, or size bounds as whole-result expectations.
-func groundedExpectedForObservation(o *observation) (answer, bool) {
+func (a *arena) groundedExpectedForObservation(o *observation) (answer, bool) {
 	if o == nil {
 		return answer{}, false
 	}
@@ -213,6 +246,9 @@ func groundedExpectedForObservation(o *observation) (answer, bool) {
 		if x, ok := literalValue(c.Operands[1]); ok {
 			return x, true
 		}
+	}
+	if o.result != nil && o.result.Origin != nil {
+		return a.groundedExpectedForOperation(o.test, o.result.Origin)
 	}
 	return answer{}, false
 }
@@ -250,7 +286,7 @@ func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth
 	if a.isolatedResult(o) != query.True {
 		return "", query.Unknown
 	}
-	expected, ok := groundedExpectedForObservation(o)
+	expected, ok := a.groundedExpectedForObservation(o)
 	if !ok {
 		return "", query.False
 	}
@@ -268,11 +304,11 @@ func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth
 // rejectingKindForObservationWitness proves a rejecting check kind for a
 // specific reported witness on o, abstaining ("") when no grounded whole-result
 // expected value exists or when the candidate check still passes the witness.
-func rejectingKindForObservationWitness(o *observation, witness answer) string {
+func (a *arena) rejectingKindForObservationWitness(o *observation, witness answer) string {
 	if o == nil || o.result == nil || o.result.Unknown || o.result.Killed {
 		return ""
 	}
-	expected, ok := groundedExpectedForObservation(o)
+	expected, ok := a.groundedExpectedForObservation(o)
 	if !ok {
 		return ""
 	}
@@ -281,16 +317,21 @@ func rejectingKindForObservationWitness(o *observation, witness answer) string {
 
 // rejectingKindForConstraintObservation proves a rejecting check kind for a
 // typed constraint-observation alternative against a grounded whole-result
-// expected value. Abstains ("") when uncertain, ungrounded, or when v.check is
-// not a whole-result equality expectation.
-func rejectingKindForConstraintObservation(v *constraintObservation, alt answer) string {
-	if v == nil || v.uncertain || alt.Kind == "" || v.check == nil || v.expected == nil {
+// expected value (either from a direct equality check or a sibling case calling
+// the exact same operation with identical arguments). Abstains ("") when
+// uncertain or ungrounded.
+func (a *arena) rejectingKindForConstraintObservation(v *constraintObservation, alt answer) string {
+	if v == nil || v.uncertain || alt.Kind == "" {
 		return ""
 	}
-	if observationKind(v.check) != "equality" {
-		return ""
+	var expected answer
+	var ok bool
+	if v.check != nil && v.expected != nil && observationKind(v.check) == "equality" {
+		expected, ok = literalValue(v.expected)
 	}
-	expected, ok := literalValue(v.expected)
+	if !ok && v.operation != nil {
+		expected, ok = a.groundedExpectedForOperation(nil, v.operation)
+	}
 	if !ok {
 		return ""
 	}

@@ -499,6 +499,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
+			a.fileTests = tests
 			a.tracked = current.tracked
 			root := a.wrap(t)
 			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
@@ -533,6 +534,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				prevRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 				pa := newArena()
 				pa.domains = prevDomains
+				pa.fileTests = previous
 				pa.tracked = old.tracked
 				proot := pa.wrap(prev)
 				prevRep.collect(prevGroup, pa, p.Eval("test", fields{"test": proot}, pa.fact))

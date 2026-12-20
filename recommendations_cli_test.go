@@ -605,7 +605,12 @@ func TestEndToEndRM03AbstentionUnresolvedNotResolvedAndClaimLimit(t *testing.T) 
 	// size bound 2 in len(res) == 2 must NOT be treated as whole-result expectations;
 	// RecommendedCheck must abstain ("").
 	repo := t.TempDir()
-	basePy := `def test_shape_only():
+	if err := os.WriteFile(filepath.Join(repo, "cart.py"), []byte("def parse(s):\n    return [s, s]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	basePy := `from cart import parse
+
+def test_shape_only():
     res = parse("42")
     assert len(res) == 2
 
@@ -619,7 +624,7 @@ def test_low_certain():
 		t.Fatal(err)
 	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "test_e2e.py")
+	runGit(t, repo, "add", "cart.py", "test_e2e.py")
 	runGit(t, repo, "commit", "-q", "-m", "base")
 	baseSHA := runGit(t, repo, "rev-parse", "HEAD")
 
@@ -640,19 +645,31 @@ def test_low_certain():
 	if err != nil {
 		t.Fatal(err)
 	}
+	foundAdmits := 0
 	for _, g := range repBundled.Groups {
 		if g.Test == "test_shape_only" {
 			for _, f := range g.Findings {
-				if f.Rule.Claim == "admits" && f.RecommendedCheck != "" {
-					t.Fatalf("expected RM03 abstention for parse(\"42\") + len(res)==2, got RecommendedCheck=%q", f.RecommendedCheck)
+				if f.Rule.Claim == "admits" {
+					foundAdmits++
+					if f.Witness == nil || f.Witness.ValidatedValue == "" {
+						t.Fatalf("expected validated witness on %s in test_shape_only, got %+v", f.Rule.ID, f.Witness)
+					}
+					if f.RecommendedCheck != "" {
+						t.Fatalf("expected RM03 abstention for parse(\"42\") + len(res)==2, got RecommendedCheck=%q", f.RecommendedCheck)
+					}
 				}
 			}
 		}
 	}
+	if foundAdmits == 0 {
+		t.Fatalf("expected at least one admits finding on test_shape_only (avoid vacuous pass); got groups=%+v", repBundled.Groups)
+	}
 
 	// 2. RM08: a test that had a finding at BASE and becomes unresolved MUST appear
 	// in NewlyUnresolved and MUST NOT be falsely reported as Resolved.
-	editedPy := `def test_shape_only():
+	editedPy := `from cart import parse
+
+def test_shape_only():
     res = parse("42")
     assert len(res) == 2
 
@@ -731,5 +748,118 @@ rules:
 	}
 	if len(repSev.Groups) != 1 || repSev.Groups[0].Findings[0].Rule.Claim != "admits" {
 		t.Fatalf("expected high-severity admits first under default JSON/SARIF order+Limit=1, got %+v", repSev.Groups)
+	}
+}
+
+func TestEndToEndRM03SiblingGroundingAndUnrelatedControl(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Positive: sibling case calls exact same production target with identical
+	// arguments and asserts equality against ["a", "b"], proving membership rejects ["", ""].
+	posRepo := t.TempDir()
+	prodPy := "def totals(c):\n    return ['a', 'b']\n\ndef other_totals(c):\n    return ['a', 'b']\n"
+	if err := os.WriteFile(filepath.Join(posRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	posPy := `from cart import totals
+
+def test_totals_size():
+    items = totals("cart")
+    assert len(items) == 2
+
+def test_totals_contents():
+    items = totals("cart")
+    assert items == ["a", "b"]
+`
+	if err := os.WriteFile(filepath.Join(posRepo, "test_sibling.py"), []byte(posPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, posRepo, "init", "-q")
+	runGit(t, posRepo, "add", "cart.py", "test_sibling.py")
+	runGit(t, posRepo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(posRepo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	repPos, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchedPos := 0
+	for _, g := range repPos.Groups {
+		if g.Test != "test_totals_size" {
+			continue
+		}
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
+				matchedPos++
+				if f.RecommendedCheck != "membership" {
+					t.Fatalf("sibling-grounded size check expected RecommendedCheck=membership, got %q (witness=%+v)", f.RecommendedCheck, f.Witness)
+				}
+			}
+		}
+	}
+	if matchedPos == 0 {
+		t.Fatalf("expected admits finding with validated witness on test_totals_size, got groups=%+v", repPos.Groups)
+	}
+
+	// Control: unrelated sibling calls a different function / different argument -> MUST abstain ("").
+	ctrlRepo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ctrlRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctrlPy := `from cart import totals, other_totals
+
+def test_totals_size():
+    items = totals("cart")
+    assert len(items) == 2
+
+def test_other_call():
+    items = other_totals("cart")
+    assert items == ["a", "b"]
+
+def test_other_arg():
+    items = totals("other_cart")
+    assert items == ["a", "b"]
+`
+	if err := os.WriteFile(filepath.Join(ctrlRepo, "test_sibling.py"), []byte(ctrlPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, ctrlRepo, "init", "-q")
+	runGit(t, ctrlRepo, "add", "cart.py", "test_sibling.py")
+	runGit(t, ctrlRepo, "commit", "-q", "-m", "init")
+	if err := os.Chdir(ctrlRepo); err != nil {
+		t.Fatal(err)
+	}
+
+	repCtrl, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchedCtrl := 0
+	for _, g := range repCtrl.Groups {
+		if g.Test != "test_totals_size" {
+			continue
+		}
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
+				matchedCtrl++
+				if f.RecommendedCheck != "" {
+					t.Fatalf("unrelated sibling must abstain (empty RecommendedCheck), got %q", f.RecommendedCheck)
+				}
+			}
+		}
+	}
+	if matchedCtrl == 0 {
+		t.Fatalf("expected admits finding with validated witness on control test_totals_size, got groups=%+v", repCtrl.Groups)
 	}
 }
