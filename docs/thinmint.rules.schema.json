@@ -855,6 +855,43 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "flow_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "def_use",
+                    "arg_param",
+                    "receiver_member",
+                    "result_consumer"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "flows_to"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1941,6 +1978,43 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "unknown_extent"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "call",
+                    "variable",
+                    "construct",
+                    "declaration"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "unknown_reaches"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -2060,6 +2134,7 @@
                 "Effect",
                 "Exit",
                 "Family",
+                "FlowEdge",
                 "Loop",
                 "LoopVisit",
                 "Loss",
@@ -2071,6 +2146,7 @@
                 "Slice",
                 "Summary",
                 "Test",
+                "Unknown",
                 "Value",
                 "Count"
               ]

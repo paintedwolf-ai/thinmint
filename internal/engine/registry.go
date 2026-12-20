@@ -22,12 +22,16 @@ func Registry() query.Registry {
 			"ComparisonSubstitute":  {"both_missing"},
 			"RegionKind":            {"body", "branch", "loop", "handler", "cleanup", "helper", "uninvoked"},
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
+			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
+			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
-			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
+			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
 			"Exit":                  {"region": "Region"},
+			"FlowEdge":              {"from": "Value", "to": "Value"},
+			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value"},
 			"CheckPair":             {"left": "Check", "right": "Check"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation"},
@@ -93,6 +97,10 @@ func Registry() query.Registry {
 	add("exit_kind", "Exit", "ExitKind")
 	add("unconditional_exit", "Exit")
 	add("precedes_in_region", "Exit", "Check")
+	add("flow_kind", "FlowEdge", "FlowKind")
+	add("flows_to", "Value", "Value")
+	add("unknown_extent", "Unknown", "UnknownExtent")
+	add("unknown_reaches", "Unknown", "Value")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
 	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
 	add("error_result literal immutable tracked_read killed text empty_value boolean number wildcard double_derived ambient", "Value")
@@ -142,12 +150,12 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",
 		"error_result", "literal", "immutable", "tracked_read", "killed", "text", "empty_value", "boolean", "number", "wildcard", "double_derived", "ambient",
 		"member", "used", "collection", "null_literal", "member_call", "size", "true_literal", "call_free", "returned_expression", "configured_value",
-		"direct_observation", "independent_expectation", "isolated_result", "resolved_output")
+		"direct_observation", "independent_expectation", "isolated_result", "resolved_output", "flow_kind", "flows_to")
 	set("What effects or mocks do", "Operations, side effects, summaries, and test doubles.", "callees are opaque or unmodeled",
 		"production", "pure", "total", "transforms", "mock_setup", "interaction", "same_target", "same_inputs", "same_state", "equivalent", "replaces",
 		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership")
 	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
-		"closed_checks", "observations_complete", "reached")
+		"closed_checks", "observations_complete", "reached", "unknown_extent", "unknown_reaches")
 	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
 		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
 	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",

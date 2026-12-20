@@ -311,9 +311,55 @@ func (t *Test) buildRegions(block []instruction) {
 	walk(root, block, true)
 }
 
+// buildFlows emits direct value-flow edges from the test's values and operations.
+func (t *Test) buildFlows() {
+	type edgeKey struct {
+		from, to *Value
+		kind     string
+	}
+	seen := map[edgeKey]bool{}
+	add := func(from, to *Value, kind string) {
+		if from == nil || to == nil || from == to {
+			return
+		}
+		k := edgeKey{from, to, kind}
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		t.Flows = append(t.Flows, &FlowEdge{From: from, To: to, Kind: kind})
+	}
+	for _, v := range t.Values {
+		if v == nil {
+			continue
+		}
+		for _, dep := range v.Deps {
+			kind := "def_use"
+			if v.MemberCall {
+				kind = "receiver_member"
+			}
+			add(dep, v, kind)
+		}
+		for _, arg := range v.Args {
+			add(arg, v, "arg_param")
+		}
+	}
+	for _, op := range t.Operations {
+		if op == nil {
+			continue
+		}
+		for _, res := range op.Results {
+			for _, arg := range op.Arguments {
+				add(arg, res, "result_consumer")
+			}
+		}
+	}
+}
+
 // routes builds paths for every declaration without a declaration unknown.
 func (t *Test) routes(block []instruction) {
 	t.buildRegions(block)
+	t.buildFlows()
 	if t.Skipped || t.Widest() == DeclarationExtent {
 		return
 	}

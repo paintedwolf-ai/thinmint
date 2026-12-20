@@ -21,6 +21,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Effect`  subject Value
 - `Exit`  region Region
 - `Family`  cases []Case, pairs []CasePair
+- `FlowEdge`  from Value, to Value
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
@@ -31,7 +32,8 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, regions []Region, results []Value, subjects []Value, values []Value
+- `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
+- `Unknown`  call Operation, reach []Value
 - `Value`  arguments []Value, dependencies []Value, origin Operation
 
 ## Operand choices
@@ -40,11 +42,13 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `FamilySubstitute(argument, constant, empty, success)`
+- `FlowKind(def_use, arg_param, receiver_member, result_consumer)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `ObservationSubstitute(membership, zero_size, identity, duplicate, reversed, constant, argument, empty, success)`
 - `PairSubstitute(constant, swapped)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, uninvoked)`
 - `ScalarSubstitute(argument, constant, empty, success)`
+- `UnknownExtent(call, variable, construct, declaration)`
 
 ## Native facts
 
@@ -95,6 +99,8 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `excludes(Check)` — Assertion operator, operands, and strength.
 - `exit_kind(Exit, ExitKind)` — Control-flow reachability and early termination.
 - `file_constant(Test, Value)` — Static replay of candidate replacements against modeled checks.
+- `flow_kind(FlowEdge, FlowKind)` — Value origins, dataflow dependencies, and projections.
+- `flows_to(Value, Value)` — Value origins, dataflow dependencies, and projections.
 - `handler_path(Path)` — Control-flow reachability and early termination.
 - `has_subtests(Test)` — Pairwise case domains, families, and revision deltas.
 - `identity_projection(Value, Value)` — Value origins, dataflow dependencies, and projections.
@@ -171,6 +177,8 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `truthiness(Check)` — Assertion operator, operands, and strength.
 - `unconditional_exit(Exit)` — Control-flow reachability and early termination.
 - `universal(Check)` — Assertion operator, operands, and strength.
+- `unknown_extent(Unknown, UnknownExtent)` — Completeness and closure over checks, paths, and observations.
+- `unknown_reaches(Unknown, Value)` — Completeness and closure over checks, paths, and observations.
 - `unsettled(Check)` — Control-flow reachability and early termination.
 - `used(Value)` — Value origins, dataflow dependencies, and projections.
 - `varying_input(Case, Case)` — Pairwise case domains, families, and revision deltas.

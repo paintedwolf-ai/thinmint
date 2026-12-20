@@ -207,6 +207,20 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
+	case *graph.FlowEdge:
+		if v == nil {
+			return nil
+		}
+		n = a.make("FlowEdge", v)
+		a.field(n, "from", v.From)
+		a.field(n, "to", v.To)
+	case *graph.Unknown:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Unknown", v)
+		a.field(n, "call", v.Call)
+		n.Fields["reach"] = many(a, v.Reach)
 	case *graph.Test:
 		if v == nil {
 			return nil
@@ -249,6 +263,8 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["paths"] = many(a, modeledPaths(v))
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
+		n.Fields["flows"] = many(a, v.Flows)
+		n.Fields["unknowns"] = many(a, v.Unknowns)
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:

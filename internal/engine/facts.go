@@ -356,12 +356,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	case *graph.Region:
 		if name == "region_kind" {
-			return truth(v.Kind == other.(string))
+			return truth(v.Kind == x[1].(string))
 		}
 	case *graph.Exit:
 		switch name {
 		case "exit_kind":
-			return truth(v.Kind == other.(string))
+			return truth(v.Kind == x[1].(string))
 		case "unconditional_exit":
 			return truth(v.Unconditional)
 		case "precedes_in_region":
@@ -378,6 +378,43 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.False
 			}
 			return truth(slices.Contains(v.Region.Checks, chk) && v.Order < ord)
+		}
+	case *graph.FlowEdge:
+		if name == "flow_kind" {
+			return truth(v.Kind == x[1].(string))
+		}
+	case *graph.Unknown:
+		switch name {
+		case "unknown_extent":
+			var want graph.Extent
+			switch x[1].(string) {
+			case "call":
+				want = graph.CallExtent
+			case "variable":
+				want = graph.VariableExtent
+			case "construct":
+				want = graph.ConstructExtent
+			case "declaration":
+				want = graph.DeclarationExtent
+			}
+			return truth(v.Extent == want)
+		case "unknown_reaches":
+			target := other.(*graph.Value)
+			if target == nil {
+				return query.False
+			}
+			if slices.Contains(v.Reach, target) {
+				return query.True
+			}
+			for _, r := range v.Reach {
+				if a.depends(target, r) == query.True {
+					return query.True
+				}
+			}
+			if target.Unknown {
+				return query.Unknown
+			}
+			return query.False
 		}
 	case *graph.Path:
 		if v.Unknown {
@@ -447,6 +484,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "depends_on" {
 		return a.depends(v, other.(*graph.Value))
+	}
+	if name == "flows_to" {
+		return a.depends(other.(*graph.Value), v)
 	}
 	if name == "same_view" {
 		return truth(graph.SameView(v, other.(*graph.Value)))

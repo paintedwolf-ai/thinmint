@@ -35,6 +35,7 @@ type Test struct {
 	Paths                             []*Path
 	Regions                           []*Region
 	Exits                             []*Exit
+	Flows                             []*FlowEdge
 	Parameters                        []*Value
 	idleChecks                        map[*Check]bool
 	unsettledChecks                   map[*Check]bool
@@ -69,6 +70,12 @@ type Exit struct {
 	Span          Span
 	Order         int
 	Unconditional bool
+}
+
+// FlowEdge is a direct value-flow edge between two tracked values.
+type FlowEdge struct {
+	From, To *Value
+	Kind     string // def_use, arg_param, receiver_member, result_consumer
 }
 
 // MarkIdle records c inside an uninvoked region so it is excluded from active
