@@ -3,6 +3,8 @@ package graph
 import (
 	"slices"
 	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func isComparisonOp(op string) bool {
@@ -70,6 +72,144 @@ func (b *builder) comparisonOperands(n *node) ([]term, bool) {
 	return nil, false
 }
 
+// inertStatementEvents handles expression statements that may be inert
+// comparisons or uncompleted check builders. When a resolved, unshadowed
+// framework builder wraps an active check (such as expect(expect(x).toBe(false))),
+// it preserves all lowered argument events (inner active checks and any
+// additional arguments/effects) instead of reporting the outer expression as inert.
+func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+	if !u.test || b.inExpectedFailure || n == nil {
+		return nil, false
+	}
+	expr := n
+	for kind(expr) == "parenthesized_expression" || kind(expr) == "parenthesized_statements" {
+		expr = expr.NamedChild(0)
+	}
+	if expr == nil {
+		return nil, false
+	}
+	if args := b.boundUncompletedBuilderArgs(expr); len(args) > 0 {
+		var allInner []event
+		for _, arg := range args {
+			allInner = append(allInner, b.block(u, arg, depth+1)...)
+		}
+		if hasActiveCheck(allInner) {
+			return allInner, true
+		}
+	}
+	if ev, ok := b.inertExpression(u, expr); ok {
+		return []event{ev}, true
+	}
+	return nil, false
+}
+
+func hasActiveCheck(evs []event) bool {
+	for _, ev := range evs {
+		if ev.op == "check" && ev.name != "inert" {
+			return true
+		}
+		if hasActiveCheck(ev.body) || hasActiveCheck(ev.other) {
+			return true
+		}
+	}
+	return false
+}
+
+// boundUncompletedBuilderArgs returns the argument nodes when n is a resolved,
+// unshadowed framework check builder with no completed matcher (or an uncalled
+// web matcher on a bound expect). User-defined or shadowed calls return nil.
+func (b *builder) boundUncompletedBuilderArgs(n *node) []*node {
+	switch kind(n) {
+	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
+		// JS/TS/TSX bare expect(x) resolved via web bindings (checks imports/shadowing).
+		if b.bindings != nil && b.bindings.web != nil && kind(n) == "call_expression" {
+			if b.webRole(field(n, "function"), 0) == "expect" {
+				if args := children(field(n, "arguments")); len(args) >= 1 {
+					return args
+				}
+			}
+		}
+		// PHP Pest bare expect(x) resolved via framework binding table (checks localFuncs/shadowing).
+		if b.phpImports != nil && kind(n) == "function_call_expression" {
+			fn := b.text(field(n, "function"))
+			if !b.phpImports.localFuncs[fn] && !b.shadow["$"+fn] && b.fw.Export(b.lang, fw.Global, fn, fn) == "pest-expect" {
+				if _, _, ok := b.fw.Role(b.lang, "pest-expect"); ok {
+					if args := phpCallArgs(n); len(args) >= 1 {
+						return args
+					}
+				}
+			}
+		}
+		// Java bare assertThat(x) resolved via javaImports (AssertJ/Truth, checks shadowing).
+		if b.javaImports != nil && kind(n) == "method_invocation" {
+			obj := field(n, "object")
+			objText := ""
+			if obj != nil {
+				switch kind(obj) {
+				case "identifier", "field_access", "scoped_identifier":
+					objText = b.text(obj)
+				default:
+					return nil
+				}
+			}
+			method := b.text(field(n, "name"))
+			if !b.javaShadowed(n, objText, method) {
+				if _, _, _, role, ok := b.javaImports.resolveCall(b.source, objText, method); ok && (role == "assertj" || role == "truth") {
+					if args := children(field(n, "arguments")); len(args) == 1 {
+						return args
+					}
+				}
+			}
+		}
+		// Kotlin bare assertThat(x) resolved via kotlinImports (AssertJ/Truth, checks shadowing).
+		if b.kotlinImports != nil && kind(n) == "call_expression" {
+			callee, _, rawArgs, _ := kotlinUnpackCall(n)
+			if callee != nil && len(rawArgs) == 1 {
+				var objText, method string
+				switch kind(callee) {
+				case "identifier", "simple_identifier":
+					method = b.text(callee)
+				case "navigation_expression":
+					if callee.NamedChildCount() >= 2 {
+						objText = b.text(callee.NamedChild(0))
+						method = strings.TrimPrefix(b.text(callee.NamedChild(callee.NamedChildCount()-1)), ".")
+					}
+				}
+				if method != "" && !b.kotlinShadowed(n, objText, method) {
+					if _, _, _, role, ok := b.kotlinImports.resolveCall(b.source, objText, method); ok && (role == "assertj" || role == "truth") {
+						return []*node{kotlinArgValue(rawArgs[0])}
+					}
+				}
+			}
+		}
+	case "member_expression":
+		if b.bindings == nil || b.bindings.web == nil {
+			return nil
+		}
+		if _, ok := b.webExpect(n); ok {
+			return nil
+		}
+		prop := b.text(field(n, "property"))
+		if prop == "" {
+			return nil
+		}
+		cur := field(n, "object")
+		for kind(cur) == "member_expression" {
+			cur = field(cur, "object")
+		}
+		if kind(cur) == "call_expression" && b.webRole(field(cur, "function"), 0) == "expect" {
+			if t, _, ok := b.fw.Bound(b.lang, "global", "expect"); ok {
+				if _, listed := t.Names[prop]; listed && !slices.Contains([]string{"not", "resolves", "rejects"}, prop) {
+					if args := children(field(cur, "arguments")); len(args) >= 1 {
+						return args
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // inertExpression returns an inert check event when an expression statement
 // evaluates a comparison or uncompleted check builder whose outcome cannot
 // fail the test.
@@ -124,36 +264,8 @@ func (b *builder) inertComparisonCall(n *node) (event, bool) {
 }
 
 func (b *builder) inertUncompletedBuilder(n *node) (event, bool) {
-	// JS/TS/TSX bare expect(x)
-	if b.bindings != nil && b.bindings.web != nil && kind(n) == "call_expression" {
-		fn := field(n, "function")
-		if b.webRole(fn, 0) == "expect" {
-			args := children(field(n, "arguments"))
-			if len(args) >= 1 {
-				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
-			}
-		}
-	}
-	// PHP Pest bare expect(x)
-	if b.phpImports != nil && kind(n) == "function_call_expression" {
-		if b.text(field(n, "function")) == "expect" {
-			if args := phpCallArgs(n); len(args) >= 1 {
-				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
-			}
-		}
-	}
-	// Java/Kotlin bare assertThat(x) when AssertJ/Truth is imported
-	if (b.javaImports != nil || b.kotlinImports != nil) && (kind(n) == "method_invocation" || kind(n) == "call_expression") {
-		name := b.text(field(n, "name"))
-		if name == "" {
-			name = b.text(field(n, "function"))
-		}
-		if name == "assertThat" {
-			args := children(field(n, "arguments"))
-			if len(args) == 1 {
-				return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
-			}
-		}
+	if args := b.boundUncompletedBuilderArgs(n); len(args) >= 1 {
+		return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
 	}
 	return event{}, false
 }
