@@ -36,6 +36,25 @@ rules:
   witness: source_span
   risk: probe
   advice: probe
+- id: P_ON_SUCCESSFUL_PATH
+  title: Probe check executed on a modeled successful path
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      exists:
+        from: test.paths
+        as: route
+        where:
+          all:
+          - call: [path.successful, test, route]
+          - fact: [contains, route.checks, item]
+  witness: source_span
+  risk: probe
+  advice: probe
 - id: P_COND_REACHABLE
   title: Probe conditional exit leaves check reachable on continuing path
   scope: test
@@ -311,5 +330,184 @@ func TestFM02EarlyReturnT623Parity(t *testing.T) {
 	requireSingleTest(t, "T623/ctrl", ctrl, true)
 	if hasRule(ctrl, "T623") {
 		t.Fatalf("T623 control: unexpected T623")
+	}
+}
+
+// TestFM02CaughtExitReachability verifies that a throw/raise inside a try
+// region only makes subsequent checks inside that try region idle (T409 /
+// check.after_exit), and does NOT falsely mark live checks after a caught
+// try/except (or try/catch) handler as unreachable, across Python and JS/TS.
+func TestFM02CaughtExitReachability(t *testing.T) {
+	probeDir := t.TempDir()
+	probePath := filepath.Join(probeDir, "probe.yaml")
+	if err := os.WriteFile(probePath, []byte(fm02ReachabilityProbeRules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name              string
+		path              string
+		liveAfterCatch    string
+		deadInsideTry     string
+		uncondReturn      string
+		opaqueHandlerCtrl string
+	}{
+		{
+			name: "python",
+			path: "test_caught_exit.py",
+			liveAfterCatch: `def test_live_after_catch():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        pass
+    assert x == 1
+`,
+			deadInsideTry: `def test_dead_inside_try():
+    x = 1
+    try:
+        raise ValueError("boom")
+        assert x == 1
+    except ValueError:
+        pass
+`,
+			uncondReturn: `def test_uncond_return():
+    x = 1
+    return
+    assert x == 1
+`,
+			opaqueHandlerCtrl: `def test_opaque_handler():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except ValueError as err:
+        handle(err)
+    assert x == 1
+`,
+		},
+		{
+			name: "js",
+			path: "caught_exit.test.js",
+			liveAfterCatch: `test('live after catch', () => {
+  const x = 1;
+  try {
+    throw new Error('boom');
+  } catch (e) {
+  }
+  expect(x).toBe(1);
+});
+`,
+			deadInsideTry: `test('dead inside try', () => {
+  const x = 1;
+  try {
+    throw new Error('boom');
+    expect(x).toBe(1);
+  } catch (e) {
+  }
+});
+`,
+			uncondReturn: `test('uncond return', () => {
+  const x = 1;
+  return;
+  expect(x).toBe(1);
+});
+`,
+			opaqueHandlerCtrl: `test('opaque handler', () => {
+  const x = 1;
+  try {
+    throw new Error('boom');
+  } catch (e) {
+    handle(e);
+  }
+  expect(x).toBe(1);
+});
+`,
+		},
+		{
+			name: "ts",
+			path: "caught_exit.test.ts",
+			liveAfterCatch: `test('live after catch', () => {
+  const x: number = 1;
+  try {
+    throw new Error('boom');
+  } catch (e) {
+  }
+  expect(x).toBe(1);
+});
+`,
+			deadInsideTry: `test('dead inside try', () => {
+  const x: number = 1;
+  try {
+    throw new Error('boom');
+    expect(x).toBe(1);
+  } catch (e) {
+  }
+});
+`,
+			uncondReturn: `test('uncond return', () => {
+  const x: number = 1;
+  return;
+  expect(x).toBe(1);
+});
+`,
+			opaqueHandlerCtrl: `test('opaque handler', () => {
+  const x: number = 1;
+  try {
+    throw new Error('boom');
+  } catch (e) {
+    handle(e);
+  }
+  expect(x).toBe(1);
+});
+`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// 1. Live assertion after caught try/except -> discovered, executes on
+			// successful path, reachable == true, NO T409 and NO P_AFTER_EXIT.
+			liveRep, liveProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.liveAfterCatch})
+			requireSingleTest(t, tc.name+"/live_after_catch", liveRep, true)
+			if !hasRule(liveProbe, "P_ON_SUCCESSFUL_PATH") {
+				t.Errorf("%s live_after_catch: expected check to execute on modeled successful path", tc.name)
+			}
+			if !hasRule(liveProbe, "P_REACHABLE") {
+				t.Errorf("%s live_after_catch: expected reachable=true for live check after caught try", tc.name)
+			}
+			if hasRule(liveRep, "T409") || hasRule(liveProbe, "P_AFTER_EXIT") {
+				t.Errorf("%s live_after_catch: must not fire T409 or P_AFTER_EXIT (groups=%+v)", tc.name, liveRep.Groups)
+			}
+
+			// 2. Dead assertion immediately after throw/raise inside try -> T409 & P_AFTER_EXIT, NOT reachable.
+			deadRep, deadProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.deadInsideTry})
+			requireSingleTest(t, tc.name+"/dead_inside_try", deadRep, true)
+			if !hasRule(deadRep, "T409") {
+				t.Errorf("%s dead_inside_try: expected T409, got %+v", tc.name, deadRep.Groups)
+			}
+			if !hasRule(deadProbe, "P_AFTER_EXIT") {
+				t.Errorf("%s dead_inside_try: expected P_AFTER_EXIT", tc.name)
+			}
+			if hasRule(deadProbe, "P_REACHABLE") {
+				t.Errorf("%s dead_inside_try: dead check inside try must not be reachable", tc.name)
+			}
+
+			// 3. Unconditional return -> T409 & P_AFTER_EXIT.
+			retRep, retProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.uncondReturn})
+			requireSingleTest(t, tc.name+"/uncond_return", retRep, true)
+			if !hasRule(retRep, "T409") || !hasRule(retProbe, "P_AFTER_EXIT") {
+				t.Errorf("%s uncond_return: expected T409 and P_AFTER_EXIT", tc.name)
+			}
+
+			// 4. Opaque handler control -> uncertainty preserved (Unresolved=true) and no T409.
+			opRep, _ := scanWithProbe(t, probePath, map[string]string{tc.path: tc.opaqueHandlerCtrl})
+			d := requireSingleTest(t, tc.name+"/opaque_handler", opRep, true)
+			if !d.Unresolved {
+				t.Errorf("%s opaque_handler: expected Unresolved=true, got stage=%s causes=%+v", tc.name, d.Stage, d.Causes)
+			}
+			if hasRule(opRep, "T409") {
+				t.Errorf("%s opaque_handler: must not fire T409", tc.name)
+			}
+		})
 	}
 }
