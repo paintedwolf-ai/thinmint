@@ -15,3 +15,29 @@ rules:
   witness: typed_value
   risk: All relevant exclusions still hold when the content disappears.
   advice: Check whether required content survives.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def render(doc):
+            return doc.strip()
+      test_empty_out.py: |
+        from prod import render
+        def test_only_excludes():
+            out = render("hello")
+            assert "secret" not in out
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def render(doc):
+            return doc.strip()
+      test_empty_out.py: |
+        from prod import render
+        def test_checks_content():
+            out = render("hello")
+            assert "secret" not in out
+            assert "hello" in out

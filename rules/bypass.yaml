@@ -26,6 +26,34 @@ rules:
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def collect(x):
+            return [x]
+      test_loop.py: |
+        from prod import collect
+        def test_items():
+            items = collect(1)
+            for item in items:
+                assert item == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def collect(x):
+            return [x]
+      test_loop.py: |
+        from prod import collect
+        def test_items():
+            items = collect(1)
+            assert len(items) == 1
+            for item in items:
+                assert item == 1
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
@@ -46,6 +74,32 @@ rules:
   witness: source_span
   risk: If the inputs are empty, every modeled assertion passes without invoking its predicate.
   advice: Check a required result or cardinality if the operation must return something.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def collect(x):
+            return [x]
+      test_univ.py: |
+        from prod import collect
+        def test_all_pos():
+            items = collect(1)
+            assert all(x > 0 for x in items)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def collect(x):
+            return [x]
+      test_univ.py: |
+        from prod import collect
+        def test_all_pos():
+            items = collect(1)
+            assert len(items) == 1
+            assert all(x > 0 for x in items)
 - id: T636
   title: Ambient switch skips every check
   scope: test
@@ -63,6 +117,28 @@ rules:
   witness: feasible_path
   risk: Returning early on an environment or platform switch reports a pass instead of a skip.
   advice: Use the framework's skip helper instead of returning early.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_env.py: |
+        import os
+        def test_env_return():
+            if os.environ.get("CI"):
+                return
+            assert compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        import os
+        import pytest
+        def test_env_skip():
+            if os.environ.get("CI"):
+                pytest.skip("ci")
+            assert compute() == 1
 - id: T637
   title: Marked test passes whether or not it fails
   scope: test
@@ -78,6 +154,25 @@ rules:
   witness: paired_slice
   risk: This test carries a lenient expected-failure mark without strict=True (project configuration such as xfail_strict is not read), so it passes whether or not it fails.
   advice: Set strict=True on the mark or remove it once the defect is fixed.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_xfail.py: |
+        import pytest
+        @pytest.mark.xfail
+        def test_lenient():
+            assert compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_xfail.py: |
+        import pytest
+        @pytest.mark.xfail(strict=True)
+        def test_strict():
+            assert compute() == 1
 - id: T638
   title: Iteration can stop before the expected items
   scope: test
@@ -99,6 +194,33 @@ rules:
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_zip_short():
+            items = collect(1)
+            for got, want in zip(items, [1, 2]):
+                assert got == want
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_zip_strict():
+            items = collect(1)
+            for got, want in zip(items, [1, 2], strict=True):
+                assert got == want
 - id: T639
   title: Checks hold for an empty result
   scope: test

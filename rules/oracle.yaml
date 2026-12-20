@@ -29,3 +29,29 @@ rules:
   witness: paired_slice
   risk: A defect in the common computation can affect both answers.
   advice: Derive an independent expected value or state a separate invariant.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def normalize(s):
+            return s.strip().lower()
+      test_oracle.py: |
+        from prod import normalize
+        def test_shared_transform():
+            raw = " Hello "
+            expected = "hello"
+            assert normalize(raw) == normalize(expected)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def normalize(s):
+            return s.strip().lower()
+      test_oracle.py: |
+        from prod import normalize
+        def test_independent():
+            raw = " Hello "
+            assert normalize(raw) == "hello"

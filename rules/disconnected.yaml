@@ -19,3 +19,34 @@ rules:
   witness: effect_trace
   risk: All results of this operation can be discarded without affecting a check.
   advice: Identify which observable property the operation should guarantee.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def step_a(x):
+            return x + 1
+        def step_b(x):
+            return x * 2
+      test_disc.py: |
+        from prod import step_a, step_b
+        def test_unused():
+            unused = step_a(1)
+            got = step_b(2)
+            assert got == 4
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def step_a(x):
+            return x + 1
+        def step_b(x):
+            return x * 2
+      test_disc.py: |
+        from prod import step_a, step_b
+        def test_used():
+            mid = step_a(1)
+            got = step_b(mid)
+            assert got == 4

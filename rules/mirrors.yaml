@@ -17,3 +17,28 @@ rules:
   witness: paired_slice
   risk: The assertion repeats the function's calculation. Both can share a mistaken formula.
   advice: Check a separately derived result or an independent property.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def double(x):
+            return x * 2
+      test_mirror.py: |
+        from prod import double
+        def test_mirrored():
+            n = 3
+            assert double(n) == n * 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def double(x):
+            return x * 2
+      test_mirror.py: |
+        from prod import double
+        def test_literal():
+            n = 3
+            assert double(n) == 6
