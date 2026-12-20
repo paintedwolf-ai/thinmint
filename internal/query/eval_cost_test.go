@@ -29,20 +29,13 @@ func evalCostRegistry() Registry {
 	}
 }
 
-func TestFactMemoizationPerDeclaration(t *testing.T) {
+func TestPredicateMemoizationPerDeclaration(t *testing.T) {
 	src := `schema: thinmint.rules/v1
 predicates:
   - name: cost.p1
     params:
       - c: check
     where: { fact: [cheap, c] }
-  - name: cost.p2
-    params:
-      - c: check
-    where:
-      all:
-        - { fact: [cheap, c] }
-        - { call: [cost.p1, c] }
 rules:
   - id: R1
     title: t
@@ -57,8 +50,8 @@ rules:
       from: test.checks
       where:
         all:
-          - { call: [cost.p2, c] }
-          - { fact: [cheap, c] }
+          - { call: [cost.p1, c] }
+          - { call: [cost.p1, c] }
 `
 	plan, err := Compile([]Source{{Name: "test.yaml", Data: []byte(src)}}, evalCostRegistry())
 	if err != nil {
@@ -71,85 +64,36 @@ rules:
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		if name == "cheap" {
 			calls++
-			return False
+			return Unknown
 		}
 		return False
 	})
-	if len(res.Matches) != 0 {
-		t.Fatalf("expected 0 matches, got %d", len(res.Matches))
+	if len(res.Matches) != 0 || res.Unknown != 1 {
+		t.Fatalf("expected 0 matches and 1 unknown, got matches=%d unknown=%d", len(res.Matches), res.Unknown)
 	}
 	if calls != 1 {
-		t.Fatalf("expected cheap(c1) to be evaluated once per declaration, got %d", calls)
+		t.Fatalf("expected cost.p1(c1) to be memoized within one declaration, got %d fact calls", calls)
 	}
 
 	// Memoization must never cross declarations.
 	res2 := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		if name == "cheap" {
 			calls++
-			return False
+			return Unknown
 		}
 		return False
 	})
-	if len(res2.Matches) != 0 {
-		t.Fatalf("expected 0 matches, got %d", len(res2.Matches))
+	if len(res2.Matches) != 0 || res2.Unknown != 1 {
+		t.Fatalf("expected 0 matches and 1 unknown on second declaration, got matches=%d unknown=%d", len(res2.Matches), res2.Unknown)
 	}
 	if calls != 2 {
 		t.Fatalf("expected memoization never to cross declarations (2 total calls), got %d", calls)
 	}
 }
 
-func TestClauseOrderingShortCircuitsBeforeQuantifier(t *testing.T) {
-	src := `schema: thinmint.rules/v1
-rules:
-  - id: R2
-    title: t
-    scope: test
-    severity: high
-    claim: cannot_fail
-    risk: r
-    advice: a
-    witness: check_span
-    select:
-      as: c
-      from: test.checks
-      where:
-        all:
-          - exists:
-              as: other
-              from: test.checks
-              where: { fact: [pair, c, other] }
-          - { fact: [cheap, c] }
-`
-	plan, err := Compile([]Source{{Name: "order.yaml", Data: []byte(src)}}, evalCostRegistry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	checks := make([]*Node, 10)
-	for i := range checks {
-		checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
-	}
-	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
-
-	pairCalls := 0
-	plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
-		if name == "cheap" {
-			return False
-		}
-		if name == "pair" {
-			pairCalls++
-			return True
-		}
-		return False
-	})
-	if pairCalls != 0 {
-		t.Fatalf("expected cheap clause to short-circuit before exists, but pair was called %d times", pairCalls)
-	}
-}
-
-func TestProofOrderAndWinningBranchPreservedAcrossCostReordering(t *testing.T) {
-	// Author writes an expensive existential branch BEFORE a cheap fact branch in `any`.
-	// Non-tracing evaluation may short-circuit via fastArgs, but proof replay MUST
-	// evaluate in author-written order and select the first true branch (exists/pair).
+func TestProofOrderAndWinningBranchPreserved(t *testing.T) {
+	// Author writes an existential branch BEFORE a cheap fact branch in `any`.
+	// Proof replay MUST preserve author-written order and select the first true branch.
 	src := `schema: thinmint.rules/v1
 rules:
   - id: RAny
@@ -191,9 +135,6 @@ rules:
 }
 
 func TestWB04TraceRulePreservesAuthorOrderCausality(t *testing.T) {
-	// Author writes `exists(pair)` BEFORE `cheap` in `all`. When BOTH fail,
-	// WB04 TraceRule must report the author-first failing clause (`exists`),
-	// not the cost-reordered `cheap` clause.
 	src := `schema: thinmint.rules/v1
 rules:
   - id: RWhyNot
@@ -234,6 +175,104 @@ rules:
 	if tr.Bindings[0].Decisive == nil || tr.Bindings[0].Decisive.Op != "exists" {
 		t.Fatalf("WB04 decisive cause should be author-first failing clause (exists), got %+v", tr.Bindings[0].Decisive)
 	}
+}
+
+func TestBoundedDisjunctionConsistencyAcrossEvalAndTraceRule(t *testing.T) {
+	// Author writes an expensive nested quantifier BEFORE a cheap true fact in `any`.
+	// Both Eval and TraceRule must agree on bounded exhaustion vs finite matching.
+	src := `schema: thinmint.rules/v1
+rules:
+  - id: RBoundedAny
+    title: t
+    scope: test
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: check_span
+    select:
+      as: c
+      from: test.checks
+      where:
+        any:
+          - exists:
+              as: a
+              from: test.checks
+              where:
+                exists:
+                  as: b
+                  from: test.checks
+                  where: { fact: [pair, a, b] }
+          - { fact: [cheap, c] }
+`
+	plan, err := Compile([]Source{{Name: "bounded_any.yaml", Data: []byte(src)}}, evalCostRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	factFn := func(name string, args []any) Truth {
+		if name == "cheap" {
+			return True
+		}
+		return False
+	}
+
+	t.Run("bounded exhaustion agrees across Eval and TraceRule", func(t *testing.T) {
+		// 120 * 120 = 14400 > maxVisits (10000) before settling the first disjunct.
+		checks := make([]*Node, 120)
+		for i := range checks {
+			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
+		}
+		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
+
+		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
+		if !evalRes.Bounded || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
+			t.Fatalf("Eval: expected Bounded=true, Unknown>0, 0 matches; got %+v", evalRes)
+		}
+		if !strings.Contains(strings.Join(evalRes.Diagnostics, ";"), "tuple budget exhausted") {
+			t.Fatalf("Eval: expected tuple budget exhausted diagnostic, got %v", evalRes.Diagnostics)
+		}
+
+		tr, err := plan.TraceRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !tr.BudgetExhausted {
+			t.Fatalf("TraceRule: expected BudgetExhausted=true matching Eval, got %+v", tr)
+		}
+		if len(tr.Bindings) == 0 || tr.Bindings[0].Truth != Unknown || !tr.Bindings[0].BudgetExhausted || tr.Bindings[0].ProofTruncated {
+			t.Fatalf("TraceRule: expected Unknown + BudgetExhausted (distinct from ProofTruncated), got %+v", tr.Bindings)
+		}
+	})
+
+	t.Run("finite counterpart matches and replays consistently", func(t *testing.T) {
+		// 5 * 5 = 25 << maxVisits: first disjunct settles False, second disjunct (cheap) settles True.
+		checks := make([]*Node, 5)
+		for i := range checks {
+			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
+		}
+		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
+
+		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
+		if evalRes.Bounded || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
+			t.Fatalf("Eval finite: expected Bounded=false, Unknown=0, 5 matches; got %+v", evalRes)
+		}
+		if len(evalRes.Matches[0].Proof) == 0 || evalRes.Matches[0].Proof[0].Op != "cheap" {
+			t.Fatalf("Eval finite: expected winning proof step cheap, got %+v", evalRes.Matches[0].Proof)
+		}
+
+		tr, err := plan.TraceRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tr.BudgetExhausted || len(tr.Bindings) != 5 {
+			t.Fatalf("TraceRule finite: expected BudgetExhausted=false and 5 bindings, got %+v", tr)
+		}
+		for i, b := range tr.Bindings {
+			if b.Truth != True || b.BudgetExhausted || b.ProofTruncated {
+				t.Fatalf("TraceRule finite binding[%d]: expected True and unbounded, got %+v", i, b)
+			}
+		}
+	})
 }
 
 func TestBoundExhaustionReported(t *testing.T) {

@@ -107,8 +107,7 @@ type Plan struct {
 type expression struct {
 	op, name string
 	span     Span
-	args     []*expression // author-written order (used for proof replay and WB04 TraceRule)
-	fastArgs []*expression // cost-ordered copy for non-tracing boolean evaluation (all/any only)
+	args     []*expression
 	slot     int
 	fields   []string
 	number   int
