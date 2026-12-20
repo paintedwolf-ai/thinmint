@@ -28,7 +28,7 @@ func TestRecommendationsAndAcknowledgements(t *testing.T) {
 
 	fCertain := Finding{
 		ID:   "id-certain",
-		Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Advice: "Compare against the subject under test."},
+		Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Severity: "high", Advice: "Compare against the subject under test."},
 	}
 	populateRecommendation(&fCertain)
 

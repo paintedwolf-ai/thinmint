@@ -137,7 +137,7 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 			continue
 		}
 		for _, f := range g.Findings {
-			if f.Rule.Claim == "cannot_fail" {
+			if f.Rule.Claim == "cannot_fail" && f.Rule.Severity == "high" {
 				out = append(out, f)
 			}
 		}

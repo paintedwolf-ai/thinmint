@@ -19,10 +19,6 @@ func populateRecommendation(f *Finding) {
 		f.Recommendation = fmt.Sprintf("Add a %s check that rejects %q. %s", f.RecommendedCheck, f.Witness.Value, base)
 		return
 	}
-	if f.Witness != nil && f.Witness.Value != "" && f.Witness.Type == "source_span" {
-		f.Recommendation = fmt.Sprintf("Narrow or remove %s. %s", f.Witness.Value, base)
-		return
-	}
 	f.Recommendation = base
 }
 
