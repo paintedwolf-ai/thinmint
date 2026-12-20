@@ -18,7 +18,6 @@ type term struct {
 	iterBound                                cardinality
 	iterKind                                 IteratorKind
 	iterArgIndices                           []int
-	iterRecv                                 bool
 	shape                                    ShapeKind
 	memberCall, awaited                      bool
 	at                                       Span

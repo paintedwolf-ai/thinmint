@@ -477,12 +477,59 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 
 func webReturnsArray(s source, n *node) bool {
 	ret := field(n, "return_type")
-	if ret == nil {
+	if ret == nil || ret.NamedChildCount() != 1 {
 		return false
 	}
-	raw := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s.text(ret)), ":"))
-	raw = strings.TrimSpace(strings.TrimPrefix(raw, "readonly "))
-	return strings.HasSuffix(raw, "[]") ||
-		(strings.HasPrefix(raw, "Array<") && strings.HasSuffix(raw, ">")) ||
-		(strings.HasPrefix(raw, "ReadonlyArray<") && strings.HasSuffix(raw, ">"))
+	typ := ret.NamedChild(0)
+	if kind(typ) == "readonly_type" && typ.NamedChildCount() == 1 {
+		typ = typ.NamedChild(0)
+	}
+	switch kind(typ) {
+	case "array_type":
+		return true
+	case "generic_type":
+		nameNode := field(typ, "name")
+		if kind(nameNode) != "type_identifier" {
+			return false
+		}
+		name := s.text(nameNode)
+		if name != "Array" && name != "ReadonlyArray" {
+			return false
+		}
+		return !webTypeShadowed(s, n, name)
+	default:
+		return false
+	}
+}
+
+func webTypeShadowed(s source, n *node, name string) bool {
+	root := n
+	for root.Parent() != nil {
+		root = root.Parent()
+	}
+	shadowed := false
+	traverse(root, func(cur *node) bool {
+		if shadowed {
+			return false
+		}
+		switch kind(cur) {
+		case "type_alias_declaration", "interface_declaration", "class_declaration":
+			if s.text(field(cur, "name")) == name {
+				shadowed = true
+				return false
+			}
+		case "import_specifier":
+			alias := field(cur, "alias")
+			if alias != nil && s.text(alias) == name {
+				shadowed = true
+				return false
+			}
+			if alias == nil && s.text(field(cur, "name")) == name {
+				shadowed = true
+				return false
+			}
+		}
+		return true
+	})
+	return shadowed
 }

@@ -9,7 +9,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func scanRC15Files(t *testing.T, files map[string]string) map[string]*engine.Witness {
+type rc15ScanResult struct {
+	discovered map[string]bool
+	unresolved map[string]bool
+	witnesses  map[string]*engine.Witness
+}
+
+func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	t.Helper()
 	dir := t.TempDir()
 	runGit := func(args ...string) {
@@ -52,38 +58,69 @@ func scanRC15Files(t *testing.T, files map[string]string) map[string]*engine.Wit
 	if err != nil {
 		t.Fatal(err)
 	}
-	witnesses := map[string]*engine.Witness{}
+	res := rc15ScanResult{
+		discovered: map[string]bool{},
+		unresolved: map[string]bool{},
+		witnesses:  map[string]*engine.Witness{},
+	}
+	for _, d := range rep.Diagnostics {
+		res.discovered[d.Test] = true
+		if d.Unresolved {
+			res.unresolved[d.Test] = true
+		}
+	}
 	for _, g := range rep.Groups {
+		res.discovered[g.Test] = true
 		for _, f := range g.Findings {
 			if f.Rule.ID == "T639" {
-				witnesses[g.Test] = f.Witness
+				res.witnesses[g.Test] = f.Witness
 			}
 		}
 	}
-	return witnesses
+	return res
 }
 
-func assertRC15Results(t *testing.T, witnesses map[string]*engine.Witness, positives, controls []string) {
+func assertRC15Results(t *testing.T, res rc15ScanResult, positives, rejectedControls, abstainedControls []string) {
 	t.Helper()
 	for _, pos := range positives {
-		w, ok := witnesses[pos]
+		if !res.discovered[pos] {
+			t.Errorf("%s: test declaration was not discovered (discovered=%v)", pos, res.discovered)
+			continue
+		}
+		w, ok := res.witnesses[pos]
 		if !ok {
-			t.Errorf("%s: expected T639, got %v", pos, witnesses)
+			t.Errorf("%s: expected T639, got witnesses=%v unresolved=%v", pos, res.witnesses, res.unresolved[pos])
 			continue
 		}
 		if w == nil || w.Type != "collection" || w.Value != "[]" {
 			t.Errorf("%s: expected validated empty collection witness, got %+v", pos, w)
 		}
 	}
-	for _, ctrl := range controls {
-		if w, ok := witnesses[ctrl]; ok {
+	for _, ctrl := range rejectedControls {
+		if !res.discovered[ctrl] {
+			t.Errorf("control %s: test declaration was not discovered (discovered=%v)", ctrl, res.discovered)
+			continue
+		}
+		if w, ok := res.witnesses[ctrl]; ok {
 			t.Errorf("control %s unexpectedly reported T639 with witness %+v", ctrl, w)
+		}
+		if res.unresolved[ctrl] {
+			t.Errorf("control %s cleared via unresolved/unknown rather than genuine rejection", ctrl)
+		}
+	}
+	for _, ctrl := range abstainedControls {
+		if !res.discovered[ctrl] {
+			t.Errorf("abstention control %s: test declaration was not discovered (discovered=%v)", ctrl, res.discovered)
+			continue
+		}
+		if w, ok := res.witnesses[ctrl]; ok {
+			t.Errorf("abstention control %s unexpectedly reported T639 with witness %+v", ctrl, w)
 		}
 	}
 }
 
 func TestRC15VacuousIterationPython(t *testing.T) {
-	witnesses := scanRC15Files(t, map[string]string{
+	res := scanRC15Files(t, map[string]string{
 		"app.py": `def normalize(xs):
     out = list(xs)
     return out
@@ -146,14 +183,15 @@ def test_control_shadowed_zip():
         assert a == b
 `,
 	})
-	assertRC15Results(t, witnesses,
+	assertRC15Results(t, res,
 		[]string{"test_for_loop_over_prod", "test_all_quantifier_over_prod", "test_nonnegative_len_still_vacuous", "test_nonstrict_zip_vacuous"},
-		[]string{"test_control_len_checked", "test_control_len_gt_zero", "test_control_literal_loop", "test_control_any_quantifier", "test_control_unknown_escape", "test_control_strict_zip_raises_on_empty", "test_control_shadowed_zip"},
+		[]string{"test_control_len_checked", "test_control_len_gt_zero", "test_control_literal_loop", "test_control_any_quantifier", "test_control_strict_zip_raises_on_empty"},
+		[]string{"test_control_unknown_escape", "test_control_shadowed_zip"},
 	)
 }
 
 func TestRC15RustProductionAttributionAndReplay(t *testing.T) {
-	witnesses := scanRC15Files(t, map[string]string{
+	res := scanRC15Files(t, map[string]string{
 		"src/weekday_set.rs": `pub struct WeekdaySet(u8);
 
 pub fn normalize(xs: Vec<i32>) -> Vec<i32> {
@@ -238,6 +276,14 @@ mod tests {
             assert!(x < 128);
         }
     }
+
+    #[test]
+    fn control_unresolved_zip_method_abstains() {
+        let out = normalize(vec![1]);
+        for (a, b) in out.zip(vec![1]) {
+            assert_eq!(a, b);
+        }
+    }
 }
 `,
 		"tests/integration.rs": `pub fn normalize_under_tests_path(xs: Vec<i32>) -> Vec<i32> {
@@ -272,14 +318,15 @@ fn control_integration_test_helper() {
 }
 `,
 	})
-	assertRC15Results(t, witnesses,
+	assertRC15Results(t, res,
 		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production"},
 		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
+		[]string{"control_unresolved_zip_method_abstains"},
 	)
 }
 
 func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
-	jsWitnesses := scanRC15Files(t, map[string]string{
+	jsRes := scanRC15Files(t, map[string]string{
 		"app.ts": `export function normalize(xs: string[]): string[] {
   const out = xs.filter((x) => x.length > 0);
   return out;
@@ -294,8 +341,18 @@ export class CustomRunner {
 export function makeRunner(): CustomRunner {
   return new CustomRunner();
 }
+
+export function makeUnion(): CustomRunner | string[] {
+  return new CustomRunner();
+}
 `,
-		"app.test.ts": `import { normalize, makeRunner } from "./app";
+		"shadowed.ts": `type Array<T> = { forEach(cb: (x: T) => void): void };
+export function makeShadowed(): Array<string> {
+  return { forEach(cb) { cb("a"); } };
+}
+`,
+		"app.test.ts": `import { normalize, makeRunner, makeUnion } from "./app";
+import { makeShadowed } from "./shadowed";
 
 test("foreach_vacuous", () => {
   normalize(["a"]).forEach((x) => {
@@ -330,14 +387,27 @@ test("control_async_foreach", () => {
     expect(x).toBe("a");
   });
 });
+
+test("control_union_return_foreach", () => {
+  makeUnion().forEach((x) => {
+    expect(x).toBe("a");
+  });
+});
+
+test("control_shadowed_array_foreach", () => {
+  makeShadowed().forEach((x) => {
+    expect(x).toBe("a");
+  });
+});
 `,
 	})
-	assertRC15Results(t, jsWitnesses,
+	assertRC15Results(t, jsRes,
 		[]string{"foreach_vacuous", "every_vacuous"},
-		[]string{"control_foreach_len_checked", "control_some_quantifier", "control_user_defined_foreach", "control_async_foreach"},
+		[]string{"control_foreach_len_checked", "control_some_quantifier"},
+		[]string{"control_user_defined_foreach", "control_async_foreach", "control_union_return_foreach", "control_shadowed_array_foreach"},
 	)
 
-	rbWitnesses := scanRC15Files(t, map[string]string{
+	rbRes := scanRC15Files(t, map[string]string{
 		"lib/app.rb": `def normalize(xs)
   xs.select { |x| !x.empty? }
 end
@@ -363,8 +433,9 @@ RSpec.describe 'app' do
 end
 `,
 	})
-	assertRC15Results(t, rbWitnesses,
+	assertRC15Results(t, rbRes,
 		[]string{"app each_vacuous"},
 		[]string{"app control_spec_file_helper_each"},
+		nil,
 	)
 }
