@@ -199,7 +199,7 @@ rules:
 		t.Fatal(err)
 	}
 
-	runJava := func(t *testing.T, files map[string]string) (checkKind string, truth query.Truth, witness string) {
+	runJava := func(t *testing.T, files map[string]string) (checkKind string, truth query.Truth, witness *Witness) {
 		t.Helper()
 		idx := &graph.Index{}
 		tracked := map[string]bool{}
@@ -237,8 +237,8 @@ rules:
 			rep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			g := &Group{Declaration: tests[0].Span, Test: tests[0].Name}
 			rep.collect(g, a, query.Result{Matches: []query.Match{{Rule: plan.Rules[0], Subject: tr.Bindings[0].Subject, Proof: tr.Bindings[0].Steps}}})
-			if len(g.Findings) > 0 && g.Findings[0].Witness != nil {
-				witness = g.Findings[0].Witness.Value
+			if len(g.Findings) > 0 {
+				witness = g.Findings[0].Witness
 			}
 		}
 		return checkKind, truth, witness
@@ -258,8 +258,8 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNullUnk != "present" || truthNullUnk != query.Unknown || witNullUnk != "" {
-		t.Fatalf("AssertJ isNotNull(unestablished type): want kind=present truth=unknown no witness, got kind=%q truth=%s witness=%q", kindNullUnk, truthNullUnk, witNullUnk)
+	if kindNullUnk != "present" || truthNullUnk != query.Unknown || witNullUnk != nil {
+		t.Fatalf("AssertJ isNotNull(unestablished type): want kind=present truth=unknown nil witness, got kind=%q truth=%s witness=%+v", kindNullUnk, truthNullUnk, witNullUnk)
 	}
 
 	kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk := runJava(t, map[string]string{
@@ -273,12 +273,13 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNonEmptyUnk != "nonempty" || truthNonEmptyUnk == query.True || witNonEmptyUnk != "" {
-		t.Fatalf("AssertJ isNotEmpty(String): want kind=nonempty truth!=true no witness, got kind=%q truth=%s witness=%q", kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk)
+	if kindNonEmptyUnk != "nonempty" || truthNonEmptyUnk == query.True || witNonEmptyUnk != nil {
+		t.Fatalf("AssertJ isNotEmpty(String): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk)
 	}
 
 	// AssertJ text with established text return type (literal string return):
-	// isNotNull -> present (accepts "" with witness), isNotEmpty -> nonempty (rejects "" with false, no witness).
+	// isNotNull -> present (accepts "" with Witness{Type:"text", Value:""}),
+	// isNotEmpty -> nonempty (rejects "" with false, nil witness).
 	kindNullText, truthNullText, witNullText := runJava(t, map[string]string{
 		"FormatterTest.java": `import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -290,8 +291,8 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNullText != "present" || truthNullText != query.True || witNullText == "" {
-		t.Fatalf("AssertJ isNotNull(established text): want kind=present truth=true with witness, got kind=%q truth=%s witness=%q", kindNullText, truthNullText, witNullText)
+	if kindNullText != "present" || truthNullText != query.True || witNullText == nil || witNullText.Type != "text" || witNullText.Value != "" {
+		t.Fatalf("AssertJ isNotNull(established text): want kind=present truth=true Witness{Type:text Value:\"\"}, got kind=%q truth=%s witness=%+v", kindNullText, truthNullText, witNullText)
 	}
 
 	kindNonEmptyText, truthNonEmptyText, witNonEmptyText := runJava(t, map[string]string{
@@ -305,8 +306,8 @@ class FormatterTest {
     }
 }`,
 	})
-	if kindNonEmptyText != "nonempty" || truthNonEmptyText != query.False || witNonEmptyText != "" {
-		t.Fatalf("AssertJ isNotEmpty(established text): want kind=nonempty truth=false no witness, got kind=%q truth=%s witness=%q", kindNonEmptyText, truthNonEmptyText, witNonEmptyText)
+	if kindNonEmptyText != "nonempty" || truthNonEmptyText != query.False || witNonEmptyText != nil {
+		t.Fatalf("AssertJ isNotEmpty(established text): want kind=nonempty truth=false nil witness, got kind=%q truth=%s witness=%+v", kindNonEmptyText, truthNonEmptyText, witNonEmptyText)
 	}
 
 	// Truth collection: isNotNull -> present, isNotEmpty -> nonempty (never claims [] passes).
@@ -336,7 +337,7 @@ class ItemsTest {
     }
 }`,
 	})
-	if kindListNonEmpty != "nonempty" || truthListNonEmpty == query.True || witListNonEmpty != "" {
-		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true no witness, got kind=%q truth=%s witness=%q", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
+	if kindListNonEmpty != "nonempty" || truthListNonEmpty == query.True || witListNonEmpty != nil {
+		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
 	}
 }
