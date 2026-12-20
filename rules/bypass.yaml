@@ -197,10 +197,10 @@ rules:
     files:
       test_env.py: |
         import os
-        import pytest
-        def test_env_skip():
+        def test_env_checked():
             if os.environ.get("CI"):
-                pytest.skip("ci")
+                assert compute() == 1
+                return
             assert compute() == 1
 - id: T637
   title: Marked test passes whether or not it fails
