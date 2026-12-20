@@ -6,10 +6,11 @@ import (
 )
 
 type Report struct {
-	Diagnostics        []Diagnostic `json:"-"`
-	Run                Run          `json:"run"`
-	Groups             []*Group     `json:"groups"`
-	DiagnosticsSummary *Breakdown   `json:"diagnostics,omitempty"`
+	Diagnostics        []Diagnostic          `json:"-"`
+	Run                Run                   `json:"run"`
+	Groups             []*Group              `json:"groups"`
+	Acknowledged       []AcknowledgedFinding `json:"acknowledged,omitempty"`
+	DiagnosticsSummary *Breakdown            `json:"diagnostics,omitempty"`
 }
 type UnknownSummary struct {
 	Extents map[string]int `json:"extents"`
@@ -32,6 +33,7 @@ type Run struct {
 	Unresolved      int            `json:"unresolved_tests"`
 	Unknown         int            `json:"unknown_relations"`
 	Truncated       int            `json:"truncated"`
+	Acknowledged    int            `json:"acknowledged,omitempty"`
 	Unknowns        UnknownSummary `json:"unknowns"`
 	Warnings        []string       `json:"warnings"`
 	Languages       map[string]int `json:"languages"`
@@ -51,19 +53,21 @@ type Group struct {
 	Findings    []Finding  `json:"findings"`
 }
 type Finding struct {
-	ReplayScope     string `json:"replay_scope,omitempty"`
-	iterationTarget string
-	loopKeys        []string
-	dedupKey        string
-	Binding         string       `json:"binding,omitempty"`
-	ID              string       `json:"id"`
-	Rule            query.Rule   `json:"rule"`
-	Evidence        string       `json:"evidence"`
-	Span            graph.Span   `json:"span"`
-	Related         []graph.Span `json:"related,omitempty"`
-	Omitted         int          `json:"omitted,omitempty"`
-	Witness         *Witness     `json:"witness,omitempty"`
-	Proof           []query.Step `json:"proof,omitempty"`
+	ReplayScope      string `json:"replay_scope,omitempty"`
+	iterationTarget  string
+	loopKeys         []string
+	dedupKey         string
+	Binding          string       `json:"binding,omitempty"`
+	ID               string       `json:"id"`
+	Rule             query.Rule   `json:"rule"`
+	Evidence         string       `json:"evidence"`
+	Recommendation   string       `json:"recommendation,omitempty"`
+	RecommendedCheck string       `json:"recommended_check,omitempty"`
+	Span             graph.Span   `json:"span"`
+	Related          []graph.Span `json:"related,omitempty"`
+	Omitted          int          `json:"omitted,omitempty"`
+	Witness          *Witness     `json:"witness,omitempty"`
+	Proof            []query.Step `json:"proof,omitempty"`
 }
 type AssumedCall struct {
 	Name string     `json:"name"`

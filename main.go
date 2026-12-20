@@ -33,10 +33,20 @@ func terminal(text string) string {
 	return b.String()
 }
 
+type gateError struct{ count int }
+
+func (e gateError) Error() string {
+	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
+		var ge gateError
+		if errors.As(err, &ge) {
+			os.Exit(1)
+		}
 		os.Exit(2)
 	}
 }
@@ -65,6 +75,8 @@ func run(args []string) error {
 	var o engine.Options
 	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
 	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
+	ackPath := fs.String("acknowledged", "", cli.FlagUsage("acknowledged"))
+	gate := fs.Bool("gate", false, cli.FlagUsage("gate"))
 	format := fs.String("format", "text", cli.FlagUsage("format"))
 	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
 	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
@@ -154,23 +166,43 @@ func run(args []string) error {
 	if !spec.SupportsFormat(*format) {
 		return fmt.Errorf("invalid format")
 	}
+	acks, err := engine.LoadAcknowledgements(*ackPath)
+	if err != nil {
+		return err
+	}
 	o.Diagnostics = *format == "json"
 	o.Paths = rest
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		return err
 	}
+	r.ApplyAcknowledgements(acks)
+	gated := map[string]bool{}
+	if *gate {
+		for _, f := range r.GateFindings(o.Base != "") {
+			gated[f.ID] = true
+		}
+	}
 	enc := json.NewEncoder(os.Stdout)
-	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
+	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
+		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), engine.FormatAckSummary(r.Run.Acknowledged), len(r.Groups))
 	switch *format {
 	case "json":
 		b := r.Breakdown()
 		r.DiagnosticsSummary = &b
-		return enc.Encode(r)
+		err = enc.Encode(r)
 	case "sarif":
-		return sarif(r)
+		err = sarif(r, gated)
+	case "markdown":
+		err = writeMarkdown(os.Stdout, r, gated)
 	default:
 		writeText(os.Stdout, r, o.Explain != "")
+	}
+	if err != nil {
+		return err
+	}
+	if *gate && len(gated) > 0 {
+		return gateError{count: len(gated)}
 	}
 	return nil
 }
@@ -203,6 +235,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 				} else {
 					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
 				}
+			}
+			if f.Recommendation != "" {
+				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 			}
 			if explain {
 				fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))

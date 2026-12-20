@@ -137,6 +137,9 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
 	r.analyzeFiles(p, o, current, old)
 	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if ra, rb := groupClaimRank(a), groupClaimRank(b); ra != rb {
+			return ra - rb
+		}
 		if a.Severity != b.Severity {
 			return levels[b.Severity] - levels[a.Severity]
 		}
@@ -545,6 +548,9 @@ func (r *Report) include(g *Group, o Options) {
 	}
 	if before != "" {
 		r.Run.Before[before]++
+	}
+	for i := range keep {
+		populateRecommendation(&keep[i])
 	}
 	g.Findings = keep
 	if g.Severity == "" || levels[g.Severity] < levels[o.Severity] {
