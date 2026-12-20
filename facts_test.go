@@ -1641,19 +1641,25 @@ rules:
 		}
 
 		// Retain the intentional pytest.skip suppression control for T636:
-		// production Scan suppresses skipped tests (0 T636 findings, 1 skipped),
-		// while TestRuleExamples rejects it as an expect:clear control (no_evaluated_targets).
+		// production Scan discovers the test, marks it skipped, and suppresses T636
+		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
+		// test as an expect:clear control (no_evaluated_targets).
 		skipRoot := t.TempDir()
+		skipFile := filepath.Join(skipRoot, "test_env.py")
 		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
-		if err := os.WriteFile(filepath.Join(skipRoot, "test_env.py"), []byte(skipSrc), 0o600); err != nil {
+		if err := os.WriteFile(skipFile, []byte(skipSrc), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		skipRep, err := engine.Scan(skipRoot, engine.Options{})
+		skipRep, err := engine.Scan(bundled, engine.Options{
+			Severity:   "low",
+			Frameworks: frameworks.Builtin(),
+			Paths:      []string{skipFile},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
-			t.Fatalf("expected pytest.skip ambient control to be suppressed as skipped (1 skipped, 0 findings), got skipped=%d groups=%d", skipRep.Run.Skipped, len(skipRep.Groups))
+		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
+			t.Fatalf("expected pytest.skip ambient control to be discovered, skipped, and suppressed (1 test, 1 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
 		}
 	})
 }
