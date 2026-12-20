@@ -256,4 +256,28 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 	); got != "equality" {
 		t.Fatalf("expected equality (not presence) for true vs false, got %q", got)
 	}
+
+	// Control (e): structurally equivalent collections ([1,2] vs [1, 2], [1] vs [1.0])
+	// and equivalent numbers (1 vs 1.0) must abstain (""), never claim unequal.
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `[1,2]`},
+		answer{Kind: "collection", Raw: `[1, 2]`},
+		"presence",
+	); got != "" {
+		t.Fatalf("structurally equivalent [1,2] vs [1, 2] must abstain, got %q", got)
+	}
+	if got := RejectingKindForWitness(
+		answer{Kind: "collection", Raw: `[1]`},
+		answer{Kind: "collection", Raw: `[1.0]`},
+		"presence",
+	); got != "" {
+		t.Fatalf("numerically equivalent [1] vs [1.0] must abstain, got %q", got)
+	}
+	if got := RejectingKindForWitness(
+		answer{Kind: "number", Raw: "1"},
+		answer{Kind: "number", Raw: "1.0"},
+		"presence",
+	); got != "" {
+		t.Fatalf("numerically equivalent 1 vs 1.0 must abstain, got %q", got)
+	}
 }

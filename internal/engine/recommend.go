@@ -57,9 +57,8 @@ func RejectingKindForWitness(expected, witness answer, currentKind string) strin
 		if len(expElems) == len(witElems) && !sameSequenceOrder(expElems, witElems) {
 			return "relationship"
 		}
-		if expected.Raw != witness.Raw && currentKind != "equality" {
-			return "equality"
-		}
+		// Decoded elements match in length and order (structurally equal despite
+		// raw whitespace or numeric spelling differences like [1,2] vs [1, 2]).
 		return ""
 	}
 	// 4. Text semantics (ASCII length only, matching constraints.go).
@@ -77,11 +76,31 @@ func RejectingKindForWitness(expected, witness answer, currentKind string) strin
 		}
 		return ""
 	}
-	// 5. Grounded scalar equality: only when expected and witness are proven distinct.
-	if (expected.Kind == "number" || expected.Kind == "bool") && expected.Raw != witness.Raw && currentKind != "equality" {
+	// 5. Grounded scalar equality using typed/numeric equivalence (never raw whitespace).
+	if expected.Kind == "number" && witness.Kind == "number" && currentKind != "equality" {
+		eq, ok := numbersEqual(expected.Raw, witness.Raw)
+		if !ok || eq {
+			return ""
+		}
+		return "equality"
+	}
+	if expected.Kind == "bool" && witness.Kind == "bool" && currentKind != "equality" {
+		if strings.EqualFold(strings.TrimSpace(expected.Raw), strings.TrimSpace(witness.Raw)) {
+			return ""
+		}
 		return "equality"
 	}
 	return ""
+}
+
+func numbersEqual(a, b string) (bool, bool) {
+	var x, y json.Number = json.Number(strings.TrimSpace(a)), json.Number(strings.TrimSpace(b))
+	fx, errX := x.Float64()
+	fy, errY := y.Float64()
+	if errX != nil || errY != nil {
+		return false, false
+	}
+	return fx == fy, true
 }
 
 func isAbsentAnswer(a answer) bool {
