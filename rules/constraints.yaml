@@ -4,7 +4,7 @@ rules:
   title: Unchanged argument
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -29,7 +29,7 @@ rules:
   title: Equivalent checks
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.pairs
     as: item
@@ -45,7 +45,7 @@ rules:
   title: Implied check
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.pairs
     as: item
@@ -65,7 +65,7 @@ rules:
   title: Degenerate result
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -88,7 +88,7 @@ rules:
   title: Tolerance admits a different answer
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -96,6 +96,6 @@ rules:
       all:
       - fact: [reachable, item]
       - fact: [wide_tolerance, test, item]
-  witness: source_span
+  witness: paired_slice
   risk: The tolerance admits a distinct candidate such as zero or an input argument.
   advice: Tighten the tolerance so distinct candidates fail the check.

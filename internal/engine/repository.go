@@ -41,15 +41,16 @@ func blobOID(b []byte) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-func gitCommand(args ...string) *exec.Cmd {
-	c := exec.Command("git", append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
+func gitCommand(subcmd string, args ...string) *exec.Cmd {
+	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
+	c := exec.Command("git", full...)
 	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
 	return c
 }
-func git(args ...string) (string, error) {
-	b, e := gitCommand(args...).Output()
+func git(subcmd string, args ...string) (string, error) {
+	b, e := gitCommand(subcmd, args...).Output()
 	if e != nil {
-		return "", fmt.Errorf("git %s failed: %w", args[0], e)
+		return "", fmt.Errorf("git %s failed: %w", subcmd, e)
 	}
 	return string(b), nil
 }
@@ -135,11 +136,13 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		return nil, err
 	}
 	if len(paths) > 0 {
-		args := []string{"ls-files", "-z", "--"}
+		var selected string
+		var e error
 		if rev != "" {
-			args = []string{"ls-tree", "-r", "--name-only", "-z", rev, "--"}
+			selected, e = git("ls-tree", append([]string{"-r", "--name-only", "-z", rev, "--"}, paths...)...)
+		} else {
+			selected, e = git("ls-files", append([]string{"-z", "--"}, paths...)...)
 		}
-		selected, e := git(append(args, paths...)...)
 		if e != nil {
 			return nil, fmt.Errorf("invalid path selection: %w", e)
 		}

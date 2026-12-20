@@ -4,7 +4,7 @@ rules:
   title: One boundary implies the whole set of checks
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -15,6 +15,6 @@ rules:
           fact: [reached, test, item.subject]
       - call: [constraint.dominates, test, item]
       - fact: [alternatives, test, item.subject]
-  witness: source_span
+  witness: paired_slice
   risk: One comparison implies all the others and multiple results still pass.
   advice: Exercise an independent boundary or expected value.

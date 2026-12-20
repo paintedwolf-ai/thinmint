@@ -40,10 +40,10 @@ names:
   IsType: {effect: check, kind: type, operands: {expected: 0, actual: 1}, fatal: true}
   IsNotType: {effect: check, kind: type, operands: {expected: 0, actual: 1}, negate: true, fatal: true}
   IsAssignableFrom: {effect: check, kind: type, operands: {expected: 0, actual: 1}, fatal: true}
-  Throws: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowsAny: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowsAsync: {effect: check, kind: throws, rest: true, fatal: true}
-  ThrowsAnyAsync: {effect: check, kind: throws, rest: true, fatal: true}
+  Throws: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
+  ThrowsAny: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
+  ThrowsAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
+  ThrowsAnyAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
   InRange: {effect: check, kind: condition, rest: true, fatal: true}
   NotInRange: {effect: check, kind: condition, rest: true, fatal: true}
   All: {effect: check, kind: condition, rest: true, fatal: true}

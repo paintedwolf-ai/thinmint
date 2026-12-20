@@ -367,12 +367,78 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 			}
 		}
-		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
-		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {
+		f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
+		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		f.ID = digest(m.Rule.ID, g.ID, bindingKey(data, f))
 		g.Findings = append(g.Findings, f)
 	}
+}
+
+func canonicalBinding(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func bindingKey(data any, f Finding) string {
+	switch v := data.(type) {
+	case *graph.Check:
+		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
+	case *graph.Path:
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.EarlyReturn), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
+		if v.Guard != nil {
+			parts = append(parts, canonicalBinding(v.Guard.Raw))
+		}
+		for _, visit := range v.Visits {
+			parts = append(parts, fmt.Sprintf("iter:%d", visit.Iterations))
+		}
+		for _, op := range v.Assumptions {
+			parts = append(parts, "assume:"+canonicalBinding(op.Name))
+		}
+		return digest(parts...)
+	case *graph.Operation:
+		return digest("op", canonicalBinding(v.Name), v.Target)
+	case *graph.Value:
+		return digest("val", v.Kind, canonicalBinding(v.Raw))
+	case *graph.Loop:
+		elem := ""
+		if v.Element != nil {
+			elem = canonicalBinding(v.Element.Raw)
+		}
+		return digest("loop", elem)
+	case *graph.Effect:
+		subj := ""
+		if v.Subject != nil {
+			subj = canonicalBinding(v.Subject.Raw)
+		}
+		return digest("effect", v.Kind, subj)
+	case *observation:
+		raw := ""
+		if v.result != nil {
+			raw = canonicalBinding(v.result.Raw)
+		}
+		return digest("obs", raw)
+	case *constraintObservation:
+		parts := []string{"cobs", v.kind}
+		if v.operation != nil {
+			parts = append(parts, canonicalBinding(v.operation.Name))
+		}
+		if v.check != nil {
+			parts = append(parts, canonicalBinding(v.check.Expr))
+		}
+		return digest(parts...)
+	case *checkPair:
+		return digest("checkpair", canonicalBinding(v.a.Expr), canonicalBinding(v.b.Expr))
+	case *casePair:
+		return digest("casepair", v.a.Name, v.b.Name)
+	case *loss:
+		parts := []string{"loss", canonicalBinding(v.candidate)}
+		if v.before != nil && v.before.operation != nil {
+			parts = append(parts, canonicalBinding(v.before.operation.Name))
+		}
+		return digest(parts...)
+	}
+	return digest(f.Rule.Scope, canonicalBinding(f.Evidence))
 }
 
 func (f *Finding) addSite(s graph.Span) {
@@ -403,7 +469,22 @@ func positiveConstantCause(c *graph.Check) string {
 			return "operand is always truthy by construction"
 		}
 	}
+	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+			return "empty affix matches every string"
+		}
+	}
 	if c.Kind == "constant" && c.Variant == "always_true" {
+		if len(c.Operands) == 1 && c.Operands[0] != nil {
+			switch c.Operands[0].Kind {
+			case "text":
+				return "string literal is always truthy"
+			case "number":
+				return "non-zero number literal is always truthy"
+			case "collection":
+				return "non-empty tuple or collection literal is always truthy"
+			}
+		}
 		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
 			return "disjunction contains a constant truthy branch"
 		}

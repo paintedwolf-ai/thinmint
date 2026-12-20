@@ -4,7 +4,7 @@ rules:
   title: Tracked content search
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -21,7 +21,7 @@ rules:
   title: Presence on literal input
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -42,7 +42,7 @@ rules:
   title: Literal membership
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -65,7 +65,7 @@ rules:
   title: Presence and wording
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.subjects
     as: item
@@ -104,7 +104,7 @@ rules:
   title: Input echo
   scope: test
   severity: high
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: item
@@ -123,7 +123,7 @@ rules:
   title: Repeated computation
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -136,7 +136,7 @@ rules:
   title: Reflexive equality
   scope: test
   severity: high
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -154,7 +154,7 @@ rules:
   title: True constant
   scope: test
   severity: high
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -169,7 +169,7 @@ rules:
   title: Shared result binding
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -187,7 +187,7 @@ rules:
   title: Empty substring
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -204,7 +204,7 @@ rules:
   title: Comparison cannot fail the test
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -217,7 +217,7 @@ rules:
   title: Expected value passed as a message
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -234,7 +234,7 @@ rules:
   title: Membership repeats an input
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -249,7 +249,7 @@ rules:
   title: Snapshot has no tracked expectation
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -258,6 +258,6 @@ rules:
       - fact: [reachable, item]
       - not:
           fact: [tracked_expectation, item]
-  witness: source_span
+  witness: paired_slice
   risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
   advice: Commit the expected snapshot file or replace it with an explicit inline assertion.

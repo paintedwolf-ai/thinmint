@@ -4,7 +4,7 @@ rules:
   scope: test
   title: Empty output passes
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.subjects
     as: result

@@ -49,10 +49,10 @@ names:
 
   REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
   REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
-  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true}
-  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true}
-  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true}
-  REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true}
+  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
+  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
+  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
+  REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
   REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
   REQUIRE_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true}
   STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
@@ -60,10 +60,10 @@ names:
 
   CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
   CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_THROWS: {effect: check, kind: throws, rest: true}
-  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true}
-  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true}
-  CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
+  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
+  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
+  CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
   CHECK_NOTHROW: {effect: check, kind: condition, rest: true}
   CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher}
   CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}}

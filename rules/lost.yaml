@@ -4,7 +4,7 @@ rules:
   title: Lost exact result
   scope: change
   severity: high
-  observation: true
+  claim: admits
   select:
     from: change.losses
     as: item
