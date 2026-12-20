@@ -52,7 +52,7 @@ rules:
       all:
       - fact: [equality, item]
       - fact: [same, item.subject, item.expected]
-      - fact: [immutable, item.subject]
+      - call: [value.reflexive, item.subject]
       - not:
           fact: [literal, item.subject]
   witness: source_span
@@ -85,7 +85,7 @@ rules:
       all:
       - fact: [equality, item]
       - fact: [same_origin, item.subject, item.expected]
-      - fact: [immutable, item.subject]
+      - call: [value.reflexive, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span

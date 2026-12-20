@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
@@ -564,5 +565,51 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	}
 	if cf := hasCannotFail(findingsForTest(r, "test_non_float_text_alias_cannot_fail")); !slices.Contains(cf, "T406") {
 		t.Errorf("test_non_float_text_alias_cannot_fail: want T406 cannot_fail, got %v", cf)
+	}
+
+	// Verify finite float literal remains immutable (fact: immutable holds on resolved binding)
+	// while T404/T406 clear specifically through value.reflexive rather than unresolved input.
+	floatFiles := map[string]string{
+		"test_float_immutable.py": `def test_finite_float_alias():
+    x = 1.5
+    y = x
+    assert x == y
+`,
+	}
+	fr := scanAllRules(t, floatFiles)
+	dFloat := requireDiagnostic(t, fr, "test_finite_float_alias")
+	if dFloat.Checks < 1 || dFloat.Unresolved {
+		t.Fatalf("test_finite_float_alias: expected resolved check, got Checks=%d Unresolved=%v", dFloat.Checks, dFloat.Unresolved)
+	}
+	if cf := hasCannotFail(findingsForTest(fr, "test_finite_float_alias")); len(cf) > 0 {
+		t.Errorf("test_finite_float_alias: unexpected cannot_fail %v", cf)
+	}
+	immProbe, err := query.Compile([]query.Source{{Name: "immutable-probe.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: XImmutable
+  title: Immutable fact probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [equality, item]
+      - fact: [immutable, item.subject]
+  witness: source_span
+  risk: Probe
+  advice: Probe
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, err := engine.Scan(immProbe, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasRule(pr, "XImmutable") {
+		t.Errorf("test_finite_float_alias: expected finite float literal 1.5 to remain immutable")
 	}
 }
