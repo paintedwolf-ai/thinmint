@@ -18,6 +18,7 @@ import (
 type Options struct {
 	Direct                  bool
 	Diagnostics             bool
+	RequireExamples         bool
 	Paths                   []string
 	Workers, Limit          int
 	Base, Severity, Explain string

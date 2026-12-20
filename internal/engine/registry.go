@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -168,43 +170,177 @@ func ValidateRegistryClasses(r query.Registry) error {
 }
 
 func defaultFactDocs(facts map[string][]string, classes map[string]string) map[string]query.FactMeta {
-	docs := make(map[string]query.FactMeta, len(facts))
-	set := func(question, desc, unknown string, names ...string) {
-		for _, n := range names {
-			if _, ok := facts[n]; ok {
-				docs[n] = query.FactMeta{
-					Class:       classes[n],
-					Question:    question,
-					Description: desc,
-					UnknownWhen: unknown,
-				}
+	surfacesByCap := map[string][]string{}
+	for _, s := range graph.SurfacesWith(frameworks.Builtin()) {
+		for capID, st := range s.Capabilities {
+			if st.Supported {
+				surfacesByCap[capID] = append(surfacesByCap[capID], s.Name)
 			}
 		}
 	}
-	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark", "skipped")
-	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
-		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
-		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",
-		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance",
-		"normalized_equality", "implies", "paired", "lost_oracle", "independently_constrains", "consistent")
-	set("Where a value came from", "Value origins, dataflow dependencies, and projections.", "calls or aliases are unresolved",
-		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",
-		"error_result", "literal", "immutable", "tracked_read", "killed", "text", "empty_value", "boolean", "number", "wildcard", "double_derived", "ambient",
-		"member", "used", "collection", "null_literal", "member_call", "size", "true_literal", "call_free", "returned_expression", "configured_value",
-		"direct_observation", "independent_expectation", "isolated_result", "resolved_output", "scalar_projection", "nullable_lookup")
-	set("What effects or mocks do", "Operations, side effects, summaries, and test doubles.", "callees are opaque or unmodeled",
-		"production", "pure", "total", "transforms", "mock_setup", "interaction", "same_target", "same_inputs", "same_state", "equivalent", "replaces",
-		"overwrites", "escapes", "observable", "summarized", "item_iteration", "truncating_loop", "iterated_membership",
-		"observes_effect", "verifies_invocation")
-	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
-		"complete", "closed_checks", "observations_complete", "reached")
-	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
-		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison",
-		"accepts_before", "accepts_after", "file_constant", "alternatives")
-	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",
-		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests",
-		"nonexact", "same_shape", "same_setup", "same_slice", "same_expression", "same_operation", "distinct_inputs")
+
+	docs := make(map[string]query.FactMeta, len(facts))
+	doc := func(name, question, capID, desc, unknownWhen string) {
+		if _, ok := facts[name]; ok {
+			docs[name] = query.FactMeta{
+				Class:       classes[name],
+				Question:    question,
+				Description: desc,
+				UnknownWhen: unknownWhen,
+				Capability:  capID,
+				Surfaces:    surfacesByCap[capID],
+			}
+		}
+	}
+
+	const (
+		qEarly   = "What can stop a test early"
+		qCheck   = "What a check compares"
+		qValue   = "Where a value came from"
+		qEffect  = "What effects or mocks do"
+		qUnknown = "What is not known"
+		qAlt     = "What alternative answers pass"
+		qCompare = "How cases or revisions compare"
+	)
+
+	// What can stop a test early
+	doc("reachable", qEarly, "fatality", "Check lies on a reachable execution path and is not inert.", "check is unmodeled or path feasibility is unknown")
+	doc("successful", qEarly, "fatality", "Control-flow path completes the test without throwing or failing.", "never")
+	doc("equality_branch", qEarly, "branches_and_loops", "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
+	doc("early_return", qEarly, "branches_and_loops", "Path exits the test early via a return statement before reaching trailing checks.", "never")
+	doc("conditional", qEarly, "branches_and_loops", "Path passes through a conditional branch guard.", "never")
+	doc("caught_failure", qEarly, "branches_and_loops", "Path enters a catch/except handler that intercepts an assertion failure.", "never")
+	doc("handler_path", qEarly, "branches_and_loops", "Path executes inside an exception or error handler block.", "never")
+	doc("joint_path", qEarly, "branches_and_loops", "Test contains multiple checks sharing a guarded error/result branch.", "never")
+	doc("unsettled", qEarly, "settlement", "Check runs inside a detached or unawaited async callback that may never settle.", "never")
+	doc("lenient_mark", qEarly, "lenient_marks", "Test carries a lenient expected-failure mark without strict=True.", "never")
+	doc("skipped", qEarly, "declarations", "Test declaration is unconditionally marked skipped.", "never")
+
+	// What a check compares
+	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
+	doc("establishes", qCheck, "checks", "Constraint observation establishes the named observation kind on its target operation.", "never")
+	doc("equality", qCheck, "checks", "Check asserts equality between two operands.", "never")
+	doc("presence", qCheck, "checks", "Check asserts only presence or non-nullness of its subject.", "never")
+	doc("membership", qCheck, "checks", "Check asserts substring or element membership in its subject.", "never")
+	doc("pattern", qCheck, "checks", "Check matches its subject against a regular expression pattern.", "never")
+	doc("truthiness", qCheck, "checks", "Check asserts boolean truthiness of its subject.", "never")
+	doc("ordering", qCheck, "checks", "Check asserts a relational inequality (<, <=, >, >=) between operands.", "never")
+	doc("boundary", qCheck, "checks", "Check asserts a prefix or suffix boundary on text.", "never")
+	doc("excludes", qCheck, "checks", "Check asserts negative membership (does not contain).", "never")
+	doc("pattern_message", qCheck, "expected_failures", "Expected-failure check constrains the failure message with a pattern.", "never")
+	doc("direct_operands", qCheck, "checks", "Check compares its subject and expected operands directly without wrapper projections.", "never")
+	doc("same_spelling", qCheck, "checks", "Both operands of a binary check have identical source spelling.", "never")
+	doc("positive_constant", qCheck, "checks", "Check evaluates a constant truthy or always-passing literal condition.", "never")
+	doc("inert", qCheck, "checks", "Comparison expression is evaluated without failing the test on mismatch.", "never")
+	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
+	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
+	doc("broad_failure", qCheck, "expected_failures", "Expected-failure check matches a broad root exception or error type without message constraints.", "never")
+	doc("competing_failure", qCheck, "expected_failures", "Expected-failure block contains multiple calls that can raise the same broad failure.", "never")
+	doc("ambiguous_failure", qCheck, "expected_failures", "Expected-failure check cannot distinguish which operation raised the caught failure.", "never")
+	doc("tracked_expectation", qCheck, "snapshots", "Snapshot check has a tracked snapshot expectation file in the repository.", "never")
+	doc("complementary", qCheck, "checks", "Check asserts the logical complement of another check on the same value.", "either check cannot be lowered to a scalar constraint")
+	doc("accepts_literal", qCheck, "checks", "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
+	doc("wide_tolerance", qCheck, "tolerances", "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
+	doc("normalized_equality", qCheck, "checks", "Equality check compares values normalized by the same transformation.", "check operands or normalization cannot be lowered")
+	doc("implies", qCheck, "checks", "First check logically implies the second check over all modeled values.", "either check cannot be lowered to a comparable constraint domain")
+	doc("paired", qCheck, "checks", "Two checks constrain the same subject value on the same execution path.", "never")
+	doc("lost_oracle", qCheck, "checks", "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
+	doc("independently_constrains", qCheck, "checks", "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
+	doc("consistent", qCheck, "checks", "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
+
+	// Where a value came from
+	doc("depends_on", qValue, "value_flow", "First value flows data-dependently from the second value.", "dataflow provenance is incomplete")
+	doc("same_origin", qValue, "value_flow", "Both values originate from the same operation invocation.", "never")
+	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
+	doc("projects_from", qValue, "value_flow", "First value projects a field, index, or slice from the second value.", "never")
+	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
+	doc("message_of", qValue, "checks", "First value is the failure message operand associated with the second value's check.", "never")
+	doc("identity_projection", qValue, "value_flow", "Projection returns its input value unchanged.", "never")
+	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
+	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
+	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
+	doc("tracked_read", qValue, "value_flow", "Value is read directly from a tracked source file in the repository.", "never")
+	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
+	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "never")
+	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")
+	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
+	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
+	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
+	doc("double_derived", qValue, "interactions", "Value originates from a configured test double or mock return value.", "never")
+	doc("ambient", qValue, "value_flow", "Value reads an ambient environment variable or platform flag.", "never")
+	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
+	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
+	doc("collection", qValue, "value_flow", "Value has statically established collection/list/array type.", "never")
+	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
+	doc("member_call", qValue, "value_flow", "Value is produced by calling a method on an object receiver.", "never")
+	doc("size", qValue, "value_flow", "Value is the length or size projection of a collection or string.", "never")
+	doc("true_literal", qValue, "value_flow", "Value is the boolean literal true.", "never")
+	doc("call_free", qValue, "value_flow", "Value slice contains no function or method calls.", "never")
+	doc("returned_expression", qValue, "value_flow", "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
+	doc("configured_value", qValue, "interactions", "Value is the return value configured on a test double setup call.", "never")
+	doc("direct_observation", qValue, "checks", "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
+	doc("independent_expectation", qValue, "checks", "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
+	doc("isolated_result", qValue, "value_flow", "Observed result does not escape to any other operation or unknown call.", "test has unresolved calls reaching the result")
+	doc("resolved_output", qValue, "value_flow", "Summary output resolves cleanly to a modeled return expression.", "never")
+	doc("scalar_projection", qValue, "value_flow", "Value is a scalar projection of the operation's result.", "never")
+	doc("nullable_lookup", qValue, "value_flow", "Value comes from a nullable lookup (e.g., querySelector or map get) that may return null.", "never")
+
+	// What effects or mocks do
+	doc("production", qEffect, "value_flow", "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
+	doc("pure", qEffect, "value_flow", "Operation has no modeled observable side effects.", "callee body or summary is unresolved")
+	doc("total", qEffect, "value_flow", "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
+	doc("transforms", qEffect, "value_flow", "Operation transforms its inputs rather than returning a constant or identity.", "callee summary is unresolved")
+	doc("mock_setup", qEffect, "interactions", "Operation configures a test double, stub, or mock.", "never")
+	doc("interaction", qEffect, "interactions", "Check verifies a mock/spy invocation rather than a return value.", "never")
+	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
+	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
+	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
+	doc("equivalent", qEffect, "value_flow", "Two operations are pure calls to the same target with equivalent inputs and state.", "target, inputs, or state equivalence is unknown")
+	doc("replaces", qEffect, "interactions", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
+	doc("overwrites", qEffect, "value_flow", "Operation overwrites or mutates the given value binding.", "never")
+	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
+	doc("observable", qEffect, "value_flow", "Side effect writes to state that could be observed by a check.", "never")
+	doc("summarized", qEffect, "value_flow", "Operation has a complete structural summary of its body.", "never")
+	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
+	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
+	doc("iterated_membership", qEffect, "branches_and_loops", "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
+	doc("verifies_invocation", qEffect, "interactions", "Interaction check verifies that the given operation or mock was called.", "never")
+
+	// What is not known
+	doc("complete", qUnknown, "declarations", "Test declaration has zero lowering unknowns at any extent.", "never")
+	doc("closed_checks", qUnknown, "declarations", "All checks in the test are closed (no unresolved calls or dynamic constructs can hide assertions).", "never")
+	doc("observations_complete", qUnknown, "value_flow", "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
+	doc("reached", qUnknown, "value_flow", "An unresolved call or unknown construct reaches the given value.", "declaration has construct-wide or declaration-wide unknowns")
+
+	// What alternative answers pass
+	doc("accepts", qAlt, "checks", "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
+	doc("accepts_observation", qAlt, "checks", "All checks in the observation group still pass under the named substitute.", "observation checks cannot be lowered or replayed")
+	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
+	doc("accepts_sequence", qAlt, "checks", "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
+	doc("accepts_pair", qAlt, "declared_rows", "Pair of test cases still passes when outputs are constant or swapped.", "pair constraints cannot be lowered or replayed")
+	doc("accepts_family", qAlt, "declared_rows", "All cases in a test family still pass under one shared substitute.", "family constraints cannot be lowered or replayed")
+	doc("accepts_effect", qAlt, "value_flow", "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
+	doc("accepts_comparison", qAlt, "checks", "Comparison check still passes when both operands are missing/null.", "comparison operands cannot be replayed")
+	doc("accepts_before", qAlt, "checks", "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
+	doc("accepts_after", qAlt, "checks", "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")
+	doc("file_constant", qAlt, "checks", "A single constant satisfies the value's checks across the test file.", "constraints cannot be lowered or candidate budget is exhausted")
+	doc("alternatives", qAlt, "checks", "At least two distinct modeled values satisfy all checks on the value.", "constraints cannot be lowered or candidate budget is exhausted")
+
+	// How cases or revisions compare
+	doc("strict_subset", qCompare, "declared_rows", "First case's accepted answer set is a strict subset of the second case's.", "either case's constraints cannot be lowered")
+	doc("varying_input", qCompare, "declared_rows", "Two cases supply different inputs to the same production operation.", "inputs cannot be compared")
+	doc("equivalent_domain", qCompare, "declared_rows", "Two cases accept the exact same modeled answer domain.", "either case's constraints cannot be lowered")
+	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "never")
+	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
+	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
+	doc("nonexact", qCompare, "declared_rows", "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
+	doc("same_shape", qCompare, "declared_rows", "Two cases have identical assertion shapes.", "never")
+	doc("same_setup", qCompare, "declared_rows", "Two cases share identical setup steps.", "never")
+	doc("same_slice", qCompare, "declared_rows", "Two cases assert on structurally identical slices.", "never")
+	doc("same_expression", qCompare, "declared_rows", "Two cases compare identical assertion expressions.", "never")
+	doc("same_operation", qCompare, "declared_rows", "Two cases invoke the same target operation.", "never")
+	doc("distinct_inputs", qCompare, "declared_rows", "Two cases pass distinct literal inputs to their target operation.", "never")
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
 	// from classes so ValidateRegistryClasses and catalog invariants fail closed.
