@@ -27,6 +27,7 @@ rules:
     title: Sample rule
     scope: test
     severity: low
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
