@@ -32,6 +32,7 @@ type FactEntry struct {
 type UnknownEntry struct {
 	Reason string     `json:"reason"`
 	Extent string     `json:"extent,omitempty"`
+	Call   string     `json:"call,omitempty"`
 	Span   graph.Span `json:"span"`
 }
 
@@ -1237,14 +1238,15 @@ func mapsKeys[V any](m map[string]V) func(func(string) bool) {
 
 // WhyNotBinding summarizes one candidate binding evaluated for a rule.
 type WhyNotBinding struct {
-	SubjectID       string       `json:"subject_id"`
-	Label           string       `json:"label"`
-	Span            graph.Span   `json:"span"`
-	Truth           query.Truth  `json:"truth"`
-	Decisive        *query.Step  `json:"decisive,omitempty"`
-	Steps           []query.Step `json:"steps,omitempty"`
-	ProofTruncated  bool         `json:"proof_truncated,omitempty"`
-	BudgetExhausted bool         `json:"budget_exhausted,omitempty"`
+	SubjectID       string         `json:"subject_id"`
+	Label           string         `json:"label"`
+	Span            graph.Span     `json:"span"`
+	Truth           query.Truth    `json:"truth"`
+	Decisive        *query.Step    `json:"decisive,omitempty"`
+	Blocking        []UnknownEntry `json:"blocking,omitempty"`
+	Steps           []query.Step   `json:"steps,omitempty"`
+	ProofTruncated  bool           `json:"proof_truncated,omitempty"`
+	BudgetExhausted bool           `json:"budget_exhausted,omitempty"`
 }
 
 // WhyNotReport explains why a rule matched or stayed silent on one test.
@@ -1258,6 +1260,89 @@ type WhyNotReport struct {
 	BudgetExhausted   bool            `json:"budget_exhausted,omitempty"`
 	Bindings          []WhyNotBinding `json:"bindings"`
 	Unknowns          []UnknownEntry  `json:"unknowns,omitempty"`
+}
+
+const maxWhyNotBindings = 64
+
+func unknownEntryFrom(u *graph.Unknown) UnknownEntry {
+	e := UnknownEntry{
+		Reason: u.Reason,
+		Extent: u.Extent.String(),
+		Span:   u.Site,
+	}
+	if u.Call != nil {
+		if u.Call.Name != "" {
+			e.Call = u.Call.Name
+		} else if u.Call.Expr != "" {
+			e.Call = clip(u.Call.Expr)
+		}
+	}
+	return e
+}
+
+func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth query.Truth, decisive *query.Step) []UnknownEntry {
+	if truth != query.Unknown || len(match.Unknowns) == 0 {
+		return nil
+	}
+	// Missing references and budget exhaustion are self-contained causes;
+	// never blame an unrelated call in the declaration.
+	if decisive != nil && (decisive.Op == "ref" || decisive.Op == "budget") {
+		return nil
+	}
+	var out []UnknownEntry
+	seen := map[UnknownEntry]bool{}
+	add := func(u *graph.Unknown) {
+		e := unknownEntryFrom(u)
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	for _, u := range match.Unknowns {
+		switch v := raw.(type) {
+		case *constraintObservation:
+			if (v.operation != nil && u.Call == v.operation) || valueAffectedByUnknown(a, v.result, u) || valueAffectedByUnknown(a, v.expected, u) || u.Extent >= graph.ConstructExtent {
+				add(u)
+			}
+		case *graph.Operation:
+			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
+				add(u)
+			} else {
+				for _, res := range v.Results {
+					if valueAffectedByUnknown(a, res, u) {
+						add(u)
+						break
+					}
+				}
+			}
+		case *graph.Value:
+			if valueAffectedByUnknown(a, v, u) || u.Extent >= graph.ConstructExtent {
+				add(u)
+			}
+		case *observation:
+			if valueAffectedByUnknown(a, v.result, u) || u.Extent >= graph.ConstructExtent {
+				add(u)
+			}
+		case *graph.Check:
+			affected := u.Extent >= graph.ConstructExtent || (v.Kind == "condition" && u.Site == v.Span)
+			if !affected {
+				for _, opnd := range v.Operands {
+					if valueAffectedByUnknown(a, opnd, u) {
+						affected = true
+						break
+					}
+				}
+			}
+			if affected {
+				add(u)
+			}
+		case *graph.Path:
+			if (u.Call != nil && slices.Contains(v.Assumptions, u.Call)) || (v.Unknown && u.Extent >= graph.ConstructExtent) {
+				add(u)
+			}
+		}
+	}
+	return out
 }
 
 // ExplainRule replays one rule against PATH::TEST using the full repository
@@ -1311,11 +1396,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		Skipped: match.Skipped,
 	}
 	for _, u := range match.Unknowns {
-		rep.Unknowns = append(rep.Unknowns, UnknownEntry{
-			Reason: u.Reason,
-			Extent: u.Extent.String(),
-			Span:   u.Site,
-		})
+		rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
 	}
 	if match.Skipped {
 		return rep, nil
@@ -1331,12 +1412,17 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		rep.BindingsTruncated = rep.BindingsTruncated || tr.BindingsTruncated
 		rep.BudgetExhausted = rep.BudgetExhausted || tr.BudgetExhausted
 		for _, tb := range tr.Bindings {
+			if len(rep.Bindings) >= maxWhyNotBindings {
+				rep.BindingsTruncated = true
+				continue
+			}
 			rep.Bindings = append(rep.Bindings, WhyNotBinding{
 				SubjectID:       tb.Subject.ID,
 				Label:           clip(evidence(tb.Subject.Data)),
 				Span:            location(tb.Subject.Data),
 				Truth:           tb.Truth,
 				Decisive:        tb.Decisive,
+				Blocking:        blockingUnknownsForBinding(a, match, tb.Subject.Data, tb.Truth, tb.Decisive),
 				Steps:           tb.Steps,
 				ProofTruncated:  tb.ProofTruncated,
 				BudgetExhausted: tb.BudgetExhausted,

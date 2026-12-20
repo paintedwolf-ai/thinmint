@@ -16,6 +16,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 var usage = cli.Usage()
@@ -445,17 +446,41 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 			fmt.Fprint(w, " [evaluation budget exhausted]")
 		}
 		fmt.Fprintln(w)
-		if b.Decisive != nil {
-			fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+		if b.Truth == query.True {
+			for _, s := range b.Steps {
+				fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+			}
+			if b.ProofTruncated {
+				fmt.Fprintln(w, "    [proof display limit reached]")
+			}
+		} else {
+			if b.Decisive != nil {
+				if b.Decisive.Op == "ref" {
+					fmt.Fprintf(w, "    decisive: %s:%d missing reference %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				} else {
+					fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				}
+			}
+			for _, u := range b.Blocking {
+				if u.Call != "" {
+					fmt.Fprintf(w, "    blocked by: %s (%s:%d) %s\n", terminal(u.Call), terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				} else {
+					fmt.Fprintf(w, "    blocked by: %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				}
+			}
 		}
 	}
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
+			call := ""
+			if u.Call != "" {
+				call = " " + terminal(u.Call)
+			}
 			if u.Extent != "" {
-				fmt.Fprintf(w, "    %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
 			} else {
-				fmt.Fprintf(w, "    %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
 			}
 		}
 	}
