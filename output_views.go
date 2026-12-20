@@ -155,7 +155,29 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
 
-func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEnabled bool) error {
+func mdEscape(s string) string {
+	s = terminal(s)
+	r := strings.NewReplacer(
+		"\r", " ",
+		"\n", " ",
+		"|", "\\|",
+		"`", "\\`",
+		"<", "&lt;",
+		">", "&gt;",
+	)
+	return r.Replace(s)
+}
+
+func mdCode(s string) string {
+	s = terminal(s)
+	s = strings.NewReplacer("\r", " ", "\n", " ", "|", "\\|").Replace(s)
+	if !strings.Contains(s, "`") {
+		return "`" + s + "`"
+	}
+	return "`` " + strings.ReplaceAll(s, "`", "'") + " ``"
+}
+
+func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
 		if len(gated) > 0 {
@@ -174,21 +196,32 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 	}
 	fmt.Fprintln(w)
 
-	// 1. Gating findings first when --gate failed.
+	// 1. Gating findings first when --gate failed (uses full gated list even if --limit truncated Groups).
 	if gateEnabled && len(gated) > 0 {
 		fmt.Fprintln(w, "\n### Gate failures")
 		fmt.Fprintln(w)
-		for _, g := range r.Groups {
-			for _, f := range g.Findings {
-				if !gated[f.ID] {
-					continue
-				}
+		if len(gatedList) > 0 {
+			for _, f := range gatedList {
 				rec := f.Recommendation
 				if rec == "" {
 					rec = f.Rule.Advice
 				}
-				fmt.Fprintf(w, "- **%s** `%s:%d` `%s` (`%s`): %s\n  To acknowledge, add `id: %s` with a `reason` to your `--acknowledged` file.\n",
-					f.Rule.ID, f.Span.Path, f.Span.Line, g.Test, f.Rule.Claim, rec, f.ID)
+				fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
+					mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+			}
+		} else {
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if !gated[f.ID] {
+						continue
+					}
+					rec := f.Recommendation
+					if rec == "" {
+						rec = f.Rule.Advice
+					}
+					fmt.Fprintf(w, "- **%s** %s %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
+						mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				}
 			}
 		}
 	}
@@ -209,7 +242,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 		fmt.Fprintln(w, "|---|---|---|---|---|")
 		for _, g := range ordered {
 			for _, f := range g.Findings {
-				claim := f.Rule.Claim
+				claim := mdEscape(f.Rule.Claim)
 				if gated[f.ID] {
 					claim = "**" + claim + " (gate)**"
 				}
@@ -217,8 +250,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 				if rec == "" {
 					rec = f.Rule.Advice
 				}
-				fmt.Fprintf(w, "| %s | %s | `%s:%d` | `%s` | %s |\n",
-					claim, f.Rule.ID, f.Span.Path, f.Span.Line, g.Test, strings.ReplaceAll(rec, "|", "\\|"))
+				fmt.Fprintf(w, "| %s | %s | %s | %s | %s |\n",
+					claim, mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(rec))
 			}
 		}
 		if r.Run.OmittedGroups > 0 {
@@ -231,8 +264,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 		fmt.Fprintln(w, "\n### Resolved findings")
 		fmt.Fprintln(w)
 		for _, res := range r.Resolved {
-			fmt.Fprintf(w, "- `%s` (%s) `%s:%d` `%s`: %s\n",
-				res.RuleID, res.Claim, res.Span.Path, res.Span.Line, res.Test, res.Title)
+			fmt.Fprintf(w, "- %s (%s) %s %s: %s\n",
+				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", res.Span.Path, res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
 		}
 	}
 
@@ -245,7 +278,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 			if len(u.Reasons) > 0 {
 				reasons = strings.Join(u.Reasons, ", ")
 			}
-			fmt.Fprintf(w, "- `%s:%d` `%s`: %s\n", u.Span.Path, u.Span.Line, u.Test, reasons)
+			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", u.Span.Path, u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
 		}
 	}
 
@@ -257,13 +290,13 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEna
 		if len(r.AddedAcknowledgements) > 0 {
 			fmt.Fprintf(w, "- Added in this change: %d\n", len(r.AddedAcknowledgements))
 			for _, a := range r.AddedAcknowledgements {
-				fmt.Fprintf(w, "  - `%s`: %s\n", a.ID, a.Reason)
+				fmt.Fprintf(w, "  - %s: %s\n", mdCode(a.ID), mdEscape(a.Reason))
 			}
 		}
 		if len(r.StaleAcknowledgements) > 0 {
 			fmt.Fprintf(w, "- Stale (matched no finding): %d\n", len(r.StaleAcknowledgements))
 			for _, a := range r.StaleAcknowledgements {
-				fmt.Fprintf(w, "  - `%s`\n", a.ID)
+				fmt.Fprintf(w, "  - %s\n", mdCode(a.ID))
 			}
 		}
 	}

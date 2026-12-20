@@ -190,14 +190,17 @@ func run(args []string) error {
 	}
 	o.Diagnostics = *format == "json"
 	o.Paths = rest
+	o.Acknowledgements = acks
+	o.BaseAcknowledgements = baseAcks
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		return err
 	}
-	r.ApplyAcknowledgements(acks, baseAcks)
 	gated := map[string]bool{}
+	var gatedList []engine.Finding
 	if *gate {
-		for _, f := range r.GateFindings(o.Base != "") {
+		gatedList = r.GateFindings(o.Base != "")
+		for _, f := range gatedList {
 			gated[f.ID] = true
 		}
 	}
@@ -212,7 +215,7 @@ func run(args []string) error {
 	case "sarif":
 		err = sarif(r, gated)
 	case "markdown":
-		err = writeMarkdown(os.Stdout, r, gated, *gate)
+		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
 	default:
 		writeText(os.Stdout, r, o.Explain != "", gated)
 	}

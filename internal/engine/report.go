@@ -8,6 +8,8 @@ import (
 type Report struct {
 	Diagnostics           []Diagnostic `json:"-"`
 	baseFindingIDs        map[string]bool
+	fullGated             []Finding
+	fullGatedSet          bool
 	Run                   Run                   `json:"run"`
 	Groups                []*Group              `json:"groups"`
 	Acknowledged          []AcknowledgedFinding `json:"acknowledged,omitempty"`

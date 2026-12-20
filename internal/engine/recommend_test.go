@@ -155,3 +155,42 @@ func TestAcknowledgementsAndGateSemantics(t *testing.T) {
 		t.Fatalf("expected 0 gated findings after ack, got %+v", got)
 	}
 }
+
+func TestRecommendedCheckIndependentOfWitnessProse(t *testing.T) {
+	// Vary witness prose to contain misleading keywords ("reversed", "duplicate",
+	// "empty", "member") while semantic RejectingKind is fixed or withheld.
+	rule := query.Rule{
+		ID:     "R_SEM",
+		Claim:  "admits",
+		Advice: "If contents matter, check them.",
+	}
+	fWithheld := Finding{
+		ID:   "id-prose-1",
+		Rule: rule,
+		Witness: &Witness{
+			Type:           "typed_value",
+			Value:          "reversed duplicate empty [] member omit",
+			ValidatedValue: "reversed duplicate empty [] member omit",
+			RejectingKind:  "",
+		},
+	}
+	populateRecommendation(&fWithheld)
+	if fWithheld.RecommendedCheck != "" {
+		t.Fatalf("expected withheld RecommendedCheck despite keywords in prose, got %q", fWithheld.RecommendedCheck)
+	}
+
+	fSemantic := Finding{
+		ID:   "id-prose-2",
+		Rule: rule,
+		Witness: &Witness{
+			Type:           "typed_value",
+			Value:          "reversed duplicate empty []",
+			ValidatedValue: "42",
+			RejectingKind:  "membership",
+		},
+	}
+	populateRecommendation(&fSemantic)
+	if fSemantic.RecommendedCheck != "membership" {
+		t.Fatalf("expected semantic RejectingKind=membership regardless of prose, got %q", fSemantic.RecommendedCheck)
+	}
+}

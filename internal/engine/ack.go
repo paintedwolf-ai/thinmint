@@ -161,9 +161,14 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 // GateFindings returns findings that fail an opt-in --gate check:
 // rule declares gate: true, claim class is cannot_fail, finding is not
 // acknowledged, and under --changed BASE its identity was absent at the base.
+// When Scan computed the full-selection gate set prior to --limit truncation,
+// that full set is returned so --limit cannot hide a gating finding.
 func (r *Report) GateFindings(changedOnly bool) []Finding {
 	if r == nil {
 		return nil
+	}
+	if r.fullGatedSet {
+		return slices.Clone(r.fullGated)
 	}
 	var out []Finding
 	for _, g := range r.Groups {

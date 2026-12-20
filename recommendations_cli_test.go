@@ -225,7 +225,7 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 	}
 
 	var mdBuf bytes.Buffer
-	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, true); err != nil {
+	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	md := mdBuf.String()
@@ -322,5 +322,206 @@ rules:
 		if errors.As(err, &ge) {
 			t.Fatalf("format %s: unknown revision must be fatal (exit 2), not gateError (exit 1)", fmtName)
 		}
+	}
+}
+
+func TestGatePairedConditionsAndLimitInvariance(t *testing.T) {
+	rules := `schema: thinmint.rules/v1
+rules:
+- id: G_LOW
+  title: Low severity gated constant
+  scope: test
+  severity: low
+  claim: cannot_fail
+  gate: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [positive_constant, item]
+  witness: source_span
+  risk: Constant check never fails.
+  advice: Replace the constant check.
+- id: N_HIGH
+  title: High severity non-gated inert
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: false
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [inert, item]
+  witness: source_span
+  risk: Inert comparison.
+  advice: Assert the comparison.
+`
+	rulesPath := filepath.Join(t.TempDir(), "paired.yaml")
+	if err := os.WriteFile(rulesPath, []byte(rules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	// Base commit has:
+	// - test_edited: already has `assert True` (pre-existing G_LOW finding)
+	// - test_will_fix: has `assert True` (will be fixed -> Resolved)
+	// - test_will_hide: clean test (will become unresolved -> NewlyUnresolved)
+	basePy := `def test_edited():
+    assert True
+
+def test_will_fix():
+    assert True
+
+def test_will_hide():
+    x = 1
+    assert x == 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "test_suite.py"), []byte(basePy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "add", "test_suite.py")
+	runGit(t, dir, "commit", "-q", "-m", "base")
+	baseSHA := runGit(t, dir, "rev-parse", "HEAD")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	// (b) Opted-out high-priority cannot_fail rule (gate: false) + (e) unresolved test -> exit 0.
+	onlyOptedOut := basePy + `
+def test_inert_only():
+    1 == 2
+
+def test_unresolved():
+    exec("assert True")
+`
+	if err := os.WriteFile(filepath.Join(dir, "test_suite.py"), []byte(onlyOptedOut), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "json", "."}); err != nil {
+		t.Fatalf("expected exit 0 for gate:false high-severity rule and unresolved test, got %v", err)
+	}
+
+	// (a) & (c) Edited test with BOTH unchanged finding (assert True) AND new finding (assert (1 == 2, 'm')),
+	// plus resolved finding in test_will_fix, plus newly unresolved in test_will_hide,
+	// plus second gating test test_second_gate to test --limit 1 invariance!
+	editedPy := `def test_edited():
+    assert True
+    assert (1 == 2, "msg")
+
+def test_will_fix():
+    x = compute()
+    assert x == 1
+
+def test_will_hide():
+    exec("x = 1")
+
+def test_second_gate():
+    assert ("always", "truthy")
+`
+	if err := os.WriteFile(filepath.Join(dir, "test_suite.py"), []byte(editedPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Scan via engine directly to verify Resolved, NewlyUnresolved, and exact gated IDs.
+	plan, err := compile(rulesPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repFull, err := engine.Scan(plan, engine.Options{Base: baseSHA, Direct: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gatedFull := repFull.GateFindings(true)
+	// test_edited has 1 unchanged + 1 new => only 1 gated; test_second_gate has 1 new => total 2 gated!
+	if len(gatedFull) != 2 {
+		t.Fatalf("expected exactly 2 new gated findings (excluding unchanged assert True), got %d: %+v", len(gatedFull), gatedFull)
+	}
+	if len(repFull.Resolved) == 0 {
+		t.Fatalf("expected resolved finding for fixed test_will_fix, got none")
+	}
+	if len(repFull.NewlyUnresolved) == 0 {
+		t.Fatalf("expected newly unresolved declaration for test_will_hide, got none")
+	}
+
+	// Markdown escaping + resolved + newly unresolved check.
+	var mdBuf bytes.Buffer
+	gatedMap := map[string]bool{}
+	for _, f := range gatedFull {
+		gatedMap[f.ID] = true
+	}
+	if err := writeMarkdown(&mdBuf, repFull, gatedMap, gatedFull, true); err != nil {
+		t.Fatal(err)
+	}
+	md := mdBuf.String()
+	if !strings.Contains(md, "### Resolved findings") || !strings.Contains(md, "test_will_fix") {
+		t.Fatalf("expected resolved finding in markdown:\n%s", md)
+	}
+	if !strings.Contains(md, "### Newly unresolved tests") || !strings.Contains(md, "test_will_hide") {
+		t.Fatalf("expected newly unresolved test in markdown:\n%s", md)
+	}
+
+	// Acknowledge the FIRST gating finding and run with --limit 1 across all 4 formats:
+	// the second gating finding MUST still fail the gate (count == 1) regardless of --limit or --format!
+	ackYAML := "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + gatedFull[0].ID + "\n    reason: Intentional\n"
+	ackPath := filepath.Join(t.TempDir(), "ack.yaml")
+	if err := os.WriteFile(ackPath, []byte(ackYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []string{"0", "1"} {
+		for _, fmtName := range []string{"text", "json", "sarif", "markdown"} {
+			err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--acknowledged", ackPath, "--limit", limit, "--gate", "--format", fmtName, "."})
+			var ge gateError
+			if !errors.As(err, &ge) || ge.count != 1 {
+				t.Fatalf("limit=%s format=%s: expected gateError count=1, got %v", limit, fmtName, err)
+			}
+		}
+	}
+
+	// (d) Acknowledge BOTH gating findings -> exits 0!
+	ackBoth := "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + gatedFull[0].ID + "\n    reason: Intentional 1\n  - id: " + gatedFull[1].ID + "\n    reason: Intentional 2\n"
+	if err := os.WriteFile(ackPath, []byte(ackBoth), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--acknowledged", ackPath, "--limit", "1", "--gate", "--format", "markdown", "."}); err != nil {
+		t.Fatalf("expected exit 0 when all gating findings are acknowledged, got %v", err)
+	}
+}
+
+func TestMarkdownEscapesUntrustedText(t *testing.T) {
+	rep := &engine.Report{
+		Run: engine.Run{Version: "test", Files: 1, Tests: 1, Checks: 1},
+		Groups: []*engine.Group{
+			{
+				ID:   "g1",
+				Test: "test|pipe`tick\x1b[31m<script>",
+				Findings: []engine.Finding{
+					{
+						ID:             "fid-esc",
+						Rule:           query.Rule{ID: "R1", Claim: "cannot_fail", Advice: "Fix | `x` <tag>"},
+						Recommendation: "Fix | `x` <tag>\nline2",
+						Span:           graph.Span{Path: "dir|a/test`b.py", Line: 1},
+					},
+				},
+			},
+		},
+	}
+	var buf bytes.Buffer
+	if err := writeMarkdown(&buf, rep, nil, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.Contains(out, "<script>") || strings.Contains(out, "<tag>") || strings.Contains(out, "\x1b") {
+		t.Fatalf("markdown failed to escape HTML/control chars:\n%s", out)
+	}
+	if !strings.Contains(out, `\|`) {
+		t.Fatalf("markdown failed to escape pipe character:\n%s", out)
 	}
 }

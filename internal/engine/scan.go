@@ -22,6 +22,10 @@ type Options struct {
 	Workers, Limit          int
 	Base, Severity, Explain string
 	Rules                   []string
+	// Acknowledgements and BaseAcknowledgements are explicit operator-supplied
+	// finding ID -> reason maps decoded by the CLI. Never auto-loaded by Scan.
+	Acknowledgements     map[string]string
+	BaseAcknowledgements map[string]string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -178,6 +182,11 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 		return strings.Compare(a.Test, b.Test)
 	})
+	// Compute acknowledgements and gate verdict over the full selection BEFORE
+	// applying --limit presentation truncation.
+	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements)
+	r.fullGated = r.GateFindings(o.Base != "")
+	r.fullGatedSet = true
 	if o.Limit > 0 && len(r.Groups) > o.Limit {
 		r.Run.OmittedGroups = len(r.Groups) - o.Limit
 		r.Groups = r.Groups[:o.Limit]
