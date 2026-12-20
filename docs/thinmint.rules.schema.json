@@ -2038,6 +2038,13 @@
           "items": {
             "additionalProperties": false,
             "properties": {
+              "before": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "minProperties": 1,
+                "type": "object"
+              },
               "expect": {
                 "enum": [
                   "match",
@@ -2064,8 +2071,11 @@
               "target": {
                 "$ref": "#/$defs/text"
               },
-              "witness": {
+              "witness_type": {
                 "$ref": "#/$defs/text"
+              },
+              "witness_value": {
+                "type": "string"
               }
             },
             "required": [

@@ -228,7 +228,8 @@ rules:
     surface: py
     expect: match
     span: test_const.py:2
-    witness: "True"
+    witness_type: source_span
+    witness_value: literal boolean constant always passes
     files:
       test_const.py: |
         def test_always_true():

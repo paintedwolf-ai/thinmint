@@ -1082,22 +1082,38 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// WB06: every registered fact has an explicit description and question, and --by question groups early-stop facts.
+	// WB06: every registered fact has a distinct description, actual unknown condition,
+	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
+	seenDesc := map[string]string{}
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
-		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" {
-			t.Errorf("fact %s missing FactDocs description or question", name)
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" || meta.Capability == "" || len(meta.Surfaces) == 0 {
+			t.Errorf("fact %s missing distinct FactDocs fields: %+v", name, meta)
+			continue
 		}
+		if prev, dup := seenDesc[meta.Description]; dup {
+			t.Errorf("facts %s and %s share generic description %q", prev, name, meta.Description)
+		}
+		seenDesc[meta.Description] = name
 	}
+	if reg.FactDocs["closed_checks"].UnknownWhen != "never" {
+		t.Errorf("two-valued closed_checks must report unknown_when='never', got %q", reg.FactDocs["closed_checks"].UnknownWhen)
+	}
+	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure("} {
+	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure(", "[surfaces:", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
 	}
+	for _, want := range []string{"[surfaces:", "(unknown when: never)"} {
+		if !strings.Contains(byEntity, want) {
+			t.Errorf("Reference() missing %q", want)
+		}
+	}
 
-	// WB05: bundled rules carry inline examples that all pass.
+	// WB05: bundled rules carry inline examples across test, assertion, and change scopes that all pass.
 	bundled, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
@@ -1106,8 +1122,8 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundledRep.Total < 15 || bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
-		t.Fatalf("expected all bundled inline examples to pass (>=15), got %+v", bundledRep)
+	if bundledRep.Total < 70 || bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+		t.Fatalf("expected all bundled inline examples to pass (>=70), got %+v", bundledRep)
 	}
 
 	compileOne := func(t *testing.T, yamlText string) *query.Plan {
@@ -1364,7 +1380,7 @@ rules:
       - name: wrong_witness
         surface: py
         expect: match
-        witness: nonexistent_witness_value
+        witness_value: nonexistent_witness_value
         files:
           test_py.py: |
             def test_c():
@@ -1436,6 +1452,120 @@ rules:
 		}
 		if len(rep.Failures) == 0 {
 			t.Fatalf("expected semantic mutation of T405 to fail migrated inline examples, got %+v", rep)
+		}
+	})
+
+	// Zero-example qualification, capability-matrix surface rejection, and structured witness rejection
+	// when ONLY f.Evidence prose contains the requested string.
+	t.Run("qualification_surface_and_structured_witness_checks", func(t *testing.T) {
+		// 1. Zero-example rule fails when RequireExamples is true, while normal loading/running stays separate.
+		zeroYAML := `schema: thinmint.rules/v1
+rules:
+  - id: ZeroEx
+    title: No examples rule
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+`
+		zeroPlan := compileOne(t, zeroYAML)
+		if rep, err := engine.TestRuleExamples(zeroPlan, engine.Options{RequireExamples: true}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "no_examples" {
+			t.Fatalf("expected no_examples failure under RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+
+		// 2. Capability-matrix surface rejection: lenient_mark requires lenient_marks, which go lacks.
+		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
+rules:
+  - id: UnsupSurf
+    title: Lenient mark on unsupported surface
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: go_unsupported
+        surface: go
+        expect: match
+        files:
+          a_test.go: |
+            package p
+            import "testing"
+            func TestX(t *testing.T) {
+                if 1 != 1 { t.Fatal() }
+            }
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
+			t.Fatalf("expected unsupported_surface failure for lenient_mark on go, got rep=%+v err=%v", rep, err)
+		}
+
+		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string
+		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes")
+		// AND MUST fail when witness_value is only a substring of the real f.Witness.Value.
+		proseOnlyYAML := `schema: thinmint.rules/v1
+rules:
+  - id: ProseWitness
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: prose_only_must_fail
+        surface: py
+        expect: match
+        witness_value: "True"
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+      - name: substring_must_fail
+        surface: py
+        expect: match
+        witness_type: source_span
+        witness_value: literal boolean
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+      - name: structured_witness_passes
+        surface: py
+        expect: match
+        witness_type: source_span
+        witness_value: literal boolean constant always passes
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+`
+		rep, err := engine.TestRuleExamples(compileOne(t, proseOnlyYAML), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Total != 3 || rep.Passed != 1 || len(rep.Failures) != 2 ||
+			rep.Failures[0].Example != "prose_only_must_fail" || rep.Failures[0].Got != "evidence_mismatch" ||
+			rep.Failures[1].Example != "substring_must_fail" || rep.Failures[1].Got != "evidence_mismatch" {
+			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
 		}
 	})
 }
