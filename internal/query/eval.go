@@ -34,44 +34,7 @@ func callKey(body *expression, args []any) (key, bool) {
 	return k, true
 }
 
-type factKey struct {
-	name   string
-	args   [8]*Node
-	counts [8]int32
-	strs   [2]string
-	n      uint8
-}
-
-func makeFactKey(name string, args []any) (factKey, bool) {
-	if len(args) > 8 {
-		return factKey{}, false
-	}
-	k := factKey{name: name, n: uint8(len(args))}
-	strIdx := 0
-	for i, arg := range args {
-		switch x := arg.(type) {
-		case *Node:
-			k.args[i] = x
-		case int:
-			if x < 0 || x > 2147483647 {
-				return k, false
-			}
-			k.counts[i] = int32(x)
-		case string:
-			if strIdx >= len(k.strs) {
-				return k, false
-			}
-			k.strs[strIdx] = x
-			strIdx++
-		default:
-			return k, false
-		}
-	}
-	return k, true
-}
-
 var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
-var factCachePool = sync.Pool{New: func() any { return make(map[factKey]Truth) }}
 
 type memo struct {
 	truth Truth
@@ -83,13 +46,20 @@ type evaluation struct {
 	roots     map[string]any
 	fact      func(string, []any) Truth
 	cache     map[key]memo
-	factCache map[factKey]Truth
 	proof     []Step
 	budget    int
 	tracing   bool
 	truncated bool
 	trace     *traceNode
 	scratch   *frame
+}
+
+func (e *evaluation) release() {
+	if e.cache != nil {
+		clear(e.cache) // drop all references to this graph before returning storage
+		memoPool.Put(e.cache)
+		e.cache = nil
+	}
 }
 
 type traceNode struct {
@@ -157,7 +127,12 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 				trace := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, scratch: e.scratch}
 				if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
 					res.Unknown++
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+					res.Bounded = true
+					if trace.budget < 0 {
+						res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
+					} else {
+						res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+					}
 					continue
 				}
 				if trace.truncated {
@@ -177,14 +152,7 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 			res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
 		}
 	}
-	if e.cache != nil {
-		clear(e.cache) // drop all references to this graph before returning storage
-		memoPool.Put(e.cache)
-	}
-	if e.factCache != nil {
-		clear(e.factCache)
-		factCachePool.Put(e.factCache)
-	}
+	e.release()
 	return res
 }
 
@@ -228,12 +196,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		return TraceResult{}, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
 	}
 	e := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits}
-	defer func() {
-		if e.cache != nil {
-			clear(e.cache)
-			memoPool.Put(e.cache)
-		}
-	}()
+	defer e.release()
 	var res TraceResult
 	var f frame
 	values, missing := e.ref(sel.args[0], &f)
@@ -275,7 +238,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		}
 		root := &traceNode{}
 		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, trace: root, scratch: e.scratch}
-		tr.test(sel.args[1], &f)
+		trTruth := tr.test(sel.args[1], &f)
 		b := TraceBinding{
 			Subject:         v,
 			Truth:           truth,
@@ -284,7 +247,14 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 			BudgetExhausted: tr.budget < 0,
 		}
 		if tr.budget < 0 {
+			b.Truth = Unknown
+			res.BudgetExhausted = true
 			b.Decisive = &Step{Op: "budget", Span: sel.span, Truth: Unknown}
+		} else if truth == True && trTruth != True {
+			b.Truth = Unknown
+			if len(root.children) > 0 {
+				b.Decisive = decisiveCause(root.children[0])
+			}
 		} else if truth != True && len(root.children) > 0 {
 			b.Decisive = decisiveCause(root.children[0])
 		}
@@ -460,11 +430,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		}
 		t := negate(decisive)
 		start := len(e.proof)
-		clauses := x.args
-		if !e.tracing && e.trace == nil && len(x.fastArgs) > 0 {
-			clauses = x.fastArgs
-		}
-		for _, arg := range clauses {
+		for _, arg := range x.args {
 			at := len(e.proof)
 			v := e.test(arg, f)
 			if v == decisive {
@@ -580,40 +546,13 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			}
 			return e.record(x.name, x.span, args, t)
 		}
-		var t Truth
-		var fk factKey
-		cacheable := false
-		if !e.tracing {
-			fk, cacheable = makeFactKey(x.name, args)
+		if e.scratch == nil {
+			e.scratch = new(frame)
 		}
-		if cacheable {
-			if cached, ok := e.factCache[fk]; ok {
-				t = cached
-			} else {
-				if e.scratch == nil {
-					e.scratch = new(frame)
-				}
-				copy(e.scratch[:], args)
-				t = e.fact(x.name, e.scratch[:len(args):len(args)])
-				if t != True && t != False {
-					t = Unknown
-				}
-				if len(e.factCache) < 8192 {
-					if e.factCache == nil {
-						e.factCache = factCachePool.Get().(map[factKey]Truth)
-					}
-					e.factCache[fk] = t
-				}
-			}
-		} else {
-			if e.scratch == nil {
-				e.scratch = new(frame)
-			}
-			copy(e.scratch[:], args)
-			t = e.fact(x.name, e.scratch[:len(args):len(args)])
-			if t != True && t != False {
-				t = Unknown
-			}
+		copy(e.scratch[:], args)
+		t := e.fact(x.name, e.scratch[:len(args):len(args)])
+		if t != True && t != False {
+			t = Unknown
 		}
 		if incomplete && (x.name != "contains" || t != True) {
 			t = Unknown

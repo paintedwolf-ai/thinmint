@@ -173,7 +173,6 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 		}
 		return nil, errors.Join(errs...)
 	}
-	p.orderClauses()
 	var data bytes.Buffer
 	enc := json.NewEncoder(&data)
 	enc.SetEscapeHTML(false)
@@ -467,89 +466,5 @@ func (c *compiler) checkDAG() {
 	}
 	for _, r := range c.plan.Rules {
 		c.attempt(r.ID, func() { measure(c.plan.rules[r.ID]) })
-	}
-}
-
-// orderClauses computes a separate cost-ordered fastArgs slice for commutative
-// conjunctions and disjunctions using purely structural AST cost, leaving
-// e.args untouched in author-written order for proof replay and WB04 tracing.
-func (p *Plan) orderClauses() {
-	predCost := make(map[string]int, len(p.predicates))
-	var cost func(*expression) int
-	cost = func(e *expression) int {
-		if e == nil {
-			return 0
-		}
-		switch e.op {
-		case "fact":
-			return 1
-		case "compare":
-			total := 1
-			for _, a := range e.args {
-				total += cost(a)
-			}
-			return total
-		case "not":
-			return 1 + cost(e.args[0])
-		case "call":
-			if c, ok := predCost[e.name]; ok {
-				return c + 1
-			}
-			c := cost(p.predicates[e.name])
-			predCost[e.name] = c
-			return c + 1
-		case "all", "any":
-			costs := make([]int, len(e.args))
-			total := 0
-			for i, a := range e.args {
-				costs[i] = cost(a)
-				total += costs[i]
-			}
-			type indexed struct {
-				expr *expression
-				cost int
-			}
-			items := make([]indexed, len(e.args))
-			for i := range e.args {
-				items[i] = indexed{e.args[i], costs[i]}
-			}
-			sort.SliceStable(items, func(i, j int) bool {
-				return items[i].cost < items[j].cost
-			})
-			reordered := false
-			for i := range items {
-				if items[i].expr != e.args[i] {
-					reordered = true
-					break
-				}
-			}
-			if reordered {
-				e.fastArgs = make([]*expression, len(items))
-				for i := range items {
-					e.fastArgs[i] = items[i].expr
-				}
-			}
-			return total
-		case "exists", "none", "every", "count":
-			if len(e.args) < 2 {
-				return 10
-			}
-			return 10 * (1 + cost(e.args[1]))
-		case "select":
-			if len(e.args) >= 2 {
-				cost(e.args[1])
-			}
-			return 10
-		default:
-			return 1
-		}
-	}
-	for _, pred := range p.Predicates {
-		if _, ok := predCost[pred.Name]; !ok {
-			predCost[pred.Name] = cost(p.predicates[pred.Name])
-		}
-	}
-	for _, r := range p.Rules {
-		cost(p.rules[r.ID])
 	}
 }
