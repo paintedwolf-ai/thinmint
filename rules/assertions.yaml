@@ -121,23 +121,6 @@ rules:
   witness: source_span
   risk: The comparison is evaluated or named without failing the test on mismatch.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
-- id: T410
-  title: Expected value passed as a message
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [truthiness, item]
-      - any:
-        - fact: [number, item.message]
-        - fact: [production, item.message.origin]
-  witness: source_span
-  risk: The second argument is formatted as a failure message rather than compared against the subject.
-  advice: Use an equality assertion if both operands are meant to be compared.
 - id: T310
   title: Membership repeats an input
   scope: test

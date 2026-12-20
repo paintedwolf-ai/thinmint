@@ -307,18 +307,3 @@ rules:
   witness: feasible_path
   risk: Every check sits inside a failure handler, so if the guarded block completes without throwing, the test passes without running any check.
   advice: Fail explicitly after the guarded call, or use the framework's expected-failure assertion.
-- id: T629
-  title: Check is not settled before the test returns
-  scope: test
-  severity: medium
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [reachable, item]
-      - fact: [unsettled, item]
-  witness: source_span
-  risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.
-  advice: Await or return the promise assertion, or join the background goroutine before the test returns.

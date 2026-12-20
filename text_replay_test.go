@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func textPairs() []rulePair {
 	return []rulePair{
 		{"T689", "test_edge.py", "", "def test_x():\n    assert normalize('old a').startswith('old')\n", "def test_x():\n    assert normalize('old a').startswith('new')\n"},
 		{"T690", "test_order.py", "", "def test_x():\n    out=render()\n    assert 'red' in out\n    assert 'blue' in out\n", "def test_x():\n    out=render()\n    assert 'red' in out\n    assert 'blue' in out\n    assert out=='red blue'\n"},
-		{"T691", "regex.test.js", "", `it("case",()=>{assert(value,/required/)})`, `it("case",()=>{assert(/required/.test(value))})`},
 	}
 }
 
@@ -45,7 +45,7 @@ def test_not_edge():
 		t.Fatal(err)
 	}
 	scanRevisions(t, files, files)
-	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T689", "T691"}, Severity: "low"})
+	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T689"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ def test_not_edge():
 		for _, f := range g.Findings {
 			name := strings.ToLower(g.Test)
 			counts[g.Language+"/"+f.Rule.ID]++
-			valid := f.Rule.ID == "T689" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue" || f.Rule.ID == "T691" && name == "message"
+			valid := f.Rule.ID == "T689" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue"
 			if !valid {
 				t.Errorf("unexpected %s %s %+v", name, f.Rule.ID, f.Witness)
 			}
@@ -64,7 +64,39 @@ def test_not_edge():
 			t.Errorf("missing %s: %v", lang, counts)
 		}
 	}
-	if counts["js/T691"]+counts["ts/T691"]+counts["tsx/T691"] != 3 {
-		t.Error(counts)
+	probe, err := query.Compile([]query.Source{{Name: "pattern-message.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: XPatternMessage
+  title: Pattern message probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [pattern_message, item]
+  witness: source_span
+  risk: Probe
+  advice: Probe
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, err := engine.Scan(probe, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pmCounts := map[string]int{}
+	for _, g := range pr.Groups {
+		for _, f := range g.Findings {
+			if strings.ToLower(g.Test) != "message" {
+				t.Errorf("unexpected pattern_message on %s", g.Test)
+			}
+			pmCounts[g.Language+"/"+f.Rule.ID]++
+		}
+	}
+	if pmCounts["js/XPatternMessage"]+pmCounts["ts/XPatternMessage"]+pmCounts["tsx/XPatternMessage"] != 3 {
+		t.Error(pmCounts)
 	}
 }

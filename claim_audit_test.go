@@ -24,7 +24,7 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		byID[r.ID] = r.Claim
 		witnessByID[r.ID] = r.Witness
 	}
-	for _, retired := range []string{"T101", "T201", "T202", "T302", "T641"} {
+	for _, retired := range []string{"T101", "T201", "T202", "T302", "T410", "T629", "T641", "T691"} {
 		if _, ok := byID[retired]; ok {
 			t.Errorf("retired rule %s still present in bundled catalog", retired)
 		}
@@ -470,5 +470,99 @@ test("catch with fail after call clears T628", () => {
 		if f.Rule.ID == "T628" {
 			t.Errorf("catch with fail after call should clear T628")
 		}
+	}
+}
+
+func TestRM01CounterexamplesForRetiredClaimsAndFloatNaN(t *testing.T) {
+	files := map[string]string{
+		"test_counterexamples.py": `import unittest
+
+class TestRetiredMessageClaims(unittest.TestCase):
+    def test_numeric_message_can_fail_on_falsy(self):
+        self.assertTrue(price(100), 121.0)
+
+def test_float_nan_reflexive_can_fail():
+    x = float("nan")
+    assert x == x
+
+def test_float_div_shared_alias_can_fail():
+    x = 0.0 / 0.0
+    y = x
+    assert x == y
+
+def test_non_float_text_alias_cannot_fail():
+    x = str(data)
+    y = x
+    assert x == y
+`,
+		"pattern_and_async.test.ts": `import assert from 'node:assert';
+import { expect, test } from 'vitest';
+
+test("regex message can fail on falsy subject", () => {
+  assert.ok(value, /required/);
+});
+
+test("unawaited promise can still fail before return", async () => {
+  expect(load(1)).resolves.toEqual({ id: 1 });
+});
+
+test("float literal equality is not reflexive cannot_fail", () => {
+  const x = 1.5;
+  expect(x === x).toBe(true);
+});
+`,
+		"goroutine_and_nan_test.go": `package p
+
+import (
+	"math"
+	"testing"
+)
+
+func TestGoroutineCheckCanFailBeforeReturn(t *testing.T) {
+	go func() {
+		if work() != 1 {
+			t.Errorf("bad")
+		}
+	}()
+}
+
+func TestMathNaNReflexiveCanFail(t *testing.T) {
+	x := math.NaN()
+	if x != x {
+		t.Fatal("nan")
+	}
+}
+`,
+	}
+	r := scanAllRules(t, files)
+	if r.Run.Tests != 9 {
+		t.Fatalf("got %d discovered tests, want 9", r.Run.Tests)
+	}
+
+	for _, name := range []string{
+		"test_numeric_message_can_fail_on_falsy",
+		"test_float_nan_reflexive_can_fail",
+		"test_float_div_shared_alias_can_fail",
+		"regex message can fail on falsy subject",
+		"unawaited promise can still fail before return",
+		"float literal equality is not reflexive cannot_fail",
+		"TestGoroutineCheckCanFailBeforeReturn",
+		"TestMathNaNReflexiveCanFail",
+	} {
+		d := requireDiagnostic(t, r, name)
+		if d.Checks < 1 {
+			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)
+		}
+		if cf := hasCannotFail(findingsForTest(r, name)); len(cf) > 0 {
+			t.Errorf("%s: unexpected cannot_fail findings %v", name, cf)
+		}
+	}
+
+	dText := requireDiagnostic(t, r, "test_non_float_text_alias_cannot_fail")
+	if dText.Checks < 1 {
+		t.Errorf("test_non_float_text_alias_cannot_fail: expected >= 1 modeled check, got %d", dText.Checks)
+	}
+	if cf := hasCannotFail(findingsForTest(r, "test_non_float_text_alias_cannot_fail")); !slices.Contains(cf, "T406") {
+		t.Errorf("test_non_float_text_alias_cannot_fail: want T406 cannot_fail, got %v", cf)
 	}
 }

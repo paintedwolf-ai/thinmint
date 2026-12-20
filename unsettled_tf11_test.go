@@ -2,6 +2,9 @@ package main
 
 import (
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestTF11UnsettledChecks(t *testing.T) {
@@ -75,11 +78,36 @@ func TestTF11UnsettledChecks(t *testing.T) {
 		},
 	}
 
+	probe, err := query.Compile([]query.Source{{Name: "unsettled-probe.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: XUnsettled
+  title: Unsettled check probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [reachable, item]
+      - fact: [unsettled, item]
+  witness: source_span
+  risk: Probe
+  advice: Probe
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, tc.files)
-			if got := hasRule(r, "T629"); got != tc.want {
-				t.Fatalf("hasRule(T629) = %v, want %v (groups=%d, warnings=%v)", got, tc.want, len(r.Groups), r.Run.Warnings)
+			scanRevisions(t, tc.files, tc.files)
+			r, err := engine.Scan(probe, engine.Options{Severity: "low"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasRule(r, "XUnsettled"); got != tc.want {
+				t.Fatalf("hasRule(XUnsettled) = %v, want %v (groups=%d, warnings=%v)", got, tc.want, len(r.Groups), r.Run.Warnings)
 			}
 		})
 	}
