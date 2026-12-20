@@ -208,6 +208,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				continue
 			case "try":
+				if i.region != nil {
+					r.Regions = append(r.Regions, i.region)
+				}
 				for _, branch := range w.execute(i.body, []route{r}, i.catches || catch) {
 					branches := []route{branch}
 					if i.catches && branch.exit == "throw" {
@@ -328,7 +331,11 @@ func (t *Test) buildRegions(block []instruction) {
 				t.Regions = append(t.Regions, lp)
 				walk(lp, i.body, false)
 			case "try":
-				walk(reg, i.body, unconditional)
+				tr := &Region{Kind: "body", Parent: reg, Span: i.at, Order: order}
+				order++
+				i.region = tr
+				t.Regions = append(t.Regions, tr)
+				walk(tr, i.body, unconditional)
 				if i.catches || len(i.other) > 0 {
 					h := &Region{Kind: "handler", Parent: reg, Span: i.at, Order: order}
 					order++
