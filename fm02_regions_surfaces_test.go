@@ -380,8 +380,8 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     x = 1
     try:
         raise ValueError("boom")
-    except ValueError:
-        pass
+    except ValueError as err:
+        handle(err)
     assert x == 1
 `,
 		},
