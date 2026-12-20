@@ -152,13 +152,13 @@ func CheckLocalityBothDirections(base, withUnrelated engine.Report, targetTest s
 
 // CheckChangedSubset verifies that:
 //   - Every finding carries a non-empty ID.
-//   - A finding-bearing edit produces at least one non-change finding attributed to editedTest.
+//   - A finding-bearing edit produces the expectedRule non-change finding attributed to editedTest.
 //   - No findings leak from unrelated/untouched declarations into --changed.
 //   - Every non-change finding in --changed appears in the full scan with identical
 //     (Test, RuleID, FindingID) and multiplicity <= full scan multiplicity.
 //   - Change-scoped rules (scope == "change") are distinguished from full-scan findings.
 //   - A quiet (non-weakening) edit produces zero findings in --changed.
-func CheckChangedSubset(full, changed, quietChanged engine.Report, editedTest string) []string {
+func CheckChangedSubset(full, changed, quietChanged engine.Report, editedTest, expectedRule string) []string {
 	var errs []string
 	errs = append(errs, CheckNonEmptyFindingIDs(full)...)
 	errs = append(errs, CheckNonEmptyFindingIDs(changed)...)
@@ -171,6 +171,9 @@ func CheckChangedSubset(full, changed, quietChanged engine.Report, editedTest st
 	}
 	if len(editedChangedNonChange) == 0 {
 		errs = append(errs, fmt.Sprintf("--changed scan produced zero non-change findings attributed to %s", editedTest))
+	}
+	if expectedRule != "" && !slices.Contains(FindingRuleMultiset(changed, editedTest), editedTest+"|"+expectedRule) {
+		errs = append(errs, fmt.Sprintf("--changed scan did not emit expected rule %s on %s", expectedRule, editedTest))
 	}
 	for _, g := range changed.Groups {
 		if g.Test != editedTest && len(g.Findings) > 0 {
@@ -335,10 +338,22 @@ const sampleProdPy = `def compute_list(n):
     return [3, 4]
 `
 
-// sampleUnresolvedDependentPy pairs an unresolved helper call on x with a
-// size-only check (T703 depends on closed observations of x and must stay quiet)
-// and a second unresolved declaration that ALSO has an independently provable
-// local tautology (T405 on assert True, which must survive).
+// sampleTautologyControlPy is a minimal single-test fixture whose finding rule
+// identifies the bundled tautology rule without hardcoding a detector ID in Go.
+const sampleTautologyControlPy = `def test_tautology_control():
+    assert True
+`
+
+// sampleResolvedDependentControlPy is the resolved twin of
+// test_unresolved_suppresses_dependent_claim (without missing_helper(x)) proving
+// that the size-only dependent claim actually fires when observations on x are closed.
+const sampleResolvedDependentControlPy = `from prod import compute_list
+
+def test_resolved_fires_dependent_claim():
+    x = compute_list(1)
+    assert len(x) == 2
+`
+
 const sampleUnresolvedDependentPy = `from prod import compute_list
 
 def test_unresolved_suppresses_dependent_claim():
@@ -442,6 +457,20 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				scan := binaryScanner(r, invariants.Binary(r.Corpus))
 
+				// Derive the tautology rule ID from a minimal single-test fixture so
+				// production Go does not hardcode bundled detector IDs.
+				dirTaut := initGitFixture(r, map[string]string{"test_taut.py": sampleTautologyControlPy})
+				tautRep := scan(dirTaut)
+				var expectedRule string
+				for _, g := range tautRep.Groups {
+					for _, f := range g.Findings {
+						expectedRule = f.Rule.ID
+					}
+				}
+				if expectedRule == "" {
+					r.Report("minimal tautology control produced no finding rule ID")
+				}
+
 				dirWeak := initGitFixture(r, map[string]string{"test_changed.py": sampleChangedBasePy})
 				r.Must(os.WriteFile(filepath.Join(dirWeak, "test_changed.py"), []byte(sampleChangedWeakenedPy), 0o644))
 				fullRep := scan(dirWeak)
@@ -452,7 +481,7 @@ var Family = invariants.Family{
 				quietChangedRep := scan(dirQuiet, "--changed", "HEAD")
 
 				r.Expect(len(fullRep.Groups), "full scan finding groups")
-				for _, msg := range CheckChangedSubset(fullRep, changedRep, quietChangedRep, "test_edited") {
+				for _, msg := range CheckChangedSubset(fullRep, changedRep, quietChangedRep, "test_edited", expectedRule) {
 					r.Report("%s", msg)
 				}
 			},
@@ -464,27 +493,71 @@ var Family = invariants.Family{
 			},
 			Check: func(r *invariants.Run) {
 				scan := binaryScanner(r, invariants.Binary(r.Corpus))
+
+				// Resolved positive control: prove the dependent closed-observation claim
+				// actually fires on the same size check when there is no unresolved helper call.
+				dirCtrl := initGitFixture(r, map[string]string{
+					"prod.py":      sampleProdPy,
+					"test_ctrl.py": sampleResolvedDependentControlPy,
+				})
+				ctrlRep := scan(dirCtrl)
+				if ctrlRep.Run.Tests != 1 || ctrlRep.Run.Unresolved != 0 {
+					r.Report("resolved control expected 1 resolved test, got tests=%d unresolved=%d", ctrlRep.Run.Tests, ctrlRep.Run.Unresolved)
+				}
+				var dependentRules []string
+				for _, g := range ctrlRep.Groups {
+					if g.Test != "test_resolved_fires_dependent_claim" {
+						continue
+					}
+					for _, f := range g.Findings {
+						if f.Rule.ID != "" && !slices.Contains(dependentRules, f.Rule.ID) {
+							dependentRules = append(dependentRules, f.Rule.ID)
+						}
+					}
+				}
+				if len(dependentRules) == 0 {
+					r.Report("resolved control fired zero findings; dependent claim cannot be proved suppressed")
+				}
+
+				// Minimal local tautology control to identify the independently provable rule.
+				dirTaut := initGitFixture(r, map[string]string{"test_taut.py": sampleTautologyControlPy})
+				tautRep := scan(dirTaut)
+				var localRule string
+				for _, g := range tautRep.Groups {
+					for _, f := range g.Findings {
+						localRule = f.Rule.ID
+					}
+				}
+				if localRule == "" {
+					r.Report("minimal tautology control produced no finding rule ID")
+				}
+
+				// Isolated 2-test unresolved fixture: prove BOTH declarations are discovered
+				// and BOTH are unresolved (Tests == 2 && Unresolved == 2).
 				dir := initGitFixture(r, map[string]string{
 					"prod.py":       sampleProdPy,
 					"test_unres.py": sampleUnresolvedDependentPy,
 				})
 				rep := scan(dir)
 				r.Expect(rep.Run.Unresolved, "unresolved test count")
+				if rep.Run.Tests != 2 || rep.Run.Unresolved != 2 {
+					r.Report("unresolved fixture expected tests=2 unresolved=2, got tests=%d unresolved=%d", rep.Run.Tests, rep.Run.Unresolved)
+				}
 
-				// 1. Dependent closed-observation claim (T703) must be withheld when an
-				// unresolved helper receives x.
-				for _, rulePair := range FindingRuleMultiset(rep, "test_unresolved_suppresses_dependent_claim") {
-					if rulePair == "test_unresolved_suppresses_dependent_claim|T703" ||
-						rulePair == "test_unresolved_suppresses_dependent_claim|T702" {
-						r.Report("unresolved declaration emitted dependent closed-check claim %s", rulePair)
+				// 1. Every dependent closed-observation claim that fired on the resolved
+				// control must be withheld when an unresolved helper receives x.
+				unresDepRules := FindingRuleMultiset(rep, "test_unresolved_suppresses_dependent_claim")
+				for _, depRule := range dependentRules {
+					if slices.Contains(unresDepRules, "test_unresolved_suppresses_dependent_claim|"+depRule) {
+						r.Report("unresolved declaration emitted dependent closed-check claim %s", depRule)
 					}
 				}
 
-				// 2. Independently provable local finding (T405 on assert True) must
-				// survive even when the same declaration contains an unresolved call.
+				// 2. Independently provable local finding (assert True) must survive even
+				// when the same declaration contains an unresolved call.
 				localRules := FindingRuleMultiset(rep, "test_unresolved_preserves_local_tautology")
-				if !slices.Contains(localRules, "test_unresolved_preserves_local_tautology|T405") {
-					r.Report("independently provable local finding T405 was suppressed on unresolved declaration (got %v)", localRules)
+				if localRule != "" && !slices.Contains(localRules, "test_unresolved_preserves_local_tautology|"+localRule) {
+					r.Report("independently provable local finding %s was suppressed on unresolved declaration (got %v)", localRule, localRules)
 				}
 			},
 		},

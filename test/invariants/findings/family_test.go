@@ -198,12 +198,12 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	)
 	quietEmpty := makeReport("test_edited")
 
-	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietEmpty, "test_edited"); len(errs) != 0 {
+	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietEmpty, "test_edited", "T405"); len(errs) != 0 {
 		t.Fatalf("expected valid changed-subset control to pass, got %v", errs)
 	}
 
 	// Seeded violation 1: empty --changed result on a finding-bearing edit fails.
-	if errs := findings.CheckChangedSubset(full, quietEmpty, quietEmpty, "test_edited"); len(errs) == 0 {
+	if errs := findings.CheckChangedSubset(full, quietEmpty, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected empty --changed result on finding-bearing edit to fail")
 	}
 
@@ -211,32 +211,43 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	changedSwappedAttribution := makeReport("test_untouched_weak",
 		struct{ id, ruleID, scope string }{"id-untouched", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedSwappedAttribution, quietEmpty, "test_edited"); len(errs) == 0 {
+	if errs := findings.CheckChangedSubset(full, changedSwappedAttribution, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected swapped attribution (untouched declaration leaked into --changed) to fail")
 	}
 
-	// Seeded violation 3: non-subset non-change finding in --changed fails.
+	// Seeded violation 3: different finding (T408) on editedTest without expected T405 fails.
+	fullWithOther := makeReport("test_edited",
+		struct{ id, ruleID, scope string }{"id-408", "T408", "test"},
+	)
+	changedWrongRule := makeReport("test_edited",
+		struct{ id, ruleID, scope string }{"id-408", "T408", "test"},
+	)
+	if errs := findings.CheckChangedSubset(fullWithOther, changedWrongRule, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+		t.Fatal("expected different finding (T408) on editedTest without expected T405 to fail")
+	}
+
+	// Seeded violation 4: non-subset non-change finding in --changed fails.
 	changedSpurious := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"id-405", "T405", "test"},
 		struct{ id, ruleID, scope string }{"id-ghost", "T408", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedSpurious, quietEmpty, "test_edited"); len(errs) == 0 {
+	if errs := findings.CheckChangedSubset(full, changedSpurious, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected non-subset non-change finding in --changed to fail")
 	}
 
-	// Seeded violation 4: quiet control edit produces a finding in --changed fails.
+	// Seeded violation 5: quiet control edit produces a finding in --changed fails.
 	quietNoisy := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"id-noisy", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietNoisy, "test_edited"); len(errs) == 0 {
+	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietNoisy, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected non-empty quiet control in --changed to fail")
 	}
 
-	// Seeded violation 5: empty Finding.ID fails closed.
+	// Seeded violation 6: empty Finding.ID fails closed.
 	changedEmptyID := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedEmptyID, quietEmpty, "test_edited"); len(errs) == 0 {
+	if errs := findings.CheckChangedSubset(full, changedEmptyID, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected empty Finding.ID in --changed to fail closed")
 	}
 }
