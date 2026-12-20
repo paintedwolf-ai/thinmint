@@ -351,10 +351,25 @@ func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
 	return ans, truth == query.True
 }
 
+func emptyCandidate(kind string) (answer, bool) {
+	switch kind {
+	case "text":
+		return answer{"text", ""}, true
+	case "number":
+		return number(0), true
+	case "bool":
+		return answer{"bool", "false"}, true
+	case "collection":
+		return answer{"collection", "[]"}, true
+	}
+	return answer{}, false
+}
+
 // replacementTruth evaluates whether mode's candidate replacements pass all
 // modeled checks on v. For finite candidate sets ("argument", "success",
-// "empty"), returns query.False when every candidate is definitively rejected
-// and query.Unknown whenever any candidate cannot be modeled or replayed.
+// "empty"), returns query.False when every in-domain candidate is definitively
+// rejected and query.Unknown whenever any candidate is unavailable, unmodeled,
+// or bounded.
 func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query.Truth) {
 	d, ok := requirements(t)
 	if !ok || v != d.subject {
@@ -381,17 +396,24 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 		}
 		exhaustive = true
 		values = []answer{{"bool", "true"}}
-	case "empty", "constant":
+	case "empty":
+		x, ok := emptyCandidate(d.kind)
+		if !ok {
+			return answer{}, query.Unknown
+		}
+		exhaustive = true
+		values = []answer{x}
+	case "constant":
 		values = candidates(d)
-		exhaustive = mode == "empty"
+		if values == nil {
+			return answer{}, query.Unknown
+		}
+		exhaustive = false
 	default:
 		return answer{}, query.Unknown
 	}
 	sawUnknown := false
 	for _, x := range values {
-		if mode == "empty" && !x.empty() {
-			continue
-		}
 		if len(x.Raw) > 4096 {
 			sawUnknown = true
 			continue
