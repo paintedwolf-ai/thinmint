@@ -106,7 +106,7 @@ func evidence(x any) string {
 		for _, i := range v.Visits {
 			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
-		if v.EarlyReturn {
+		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
 		if v.CaughtFailure {
@@ -385,7 +385,7 @@ func bindingKey(data any, f Finding) string {
 	case *graph.Check:
 		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
 	case *graph.Path:
-		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.EarlyReturn), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
 			parts = append(parts, canonicalBinding(v.Guard.Raw))
 		}

@@ -652,11 +652,11 @@ func pathRole(p *graph.Path) string {
 	switch {
 	case p.CaughtFailure:
 		return "caught_failure"
-	case p.HandlerPath:
+	case p.InRegion("handler"):
 		return "handler_path"
-	case p.EarlyReturn:
+	case p.HasExit("return"):
 		return "early_return"
-	case p.Conditional:
+	case p.InRegion("branch"):
 		return "conditional"
 	case p.Successful:
 		return "successful"

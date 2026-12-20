@@ -398,14 +398,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		case "successful":
 			return truth(v.Successful)
-		case "early_return":
-			return truth(v.EarlyReturn)
-		case "conditional":
-			return truth(v.Conditional)
 		case "caught_failure":
 			return truth(v.CaughtFailure)
-		case "handler_path":
-			return truth(v.HandlerPath)
 		}
 	case *[]*graph.Test:
 		if name == "accepts_family" {

@@ -175,7 +175,7 @@ rules:
       all:
       - fact: [closed_checks, test]
       - call: [path.unchecked_success, test, route]
-      - fact: [early_return, route]
+      - call: [path.early_return, route]
       - fact: [ambient, route.guard]
   witness: feasible_path
   risk: Returning early on an environment or platform switch reports a pass instead of a skip.

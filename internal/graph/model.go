@@ -212,14 +212,43 @@ type Path struct {
 	Assumptions []*Operation
 	// Construct marks a path that passes a construct unknown. It is unknown
 	// from that construct onward.
-	Construct                                                                 bool
-	TookThen                                                                  bool
-	Checks                                                                    []*Check
-	Visits                                                                    []*Visit
-	Operations                                                                []*Operation
-	Successful, EarlyReturn, CaughtFailure, HandlerPath, Conditional, Unknown bool
-	Steps                                                                     []Span
+	Construct                          bool
+	TookThen                           bool
+	Checks                             []*Check
+	Visits                             []*Visit
+	Operations                         []*Operation
+	Regions                            []*Region
+	Exits                              []*Exit
+	Successful, CaughtFailure, Unknown bool
+	Steps                              []Span
 }
+
+// HasExit reports whether the path executed an exit of the given kind.
+func (p *Path) HasExit(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// InRegion reports whether the path entered a region of the given kind.
+func (p *Path) InRegion(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, r := range p.Regions {
+		if r != nil && r.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 type Visit struct {
 	Loop       *Loop
 	Iterations int

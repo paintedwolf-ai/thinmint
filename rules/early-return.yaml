@@ -10,7 +10,7 @@ rules:
     as: route
     where:
       all:
-      - fact: [early_return, route]
+      - call: [path.early_return, route]
       - call: [path.unchecked_success, test, route]
       - fact: [equality_branch, route]
       - fact: [production, route.compared.origin]

@@ -10,7 +10,7 @@ rules:
       as: route
       where:
         all:
-          - fact: [early_return, route]
+          - call: [path.early_return, route]
           - call: [path.unchecked_success, test, route]
           - call: [trial.checks_items, test]
     witness: feasible_path

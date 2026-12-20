@@ -108,7 +108,7 @@ func TestBoundaries(t *testing.T) {
 		var early, swallowed bool
 		for _, p := range r.Paths {
 			if p.Successful {
-				if p.EarlyReturn && len(p.Checks) == 0 {
+				if p.HasExit("return") && len(p.Checks) == 0 {
 					early = true
 				}
 				if p.CaughtFailure {

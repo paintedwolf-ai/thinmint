@@ -179,8 +179,10 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["assumptions"] = many(a, v.Assumptions)
+		n.Fields["regions"] = many(a, v.Regions)
+		n.Fields["exits"] = many(a, v.Exits)
 		if v.Unknown {
-			incomplete(n, "checks", "operations", "visits")
+			incomplete(n, "checks", "operations", "visits", "regions", "exits")
 		}
 	case *graph.Visit:
 		n = a.make("LoopVisit", v)

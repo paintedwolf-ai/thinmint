@@ -36,3 +36,30 @@ predicates:
       as: ex
       where:
         fact: [precedes_in_region, ex, c]
+- name: path.early_return
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.exits
+      as: ex
+      where:
+        fact: [exit_kind, ex, return]
+- name: path.conditional
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.regions
+      as: reg
+      where:
+        fact: [region_kind, reg, branch]
+- name: path.handler_path
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.regions
+      as: reg
+      where:
+        fact: [region_kind, reg, handler]

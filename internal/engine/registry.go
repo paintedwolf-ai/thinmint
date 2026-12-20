@@ -38,7 +38,7 @@ func Registry() query.Registry {
 			"Exit":                  {"region": "Region"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value"},
 			"CheckPair":             {"left": "Check", "right": "Check"},
-			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation"},
+			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
@@ -123,7 +123,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "resolved_output", "Output")
 	add(FactClassPrimitive, "escapes", "Effect")
 	add(FactClassDerivable, "observable", "Effect")
-	add(FactClassPrimitive, "successful equality_branch early_return conditional caught_failure handler_path", "Path")
+	add(FactClassPrimitive, "successful equality_branch caught_failure", "Path")
 	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
 
 	// Case comparison facts.
@@ -192,7 +192,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "lenient_mark", "skipped",
+		"reachable", "successful", "equality_branch", "caught_failure", "joint_path", "lenient_mark", "skipped",
 		"region_kind", "settled", "exit_kind", "unconditional_exit", "precedes_in_region")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",

@@ -127,7 +127,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [conditional, item]
+      - call: [path.conditional, item]
       - none:
           from: item.visits
           as: visit
@@ -143,7 +143,7 @@ rules:
               where:
                 fact: [complementary, c, guard]
       - not:
-          fact: [early_return, item]
+          call: [path.early_return, item]
       - call: [path.unchecked_success, test, item]
       - call: [path.checked_success, test]
   witness: feasible_path
@@ -292,13 +292,13 @@ rules:
       - fact: [closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
-          fact: [handler_path, route]
+          call: [path.handler_path, route]
       - exists:
           from: test.paths
           as: other
           where:
             all:
-            - fact: [handler_path, other]
+            - call: [path.handler_path, other]
             - exists:
                 from: other.checks
                 as: c
