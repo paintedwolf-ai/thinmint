@@ -359,7 +359,7 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     x = 1
     try:
         raise ValueError("boom")
-    except ValueError:
+    except Exception:
         pass
     assert x == 1
 `,
@@ -368,7 +368,7 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     try:
         raise ValueError("boom")
         assert x == 1
-    except ValueError:
+    except Exception:
         pass
 `,
 			uncondReturn: `def test_uncond_return():
@@ -380,8 +380,8 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     x = 1
     try:
         raise ValueError("boom")
-    except ValueError as err:
-        handle(err)
+    except ValueError:
+        pass
     assert x == 1
 `,
 		},
