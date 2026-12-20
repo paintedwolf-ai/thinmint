@@ -309,6 +309,9 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
 		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		if e.Truncated {
+			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
+		}
 		for _, u := range e.Unknowns {
 			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
 		}
@@ -318,6 +321,12 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 			} else {
 				fmt.Fprintf(w, "  %s = %s\n", f.Name, f.Truth)
 			}
+		}
+	}
+	if len(rep.Warnings) > 0 {
+		fmt.Fprintln(w, "\nWarnings:")
+		for _, warn := range rep.Warnings {
+			fmt.Fprintf(w, "  %s\n", terminal(warn))
 		}
 	}
 	if len(rep.Unknowns) > 0 {

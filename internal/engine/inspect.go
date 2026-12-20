@@ -11,6 +11,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// TruthAbsent marks a fact key that was not evaluated or whose target entity
+// was absent/unmatched on one side of a FactDiff, distinguishing absence from
+// an evaluated false.
+const TruthAbsent query.Truth = "absent"
+
+// maxFactCombinations bounds relational and ternary fact enumeration per
+// (entity, fact) pair so large declarations finish promptly with explicit
+// truncation markers while keeping --entity/--fact filtering invariant.
+const maxFactCombinations = 256
+
 // FactEntry is one evaluated fact on an entity.
 type FactEntry struct {
 	Name  string      `json:"name"`
@@ -27,24 +37,28 @@ type UnknownEntry struct {
 
 // EntityFacts holds all evaluated facts and attributed unknowns for one lowered entity in a test.
 type EntityFacts struct {
-	Kind      string         `json:"kind"`
-	Index     int            `json:"index"`
-	Label     string         `json:"label"`
-	Role      string         `json:"role,omitempty"`
-	Signature string         `json:"signature,omitempty"`
-	Span      graph.Span     `json:"span"`
-	Facts     []FactEntry    `json:"facts"`
-	Unknowns  []UnknownEntry `json:"unknowns,omitempty"`
+	Kind           string         `json:"kind"`
+	Index          int            `json:"index"`
+	Label          string         `json:"label"`
+	Role           string         `json:"role,omitempty"`
+	Signature      string         `json:"signature,omitempty"`
+	Span           graph.Span     `json:"span"`
+	Facts          []FactEntry    `json:"facts"`
+	Unknowns       []UnknownEntry `json:"unknowns,omitempty"`
+	Truncated      bool           `json:"truncated,omitempty"`
+	TruncatedFacts []string       `json:"truncated_facts,omitempty"`
 }
 
 // FactReport is the complete fact view of one test declaration.
 type FactReport struct {
-	Path     string         `json:"path"`
-	Test     string         `json:"test"`
-	Language string         `json:"language"`
-	Span     graph.Span     `json:"span"`
-	Entities []EntityFacts  `json:"entities"`
-	Unknowns []UnknownEntry `json:"unknowns,omitempty"`
+	Path      string         `json:"path"`
+	Test      string         `json:"test"`
+	Language  string         `json:"language"`
+	Span      graph.Span     `json:"span"`
+	Entities  []EntityFacts  `json:"entities"`
+	Unknowns  []UnknownEntry `json:"unknowns,omitempty"`
+	Truncated bool           `json:"truncated,omitempty"`
+	Warnings  []string       `json:"warnings,omitempty"`
 }
 
 // EntityAlignment records how one entity in the left report was paired with the right report.
@@ -323,14 +337,18 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: ch, Truth: tr})
 					}
 				} else if targets, ok := byKind[sig[1]]; ok {
+					evaluated := 0
 					for _, tgt := range targets {
-						if sig[0] == sig[1] && tgt.node == item.node {
-							continue
+						if evaluated >= maxFactCombinations {
+							ef.Truncated = true
+							ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+							rep.Truncated = true
+							rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, len(targets)))
+							break
 						}
 						tr := a.fact(fname, []any{item.node, tgt.node})
-						if tr == query.True || tr == query.Unknown || factFilter != "" {
-							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref, Truth: tr})
-						}
+						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref, Truth: tr})
+						evaluated++
 					}
 				}
 			case 3:
@@ -339,31 +357,39 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 					continue
 				}
 				if choices, ok2 := reg.Choices[sig[2]]; ok2 {
+					evaluated := 0
+					total := len(targets) * len(choices)
+				choiceLoop:
 					for _, tgt := range targets {
 						for _, ch := range choices {
-							tr := a.fact(fname, []any{item.node, tgt.node, ch})
-							if tr == query.True || tr == query.Unknown || factFilter != "" {
-								ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref + ", " + ch, Truth: tr})
+							if evaluated >= maxFactCombinations {
+								ef.Truncated = true
+								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+								rep.Truncated = true
+								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
+								break choiceLoop
 							}
+							tr := a.fact(fname, []any{item.node, tgt.node, ch})
+							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref + ", " + ch, Truth: tr})
+							evaluated++
 						}
 					}
 				} else if targets2, ok2 := byKind[sig[2]]; ok2 {
+					evaluated := 0
+					total := len(targets) * len(targets2)
+				pairLoop:
 					for _, tgt1 := range targets {
 						for _, tgt2 := range targets2 {
-							if tgt1.node == tgt2.node {
-								continue
-							}
-							if factFilter == "" {
-								if v2, isVal := tgt2.raw.(*graph.Value); isVal {
-									if _, isLit := literal(v2); !isLit {
-										continue
-									}
-								}
+							if evaluated >= maxFactCombinations {
+								ef.Truncated = true
+								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+								rep.Truncated = true
+								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
+								break pairLoop
 							}
 							tr := a.fact(fname, []any{item.node, tgt1.node, tgt2.node})
-							if tr == query.True || tr == query.Unknown || factFilter != "" {
-								ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt1.ref + ", " + tgt2.ref, Truth: tr})
-							}
+							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt1.ref + ", " + tgt2.ref, Truth: tr})
+							evaluated++
 						}
 					}
 				}
@@ -982,6 +1008,10 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		out.Warnings = append(out.Warnings, "alignment warning: tests appear structurally unrelated (0 aligned entities)")
 	}
 
+	if left.Truncated || right.Truncated {
+		out.Warnings = append(out.Warnings, "alignment warning: fact comparison is incomplete because one or both reports were truncated")
+	}
+
 	// Sort alignments deterministically for stable diff output.
 	slices.SortFunc(pairs, func(a, b alignedPair) int {
 		if a.left.Kind != b.left.Kind {
@@ -1005,13 +1035,13 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 			fkeys[fk] = true
 		}
 		for _, fk := range slices.Sorted(mapsKeys(fkeys)) {
-			lt := lf[fk]
-			if lt == "" {
-				lt = query.False
+			lt, lok := lf[fk]
+			if !lok {
+				lt = TruthAbsent
 			}
-			rt := rf[fk]
-			if rt == "" {
-				rt = query.False
+			rt, rok := rf[fk]
+			if !rok {
+				rt = TruthAbsent
 			}
 			if lt != rt {
 				fname, farg, _ := strings.Cut(fk, "\x00")
