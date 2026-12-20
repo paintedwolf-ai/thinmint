@@ -309,13 +309,13 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// 1. Strict bound len(x) > 3 vs len(x) == 3.
 	subjEq := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testEq := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjEq, "equal", "3")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testEq, subjEq, "cardinality"); !ok || got.Kind != "collection" || got.Raw != `["", "", ""]` {
+	if got, ok := replayAlternativeForSubject(newArena(), testEq, subjEq); !ok || got.Kind != "collection" || got.Raw != `["", "", ""]` {
 		t.Fatalf("len(x) == 3 expected 3-element collection, got %+v (ok=%v)", got, ok)
 	}
 
 	subjGt := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testGt := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjGt, "gt", "3")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testGt, subjGt, "cardinality"); !ok || got.Kind != "collection" || got.Raw != `["", "", "", ""]` {
+	if got, ok := replayAlternativeForSubject(newArena(), testGt, subjGt); !ok || got.Kind != "collection" || got.Raw != `["", "", "", ""]` {
 		t.Fatalf("len(x) > 3 must NOT admit length 3; expected 4-element collection, got %+v (ok=%v)", got, ok)
 	}
 
@@ -327,21 +327,38 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 		makeSizeCheck(subjMixed, "equal", "2"),
 		{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
 	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testMixed, subjMixed, "cardinality"); ok {
+	if got, ok := replayAlternativeForSubject(newArena(), testMixed, subjMixed); ok {
 		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
 	}
 
 	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.
 	subjText := &graph.Value{Kind: "call", Name: "label", Type: "text"}
 	testText := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjText, "equal", "2")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testText, subjText, "cardinality"); !ok || got.Kind != "text" || got.Raw != "aa" {
+	if got, ok := replayAlternativeForSubject(newArena(), testText, subjText); !ok || got.Kind != "text" || got.Raw != "aa" {
 		t.Fatalf("text subject len(s)==2 expected text \"aa\", got %+v (ok=%v)", got, ok)
 	}
 
 	// 4. Large length len(x) == 1000000 -> MUST abstain without large allocation or prose fabrication.
 	subjHuge := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testHuge := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjHuge, "equal", "1000000")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testHuge, subjHuge, "cardinality"); ok {
+	if got, ok := replayAlternativeForSubject(newArena(), testHuge, subjHuge); ok {
 		t.Fatalf("len(x)==1000000 must abstain without fabricating prose, got %+v", got)
+	}
+
+	// 5. Unresolved type -> MUST abstain (do not guess collection from size or text from presence).
+	subjUntyped := &graph.Value{Kind: "call", Name: "mystery", Type: ""}
+	testUntyped := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjUntyped, "equal", "2")}}
+	if got, ok := replayAlternativeForSubject(newArena(), testUntyped, subjUntyped); ok {
+		t.Fatalf("untyped subject len(x)==2 must abstain, got %+v", got)
+	}
+
+	// 6. Result-dependent control (e.g. if x: fail()) -> MUST abstain.
+	subjCtrl := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
+	testCtrl := &graph.Test{Checks: []*graph.Check{
+		makeSizeCheck(subjCtrl, "equal", "2"),
+		{Kind: "constant", Variant: "always_false", Controls: []*graph.Value{subjCtrl}},
+	}}
+	if got, ok := replayAlternativeForSubject(newArena(), testCtrl, subjCtrl); ok {
+		t.Fatalf("branch-dependent failure on subject must abstain, got %+v", got)
 	}
 }

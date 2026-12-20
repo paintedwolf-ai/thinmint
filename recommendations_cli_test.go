@@ -940,3 +940,63 @@ def test_totals_size():
 		}
 	}
 }
+
+func TestEndToEndReplayWithholdsUntypedBranchAndNoCandidate(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	prodPy := `def totals(c):
+    return ["a", "b"]
+
+def untyped(c):
+    return external_unknown(c)
+`
+	testPy := `from cart import totals, untyped
+
+def test_untyped_len():
+    res = untyped("cart")
+    assert len(res) == 2
+
+def test_branch_dependent_fail():
+    items = totals("cart")
+    assert len(items) == 2
+    if items:
+        assert False
+
+def test_huge_len():
+    items = totals("cart")
+    assert len(items) == 1000000
+`
+	if err := os.WriteFile(filepath.Join(repo, "cart.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "test_withhold.py"), []byte(testPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "cart.py", "test_withhold.py")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" && f.Rule.Witness == "observation_trace" {
+				t.Fatalf("expected observation_trace admits finding to be withheld on %s, got %s witness=%+v", g.Test, f.Rule.ID, f.Witness)
+			}
+		}
+	}
+}
