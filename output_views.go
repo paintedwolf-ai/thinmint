@@ -169,8 +169,9 @@ func mdEscape(s string) string {
 }
 
 func mdCode(s string) string {
+	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
 	s = terminal(s)
-	s = strings.NewReplacer("\r", " ", "\n", " ", "|", "\\|").Replace(s)
+	s = strings.NewReplacer("|", "\\|", "<", "&lt;", ">", "&gt;").Replace(s)
 	if !strings.Contains(s, "`") {
 		return "`" + s + "`"
 	}
