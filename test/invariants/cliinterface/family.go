@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -143,6 +144,113 @@ func ExtractMainFlags(file *ast.File) []string {
 	})
 	slices.Sort(out)
 	return out
+}
+
+var (
+	inlineCodeSpanRe = regexp.MustCompile("`([^`\n]+)`")
+	docFlagRe        = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
+	docCmdRe         = regexp.MustCompile(`\bthinmint\s+([a-z][a-z0-9-]*)\b`)
+)
+
+// ExtractDocCLI extracts documented `thinmint <cmd>` commands and `--<flag>`
+// flags from inline code spans across repository Markdown documentation
+// (independent of generated CLI help).
+func ExtractDocCLI(docs map[string]string) (docCmds, docFlags []string) {
+	cmdSet := map[string]bool{}
+	flagSet := map[string]bool{}
+	for _, body := range docs {
+		for _, span := range inlineCodeSpanRe.FindAllStringSubmatch(body, -1) {
+			code := span[1]
+			for _, m := range docCmdRe.FindAllStringSubmatch(code, -1) {
+				cmdSet[m[1]] = true
+			}
+			for _, m := range docFlagRe.FindAllStringSubmatch(code, -1) {
+				if m[1] == "help" {
+					continue
+				}
+				flagSet[m[1]] = true
+			}
+		}
+	}
+	for c := range cmdSet {
+		docCmds = append(docCmds, c)
+	}
+	for f := range flagSet {
+		docFlags = append(docFlags, f)
+	}
+	slices.Sort(docCmds)
+	slices.Sort(docFlags)
+	return docCmds, docFlags
+}
+
+// CheckDocCLIParity compares documented commands and flags in README.md and
+// docs/*.md against the typed CLI command/flag spec independently of generated
+// `--help` output.
+func CheckDocCLIParity(specCmds, specFlags, docCmds, docFlags []string) []string {
+	var errs []string
+	specCmdSet := map[string]bool{}
+	for _, c := range specCmds {
+		specCmdSet[c] = true
+	}
+	docCmdSet := map[string]bool{}
+	for _, c := range docCmds {
+		docCmdSet[c] = true
+	}
+	for _, c := range specCmds {
+		if !docCmdSet[c] {
+			errs = append(errs, fmt.Sprintf("command %q in cli spec is not documented in README.md or docs/", c))
+		}
+	}
+	for _, c := range docCmds {
+		if removedCommands[c] {
+			errs = append(errs, fmt.Sprintf("removed command %q is still documented in README.md or docs/", c))
+		} else if !specCmdSet[c] {
+			errs = append(errs, fmt.Sprintf("documented command %q in README.md or docs/ is absent from cli spec", c))
+		}
+	}
+
+	specFlagSet := map[string]bool{}
+	for _, f := range specFlags {
+		specFlagSet[f] = true
+	}
+	docFlagSet := map[string]bool{}
+	for _, f := range docFlags {
+		docFlagSet[f] = true
+	}
+	for _, f := range specFlags {
+		if !docFlagSet[f] {
+			errs = append(errs, fmt.Sprintf("flag --%s in cli spec is not documented in README.md or docs/", f))
+		}
+	}
+	for _, f := range docFlags {
+		if removedFlags[f] {
+			errs = append(errs, fmt.Sprintf("removed flag --%s is still documented in README.md or docs/", f))
+		} else if !specFlagSet[f] {
+			errs = append(errs, fmt.Sprintf("documented flag --%s in README.md or docs/ is absent from cli spec", f))
+		}
+	}
+	return errs
+}
+
+func readRepoCLIDocs(r *invariants.Run) map[string]string {
+	docs := map[string]string{}
+	root := r.Corpus.Root()
+	readmePath := filepath.Join(root, "README.md")
+	if raw, err := os.ReadFile(readmePath); err == nil {
+		docs["README.md"] = string(raw)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "docs"))
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "operators.md" {
+				continue
+			}
+			if raw, err := os.ReadFile(filepath.Join(root, "docs", e.Name())); err == nil {
+				docs[filepath.ToSlash(filepath.Join("docs", e.Name()))] = string(raw)
+			}
+		}
+	}
+	return docs
 }
 
 // ParseHelpFlags parses Go flag.FlagSet.PrintDefaults output into a map from
@@ -492,6 +600,26 @@ var Family = invariants.Family{
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckCommandFlagParity(specByCmd, helpByCmd, implFlags) {
+					r.Report("%s", msg)
+				}
+
+				var specCmdNames, specFlagNames []string
+				specFlagSeen := map[string]bool{}
+				for _, cmd := range cmds {
+					specCmdNames = append(specCmdNames, cmd.Name)
+					for _, fl := range cmd.Flags {
+						if !specFlagSeen[fl.Name] {
+							specFlagSeen[fl.Name] = true
+							specFlagNames = append(specFlagNames, fl.Name)
+						}
+					}
+				}
+				slices.Sort(specCmdNames)
+				slices.Sort(specFlagNames)
+				docCmds, docFlags := ExtractDocCLI(readRepoCLIDocs(r))
+				r.Expect(len(docCmds), "documented CLI commands in README.md/docs")
+				r.Expect(len(docFlags), "documented CLI flags in README.md/docs")
+				for _, msg := range CheckDocCLIParity(specCmdNames, specFlagNames, docCmds, docFlags) {
 					r.Report("%s", msg)
 				}
 			},

@@ -137,6 +137,56 @@ func TestSeededCommandFlagAssignmentAndUndocumentedSpecFlag(t *testing.T) {
 	}
 }
 
+func TestSeededIndependentDocCLIParity(t *testing.T) {
+	t.Parallel()
+
+	docs := map[string]string{
+		"README.md": "Run `thinmint scan --format json --changed HEAD` or `thinmint version`.\n",
+	}
+	docCmds, docFlags := cliinterface.ExtractDocCLI(docs)
+
+	// Matching spec passes.
+	if errs := cliinterface.CheckDocCLIParity(
+		[]string{"scan", "version"},
+		[]string{"changed", "format"},
+		docCmds, docFlags,
+	); len(errs) != 0 {
+		t.Fatalf("expected matching README docs and spec to pass, got %v", errs)
+	}
+
+	// Seeded violation 1: flag present in BOTH spec.go AND main.go (with valid usage)
+	// yet omitted from README.md/docs/ fails independent doc check.
+	if errs := cliinterface.CheckDocCLIParity(
+		[]string{"scan", "version"},
+		[]string{"changed", "format", "secret-mode"},
+		docCmds, docFlags,
+	); len(errs) == 0 {
+		t.Fatal("expected flag present in spec/code but absent from README.md/docs/ to fail CheckDocCLIParity")
+	}
+
+	// Seeded violation 2: stale or removed flag still documented in README.md/docs/ fails.
+	staleDocs := map[string]string{
+		"README.md": "Run `thinmint scan --format json --changed HEAD --at HEAD` or `thinmint version`.\n",
+	}
+	staleCmds, staleFlags := cliinterface.ExtractDocCLI(staleDocs)
+	if errs := cliinterface.CheckDocCLIParity(
+		[]string{"scan", "version"},
+		[]string{"changed", "format"},
+		staleCmds, staleFlags,
+	); len(errs) == 0 {
+		t.Fatal("expected removed flag --at documented in README.md to fail CheckDocCLIParity")
+	}
+
+	// Seeded violation 3: command in spec.go absent from README.md/docs/ fails.
+	if errs := cliinterface.CheckDocCLIParity(
+		[]string{"scan", "secretcmd", "version"},
+		[]string{"changed", "format"},
+		docCmds, docFlags,
+	); len(errs) == 0 {
+		t.Fatal("expected command in spec.go absent from README.md/docs/ to fail CheckDocCLIParity")
+	}
+}
+
 func TestSeededCrossFormatIdentityAndFieldDrift(t *testing.T) {
 	t.Parallel()
 
