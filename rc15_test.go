@@ -467,8 +467,8 @@ end
 `,
 	})
 	assertRC15Results(t, rbRes,
-		[]string{"app each_vacuous"},
-		[]string{"app control_spec_file_helper_each"},
+		[]string{"each_vacuous"},
+		[]string{"control_spec_file_helper_each"},
 		nil,
 	)
 }
