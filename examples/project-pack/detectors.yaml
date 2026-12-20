@@ -89,6 +89,11 @@ rules:
         all:
           - { fact: [closed_checks, test] }
           - { fact: [reachable, c] }
+          - { fact: [call_free, c.slice] }
+          - none:
+              as: u
+              from: test.unknowns
+              where: { fact: [same, u, u] }
           - exactly:
               count: 0
               as: op
