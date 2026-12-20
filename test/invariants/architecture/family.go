@@ -53,19 +53,17 @@ var allowedTestFields = map[string]bool{
 }
 
 var allowedPathFields = map[string]bool{
-	"Guard":         true,
-	"Assumptions":   true,
-	"Construct":     true,
-	"TookThen":      true,
-	"Checks":        true,
-	"Visits":        true,
-	"Operations":    true,
-	"Regions":       true,
-	"Exits":         true,
-	"Successful":    true,
-	"CaughtFailure": true,
-	"Unknown":       true,
-	"Steps":         true,
+	"Guard":       true,
+	"Assumptions": true,
+	"Construct":   true,
+	"TookThen":    true,
+	"Checks":      true,
+	"Visits":      true,
+	"Operations":  true,
+	"Regions":     true,
+	"Exits":       true,
+	"Unknown":     true,
+	"Steps":       true,
 }
 
 var forbiddenEventFields = map[string]bool{

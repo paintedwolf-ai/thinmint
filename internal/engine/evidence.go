@@ -109,7 +109,7 @@ func evidence(x any) string {
 		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.CaughtFailure {
+		if v.HasCaughtFailure() {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
@@ -385,7 +385,7 @@ func bindingKey(data any, f Finding) string {
 	case *graph.Check:
 		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
 	case *graph.Path:
-		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
 			parts = append(parts, canonicalBinding(v.Guard.Raw))
 		}

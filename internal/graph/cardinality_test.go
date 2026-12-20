@@ -22,7 +22,7 @@ func TestLoopBoundsAcrossAdapters(t *testing.T) {
 		for i, expr := range []string{c.empty, c.nonempty} {
 			t.Run(c.path+expr, func(t *testing.T) {
 				r := one(t, c.path, fmt.Sprintf(c.code, expr))
-				if len(r.Paths) != 1 || len(r.Paths[0].Visits) != 1 || r.Paths[0].Visits[0].Iterations != i || len(r.Paths[0].Checks) != i || i == 0 && !r.Paths[0].Successful {
+				if len(r.Paths) != 1 || len(r.Paths[0].Visits) != 1 || r.Paths[0].Visits[0].Iterations != i || len(r.Paths[0].Checks) != i || i == 0 && !r.IsPathSuccessful(r.Paths[0]) {
 					t.Errorf("expected %d visits to loop body, paths %d, reasons %v", i, len(r.Paths), r.Reasons)
 					for _, p := range r.Paths {
 						t.Logf("path: %+v", p)
@@ -39,7 +39,7 @@ func TestOpaqueIterationIsNotEvidence(t *testing.T) {
 		t.Fatal("expected a modeled loop")
 	}
 	for _, p := range r.Paths {
-		if p.Successful && len(p.Checks) == 0 {
+		if p.IsSuccessful() && len(p.Checks) == 0 {
 			t.Fatal("unknown return flow was treated as proof of an unchecked path")
 		}
 	}
@@ -52,7 +52,7 @@ func TestIterationOverFixedPythonInputs(t *testing.T) {
 			t.Fatal(s, u)
 		}
 		for _, p := range u.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if p.IsSuccessful() && len(p.Checks) == 0 {
 				t.Fatal(s, "spurious bypass")
 			}
 		}
@@ -80,7 +80,7 @@ func TestRustIterationSources(t *testing.T) {
 		r := one(t, "items.rs", fmt.Sprintf("static SHARED:[u8;2]=[1,2]; #[test] fn probe(){%s for x in %s {assert!(ok(x));}}", tc.setup, tc.source))
 		empty, checked := false, false
 		for _, p := range r.Paths {
-			if p.Successful {
+			if p.IsSuccessful() {
 				if len(p.Checks) == 0 {
 					empty = true
 				} else {
@@ -104,7 +104,7 @@ func TestUnmodeledIteratorArgument(t *testing.T) {
 			t.Fatal(g.Reasons)
 		}
 		for _, p := range g.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if p.IsSuccessful() && len(p.Checks) == 0 {
 				t.Errorf("unproven empty iteration %s", src)
 			}
 		}
@@ -121,7 +121,7 @@ func TestRustModuleFixtures(t *testing.T) {
 func TestNonemptyIterationAcrossAdapters(t *testing.T) {
 	hasEmptyBypass := func(u *Test) bool {
 		for _, p := range u.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if p.IsSuccessful() && len(p.Checks) == 0 {
 				return true
 			}
 		}

@@ -108,14 +108,13 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `summarized` | `(Summary)` | Never `unknown` (`Summary.Complete`) |
 | `resolved_output` | `(Output)` | Never `unknown` (`Output.Complete`) |
 | `escapes` | `(Effect)` | Never `unknown` (`Effect.Escapes`) |
-| `successful` | `(Path)` | `unknown` if `Path.Unknown` |
 | `equality_branch` | `(Path)` | `unknown` if `Path.Unknown`, guard nil/unknown, or non-equality operator |
-| `caught_failure` | `(Path)` | `unknown` if `Path.Unknown` |
 | `region_kind` | `(Region, RegionKind)` | Never `unknown` (`Region.Kind` matches choice `body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
-| `region_settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
+| `settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
 | `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`Exit.Kind` matches choice `return`/`failure`/`skip`/`throw`) |
 | `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |
-| `exit_precedes` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in the same or enclosing active region without crossing a `cleanup`/`handler` boundary |
+| `exit_caught` | `(Exit)` | Never `unknown` (`Exit.Caught`) |
+| `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in the same region |
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 

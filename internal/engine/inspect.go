@@ -650,7 +650,7 @@ func pathLabel(i int, p *graph.Path) string {
 
 func pathRole(p *graph.Path) string {
 	switch {
-	case p.CaughtFailure:
+	case p.HasCaughtFailure():
 		return "caught_failure"
 	case p.InRegion("handler"):
 		return "handler_path"
@@ -658,7 +658,7 @@ func pathRole(p *graph.Path) string {
 		return "early_return"
 	case p.InRegion("branch"):
 		return "conditional"
-	case p.Successful:
+	case p.IsSuccessful():
 		return "successful"
 	default:
 		return "path"

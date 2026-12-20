@@ -54,11 +54,12 @@ type Region struct {
 
 // Exit is a control transfer leaving a region.
 type Exit struct {
-	Kind          string // return, throw, fail, skip, break, continue
+	Kind          string // return, throw, failure, skip, break, continue
 	Region        *Region
 	Span          Span
 	Order         int
 	Unconditional bool
+	Caught        bool
 }
 
 // IsIdle derives whether c is unreachable from typed Regions and Exits:
@@ -212,15 +213,51 @@ type Path struct {
 	Assumptions []*Operation
 	// Construct marks a path that passes a construct unknown. It is unknown
 	// from that construct onward.
-	Construct                          bool
-	TookThen                           bool
-	Checks                             []*Check
-	Visits                             []*Visit
-	Operations                         []*Operation
-	Regions                            []*Region
-	Exits                              []*Exit
-	Successful, CaughtFailure, Unknown bool
-	Steps                              []Span
+	Construct  bool
+	TookThen   bool
+	Checks     []*Check
+	Visits     []*Visit
+	Operations []*Operation
+	Regions    []*Region
+	Exits      []*Exit
+	Unknown    bool
+	Steps      []Span
+}
+
+// HasCaughtFailure reports whether the path executed a throw exit that was
+// caught by a handler region.
+func (p *Path) HasCaughtFailure() bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == "throw" && ex.Caught {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSuccessful reports whether the path completes without an unknown construct,
+// failure, skip, or uncaught throw exit.
+func (p *Path) IsSuccessful() bool {
+	if p == nil || p.Unknown {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex == nil {
+			continue
+		}
+		if ex.Kind == "failure" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsPathSuccessful reports whether p is a successful execution path of t.
+func (t *Test) IsPathSuccessful(p *Path) bool {
+	return t != nil && !t.Skipped && p.IsSuccessful()
 }
 
 // HasExit reports whether the path executed an exit of the given kind.

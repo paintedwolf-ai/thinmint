@@ -160,7 +160,7 @@ class MyTest(unittest.TestCase):
     def test_reads(self):
         self.assertEqual(self.x, 3)
 `)
-	if len(ret.Paths) == 0 || ret.Paths[0].HasExit("return") || !ret.Paths[0].Successful {
+	if len(ret.Paths) == 0 || ret.Paths[0].HasExit("return") || !ret.IsPathSuccessful(ret.Paths[0]) {
 		t.Fatalf("early return in setUp should not terminate test: %+v", ret.Paths)
 	}
 }

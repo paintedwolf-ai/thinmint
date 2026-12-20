@@ -63,3 +63,34 @@ predicates:
       as: reg
       where:
         fact: [region_kind, reg, handler]
+- name: path.caught_failure
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.exits
+      as: ex
+      where:
+        all:
+        - fact: [exit_kind, ex, throw]
+        - fact: [exit_caught, ex]
+- name: path.successful
+  params:
+  - t: Test
+  - route: Path
+  where:
+    all:
+    - not:
+        fact: [skipped, t]
+    - not:
+        exists:
+          from: route.exits
+          as: ex
+          where:
+            any:
+            - fact: [exit_kind, ex, failure]
+            - fact: [exit_kind, ex, skip]
+            - all:
+              - fact: [exit_kind, ex, throw]
+              - not:
+                  fact: [exit_caught, ex]

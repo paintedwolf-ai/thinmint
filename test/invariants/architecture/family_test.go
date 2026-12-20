@@ -180,17 +180,18 @@ type Test struct {
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
 type Path struct {
-	Successful  bool
-	EarlyReturn bool
-	Conditional bool
-	HandlerPath bool
+	Successful    bool
+	CaughtFailure bool
+	EarlyReturn   bool
+	Conditional   bool
+	HandlerPath   bool
 }
 `,
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 3)
+		snibtest.Expect(t, res, snibtest.Violates, 5)
 	})
 
 	t.Run("reintroducing superseded detector flags on event fails", func(t *testing.T) {

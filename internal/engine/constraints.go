@@ -253,7 +253,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 		return d, false
 	}
 	for _, route := range t.Paths {
-		if route.Unknown || !route.Successful || len(route.Checks) != len(t.Checks) || route.CaughtFailure {
+		if route.Unknown || !t.IsPathSuccessful(route) || len(route.Checks) != len(t.Checks) || route.HasCaughtFailure() {
 			return d, false
 		}
 	}

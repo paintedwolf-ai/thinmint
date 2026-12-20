@@ -81,7 +81,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
 	add(FactClassPrimitive, "settled", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
-	add(FactClassPrimitive, "unconditional_exit", "Exit")
+	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
 
 	// Test / declaration facts.
@@ -123,7 +123,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "resolved_output", "Output")
 	add(FactClassPrimitive, "escapes", "Effect")
 	add(FactClassDerivable, "observable", "Effect")
-	add(FactClassPrimitive, "successful equality_branch caught_failure", "Path")
+	add(FactClassPrimitive, "equality_branch", "Path")
 	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
 
 	// Case comparison facts.
@@ -192,8 +192,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-		"reachable", "successful", "equality_branch", "caught_failure", "joint_path", "lenient_mark", "skipped",
-		"region_kind", "settled", "exit_kind", "unconditional_exit", "precedes_in_region")
+		"reachable", "equality_branch", "joint_path", "lenient_mark", "skipped",
+		"region_kind", "settled", "exit_kind", "unconditional_exit", "exit_caught", "precedes_in_region")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",

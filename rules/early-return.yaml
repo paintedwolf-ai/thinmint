@@ -21,7 +21,7 @@ rules:
           from: test.paths
           as: other
           where:
-            call: [path.checked_alternative, route, other]
+            call: [path.checked_alternative, test, route, other]
   witness: feasible_path
   risk: Returning the guard constant skips a check that expects a different value from this call.
   advice: If the constant is invalid, assert the expected result before returning.

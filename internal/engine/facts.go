@@ -365,6 +365,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == x[1].(string))
 		case "unconditional_exit":
 			return truth(v.Unconditional)
+		case "exit_caught":
+			return truth(v.Caught)
 		case "precedes_in_region":
 			chk := other.(*graph.Check)
 			if v.Region == nil || chk == nil {
@@ -396,10 +398,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return truth(!v.TookThen)
 			}
 			return query.Unknown
-		case "successful":
-			return truth(v.Successful)
-		case "caught_failure":
-			return truth(v.CaughtFailure)
 		}
 	case *[]*graph.Test:
 		if name == "accepts_family" {

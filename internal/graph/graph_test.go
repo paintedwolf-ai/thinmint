@@ -64,7 +64,7 @@ func TestSearch(t *testing.T){results:=search("q"); %s for _, item:=range result
 				}
 				var unchecked bool
 				for _, p := range r.Paths {
-					if p.Successful && len(p.Checks) == 0 && len(p.Visits) > 0 && p.Visits[0].Iterations == 0 {
+					if p.IsSuccessful() && len(p.Checks) == 0 && len(p.Visits) > 0 && p.Visits[0].Iterations == 0 {
 						unchecked = true
 					}
 				}
@@ -107,11 +107,11 @@ func TestBoundaries(t *testing.T) {
 		r := one(t, "test_a.py", "def test_case():\n"+c.body+"\n")
 		var early, swallowed bool
 		for _, p := range r.Paths {
-			if p.Successful {
+			if p.IsSuccessful() {
 				if p.HasExit("return") && len(p.Checks) == 0 {
 					early = true
 				}
-				if p.CaughtFailure {
+				if p.HasCaughtFailure() {
 					swallowed = true
 				}
 			}
@@ -240,8 +240,8 @@ func TestUncertainScopes(t *testing.T) {
 		}
 		call := r.Widest() == CallExtent
 		for _, p := range r.Paths {
-			if p.Successful != call || call && (len(p.Assumptions) != 1 || p.Assumptions[0].Name != "run") {
-				t.Fatalf("%s: successful %v, assumptions %v", path, p.Successful, p.Assumptions)
+			if p.IsSuccessful() != call || call && (len(p.Assumptions) != 1 || p.Assumptions[0].Name != "run") {
+				t.Fatalf("%s: successful %v, assumptions %v", path, p.IsSuccessful(), p.Assumptions)
 			}
 		}
 	}

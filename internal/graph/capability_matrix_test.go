@@ -64,7 +64,7 @@ func hasPathWithEqualCheck(tests []*Test) bool {
 func hasUncheckedPassingPath(tests []*Test) bool {
 	for _, x := range tests {
 		for _, p := range x.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if x.IsPathSuccessful(p) && len(p.Checks) == 0 {
 				return true
 			}
 		}

@@ -106,15 +106,18 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			switch i.op {
 			case "nonfatal":
 				r.failed = true
+				r.Exits = append(r.Exits, &Exit{Kind: "failure", Span: i.at})
 			case "check":
 				r.Checks = append(r.Checks, i.check)
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
 					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
 						r.exit = "throw"
+						r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
 					}
 				} else if catch {
 					if failed, ok := w.fork(r); ok {
 						failed.exit = "throw"
+						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
 						next = append(next, failed)
 					}
 				}
@@ -209,7 +212,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					branches := []route{branch}
 					if i.catches && branch.exit == "throw" {
 						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
-						branch.CaughtFailure = true
+						markCaughtThrow(&branch, i.at)
 						if i.otherRegion != nil {
 							branch.Regions = append(branch.Regions, i.otherRegion)
 						}
@@ -221,6 +224,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 							for k := range branches {
 								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
 									branches[k].failed = true
+									branches[k].Exits = append(branches[k].Exits, &Exit{Kind: "failure", Span: i.at})
 								}
 							}
 						}
@@ -402,18 +406,31 @@ func (t *Test) routes(block []instruction) {
 			paths = next
 		}
 		for _, p := range paths {
-			if len(p.guards) == 1 && len(p.Visits) == 0 && !p.CaughtFailure {
+			if len(p.guards) == 1 && len(p.Visits) == 0 && !p.HasCaughtFailure() {
 				for g, taken := range p.guards {
 					p.Guard, p.TookThen = g, taken
 				}
 			}
-			p.Successful = !p.failed && !t.Skipped && !p.Unknown && (p.exit == "" || p.exit == "return")
 			t.Paths = append(t.Paths, &p.Path)
 		}
 	}
 	if w.limited {
 		t.declarationUnknown("path budget", t.Span)
 	}
+}
+
+// markCaughtThrow marks the most recent uncaught throw exit on r as caught
+// without mutating shared Exit objects from buildRegions.
+func markCaughtThrow(r *route, at Span) {
+	for i := len(r.Exits) - 1; i >= 0; i-- {
+		if r.Exits[i] != nil && r.Exits[i].Kind == "throw" && !r.Exits[i].Caught {
+			cp := *r.Exits[i]
+			cp.Caught = true
+			r.Exits[i] = &cp
+			return
+		}
+	}
+	r.Exits = append(r.Exits, &Exit{Kind: "throw", Caught: true, Span: at})
 }
 
 // sentinelErrorMessage extracts the literal message of a directly constructed

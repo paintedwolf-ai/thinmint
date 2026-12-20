@@ -61,7 +61,7 @@ func TestA(ctx *testing.T){`+body+"}")
 	}{{"Error", 1, false}, {"Fatal", 0, true}} {
 		u := one(t, "q_test.go", `package q
 func TestA(ctx *testing.T){ctx.`+c.method+`("failed");if got!=2{ctx.Fatal()};return}`)
-		if len(u.Paths) != 1 || u.Paths[0].Successful || len(u.Paths[0].Checks) != c.pathChecks || len(u.Checks) != 1 || u.IsIdle(u.Checks[0]) != c.idle {
+		if len(u.Paths) != 1 || u.IsPathSuccessful(u.Paths[0]) || len(u.Paths[0].Checks) != c.pathChecks || len(u.Checks) != 1 || u.IsIdle(u.Checks[0]) != c.idle {
 			t.Fatal(u)
 		}
 	}
@@ -109,7 +109,7 @@ func TestRows(parent *testing.T){
 		t.Fatal(py)
 	}
 	for _, p := range py.Paths {
-		if !p.Construct || !p.Unknown || p.Successful {
+		if !p.Construct || !p.Unknown || p.IsSuccessful() {
 			t.Fatalf("path escaped the manager: %+v", p)
 		}
 	}

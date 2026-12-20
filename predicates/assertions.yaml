@@ -227,12 +227,12 @@ predicates:
         from: t.paths
         as: path
         where:
-          fact: [successful, path]
+          call: [path.successful, t, path]
     - every:
         from: t.paths
         as: path
         where:
           any:
           - not:
-              fact: [successful, path]
+              call: [path.successful, t, path]
           - fact: [contains, path.checks, c]
