@@ -231,6 +231,13 @@ rules:
 		if !strings.Contains(strings.Join(evalRes.Diagnostics, ";"), "tuple budget exhausted") {
 			t.Fatalf("Eval: expected tuple budget exhausted diagnostic, got %v", evalRes.Diagnostics)
 		}
+		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ruleRes.Bounded || ruleRes.Unknown != evalRes.Unknown || len(ruleRes.Matches) != 0 {
+			t.Fatalf("EvalRule: expected same bounded result as Eval, got %+v vs %+v", ruleRes, evalRes)
+		}
 
 		tr, err := plan.TraceRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
 		if err != nil {
@@ -255,6 +262,13 @@ rules:
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
 		if evalRes.Bounded || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
 			t.Fatalf("Eval finite: expected Bounded=false, Unknown=0, 5 matches; got %+v", evalRes)
+		}
+		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ruleRes.Bounded || ruleRes.Unknown != 0 || len(ruleRes.Matches) != 5 {
+			t.Fatalf("EvalRule finite: expected Bounded=false, Unknown=0, 5 matches; got %+v", ruleRes)
 		}
 		if len(evalRes.Matches[0].Proof) == 0 || evalRes.Matches[0].Proof[0].Op != "cheap" {
 			t.Fatalf("Eval finite: expected winning proof step cheap, got %+v", evalRes.Matches[0].Proof)
