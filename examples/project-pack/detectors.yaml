@@ -1,0 +1,117 @@
+schema: thinmint.rules/v1
+rules:
+  - id: YP_EMPTY_ADMITS
+    title: Checks on result admit the empty value
+    scope: test
+    about: result
+    severity: medium
+    risk: All modeled checks on this result still pass if the function returns an empty string or empty collection.
+    advice: Add an equality or non-empty content check on the returned value.
+    witness: typed_value
+    select:
+      as: obs
+      from: test.observations
+      where:
+        all:
+          - { fact: [closed_checks, test] }
+          - { fact: [isolated_result, obs] }
+          - { fact: [admits, obs, empty] }
+    examples:
+      - name: present_only_admits_empty
+        surface: py
+        expect: match
+        files:
+          test_empty.py: |
+            def test_present():
+                res = compute(1)
+                assert res is not None
+      - name: exact_value_rejects_empty
+        surface: py
+        expect: clear
+        files:
+          test_empty.py: |
+            def test_exact():
+                res = compute(1)
+                assert res == "ok"
+
+  - id: YP_DOUBLE_NO_SUT
+    title: Double interaction check without production call
+    scope: test
+    about: declaration
+    severity: high
+    risk: The test verifies a mock interaction without invoking any production operation.
+    advice: Call the production unit under test before asserting on its collaborator double.
+    witness: source_span
+    select:
+      as: c
+      from: test.checks
+      where:
+        all:
+          - { fact: [closed_checks, test] }
+          - { fact: [interaction, c] }
+          - none:
+              as: op
+              from: test.operations
+              where: { fact: [production, op] }
+    examples:
+      - name: double_only
+        surface: py
+        expect: match
+        files:
+          test_double.py: |
+            from unittest.mock import MagicMock
+            def test_mock_only():
+                m = MagicMock()
+                m.assert_not_called()
+      - name: production_called
+        surface: py
+        expect: clear
+        files:
+          test_double.py: |
+            from unittest.mock import MagicMock
+            def test_with_sut():
+                m = MagicMock()
+                run_job(m)
+                m.assert_not_called()
+
+  - id: YP_SELF_BUILT_ONLY
+    title: Test checks only a self-built value with no production call
+    scope: test
+    about: declaration
+    severity: medium
+    risk: The test asserts on a locally constructed value without calling any production code.
+    advice: Invoke the production behavior under test instead of checking only test-local literals.
+    witness: source_span
+    select:
+      as: c
+      from: test.checks
+      where:
+        all:
+          - { fact: [closed_checks, test] }
+          - { fact: [reachable, c] }
+          - exactly:
+              count: 0
+              as: op
+              from: test.operations
+              where: { fact: [production, op] }
+    examples:
+      - name: literal_only
+        surface: py
+        expect: match
+        files:
+          test_self.py: |
+            def test_local():
+                x = 1 + 2
+                assert x == 3
+      - name: calls_production
+        surface: py
+        expect: clear
+        files:
+          mod.py: |
+            def add(a, b):
+                return a + b
+          test_self.py: |
+            from mod import add
+            def test_prod():
+                x = add(1, 2)
+                assert x == 3

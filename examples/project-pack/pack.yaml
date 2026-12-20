@@ -1,0 +1,5 @@
+schema: thinmint.pack/v1
+name: example-project-pack
+vocabulary: thinmint.vocab/v1
+modules:
+  - detectors.yaml

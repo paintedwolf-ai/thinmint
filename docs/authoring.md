@@ -1,30 +1,99 @@
-# Writing a shared rule
+# Authoring Rules & Packs
 
-Start with the relationship that would let a bad implementation pass. For instance, a function can return an input unchanged and satisfy a check that only looks for that input in the result.
+This guide walks through writing, testing, and packaging new `thinmint` rules in YAML without changing Go code.
 
-The [echo predicate](../predicates/assertions.yaml) identifies an input repeated in a membership check. That alone says little about other checks. [T301](../rules/assertions.yaml) goes further by requiring the echo across checks and replaying a concrete answer.
+## 1. Inspect the Facts on a Test
 
-## Composition
+Use `thinmint facts` to see the entities and primitive facts extracted for a test:
 
-The early-return example defines a [JSON predicate](../examples/early-return/helper.json) with one Test parameter. It binds each loop in that test and calls `loop.checks_element`. Its [YAML caller](../examples/early-return/rule.yaml) requires a path that returns early, succeeds without a check and belongs to a test that checks loop elements. The result is evidence of a possible bypass. It cannot establish why the author allowed the early return.
+```bash
+thinmint facts path/to/test_file.py::test_example
+```
 
-Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-file PATH show NAME` to inspect resolved definitions. Change the helper in one place to change all callers. Predicates are pure and acyclic. Only rules emit findings.
+Compare a positive test and its near-identical control with `--diff`:
 
-- A module declares `schema: thinmint.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
-- Both syntaxes use a restricted JSON-compatible data model. Quote ambiguous YAML scalars. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
-- Pick a root scope from `test`, `assertion`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
-- Compose `fact`, `call`, `all`, `any` and `not`. Quantifiers `exists`, `none` and `every` take selectors. On a complete empty collection only `none` succeeds. Missing facts stay unknown under negation. A known counterexample can still refute a universal. Counts require a complete result.
-- Select a compatible witness type. A source span points to the check. A feasible path lists relevant execution steps. A typed value must pass the supported constraints. Review proof limitations before treating a result as evidence about the whole test.
-- Evaluation bounds include 10,000 visits per rule per root, 32 displayed matches per rule per root and 256 proof steps. Exceeding a limit is reported. Keep joins narrow and put inexpensive necessary conditions first.
+```bash
+thinmint facts --diff path/to/test_file.py::test_weak path/to/test_file.py::test_strong
+```
 
-Run `thinmint rules validate PATH` before scanning. The [JSON Schema](thinmint.rules.schema.json) describes structural syntax. The [compiler](../internal/query/compile.go) additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thinmint rules reference` and `thinmint rules schema`.
+## 2. Browse the Vocabulary by Question
 
-### Combining counterevidence
+```bash
+thinmint rules reference --by question
+```
 
-Use `complete(test)` only when a claim needs a declaration with no unknown of any extent. `closed_checks(test)` holds when no unknown can hold a check on a value under test, for claims about every check in the test. `reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not reached(test, item.subject)` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
+## 3. Write a Rule with Inline Examples
 
-For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
+Every rule declares its `scope`, `about`, `severity`, `witness`, `select` expression, and inline `examples` (positive `match` and negative `clear` controls):
 
-See [replacement strategies](substitutions.md) for replay across cases and [combining counterexamples](counterexamples.md) for trying multiple answers on [one result](observations.md).
+```yaml
+schema: thinmint.rules/v1
+rules:
+  - id: MY_RULE
+    title: Checks on result admit the empty value
+    scope: test
+    about: result
+    severity: medium
+    risk: All modeled checks still pass for an empty value.
+    advice: Check the concrete returned value.
+    witness: typed_value
+    select:
+      as: obs
+      from: test.observations
+      where:
+        all:
+          - { fact: [closed_checks, test] }
+          - { fact: [isolated_result, obs] }
+          - { fact: [admits, obs, empty] }
+    examples:
+      - name: present_only
+        surface: py
+        expect: match
+        files:
+          test_ex.py: |
+            def test_present():
+                res = compute(1)
+                assert res is not None
+      - name: exact_check
+        surface: py
+        expect: clear
+        files:
+          test_ex.py: |
+            def test_exact():
+                res = compute(1)
+                assert res == "ok"
+```
 
-A path with one dynamic comparison can expose its expression as `path.guard`, the literal as `path.constant` and the other operand as `path.compared`. Use `equality_branch(path)` to distinguish the equal and unequal sides. Compare the same guard binding across paths. A nested branch or an unsupported guard can leave this relationship unknown. Use `accepts_literal(check, value)` to replay a scalar literal against a single modeled check. Incompatible types can make replay unknown, including under negation.
+## 4. Test and Debug Your Rule
+
+Run inline examples in memory (without writing anything to disk or executing scanned code):
+
+```bash
+thinmint rules test path/to/rules.yaml
+```
+
+If a rule unexpectedly misses a test, trace every candidate binding with `explain --rule`:
+
+```bash
+thinmint explain --rules-file path/to/rules.yaml --rule MY_RULE path/to/test_file.py::test_example
+```
+
+## 5. Package as a Rule Pack & Vocabulary Versioning
+
+Group project rules in a directory with a `pack.yaml` manifest declaring the required vocabulary version (`thinmint.vocab/v1`):
+
+```yaml
+schema: thinmint.pack/v1
+name: my-project-rules
+vocabulary: thinmint.vocab/v1
+modules:
+  - detectors.yaml
+```
+
+Packs are loaded only when explicitly passed by the operator (`--rules-file`), never auto-loaded from a scanned checkout.
+
+### Vocabulary Versioning Policy
+
+- The published rule vocabulary (fact names, entity fields, operators, scopes, and candidate kinds) is versioned as `thinmint.vocab/v1`.
+- Removing or incompatibly changing a published fact or operator increments the vocabulary version; packs declaring an older version fail fast with both versions named.
+- Engine internals, Go APIs, and adapter internals carry no stability promise and follow greenfield rules.
