@@ -54,7 +54,7 @@ type Region struct {
 
 // Exit is a control transfer leaving a region.
 type Exit struct {
-	Kind          string // return, throw, failure, skip, break, continue
+	Kind          string // return, throw, fail, skip, break, continue
 	Region        *Region
 	Span          Span
 	Order         int
@@ -248,7 +248,7 @@ func (p *Path) IsSuccessful() bool {
 		if ex == nil {
 			continue
 		}
-		if ex.Kind == "failure" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
+		if ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
 			return false
 		}
 	}

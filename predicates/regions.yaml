@@ -88,7 +88,7 @@ predicates:
           as: ex
           where:
             any:
-            - fact: [exit_kind, ex, failure]
+            - fact: [exit_kind, ex, fail]
             - fact: [exit_kind, ex, skip]
             - all:
               - fact: [exit_kind, ex, throw]

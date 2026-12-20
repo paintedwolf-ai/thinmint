@@ -111,7 +111,7 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `equality_branch` | `(Path)` | `unknown` if `Path.Unknown`, guard nil/unknown, or non-equality operator |
 | `region_kind` | `(Region, RegionKind)` | Never `unknown` (`Region.Kind` matches choice `body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
 | `settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
-| `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`Exit.Kind` matches choice `return`/`failure`/`skip`/`throw`) |
+| `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`Exit.Kind` matches choice `return`/`fail`/`skip`/`throw`/`break`/`continue`) |
 | `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |
 | `exit_caught` | `(Exit)` | Never `unknown` (`Exit.Caught`) |
 | `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in the same region |

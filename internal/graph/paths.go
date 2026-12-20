@@ -106,7 +106,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			switch i.op {
 			case "nonfatal":
 				r.failed = true
-				r.Exits = append(r.Exits, &Exit{Kind: "failure", Span: i.at})
+				r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
 			case "check":
 				r.Checks = append(r.Checks, i.check)
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
@@ -224,7 +224,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 							for k := range branches {
 								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
 									branches[k].failed = true
-									branches[k].Exits = append(branches[k].Exits, &Exit{Kind: "failure", Span: i.at})
+									branches[k].Exits = append(branches[k].Exits, &Exit{Kind: "fail", Span: i.at})
 								}
 							}
 						}

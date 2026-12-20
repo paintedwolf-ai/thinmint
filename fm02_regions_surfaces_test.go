@@ -10,8 +10,6 @@ import (
 // (T409 via check.in_uninvoked_region vs safe abstention) through full
 // production rule selection across all 13 registered language surfaces.
 func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
-	t.Parallel()
-
 	type surfaceCase struct {
 		surface          string
 		path             string
@@ -149,8 +147,6 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 	for _, sc := range surfaces {
 		sc := sc
 		t.Run(sc.surface, func(t *testing.T) {
-			t.Parallel()
-
 			// 1. Unconditional return before check -> T409; control clears.
 			rPos := lossScan(t, nil, map[string]string{sc.path: sc.uncondReturnPos})
 			if !hasRule(rPos, "T409") {
