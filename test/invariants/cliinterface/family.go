@@ -148,52 +148,105 @@ func ExtractMainFlags(file *ast.File) []string {
 
 var (
 	inlineCodeSpanRe = regexp.MustCompile("`([^`\n]+)`")
-	docFlagRe        = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
-	docCmdRe         = regexp.MustCompile(`\bthinmint\s+([a-z][a-z0-9-]*)\b`)
+	identTokenRe     = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	longFlagTokenRe  = regexp.MustCompile(`^--([a-z][a-z0-9-]*)(?:=.*)?$`)
 )
 
-// ExtractDocCLI extracts documented `thinmint <cmd>` commands and `--<flag>`
-// flags from inline code spans across repository Markdown documentation
-// (independent of generated CLI help).
-func ExtractDocCLI(docs map[string]string) (docCmds, docFlags []string) {
+// DocCLI holds commands, flags, and explicit (command, flag) invocation pairs
+// extracted from repository Markdown documentation independently of generated
+// CLI help.
+type DocCLI struct {
+	Commands []string
+	Flags    []string
+	CmdFlags map[string][]string
+}
+
+// ExtractDocCLI extracts documented `thinmint <cmd>` commands, explicit
+// `(command, flag)` pairs from `thinmint <cmd> ...` invocations, and standalone
+// `--<flag>` references from inline code spans across repository Markdown docs.
+// Options belonging to unrelated tools (e.g. `git diff --check`) are ignored.
+func ExtractDocCLI(docs map[string]string) DocCLI {
 	cmdSet := map[string]bool{}
 	flagSet := map[string]bool{}
+	cmdFlagSet := map[string]map[string]bool{}
 	for _, body := range docs {
 		for _, span := range inlineCodeSpanRe.FindAllStringSubmatch(body, -1) {
-			code := span[1]
-			for _, m := range docCmdRe.FindAllStringSubmatch(code, -1) {
-				cmdSet[m[1]] = true
-			}
-			for _, m := range docFlagRe.FindAllStringSubmatch(code, -1) {
-				if m[1] == "help" {
+			code := strings.TrimSpace(span[1])
+			if strings.HasPrefix(code, "thinmint ") {
+				toks := strings.Fields(code)
+				if len(toks) < 2 || !identTokenRe.MatchString(toks[1]) {
 					continue
 				}
-				flagSet[m[1]] = true
+				cmd := toks[1]
+				cmdSet[cmd] = true
+				for _, tok := range toks[2:] {
+					m := longFlagTokenRe.FindStringSubmatch(tok)
+					if len(m) == 2 && m[1] != "help" {
+						flagSet[m[1]] = true
+						if cmdFlagSet[cmd] == nil {
+							cmdFlagSet[cmd] = map[string]bool{}
+						}
+						cmdFlagSet[cmd][m[1]] = true
+					}
+				}
+			} else if strings.HasPrefix(code, "--") {
+				toks := strings.Fields(code)
+				if len(toks) == 0 {
+					continue
+				}
+				if m := longFlagTokenRe.FindStringSubmatch(toks[0]); len(m) == 2 && m[1] != "help" {
+					flagSet[m[1]] = true
+				}
 			}
 		}
 	}
+	var out DocCLI
+	out.CmdFlags = map[string][]string{}
 	for c := range cmdSet {
-		docCmds = append(docCmds, c)
+		out.Commands = append(out.Commands, c)
 	}
 	for f := range flagSet {
-		docFlags = append(docFlags, f)
+		out.Flags = append(out.Flags, f)
 	}
-	slices.Sort(docCmds)
-	slices.Sort(docFlags)
-	return docCmds, docFlags
+	for cmd, fset := range cmdFlagSet {
+		var fs []string
+		for f := range fset {
+			fs = append(fs, f)
+		}
+		slices.Sort(fs)
+		out.CmdFlags[cmd] = fs
+	}
+	slices.Sort(out.Commands)
+	slices.Sort(out.Flags)
+	return out
 }
 
-// CheckDocCLIParity compares documented commands and flags in README.md and
-// docs/*.md against the typed CLI command/flag spec independently of generated
-// `--help` output.
-func CheckDocCLIParity(specCmds, specFlags, docCmds, docFlags []string) []string {
+// CheckDocCLIParity compares documented commands, flags, and explicit
+// `(command, flag)` invocations in README.md and docs/*.md against the typed
+// per-command CLI spec independently of generated `--help` output.
+func CheckDocCLIParity(specByCmd map[string][]cli.FlagSpec, doc DocCLI) []string {
 	var errs []string
 	specCmdSet := map[string]bool{}
-	for _, c := range specCmds {
-		specCmdSet[c] = true
+	specFlagSet := map[string]bool{}
+	specCmdFlagSet := map[string]map[string]bool{}
+	var specCmds, specFlags []string
+	for cmd, fls := range specByCmd {
+		specCmdSet[cmd] = true
+		specCmds = append(specCmds, cmd)
+		specCmdFlagSet[cmd] = map[string]bool{}
+		for _, fl := range fls {
+			specCmdFlagSet[cmd][fl.Name] = true
+			if !specFlagSet[fl.Name] {
+				specFlagSet[fl.Name] = true
+				specFlags = append(specFlags, fl.Name)
+			}
+		}
 	}
+	slices.Sort(specCmds)
+	slices.Sort(specFlags)
+
 	docCmdSet := map[string]bool{}
-	for _, c := range docCmds {
+	for _, c := range doc.Commands {
 		docCmdSet[c] = true
 	}
 	for _, c := range specCmds {
@@ -201,7 +254,7 @@ func CheckDocCLIParity(specCmds, specFlags, docCmds, docFlags []string) []string
 			errs = append(errs, fmt.Sprintf("command %q in cli spec is not documented in README.md or docs/", c))
 		}
 	}
-	for _, c := range docCmds {
+	for _, c := range doc.Commands {
 		if removedCommands[c] {
 			errs = append(errs, fmt.Sprintf("removed command %q is still documented in README.md or docs/", c))
 		} else if !specCmdSet[c] {
@@ -209,12 +262,8 @@ func CheckDocCLIParity(specCmds, specFlags, docCmds, docFlags []string) []string
 		}
 	}
 
-	specFlagSet := map[string]bool{}
-	for _, f := range specFlags {
-		specFlagSet[f] = true
-	}
 	docFlagSet := map[string]bool{}
-	for _, f := range docFlags {
+	for _, f := range doc.Flags {
 		docFlagSet[f] = true
 	}
 	for _, f := range specFlags {
@@ -222,11 +271,28 @@ func CheckDocCLIParity(specCmds, specFlags, docCmds, docFlags []string) []string
 			errs = append(errs, fmt.Sprintf("flag --%s in cli spec is not documented in README.md or docs/", f))
 		}
 	}
-	for _, f := range docFlags {
+	for _, f := range doc.Flags {
 		if removedFlags[f] {
 			errs = append(errs, fmt.Sprintf("removed flag --%s is still documented in README.md or docs/", f))
 		} else if !specFlagSet[f] {
 			errs = append(errs, fmt.Sprintf("documented flag --%s in README.md or docs/ is absent from cli spec", f))
+		}
+	}
+
+	var docPairCmds []string
+	for cmd := range doc.CmdFlags {
+		docPairCmds = append(docPairCmds, cmd)
+	}
+	slices.Sort(docPairCmds)
+	for _, cmd := range docPairCmds {
+		allowed, ok := specCmdFlagSet[cmd]
+		if !ok {
+			continue
+		}
+		for _, fl := range doc.CmdFlags[cmd] {
+			if !allowed[fl] {
+				errs = append(errs, fmt.Sprintf("documented invocation `thinmint %s --%s` uses a flag not accepted by command %q", cmd, fl, cmd))
+			}
 		}
 	}
 	return errs
@@ -603,23 +669,10 @@ var Family = invariants.Family{
 					r.Report("%s", msg)
 				}
 
-				var specCmdNames, specFlagNames []string
-				specFlagSeen := map[string]bool{}
-				for _, cmd := range cmds {
-					specCmdNames = append(specCmdNames, cmd.Name)
-					for _, fl := range cmd.Flags {
-						if !specFlagSeen[fl.Name] {
-							specFlagSeen[fl.Name] = true
-							specFlagNames = append(specFlagNames, fl.Name)
-						}
-					}
-				}
-				slices.Sort(specCmdNames)
-				slices.Sort(specFlagNames)
-				docCmds, docFlags := ExtractDocCLI(readRepoCLIDocs(r))
-				r.Expect(len(docCmds), "documented CLI commands in README.md/docs")
-				r.Expect(len(docFlags), "documented CLI flags in README.md/docs")
-				for _, msg := range CheckDocCLIParity(specCmdNames, specFlagNames, docCmds, docFlags) {
+				docCLI := ExtractDocCLI(readRepoCLIDocs(r))
+				r.Expect(len(docCLI.Commands), "documented CLI commands in README.md/docs")
+				r.Expect(len(docCLI.Flags), "documented CLI flags in README.md/docs")
+				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
 					r.Report("%s", msg)
 				}
 			},
