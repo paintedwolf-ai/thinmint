@@ -38,7 +38,7 @@ var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardow
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.
-var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "subset", "throws", "truthy", "type", "variant"}
+var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonempty", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "subset", "throws", "truthy", "type", "variant"}
 
 // Roles name operand positions. Canonical order is actual, then expected.
 const (

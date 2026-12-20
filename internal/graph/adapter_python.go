@@ -250,7 +250,11 @@ func pythonAdapter() *adapter {
 			}, true
 		},
 
-		normalizeCall: func(s source, _, fn *node, t *term, d int) {
+		normalizeCall: func(s source, n, fn *node, t *term, d int) {
+			if kind(fn) == "identifier" {
+				s.pythonClassifyIteratorCall(n, s.text(fn), t)
+				return
+			}
 			if kind(fn) != "attribute" {
 				return
 			}

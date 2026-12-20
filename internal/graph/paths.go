@@ -351,7 +351,7 @@ func sentinelRefuted(checks []*Check, caught *Value, msg string) bool {
 		}
 		if isCustomPropOfCaught(subj) {
 			switch c.Kind {
-			case "truthy", "present", "contains", "pattern":
+			case "truthy", "present", "nonempty", "contains", "pattern":
 				return true
 			case "equal":
 				if len(c.Operands) >= 2 && c.Operands[1].Kind != "null" {

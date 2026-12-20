@@ -207,6 +207,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "accepts_empty_collection"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "accepts_family"
                 },
                 {

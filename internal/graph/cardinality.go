@@ -41,7 +41,7 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 				break
 			}
 		}
-		if pure {
+		if pure && !valueDependsOnAny(returns[0], v.Args, 0) {
 			v.iterationBound = iterations(returns[0])
 			return
 		}
@@ -58,6 +58,26 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 	if yields > 0 {
 		v.iterationBound = sizeClass(yields)
 	}
+}
+
+func valueDependsOnAny(v *Value, targets []*Value, depth int) bool {
+	if v == nil || len(targets) == 0 || depth > 16 {
+		return false
+	}
+	if slices.Contains(targets, v) {
+		return true
+	}
+	for _, d := range v.Deps {
+		if valueDependsOnAny(d, targets, depth+1) {
+			return true
+		}
+	}
+	for _, a := range v.Args {
+		if valueDependsOnAny(a, targets, depth+1) {
+			return true
+		}
+	}
+	return false
 }
 
 // ParseInt parses a decimal, binary, octal or hexadecimal integer literal,

@@ -138,7 +138,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if body == nil || name == "" {
 		return
 	}
-	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
+	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, testOnly: !b.adapter.inlineTests && b.tests, async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
 	if int(body.EndByte()) > u.End {
 		u.End = int(body.EndByte())
 	}

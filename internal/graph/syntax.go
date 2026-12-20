@@ -16,6 +16,8 @@ type event struct {
 type term struct {
 	iterSource                               string
 	iterBound                                cardinality
+	iterKind                                 IteratorKind
+	iterArgIndices                           []int
 	shape                                    ShapeKind
 	memberCall, awaited                      bool
 	at                                       Span
@@ -36,6 +38,8 @@ type unit struct {
 	receiver          string
 	transfer          func() *transfer
 	helper            bool
+	testOnly          bool
+	returnsArray      bool
 	body              packed
 	Span
 	name, lang, scope, owner                                string
