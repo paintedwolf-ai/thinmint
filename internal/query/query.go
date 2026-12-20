@@ -86,6 +86,7 @@ type Match struct {
 type Result struct {
 	Matches     []Match
 	Unknown     int
+	Bounded     bool
 	Diagnostics []string
 }
 
