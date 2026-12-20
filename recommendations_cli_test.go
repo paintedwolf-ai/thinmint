@@ -1157,27 +1157,97 @@ public class CartTest {
 			}
 		}
 	}
-	for _, name := range []string{"testListNotEmpty", "testListNotNull", "testStringNotEmpty", "testStringNotNull"} {
+	for _, name := range []string{"CartTest.testListNotEmpty", "CartTest.testListNotNull", "CartTest.testStringNotEmpty", "CartTest.testStringNotNull"} {
 		w, ok := seen[name]
 		if !ok || !w.Validated {
 			t.Fatalf("expected validated admits witness for %s, got %+v (all=%+v)", name, w, seen)
 		}
 		switch name {
-		case "testListNotEmpty":
+		case "CartTest.testListNotEmpty":
 			if w.ValidatedValue == "[]" {
 				t.Fatalf("isNotEmpty() on array must NEVER claim [] passes: %+v", w)
 			}
-		case "testListNotNull":
+		case "CartTest.testListNotNull":
 			if w.ValidatedValue != "[]" {
 				t.Fatalf("isNotNull() on array expected [] witness, got %+v", w)
 			}
-		case "testStringNotEmpty":
+		case "CartTest.testStringNotEmpty":
 			if w.ValidatedValue == "" {
 				t.Fatalf("isNotEmpty() on String must NEVER claim \"\" passes: %+v", w)
 			}
-		case "testStringNotNull":
+		case "CartTest.testStringNotNull":
 			if w.ValidatedValue != "" {
 				t.Fatalf("isNotNull() on String expected \"\" witness, got %+v", w)
+			}
+		}
+	}
+}
+
+func TestEndToEndStrongerMatchersWithholdEmptyWitness(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	// PHP assertNotEmpty rejects "0" as well as "", so it maps to condition
+	// and must withhold rather than fabricate an admits witness.
+	phpProd := `<?php
+class Cart {
+    public static function label(): string { return "ok"; }
+}
+`
+	phpTest := `<?php
+use PHPUnit\Framework\TestCase;
+class CartTest extends TestCase {
+    public function testLabelNotEmpty(): void {
+        $this->assertNotEmpty(Cart::label());
+    }
+}
+`
+	// C# xUnit Single / FluentAssertions ContainSingle / Shouldly ShouldHaveSingleItem
+	// and ShouldNotBeNullOrWhiteSpace map to condition and must withhold.
+	csTest := `using Xunit;
+using FluentAssertions;
+using Shouldly;
+public class CartCsTest {
+    private static string[] Items() => new[] { "a" };
+    private static string Label() => "ok";
+    [Fact] public void TestSingle() { Assert.Single(Items()); }
+    [Fact] public void TestContainSingle() { Items().Should().ContainSingle(); }
+    [Fact] public void TestShouldHaveSingleItem() { Items().ShouldHaveSingleItem(); }
+    [Fact] public void TestShouldNotBeNullOrWhiteSpace() { Label().ShouldNotBeNullOrWhiteSpace(); }
+}
+`
+	if err := os.WriteFile(filepath.Join(repo, "Cart.php"), []byte(phpProd), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "CartTest.php"), []byte(phpTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "CartCsTest.cs"), []byte(csTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "Cart.php", "CartTest.php", "CartCsTest.cs")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" {
+				t.Fatalf("stronger condition-mapped matcher must withhold admits claim, got %s/%s: %+v", g.Test, f.Rule.ID, f.Witness)
 			}
 		}
 	}

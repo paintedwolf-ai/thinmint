@@ -26,7 +26,7 @@ names:
   NotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
   Empty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
   NotEmpty: {effect: check, kind: nonempty, operands: {actual: 0}, fatal: true}
-  Single: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  Single: {effect: check, kind: condition, operands: {actual: 0}, fatal: true}
   Contains: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
   DoesNotContain: {effect: check, kind: excludes, operands: {expected: 0, actual: 1}, fatal: true}
   StartsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
