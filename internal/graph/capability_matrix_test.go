@@ -134,7 +134,7 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 	"settlement": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if u.IsUnsettled(c) {
+				if x.IsUnsettled(c) {
 					return true
 				}
 			}

@@ -52,6 +52,22 @@ var allowedTestFields = map[string]bool{
 	"checkOrder":      true,
 }
 
+var allowedPathFields = map[string]bool{
+	"Guard":         true,
+	"Assumptions":   true,
+	"Construct":     true,
+	"TookThen":      true,
+	"Checks":        true,
+	"Visits":        true,
+	"Operations":    true,
+	"Regions":       true,
+	"Exits":         true,
+	"Successful":    true,
+	"CaughtFailure": true,
+	"Unknown":       true,
+	"Steps":         true,
+}
+
 var forbiddenEventFields = map[string]bool{
 	"idle":      true,
 	"unsettled": true,
@@ -230,6 +246,21 @@ var Family = invariants.Family{
 								for _, name := range field.Names {
 									if !allowedTestFields[name.Name] && !r.Exempt("Test."+name.Name) {
 										r.ReportAt(name.Pos(), "Test declares non-model or indirect detector field %s", name.Name)
+									}
+								}
+							}
+						case "Path":
+							for _, field := range st.Fields.List {
+								if len(field.Names) == 0 {
+									name := invariants.TypeName(field.Type)
+									if name != "" && !allowedPathFields[name] && !r.Exempt("Path."+name) {
+										r.ReportAt(field.Pos(), "Path embeds non-model field %s", name)
+									}
+									continue
+								}
+								for _, name := range field.Names {
+									if !allowedPathFields[name.Name] && !r.Exempt("Path."+name.Name) {
+										r.ReportAt(name.Pos(), "Path declares non-model or superseded detector field %s", name.Name)
 									}
 								}
 							}

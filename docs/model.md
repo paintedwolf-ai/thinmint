@@ -110,10 +110,12 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `escapes` | `(Effect)` | Never `unknown` (`Effect.Escapes`) |
 | `successful` | `(Path)` | `unknown` if `Path.Unknown` |
 | `equality_branch` | `(Path)` | `unknown` if `Path.Unknown`, guard nil/unknown, or non-equality operator |
-| `early_return` | `(Path)` | `unknown` if `Path.Unknown` |
-| `conditional` | `(Path)` | `unknown` if `Path.Unknown` |
 | `caught_failure` | `(Path)` | `unknown` if `Path.Unknown` |
-| `handler_path` | `(Path)` | `unknown` if `Path.Unknown` |
+| `region_kind` | `(Region, RegionKind)` | Never `unknown` (`Region.Kind` matches choice `body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
+| `region_settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
+| `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`Exit.Kind` matches choice `return`/`failure`/`skip`/`throw`) |
+| `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |
+| `exit_precedes` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in the same or enclosing active region without crossing a `cleanup`/`handler` boundary |
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
@@ -149,7 +151,7 @@ Every derivation below is audited against its current Go implementation in `inte
 | `broad_failure` | `(Check)` | Expected-failure region catching a broad root type (`exists(r: region_kind(r, expected_failure) and contains(r.checks, c) and role_root_type(r))`) | Currently boolean; target: `unknown` if expected-failure type is unresolved | `Region`, `region_kind`, `role_root_type` |
 | `competing_failure` | `(Check)` | Expected-failure region containing another potentially throwing call (`exists(r: region_kind(r, expected_failure) and contains(r.checks, c) and exists(a, b in r.calls: not same(a, b) and not total(a) and not total(b)))`) | Currently boolean; target: `unknown` if call totality in region is `unknown` | `Region`, `region_kind`, `Region.calls` |
 | `ambiguous_failure` | `(Check)` | Expected-failure check whose target throw site is ambiguous (`exists(r: region_kind(r, expected_failure) and contains(r.checks, c) and not single_throw_site(r))`) | Currently boolean; target: `unknown` if throwing call resolution is incomplete | `Region`, `region_kind`, `Region.calls` |
-| `unsettled` | `(Check)` | Check inside a detached/async scope without settlement (`exists(r: region_kind(r, detached) and contains(r.checks, c) and not awaited_or_settled(r))`) | Currently boolean; target: `unknown` if callback/async settlement is unresolved | `Region`, `region_kind(detached)`, `awaited_or_settled` |
+| `unsettled` (migrated in FM02 to `check.unsettled`) | `(Check)` | Check inside a detached/async scope without settlement (`exists(r in test.regions: region_kind(r, detached) and contains(r.checks, c) and not region_settled(r))` in `predicates/regions.yaml`) | Preserves region/check unknowns | Migrated in FM02 |
 | `tracked_expectation` | `(Check)` | Snapshot check backed by a tracked `.snap` file (`check_role(c, snapshot) and exists(f in repo.tracked: snapshot_file_for(c, f))`) | `unknown` if snapshot target path is dynamic/unresolved | `Role(snapshot)`, `snapshot_file_for` |
 | `universal` | `(Check)` | Current (`internal/engine/quantifier.go:8–34`): `c.Operands[0].Kind == "quantifier"` (`all`/`any`), `len(c.Controls) == 0`, and check polarity (`truthy`/`falsy` or `equal`/`not_equal` against boolean literal) matches `(v.Name == "all") == positive` | `false` if not a quantifier; `unknown` if operand `Unknown`, controls present, or non-boolean comparison | `Value.quantifier_kind` (`all`/`any`), `check_operator`, `Check.controls` emptiness |
 | `empty_input` | `(Check)` | Current (`internal/engine/quantifier.go:36–45`): requires 2-arg quantifier operand (`c.Operands[0].Kind == "quantifier"` and `len(Args) == 2`) and evaluates `graph.EmptyIteration(Args[0])` — `false` for fixed nonempty iterables (e.g. `[1, 2]`), `true` for dynamic/possibly-empty iterables or empty literals, `unknown` when iteration cardinality is unsupported/unknown. *(Note: this checks static iterable cardinality, NOT absence of a cardinality guard; any future guard-based refinement is a separate proposed rule change.)* | `unknown` if operand is not a 2-arg quantifier or `graph.EmptyIteration` returns `known == false` | `quantifier_iterable(Value, Value)`, `possibly_empty_iterable(Value)` (backed by `graph.EmptyIteration`) |

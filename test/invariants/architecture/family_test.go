@@ -175,6 +175,24 @@ type Test struct {
 		snibtest.Expect(t, res, snibtest.Violates, 3)
 	})
 
+	t.Run("reintroducing superseded path flags on Path fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
+type Path struct {
+	Successful  bool
+	EarlyReturn bool
+	Conditional bool
+	HandlerPath bool
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
+	})
+
 	t.Run("reintroducing superseded detector flags on event fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
