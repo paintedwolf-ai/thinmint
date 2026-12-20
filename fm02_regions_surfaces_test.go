@@ -36,6 +36,20 @@ rules:
   witness: source_span
   risk: probe
   advice: probe
+- id: P_UNREACHABLE
+  title: Probe unreachable check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      not:
+        fact: [reachable, item]
+  witness: source_span
+  risk: probe
+  advice: probe
 - id: P_ON_SUCCESSFUL_PATH
   title: Probe check executed on a modeled successful path
   scope: test
@@ -507,6 +521,182 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 			}
 			if hasRule(opRep, "T409") {
 				t.Errorf("%s opaque_handler: must not fire T409", tc.name)
+			}
+		})
+	}
+
+	// Isolated narrow Python catch (identical `pass` body to broad `except Exception: pass`,
+	// no opaque call): path is Unknown so neither P_REACHABLE nor P_UNREACHABLE fires,
+	// P_ON_SUCCESSFUL_PATH does not fire, and T409 clears.
+	t.Run("python/narrow_catch_pass_unknown", func(t *testing.T) {
+		narrowSrc := `def test_narrow_catch_pass():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        pass
+    assert x == 1
+`
+		nRep, nProbe := scanWithProbe(t, probePath, map[string]string{"test_narrow.py": narrowSrc})
+		requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
+		if hasRule(nRep, "T409") {
+			t.Errorf("narrow catch pass: must not fire T409")
+		}
+		if hasRule(nProbe, "P_ON_SUCCESSFUL_PATH") {
+			t.Errorf("narrow catch pass: unknown path must not satisfy P_ON_SUCCESSFUL_PATH")
+		}
+		if hasRule(nProbe, "P_REACHABLE") || hasRule(nProbe, "P_UNREACHABLE") {
+			t.Errorf("narrow catch pass: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
+		}
+	})
+}
+
+// TestFM02TryReturnFinallyReachability verifies try/finally return reachability
+// against modeled path membership across Python and JS/TS:
+//  1. Unconditional return inside try + continuing finally + dead check outside -> T409 / unreachable on outside check, reachable on finally check.
+//  2. Conditional return inside try + continuing finally + live check outside -> reachable, no T409.
+//  3. Live check inside finally after unconditional return in try -> reachable, no T409.
+//  4. Incomplete path before post-try check -> reachability stays unknown, no T409.
+func TestFM02TryReturnFinallyReachability(t *testing.T) {
+	probeDir := t.TempDir()
+	probePath := filepath.Join(probeDir, "probe.yaml")
+	if err := os.WriteFile(probePath, []byte(fm02ReachabilityProbeRules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name               string
+		path               string
+		uncondDeadOutside  string
+		condLiveOutside    string
+		liveOnlyInFinally  string
+		incompletePathCtrl string
+	}{
+		{
+			name: "python",
+			path: "test_try_ret.py",
+			uncondDeadOutside: `def test_try_ret_dead():
+    x = 1
+    try:
+        return
+    finally:
+        assert x == 1
+    assert x == 2
+`,
+			condLiveOutside: `def test_try_cond_live(flag):
+    x = 1
+    try:
+        if flag:
+            return
+    finally:
+        assert x == 1
+    assert x == 2
+`,
+			liveOnlyInFinally: `def test_try_ret_finally_live():
+    x = 1
+    try:
+        return
+    finally:
+        assert x == 1
+`,
+			incompletePathCtrl: `def test_try_incomplete():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        pass
+    finally:
+        y = x
+    assert y == 1
+`,
+		},
+		{
+			name: "js",
+			path: "try_ret.test.js",
+			uncondDeadOutside: `test('try ret dead', () => {
+  const x = 1;
+  try {
+    return;
+  } finally {
+    expect(x).toBe(1);
+  }
+  expect(x).toBe(2);
+});
+`,
+			condLiveOutside: `test('try cond live', () => {
+  const x = 1;
+  try {
+    if (ready()) {
+      return;
+    }
+  } finally {
+    expect(x).toBe(1);
+  }
+  expect(x).toBe(2);
+});
+`,
+			liveOnlyInFinally: `test('try ret finally live', () => {
+  const x = 1;
+  try {
+    return;
+  } finally {
+    expect(x).toBe(1);
+  }
+});
+`,
+			incompletePathCtrl: `test('try incomplete', () => {
+  const x = 1;
+  for (const item of items) {
+    if (item) {
+      return;
+    }
+  }
+  expect(x).toBe(1);
+});
+`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// 1. Unconditional return in try + continuing finally + dead check outside -> T409 & P_UNREACHABLE on outside check, P_REACHABLE on finally check.
+			deadRep, deadProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.uncondDeadOutside})
+			requireSingleTest(t, tc.name+"/uncond_dead_outside", deadRep, true)
+			if !hasRule(deadRep, "T409") {
+				t.Errorf("%s uncond_dead_outside: expected T409 for dead check after try/finally return, got %+v", tc.name, deadRep.Groups)
+			}
+			if !hasRule(deadProbe, "P_UNREACHABLE") {
+				t.Errorf("%s uncond_dead_outside: expected P_UNREACHABLE for dead outside check", tc.name)
+			}
+			if !hasRule(deadProbe, "P_REACHABLE") {
+				t.Errorf("%s uncond_dead_outside: expected P_REACHABLE for live finally check", tc.name)
+			}
+
+			// 2. Conditional return in try + continuing finally + live check outside -> reachable, no T409.
+			condRep, condProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.condLiveOutside})
+			requireSingleTest(t, tc.name+"/cond_live_outside", condRep, true)
+			if hasRule(condRep, "T409") || hasRule(condProbe, "P_UNREACHABLE") {
+				t.Errorf("%s cond_live_outside: must not fire T409 or P_UNREACHABLE", tc.name)
+			}
+			if !hasRule(condProbe, "P_REACHABLE") {
+				t.Errorf("%s cond_live_outside: expected P_REACHABLE", tc.name)
+			}
+
+			// 3. Live check inside finally after unconditional return in try -> reachable, no T409.
+			finRep, finProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.liveOnlyInFinally})
+			requireSingleTest(t, tc.name+"/live_only_in_finally", finRep, true)
+			if hasRule(finRep, "T409") || hasRule(finProbe, "P_UNREACHABLE") {
+				t.Errorf("%s live_only_in_finally: must not fire T409 or P_UNREACHABLE", tc.name)
+			}
+			if !hasRule(finProbe, "P_REACHABLE") {
+				t.Errorf("%s live_only_in_finally: expected P_REACHABLE", tc.name)
+			}
+
+			// 4. Incomplete path control -> no T409 and no P_UNREACHABLE.
+			incRep, incProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.incompletePathCtrl})
+			requireSingleTest(t, tc.name+"/incomplete_path", incRep, true)
+			if hasRule(incRep, "T409") || hasRule(incProbe, "P_UNREACHABLE") {
+				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
 			}
 		})
 	}

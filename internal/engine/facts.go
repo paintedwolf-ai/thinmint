@@ -251,7 +251,15 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
-			if a.isIdle(v) {
+			if owner := a.checkOwner[v]; owner != nil {
+				reach, known := owner.CheckReachability(v)
+				if !known {
+					return query.Unknown
+				}
+				if !reach {
+					return query.False
+				}
+			} else if a.isIdle(v) {
 				return query.False
 			}
 			if v.Kind == "condition" || v.Inert {
