@@ -12,12 +12,14 @@ import (
 type instruction struct {
 	at                   Span
 	op                   string
+	expr                 string
 	guard                *Value
 	check                *Check
 	operation            *Operation
 	loop                 *Loop
 	body, other, cleanup []instruction
 	catches, unknown     bool
+	settled              bool
 }
 type route struct {
 	failed bool
@@ -120,6 +122,12 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 			case "defer":
 				r.defers = append(r.defers, i.body)
+			case "uninvoked":
+				next = append(next, r)
+				continue
+			case "detached", "expected_failure":
+				next = append(next, w.execute(i.body, []route{r}, catch)...)
+				continue
 			case "helper":
 				for _, branch := range w.execute(i.body, []route{r}, catch) {
 					if branch.exit == "return" {
@@ -305,6 +313,21 @@ func (t *Test) buildRegions(block []instruction) {
 					t.Regions = append(t.Regions, hp)
 					walk(hp, i.body, unconditional)
 				}
+			case "expected_failure":
+				ef := &Region{Kind: "expected_failure", Parent: reg, Span: i.at, Order: order}
+				order++
+				t.Regions = append(t.Regions, ef)
+				walk(ef, i.body, unconditional)
+			case "detached":
+				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, Parent: reg, Span: i.at, Order: order}
+				order++
+				t.Regions = append(t.Regions, dt)
+				walk(dt, i.body, false)
+			case "uninvoked":
+				un := &Region{Kind: "uninvoked", Parent: reg, Span: i.at, Order: order}
+				order++
+				t.Regions = append(t.Regions, un)
+				walk(un, i.body, false)
 			}
 		}
 	}

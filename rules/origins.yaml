@@ -318,7 +318,7 @@ rules:
     where:
       all:
       - fact: [reachable, item]
-      - fact: [unsettled, item]
+      - call: [check.unsettled, test, item]
   witness: source_span
   risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.
   advice: Await or return the promise assertion, or join the background goroutine before the test returns.

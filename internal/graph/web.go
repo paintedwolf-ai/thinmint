@@ -79,6 +79,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		entry.Variant = ""
 	}
 	check := s.apply(entry, append([]*node{actual}, args...))
+	detachedPromise := false
 	if outcome != "" {
 		if check.name == "type" && entry.Kind != "type" {
 			return event{op: "unknown", name: "unresolved type projection on promise"}, true
@@ -88,7 +89,7 @@ func (s source) webExpect(n *node) (event, bool) {
 			p = p.Parent()
 		}
 		if kind(p) == "expression_statement" {
-			check.unsettled = true
+			detachedPromise = true
 		} else if kind(p) != "return_statement" && kind(p) != "await_expression" && kind(p) != "arrow_function" {
 			return event{op: "unknown", name: "unobserved promise assertion"}, true
 		}
@@ -141,6 +142,9 @@ func (s source) webExpect(n *node) (event, bool) {
 	}
 	check.at = s.span(n)
 	check.expr = s.text(n)
+	if detachedPromise {
+		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
+	}
 	return check, true
 }
 
@@ -181,6 +185,9 @@ func (s source) webAssert(n *node) (event, bool) {
 	check := s.apply(entry, args)
 	check.at = s.span(n)
 	check.expr = s.text(n)
+	if detachedPromise {
+		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
+	}
 	return check, true
 }
 

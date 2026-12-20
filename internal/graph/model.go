@@ -36,13 +36,14 @@ type Test struct {
 	Regions                           []*Region
 	Exits                             []*Exit
 	Parameters                        []*Value
-	idleChecks                        map[*Check]bool
 	checkOrder                        map[*Check]int
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind       string // body, branch, loop, handler, cleanup, helper, uninvoked
+	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant    string
+	Settled    bool
 	Parent     *Region
 	Span       Span
 	Order      int
@@ -60,27 +61,49 @@ type Exit struct {
 	Unconditional bool
 }
 
-// MarkIdle records c inside an uninvoked region so it is excluded from active
-// control paths without storing detector state on Check.
-func (t *Test) MarkIdle(c *Check) {
+// IsIdle derives whether c is unreachable from typed Regions and Exits:
+// either c lies inside an uninvoked region, an exit precedes c in its own
+// region, or an unconditional exit precedes c in an enclosing active region
+// without crossing a handler or cleanup boundary.
+func (t *Test) IsIdle(c *Check) bool {
 	if t == nil || c == nil {
-		return
+		return false
 	}
-	if t.idleChecks == nil {
-		t.idleChecks = map[*Check]bool{}
+	ord, hasOrd := t.checkOrder[c]
+	for _, r := range t.Regions {
+		if !slices.Contains(r.Checks, c) {
+			continue
+		}
+		for cur := r; cur != nil; cur = cur.Parent {
+			if cur.Kind == "uninvoked" {
+				return true
+			}
+			if hasOrd {
+				for _, ex := range cur.Exits {
+					if (cur == r || ex.Unconditional) && ex.Order < ord {
+						return true
+					}
+				}
+			}
+			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				break
+			}
+		}
 	}
-	t.idleChecks[c] = true
-	t.Regions = append(t.Regions, &Region{
-		Kind:   "uninvoked",
-		Span:   c.Span,
-		Order:  len(t.Regions),
-		Checks: []*Check{c},
-	})
+	return false
 }
 
-// IsIdle reports whether c belongs to an uninvoked or post-exit idle region.
-func (t *Test) IsIdle(c *Check) bool {
-	return t != nil && t.idleChecks[c]
+// IsUnsettled reports whether c lies inside an unsettled detached region.
+func (t *Test) IsUnsettled(c *Check) bool {
+	if t == nil || c == nil {
+		return false
+	}
+	for _, r := range t.Regions {
+		if r.Kind == "detached" && !r.Settled && slices.Contains(r.Checks, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckOrder returns the pre-order sequence position of c inside its region, or -1.
@@ -98,7 +121,6 @@ type Check struct {
 	CallSite              Span
 	Fatal                 bool
 	Inert                 bool
-	Unsettled             bool
 	BroadFailure          bool
 	AmbiguousFailure      bool
 	CompetingFailure      *Span

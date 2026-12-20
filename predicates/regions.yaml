@@ -1,0 +1,38 @@
+schema: thinmint.rules/v1
+predicates:
+- name: check.unsettled
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, detached]
+        - not:
+            fact: [settled, r]
+        - fact: [contains, r.checks, c]
+- name: check.in_uninvoked_region
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, uninvoked]
+        - fact: [contains, r.checks, c]
+- name: check.after_exit
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.exits
+      as: ex
+      where:
+        fact: [precedes_in_region, ex, c]

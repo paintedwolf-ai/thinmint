@@ -24,6 +24,39 @@ var allowedCheckFields = map[string]bool{
 	"Original": true,
 }
 
+var allowedTestFields = map[string]bool{
+	"DeclarationHash": true,
+	"ContextHash":     true,
+	"HasWrites":       true,
+	"lost":            true,
+	"Framework":       true,
+	"ReasonSites":     true,
+	"ReasonShapes":    true,
+	"Span":            true,
+	"Name":            true,
+	"Lang":            true,
+	"Skipped":         true,
+	"LenientMark":     true,
+	"HasSubtests":     true,
+	"Unknowns":        true,
+	"Reasons":         true,
+	"Dependencies":    true,
+	"Checks":          true,
+	"Values":          true,
+	"Operations":      true,
+	"Loops":           true,
+	"Paths":           true,
+	"Regions":         true,
+	"Exits":           true,
+	"Parameters":      true,
+	"checkOrder":      true,
+}
+
+var forbiddenEventFields = map[string]bool{
+	"idle":      true,
+	"unsettled": true,
+}
+
 var forbiddenAdapterIdentNames = map[string]bool{
 	"Severity":   true,
 	"Priority":   true,
@@ -42,12 +75,6 @@ var Family = invariants.Family{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
-			},
-			Exempt: []invariants.Exemption{
-				{
-					Key:    "internal/graph/frameworks/frameworks.go:internal/query",
-					Reason: "FM02: frameworks.Load currently reuses query.Load for YAML/JSON file reading",
-				},
 			},
 			Check: func(r *invariants.Run) {
 				enginePkg := r.Go().Pkg("internal/engine")
@@ -132,8 +159,6 @@ var Family = invariants.Family{
 			},
 			Exempt: []invariants.Exemption{
 				{Key: "Check.Inert", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.Idle", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.Unsettled", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
 				{Key: "Check.BroadFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
 				{Key: "Check.AmbiguousFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
 				{Key: "Check.CompetingFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
@@ -141,38 +166,85 @@ var Family = invariants.Family{
 				{Key: "Check.Bare", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
 			},
 			Check: func(r *invariants.Run) {
-				decl := r.Declaration("internal/graph", "Check")
-				ts, ok := decl.Node.(*ast.TypeSpec)
-				if !ok {
-					r.Fatalf("internal/graph.Check is not a TypeSpec")
-				}
-				st, ok := ts.Type.(*ast.StructType)
-				if !ok || st.Fields == nil {
-					r.Fatalf("internal/graph.Check is not a struct")
-				}
-				checked := 0
-				for _, field := range st.Fields.List {
-					if len(field.Names) == 0 {
-						name := invariants.TypeName(field.Type)
-						if name != "" {
-							checked++
-							if !allowedCheckFields[name] && !r.Exempt("Check."+name) {
-								r.ReportAt(field.Pos(), "Check embeds non-model field %s", name)
-							}
-						}
-						continue
+				checkStruct := func(structName string, allowed map[string]bool, requireAll bool) int {
+					decl := r.Declaration("internal/graph", structName)
+					ts, ok := decl.Node.(*ast.TypeSpec)
+					if !ok {
+						r.Fatalf("internal/graph.%s is not a TypeSpec", structName)
 					}
-					for _, name := range field.Names {
-						if !name.IsExported() {
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok || st.Fields == nil {
+						r.Fatalf("internal/graph.%s is not a struct", structName)
+					}
+					checked := 0
+					for _, field := range st.Fields.List {
+						if len(field.Names) == 0 {
+							name := invariants.TypeName(field.Type)
+							if name != "" {
+								checked++
+								if !allowed[name] && !r.Exempt(structName+"."+name) {
+									r.ReportAt(field.Pos(), "%s embeds non-model field %s", structName, name)
+								}
+							}
 							continue
 						}
-						checked++
-						if !allowedCheckFields[name.Name] && !r.Exempt("Check."+name.Name) {
-							r.ReportAt(name.Pos(), "Check declares non-model field %s", name.Name)
+						for _, name := range field.Names {
+							if !requireAll && !name.IsExported() {
+								continue
+							}
+							checked++
+							if !allowed[name.Name] && !r.Exempt(structName+"."+name.Name) {
+								r.ReportAt(name.Pos(), "%s declares non-model field %s", structName, name.Name)
+							}
 						}
 					}
+					return checked
 				}
-				r.Expect(checked, "exported fields on graph.Check")
+
+				checked := checkStruct("Check", allowedCheckFields, true)
+				r.Expect(checked, "fields on graph.Check")
+
+				// Also reject indirect detector-conclusion storage on Test (e.g.
+				// idleChecks, unsettledChecks, failureScopes) and superseded
+				// detector flags on internal/graph.event.
+				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
+					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
+						ts, ok := n.(*ast.TypeSpec)
+						if !ok {
+							return true
+						}
+						st, ok := ts.Type.(*ast.StructType)
+						if !ok || st.Fields == nil {
+							return true
+						}
+						switch ts.Name.Name {
+						case "Test":
+							for _, field := range st.Fields.List {
+								if len(field.Names) == 0 {
+									name := invariants.TypeName(field.Type)
+									if name != "" && !allowedTestFields[name] && !r.Exempt("Test."+name) {
+										r.ReportAt(field.Pos(), "Test embeds non-model field %s", name)
+									}
+									continue
+								}
+								for _, name := range field.Names {
+									if !allowedTestFields[name.Name] && !r.Exempt("Test."+name.Name) {
+										r.ReportAt(name.Pos(), "Test declares non-model or indirect detector field %s", name.Name)
+									}
+								}
+							}
+						case "event":
+							for _, field := range st.Fields.List {
+								for _, name := range field.Names {
+									if forbiddenEventFields[name.Name] && !r.Exempt("event."+name.Name) {
+										r.ReportAt(name.Pos(), "event declares superseded detector flag %s", name.Name)
+									}
+								}
+							}
+						}
+						return true
+					})
+				}
 			},
 		},
 		{

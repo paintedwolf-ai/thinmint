@@ -282,8 +282,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.CompetingFailure != nil)
 		case "ambiguous_failure":
 			return truth(v.AmbiguousFailure)
-		case "unsettled":
-			return truth(v.Unsettled)
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":
@@ -355,13 +353,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Transforms)
 		}
 	case *graph.Region:
-		if name == "region_kind" {
-			return truth(v.Kind == other.(string))
+		switch name {
+		case "region_kind":
+			return truth(v.Kind == x[1].(string))
+		case "settled":
+			return truth(v.Settled)
 		}
 	case *graph.Exit:
 		switch name {
 		case "exit_kind":
-			return truth(v.Kind == other.(string))
+			return truth(v.Kind == x[1].(string))
 		case "unconditional_exit":
 			return truth(v.Unconditional)
 		case "precedes_in_region":

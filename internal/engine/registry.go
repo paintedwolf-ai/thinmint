@@ -28,7 +28,7 @@ func Registry() query.Registry {
 			"PairSubstitute":        {"constant", "swapped"},
 			"EffectSubstitute":      {"omit_write"},
 			"ComparisonSubstitute":  {"both_missing"},
-			"RegionKind":            {"body", "branch", "loop", "handler", "cleanup", "helper", "uninvoked"},
+			"RegionKind":            {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 		},
 		Fields: map[string]map[string]string{
@@ -79,6 +79,7 @@ func Registry() query.Registry {
 
 	// Region & Exit primitives.
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
+	add(FactClassPrimitive, "settled", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit", "Exit")
 	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
@@ -92,7 +93,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
 	add(FactClassPrimitive, "direct_operands same_spelling", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
-	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
+	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure tracked_expectation", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
 	add(FactClassDerivable, "implies paired lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect verifies_invocation", "Check", "Operation")
@@ -191,12 +192,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-<<<<<<< HEAD
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark",
-		"region_kind", "exit_kind", "unconditional_exit", "precedes_in_region")
-=======
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark", "skipped")
->>>>>>> aab69126f08a9327976faf790c8d55c023d040f2
+		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "lenient_mark", "skipped",
+		"region_kind", "settled", "exit_kind", "unconditional_exit", "precedes_in_region")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",

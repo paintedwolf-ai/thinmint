@@ -66,16 +66,18 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	f.run(u.instructions())
 	t.markTruncatingLoops()
 	t.resolveCompetingFailures(p, u)
+	t.clearCheckedCaughtFailures()
+	t.routes(f.steps)
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
-			for _, other := range t.Checks {
-				other.Unsettled = false
+			for _, r := range t.Regions {
+				if r.Kind == "detached" {
+					r.Settled = true
+				}
 			}
 			break
 		}
 	}
-	t.clearCheckedCaughtFailures()
-	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -601,7 +603,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Operands: ops}
 	if e.competingFailure.Path != "" {
 		sp := e.competingFailure
 		c.CompetingFailure = &sp
@@ -640,11 +642,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	if e.idle {
-		f.test.MarkIdle(c)
-	} else {
-		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
-	}
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
 }
 
 func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
@@ -708,11 +706,7 @@ func (f *frame) run(events []event) {
 			return
 		}
 		if isGoSettleEvent(e) {
-			for _, c := range f.test.Checks {
-				if c.Unsettled && c.Variant == "goroutine" {
-					c.Unsettled = false
-				}
-			}
+			settleDetachedSteps(f.steps, "goroutine")
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -890,11 +884,18 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+		case "region":
+			child := f.branch(e.body, nil, "", nil)
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
+			continue
 		case "with_expected":
 			checkIdx := len(f.test.Checks)
 			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
 			opStart := len(f.test.Operations)
+			stepStart := len(f.steps)
 			f.run(e.body)
+			bodySteps := slices.Clone(f.steps[stepStart:])
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", at: e.at, body: bodySteps})
 			var mayFail []*Operation
 			for _, op := range f.test.Operations[opStart:] {
 				if !op.Total && !op.Pure && !op.MockSetup {
@@ -973,7 +974,6 @@ func (f *frame) run(events []event) {
 func (f *frame) recordIdleChecks(events []event) {
 	for _, e := range events {
 		if e.op == "check" && e.name != "inert" {
-			e.idle = true
 			f.check(e)
 		}
 		if len(e.body) > 0 {
@@ -981,6 +981,23 @@ func (f *frame) recordIdleChecks(events []event) {
 		}
 		if len(e.other) > 0 {
 			f.recordIdleChecks(e.other)
+		}
+	}
+}
+
+func settleDetachedSteps(steps []instruction, variant string) {
+	for i := range steps {
+		if steps[i].op == "detached" && steps[i].expr == variant {
+			steps[i].settled = true
+		}
+		if len(steps[i].body) > 0 {
+			settleDetachedSteps(steps[i].body, variant)
+		}
+		if len(steps[i].other) > 0 {
+			settleDetachedSteps(steps[i].other, variant)
+		}
+		if len(steps[i].cleanup) > 0 {
+			settleDetachedSteps(steps[i].cleanup, variant)
 		}
 	}
 }

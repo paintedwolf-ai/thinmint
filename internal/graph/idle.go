@@ -77,8 +77,8 @@ func closureBody(n *node) *node {
 	return field(n, "body")
 }
 
-// collectIdleChecks lowers only check events inside an uninvoked local
-// function or closure, marking each idle so it stays in the graph without
+// collectIdleChecks lowers check events inside an uninvoked local function or
+// closure inside a typed "uninvoked" region so they stay in the graph without
 // running on any successful path or polluting the enclosing test's variables.
 func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 	if body == nil || depth > 32 {
@@ -90,7 +90,6 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 	harvest = func(evs []event) {
 		for _, ev := range evs {
 			if ev.op == "check" && ev.name != "inert" {
-				ev.idle = true
 				out = append(out, ev)
 			}
 			if len(ev.body) > 0 {
@@ -102,12 +101,15 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 		}
 	}
 	harvest(raw)
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	return []event{{op: "region", expr: "uninvoked", at: b.span(body), body: out}}
 }
 
-// markPostCallIdle marks checks that appear after a call inside a narrow
+// markPostCallIdle wraps checks that appear after a call inside a narrow
 // expected-failure block (e.g. `with pytest.raises(ValueError): call(); assert ...`)
-// as idle, since raising skips them and returning fails the expected-failure block.
+// in an uninvoked region, since raising skips them and returning fails the block.
 func markPostCallIdle(evs []event) []event {
 	seenCall := false
 	for i := range evs {
@@ -116,7 +118,8 @@ func markPostCallIdle(evs []event) []event {
 			seenCall = true
 		case "check":
 			if seenCall && evs[i].name != "inert" {
-				evs[i].idle = true
+				chk := evs[i]
+				evs[i] = event{op: "region", expr: "uninvoked", at: chk.at, body: []event{chk}}
 			}
 		}
 	}
