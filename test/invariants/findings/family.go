@@ -17,7 +17,7 @@ import (
 // behavioral finding-relation invariants.
 type JSONReport struct {
 	Run struct {
-		Unresolved int `json:"unresolved"`
+		Unresolved int `json:"unresolved_tests"`
 	} `json:"run"`
 	Groups []JSONGroup `json:"groups"`
 }
