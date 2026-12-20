@@ -138,6 +138,21 @@ rules:
   witness: source_span
   risk: The second argument is formatted as a failure message rather than compared against the subject.
   advice: Use an equality assertion if both operands are meant to be compared.
+- id: T310
+  title: Membership repeats an input
+  scope: test
+  severity: medium
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - call: [check.echo, item]
+      - fact: [consistent, test, item.subject, item.expected]
+  witness: typed_value
+  risk: This check searches the result for an argument supplied to the call. Returning that input unchanged passes every modeled check on this result while unrelated checks are held fixed.
+  advice: Check a property that distinguishes correct output from an echo.
 - id: T655
   title: Snapshot has no tracked expectation
   scope: test

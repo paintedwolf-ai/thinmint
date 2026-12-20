@@ -49,6 +49,7 @@ func rulePairs() []rulePair {
 		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
 		example("T607", "xs=[1,2]\nassert 1 in xs", "xs=[1,2]\nassert bump(1) in xs"),
 		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
+		example("T310", "assert bump(1) == 2\nassert 'red' in tag('red')", "assert bump(1) == 2\nassert 'red!' in tag('red')"),
 		example("T301", "assert 'red' in tag('red')", "assert 'red!' in tag('red')"),
 		example("T306", "x=tag('a')\nassert 'bad' not in x", "x=tag('a')\nassert 'bad' not in x\nassert 'a' in x"),
 		example("T307", "assert 're' in tag('red')", "assert 'ed!' in tag('red')"),

@@ -15,7 +15,7 @@ func TestEvidenceRequiresAnUnprotectedDistinction(t *testing.T) {
     return n*2
 
 def label(s):
-    return str(s+'!')
+    return s+'!'
 
 def changed(n):
     return n+offset
@@ -73,13 +73,14 @@ def test_right():
 		{"echo", `def test_echo():
     result=label("red")
     assert "red" in result
-`, []string{"T301"}, nil},
+    assert scale(3)==6
+`, []string{"T310"}, nil},
 		{"guarded", `def test_echo():
     result=label("red")
     alias=result
     assert "red" in alias
     assert result=="red!"
-`, nil, []string{"T301", "T307"}},
+`, nil, []string{"T310", "T301", "T307"}},
 		{"independent", `def test_calls():
     x=scale(3)
     assert x==scale(3)

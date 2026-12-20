@@ -160,7 +160,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if !ok {
 				return query.Unknown
 			}
-			return a.consistent(v, other.(*graph.Value), ans)
+			res := a.consistent(v, other.(*graph.Value), ans)
+			if res == query.True {
+				a.answers[name+":"+x[1].(*node).ID+":"+x[2].(*node).ID] = ans
+			}
+			return res
 		case "accepts_comparison":
 			if a.bothMissing(v, other.(*graph.Check)) {
 				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}

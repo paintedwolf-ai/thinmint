@@ -24,13 +24,14 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		byID[r.ID] = r.Claim
 		witnessByID[r.ID] = r.Witness
 	}
-	for _, retired := range []string{"T101", "T201", "T202", "T302", "T310", "T641"} {
+	for _, retired := range []string{"T101", "T201", "T202", "T302", "T641"} {
 		if _, ok := byID[retired]; ok {
 			t.Errorf("retired rule %s still present in bundled catalog", retired)
 		}
 	}
 	wantRepaired := map[string][2]string{
 		"T103": {"admits", "typed_value"},
+		"T310": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
 		"T628": {"admits", "feasible_path"},
@@ -344,11 +345,28 @@ func TestRM01PathAndQuantifierClaimsAreAdmits(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `def tag(s):
     return str(s + "!")
+
+def scale(n):
+    return n * 2
+
+def label(s):
+    return s + "!"
 `,
-		"test_claims.py": `from lib import tag
+		"test_claims.py": `from lib import tag, scale, label
 
 def test_presence_replays_alternatives():
     assert tag("a")
+
+def test_local_echo_with_independent_check():
+    result = label("red")
+    assert "red" in result
+    assert scale(3) == 6
+
+def test_local_echo_guarded_by_alias():
+    result = label("red")
+    alias = result
+    assert "red" in alias
+    assert result == "red!"
 
 def test_universal_admits_empty():
     rows = fetch()
@@ -381,14 +399,15 @@ test("catch with fail after call clears T628", () => {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 5 {
-		t.Fatalf("got %d discovered tests, want 5", r.Run.Tests)
+	if r.Run.Tests != 7 {
+		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
 	}
 
 	for _, tc := range []struct {
 		test, rule string
 	}{
 		{"test_presence_replays_alternatives", "T103"},
+		{"test_local_echo_with_independent_check", "T310"},
 		{"test_universal_admits_empty", "T625"},
 		{"test_caught_failure_admits", "T624"},
 		{"catch only checks admits normal return", "T628"},
@@ -405,10 +424,22 @@ test("catch with fail after call clears T628", () => {
 				if f.Witness == nil || f.Witness.Value == "" {
 					t.Errorf("%s/%s: expected populated witness", tc.test, tc.rule)
 				}
+				if tc.rule == "T310" && (f.Witness.Type != "text" || f.Witness.Value != "red") {
+					t.Errorf("T310 witness: got %+v, want text \"red\"", f.Witness)
+				}
 			}
 		}
 		if !found {
 			t.Errorf("%s: expected finding %s, got %+v", tc.test, tc.rule, fs)
+		}
+	}
+	dAlias := requireDiagnostic(t, r, "test_local_echo_guarded_by_alias")
+	if dAlias.Checks < 2 {
+		t.Errorf("test_local_echo_guarded_by_alias: expected >= 2 checks, got %d", dAlias.Checks)
+	}
+	for _, f := range findingsForTest(r, "test_local_echo_guarded_by_alias") {
+		if f.Rule.ID == "T310" || f.Rule.ID == "T301" || f.Rule.ID == "T307" {
+			t.Errorf("test_local_echo_guarded_by_alias: unexpected echo finding %s", f.Rule.ID)
 		}
 	}
 	dClear := requireDiagnostic(t, r, "catch with fail after call clears T628")
