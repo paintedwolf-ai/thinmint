@@ -321,6 +321,29 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "admits"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "empty",
+                    "zero",
+                    "false",
+                    "null",
+                    "different_constant",
+                    "argument_echo"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "alternatives"
                 },
                 {

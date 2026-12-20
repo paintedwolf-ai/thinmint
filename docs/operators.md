@@ -38,6 +38,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
+- `CandidateKind(empty, zero, false, null, different_constant, argument_echo)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
@@ -63,6 +64,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_observation(Observation, ObservationSubstitute)` — Static replay of candidate replacements against modeled checks.
 - `accepts_pair(CasePair, PairSubstitute)` — Static replay of candidate replacements against modeled checks.
 - `accepts_sequence(Test, Value)` — Static replay of candidate replacements against modeled checks.
+- `admits(Observation, CandidateKind)` — Static replay of candidate replacements against modeled checks.
 - `alternatives(Test, Value)` — Static replay of candidate replacements against modeled checks.
 - `ambient(Value)` — Value origins, dataflow dependencies, and projections.
 - `ambiguous_failure(Check)` — Assertion operator, operands, and strength.

@@ -24,6 +24,7 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
+			"CandidateKind":         {"empty", "zero", "false", "null", "different_constant", "argument_echo"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -79,6 +80,7 @@ func Registry() query.Registry {
 	add("member_call size", "Value")
 	add("isolated_result", "Observation")
 	add("accepts_observation", "Observation", "ObservationSubstitute")
+	add("admits", "Observation", "CandidateKind")
 	add("accepts_literal complementary", "Check", "Value")
 	add("call_free", "Slice")
 	add("returned_expression configured_value", "Operation", "Value")
@@ -157,7 +159,7 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 	set("What is not known", "Completeness and closure over checks, paths, and observations.", "any required construct is unresolved",
 		"closed_checks", "observations_complete", "reached", "unknown_extent", "unknown_reaches")
 	set("What alternative answers pass", "Static replay of candidate replacements against modeled checks.", "unsupported projections or budget exhaustion",
-		"accepts", "accepts_observation", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
+		"accepts", "accepts_observation", "admits", "accepts_iteration", "accepts_sequence", "accepts_pair", "accepts_family", "accepts_effect", "accepts_comparison", "file_constant", "alternatives")
 	set("How cases or revisions compare", "Pairwise case domains, families, and revision deltas.", "pairing or domain comparison is inconclusive",
 		"strict_subset", "varying_input", "equivalent_domain", "same", "contains", "has_subtests")
 
@@ -178,7 +180,7 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 		"equivalent_domain": true,
 	}
 	replay := map[string]bool{
-		"accepts": true, "accepts_observation": true, "accepts_iteration": true, "accepts_sequence": true,
+		"accepts": true, "accepts_observation": true, "admits": true, "accepts_iteration": true, "accepts_sequence": true,
 		"accepts_pair": true, "accepts_family": true, "accepts_effect": true, "accepts_comparison": true,
 		"accepts_literal": true, "file_constant": true, "alternatives": true,
 	}

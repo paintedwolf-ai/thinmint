@@ -98,6 +98,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if name == "isolated_result" {
 			return a.isolatedResult(v)
 		}
+		if name == "admits" {
+			mode := x[1].(string)
+			t, label := admitsCandidate(v, mode)
+			if t == query.True {
+				a.answers[name+":"+n.ID+mode] = answer{Kind: "typed_value", Raw: label}
+			}
+			return t
+		}
 		mode := x[1].(string)
 		if ans, ok := a.observe(v, mode); ok {
 			a.answers[name+":"+n.ID+mode] = ans
