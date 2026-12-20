@@ -1273,8 +1273,8 @@ func unknownEntryFrom(u *graph.Unknown) UnknownEntry {
 	if u.Call != nil {
 		if u.Call.Name != "" {
 			e.Call = u.Call.Name
-		} else if u.Call.Expr != "" {
-			e.Call = clip(u.Call.Expr)
+		} else if u.Call.Target != "" {
+			e.Call = u.Call.Target
 		}
 	}
 	return e
