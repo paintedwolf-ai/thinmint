@@ -185,9 +185,6 @@ func (s source) webAssert(n *node) (event, bool) {
 	check := s.apply(entry, args)
 	check.at = s.span(n)
 	check.expr = s.text(n)
-	if detachedPromise {
-		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
-	}
 	return check, true
 }
 
