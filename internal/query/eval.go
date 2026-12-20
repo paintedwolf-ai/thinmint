@@ -324,6 +324,13 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 	case "exists", "none", "every":
 		t, _ := e.quantify(x, f)
 		return t
+	case "let":
+		v, missing := e.ref(x.args[0], f)
+		if v == nil || missing {
+			return Unknown
+		}
+		f[x.slot] = v
+		return e.test(x.args[1], f)
 	case "fact", "call":
 		var child frame
 		args := child[:len(x.args)]

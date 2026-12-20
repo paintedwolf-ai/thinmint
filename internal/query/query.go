@@ -50,6 +50,8 @@ type Rule struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Scope       string    `json:"scope"`
+	About       string    `json:"about,omitempty"`
+	Assume      []string  `json:"assume,omitempty"`
 	Severity    string    `json:"severity"`
 	Risk        string    `json:"risk"`
 	Advice      string    `json:"advice"`

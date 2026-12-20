@@ -15,6 +15,10 @@ import (
 
 const SchemaVersion = "thinmint.rules/v1"
 const OperatorVersion = "thinmint.ops/v1"
+const VocabularyVersion = "thinmint.vocab/v1"
+const PackSchemaVersion = "thinmint.pack/v1"
+
+var validAboutScopes = []string{"check", "result", "effect", "expected_failure", "declaration", "family", "change"}
 
 var (
 	ruleID    = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]*$")
@@ -185,7 +189,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity risk advice select witness observation examples")
+		s.keys("id title scope about assume severity risk advice select witness observation examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -194,6 +198,17 @@ func (c *compiler) define(s *syntax, kind string) {
 			s.fail("too many rules")
 		}
 		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: s.get("witness").str()}
+		if ab := s.object["about"]; ab != nil {
+			r.About = ab.str()
+			if !slices.Contains(validAboutScopes, r.About) {
+				ab.fail("invalid about scope %q", r.About)
+			}
+		}
+		if as := s.object["assume"]; as != nil {
+			for _, item := range as.items() {
+				r.Assume = append(r.Assume, item.str())
+			}
+		}
 		if o := s.object["observation"]; o != nil {
 			var ok bool
 			r.Observation, ok = o.scalar.(bool)
@@ -349,6 +364,37 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		}
 	case "exists", "none", "every":
 		e, _ = b.selectExpr(v, op, depth)
+	case "at_least", "at_most", "exactly":
+		v.keys("count from as where")
+		n, ok := v.get("count").scalar.(int)
+		if !ok || n < 0 {
+			v.get("count").fail("%s count must be a non-negative integer", op)
+		}
+		from, typ := b.ref(v.get("from"))
+		item, ok := strings.CutPrefix(typ, "[]")
+		if !ok {
+			v.fail("from must reference a collection")
+		}
+		name := v.get("as").str()
+		slot := b.bind(v, name, item)
+		where := b.expr(v.get("where"), depth+1)
+		delete(b.vars, name)
+		cnt := &expression{op: "count", name: name, span: v.Span, slot: slot, args: []*expression{from, where}}
+		cmp := "ge"
+		if op == "at_most" {
+			cmp = "le"
+		} else if op == "exactly" {
+			cmp = "eq"
+		}
+		e = &expression{op: "compare", name: cmp, span: s.Span, args: []*expression{cnt, {op: "literal", number: n, span: v.get("count").Span}}}
+	case "let":
+		v.keys("as value in")
+		val, typ := b.ref(v.get("value"))
+		name := v.get("as").str()
+		slot := b.bind(v, name, typ)
+		body := b.expr(v.get("in"), depth+1)
+		delete(b.vars, name)
+		e = &expression{op: "let", name: name, span: s.Span, slot: slot, args: []*expression{val, body}}
 	case "compare":
 		if len(v.list) != 3 {
 			v.fail("compare requires op and two counts")
@@ -381,6 +427,13 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			sig, ok = b.c.signatures[e.name]
 		}
 		if !ok {
+			if op == "fact" {
+				if hint := suggestName(e.name, b.c.reg.Facts); hint != "" {
+					v.fail("unknown %s %s; did you mean %s?", op, e.name, hint)
+				}
+			} else if hint := suggestName(e.name, b.c.signatures); hint != "" {
+				v.fail("unknown %s %s; did you mean %s?", op, e.name, hint)
+			}
 			v.fail("unknown %s %s", op, e.name)
 		}
 		if len(sig) > 8 {
