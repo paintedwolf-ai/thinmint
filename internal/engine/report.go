@@ -37,7 +37,6 @@ type Run struct {
 	Languages       map[string]int `json:"languages"`
 	Before          map[string]int `json:"before_filter"`
 	After           map[string]int `json:"after_filter"`
-	Observations    int            `json:"observations"`
 }
 type Group struct {
 	Change      string `json:"change,omitempty"`
@@ -55,6 +54,7 @@ type Finding struct {
 	ReplayScope     string `json:"replay_scope,omitempty"`
 	iterationTarget string
 	loopKeys        []string
+	dedupKey        string
 	Binding         string       `json:"binding,omitempty"`
 	ID              string       `json:"id"`
 	Rule            query.Rule   `json:"rule"`

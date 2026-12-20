@@ -56,6 +56,17 @@ func (p constraint) eval(x answer) query.Truth {
 	switch p.op {
 	case "present":
 		return query.True
+	case "nonempty":
+		switch x.Kind {
+		case "text":
+			return truth(x.Raw != "")
+		case "collection":
+			var items []json.RawMessage
+			if json.Unmarshal([]byte(x.Raw), &items) == nil {
+				return truth(len(items) > 0)
+			}
+		}
+		return query.Unknown
 	case "falsy":
 		switch x.Kind {
 		case "bool", "number", "text":
@@ -149,7 +160,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
-	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "truthy") {
+	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "nonempty" || c.Kind == "truthy") {
 		return v, constraint{op: c.Kind}, true
 	}
 	if len(c.Operands) != 2 {
@@ -242,7 +253,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 		return d, false
 	}
 	for _, route := range t.Paths {
-		if route.Unknown || !route.Successful || len(route.Checks) != len(t.Checks) || route.CaughtFailure {
+		if route.Unknown || !t.IsPathSuccessful(route) || len(route.Checks) != len(t.Checks) || route.HasCaughtFailure() {
 			return d, false
 		}
 	}
@@ -347,40 +358,88 @@ func (d domain) booleanResult() bool {
 }
 
 func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
+	ans, truth := replacementTruth(t, v, mode)
+	return ans, truth == query.True
+}
+
+func emptyCandidate(kind string) (answer, bool) {
+	switch kind {
+	case "text":
+		return answer{"text", ""}, true
+	case "number":
+		return number(0), true
+	case "bool":
+		return answer{"bool", "false"}, true
+	case "collection":
+		return answer{"collection", "[]"}, true
+	}
+	return answer{}, false
+}
+
+// replacementTruth evaluates whether mode's candidate replacements pass all
+// modeled checks on v. For finite candidate sets ("argument", "success",
+// "empty"), returns query.False when every in-domain candidate is definitively
+// rejected and query.Unknown whenever any candidate is unavailable, unmodeled,
+// or bounded.
+func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query.Truth) {
 	d, ok := requirements(t)
 	if !ok || v != d.subject {
-		return answer{}, false
+		return answer{}, query.Unknown
 	}
 	var values []answer
+	exhaustive := false
 	switch mode {
 	case "argument":
 		if len(v.Args) > 256 {
-			return answer{}, false
+			return answer{}, query.Unknown
 		}
+		exhaustive = true
 		for _, arg := range v.Args {
 			if x, ok := literal(arg); ok {
 				values = append(values, x)
+			} else {
+				exhaustive = false
 			}
 		}
 	case "success":
 		if !d.booleanResult() {
-			return answer{}, false
+			return answer{}, query.False
 		}
+		exhaustive = true
 		values = []answer{{"bool", "true"}}
-	case "empty", "constant":
+	case "empty":
+		x, ok := emptyCandidate(d.kind)
+		if !ok {
+			return answer{}, query.Unknown
+		}
+		exhaustive = true
+		values = []answer{x}
+	case "constant":
 		values = candidates(d)
+		if values == nil {
+			return answer{}, query.Unknown
+		}
+		exhaustive = false
 	default:
-		return answer{}, false
+		return answer{}, query.Unknown
 	}
+	sawUnknown := false
 	for _, x := range values {
-		if mode == "empty" && !x.empty() {
+		if len(x.Raw) > 4096 {
+			sawUnknown = true
 			continue
 		}
-		if len(x.Raw) <= 4096 && d.replay(x) == query.True {
-			return x, true
+		switch d.replay(x) {
+		case query.True:
+			return x, query.True
+		case query.Unknown:
+			sawUnknown = true
 		}
 	}
-	return answer{}, false
+	if exhaustive && !sawUnknown {
+		return answer{}, query.False
+	}
+	return answer{}, query.Unknown
 }
 func common(tests []*graph.Test) (answer, bool) {
 	var ds []domain

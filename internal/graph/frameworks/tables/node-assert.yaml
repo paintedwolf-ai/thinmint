@@ -27,5 +27,5 @@ names:
   notStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}, variant: reference}
   notDeepEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
   notDeepStrictEqual: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
-  throws: {effect: check, kind: throws, rest: true, callable: true}
+  throws: {effect: check, kind: throws, rest: true, callable: true, root_types: [Error]}
   fail: {effect: failure, fatal: true}

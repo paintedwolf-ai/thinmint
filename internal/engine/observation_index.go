@@ -29,7 +29,7 @@ func observationKind(c *graph.Check) string {
 		return "equality"
 	case "type":
 		return "type"
-	case "length", "not_length":
+	case "length", "not_length", "nonempty":
 		return "cardinality"
 	case "contains", "excludes":
 		return "membership"
@@ -103,7 +103,7 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 	if m, ok := a.indexed[t]; ok {
 		return m
 	}
-	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.Paths[0].Successful && !t.Paths[0].Unknown
+	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.IsPathSuccessful(t.Paths[0]) && !t.Paths[0].Unknown
 	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
 	a.indexed[t] = b.index
 	for _, op := range t.Operations {

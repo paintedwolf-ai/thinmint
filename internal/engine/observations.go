@@ -28,7 +28,7 @@ func (a *arena) observations(n *node, t *graph.Test) {
 	}
 	var all []*observation
 	for _, c := range t.Checks {
-		if c.IsInert() || t.IsIdle(c) {
+		if c.Inert || t.IsIdle(c) {
 			continue
 		}
 		if len(c.Operands) == 0 || c.Kind == "condition" {
@@ -77,7 +77,7 @@ func (a *arena) isolatedResult(o *observation) query.Truth {
 		return query.Unknown
 	}
 	for _, c := range o.test.Checks {
-		if c.IsInert() || o.test.IsIdle(c) {
+		if c.Inert || o.test.IsIdle(c) {
 			continue
 		}
 		if len(c.Operands) == 0 || c.Kind == "condition" {

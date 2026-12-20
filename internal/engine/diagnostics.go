@@ -55,8 +55,7 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		d.Causes = append(d.Causes, Cause{Reason: "no recognized check", Site: d.Declaration})
 	}
 	for _, chk := range t.Checks {
-		comp, _ := t.CompetingFailure(chk)
-		if t.IsBroadFailure(chk) && comp == nil {
+		if chk.BroadFailure && chk.CompetingFailure == nil {
 			c := Cause{Reason: "broad failure, single opaque call", Site: chk.Span}
 			if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
 				d.Causes = append(d.Causes, c)

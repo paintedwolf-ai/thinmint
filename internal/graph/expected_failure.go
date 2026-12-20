@@ -103,7 +103,7 @@ func valueDependsOn(v, target *Value) bool {
 
 func hasCheckStep(steps []instruction) bool {
 	for _, s := range steps {
-		if s.op == "check" && s.check != nil && !s.check.IsInert() {
+		if s.op == "check" && s.check != nil && !s.check.Inert {
 			return true
 		}
 		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
@@ -127,20 +127,20 @@ func hasCallStep(steps []instruction) bool {
 
 func (t *Test) clearCheckedCaughtFailures() {
 	for _, c := range t.Checks {
-		if !t.IsBroadFailure(c) || c.Caught == nil {
+		if !c.BroadFailure || c.Caught == nil {
 			continue
 		}
 		for _, other := range t.Checks {
-			if other == c || t.IsIdle(other) || other.IsInert() {
+			if other == c || t.IsIdle(other) || other.Inert {
 				continue
 			}
 			for _, op := range other.Operands {
 				if valueDependsOn(op, c.Caught) {
-					t.SetBroadFailure(c, false)
+					c.BroadFailure = false
 					break
 				}
 			}
-			if !t.IsBroadFailure(c) {
+			if !c.BroadFailure {
 				break
 			}
 		}
@@ -275,8 +275,7 @@ func (p *program) unitByTarget(target string) *unit {
 
 func (t *Test) resolveCompetingFailures(p *program, u *unit) {
 	for _, c := range t.Checks {
-		comp, _ := t.CompetingFailure(c)
-		if !t.IsBroadFailure(c) || comp != nil {
+		if !c.BroadFailure || c.CompetingFailure != nil {
 			continue
 		}
 		if c.Expr == "should_panic" {
@@ -287,12 +286,15 @@ func (t *Test) resolveCompetingFailures(p *program, u *unit) {
 				}
 			}
 			if len(mayFail) >= 2 {
-				t.SetCompetingFailure(c, mayFail[1].Span, mayFail[1].Name)
+				sp := mayFail[1].Span
+				c.CompetingFailure = &sp
+				c.CompetingFailureLabel = mayFail[1].Name
 				continue
 			}
 			if len(mayFail) == 1 {
 				if sp, lbl, ok := findCompetingInOperation(p, u, mayFail[0]); ok {
-					t.SetCompetingFailure(c, sp, lbl)
+					c.CompetingFailure = &sp
+					c.CompetingFailureLabel = lbl
 				}
 			}
 			continue
@@ -306,12 +308,14 @@ func (t *Test) resolveCompetingFailures(p *program, u *unit) {
 			}
 			if operand.Origin != nil {
 				if sp, lbl, ok := findCompetingInOperation(p, u, operand.Origin); ok {
-					t.SetCompetingFailure(c, sp, lbl)
+					c.CompetingFailure = &sp
+					c.CompetingFailureLabel = lbl
 					break
 				}
 			}
 			if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
-				t.SetCompetingFailure(c, sp, lbl)
+				c.CompetingFailure = &sp
+				c.CompetingFailureLabel = lbl
 				break
 			}
 		}

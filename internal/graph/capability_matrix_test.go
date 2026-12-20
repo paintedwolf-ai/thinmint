@@ -64,7 +64,7 @@ func hasPathWithEqualCheck(tests []*Test) bool {
 func hasUncheckedPassingPath(tests []*Test) bool {
 	for _, x := range tests {
 		for _, p := range x.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if x.IsPathSuccessful(p) && len(p.Checks) == 0 {
 				return true
 			}
 		}
@@ -124,7 +124,7 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 	"expected_failures": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if x.IsBroadFailure(c) {
+				if c.BroadFailure {
 					return true
 				}
 			}
@@ -822,6 +822,11 @@ TEST(RowTest, Single) {
 		Path:     "tol_test.cc",
 		Positive: "#include <gtest/gtest.h>\nTEST(TolSuite, Near) { EXPECT_NEAR(f(1), 3.0, 0.1); }\n",
 		Control:  "#include <gtest/gtest.h>\nTEST(TolSuite, Exact) { EXPECT_EQ(f(1), 3); }\n",
+	}
+	cells[matrixKey{"tolerances", "go"}] = capabilityCell{
+		Path:     "tol_test.go",
+		Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.1)\n}\n",
+		Control:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3.0, f(1))\n}\n",
 	}
 	cells[matrixKey{"lenient_marks", "py"}] = capabilityCell{
 		Path:     "test_mark.py",

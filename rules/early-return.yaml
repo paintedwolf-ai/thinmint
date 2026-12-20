@@ -4,13 +4,13 @@ rules:
   title: A result can bypass its own equality check
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.paths
     as: route
     where:
       all:
-      - fact: [early_return, route]
+      - call: [path.early_return, route]
       - call: [path.unchecked_success, test, route]
       - fact: [equality_branch, route]
       - fact: [production, route.compared.origin]
@@ -21,7 +21,34 @@ rules:
           from: test.paths
           as: other
           where:
-            call: [path.checked_alternative, route, other]
+            call: [path.checked_alternative, test, route, other]
   witness: feasible_path
   risk: Returning the guard constant skips a check that expects a different value from this call.
   advice: If the constant is invalid, assert the expected result before returning.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                return
+            assert val == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_no_early_return():
+            val = compute(1)
+            assert val == 2

@@ -70,7 +70,7 @@ func TestRustFailureMacros(t *testing.T) {
 		`core::unreachable!();`,
 	} {
 		u := one(t, "lib.rs", `#[test] fn t() { `+call+` }`)
-		if u.Incomplete() || len(u.Paths) != 1 || u.Paths[0].Successful {
+		if u.Incomplete() || len(u.Paths) != 1 || u.IsPathSuccessful(u.Paths[0]) {
 			t.Fatalf("%s: incomplete=%v paths=%+v", call, u.Incomplete(), u.Paths)
 		}
 	}
@@ -215,7 +215,7 @@ func TestRustMatchLowering(t *testing.T) {
 	}
 	succ := 0
 	for _, p := range ok.Paths {
-		if p.Successful {
+		if p.IsSuccessful() {
 			succ++
 		}
 	}
@@ -230,7 +230,7 @@ func TestRustMatchLowering(t *testing.T) {
         Err(_) => {}
     }
 }`)
-	if swallow.Incomplete() || len(swallow.Paths) != 2 || !swallow.Paths[0].Successful || !swallow.Paths[1].Successful {
+	if swallow.Incomplete() || len(swallow.Paths) != 2 || !swallow.IsPathSuccessful(swallow.Paths[0]) || !swallow.IsPathSuccessful(swallow.Paths[1]) {
 		t.Fatalf("match swallow: incomplete=%v paths=%+v", swallow.Incomplete(), swallow.Paths)
 	}
 

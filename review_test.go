@@ -56,8 +56,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	scanRevisions(t, files, files)
 	opts := engine.Options{Severity: "low", Workers: 1}
 	shown, err := engine.Scan(p, opts)
-	if err != nil || len(shown.Groups) != 2 || shown.Run.Observations != 2 || !shown.Groups[0].Findings[0].Rule.Observation {
-		t.Fatalf("observation policy: %v %+v", err, shown)
+	if err != nil || len(shown.Groups) != 2 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
+		t.Fatalf("claim policy: %v %+v", err, shown)
 	}
 	opts.Rules = []string{"Study01"}
 	a, err := engine.Scan(p, opts)
@@ -111,8 +111,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = engine.Scan(other, opts); err == nil {
-		t.Fatal("reused an explanation across different policy semantics")
+	if explained, err := engine.Scan(other, opts); err != nil || len(explained.Groups) != 1 {
+		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: %v", err)
 	}
 	opts.Explain = ""
 	if changed, err := engine.Scan(other, opts); err != nil || len(changed.Groups) != 1 {

@@ -193,12 +193,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		case "accepts":
 			mode := x[2].(string)
-			ans, ok := replacement(v, other.(*graph.Value), mode)
-			if ok {
+			ans, tr := replacementTruth(v, other.(*graph.Value), mode)
+			if tr == query.True {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
-				return query.True
 			}
-			return query.Unknown
+			return tr
 		case "strict_subset":
 			return a.strictSubset(n, x[1].(*node))
 		case "varying_input", "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
@@ -245,12 +244,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
 				return query.True
 			}
+			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
+				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
+					return query.True
+				}
+			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
 			if a.isIdle(v) {
 				return query.False
 			}
-			if v.Kind == "condition" || v.IsInert() {
+			if v.Kind == "condition" || v.Inert {
 				return query.Unknown
 			}
 			return query.True
@@ -271,19 +275,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "interaction", "excludes", "pattern":
 			return truth(v.Kind == name)
 		case "inert":
-			return truth(v.IsInert())
+			return truth(v.Inert)
 		case "broad_failure":
-			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsBroadFailure(v))
+			return truth(v.BroadFailure)
 		case "competing_failure":
-			if t := a.checkOwner[v]; t != nil {
-				comp, _ := t.CompetingFailure(v)
-				return truth(comp != nil)
-			}
-			return query.False
+			return truth(v.CompetingFailure != nil)
 		case "ambiguous_failure":
-			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsAmbiguousFailure(v))
-		case "unsettled":
-			return truth(a.checkOwner[v] != nil && a.checkOwner[v].IsUnsettled(v))
+			return truth(v.AmbiguousFailure)
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":
@@ -355,15 +353,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Transforms)
 		}
 	case *graph.Region:
-		if name == "region_kind" {
-			return truth(v.Kind == other.(string))
+		switch name {
+		case "region_kind":
+			return truth(v.Kind == x[1].(string))
+		case "settled":
+			return truth(v.Settled)
 		}
 	case *graph.Exit:
 		switch name {
 		case "exit_kind":
-			return truth(v.Kind == other.(string))
+			return truth(v.Kind == x[1].(string))
 		case "unconditional_exit":
 			return truth(v.Unconditional)
+		case "exit_caught":
+			return truth(v.Caught)
 		case "precedes_in_region":
 			chk := other.(*graph.Check)
 			if v.Region == nil || chk == nil {
@@ -395,16 +398,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return truth(!v.TookThen)
 			}
 			return query.Unknown
-		case "successful":
-			return truth(v.Successful)
-		case "early_return":
-			return truth(v.EarlyReturn)
-		case "conditional":
-			return truth(v.Conditional)
-		case "caught_failure":
-			return truth(v.CaughtFailure)
-		case "handler_path":
-			return truth(v.HandlerPath)
 		}
 	case *[]*graph.Test:
 		if name == "accepts_family" {

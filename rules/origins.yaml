@@ -4,7 +4,7 @@ rules:
   title: Mock echo
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -23,7 +23,7 @@ rules:
   title: Fixture field
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -43,7 +43,7 @@ rules:
   title: Self-derived answer
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -60,7 +60,7 @@ rules:
   title: Copied oracle
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -73,7 +73,7 @@ rules:
   title: Overwritten result
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: item
@@ -90,7 +90,7 @@ rules:
   title: Unchecked write
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: item
@@ -121,13 +121,13 @@ rules:
   title: Conditional bypass
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.paths
     as: item
     where:
       all:
-      - fact: [conditional, item]
+      - call: [path.conditional, item]
       - none:
           from: item.visits
           as: visit
@@ -143,7 +143,7 @@ rules:
               where:
                 fact: [complementary, c, guard]
       - not:
-          fact: [early_return, item]
+          call: [path.early_return, item]
       - call: [path.unchecked_success, test, item]
       - call: [path.checked_success, test]
   witness: feasible_path
@@ -153,14 +153,14 @@ rules:
   title: Caught failure
   scope: test
   severity: high
-  observation: true
+  claim: cannot_fail
   select:
     from: test.paths
     as: item
     where:
       all:
-      - fact: [caught_failure, item]
-      - fact: [successful, item]
+      - call: [path.caught_failure, item]
+      - call: [path.successful, test, item]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
@@ -168,7 +168,7 @@ rules:
   title: Check runs on no successful path
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
@@ -182,7 +182,7 @@ rules:
           from: test.paths
           as: p
           where:
-            fact: [successful, p]
+            call: [path.successful, test, p]
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.
@@ -190,7 +190,7 @@ rules:
   title: Checked value comes from an unconfigured double
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -200,14 +200,14 @@ rules:
       - not:
           fact: [interaction, item]
       - fact: [double_derived, item.subject]
-  witness: source_span
+  witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
 - id: T609
   title: Subject is replaced by a double
   scope: test
   severity: high
-  observation: true
+  claim: admits
   select:
     from: test.operations
     as: op
@@ -219,14 +219,14 @@ rules:
           as: patch
           where:
             fact: [replaces, patch, op]
-  witness: source_span
+  witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
 - id: T610
   title: Interaction accepts any arguments
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -245,14 +245,14 @@ rules:
             any:
             - fact: [same, arg, item.subject]
             - fact: [wildcard, arg]
-  witness: source_span
+  witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -261,14 +261,14 @@ rules:
       - fact: [reachable, item]
       - fact: [broad_failure, item]
       - fact: [competing_failure, item]
-  witness: source_span
+  witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
 - id: T627
   title: Expected failure does not say which call fails
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -276,14 +276,14 @@ rules:
       all:
       - fact: [reachable, item]
       - fact: [ambiguous_failure, item]
-  witness: source_span
+  witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.
 - id: T628
   title: Checks run only when a failure is caught
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.paths
     as: route
@@ -292,13 +292,13 @@ rules:
       - fact: [closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
-          fact: [handler_path, route]
+          call: [path.handler_path, route]
       - exists:
           from: test.paths
           as: other
           where:
             all:
-            - fact: [handler_path, other]
+            - call: [path.handler_path, other]
             - exists:
                 from: other.checks
                 as: c
@@ -311,14 +311,14 @@ rules:
   title: Check is not settled before the test returns
   scope: test
   severity: medium
-  observation: true
+  claim: cannot_fail
   select:
     from: test.checks
     as: item
     where:
       all:
       - fact: [reachable, item]
-      - fact: [unsettled, item]
+      - call: [check.unsettled, test, item]
   witness: source_span
   risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.
   advice: Await or return the promise assertion, or join the background goroutine before the test returns.

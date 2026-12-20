@@ -11,13 +11,12 @@ type Review struct {
 
 func (g *Group) Reviews() []Review {
 	type key struct {
-		binding, scope, risk, severity string
-		observation                    bool
+		binding, scope, risk, severity, claim string
 	}
 	index := map[key]int{}
 	var rows []Review
 	for _, f := range g.Findings {
-		k := key{f.Binding, f.Rule.Scope, f.Rule.Risk, f.Rule.Severity, f.Rule.Observation}
+		k := key{f.Binding, f.Rule.Scope, f.Rule.Risk, f.Rule.Severity, f.Rule.Claim}
 		if i, ok := index[k]; ok && k.binding != "" && k.risk != "" {
 			r := &rows[i]
 			if r.Rule.Witness == "source_span" && f.Rule.Witness == "typed_value" {
@@ -46,7 +45,7 @@ func (g *Group) Reviews() []Review {
 		if row.ReplayScope != "" || row.Rule.Witness != "feasible_path" || len(row.loopKeys) != 1 {
 			continue
 		}
-		if primary := leaders[row.loopKeys[0]]; primary != nil && primary.Rule.Severity == row.Rule.Severity && primary.Rule.Observation == row.Rule.Observation {
+		if primary := leaders[row.loopKeys[0]]; primary != nil && primary.Rule.Severity == row.Rule.Severity && primary.Rule.Claim == row.Rule.Claim {
 			primary.Additional = append(primary.Additional, row.Finding)
 			hidden[i] = true
 		}
