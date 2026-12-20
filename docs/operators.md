@@ -49,6 +49,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_before(Change, Value)`
 - `accepts_comparison(Test, Check, ComparisonSubstitute)`
 - `accepts_effect(Test, Operation, EffectSubstitute)`
+- `accepts_empty_collection(Test, Value)`
 - `accepts_family(Family, FamilySubstitute)`
 - `accepts_iteration(Test, Loop)`
 - `accepts_literal(Check, Value)`

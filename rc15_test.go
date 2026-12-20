@@ -88,11 +88,7 @@ func TestRC15VacuousIterationPython(t *testing.T) {
     out = list(xs)
     return out
 `,
-		"conftest.py": `def make_cases():
-    return ["a", "b"]
-`,
 		"test_rc15.py": `from app import normalize
-from conftest import make_cases
 
 def test_for_loop_over_prod():
     for name in normalize(["a"]):
@@ -132,10 +128,6 @@ def test_control_unknown_escape():
     for name in out:
         assert name == "a"
 
-def test_control_conftest_helper():
-    for name in make_cases():
-        assert name == "a"
-
 def test_nonstrict_zip_vacuous():
     got = normalize(["B", "a"])
     for a, b in zip(got, ["b", "a"]):
@@ -145,11 +137,18 @@ def test_control_strict_zip_raises_on_empty():
     got = normalize(["B", "a"])
     for a, b in zip(got, ["b", "a"], strict=True):
         assert a == b
+
+def test_control_shadowed_zip():
+    def zip(a, b):
+        return [(a, b)]
+    got = normalize(["B", "a"])
+    for a, b in zip(got, ["b", "a"]):
+        assert a == b
 `,
 	})
 	assertRC15Results(t, witnesses,
 		[]string{"test_for_loop_over_prod", "test_all_quantifier_over_prod", "test_nonnegative_len_still_vacuous", "test_nonstrict_zip_vacuous"},
-		[]string{"test_control_len_checked", "test_control_len_gt_zero", "test_control_literal_loop", "test_control_any_quantifier", "test_control_unknown_escape", "test_control_conftest_helper", "test_control_strict_zip_raises_on_empty"},
+		[]string{"test_control_len_checked", "test_control_len_gt_zero", "test_control_literal_loop", "test_control_any_quantifier", "test_control_unknown_escape", "test_control_strict_zip_raises_on_empty", "test_control_shadowed_zip"},
 	)
 }
 
@@ -241,10 +240,28 @@ mod tests {
     }
 }
 `,
-		"tests/integration.rs": `fn integration_cases() -> Vec<i32> {
+		"tests/integration.rs": `pub fn normalize_under_tests_path(xs: Vec<i32>) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if x > 0 {
+            out.push(x);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+fn integration_cases() -> Vec<i32> {
     let mut v = Vec::new();
     v.push(1);
     v
+}
+
+#[test]
+fn prod_under_tests_path_still_production() {
+    for x in normalize_under_tests_path(vec![1]) {
+        assert_eq!(x, 1);
+    }
 }
 
 #[test]
@@ -256,7 +273,7 @@ fn control_integration_test_helper() {
 `,
 	})
 	assertRC15Results(t, witnesses,
-		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous"},
+		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production"},
 		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
 	)
 }
@@ -267,8 +284,18 @@ func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
   const out = xs.filter((x) => x.length > 0);
   return out;
 }
+
+export class CustomRunner {
+  forEach(cb: (x: string) => void): void {
+    cb("a");
+  }
+}
+
+export function makeRunner(): CustomRunner {
+  return new CustomRunner();
+}
 `,
-		"app.test.ts": `import { normalize } from "./app";
+		"app.test.ts": `import { normalize, makeRunner } from "./app";
 
 test("foreach_vacuous", () => {
   normalize(["a"]).forEach((x) => {
@@ -291,11 +318,23 @@ test("control_foreach_len_checked", () => {
 test("control_some_quantifier", () => {
   expect(normalize(["a"]).some((x) => x === "a")).toBe(true);
 });
+
+test("control_user_defined_foreach", () => {
+  makeRunner().forEach((x) => {
+    expect(x).toBe("a");
+  });
+});
+
+test("control_async_foreach", () => {
+  normalize(["a"]).forEach(async (x) => {
+    expect(x).toBe("a");
+  });
+});
 `,
 	})
 	assertRC15Results(t, jsWitnesses,
 		[]string{"foreach_vacuous", "every_vacuous"},
-		[]string{"control_foreach_len_checked", "control_some_quantifier"},
+		[]string{"control_foreach_len_checked", "control_some_quantifier", "control_user_defined_foreach", "control_async_foreach"},
 	)
 
 	rbWitnesses := scanRC15Files(t, map[string]string{
@@ -303,12 +342,11 @@ test("control_some_quantifier", () => {
   xs.select { |x| !x.empty? }
 end
 `,
-		"spec/spec_helper.rb": `def fixture_rows
+		"spec/app_spec.rb": `require_relative '../lib/app'
+
+def fixture_rows
   ["a", "b"]
 end
-`,
-		"spec/app_spec.rb": `require_relative '../lib/app'
-require_relative 'spec_helper'
 
 RSpec.describe 'app' do
   it 'each_vacuous' do
@@ -317,7 +355,7 @@ RSpec.describe 'app' do
     end
   end
 
-  it 'control_spec_helper_each' do
+  it 'control_spec_file_helper_each' do
     fixture_rows.each do |x|
       expect(x).to eq("a")
     end
@@ -327,6 +365,6 @@ end
 	})
 	assertRC15Results(t, rbWitnesses,
 		[]string{"app each_vacuous"},
-		[]string{"app control_spec_helper_each"},
+		[]string{"app control_spec_file_helper_each"},
 	)
 }

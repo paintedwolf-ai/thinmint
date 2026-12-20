@@ -258,7 +258,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						}
 					}
 					for _, c := range t.Checks {
-						if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesOver(c.Operands[0].Args[0], val, 0) {
+						if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesEmpty(c.Operands[0].Args[0], val, 0) {
 							related(c.Span)
 						}
 					}

@@ -25,9 +25,98 @@ func (s source) pythonCollections(root *node) []string {
 	return names
 }
 
+// pythonClassifyIteratorCall emits typed iterator semantics directly from the
+// parsed Python call AST and local shadow state.
+func (s source) pythonClassifyIteratorCall(n *node, name string, t *term) {
+	switch name {
+	case "zip":
+		if s.pyShadow["zip"] {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		args := children(field(n, "arguments"))
+		if len(args) == 0 {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		strictMode := "false"
+		var pos []int
+		for i, arg := range args {
+			switch kind(arg) {
+			case "list_splat", "dictionary_splat":
+				t.iterKind = IteratorUnknown
+				return
+			case "keyword_argument":
+				if s.text(field(arg, "name")) != "strict" {
+					t.iterKind = IteratorUnknown
+					return
+				}
+				switch kind(field(arg, "value")) {
+				case "true":
+					strictMode = "true"
+				case "false":
+					strictMode = "false"
+				default:
+					strictMode = "unknown"
+				}
+			default:
+				pos = append(pos, i)
+			}
+		}
+		if len(pos) == 0 {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		t.iterArgIndices = pos
+		switch strictMode {
+		case "true":
+			t.iterKind = IteratorStrictZip
+		case "false":
+			t.iterKind = IteratorShortest
+		default:
+			t.iterKind = IteratorUnknown
+		}
+	case "enumerate", "reversed", "iter":
+		if s.pyShadow[name] {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		args := children(field(n, "arguments"))
+		if len(args) == 0 || !positional(args) {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		if (name == "reversed" || name == "iter") && len(args) != 1 {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		if name == "enumerate" && len(args) > 2 {
+			t.iterKind = IteratorUnknown
+			return
+		}
+		t.iterKind = IteratorPreserving
+		t.iterArgIndices = []int{0}
+	}
+}
+
 func (f *frame) pythonIteration(v *Value, x term) {
 	if v.Origin.Target != "" {
+		if x.iterKind != IteratorNone {
+			v.IterKind = IteratorUnknown
+		}
 		return
+	}
+	if x.iterKind != IteratorNone {
+		if slices.Contains(f.u.params, v.Name) || f.vars[v.Name] != nil || f.p.files[f.u.Path].imports[v.Name] != "" {
+			v.IterKind = IteratorUnknown
+		} else {
+			v.IterKind = x.iterKind
+			for _, idx := range x.iterArgIndices {
+				if idx >= 0 && idx < len(v.Args) {
+					v.IterSources = append(v.IterSources, v.Args[idx])
+				}
+			}
+		}
 	}
 	if x.receiver != "" && len(v.Args) == 0 {
 		switch strings.TrimPrefix(v.Name, x.receiver) {

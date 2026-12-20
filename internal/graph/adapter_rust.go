@@ -1,7 +1,6 @@
 package graph
 
 import (
-	"path/filepath"
 	"strings"
 
 	rs "github.com/tree-sitter/tree-sitter-rust/bindings/go"
@@ -62,7 +61,7 @@ func rustAdapter() *adapter {
 		},
 
 		enrichUnit: func(b *builder, u *unit, n, _ *node) {
-			u.testOnly = rustTestOnlyPath(b.path) || b.source.rustInCfgTest(n)
+			u.testOnly = b.source.rustInCfgTest(n)
 		},
 
 		declHead: func(_ source, n *node) int {
@@ -145,6 +144,24 @@ func rustAdapter() *adapter {
 			}
 			obj := fn.NamedChild(0)
 			method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+			switch method {
+			case "iter", "into_iter", "copied", "cloned", "enumerate", "rev":
+				if len(t.args) == 0 {
+					t.iterKind = IteratorPreserving
+					t.iterRecv = true
+				}
+			case "map", "filter":
+				if len(t.args) == 1 {
+					t.iterKind = IteratorPreserving
+					t.iterRecv = true
+				}
+			case "zip":
+				if len(t.args) == 1 {
+					t.iterKind = IteratorShortest
+					t.iterRecv = true
+					t.iterArgIndices = []int{0}
+				}
+			}
 			if (method == "starts_with" || method == "ends_with") && len(t.args) == 1 {
 				t.name = "." + method
 				t.args = append([]term{s.term(obj, d+1)}, t.args...)
@@ -312,15 +329,25 @@ func rustAdapter() *adapter {
 			return nil
 		},
 
+		onCallValue: func(_ *frame, v *Value, x term) {
+			if v.Origin.Target != "" || x.iterKind == IteratorNone {
+				return
+			}
+			v.IterKind = x.iterKind
+			if x.iterRecv && len(v.Deps) > 0 {
+				v.IterSources = append(v.IterSources, v.Deps[0])
+			}
+			for _, idx := range x.iterArgIndices {
+				if idx >= 0 && idx < len(v.Args) {
+					v.IterSources = append(v.IterSources, v.Args[idx])
+				}
+			}
+		},
+
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
-}
-
-func rustTestOnlyPath(path string) bool {
-	slash := "/" + filepath.ToSlash(path)
-	return strings.Contains(slash, "/tests/")
 }
 
 func (s source) rustInCfgTest(n *node) bool {

@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"strings"
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -19,9 +17,8 @@ const (
 // acceptsEmptyCollection replays the empty collection [] against every modeled
 // check and loop iterator in t. It succeeds only when at least one reachable
 // check iterates or universally quantifies over v, no iterator over v fails
-// when v is empty (e.g. zip(..., strict=True) with a nonempty peer), and every
-// modeled check on v still holds when v is empty. Any unmodeled or uncertain
-// constraint yields Unknown.
+// when v is empty, and every modeled check on v still holds when v is empty.
+// Any unmodeled or uncertain constraint yields Unknown.
 func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 	if t == nil || v == nil || t.Skipped || v.Unknown {
 		return answer{}, query.Unknown
@@ -35,9 +32,9 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 	if v.Origin == nil || !v.Origin.Production {
 		return answer{}, query.False
 	}
-	// Distinguish fixed nonempty case generators (e.g. a zero-argument helper
-	// returning a constant range or literal collection) from production results.
-	if possible, known := graph.EmptyIteration(v); known && !possible && len(v.Origin.Arguments) == 0 {
+	// Fixed nonempty case sources (proven once/multiple without parameter
+	// dependence) cannot produce an empty collection.
+	if possible, known := graph.EmptyIteration(v); known && !possible {
 		return answer{}, query.False
 	}
 
@@ -72,7 +69,7 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 			hasVacuousCheck = true
 			continue
 		}
-		if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesOver(c.Operands[0].Args[0], v, 0) {
+		if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesEmpty(c.Operands[0].Args[0], v, 0) {
 			switch universal(c) {
 			case query.True:
 				hasVacuousCheck = true
@@ -115,12 +112,41 @@ func (a *arena) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
 	if guard.Unknown {
 		return loopUnknownOnEmpty
 	}
-	if iteratesOver(guard, v, 0) {
+	if guard == v {
 		return loopEmptyOnEmpty
 	}
-	if guard.Kind == "call" && (guard.Origin == nil || guard.Origin.Target == "") {
-		if outcome, matched := zipEmptyBehavior(guard, v); matched {
-			return outcome
+	switch guard.IterKind {
+	case graph.IteratorPreserving:
+		if len(guard.IterSources) == 1 && iteratesEmpty(guard.IterSources[0], v, 0) {
+			return loopEmptyOnEmpty
+		}
+	case graph.IteratorShortest:
+		for _, src := range guard.IterSources {
+			if iteratesEmpty(src, v, 0) {
+				return loopEmptyOnEmpty
+			}
+		}
+	case graph.IteratorStrictZip:
+		hasV := false
+		hasNonemptyPeer := false
+		for _, src := range guard.IterSources {
+			if iteratesEmpty(src, v, 0) {
+				hasV = true
+				continue
+			}
+			if possible, known := graph.EmptyIteration(src); known && !possible {
+				hasNonemptyPeer = true
+			}
+		}
+		if hasV {
+			if hasNonemptyPeer {
+				return loopRaisesOnEmpty
+			}
+			return loopUnknownOnEmpty
+		}
+	case graph.IteratorUnknown:
+		if a.depends(guard, v) != query.False {
+			return loopUnknownOnEmpty
 		}
 	}
 	dep := a.depends(guard, v)
@@ -138,64 +164,24 @@ func (a *arena) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
 	return loopUnknownOnEmpty
 }
 
-func zipEmptyBehavior(guard, v *graph.Value) (emptyLoopOutcome, bool) {
-	if guard.Name == "zip" {
-		hasV := false
-		strictMode := "false"
-		hasNonemptyPeer := false
-		for _, arg := range guard.Args {
-			raw := strings.TrimSpace(arg.Raw)
-			if strings.HasPrefix(raw, "*") {
-				return loopUnknownOnEmpty, true
+func iteratesEmpty(iterable, v *graph.Value, depth int) bool {
+	if iterable == nil || v == nil || iterable.Unknown || depth > 8 {
+		return false
+	}
+	if iterable == v {
+		return true
+	}
+	switch iterable.IterKind {
+	case graph.IteratorPreserving:
+		return len(iterable.IterSources) == 1 && iteratesEmpty(iterable.IterSources[0], v, depth+1)
+	case graph.IteratorShortest:
+		for _, src := range iterable.IterSources {
+			if iteratesEmpty(src, v, depth+1) {
+				return true
 			}
-			if eq := strings.IndexByte(raw, '='); eq > 0 {
-				key := strings.TrimSpace(raw[:eq])
-				val := strings.TrimSpace(raw[eq+1:])
-				if key == "strict" {
-					switch val {
-					case "True":
-						strictMode = "true"
-					case "False":
-						strictMode = "false"
-					default:
-						strictMode = "unknown"
-					}
-					continue
-				}
-				return loopUnknownOnEmpty, true
-			}
-			if iteratesOver(arg, v, 0) {
-				hasV = true
-				continue
-			}
-			if possible, known := graph.EmptyIteration(arg); known && !possible {
-				hasNonemptyPeer = true
-			}
-		}
-		if !hasV {
-			return loopIndependent, false
-		}
-		switch strictMode {
-		case "true":
-			if hasNonemptyPeer {
-				return loopRaisesOnEmpty, true
-			}
-			return loopUnknownOnEmpty, true
-		case "false":
-			return loopEmptyOnEmpty, true
-		default:
-			return loopUnknownOnEmpty, true
 		}
 	}
-	if dot := strings.LastIndexByte(guard.Name, '.'); dot >= 0 && guard.Name[dot+1:] == "zip" {
-		if len(guard.Deps) > 0 && iteratesOver(guard.Deps[0], v, 0) {
-			return loopEmptyOnEmpty, true
-		}
-		if len(guard.Args) >= 1 && iteratesOver(guard.Args[0], v, 0) {
-			return loopEmptyOnEmpty, true
-		}
-	}
-	return loopIndependent, false
+	return false
 }
 
 func (a *arena) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
@@ -231,36 +217,4 @@ func replayEmptyCheck(c *graph.Check, v *graph.Value, empty answer) query.Truth 
 		return p.eval(number(0))
 	}
 	return query.Unknown
-}
-
-func iteratesOver(iterable, v *graph.Value, depth int) bool {
-	if iterable == nil || v == nil || iterable.Unknown || depth > 8 {
-		return false
-	}
-	if iterable == v {
-		return true
-	}
-	if iterable.Kind != "call" {
-		return false
-	}
-	if iterable.Origin != nil && iterable.Origin.Target != "" {
-		return false
-	}
-	switch iterable.Name {
-	case "iter", "enumerate", "reversed", "list", "tuple", "sorted", "set",
-		"Object.entries", "Object.keys", "Object.values":
-		return len(iterable.Args) == 1 && iteratesOver(iterable.Args[0], v, depth+1)
-	}
-	if dot := strings.LastIndexByte(iterable.Name, '.'); dot >= 0 {
-		switch iterable.Name[dot+1:] {
-		case "iter", "into_iter", "copied", "cloned", "enumerate", "rev", "map", "filter", "values", "keys", "entries":
-			if len(iterable.Deps) > 0 && iteratesOver(iterable.Deps[0], v, depth+1) {
-				return true
-			}
-			if len(iterable.Args) == 1 && iteratesOver(iterable.Args[0], v, depth+1) {
-				return true
-			}
-		}
-	}
-	return false
 }

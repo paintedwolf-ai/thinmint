@@ -2,7 +2,6 @@ package graph
 
 import (
 	"crypto/sha256"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,19 +15,6 @@ var (
 	goExample       = regexp.MustCompile(`^Example(?:[^a-z]|$)`)
 	goExampleOutput = regexp.MustCompile(`(?im)^[ \t]*//[ \t]*(?:Unordered[ \t]+)?output:`)
 )
-
-func testSupportFile(path string) bool {
-	slash := "/" + filepath.ToSlash(path)
-	base := filepath.Base(slash)
-	if strings.EqualFold(base, "conftest.py") || base == "spec_helper.rb" || base == "test_helper.rb" {
-		return true
-	}
-	switch strings.ToLower(filepath.Ext(base)) {
-	case ".h", ".hpp", ".hxx", ".hh":
-		return strings.Contains(slash, "/test/") || strings.Contains(slash, "/tests/")
-	}
-	return false
-}
 
 func (s source) preceding(n *node) string {
 	var a []string
@@ -152,7 +138,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if body == nil || name == "" {
 		return
 	}
-	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, testOnly: !b.adapter.inlineTests && (b.tests || testSupportFile(b.path)), async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
+	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, testOnly: !b.adapter.inlineTests && b.tests, async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
 	if int(body.EndByte()) > u.End {
 		u.End = int(body.EndByte())
 	}

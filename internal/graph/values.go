@@ -333,6 +333,9 @@ func (f *frame) call(v *Value) {
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
 	o.Production = !target.test && !target.helper && !target.testOnly
+	if target.returnsArray && v.Type == "" {
+		v.Type = "array"
+	}
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
 	arityBad := len(target.params) != len(v.Args)
@@ -867,7 +870,15 @@ func (f *frame) run(events []event) {
 			f.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
-			l := &Loop{Items: e.expr == "items" && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			if e.expr == "foreach" && inst.guard.Kind != "collection" && inst.guard.Type != "array" {
+				// Without proven array/collection receiver evidence, .forEach
+				// may be a user-defined method; preserve uncertainty.
+				o := &Operation{Span: e.at, Name: "forEach", Arguments: []*Value{inst.guard}, Unknown: true}
+				f.test.Operations = append(f.test.Operations, o)
+				f.test.callUnknown("unverified forEach receiver", e.at, o, []*Value{inst.guard})
+				break
+			}
+			l := &Loop{Items: (e.expr == "items" || e.expr == "foreach") && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
