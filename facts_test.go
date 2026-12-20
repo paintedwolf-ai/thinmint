@@ -650,13 +650,14 @@ rules:
 				t.Fatalf("clear input with expect=%s: expected got=clear failure, got %+v", exp, rep)
 			}
 		}
-		// Unknown input (rule depends on observations_complete which is unknown on unresolved helper):
-		// only expect=unknown passes; flipping ONLY expect to clear or match MUST fail!
+		// Unknown input: isolate the uncertain predicate (observations_complete) on the selected
+		// producer so the conjunction evaluates to true && unknown == unknown.
+		// Flipping ONLY expect to clear or match MUST fail!
 		mkUnknownRule := func(expect string) string {
 			return `schema: thinmint.rules/v1
 rules:
   - id: Ex02
-    title: Unchecked production op
+    title: Producer with uncertain observation completeness
     scope: test
     severity: low
     claim: cannot_fail
@@ -667,7 +668,6 @@ rules:
         all:
           - fact: [production, op]
           - fact: [observations_complete, op]
-          - fact: [closed_checks, test]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -697,6 +697,57 @@ rules:
 			}
 			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "unknown") {
 				t.Fatalf("unknown input with expect=%s: expected got=unknown failure, got %+v", exp, rep)
+			}
+		}
+
+		// Separate false-and-unknown control: closed_checks returns definite false on
+		// unknown_helper(val), so all(true, unknown, false) settles to false (clear),
+		// proving declarations with unknowns are NOT blindly forced to unknown.
+		mkFalseAndUnknownRule := func(expect string) string {
+			return `schema: thinmint.rules/v1
+rules:
+  - id: Ex02Settled
+    title: Conjunction settled by definite false despite unknown sibling
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - fact: [observations_complete, op]
+          - fact: [closed_checks, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: settled_clear
+        surface: py
+        expect: ` + expect + `
+        files:
+          prod.py: |
+            def compute(x):
+                return x + 1
+          test_unk.py: |
+            from prod import compute
+            def test_u():
+                val = compute(1)
+                unknown_helper(val)
+`
+		}
+		for _, exp := range []string{"clear", "unknown"} {
+			rep, err := engine.TestRuleExamples(compileOne(t, mkFalseAndUnknownRule(exp)), engine.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPass := exp == "clear"
+			if (rep.Passed == 1) != wantPass {
+				t.Fatalf("false-and-unknown input with expect=%s: got %+v", exp, rep)
+			}
+			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "clear") {
+				t.Fatalf("false-and-unknown input with expect=%s: expected got=clear failure, got %+v", exp, rep)
 			}
 		}
 	})
