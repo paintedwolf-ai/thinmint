@@ -54,7 +54,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T639"}})
+	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T639"}, Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,11 +194,11 @@ func TestRC15RustProductionAttributionAndReplay(t *testing.T) {
 	res := scanRC15Files(t, map[string]string{
 		"src/weekday_set.rs": `pub struct WeekdaySet(u8);
 
-pub fn normalize(xs: Vec<i32>) -> Vec<i32> {
+pub fn normalize(xs: &[i32]) -> Vec<i32> {
     let mut out = Vec::new();
     for x in xs {
-        if x > 0 {
-            out.push(x);
+        if *x > 0 {
+            out.push(*x);
         }
     }
     out
@@ -230,20 +230,20 @@ mod tests {
 
     #[test]
     fn prod_loop_vacuous() {
-        for x in normalize(vec![1]) {
+        for x in normalize(&[1]) {
             assert_eq!(x, 1);
         }
     }
 
     #[test]
     fn prod_all_quantifier_vacuous() {
-        let out = normalize(vec![1]);
+        let out = normalize(&[1]);
         assert!(out.iter().all(|x| *x > 0));
     }
 
     #[test]
     fn control_prod_len_checked() {
-        let out = normalize(vec![1]);
+        let out = normalize(&[1]);
         assert_eq!(out.len(), 1);
         for x in out {
             assert_eq!(x, 1);
@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn control_prod_any_quantifier() {
-        let out = normalize(vec![1]);
+        let out = normalize(&[1]);
         assert!(out.iter().any(|x| *x > 0));
     }
 
@@ -279,18 +279,18 @@ mod tests {
 
     #[test]
     fn control_unresolved_zip_method_abstains() {
-        let out = normalize(vec![1]);
-        for (a, b) in out.zip(vec![1]) {
+        let out = normalize(&[1]);
+        for (a, b) in out.zip(&[1]) {
             assert_eq!(a, b);
         }
     }
 }
 `,
-		"tests/integration.rs": `pub fn normalize_under_tests_path(xs: Vec<i32>) -> Vec<i32> {
+		"tests/integration.rs": `pub fn normalize_under_tests_path(xs: &[i32]) -> Vec<i32> {
     let mut out = Vec::new();
     for x in xs {
-        if x > 0 {
-            out.push(x);
+        if *x > 0 {
+            out.push(*x);
         }
     }
     out
@@ -305,7 +305,7 @@ fn integration_cases() -> Vec<i32> {
 
 #[test]
 fn prod_under_tests_path_still_production() {
-    for x in normalize_under_tests_path(vec![1]) {
+    for x in normalize_under_tests_path(&[1]) {
         assert_eq!(x, 1);
     }
 }

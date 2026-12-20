@@ -876,7 +876,7 @@ func (f *frame) run(events []event) {
 				o := &Operation{Span: e.at, Name: "forEach", Arguments: []*Value{inst.guard}, Unknown: true}
 				f.test.Operations = append(f.test.Operations, o)
 				f.test.callUnknown("unverified forEach receiver", e.at, o, []*Value{inst.guard})
-				break
+				continue
 			}
 			l := &Loop{Items: (e.expr == "items" || e.expr == "foreach") && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
