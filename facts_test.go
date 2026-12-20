@@ -1008,8 +1008,8 @@ def test_t637_ctrl():
 				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
 					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
 			}
-			if tc.rule == "T625" && !hasDiff(diff, "Check", "empty_input", "", query.True, query.False) {
-				t.Fatalf("T625: expected Check.empty_input true->false alongside Check.universal; got diffs=%+v warnings=%+v",
+			if tc.rule == "T625" && !hasDiff(diff, "Check", "empty_input", "", query.True, query.Unknown) {
+				t.Fatalf("T625: expected Check.empty_input true->unknown alongside Check.universal; got diffs=%+v warnings=%+v",
 					diff.Diffs, diff.Warnings)
 			}
 		})
