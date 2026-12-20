@@ -221,7 +221,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		want, ok = literal(v)
 		v = c.Operands[1]
 	}
-	return v, constraint{op, want}, ok
+	return v, constraint{op: op, want: want}, ok
 }
 func implies(a, b *graph.Check) query.Truth {
 	x, l, ok := lower(a)
