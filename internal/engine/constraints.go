@@ -450,8 +450,46 @@ func normalizedTypeKind(raw string) string {
 		return "number"
 	case "list", "array", "vec", "slice":
 		return "collection"
+	case "dict", "map", "object":
+		return "object"
 	case "bool", "boolean":
 		return "bool"
+	}
+	return ""
+}
+
+func inferredValueType(v *graph.Value) string {
+	if v == nil || v.Unknown {
+		return ""
+	}
+	if v.Type != "" {
+		return v.Type
+	}
+	switch v.Kind {
+	case "collection", "text", "number", "bool", "object":
+		return v.Kind
+	case "expression":
+		switch v.Name {
+		case "-", "*", "/", "%":
+			return "number"
+		}
+	case "call":
+		switch v.Name {
+		case "list", "tuple", "set", "frozenset":
+			return "collection"
+		case "dict":
+			return "object"
+		case "str":
+			return "text"
+		case "int", "float":
+			return "number"
+		case "bool":
+			return "bool"
+		}
+	}
+	raw := strings.TrimSpace(v.Raw)
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+		return "collection"
 	}
 	return ""
 }
@@ -460,17 +498,17 @@ func subjectType(subject *graph.Value) string {
 	if subject == nil {
 		return ""
 	}
-	if subject.Type != "" {
-		return subject.Type
+	if k := inferredValueType(subject); k != "" {
+		return k
 	}
 	if subject.Origin != nil && subject.Origin.Returned != nil {
-		ret := subject.Origin.Returned
-		if ret.Type != "" {
-			return ret.Type
+		if k := inferredValueType(subject.Origin.Returned); k != "" {
+			return k
 		}
-		switch ret.Kind {
-		case "collection", "text", "number", "bool":
-			return ret.Kind
+	}
+	if subject.Origin != nil && len(subject.Deps) > 0 {
+		if k := inferredValueType(subject.Deps[len(subject.Deps)-1]); k != "" {
+			return k
 		}
 	}
 	return ""
@@ -573,6 +611,8 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 		return out
 	case "bool":
 		return []answer{{Kind: "bool", Raw: "false"}, {Kind: "bool", Raw: "true"}}
+	case "object":
+		return []answer{{Kind: "object", Raw: "{}"}}
 	}
 	return nil
 }
@@ -651,6 +691,12 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		}
 		p, ok := lowerCheckOnSubject(c, subject)
 		if !ok {
+			// A pure type check on a projected member of an object (e.g.
+			// typeof p.name == "string" alongside typeof p == "object") still
+			// admits any object whose field has that type; content checks do not.
+			if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 && c.Operands[0] != nil && c.Operands[0].Kind == "member" && normalizedTypeKind(c.Operands[1].Raw) != "" {
+				continue
+			}
 			return answer{}, false
 		}
 		if p.op == "type" {

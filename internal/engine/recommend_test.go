@@ -301,8 +301,8 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 
 func TestReplayAlternativeSoundness(t *testing.T) {
 	makeSizeCheck := func(subj *graph.Value, kind string, n string) *graph.Check {
-		sizeVal := &graph.Value{Kind: "size", Name: "len", Args: []*graph.Value{subj}, Deps: []*graph.Value{subj}}
-		numVal := &graph.Value{Kind: "number", Raw: n, Type: "number"}
+		sizeVal := &graph.Value{Span: graph.Span{Path: "test_a.py"}, Kind: "call", Name: "len", Args: []*graph.Value{subj}, Deps: []*graph.Value{subj}}
+		numVal := &graph.Value{Span: graph.Span{Path: "test_a.py"}, Kind: "number", Raw: n, Type: "number"}
 		return &graph.Check{Kind: kind, Operands: []*graph.Value{sizeVal, numVal}}
 	}
 
