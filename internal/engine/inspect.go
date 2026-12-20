@@ -1767,7 +1767,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				fail(got, "")
 				continue
 			}
-			needWitness := ex.Witness != "" || ex.WitnessType != "" || ex.WitnessValue != nil
+			needWitness := ex.WitnessType != "" || ex.WitnessValue != nil
 			if got == "match" && (ex.Span != "" || needWitness) {
 				matchedEvidence := false
 				for _, f := range findings {
@@ -1777,9 +1777,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						if f.Witness == nil {
 							witnessOK = false
 						} else {
-							if ex.Witness != "" && f.Witness.Type != ex.Witness && f.Witness.Value != ex.Witness && !strings.Contains(f.Witness.Value, ex.Witness) {
-								witnessOK = false
-							}
 							if ex.WitnessType != "" && f.Witness.Type != ex.WitnessType {
 								witnessOK = false
 							}
@@ -1802,7 +1799,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						}
 						gotDesc = append(gotDesc, fmt.Sprintf("%s:%d%s", f.Span.Path, f.Span.Line, w))
 					}
-					fail("evidence_mismatch", fmt.Sprintf("want span=%q witness=%q witness_type=%q; got [%s]", ex.Span, ex.Witness, ex.WitnessType, strings.Join(gotDesc, "; ")))
+					wantVal := "<any>"
+					if ex.WitnessValue != nil {
+						wantVal = fmt.Sprintf("%q", *ex.WitnessValue)
+					}
+					fail("evidence_mismatch", fmt.Sprintf("want span=%q witness_type=%q witness_value=%s; got [%s]", ex.Span, ex.WitnessType, wantVal, strings.Join(gotDesc, "; ")))
 					continue
 				}
 			}

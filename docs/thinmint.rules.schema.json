@@ -2071,9 +2071,6 @@
               "target": {
                 "$ref": "#/$defs/text"
               },
-              "witness": {
-                "$ref": "#/$defs/text"
-              },
               "witness_type": {
                 "$ref": "#/$defs/text"
               },

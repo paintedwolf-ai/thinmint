@@ -207,7 +207,7 @@ func (c *compiler) define(s *syntax, kind string) {
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect before files target span witness witness_type witness_value")
+				item.keys("name surface expect before files target span witness_type witness_value")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -242,9 +242,6 @@ func (c *compiler) define(s *syntax, kind string) {
 				}
 				if sp := item.object["span"]; sp != nil {
 					ex.Span = sp.str()
-				}
-				if w := item.object["witness"]; w != nil {
-					ex.Witness = w.str()
 				}
 				if wt := item.object["witness_type"]; wt != nil {
 					ex.WitnessType = wt.str()

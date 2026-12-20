@@ -103,7 +103,8 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness: observation_trace
+    span: test_shape.py:4
+    witness_type: observation_trace
     files:
       prod.py: |
         def compute(x):

@@ -1380,7 +1380,7 @@ rules:
       - name: wrong_witness
         surface: py
         expect: match
-        witness: nonexistent_witness_value
+        witness_value: nonexistent_witness_value
         files:
           test_py.py: |
             def test_c():
@@ -1513,7 +1513,8 @@ rules:
 		}
 
 		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string
-		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes").
+		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes")
+		// AND MUST fail when witness_value is only a substring of the real f.Witness.Value.
 		proseOnlyYAML := `schema: thinmint.rules/v1
 rules:
   - id: ProseWitness
@@ -1533,7 +1534,16 @@ rules:
       - name: prose_only_must_fail
         surface: py
         expect: match
-        witness: "True"
+        witness_value: "True"
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+      - name: substring_must_fail
+        surface: py
+        expect: match
+        witness_type: source_span
+        witness_value: literal boolean
         files:
           test_c.py: |
             def test_c():
@@ -1542,7 +1552,7 @@ rules:
         surface: py
         expect: match
         witness_type: source_span
-        witness: literal boolean constant always passes
+        witness_value: literal boolean constant always passes
         files:
           test_c.py: |
             def test_c():
@@ -1552,8 +1562,10 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rep.Total != 2 || rep.Passed != 1 || len(rep.Failures) != 1 || rep.Failures[0].Example != "prose_only_must_fail" || rep.Failures[0].Got != "evidence_mismatch" {
-			t.Fatalf("expected prose_only_must_fail=evidence_mismatch and structured_witness_passes=pass, got %+v", rep)
+		if rep.Total != 3 || rep.Passed != 1 || len(rep.Failures) != 2 ||
+			rep.Failures[0].Example != "prose_only_must_fail" || rep.Failures[0].Got != "evidence_mismatch" ||
+			rep.Failures[1].Example != "substring_must_fail" || rep.Failures[1].Got != "evidence_mismatch" {
+			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
 		}
 	})
 }

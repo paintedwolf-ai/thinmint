@@ -30,7 +30,6 @@ type Example struct {
 	Files        map[string]string `json:"files"`
 	Target       string            `json:"target,omitempty"`
 	Span         string            `json:"span,omitempty"`
-	Witness      string            `json:"witness,omitempty"`
 	WitnessType  string            `json:"witness_type,omitempty"`
 	WitnessValue *string           `json:"witness_value,omitempty"`
 }

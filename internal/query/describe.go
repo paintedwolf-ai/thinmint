@@ -307,7 +307,6 @@ func (r Registry) Schema() []byte {
 		"files":         obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
 		"target":        ref("text"),
 		"span":          ref("text"),
-		"witness":       ref("text"),
 		"witness_type":  ref("text"),
 		"witness_value": obj{"type": "string"},
 	}, "name", "surface", "expect", "files")
