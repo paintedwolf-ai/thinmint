@@ -77,7 +77,7 @@ func (t *Test) markTruncatingLoops() {
 		}
 		constrained := false
 		for _, c := range t.Checks {
-			if c.Idle || c.Inert {
+			if t.IsIdle(c) || c.Inert {
 				continue
 			}
 			if c.Kind == "length" && len(c.Operands) > 0 && c.Operands[0] == dyn {

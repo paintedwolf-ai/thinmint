@@ -20,6 +20,7 @@ type arena struct {
 	reach            map[*graph.Value]closure
 	nodes            map[any]*node
 	byID             map[string]*node
+	checkOwner       map[*graph.Check]*graph.Test
 	answers          map[string]answer
 	n                int
 	limited          bool
@@ -33,7 +34,17 @@ type change struct {
 }
 
 func newArena() *arena {
-	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, answers: map[string]answer{}}
+	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, checkOwner: map[*graph.Check]*graph.Test{}, answers: map[string]answer{}}
+}
+
+func (a *arena) isIdle(c *graph.Check) bool {
+	if a == nil || c == nil {
+		return false
+	}
+	if t := a.checkOwner[c]; t != nil {
+		return t.IsIdle(c)
+	}
+	return false
 }
 func (a *arena) make(kind string, x any) *node {
 	a.n++
@@ -181,9 +192,27 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Loop", v)
 		a.field(n, "element", v.Element)
 		n.Fields["checks"] = many(a, v.Checks)
+	case *graph.Region:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Region", v)
+		a.field(n, "parent", v.Parent)
+		n.Fields["checks"] = many(a, v.Checks)
+		n.Fields["operations"] = many(a, v.Operations)
+		n.Fields["exits"] = many(a, v.Exits)
+	case *graph.Exit:
+		if v == nil {
+			return nil
+		}
+		n = a.make("Exit", v)
+		a.field(n, "region", v.Region)
 	case *graph.Test:
 		if v == nil {
 			return nil
+		}
+		for _, c := range v.Checks {
+			a.checkOwner[c] = v
 		}
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
@@ -218,6 +247,8 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["paths"] = many(a, modeledPaths(v))
+		n.Fields["regions"] = many(a, v.Regions)
+		n.Fields["exits"] = many(a, v.Exits)
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:

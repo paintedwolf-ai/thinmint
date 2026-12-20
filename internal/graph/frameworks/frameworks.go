@@ -11,8 +11,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Effects form the closed vocabulary a name can have.
@@ -286,18 +284,18 @@ func (s *Set) HasEntry(surface string, match func(Entry) bool) bool {
 //go:embed tables/*.yaml
 var builtin embed.FS
 
-var sources = func() []query.Source {
+var sources = func() []source {
 	entries, err := builtin.ReadDir("tables")
 	if err != nil {
 		panic(err)
 	}
-	var out []query.Source
+	var out []source
 	for _, e := range entries {
 		data, err := builtin.ReadFile(path.Join("tables", e.Name()))
 		if err != nil {
 			panic(err)
 		}
-		out = append(out, query.Source{Name: "frameworks/" + e.Name(), Data: data})
+		out = append(out, source{name: "frameworks/" + e.Name(), data: data})
 	}
 	return out
 }()
@@ -318,21 +316,21 @@ func Load(p string) (*Set, error) {
 	if p == "" {
 		return defaults, nil
 	}
-	extra, err := query.Load(p)
+	extra, err := loadSources(p)
 	if err != nil {
 		return nil, err
 	}
 	return build(append(slices.Clone(sources), extra...))
 }
 
-func build(sources []query.Source) (*Set, error) {
+func build(sources []source) (*Set, error) {
 	h := sha256.New()
 	set := &Set{}
 	seen := map[string]string{}
 	bound := map[string]string{}
 	for _, src := range sources {
-		fmt.Fprintf(h, "%d:%s%d:%s", len(src.Name), src.Name, len(src.Data), src.Data)
-		doc, err := query.Decode(src)
+		fmt.Fprintf(h, "%d:%s%d:%s", len(src.name), src.name, len(src.data), src.data)
+		doc, err := decodeSource(src)
 		if err != nil {
 			return nil, err
 		}
@@ -340,11 +338,11 @@ func build(sources []query.Source) (*Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		t.Source = src.Name
+		t.Source = src.name
 		if prior, dup := seen[t.Framework]; dup {
 			return nil, doc.Errorf("framework %q already declared in %s", t.Framework, prior)
 		}
-		seen[t.Framework] = src.Name
+		seen[t.Framework] = src.name
 		for _, s := range t.Surfaces {
 			for _, b := range t.Bindings {
 				key := s + "\x00" + b.Kind + "\x00" + b.Value + "\x00" + b.Export
@@ -361,18 +359,18 @@ func build(sources []query.Source) (*Set, error) {
 }
 
 type fields struct {
-	doc  query.Document
+	doc  *document
 	used map[string]bool
 }
 
-func object(doc query.Document) (*fields, error) {
+func object(doc *document) (*fields, error) {
 	if !doc.IsObject() {
 		return nil, doc.Errorf("expected an object")
 	}
 	return &fields{doc: doc, used: map[string]bool{}}, nil
 }
 
-func (f *fields) get(key string) (query.Document, bool) {
+func (f *fields) get(key string) (*document, bool) {
 	f.used[key] = true
 	return f.doc.Field(key)
 }
@@ -433,14 +431,14 @@ func (f *fields) close() error {
 	return nil
 }
 
-func oneOf(doc query.Document, key, v string, allowed []string) error {
+func oneOf(doc *document, key, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
 		return doc.Errorf("unknown %s %q", key, v)
 	}
 	return nil
 }
 
-func table(doc query.Document) (*Table, error) {
+func table(doc *document) (*Table, error) {
 	f, err := object(doc)
 	if err != nil {
 		return nil, err
@@ -489,7 +487,7 @@ func table(doc query.Document) (*Table, error) {
 	return t, f.close()
 }
 
-func binding(doc query.Document) (Binding, error) {
+func binding(doc *document) (Binding, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Binding{}, err
@@ -538,7 +536,7 @@ func binding(doc query.Document) (Binding, error) {
 	return b, f.close()
 }
 
-func entry(doc query.Document) (Entry, error) {
+func entry(doc *document) (Entry, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Entry{}, err

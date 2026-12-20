@@ -247,7 +247,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "reachable":
-			if v.Idle {
+			if a.isIdle(v) {
 				return query.False
 			}
 			if v.Kind == "condition" || v.Inert {
@@ -349,6 +349,31 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(scalarTree(other.(*graph.Value), v.Results[0], 0))
 		case "transforms":
 			return truth(v.Transforms)
+		}
+	case *graph.Region:
+		if name == "region_kind" {
+			return truth(v.Kind == other.(string))
+		}
+	case *graph.Exit:
+		switch name {
+		case "exit_kind":
+			return truth(v.Kind == other.(string))
+		case "unconditional_exit":
+			return truth(v.Unconditional)
+		case "precedes_in_region":
+			chk := other.(*graph.Check)
+			if v.Region == nil || chk == nil {
+				return query.False
+			}
+			owner := a.checkOwner[chk]
+			if owner == nil {
+				return query.Unknown
+			}
+			ord := owner.CheckOrder(chk)
+			if ord < 0 {
+				return query.False
+			}
+			return truth(slices.Contains(v.Region.Checks, chk) && v.Order < ord)
 		}
 	case *graph.Path:
 		if v.Unknown {

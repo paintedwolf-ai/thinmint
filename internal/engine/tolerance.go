@@ -22,8 +22,8 @@ func parseFloatLiteral(v *graph.Value) (float64, bool) {
 	return 0, false
 }
 
-func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol float64, ok bool) {
-	if c == nil || c.Idle || c.Inert || len(c.Operands) < 2 {
+func approxSpec(t *graph.Test, c *graph.Check) (actual *graph.Value, expected, absTol, relTol float64, ok bool) {
+	if c == nil || t.IsIdle(c) || c.Inert || len(c.Operands) < 2 {
 		return nil, 0, 0, 0, false
 	}
 	if c.Kind == "allclose" && len(c.Operands) >= 3 {
@@ -80,7 +80,7 @@ func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol f
 }
 
 func wideTolerance(t *graph.Test, c *graph.Check) bool {
-	actual, expected, absTol, relTol, ok := approxSpec(c)
+	actual, expected, absTol, relTol, ok := approxSpec(t, c)
 	if !ok || actual == nil || actual.Origin == nil || !actual.Origin.Production {
 		return false
 	}
@@ -166,7 +166,7 @@ func equivalentOperations(a, b *graph.Operation) query.Truth {
 }
 
 func normalizedEquality(t *graph.Test, c *graph.Check) bool {
-	if c == nil || c.Idle || c.Inert || c.Kind != "equal" || len(c.Operands) != 2 {
+	if c == nil || t.IsIdle(c) || c.Inert || c.Kind != "equal" || len(c.Operands) != 2 {
 		return false
 	}
 	inner, normKind := normalizedInner(c.Operands[0])
@@ -183,7 +183,7 @@ func normalizedEquality(t *graph.Test, c *graph.Check) bool {
 	// Withhold when another check constrains size (for set), element order, or
 	// checks an equivalent call directly without normalization.
 	for _, other := range t.Checks {
-		if other == c || other.Idle || other.Inert {
+		if other == c || t.IsIdle(other) || other.Inert {
 			continue
 		}
 		if other.Kind == "equal" && len(other.Operands) >= 2 {

@@ -20,10 +20,14 @@ func Registry() query.Registry {
 			"PairSubstitute":        {"constant", "swapped"},
 			"EffectSubstitute":      {"omit_write"},
 			"ComparisonSubstitute":  {"both_missing"},
+			"RegionKind":            {"body", "branch", "loop", "handler", "cleanup", "helper", "uninvoked"},
+			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
-			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
+			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
+			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
+			"Exit":                  {"region": "Region"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value"},
 			"CheckPair":             {"left": "Check", "right": "Check"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation"},
@@ -85,6 +89,10 @@ func Registry() query.Registry {
 	add("direct_operands same_spelling positive_constant", "Check")
 	add("same", "T", "T")
 	add("contains", "[]T", "T")
+	add("region_kind", "Region", "RegionKind")
+	add("exit_kind", "Exit", "ExitKind")
+	add("unconditional_exit", "Exit")
+	add("precedes_in_region", "Exit", "Check")
 	add("depends_on same_origin same_value projects_from", "Value", "Value")
 	add("boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure unsettled tracked_expectation", "Check")
 	add("error_result literal immutable tracked_read killed text empty_value boolean number wildcard double_derived ambient", "Value")
@@ -124,7 +132,8 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 		}
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
-		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark")
+		"reachable", "successful", "equality_branch", "early_return", "conditional", "caught_failure", "handler_path", "joint_path", "unsettled", "lenient_mark",
+		"region_kind", "exit_kind", "unconditional_exit", "precedes_in_region")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",

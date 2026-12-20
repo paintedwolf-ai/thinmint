@@ -819,6 +819,29 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "exit_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "return",
+                    "throw",
+                    "fail",
+                    "skip",
+                    "break",
+                    "continue"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "file_constant"
                 },
                 {
@@ -1330,6 +1353,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "precedes_in_region"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1408,6 +1447,30 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "region_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "body",
+                    "branch",
+                    "loop",
+                    "handler",
+                    "cleanup",
+                    "helper",
+                    "uninvoked"
+                  ]
                 }
               ],
               "type": "array"
@@ -1855,6 +1918,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "unconditional_exit"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "universal"
                 },
                 {
@@ -1982,6 +2058,7 @@
                 "CheckPair",
                 "ConstraintObservation",
                 "Effect",
+                "Exit",
                 "Family",
                 "Loop",
                 "LoopVisit",
@@ -1990,6 +2067,7 @@
                 "Operation",
                 "Output",
                 "Path",
+                "Region",
                 "Slice",
                 "Summary",
                 "Test",

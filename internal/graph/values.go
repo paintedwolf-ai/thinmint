@@ -591,7 +591,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
 	if e.competingFailure.Path != "" {
 		sp := e.competingFailure
 		c.CompetingFailure = &sp
@@ -630,7 +630,9 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	if !e.idle {
+	if e.idle {
+		f.test.MarkIdle(c)
+	} else {
 		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
 	}
 }

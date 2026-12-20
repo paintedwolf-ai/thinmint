@@ -103,7 +103,7 @@ func valueDependsOn(v, target *Value) bool {
 
 func hasCheckStep(steps []instruction) bool {
 	for _, s := range steps {
-		if s.op == "check" && s.check != nil && !s.check.Idle && !s.check.Inert {
+		if s.op == "check" && s.check != nil && !s.check.Inert {
 			return true
 		}
 		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
@@ -131,7 +131,7 @@ func (t *Test) clearCheckedCaughtFailures() {
 			continue
 		}
 		for _, other := range t.Checks {
-			if other == c || other.Idle || other.Inert {
+			if other == c || t.IsIdle(other) || other.Inert {
 				continue
 			}
 			for _, op := range other.Operands {

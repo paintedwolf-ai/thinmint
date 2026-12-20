@@ -33,14 +33,71 @@ type Test struct {
 	Operations                        []*Operation
 	Loops                             []*Loop
 	Paths                             []*Path
+	Regions                           []*Region
+	Exits                             []*Exit
 	Parameters                        []*Value
+	idleChecks                        map[*Check]bool
+	checkOrder                        map[*Check]int
+}
+
+// Region is a lexical or dynamic scope inside a test declaration.
+type Region struct {
+	Kind       string // body, branch, loop, handler, cleanup, helper, uninvoked
+	Parent     *Region
+	Span       Span
+	Order      int
+	Checks     []*Check
+	Operations []*Operation
+	Exits      []*Exit
+}
+
+// Exit is a control transfer leaving a region.
+type Exit struct {
+	Kind          string // return, throw, fail, skip, break, continue
+	Region        *Region
+	Span          Span
+	Order         int
+	Unconditional bool
+}
+
+// MarkIdle records c inside an uninvoked region so it is excluded from active
+// control paths without storing detector state on Check.
+func (t *Test) MarkIdle(c *Check) {
+	if t == nil || c == nil {
+		return
+	}
+	if t.idleChecks == nil {
+		t.idleChecks = map[*Check]bool{}
+	}
+	t.idleChecks[c] = true
+	t.Regions = append(t.Regions, &Region{
+		Kind:   "uninvoked",
+		Span:   c.Span,
+		Order:  len(t.Regions),
+		Checks: []*Check{c},
+	})
+}
+
+// IsIdle reports whether c belongs to an uninvoked or post-exit idle region.
+func (t *Test) IsIdle(c *Check) bool {
+	return t != nil && t.idleChecks[c]
+}
+
+// CheckOrder returns the pre-order sequence position of c inside its region, or -1.
+func (t *Test) CheckOrder(c *Check) int {
+	if t == nil || t.checkOrder == nil {
+		return -1
+	}
+	if pos, ok := t.checkOrder[c]; ok {
+		return pos
+	}
+	return -1
 }
 
 type Check struct {
 	CallSite              Span
 	Fatal                 bool
 	Inert                 bool
-	Idle                  bool
 	Unsettled             bool
 	BroadFailure          bool
 	AmbiguousFailure      bool

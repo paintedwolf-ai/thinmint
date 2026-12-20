@@ -223,8 +223,97 @@ func (w *walker) finish(cleanup []instruction, r route, catch bool) []route {
 	return states
 }
 
+// buildRegions emits typed Regions and Exits from the lowered instruction tree
+// across all surfaces.
+func (t *Test) buildRegions(block []instruction) {
+	order := len(t.Regions)
+	if t.checkOrder == nil {
+		t.checkOrder = map[*Check]int{}
+	}
+	root := &Region{Kind: "body", Span: t.Span, Order: order}
+	order++
+	t.Regions = append(t.Regions, root)
+
+	var walk func(reg *Region, ins []instruction, unconditional bool)
+	walk = func(reg *Region, ins []instruction, unconditional bool) {
+		for _, i := range ins {
+			if i.operation != nil {
+				reg.Operations = append(reg.Operations, i.operation)
+				continue
+			}
+			switch i.op {
+			case "check":
+				if i.check != nil {
+					t.checkOrder[i.check] = order
+					order++
+					reg.Checks = append(reg.Checks, i.check)
+				}
+			case "return", "fail", "skip", "throw", "break", "continue":
+				ex := &Exit{
+					Kind:          i.op,
+					Region:        reg,
+					Span:          i.at,
+					Order:         order,
+					Unconditional: unconditional,
+				}
+				order++
+				reg.Exits = append(reg.Exits, ex)
+				t.Exits = append(t.Exits, ex)
+			case "if":
+				if len(i.body) > 0 {
+					br := &Region{Kind: "branch", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, br)
+					walk(br, i.body, false)
+				}
+				if len(i.other) > 0 {
+					br := &Region{Kind: "branch", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, br)
+					walk(br, i.other, false)
+				}
+			case "loop":
+				lp := &Region{Kind: "loop", Parent: reg, Span: i.at, Order: order}
+				order++
+				t.Regions = append(t.Regions, lp)
+				walk(lp, i.body, false)
+			case "try":
+				walk(reg, i.body, unconditional)
+				if len(i.other) > 0 {
+					h := &Region{Kind: "handler", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, h)
+					walk(h, i.other, false)
+				}
+				if len(i.cleanup) > 0 {
+					cl := &Region{Kind: "cleanup", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, cl)
+					walk(cl, i.cleanup, unconditional)
+				}
+			case "defer":
+				if len(i.body) > 0 {
+					cl := &Region{Kind: "cleanup", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, cl)
+					walk(cl, i.body, unconditional)
+				}
+			case "helper":
+				if len(i.body) > 0 {
+					hp := &Region{Kind: "helper", Parent: reg, Span: i.at, Order: order}
+					order++
+					t.Regions = append(t.Regions, hp)
+					walk(hp, i.body, unconditional)
+				}
+			}
+		}
+	}
+	walk(root, block, true)
+}
+
 // routes builds paths for every declaration without a declaration unknown.
 func (t *Test) routes(block []instruction) {
+	t.buildRegions(block)
 	if t.Skipped || t.Widest() == DeclarationExtent {
 		return
 	}
