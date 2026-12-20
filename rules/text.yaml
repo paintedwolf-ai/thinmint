@@ -29,6 +29,13 @@ rules:
     files:
       test_edge.py: |
         def test_x():
+            assert normalize("old a") == "new a"
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_edge.py: |
+        def test_x():
             assert normalize("old a").startswith("new")
 - id: T690
   title: Reordered and duplicated fragments both pass

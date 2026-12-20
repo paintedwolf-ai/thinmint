@@ -38,6 +38,19 @@ rules:
       test_render.py: |
         def test_render():
             old = render(1)
+            assert len(old) == 2
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(1)
+            assert value == "ab"
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
             assert old == "ab"
     files:
       test_render.py: |
@@ -70,6 +83,29 @@ rules:
   - name: go_control
     surface: go
     expect: clear
+    before:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            old := render(1)
+            if len(old) != 2 {
+                t.Fatal()
+            }
+        }
+    files:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            value := render(1)
+            if value != "ab" {
+                t.Fatal()
+            }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
     before:
       render_test.go: |
         package demo
@@ -115,6 +151,23 @@ rules:
         #[test]
         fn render_test() {
             let old = render(1);
+            assert_eq!(old.len(), 2);
+        }
+    files:
+      render.rs: |
+        #[test]
+        fn render_test() {
+            let value = render(1);
+            assert_eq!(value, "ab");
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    before:
+      render.rs: |
+        #[test]
+        fn render_test() {
+            let old = render(1);
             assert_eq!(old, "ab");
         }
     files:
@@ -142,6 +195,21 @@ rules:
   - name: ts_control
     surface: ts
     expect: clear
+    before:
+      render.test.ts: |
+        it("render", () => {
+          const old = render(1);
+          expect(old.length).toBe(2);
+        });
+    files:
+      render.test.ts: |
+        it("render", () => {
+          const value = render(1);
+          expect(value).toEqual("ab");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
     before:
       render.test.ts: |
         it("render", () => {

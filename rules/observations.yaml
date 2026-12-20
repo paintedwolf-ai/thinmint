@@ -87,6 +87,14 @@ rules:
       test_bound.py: |
         def test_case():
             rows = fetch()
+            assert rows == [1, 2]
+  - name: py_order_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_bound.py: |
+        def test_case():
+            rows = fetch()
             assert len(rows) < 4
             assert len(rows) > 0
   - name: py_unknown

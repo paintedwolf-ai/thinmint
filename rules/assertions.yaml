@@ -65,7 +65,12 @@ rules:
     surface: js
     expect: match
     files:
+      prod.js: |
+        export function tag(x) {
+          return x + "!";
+        }
       test_t103.test.js: |
+        import { tag } from "./prod.js";
         test("presence", () => {
           expect(tag("a")).toBeDefined();
         });
@@ -73,7 +78,12 @@ rules:
     surface: js
     expect: clear
     files:
+      prod.js: |
+        export function tag(x) {
+          return x + "!";
+        }
       test_t103.test.js: |
+        import { tag } from "./prod.js";
         test("value", () => {
           expect(tag("a")).toBe("a!");
         });
