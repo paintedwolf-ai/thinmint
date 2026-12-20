@@ -259,8 +259,8 @@ rules:
     where:
       all:
       - fact: [reachable, item]
-      - fact: [broad_failure, item]
-      - fact: [competing_failure, item]
+      - call: [check.broad_failure, test, item]
+      - call: [check.competing_failure, test, item]
   witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
@@ -275,7 +275,7 @@ rules:
     where:
       all:
       - fact: [reachable, item]
-      - fact: [ambiguous_failure, item]
+      - call: [check.ambiguous_failure, test, item]
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.

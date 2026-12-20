@@ -67,8 +67,13 @@ var allowedPathFields = map[string]bool{
 }
 
 var forbiddenEventFields = map[string]bool{
-	"idle":      true,
-	"unsettled": true,
+	"idle":                  true,
+	"unsettled":             true,
+	"bare":                  true,
+	"broadFailure":          true,
+	"ambiguousFailure":      true,
+	"competingFailure":      true,
+	"competingFailureLabel": true,
 }
 
 var forbiddenAdapterIdentNames = map[string]bool{
@@ -170,14 +175,6 @@ var Family = invariants.Family{
 			Name: "adapter-fields-are-model-fields",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/graph", "Check"),
-			},
-			Exempt: []invariants.Exemption{
-				{Key: "Check.Inert", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.BroadFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.AmbiguousFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.CompetingFailure", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.CompetingFailureLabel", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
-				{Key: "Check.Bare", Reason: "FM03: detector flag to be replaced by role-based primitive facts"},
 			},
 			Check: func(r *invariants.Run) {
 				checkStruct := func(structName string, allowed map[string]bool, requireAll bool) int {

@@ -2,7 +2,6 @@ package graph
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -73,7 +72,8 @@ func (b *builder) pythonBroadExpectedFailure(mgr *node) bool {
 	return isRootFailureType(entry, b.text(firstPos))
 }
 
-func valueDependsOn(v, target *Value) bool {
+// ValueDependsOn reports whether v transitively depends on target via Deps or Args.
+func ValueDependsOn(v, target *Value) bool {
 	if v == nil || target == nil {
 		return false
 	}
@@ -103,7 +103,7 @@ func valueDependsOn(v, target *Value) bool {
 
 func hasCheckStep(steps []instruction) bool {
 	for _, s := range steps {
-		if s.op == "check" && s.check != nil && !s.check.Inert {
+		if s.op == "check" && s.check != nil && s.check.Kind != "inert" {
 			return true
 		}
 		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
@@ -125,26 +125,26 @@ func hasCallStep(steps []instruction) bool {
 	return false
 }
 
-func (t *Test) clearCheckedCaughtFailures() {
-	for _, c := range t.Checks {
-		if !c.BroadFailure || c.Caught == nil {
+// IsBroadFailure derives whether c is a root expected-failure check whose
+// caught failure value is not inspected by any other reachable non-inert check.
+func (t *Test) IsBroadFailure(c *Check) bool {
+	if t == nil || c == nil || c.Kind != "throws" || c.Variant != "root_failure" {
+		return false
+	}
+	if c.Caught == nil {
+		return true
+	}
+	for _, other := range t.Checks {
+		if other == c || t.IsIdle(other) || other.Kind == "inert" {
 			continue
 		}
-		for _, other := range t.Checks {
-			if other == c || t.IsIdle(other) || other.Inert {
-				continue
-			}
-			for _, op := range other.Operands {
-				if valueDependsOn(op, c.Caught) {
-					c.BroadFailure = false
-					break
-				}
-			}
-			if !c.BroadFailure {
-				break
+		for _, op := range other.Operands {
+			if ValueDependsOn(op, c.Caught) {
+				return false
 			}
 		}
 	}
+	return true
 }
 
 func collectFailureExits(s source, body *node) []Span {
@@ -228,7 +228,7 @@ func findCompetingInValue(v *Value, root *Operation) (Span, string, bool) {
 	return Span{}, "", false
 }
 
-func findCompetingInOperation(p *program, caller *unit, op *Operation) (Span, string, bool) {
+func findCompetingInOperation(op *Operation) (Span, string, bool) {
 	if op == nil {
 		return Span{}, "", false
 	}
@@ -243,81 +243,75 @@ func findCompetingInOperation(p *program, caller *unit, op *Operation) (Span, st
 			return sp, lbl, true
 		}
 	}
-	if op.Target != "" && p != nil {
-		if target := p.unitByTarget(op.Target); target != nil {
-			if len(target.failureExits) >= 2 {
-				return target.failureExits[1], target.name + " second failure exit", true
-			}
-		}
+	if len(op.FailureExits) >= 2 {
+		return op.FailureExits[1], op.Name + " second failure exit", true
 	}
 	return Span{}, "", false
 }
 
-func (p *program) unitByTarget(target string) *unit {
-	i := strings.LastIndexByte(target, ':')
-	if i <= 0 {
-		return nil
+// CompetingFailure derives a second failure site inside c's expected-failure
+// scope from typed expected_failure Regions, Operations, Operands, and
+// resolved callee FailureExits without storing detector conclusions on Check.
+func (t *Test) CompetingFailure(c *Check) (*Span, string) {
+	if t == nil || c == nil || c.Kind != "throws" {
+		return nil, ""
 	}
-	path := target[:i]
-	m, ok := p.files[path]
-	if !ok {
-		return nil
-	}
-	want := target[i+1:]
-	for j := range m.defs {
-		u := &m.defs[j]
-		if strconv.Itoa(u.Start) == want {
-			return u
-		}
-	}
-	return nil
-}
-
-func (t *Test) resolveCompetingFailures(p *program, u *unit) {
-	for _, c := range t.Checks {
-		if !c.BroadFailure || c.CompetingFailure != nil {
+	// 1. Check operations inside any expected_failure region owning c.
+	for _, r := range t.Regions {
+		if r.Kind != "expected_failure" || !slices.Contains(r.Checks, c) {
 			continue
 		}
-		if c.Expr == "should_panic" {
-			var mayFail []*Operation
-			for _, op := range t.Operations {
-				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail = append(mayFail, op)
-				}
+		var mayFail []*Operation
+		for _, op := range r.Operations {
+			if !op.Total && !op.Pure && !op.MockSetup {
+				mayFail = append(mayFail, op)
 			}
-			if len(mayFail) >= 2 {
-				sp := mayFail[1].Span
-				c.CompetingFailure = &sp
-				c.CompetingFailureLabel = mayFail[1].Name
-				continue
-			}
-			if len(mayFail) == 1 {
-				if sp, lbl, ok := findCompetingInOperation(p, u, mayFail[0]); ok {
-					c.CompetingFailure = &sp
-					c.CompetingFailureLabel = lbl
-				}
-			}
-			continue
 		}
-		for _, operand := range c.Operands {
-			if operand == nil {
-				continue
-			}
-			if operand.Kind == "exception" && len(operand.Args) == 1 && operand.Args[0] != nil {
-				operand = operand.Args[0]
-			}
-			if operand.Origin != nil {
-				if sp, lbl, ok := findCompetingInOperation(p, u, operand.Origin); ok {
-					c.CompetingFailure = &sp
-					c.CompetingFailureLabel = lbl
-					break
-				}
-			}
-			if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
-				c.CompetingFailure = &sp
-				c.CompetingFailureLabel = lbl
-				break
+		if len(mayFail) >= 2 {
+			sp := mayFail[1].Span
+			return &sp, mayFail[1].Name
+		}
+		if len(mayFail) == 1 {
+			if sp, lbl, ok := findCompetingInOperation(mayFail[0]); ok {
+				return &sp, lbl
 			}
 		}
 	}
+	// 2. Attribute-level expected panic covers the test body's operations.
+	if c.Expr == "should_panic" {
+		var mayFail []*Operation
+		for _, op := range t.Operations {
+			if !op.Total && !op.Pure && !op.MockSetup {
+				mayFail = append(mayFail, op)
+			}
+		}
+		if len(mayFail) >= 2 {
+			sp := mayFail[1].Span
+			return &sp, mayFail[1].Name
+		}
+		if len(mayFail) == 1 {
+			if sp, lbl, ok := findCompetingInOperation(mayFail[0]); ok {
+				return &sp, lbl
+			}
+		}
+		return nil, ""
+	}
+	// 3. Direct operand call with nested fallible argument or multi-exit callee.
+	for _, operand := range c.Operands {
+		if operand == nil {
+			continue
+		}
+		if operand.Kind == "exception" && len(operand.Args) == 1 && operand.Args[0] != nil {
+			operand = operand.Args[0]
+		}
+		if operand.Origin != nil {
+			if sp, lbl, ok := findCompetingInOperation(operand.Origin); ok {
+				return &sp, lbl
+			}
+		}
+		if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
+			return &sp, lbl
+		}
+	}
+	return nil, ""
 }

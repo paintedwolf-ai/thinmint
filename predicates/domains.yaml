@@ -6,6 +6,60 @@ predicates:
     all:
     - fact: [universal, c]
     - fact: [empty_input, c]
+- name: check.broad_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [root_failure, c]
+    - not:
+        exists:
+          from: t.checks
+          as: other
+          where:
+            all:
+            - fact: [reachable, other]
+            - not:
+                fact: [inert, other]
+            - fact: [inspects_caught, other, c]
+- name: check.ambiguous_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    exists:
+      from: t.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, expected_failure]
+        - fact: [block_region, r]
+        - fact: [contains, r.checks, c]
+        - exists:
+            from: r.operations
+            as: op1
+            where:
+              all:
+              - not:
+                  fact: [total, op1]
+              - not:
+                  fact: [pure, op1]
+              - not:
+                  fact: [mock_setup, op1]
+              - exists:
+                  from: r.operations
+                  as: op2
+                  where:
+                    all:
+                    - not:
+                        fact: [total, op2]
+                    - not:
+                        fact: [pure, op2]
+                    - not:
+                        fact: [mock_setup, op2]
+                    - not:
+                        fact: [same, op1, op2]
+- name: check.competing_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    fact: [competing_failure_site, c]
 - name: constraint.dominates
   params: [{t: Test}, {c: Check}]
   where:

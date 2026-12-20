@@ -119,19 +119,13 @@ func (t *Test) CheckOrder(c *Check) int {
 }
 
 type Check struct {
-	CallSite              Span
-	Fatal                 bool
-	Inert                 bool
-	BroadFailure          bool
-	AmbiguousFailure      bool
-	CompetingFailure      *Span
-	CompetingFailureLabel string
-	Caught                *Value
+	CallSite Span
+	Fatal    bool
+	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span
 	Kind, Expr, Variant string
-	Bare                bool
 	Operands, Controls  []*Value
 	Message             *Value
 	Original            []string
@@ -196,6 +190,7 @@ type Operation struct {
 	Name, Target, PatchTarget                                           string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
+	FailureExits                                                        []Span
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
 }
 

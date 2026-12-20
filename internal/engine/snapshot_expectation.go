@@ -58,7 +58,7 @@ func snapshotExpectationRewritten(old, current *snapshot, t *graph.Test) bool {
 	}
 	hasSnap := false
 	for _, c := range t.Checks {
-		if t.IsIdle(c) || c.Inert {
+		if t.IsIdle(c) || c.Kind == "inert" {
 			continue
 		}
 		if c.Variant != "snapshot" {

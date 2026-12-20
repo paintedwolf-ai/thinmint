@@ -197,12 +197,12 @@ type Path struct {
 	t.Run("reintroducing superseded detector flags on event fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/graph/syntax.go": "package graph\n\ntype event struct {\n\tidle      bool\n\tunsettled bool\n}\n",
+			"internal/graph/syntax.go": "package graph\n\ntype event struct {\n\tidle                  bool\n\tunsettled             bool\n\tbare                  bool\n\tbroadFailure          bool\n\tambiguousFailure      bool\n\tcompetingFailure      Span\n\tcompetingFailureLabel string\n}\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.Expect(t, res, snibtest.Violates, 7)
 	})
 }
 

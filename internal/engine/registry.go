@@ -79,7 +79,7 @@ func Registry() query.Registry {
 
 	// Region & Exit primitives.
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
-	add(FactClassPrimitive, "settled", "Region")
+	add(FactClassPrimitive, "settled block_region", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
@@ -91,9 +91,10 @@ func Registry() query.Registry {
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
-	add(FactClassPrimitive, "direct_operands same_spelling", "Check")
+	add(FactClassPrimitive, "direct_operands same_spelling root_failure competing_failure_site", "Check")
+	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
-	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure tracked_expectation", "Check")
+	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert tracked_expectation", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
 	add(FactClassDerivable, "implies paired lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect verifies_invocation", "Check", "Operation")
@@ -193,11 +194,11 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	}
 	set("What can stop a test early", "Control-flow reachability and early termination.", "branches or calls are incomplete",
 		"reachable", "equality_branch", "joint_path", "lenient_mark", "skipped",
-		"region_kind", "settled", "exit_kind", "unconditional_exit", "exit_caught", "precedes_in_region")
+		"region_kind", "settled", "block_region", "exit_kind", "unconditional_exit", "exit_caught", "precedes_in_region")
 	set("What a check compares", "Assertion operator, operands, and strength.", "assertion roles are unmodeled",
 		"check_kind", "establishes", "equality", "presence", "membership", "pattern", "truthiness", "ordering", "boundary", "excludes",
 		"pattern_message", "direct_operands", "same_spelling", "positive_constant", "inert", "universal", "empty_input",
-		"broad_failure", "competing_failure", "ambiguous_failure", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance",
+		"root_failure", "inspects_caught", "competing_failure_site", "tracked_expectation", "complementary", "accepts_literal", "wide_tolerance",
 		"normalized_equality", "implies", "paired", "lost_oracle", "independently_constrains", "consistent")
 	set("Where a value came from", "Value origins, dataflow dependencies, and projections.", "calls or aliases are unresolved",
 		"depends_on", "same_origin", "same_value", "projects_from", "same_view", "message_of", "identity_projection",

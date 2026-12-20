@@ -360,7 +360,7 @@ func (t *Test) buildRegions(block []instruction) {
 					walk(hp, i.body, unconditional)
 				}
 			case "expected_failure":
-				ef := &Region{Kind: "expected_failure", Parent: reg, Span: i.at, Order: order}
+				ef := &Region{Kind: "expected_failure", Variant: i.expr, Parent: reg, Span: i.at, Order: order}
 				order++
 				i.region = ef
 				t.Regions = append(t.Regions, ef)

@@ -325,7 +325,6 @@ func applyReexport(e fw.Entry, ev event) event {
 		}
 	}
 	x.name = e.Kind
-	x.bare = e.Bare
 	switch {
 	case e.Rest:
 		x.args = args
@@ -480,15 +479,19 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	if aliasName != "" {
 		aliasNames = []string{aliasName}
 	}
+	failureVariant := ""
+	if broad {
+		failureVariant = "root_failure"
+	}
 	if len(infos) == 1 && infos[0].alias == nil && singleCall != nil && b.isBroadExceptionCall(infos[0].mgr) {
 		c := b.failureExit(singleCall)
 		c.at = at
 		c.expr = b.text(n)
-		c.broadFailure = broad
+		c.variant = failureVariant
 		return []event{{op: "region", expr: "expected_failure", at: at, body: []event{c}}}
 	}
 	if singleCall != nil {
-		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, args: []term{b.term(singleCall, 0)}}
+		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, args: []term{b.term(singleCall, 0)}}
 		return append(asBindings, event{op: "region", expr: "expected_failure", at: at, body: []event{c}})
 	}
 	bodyEvents := sub(bodyNode)
@@ -498,7 +501,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			break
 		}
 	}
-	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, body: bodyEvents})
+	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, body: bodyEvents})
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

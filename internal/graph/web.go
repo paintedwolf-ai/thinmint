@@ -115,12 +115,12 @@ func (s source) webExpect(n *node) (event, bool) {
 			check.args = nil
 		}
 	}
+	var expectedFailureCalls []event
 	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
 		matcherArgs := children(field(n, "arguments"))
 		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
-			check.broadFailure = true
+			check.variant = "root_failure"
 			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
-				var calls []*node
 				body := field(actual, "body")
 				if body != nil {
 					traverse(body, func(c *node) bool {
@@ -128,20 +128,24 @@ func (s source) webExpect(n *node) (event, bool) {
 							return false
 						}
 						if kind(c) == "call_expression" {
-							calls = append(calls, c)
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", at: s.span(c), args: []term{s.term(c, 0)}})
 						}
 						return true
 					})
-				}
-				if len(calls) >= 2 {
-					check.competingFailure = s.span(calls[1])
-					check.competingFailureLabel = s.text(calls[1])
 				}
 			}
 		}
 	}
 	check.at = s.span(n)
 	check.expr = s.text(n)
+	if len(expectedFailureCalls) > 0 {
+		regionBody := append([]event{check}, expectedFailureCalls...)
+		regionEv := event{op: "region", expr: "expected_failure", variant: "closure", at: check.at, body: regionBody}
+		if detachedPromise {
+			return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{regionEv}}, true
+		}
+		return regionEv, true
+	}
 	if detachedPromise {
 		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
 	}

@@ -65,8 +65,6 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	}
 	f.run(u.instructions())
 	t.markTruncatingLoops()
-	t.resolveCompetingFailures(p, u)
-	t.clearCheckedCaughtFailures()
 	t.routes(f.steps)
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
@@ -337,6 +335,7 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
+	o.FailureExits = target.failureExits
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -603,12 +602,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Operands: ops}
-	if e.competingFailure.Path != "" {
-		sp := e.competingFailure
-		c.CompetingFailure = &sp
-		c.CompetingFailureLabel = e.competingFailureLabel
-	}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, Operands: ops}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}
@@ -889,34 +883,11 @@ func (f *frame) run(events []event) {
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
 			continue
 		case "with_expected":
-			checkIdx := len(f.test.Checks)
-			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
-			opStart := len(f.test.Operations)
 			stepStart := len(f.steps)
+			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
 			f.run(e.body)
 			bodySteps := slices.Clone(f.steps[stepStart:])
-			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", at: e.at, body: bodySteps})
-			var mayFail []*Operation
-			for _, op := range f.test.Operations[opStart:] {
-				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail = append(mayFail, op)
-				}
-			}
-			if len(mayFail) >= 2 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				c.AmbiguousFailure = true
-				sp := mayFail[1].Span
-				c.CompetingFailure = &sp
-				c.CompetingFailureLabel = mayFail[1].Name
-			} else if len(mayFail) == 1 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				if c.BroadFailure && c.CompetingFailure == nil {
-					if sp, label, ok := findCompetingInOperation(f.p, f.u, mayFail[0]); ok {
-						c.CompetingFailure = &sp
-						c.CompetingFailureLabel = label
-					}
-				}
-			}
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})
 			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0
