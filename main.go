@@ -66,6 +66,9 @@ func run(args []string) error {
 	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
 	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
 	format := fs.String("format", "text", cli.FlagUsage("format"))
+	entityFilter := fs.String("entity", "", cli.FlagUsage("entity"))
+	factFilter := fs.String("fact", "", cli.FlagUsage("fact"))
+	diffMode := fs.Bool("diff", false, cli.FlagUsage("diff"))
 	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
 	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
 	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
@@ -88,6 +91,40 @@ func run(args []string) error {
 			return errors.New(usage)
 		}
 		fmt.Print(describeFrameworks(conventions))
+		return nil
+	}
+	if cmd == "facts" {
+		o.Frameworks = conventions
+		if *diffMode {
+			if len(rest) != 2 {
+				return errors.New("facts --diff requires two PATH::TEST arguments")
+			}
+			left, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			right, err := engine.InspectFacts(o, rest[1], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			diff := engine.DiffFacts(left, right)
+			if *format == "json" {
+				return json.NewEncoder(os.Stdout).Encode(diff)
+			}
+			writeFactDiff(os.Stdout, diff)
+			return nil
+		}
+		if len(rest) != 1 {
+			return errors.New("facts requires one PATH::TEST argument")
+		}
+		rep, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+		if err != nil {
+			return err
+		}
+		if *format == "json" {
+			return json.NewEncoder(os.Stdout).Encode(rep)
+		}
+		writeFactReport(os.Stdout, rep)
 		return nil
 	}
 	if cmd == "languages" {
@@ -266,4 +303,61 @@ func describeFrameworks(s *frameworks.Set) string {
 		}
 	}
 	return b.String()
+}
+
+func writeFactReport(w io.Writer, rep *engine.FactReport) {
+	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
+	for _, e := range rep.Entities {
+		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		if e.Truncated {
+			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
+		}
+		for _, u := range e.Unknowns {
+			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+		}
+		for _, f := range e.Facts {
+			if f.Arg != "" {
+				fmt.Fprintf(w, "  %s(%s) = %s\n", f.Name, f.Arg, f.Truth)
+			} else {
+				fmt.Fprintf(w, "  %s = %s\n", f.Name, f.Truth)
+			}
+		}
+	}
+	if len(rep.Warnings) > 0 {
+		fmt.Fprintln(w, "\nWarnings:")
+		for _, warn := range rep.Warnings {
+			fmt.Fprintf(w, "  %s\n", terminal(warn))
+		}
+	}
+	if len(rep.Unknowns) > 0 {
+		fmt.Fprintln(w, "\nUnknowns:")
+		for _, u := range rep.Unknowns {
+			if u.Extent != "" {
+				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			}
+		}
+	}
+}
+
+func writeFactDiff(w io.Writer, d *engine.FactDiff) {
+	fmt.Fprintf(w, "diff %s vs %s\n", terminal(d.Left), terminal(d.Right))
+	for _, warn := range d.Warnings {
+		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
+	}
+	for _, u := range d.Unmatched {
+		fmt.Fprintf(w, "  unmatched (%s): %s#%d %s\n", u.Side, u.Kind, u.Index, terminal(u.Label))
+	}
+	for _, row := range d.Diffs {
+		name := row.Fact
+		if row.Arg != "" {
+			name += "(" + row.Arg + ")"
+		}
+		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
+		if row.Shifted {
+			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
+		}
+		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
+	}
 }
