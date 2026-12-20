@@ -204,6 +204,30 @@ pub fn normalize(xs: &[i32]) -> Vec<i32> {
     out
 }
 
+pub fn normalize_vec(xs: Vec<i32>) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if x > 0 {
+            out.push(x);
+        }
+    }
+    out
+}
+
+pub struct PairStream;
+
+impl PairStream {
+    pub fn zip(&self, _peer: &[i32]) -> Vec<(i32, i32)> {
+        let mut out = Vec::new();
+        out.push((1, 1));
+        out
+    }
+}
+
+pub fn make_stream() -> PairStream {
+    PairStream
+}
+
 pub fn fixed_cases() -> impl Iterator<Item = u8> {
     (0b0000_0000..0b1000_0000).map(|x| x)
 }
@@ -220,7 +244,7 @@ impl WeekdaySet {
 
 #[cfg(test)]
 mod tests {
-    use super::{WeekdaySet, normalize, fixed_cases};
+    use super::{WeekdaySet, normalize, normalize_vec, fixed_cases, make_stream};
 
     impl WeekdaySet {
         fn iter_all() -> impl Iterator<Item = Self> {
@@ -278,9 +302,18 @@ mod tests {
     }
 
     #[test]
+    fn control_vec_macro_input_abstains() {
+        // vec![1] is an unmodeled Rust macro invocation; preserve uncertainty.
+        for x in normalize_vec(vec![1]) {
+            assert_eq!(x, 1);
+        }
+    }
+
+    #[test]
     fn control_unresolved_zip_method_abstains() {
-        let out = normalize(&[1]);
-        for (a, b) in out.zip(&[1]) {
+        // Custom PairStream::zip is not std::iter::Iterator::zip; preserve uncertainty.
+        let stream = make_stream();
+        for (a, b) in stream.zip(&[1]) {
             assert_eq!(a, b);
         }
     }
@@ -321,7 +354,7 @@ fn control_integration_test_helper() {
 	assertRC15Results(t, res,
 		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production"},
 		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
-		[]string{"control_unresolved_zip_method_abstains"},
+		[]string{"control_vec_macro_input_abstains", "control_unresolved_zip_method_abstains"},
 	)
 }
 
