@@ -8,6 +8,8 @@ type FactMeta struct {
 	Question    string
 	Description string
 	UnknownWhen string
+	Capability  string
+	Surfaces    []string
 }
 
 type Registry struct {
@@ -21,13 +23,16 @@ type Registry struct {
 
 // Example is an inline inert test case carried by a rule.
 type Example struct {
-	Name    string            `json:"name"`
-	Surface string            `json:"surface"`
-	Expect  string            `json:"expect"` // "match", "clear", or "unknown"
-	Files   map[string]string `json:"files"`
-	Target  string            `json:"target,omitempty"`
-	Span    string            `json:"span,omitempty"`
-	Witness string            `json:"witness,omitempty"`
+	Name         string            `json:"name"`
+	Surface      string            `json:"surface"`
+	Expect       string            `json:"expect"` // "match", "clear", or "unknown"
+	Before       map[string]string `json:"before,omitempty"`
+	Files        map[string]string `json:"files"`
+	Target       string            `json:"target,omitempty"`
+	Span         string            `json:"span,omitempty"`
+	Witness      string            `json:"witness,omitempty"`
+	WitnessType  string            `json:"witness_type,omitempty"`
+	WitnessValue *string           `json:"witness_value,omitempty"`
 }
 
 type Node struct {

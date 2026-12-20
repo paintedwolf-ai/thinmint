@@ -207,7 +207,7 @@ func (c *compiler) define(s *syntax, kind string) {
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect files target span witness")
+				item.keys("name surface expect before files target span witness witness_type witness_value")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -220,6 +220,15 @@ func (c *compiler) define(s *syntax, kind string) {
 				seenEx[ex.Name] = true
 				if !slices.Contains([]string{"match", "clear", "unknown"}, ex.Expect) {
 					item.get("expect").fail("example expect must be match, clear, or unknown")
+				}
+				if beforeNode := item.object["before"]; beforeNode != nil {
+					if len(beforeNode.object) == 0 {
+						beforeNode.fail("example before must be a non-empty map")
+					}
+					ex.Before = map[string]string{}
+					for fpath, bodyNode := range beforeNode.object {
+						ex.Before[fpath] = bodyNode.str()
+					}
 				}
 				filesNode := item.get("files")
 				if len(filesNode.object) == 0 {
@@ -236,6 +245,16 @@ func (c *compiler) define(s *syntax, kind string) {
 				}
 				if w := item.object["witness"]; w != nil {
 					ex.Witness = w.str()
+				}
+				if wt := item.object["witness_type"]; wt != nil {
+					ex.WitnessType = wt.str()
+				}
+				if wv := item.object["witness_value"]; wv != nil {
+					v, ok := wv.scalar.(string)
+					if !ok {
+						wv.fail("example witness_value must be a string")
+					}
+					ex.WitnessValue = &v
 				}
 				r.Examples = append(r.Examples, ex)
 			}

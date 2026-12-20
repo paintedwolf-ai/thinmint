@@ -1471,20 +1471,38 @@ type ExampleTestReport struct {
 // TestRuleExamples runs every inline example on every rule in p in memory,
 // without touching disk or executing scanned code. Outcomes (match, clear,
 // unknown) are derived independently for ONLY the selected rule and target
-// declaration under production scope and evidence semantics.
+// declaration under production scope (test, assertion, family, change) and
+// structured witness semantics, checked against the capability matrix.
 func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	conventions := o.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	validSurfaces := map[string]bool{}
-	for _, s := range graph.Surfaces() {
-		validSurfaces[s.Name] = true
+	reg := Registry()
+	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
+	for _, s := range graph.SurfacesWith(conventions) {
+		surfaceCaps[s.Name] = s.Capabilities
 	}
 	rep := &ExampleTestReport{}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
+		}
+		if o.RequireExamples && len(rule.Examples) == 0 {
+			rep.Total++
+			rep.Failures = append(rep.Failures, ExampleFailure{
+				RuleID: rule.ID,
+				Expect: "examples",
+				Got:    "no_examples",
+				Detail: "rule has no inline examples",
+			})
+			continue
+		}
+		reqCaps := map[string]bool{}
+		for _, f := range p.RulePositiveFacts(rule.ID) {
+			if meta, ok := reg.FactDocs[f]; ok && meta.Capability != "" {
+				reqCaps[meta.Capability] = true
+			}
 		}
 		for _, ex := range rule.Examples {
 			rep.Total++
@@ -1498,37 +1516,52 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  detail,
 				})
 			}
-			if !validSurfaces[ex.Surface] {
+			caps, ok := surfaceCaps[ex.Surface]
+			if !ok {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-
-			idx := &graph.Index{Frameworks: conventions}
-			tracked := map[string]bool{}
-			paths := make([]string, 0, len(ex.Files))
-			normFiles := make(map[string]string, len(ex.Files))
-			for rawPath, body := range ex.Files {
-				fpath := filepath.ToSlash(filepath.Clean(rawPath))
-				normFiles[fpath] = body
-				tracked[fpath] = true
-				paths = append(paths, fpath)
-			}
-			slices.Sort(paths)
-
-			setupFailed := false
-			for _, fpath := range paths {
-				if err := idx.Add(fpath, []byte(normFiles[fpath])); err != nil {
-					fail("error", fmt.Sprintf("%s: %v", fpath, err))
-					setupFailed = true
-					break
+			if ex.Expect == "match" {
+				unsupported := false
+				for _, capID := range slices.Sorted(mapsKeys(reqCaps)) {
+					if st, ok := caps[capID]; ok && !st.Supported {
+						fail("unsupported_surface", fmt.Sprintf("surface %q lacks capability %q: %s", ex.Surface, capID, st.Reason))
+						unsupported = true
+						break
+					}
 				}
-				if idx.HasParseError(fpath) {
-					fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
-					setupFailed = true
-					break
+				if unsupported {
+					continue
 				}
 			}
-			if setupFailed {
+
+			parseFiles := func(raw map[string]string) (*graph.Index, map[string]bool, []string, bool) {
+				idx := &graph.Index{Frameworks: conventions}
+				tracked := map[string]bool{}
+				paths := make([]string, 0, len(raw))
+				norm := make(map[string]string, len(raw))
+				for rawPath, body := range raw {
+					fpath := filepath.ToSlash(filepath.Clean(rawPath))
+					norm[fpath] = body
+					tracked[fpath] = true
+					paths = append(paths, fpath)
+				}
+				slices.Sort(paths)
+				for _, fpath := range paths {
+					if err := idx.Add(fpath, []byte(norm[fpath])); err != nil {
+						fail("error", fmt.Sprintf("%s: %v", fpath, err))
+						return nil, nil, nil, false
+					}
+					if idx.HasParseError(fpath) {
+						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
+						return nil, nil, nil, false
+					}
+				}
+				return idx, tracked, paths, true
+			}
+
+			idx, tracked, paths, ok := parseFiles(ex.Files)
+			if !ok {
 				continue
 			}
 
@@ -1677,6 +1710,44 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					recordTrace(g, a, tr)
 					findings = append(findings, g.Findings...)
 				}
+			case "change":
+				if len(ex.Before) == 0 {
+					fail("missing_before", "change-scope example requires before files")
+					continue
+				}
+				beforeIdx, beforeTracked, beforePaths, ok := parseFiles(ex.Before)
+				if !ok {
+					continue
+				}
+				beforeLower := beforeIdx.Lowerer(beforeTracked)
+				var beforeTests []*graph.Test
+				for _, fpath := range beforePaths {
+					beforeTests = append(beforeTests, beforeLower(fpath)...)
+				}
+				paired := pairTests(beforeTests, allTests)
+				for _, t := range targets {
+					prev := paired[t]
+					if prev == nil {
+						fail("unpaired_before", fmt.Sprintf("no matching base test for %s::%s in before files", t.Path, t.Name))
+						evalErr = true
+						break
+					}
+					change := delta(prev, t)
+					if change == nil {
+						continue
+					}
+					a := newArena()
+					a.tracked = tracked
+					g := &Group{Declaration: t.Span, Test: t.Name}
+					tr, err := p.TraceRule(rule.ID, "change", a.revision(change), a.fact)
+					if err != nil {
+						fail("error", err.Error())
+						evalErr = true
+						break
+					}
+					recordTrace(g, a, tr)
+					findings = append(findings, g.Findings...)
+				}
 			default:
 				fail("unsupported_scope", fmt.Sprintf("scope %q not supported by inline rule examples", rule.Scope))
 				continue
@@ -1696,12 +1767,27 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				fail(got, "")
 				continue
 			}
-			if got == "match" && (ex.Span != "" || ex.Witness != "") {
+			needWitness := ex.Witness != "" || ex.WitnessType != "" || ex.WitnessValue != nil
+			if got == "match" && (ex.Span != "" || needWitness) {
 				matchedEvidence := false
 				for _, f := range findings {
 					spanOK := ex.Span == "" || fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line) == ex.Span
-					witnessOK := ex.Witness == "" || strings.Contains(f.Evidence, ex.Witness) ||
-						(f.Witness != nil && (strings.Contains(f.Witness.Value, ex.Witness) || f.Witness.Type == ex.Witness))
+					witnessOK := true
+					if needWitness {
+						if f.Witness == nil {
+							witnessOK = false
+						} else {
+							if ex.Witness != "" && f.Witness.Type != ex.Witness && f.Witness.Value != ex.Witness && !strings.Contains(f.Witness.Value, ex.Witness) {
+								witnessOK = false
+							}
+							if ex.WitnessType != "" && f.Witness.Type != ex.WitnessType {
+								witnessOK = false
+							}
+							if ex.WitnessValue != nil && f.Witness.Value != *ex.WitnessValue {
+								witnessOK = false
+							}
+						}
+					}
 					if spanOK && witnessOK {
 						matchedEvidence = true
 						break
@@ -1710,13 +1796,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if !matchedEvidence {
 					var gotDesc []string
 					for _, f := range findings {
-						w := ""
+						w := " witness=<nil>"
 						if f.Witness != nil {
 							w = fmt.Sprintf(" witness=%s:%q", f.Witness.Type, f.Witness.Value)
 						}
-						gotDesc = append(gotDesc, fmt.Sprintf("%s:%d evidence=%q%s", f.Span.Path, f.Span.Line, f.Evidence, w))
+						gotDesc = append(gotDesc, fmt.Sprintf("%s:%d%s", f.Span.Path, f.Span.Line, w))
 					}
-					fail("evidence_mismatch", fmt.Sprintf("want span=%q witness=%q; got [%s]", ex.Span, ex.Witness, strings.Join(gotDesc, "; ")))
+					fail("evidence_mismatch", fmt.Sprintf("want span=%q witness=%q witness_type=%q; got [%s]", ex.Span, ex.Witness, ex.WitnessType, strings.Join(gotDesc, "; ")))
 					continue
 				}
 			}

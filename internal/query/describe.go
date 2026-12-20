@@ -121,6 +121,108 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
+// RulePositiveFacts returns the sorted native facts necessarily required in
+// positive polarity to satisfy rule id (conjunctions take the union;
+// disjunctions take the intersection; negations and universal quantifiers
+// require none).
+func (p *Plan) RulePositiveFacts(id string) []string {
+	root := p.rules[id]
+	if root == nil {
+		return nil
+	}
+	visiting := map[string]bool{}
+	var req func(*expression) map[string]bool
+	req = func(e *expression) map[string]bool {
+		if e == nil {
+			return nil
+		}
+		switch e.op {
+		case "not", "none", "every":
+			return nil
+		case "fact":
+			return map[string]bool{e.name: true}
+		case "call":
+			if visiting[e.name] {
+				return nil
+			}
+			visiting[e.name] = true
+			out := req(p.predicates[e.name])
+			delete(visiting, e.name)
+			return out
+		case "select", "exists":
+			if len(e.args) > 1 {
+				return req(e.args[1])
+			}
+			return nil
+		case "any":
+			if len(e.args) == 0 {
+				return nil
+			}
+			common := req(e.args[0])
+			for _, a := range e.args[1:] {
+				if len(common) == 0 {
+					return nil
+				}
+				branch := req(a)
+				for k := range common {
+					if !branch[k] {
+						delete(common, k)
+					}
+				}
+			}
+			return common
+		default:
+			out := map[string]bool{}
+			for _, a := range e.args {
+				for k := range req(a) {
+					out[k] = true
+				}
+			}
+			return out
+		}
+	}
+	return slices.Sorted(maps.Keys(req(root)))
+}
+
+// RuleFacts returns the sorted native facts transitively required by rule id.
+func (p *Plan) RuleFacts(id string) []string {
+	root := p.rules[id]
+	if root == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	required := map[string]bool{}
+	var collect func(*expression)
+	collect = func(e *expression) {
+		calls, facts := dependencies(e)
+		for _, f := range facts {
+			required[f] = true
+		}
+		for _, dep := range calls {
+			if !seen[dep] {
+				seen[dep] = true
+				collect(p.predicates[dep])
+			}
+		}
+	}
+	collect(root)
+	return slices.Sorted(maps.Keys(required))
+}
+
+func formatFactLine(name string, sig []string, meta FactMeta) string {
+	line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(sig, ", "))
+	if meta.Description != "" {
+		line += " — " + meta.Description
+	}
+	if meta.UnknownWhen != "" {
+		line += " (unknown when: " + meta.UnknownWhen + ")"
+	}
+	if len(meta.Surfaces) > 0 {
+		line += " [surfaces: " + strings.Join(meta.Surfaces, ", ") + "]"
+	}
+	return line + "\n"
+}
+
 func (r Registry) Reference() string {
 	var b bytes.Buffer
 	b.WriteString("# Query vocabulary\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
@@ -150,7 +252,7 @@ func (r Registry) Reference() string {
 		for _, name := range slices.Sorted(maps.Keys(group.sets)) {
 			if group.title == "Native facts" {
 				if meta, ok := r.FactDocs[name]; ok && meta.Description != "" {
-					fmt.Fprintf(&b, "- `%s(%s)` — %s\n", name, strings.Join(group.sets[name], ", "), meta.Description)
+					b.WriteString(formatFactLine(name, group.sets[name], meta))
 					continue
 				}
 			}
@@ -176,15 +278,7 @@ func (r Registry) ReferenceByQuestion() string {
 		fmt.Fprintf(&b, "\n## %s\n\n", q)
 		slices.Sort(byQ[q])
 		for _, name := range byQ[q] {
-			meta := r.FactDocs[name]
-			line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(r.Facts[name], ", "))
-			if meta.Description != "" {
-				line += " — " + meta.Description
-			}
-			if meta.UnknownWhen != "" {
-				line += " (unknown when: " + meta.UnknownWhen + ")"
-			}
-			b.WriteString(line + "\n")
+			b.WriteString(formatFactLine(name, r.Facts[name], r.FactDocs[name]))
 		}
 	}
 	return b.String()
@@ -206,13 +300,16 @@ func (r Registry) Schema() []byte {
 	enum := func(items ...string) obj { return obj{"enum": items} }
 	selector := mapping(obj{"from": ref("path"), "as": ref("variable"), "where": ref("expression")}, "from", "as", "where")
 	example := mapping(obj{
-		"name":    ref("text"),
-		"surface": ref("text"),
-		"expect":  enum("match", "clear", "unknown"),
-		"files":   obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
-		"target":  ref("text"),
-		"span":    ref("text"),
-		"witness": ref("text"),
+		"name":          ref("text"),
+		"surface":       ref("text"),
+		"expect":        enum("match", "clear", "unknown"),
+		"before":        obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"files":         obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"target":        ref("text"),
+		"span":          ref("text"),
+		"witness":       ref("text"),
+		"witness_type":  ref("text"),
+		"witness_value": obj{"type": "string"},
 	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),

@@ -44,131 +44,131 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Native facts
 
-- `accepts(Test, Value, ScalarSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_after(Change, Value)` — Static replay of candidate replacements against modeled checks.
-- `accepts_before(Change, Value)` — Static replay of candidate replacements against modeled checks.
-- `accepts_comparison(Test, Check, ComparisonSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_effect(Test, Operation, EffectSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_family(Family, FamilySubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_iteration(Test, Loop)` — Static replay of candidate replacements against modeled checks.
-- `accepts_literal(Check, Value)` — Assertion operator, operands, and strength.
-- `accepts_observation(Observation, ObservationSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_pair(CasePair, PairSubstitute)` — Static replay of candidate replacements against modeled checks.
-- `accepts_sequence(Test, Value)` — Static replay of candidate replacements against modeled checks.
-- `alternatives(Test, Value)` — Static replay of candidate replacements against modeled checks.
-- `ambient(Value)` — Value origins, dataflow dependencies, and projections.
-- `ambiguous_failure(Check)` — Assertion operator, operands, and strength.
-- `boolean(Value)` — Value origins, dataflow dependencies, and projections.
-- `boundary(Check)` — Assertion operator, operands, and strength.
-- `broad_failure(Check)` — Assertion operator, operands, and strength.
-- `call_free(Slice)` — Value origins, dataflow dependencies, and projections.
-- `caught_failure(Path)` — Control-flow reachability and early termination.
-- `check_kind(Check, ObservationKind)` — Assertion operator, operands, and strength.
-- `closed_checks(Test)` — Completeness and closure over checks, paths, and observations.
-- `collection(Value)` — Value origins, dataflow dependencies, and projections.
-- `competing_failure(Check)` — Assertion operator, operands, and strength.
-- `complementary(Check, Value)` — Assertion operator, operands, and strength.
-- `complete(Test)` — Completeness and closure over checks, paths, and observations.
-- `conditional(Path)` — Control-flow reachability and early termination.
-- `configured_value(Operation, Value)` — Value origins, dataflow dependencies, and projections.
-- `consistent(Test, Value, Value)` — Assertion operator, operands, and strength.
-- `contains([]T, T)` — Pairwise case domains, families, and revision deltas.
-- `depends_on(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `direct_observation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
-- `direct_operands(Check)` — Assertion operator, operands, and strength.
-- `distinct_inputs(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `double_derived(Value)` — Value origins, dataflow dependencies, and projections.
-- `early_return(Path)` — Control-flow reachability and early termination.
-- `empty_input(Check)` — Assertion operator, operands, and strength.
-- `empty_value(Value)` — Value origins, dataflow dependencies, and projections.
-- `equality(Check)` — Assertion operator, operands, and strength.
-- `equality_branch(Path)` — Control-flow reachability and early termination.
-- `equivalent(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `equivalent_domain(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `error_result(Value)` — Value origins, dataflow dependencies, and projections.
-- `escapes(Effect)` — Operations, side effects, summaries, and test doubles.
-- `establishes(ConstraintObservation, ObservationKind)` — Assertion operator, operands, and strength.
-- `excludes(Check)` — Assertion operator, operands, and strength.
-- `file_constant(Test, Value)` — Static replay of candidate replacements against modeled checks.
-- `handler_path(Path)` — Control-flow reachability and early termination.
-- `has_subtests(Test)` — Pairwise case domains, families, and revision deltas.
-- `identity_projection(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `immutable(Value)` — Value origins, dataflow dependencies, and projections.
-- `implies(Check, Check)` — Assertion operator, operands, and strength.
-- `independent_expectation(ConstraintObservation)` — Value origins, dataflow dependencies, and projections.
-- `independently_constrains(Check, Operation)` — Assertion operator, operands, and strength.
-- `inert(Check)` — Assertion operator, operands, and strength.
-- `interaction(Check)` — Operations, side effects, summaries, and test doubles.
-- `isolated_result(Observation)` — Value origins, dataflow dependencies, and projections.
-- `item_iteration(Loop)` — Operations, side effects, summaries, and test doubles.
-- `iterated_membership(Operation, Loop)` — Operations, side effects, summaries, and test doubles.
-- `joint_path(Test)` — Control-flow reachability and early termination.
-- `killed(Value)` — Value origins, dataflow dependencies, and projections.
-- `lenient_mark(Test)` — Control-flow reachability and early termination.
-- `literal(Value)` — Value origins, dataflow dependencies, and projections.
-- `lost_oracle(Check, Check)` — Assertion operator, operands, and strength.
-- `member(Value)` — Value origins, dataflow dependencies, and projections.
-- `member_call(Value)` — Value origins, dataflow dependencies, and projections.
-- `membership(Check)` — Assertion operator, operands, and strength.
-- `message_of(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `mock_setup(Operation)` — Operations, side effects, summaries, and test doubles.
-- `nonexact(Case)` — Pairwise case domains, families, and revision deltas.
-- `normalized_equality(Test, Check)` — Assertion operator, operands, and strength.
-- `null_literal(Value)` — Value origins, dataflow dependencies, and projections.
-- `nullable_lookup(Value)` — Value origins, dataflow dependencies, and projections.
-- `number(Value)` — Value origins, dataflow dependencies, and projections.
-- `observable(Effect)` — Operations, side effects, summaries, and test doubles.
-- `observations_complete(Operation)` — Completeness and closure over checks, paths, and observations.
-- `observes_effect(Check, Operation)` — Operations, side effects, summaries, and test doubles.
-- `ordering(Check)` — Assertion operator, operands, and strength.
-- `overwrites(Operation, Value)` — Operations, side effects, summaries, and test doubles.
-- `paired(Check, Check)` — Assertion operator, operands, and strength.
-- `pattern(Check)` — Assertion operator, operands, and strength.
-- `pattern_message(Check)` — Assertion operator, operands, and strength.
-- `positive_constant(Check)` — Assertion operator, operands, and strength.
-- `presence(Check)` — Assertion operator, operands, and strength.
-- `production(Operation)` — Operations, side effects, summaries, and test doubles.
-- `projects_from(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `pure(Operation)` — Operations, side effects, summaries, and test doubles.
-- `reachable(Check)` — Control-flow reachability and early termination.
-- `reached(Test, Value)` — Completeness and closure over checks, paths, and observations.
-- `replaces(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `resolved_output(Output)` — Value origins, dataflow dependencies, and projections.
-- `returned_expression(Operation, Value)` — Value origins, dataflow dependencies, and projections.
-- `same(T, T)` — Pairwise case domains, families, and revision deltas.
-- `same_expression(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `same_inputs(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `same_operation(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `same_origin(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `same_setup(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `same_shape(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `same_slice(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `same_spelling(Check)` — Assertion operator, operands, and strength.
-- `same_state(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `same_target(Operation, Operation)` — Operations, side effects, summaries, and test doubles.
-- `same_value(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `same_view(Value, Value)` — Value origins, dataflow dependencies, and projections.
-- `scalar_projection(Operation, Value)` — Value origins, dataflow dependencies, and projections.
-- `size(Value)` — Value origins, dataflow dependencies, and projections.
-- `skipped(Test)` — Control-flow reachability and early termination.
-- `strict_subset(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `successful(Path)` — Control-flow reachability and early termination.
-- `summarized(Summary)` — Operations, side effects, summaries, and test doubles.
-- `text(Value)` — Value origins, dataflow dependencies, and projections.
-- `total(Operation)` — Operations, side effects, summaries, and test doubles.
-- `tracked_expectation(Check)` — Assertion operator, operands, and strength.
-- `tracked_read(Value)` — Value origins, dataflow dependencies, and projections.
-- `transforms(Operation)` — Operations, side effects, summaries, and test doubles.
-- `true_literal(Value)` — Value origins, dataflow dependencies, and projections.
-- `truncating_loop(Loop)` — Operations, side effects, summaries, and test doubles.
-- `truthiness(Check)` — Assertion operator, operands, and strength.
-- `universal(Check)` — Assertion operator, operands, and strength.
-- `unsettled(Check)` — Control-flow reachability and early termination.
-- `used(Value)` — Value origins, dataflow dependencies, and projections.
-- `varying_input(Case, Case)` — Pairwise case domains, families, and revision deltas.
-- `verifies_invocation(Check, Operation)` — Operations, side effects, summaries, and test doubles.
-- `wide_tolerance(Test, Check)` — Assertion operator, operands, and strength.
-- `wildcard(Value)` — Value origins, dataflow dependencies, and projections.
+- `accepts(Test, Value, ScalarSubstitute)` — Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success). (unknown when: candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_comparison(Test, Check, ComparisonSubstitute)` — Comparison check still passes when both operands are missing/null. (unknown when: comparison operands cannot be replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_effect(Test, Operation, EffectSubstitute)` — Modeled checks still pass when the operation's side effect is omitted. (unknown when: effect observability or checks are incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_family(Family, FamilySubstitute)` — All cases in a test family still pass under one shared substitute. (unknown when: family constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_observation(Observation, ObservationSubstitute)` — All checks in the observation group still pass under the named substitute. (unknown when: observation checks cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `accepts_pair(CasePair, PairSubstitute)` — Pair of test cases still passes when outputs are constant or swapped. (unknown when: pair constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `ambient(Value)` — Value reads an ambient environment variable or platform flag. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `ambiguous_failure(Check)` — Expected-failure check cannot distinguish which operation raised the caught failure. (unknown when: never) [surfaces: py, js, ts, tsx]
+- `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `boundary(Check)` — Check asserts a prefix or suffix boundary on text. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `broad_failure(Check)` — Expected-failure check matches a broad root exception or error type without message constraints. (unknown when: never) [surfaces: py, js, ts, tsx]
+- `call_free(Slice)` — Value slice contains no function or method calls. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `caught_failure(Path)` — Path enters a catch/except handler that intercepts an assertion failure. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `closed_checks(Test)` — All checks in the test are closed (no unresolved calls or dynamic constructs can hide assertions). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `collection(Value)` — Value has statically established collection/list/array type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `competing_failure(Check)` — Expected-failure block contains multiple calls that can raise the same broad failure. (unknown when: never) [surfaces: py, js, ts, tsx]
+- `complementary(Check, Value)` — Check asserts the logical complement of another check on the same value. (unknown when: either check cannot be lowered to a scalar constraint) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `complete(Test)` — Test declaration has zero lowering unknowns at any extent. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `conditional(Path)` — Path passes through a conditional branch guard. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `depends_on(Value, Value)` — First value flows data-dependently from the second value. (unknown when: dataflow provenance is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `double_derived(Value)` — Value originates from a configured test double or mock return value. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `early_return(Path)` — Path exits the test early via a return statement before reaching trailing checks. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `empty_input(Check)` — Universal check is applied to an explicitly empty input collection. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `equality(Check)` — Check asserts equality between two operands. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `equivalent(Operation, Operation)` — Two operations are pure calls to the same target with equivalent inputs and state. (unknown when: target, inputs, or state equivalence is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `equivalent_domain(Case, Case)` — Two cases accept the exact same modeled answer domain. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `error_result(Value)` — Value represents an error or exception return slot. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `excludes(Check)` — Check asserts negative membership (does not contain). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `handler_path(Path)` — Path executes inside an exception or error handler block. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `identity_projection(Value, Value)` — Projection returns its input value unchanged. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `immutable(Value)` — Value is proven immutable (primitive, literal, or unmutated binding). (unknown when: aliasing or mutation cannot be ruled out) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `implies(Check, Check)` — First check logically implies the second check over all modeled values. (unknown when: either check cannot be lowered to a comparable constraint domain) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `inert(Check)` — Comparison expression is evaluated without failing the test on mismatch. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `interaction(Check)` — Check verifies a mock/spy invocation rather than a return value. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `isolated_result(Observation)` — Observed result does not escape to any other operation or unknown call. (unknown when: test has unresolved calls reaching the result) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `joint_path(Test)` — Test contains multiple checks sharing a guarded error/result branch. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `lenient_mark(Test)` — Test carries a lenient expected-failure mark without strict=True. (unknown when: never) [surfaces: py]
+- `literal(Value)` — Value is a compile-time literal constant. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `member(Value)` — Value is an element or attribute member of a composite value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `member_call(Value)` — Value is produced by calling a method on an object receiver. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `membership(Check)` — Check asserts substring or element membership in its subject. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `message_of(Value, Value)` — First value is the failure message operand associated with the second value's check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `mock_setup(Operation)` — Operation configures a test double, stub, or mock. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `normalized_equality(Test, Check)` — Equality check compares values normalized by the same transformation. (unknown when: check operands or normalization cannot be lowered) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `nullable_lookup(Value)` — Value comes from a nullable lookup (e.g., querySelector or map get) that may return null. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `number(Value)` — Value has statically established numeric type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `observable(Effect)` — Side effect writes to state that could be observed by a check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `ordering(Check)` — Check asserts a relational inequality (<, <=, >, >=) between operands. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `overwrites(Operation, Value)` — Operation overwrites or mutates the given value binding. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `paired(Check, Check)` — Two checks constrain the same subject value on the same execution path. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `pattern(Check)` — Check matches its subject against a regular expression pattern. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `pattern_message(Check)` — Expected-failure check constrains the failure message with a pattern. (unknown when: never) [surfaces: py, js, ts, tsx]
+- `positive_constant(Check)` — Check evaluates a constant truthy or always-passing literal condition. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `presence(Check)` — Check asserts only presence or non-nullness of its subject. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `projects_from(Value, Value)` — First value projects a field, index, or slice from the second value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `reachable(Check)` — Check lies on a reachable execution path and is not inert. (unknown when: check is unmodeled or path feasibility is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `reached(Test, Value)` — An unresolved call or unknown construct reaches the given value. (unknown when: declaration has construct-wide or declaration-wide unknowns) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `resolved_output(Output)` — Summary output resolves cleanly to a modeled return expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_expression(Case, Case)` — Two cases compare identical assertion expressions. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_origin(Value, Value)` — Both values originate from the same operation invocation. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_shape(Case, Case)` — Two cases have identical assertion shapes. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_slice(Case, Case)` — Two cases assert on structurally identical slices. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `same_view(Value, Value)` — Both values represent the same projection or view of an underlying value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `scalar_projection(Operation, Value)` — Value is a scalar projection of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `strict_subset(Case, Case)` — First case's accepted answer set is a strict subset of the second case's. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `successful(Path)` — Control-flow path completes the test without throwing or failing. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `summarized(Summary)` — Operation has a complete structural summary of its body. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `text(Value)` — Value has statically established text/string type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `tracked_expectation(Check)` — Snapshot check has a tracked snapshot expectation file in the repository. (unknown when: never) [surfaces: js, ts, tsx]
+- `tracked_read(Value)` — Value is read directly from a tracked source file in the repository. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `transforms(Operation)` — Operation transforms its inputs rather than returning a constant or identity. (unknown when: callee summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `true_literal(Value)` — Value is the boolean literal true. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `truncating_loop(Loop)` — Loop zips a dynamic iterable with another sequence without strict length enforcement. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `truthiness(Check)` — Check asserts boolean truthiness of its subject. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `universal(Check)` — Check quantifies universally (all/every/not any) over an iterable. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `unsettled(Check)` — Check runs inside a detached or unawaited async callback that may never settle. (unknown when: never) [surfaces: go, js, ts, tsx]
+- `used(Value)` — Value is referenced by at least one downstream operation or check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `varying_input(Case, Case)` — Two cases supply different inputs to the same production operation. (unknown when: inputs cannot be compared) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `verifies_invocation(Check, Operation)` — Interaction check verifies that the given operation or mock was called. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, php, cpp]
+- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
 
 ## Witnesses and allowed subjects
 
