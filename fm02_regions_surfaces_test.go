@@ -549,6 +549,40 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 			t.Errorf("narrow catch pass: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
 		}
 	})
+
+	// Check BEFORE a later construct unknown remains reachable (must not be tainted
+	// retroactively by a subsequent narrow catch on the same path).
+	t.Run("python/check_before_narrow_catch_stays_reachable", func(t *testing.T) {
+		src := `def test_before_narrow():
+    x = 1
+    assert x == 1
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        pass
+`
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_before_narrow.py": src})
+		requireSingleTest(t, "python/before_narrow", rep, true)
+		if !hasRule(probe, "P_REACHABLE") {
+			t.Errorf("check before narrow catch: expected P_REACHABLE")
+		}
+		if hasRule(rep, "T409") || hasRule(probe, "P_UNREACHABLE") {
+			t.Errorf("check before narrow catch: must not fire T409 or P_UNREACHABLE")
+		}
+	})
+
+	// Nonfatal failure (t.Error) does not terminate execution; subsequent check stays reachable.
+	t.Run("go/nonfatal_error_keeps_following_check_reachable", func(t *testing.T) {
+		src := "package p\nimport \"testing\"\nfunc TestNonfatal(t *testing.T) {\n\tx := f(1)\n\tif x != 1 {\n\t\tt.Error(\"bad\")\n\t}\n\tif x != 2 {\n\t\tt.Fatal(\"worse\")\n\t}\n}\n"
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"nonfatal_test.go": src})
+		requireSingleTest(t, "go/nonfatal", rep, true)
+		if !hasRule(probe, "P_REACHABLE") {
+			t.Errorf("go nonfatal: expected P_REACHABLE")
+		}
+		if hasRule(rep, "T409") || hasRule(probe, "P_UNREACHABLE") {
+			t.Errorf("go nonfatal: must not fire T409 or P_UNREACHABLE")
+		}
+	})
 }
 
 // TestFM02TryReturnFinallyReachability verifies try/finally return reachability

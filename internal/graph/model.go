@@ -93,14 +93,10 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if len(t.Paths) > 0 {
 		anyUnknown := false
 		for _, p := range t.Paths {
-			if p.Construct {
-				anyUnknown = true
-				continue
-			}
 			if slices.Contains(p.Checks, c) {
 				return true, true
 			}
-			if p.Unknown {
+			if p.Unknown || p.Construct {
 				anyUnknown = true
 			}
 		}
@@ -115,7 +111,7 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 					if ex == nil {
 						continue
 					}
-					if (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+					if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
 						exitedBefore = true
 						break
 					}
