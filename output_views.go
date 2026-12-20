@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -18,6 +19,10 @@ type properties map[string]any
 
 func message(text string) properties { return properties{"text": text} }
 
+func helpMessage(text string) properties {
+	return properties{"text": text, "markdown": text}
+}
+
 func location(s graph.Span) properties {
 	// Encode repository paths as relative URI references, including literal
 	// fragment markers, percent signs and spaces. Keep one-based line numbers.
@@ -28,15 +33,35 @@ func location(s graph.Span) properties {
 	}}
 }
 
-func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool) properties {
+func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppressionReason string) properties {
 	level := "note"
 	if f.Rule.Claim == "cannot_fail" {
 		level = "warning"
 	}
-	if gated[f.ID] {
+	if suppressionReason == "" && gated[f.ID] {
 		level = "error"
 	}
-	props := properties{"replayScope": f.ReplayScope, "change": g.Change, "binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "claim": f.Rule.Claim, "scope": f.Rule.Scope, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
+	props := properties{
+		"id":           f.ID,
+		"replayScope":  f.ReplayScope,
+		"change":       g.Change,
+		"binding":      f.Binding,
+		"group":        g.ID,
+		"test":         g.Test,
+		"language":     g.Language,
+		"declaration":  g.Declaration,
+		"priority":     f.Rule.Severity,
+		"claim":        f.Rule.Claim,
+		"scope":        f.Rule.Scope,
+		"limitations":  g.Reasons,
+		"omitted":      f.Omitted,
+		"proof":        f.Proof,
+		"ruleLocation": f.Rule.Span,
+		"span":         f.Span,
+	}
+	if suppressionReason == "" && gated[f.ID] {
+		props["gated"] = true
+	}
 	if f.Recommendation != "" {
 		props["recommendation"] = f.Recommendation
 	}
@@ -52,8 +77,21 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool) prope
 	if advice == "" {
 		advice = f.Rule.Advice
 	}
-	result := properties{"ruleId": f.Rule.ID, "level": level, "message": message(detail + " " + advice),
-		"locations": []properties{location(f.Span)}, "partialFingerprints": properties{"thinmint/v1": f.ID}, "properties": props}
+	result := properties{
+		"ruleId":              f.Rule.ID,
+		"level":               level,
+		"message":             message(detail + " " + advice),
+		"locations":           []properties{location(f.Span)},
+		"partialFingerprints": properties{"thinmint/v1": f.ID},
+		"properties":          props,
+	}
+	if suppressionReason != "" {
+		result["suppressions"] = []properties{{
+			"kind":          "external",
+			"status":        "accepted",
+			"justification": suppressionReason,
+		}}
+	}
 	if len(f.Related) > 0 {
 		related := make([]properties, 0, len(f.Related))
 		trail := []properties{{"location": location(f.Span)}}
@@ -72,19 +110,41 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool) prope
 func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 	rules, results := []properties{}, []properties{}
 	seen := map[string]bool{}
+	addRule := func(f engine.Finding) {
+		if seen[f.Rule.ID] {
+			return
+		}
+		seen[f.Rule.ID] = true
+		rules = append(rules, properties{
+			"id":               f.Rule.ID,
+			"shortDescription": message(f.Rule.Title),
+			"fullDescription":  message(f.Rule.Risk),
+			"help":             helpMessage(f.Rule.Advice),
+		})
+	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if !seen[f.Rule.ID] {
-				seen[f.Rule.ID] = true
-				rules = append(rules, properties{"id": f.Rule.ID, "shortDescription": message(f.Rule.Title), "fullDescription": message(f.Rule.Risk), "help": message(f.Rule.Advice)})
-			}
-			results = append(results, sarifResult(g, f, gated))
+			addRule(f)
+			results = append(results, sarifResult(g, f, gated, ""))
 		}
+	}
+	for _, ack := range r.Acknowledged {
+		if ack.Finding == nil || ack.Group == nil {
+			continue
+		}
+		addRule(*ack.Finding)
+		results = append(results, sarifResult(ack.Group, *ack.Finding, nil, ack.Reason))
 	}
 	driver := properties{"name": "thinmint", "version": r.Run.Version, "rules": rules}
 	notices := []properties{}
 	warn := func(s string) { notices = append(notices, properties{"level": "warning", "message": message(s)}) }
-	if len(r.Run.Warnings) > 0 || r.Run.Truncated > 0 || r.Run.Unresolved > 0 {
+	if r.Run.Unresolved > 0 {
+		msg := fmt.Sprintf("Incomplete analysis: %d of %d tests unresolved.", r.Run.Unresolved, r.Run.Tests)
+		if top := topUnknownCauses(r.Run.Unknowns.Causes, 10); top != "" {
+			msg += " Causes: " + top + "."
+		}
+		warn(msg)
+	} else if len(r.Run.Warnings) > 0 || r.Run.Truncated > 0 {
 		warn("Analysis had unknowns or warnings.")
 	}
 	for _, warning := range r.Run.Warnings {
@@ -95,35 +155,116 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
 
-func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool) error {
+func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
+	if gateEnabled {
+		if len(gated) > 0 {
+			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+		} else {
+			fmt.Fprintf(w, "Gate: **passed**\n\n")
+		}
+	}
 	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Unresolved: %d · Findings: %d groups",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Groups))
 	if r.Run.Acknowledged > 0 {
 		fmt.Fprintf(w, " · Acknowledged: %d", r.Run.Acknowledged)
-	}
-	if len(gated) > 0 {
-		fmt.Fprintf(w, " · Gate: **failed** (%d certain findings)", len(gated))
+		if r.Run.AcknowledgedCertain > 0 {
+			fmt.Fprintf(w, " (%d cannot_fail)", r.Run.AcknowledgedCertain)
+		}
 	}
 	fmt.Fprintln(w)
-	if len(r.Groups) == 0 {
-		fmt.Fprintln(w, "\nNo findings.")
-		return nil
+
+	// 1. Gating findings first when --gate failed.
+	if gateEnabled && len(gated) > 0 {
+		fmt.Fprintln(w, "\n### Gate failures")
+		fmt.Fprintln(w)
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				if !gated[f.ID] {
+					continue
+				}
+				rec := f.Recommendation
+				if rec == "" {
+					rec = f.Rule.Advice
+				}
+				fmt.Fprintf(w, "- **%s** `%s:%d` `%s` (`%s`): %s\n  To acknowledge, add `id: %s` with a `reason` to your `--acknowledged` file.\n",
+					f.Rule.ID, f.Span.Path, f.Span.Line, g.Test, f.Rule.Claim, rec, f.ID)
+			}
+		}
 	}
-	fmt.Fprintln(w, "\n| Claim | Rule | Location | Test | Recommendation |")
-	fmt.Fprintln(w, "|---|---|---|---|---|")
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			claim := f.Rule.Claim
-			if gated[f.ID] {
-				claim = "**" + claim + " (gate)**"
+
+	// 2. Findings on changed/scanned declarations, ordered by claim class.
+	if r.Run.Base != "" && r.Run.Tests == 0 && len(r.Groups) == 0 {
+		fmt.Fprintln(w, "\nNo test declarations were touched by this change.")
+	} else if len(r.Groups) == 0 {
+		fmt.Fprintln(w, "\nNo findings.")
+	} else {
+		ordered := slices.Clone(r.Groups)
+		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
+			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
+		})
+		fmt.Fprintln(w, "\n### Findings")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "| Claim | Rule | Location | Test | Recommendation |")
+		fmt.Fprintln(w, "|---|---|---|---|---|")
+		for _, g := range ordered {
+			for _, f := range g.Findings {
+				claim := f.Rule.Claim
+				if gated[f.ID] {
+					claim = "**" + claim + " (gate)**"
+				}
+				rec := f.Recommendation
+				if rec == "" {
+					rec = f.Rule.Advice
+				}
+				fmt.Fprintf(w, "| %s | %s | `%s:%d` | `%s` | %s |\n",
+					claim, f.Rule.ID, f.Span.Path, f.Span.Line, g.Test, strings.ReplaceAll(rec, "|", "\\|"))
 			}
-			rec := f.Recommendation
-			if rec == "" {
-				rec = f.Rule.Advice
+		}
+		if r.Run.OmittedGroups > 0 {
+			fmt.Fprintf(w, "\n_%d more finding group(s) omitted by `--limit`._\n", r.Run.OmittedGroups)
+		}
+	}
+
+	// 3. Resolved findings.
+	if len(r.Resolved) > 0 {
+		fmt.Fprintln(w, "\n### Resolved findings")
+		fmt.Fprintln(w)
+		for _, res := range r.Resolved {
+			fmt.Fprintf(w, "- `%s` (%s) `%s:%d` `%s`: %s\n",
+				res.RuleID, res.Claim, res.Span.Path, res.Span.Line, res.Test, res.Title)
+		}
+	}
+
+	// 4. Newly unresolved declarations.
+	if len(r.NewlyUnresolved) > 0 {
+		fmt.Fprintln(w, "\n### Newly unresolved tests")
+		fmt.Fprintln(w)
+		for _, u := range r.NewlyUnresolved {
+			reasons := "incomplete analysis"
+			if len(u.Reasons) > 0 {
+				reasons = strings.Join(u.Reasons, ", ")
 			}
-			fmt.Fprintf(w, "| %s | %s | `%s:%d` | `%s` | %s |\n",
-				claim, f.Rule.ID, f.Span.Path, f.Span.Line, g.Test, strings.ReplaceAll(rec, "|", "\\|"))
+			fmt.Fprintf(w, "- `%s:%d` `%s`: %s\n", u.Span.Path, u.Span.Line, u.Test, reasons)
+		}
+	}
+
+	// 5. Acknowledgements summary.
+	if r.Run.Acknowledged > 0 || len(r.StaleAcknowledgements) > 0 || len(r.AddedAcknowledgements) > 0 {
+		fmt.Fprintln(w, "\n### Acknowledgements")
+		fmt.Fprintln(w)
+		fmt.Fprintf(w, "- Acknowledged: %d (%d `cannot_fail`)\n", r.Run.Acknowledged, r.Run.AcknowledgedCertain)
+		if len(r.AddedAcknowledgements) > 0 {
+			fmt.Fprintf(w, "- Added in this change: %d\n", len(r.AddedAcknowledgements))
+			for _, a := range r.AddedAcknowledgements {
+				fmt.Fprintf(w, "  - `%s`: %s\n", a.ID, a.Reason)
+			}
+		}
+		if len(r.StaleAcknowledgements) > 0 {
+			fmt.Fprintf(w, "- Stale (matched no finding): %d\n", len(r.StaleAcknowledgements))
+			for _, a := range r.StaleAcknowledgements {
+				fmt.Fprintf(w, "  - `%s`\n", a.ID)
+			}
 		}
 	}
 	return nil

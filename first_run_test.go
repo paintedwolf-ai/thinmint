@@ -34,7 +34,7 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 		t.Fatalf("expected findings on plain scan: %+v", plain.Run)
 	}
 	var textBuf bytes.Buffer
-	writeText(&textBuf, plain, false)
+	writeText(&textBuf, plain, false, nil)
 	if !strings.Contains(textBuf.String(), "(cannot_fail)") && !strings.Contains(textBuf.String(), "(admits)") {
 		t.Fatalf("text output missing claim class label:\n%s", textBuf.String())
 	}
@@ -202,7 +202,7 @@ func TestRows(t *testing.T) {
 	}
 
 	var textBuf bytes.Buffer
-	writeText(&textBuf, r, false)
+	writeText(&textBuf, r, false, nil)
 	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
 		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
 	}

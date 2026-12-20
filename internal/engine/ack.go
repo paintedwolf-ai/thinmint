@@ -2,8 +2,10 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -17,10 +19,14 @@ type Acknowledgement struct {
 
 // AcknowledgedFinding pairs a suppressed finding with the operator's reason.
 type AcknowledgedFinding struct {
-	ID     string `json:"id"`
-	RuleID string `json:"rule_id"`
-	Test   string `json:"test"`
-	Reason string `json:"reason"`
+	ID      string     `json:"id"`
+	RuleID  string     `json:"rule_id"`
+	Claim   string     `json:"claim,omitempty"`
+	Test    string     `json:"test"`
+	Span    graph.Span `json:"span,omitempty"`
+	Reason  string     `json:"reason"`
+	Finding *Finding   `json:"-"`
+	Group   *Group     `json:"-"`
 }
 
 // DecodeAcknowledgements parses explicit operator-supplied YAML or JSON
@@ -93,22 +99,34 @@ func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
 }
 
 // ApplyAcknowledgements suppresses findings whose stable ID appears in acks,
-// recording each suppressed entry on the report.
-func (r *Report) ApplyAcknowledgements(acks map[string]string) {
+// recording matched entries, stale entries, and (when baseAcks is non-nil)
+// entries newly added relative to the base revision.
+func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string) {
 	if r == nil || len(acks) == 0 {
 		return
 	}
+	matched := map[string]bool{}
 	kept := make([]*Group, 0, len(r.Groups))
 	for _, g := range r.Groups {
 		var remaining []Finding
-		for _, f := range g.Findings {
+		for i := range g.Findings {
+			f := g.Findings[i]
 			if reason, ok := acks[f.ID]; ok {
+				matched[f.ID] = true
+				fCopy := f
 				r.Acknowledged = append(r.Acknowledged, AcknowledgedFinding{
-					ID:     f.ID,
-					RuleID: f.Rule.ID,
-					Test:   g.Test,
-					Reason: reason,
+					ID:      f.ID,
+					RuleID:  f.Rule.ID,
+					Claim:   f.Rule.Claim,
+					Test:    g.Test,
+					Span:    f.Span,
+					Reason:  reason,
+					Finding: &fCopy,
+					Group:   g,
 				})
+				if f.Rule.Claim == "cannot_fail" {
+					r.Run.AcknowledgedCertain++
+				}
 				continue
 			}
 			remaining = append(remaining, f)
@@ -120,21 +138,40 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string) {
 	}
 	r.Groups = kept
 	r.Run.Acknowledged = len(r.Acknowledged)
+
+	for id, reason := range acks {
+		if !matched[id] {
+			r.StaleAcknowledgements = append(r.StaleAcknowledgements, Acknowledgement{ID: id, Reason: reason})
+		}
+		if baseAcks != nil {
+			if _, existed := baseAcks[id]; !existed {
+				r.AddedAcknowledgements = append(r.AddedAcknowledgements, Acknowledgement{ID: id, Reason: reason})
+			}
+		}
+	}
+	slices.SortFunc(r.StaleAcknowledgements, func(a, b Acknowledgement) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+	slices.SortFunc(r.AddedAcknowledgements, func(a, b Acknowledgement) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+	r.Run.StaleAcknowledgements = len(r.StaleAcknowledgements)
 }
 
-// GateFindings returns findings that fail an opt-in --gate check: unacknowledged
-// cannot_fail findings (in --changed mode, only new findings).
+// GateFindings returns findings that fail an opt-in --gate check:
+// rule declares gate: true, claim class is cannot_fail, finding is not
+// acknowledged, and under --changed BASE its identity was absent at the base.
 func (r *Report) GateFindings(changedOnly bool) []Finding {
 	if r == nil {
 		return nil
 	}
 	var out []Finding
 	for _, g := range r.Groups {
-		if changedOnly && g.Change != "" && g.Change != "new" {
-			continue
-		}
 		for _, f := range g.Findings {
-			if f.Rule.Claim == "cannot_fail" && f.Rule.Severity == "high" {
+			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" {
+				if changedOnly && r.baseFindingIDs[f.ID] {
+					continue
+				}
 				out = append(out, f)
 			}
 		}

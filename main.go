@@ -168,6 +168,7 @@ func run(args []string) error {
 		return fmt.Errorf("invalid format")
 	}
 	var acks map[string]string
+	var baseAcks map[string]string
 	if *ackPath != "" {
 		ackSources, err := query.Load(*ackPath)
 		if err != nil {
@@ -177,6 +178,15 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		if o.Base != "" {
+			if rawBase, ok := engine.ReadRevisionFile(o.Base, *ackPath); ok {
+				if parsed, err := engine.DecodeAcknowledgements([]query.Source{{Name: *ackPath, Data: rawBase}}); err == nil {
+					baseAcks = parsed
+				}
+			} else {
+				baseAcks = map[string]string{}
+			}
+		}
 	}
 	o.Diagnostics = *format == "json"
 	o.Paths = rest
@@ -184,7 +194,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	r.ApplyAcknowledgements(acks)
+	r.ApplyAcknowledgements(acks, baseAcks)
 	gated := map[string]bool{}
 	if *gate {
 		for _, f := range r.GateFindings(o.Base != "") {
@@ -202,9 +212,9 @@ func run(args []string) error {
 	case "sarif":
 		err = sarif(r, gated)
 	case "markdown":
-		err = writeMarkdown(os.Stdout, r, gated)
+		err = writeMarkdown(os.Stdout, r, gated, *gate)
 	default:
-		writeText(os.Stdout, r, o.Explain != "")
+		writeText(os.Stdout, r, o.Explain != "", gated)
 	}
 	if err != nil {
 		return err
@@ -215,15 +225,23 @@ func run(args []string) error {
 	return nil
 }
 
-func writeText(w io.Writer, r *engine.Report, explain bool) {
-	for _, g := range r.Groups {
+func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+	ordered := slices.Clone(r.Groups)
+	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
+		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
+	})
+	for _, g := range ordered {
 		label := g.Severity
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
-			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), f.Rule.Claim, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			claimLabel := f.Rule.Claim
+			if gated[f.ID] {
+				claimLabel += ", gate"
+			}
+			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}
@@ -261,6 +279,65 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 			fmt.Fprintln(w, "   ", terminal(reason))
 		}
 	}
+	if r.Run.Acknowledged > 0 {
+		if r.Run.AcknowledgedCertain > 0 {
+			fmt.Fprintf(w, "Acknowledged: %d finding(s) (%d cannot_fail).\n", r.Run.Acknowledged, r.Run.AcknowledgedCertain)
+		} else {
+			fmt.Fprintf(w, "Acknowledged: %d finding(s).\n", r.Run.Acknowledged)
+		}
+	}
+	if len(r.StaleAcknowledgements) > 0 {
+		ids := make([]string, len(r.StaleAcknowledgements))
+		for i, a := range r.StaleAcknowledgements {
+			ids[i] = a.ID
+		}
+		fmt.Fprintf(w, "Stale acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
+	}
+	if len(r.AddedAcknowledgements) > 0 {
+		ids := make([]string, len(r.AddedAcknowledgements))
+		for i, a := range r.AddedAcknowledgements {
+			ids[i] = a.ID
+		}
+		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
+	}
+	if r.Run.Unresolved > 0 {
+		line := fmt.Sprintf("Not analyzed: %d of %d tests.", r.Run.Unresolved, r.Run.Tests)
+		if top := topUnknownCauses(r.Run.Unknowns.Causes, 3); top != "" {
+			line += " Top causes: " + top + "."
+		}
+		fmt.Fprintln(w, line)
+	}
+	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
+		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
+	}
+}
+
+func topUnknownCauses(causes map[string]int, limit int) string {
+	if len(causes) == 0 {
+		return ""
+	}
+	type pair struct {
+		cause string
+		count int
+	}
+	items := make([]pair, 0, len(causes))
+	for k, v := range causes {
+		items = append(items, pair{cause: k, count: v})
+	}
+	slices.SortFunc(items, func(a, b pair) int {
+		if a.count != b.count {
+			return b.count - a.count
+		}
+		return strings.Compare(a.cause, b.cause)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	parts := make([]string, len(items))
+	for i, it := range items {
+		parts[i] = fmt.Sprintf("%s (%d)", terminal(it.cause), it.count)
+	}
+	return strings.Join(parts, ", ")
 }
 func init() {
 	if info, ok := debug.ReadBuildInfo(); ok {

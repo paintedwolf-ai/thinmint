@@ -15,9 +15,108 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestSARIFLevelsAndMarkdown(t *testing.T) {
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestTextClaimOrderAndClosingUnresolvedLine(t *testing.T) {
 	rep := &engine.Report{
-		Run: engine.Run{Version: "test", Files: 1, Tests: 2, Checks: 2},
+		Run: engine.Run{
+			Version:    "test",
+			Files:      1,
+			Tests:      4,
+			Checks:     2,
+			Unresolved: 2,
+			Unknowns: engine.UnknownSummary{
+				Causes: map[string]int{"unresolved helper": 2},
+			},
+		},
+		Groups: []*engine.Group{
+			{
+				ID:          "g-admits",
+				Test:        "test_shape",
+				Severity:    "high",
+				Declaration: graph.Span{Path: "test_a.py", Line: 10},
+				Findings: []engine.Finding{
+					{
+						ID:             "fid-admits",
+						Rule:           query.Rule{ID: "R_ADMITS", Title: "Weak check", Claim: "admits", Severity: "high", Advice: "Check contents."},
+						Evidence:       "len(x) == 2",
+						Recommendation: `If contents matter, add a membership check that rejects ["", ""].`,
+						Span:           graph.Span{Path: "test_a.py", Line: 12},
+					},
+				},
+			},
+			{
+				ID:          "g-certain",
+				Test:        "test_const",
+				Severity:    "low",
+				Declaration: graph.Span{Path: "test_a.py", Line: 20},
+				Findings: []engine.Finding{
+					{
+						ID:             "fid-certain",
+						Rule:           query.Rule{ID: "R_CERTAIN", Title: "Always true", Claim: "cannot_fail", Severity: "low", Advice: "Fix it."},
+						Evidence:       "assert True",
+						Recommendation: "Replace the constant condition.",
+						Span:           graph.Span{Path: "test_a.py", Line: 21},
+					},
+				},
+			},
+		},
+	}
+
+	var textBuf bytes.Buffer
+	writeText(&textBuf, rep, false, nil)
+	out := textBuf.String()
+	idxCertain := strings.Index(out, "R_CERTAIN")
+	idxAdmits := strings.Index(out, "R_ADMITS")
+	if idxCertain < 0 || idxAdmits < 0 || idxCertain > idxAdmits {
+		t.Fatalf("expected cannot_fail before admits in text report:\n%s", out)
+	}
+	if !strings.Contains(out, "Not analyzed: 2 of 4 tests. Top causes: unresolved helper (2).") {
+		t.Fatalf("expected closing unresolved summary line, got:\n%s", out)
+	}
+	// Verify r.Groups slice itself was not reordered (JSON/SARIF keep severity order).
+	if rep.Groups[0].ID != "g-admits" {
+		t.Fatalf("writeText mutated Report.Groups order")
+	}
+}
+
+func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
+	ackFinding := engine.Finding{
+		ID:             "fid-ack",
+		Rule:           query.Rule{ID: "R_CERTAIN", Title: "Always true", Claim: "cannot_fail", Severity: "high", Advice: "Fix it."},
+		Evidence:       "assert True",
+		Recommendation: "Fix it.",
+		Span:           graph.Span{Path: "test_a.py", Line: 15},
+	}
+	ackGroup := &engine.Group{ID: "g-ack", Test: "test_smoke", Declaration: graph.Span{Path: "test_a.py", Line: 14}}
+	rep := &engine.Report{
+		Run: engine.Run{
+			Version:             "test",
+			Base:                "abc123",
+			Files:               1,
+			Tests:               3,
+			Checks:              3,
+			Unresolved:          1,
+			Acknowledged:        1,
+			AcknowledgedCertain: 1,
+			OmittedGroups:       2,
+			Unknowns:            engine.UnknownSummary{Causes: map[string]int{"dynamic call": 1}},
+		},
 		Groups: []*engine.Group{
 			{
 				ID:   "g1",
@@ -25,7 +124,7 @@ func TestSARIFLevelsAndMarkdown(t *testing.T) {
 				Findings: []engine.Finding{
 					{
 						ID:             "fid-1",
-						Rule:           query.Rule{ID: "T405", Title: "Always true", Claim: "cannot_fail", Severity: "high", Advice: "Fix it."},
+						Rule:           query.Rule{ID: "R_GATE", Title: "Always true", Claim: "cannot_fail", Gate: true, Severity: "high", Advice: "Fix it."},
 						Evidence:       "assert True",
 						Recommendation: "Fix it.",
 						Span:           graph.Span{Path: "test_a.py", Line: 3},
@@ -38,13 +137,31 @@ func TestSARIFLevelsAndMarkdown(t *testing.T) {
 				Findings: []engine.Finding{
 					{
 						ID:             "fid-2",
-						Rule:           query.Rule{ID: "T101", Title: "Weak check", Claim: "admits", Severity: "medium", Advice: "Check value."},
+						Rule:           query.Rule{ID: "R_ADMITS", Title: "Weak check", Claim: "admits", Severity: "medium", Advice: "Check value."},
 						Evidence:       "assert x is not None",
-						Recommendation: "Add an equality check.",
+						Recommendation: "If value matters, add an equality check.",
 						Span:           graph.Span{Path: "test_a.py", Line: 7},
 					},
 				},
 			},
+		},
+		Acknowledged: []engine.AcknowledgedFinding{
+			{
+				ID:      "fid-ack",
+				RuleID:  "R_CERTAIN",
+				Claim:   "cannot_fail",
+				Test:    "test_smoke",
+				Reason:  "Intentional smoke test",
+				Finding: &ackFinding,
+				Group:   ackGroup,
+			},
+		},
+		StaleAcknowledgements: []engine.Acknowledgement{{ID: "fid-stale", Reason: "old"}},
+		Resolved: []engine.ResolvedFinding{
+			{ID: "fid-old", RuleID: "R_GATE", Title: "Always true", Claim: "cannot_fail", Test: "test_fixed", Span: graph.Span{Path: "test_a.py", Line: 30}},
+		},
+		NewlyUnresolved: []engine.UnresolvedChange{
+			{Test: "test_hidden", Span: graph.Span{Path: "test_a.py", Line: 40}, Reasons: []string{"dynamic call"}},
 		},
 	}
 
@@ -54,44 +171,114 @@ func TestSARIFLevelsAndMarkdown(t *testing.T) {
 	}
 	var parsed struct {
 		Runs []struct {
+			Tool struct {
+				Driver struct {
+					Rules []struct {
+						ID   string `json:"id"`
+						Help struct {
+							Text     string `json:"text"`
+							Markdown string `json:"markdown"`
+						} `json:"help"`
+					} `json:"rules"`
+				} `json:"driver"`
+			} `json:"tool"`
+			Invocations []struct {
+				ExecutionSuccessful        bool `json:"executionSuccessful"`
+				ToolExecutionNotifications []struct {
+					Message struct {
+						Text string `json:"text"`
+					} `json:"message"`
+				} `json:"toolExecutionNotifications"`
+			} `json:"invocations"`
 			Results []struct {
-				RuleID string `json:"ruleId"`
-				Level  string `json:"level"`
+				RuleID       string         `json:"ruleId"`
+				Level        string         `json:"level"`
+				Properties   map[string]any `json:"properties"`
+				Suppressions []struct {
+					Kind          string `json:"kind"`
+					Justification string `json:"justification"`
+				} `json:"suppressions"`
 			} `json:"results"`
 		} `json:"runs"`
 	}
 	if err := json.Unmarshal(sarifBuf.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if got := parsed.Runs[0].Results[0].Level; got != "error" {
-		t.Fatalf("expected gated cannot_fail SARIF level error, got %q", got)
+	run0 := parsed.Runs[0]
+	if len(run0.Results) != 3 {
+		t.Fatalf("expected 3 SARIF results (2 active + 1 suppressed), got %d", len(run0.Results))
 	}
-	if got := parsed.Runs[0].Results[1].Level; got != "note" {
-		t.Fatalf("expected admits SARIF level note, got %q", got)
+	if run0.Results[0].Level != "error" || run0.Results[0].Properties["id"] != "fid-1" {
+		t.Fatalf("expected gated result level=error with properties.id=fid-1, got %+v", run0.Results[0])
+	}
+	if run0.Results[1].Level != "note" {
+		t.Fatalf("expected admits SARIF level note, got %q", run0.Results[1].Level)
+	}
+	if run0.Results[2].Level != "warning" || len(run0.Results[2].Suppressions) != 1 || run0.Results[2].Suppressions[0].Justification != "Intentional smoke test" {
+		t.Fatalf("expected acknowledged cannot_fail SARIF level warning with suppression, got %+v", run0.Results[2])
+	}
+	if run0.Tool.Driver.Rules[0].Help.Markdown == "" {
+		t.Fatalf("expected SARIF rule help.markdown to be populated")
+	}
+	if !run0.Invocations[0].ExecutionSuccessful || !strings.Contains(run0.Invocations[0].ToolExecutionNotifications[0].Message.Text, "dynamic call (1)") {
+		t.Fatalf("expected partial scan notification with cause count, got %+v", run0.Invocations[0])
 	}
 
 	var mdBuf bytes.Buffer
-	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}); err != nil {
+	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, true); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mdBuf.String(), "Gate: **failed**") || !strings.Contains(mdBuf.String(), "T405") {
-		t.Fatalf("unexpected markdown summary:\n%s", mdBuf.String())
+	md := mdBuf.String()
+	for _, want := range []string{
+		"Gate: **failed**",
+		"### Gate failures",
+		"### Findings",
+		"2 more finding group(s) omitted by `--limit`",
+		"### Resolved findings",
+		"### Newly unresolved tests",
+		"### Acknowledgements",
+		"fid-stale",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("expected markdown summary to contain %q, got:\n%s", want, md)
+		}
 	}
 }
 
-func TestGateExitErrorOnCannotFail(t *testing.T) {
+func TestReferencePipelinesAndGateContract(t *testing.T) {
 	dir := t.TempDir()
-	testFile := filepath.Join(dir, "test_gate.py")
-	if err := os.WriteFile(testFile, []byte("def test_always_true():\n    assert True\n"), 0o600); err != nil {
+	gatingRules := `schema: thinmint.rules/v1
+rules:
+- id: G405
+  title: True constant
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [positive_constant, item]
+  witness: source_span
+  risk: The check succeeds on literals alone.
+  advice: Replace the constant condition with a check on the computed result.
+`
+	rulesPath := filepath.Join(t.TempDir(), "gating.yaml")
+	if err := os.WriteFile(rulesPath, []byte(gatingRules), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"init"}, {"add", "test_gate.py"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
+
+	// Base commit: one clean test and one pre-existing broken test.
+	baseTest := "def test_preexisting():\n    assert True\n\ndef test_good():\n    assert 1 == int('1')\n"
+	if err := os.WriteFile(filepath.Join(dir, "test_app.py"), []byte(baseTest), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "add", "test_app.py")
+	runGit(t, dir, "commit", "-q", "-m", "base")
+	baseSHA := runGit(t, dir, "rev-parse", "HEAD")
+
 	orig, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -100,9 +287,40 @@ func TestGateExitErrorOnCannotFail(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
-	err = run([]string{"scan", "--gate", "--format", "markdown", "."})
+
+	// 1. Change that touches no test declaration -> gate passes (exit 0).
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("hello\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "markdown", "."}); err != nil {
+		t.Fatalf("expected exit 0 when no test declarations changed, got %v", err)
+	}
+
+	// 2. Add a new broken test -> without --gate exits 0 (advisory SARIF & Markdown), with --gate exits 1.
+	updatedTest := baseTest + "\ndef test_new_broken():\n    assert (1 == 2, 'msg')\n"
+	if err := os.WriteFile(filepath.Join(dir, "test_app.py"), []byte(updatedTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--format", "sarif", "."}); err != nil {
+		t.Fatalf("advisory SARIF without --gate should exit 0, got %v", err)
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--format", "markdown", "."}); err != nil {
+		t.Fatalf("advisory Markdown without --gate should exit 0, got %v", err)
+	}
+	err = run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "markdown", "."})
 	var ge gateError
-	if !errors.As(err, &ge) || ge.count < 1 {
-		t.Fatalf("expected gateError with count>=1, got %v", err)
+	if !errors.As(err, &ge) || ge.count != 1 {
+		t.Fatalf("expected gateError with count=1 on new broken test, got %v", err)
+	}
+
+	// 3. Unknown revision exits with non-gateError (exit 2) under every format.
+	for _, fmtName := range []string{"text", "json", "sarif", "markdown"} {
+		err := run([]string{"scan", "--changed", "nonexistent-rev-xyz", "--format", fmtName, "."})
+		if err == nil {
+			t.Fatalf("format %s: expected error on unknown revision", fmtName)
+		}
+		if errors.As(err, &ge) {
+			t.Fatalf("format %s: unknown revision must be fatal (exit 2), not gateError (exit 1)", fmtName)
+		}
 	}
 }

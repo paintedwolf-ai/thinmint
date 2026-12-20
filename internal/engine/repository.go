@@ -67,6 +67,27 @@ func commitRevision(ref string) (string, error) {
 	}
 	return strings.TrimSpace(out), nil
 }
+
+// ReadRevisionFile reads a tracked file at rev using read-only git cat-file.
+// Returns (nil, false) when the path does not exist at rev or rev is invalid.
+func ReadRevisionFile(rev, relPath string) ([]byte, bool) {
+	if rev == "" || relPath == "" {
+		return nil, false
+	}
+	commit, err := commitRevision(rev)
+	if err != nil {
+		return nil, false
+	}
+	clean := filepath.ToSlash(filepath.Clean(relPath))
+	if strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") || clean == ".." {
+		return nil, false
+	}
+	out, err := git("cat-file", "-p", commit+":"+clean)
+	if err != nil {
+		return nil, false
+	}
+	return []byte(out), true
+}
 func excluded(path string) bool {
 	for _, part := range strings.Split(path, "/") {
 		switch part {

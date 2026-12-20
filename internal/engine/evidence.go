@@ -159,17 +159,28 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			for _, o := range v.after {
 				observationSites(o, related)
 			}
-			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
+			var rejKind, callName string
+			if v.before != nil {
+				rejKind = v.before.kind
+				if v.before.operation != nil {
+					callName = v.before.operation.Name
+				}
+			}
+			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
 			observationSites(v, related)
 			trace := v.kind
 			if v.check != nil {
 				trace += ", independent expectation = " + string(v.independent)
 			}
+			var callName string
+			if v.operation != nil {
+				callName = v.operation.Name
+			}
 			if alt, ok := alternativeForObservation(v); ok {
-				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt, ValidatedValue: alt, Cause: v.kind, RejectingKind: rejectingKindForConstraintObservation(v), CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."}
 			} else {
-				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; no concrete alternative validated", Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
+				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; no concrete alternative validated", Cause: "no_witness", CallName: callName, Assumptions: "Local to this operation and its modeled uses in this test. Other operations may have independent checks."}
 			}
 		case *observation:
 			related(v.result.Span)
@@ -217,7 +228,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
 				l := a.byID[step.Args[1]].Data.(*graph.Loop)
 				if proof, ok := a.iterations[l]; ok {
-					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Assumptions: proof.assumption}
+					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, ValidatedValue: proof.Raw, RejectingKind: "equality", CallName: proof.operation, Assumptions: proof.assumption}
 					f.Evidence = clip(proof.operation + " can give the same answer for every item")
 					f.ReplayScope = "loop"
 					f.iterationTarget = proof.target
@@ -235,7 +246,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, RejectingKind: "equality", Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
 					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
 						related(arg.Span)
 					}
@@ -251,12 +262,12 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					if label == "" {
 						label = fmt.Sprintf("line %d", c.CompetingFailure.Line)
 					}
-					f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+					f.Witness = &Witness{Type: "source_span", Value: label, Cause: "competing_failure", SecondSite: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
 				}
 			}
 			if step.Op == "positive_constant" && len(step.Args) == 1 {
 				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
-					f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(c), Assumptions: "This check passes unconditionally from its operand structure."}
+					f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(c), Cause: positiveConstantCauseKey(c), CallName: positiveConstantCallName(c), Assumptions: "This check passes unconditionally from its operand structure."}
 				}
 			}
 			if step.Op == "iterated_membership" {
@@ -264,7 +275,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_observation" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replay only the checks on this result, holding independent results fixed."}
+					var obs *observation
+					if n := a.byID[step.Args[0]]; n != nil {
+						obs, _ = n.Data.(*observation)
+					}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejectingKindForSubstitution(step.Args[1], obs), Assumptions: "Replay only the checks on this result, holding independent results fixed."}
 					switch step.Args[1] {
 					case "identity", "duplicate", "reversed":
 						f.Witness.Assumptions += " Assume standard string operations on a text result."
@@ -288,7 +303,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_family" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, RejectingKind: "equality", Assumptions: "Replayed against all modeled cases in this family."}
 					if n := a.byID[step.Args[0]]; n != nil {
 						if members, ok := n.Data.(*[]*graph.Test); ok {
 							for _, member := range *members {
@@ -300,13 +315,21 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "file_constant" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, RejectingKind: "equality", Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
 				}
 			}
 			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
+					rej := "equality"
+					if step.Op == "accepts_comparison" {
+						rej = "presence"
+					} else if step.Op == "accepts_effect" {
+						rej = "effect"
+					} else if step.Op == "accepts_pair" && step.Args[k-1] == "swapped" {
+						rej = "relationship"
+					}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, ValidatedValue: x.Raw, Cause: step.Args[k-1], RejectingKind: rej, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
 					if step.Op == "accepts_comparison" {
 						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
 					}
@@ -450,6 +473,58 @@ func (f *Finding) addSite(s graph.Span) {
 	} else {
 		f.Omitted++
 	}
+}
+
+func positiveConstantCauseKey(c *graph.Check) string {
+	if c == nil {
+		return "constant_condition"
+	}
+	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
+		op := c.Operands[0]
+		switch {
+		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+			return "unawaited_call"
+		case op.Kind == "collection":
+			return "tuple_literal"
+		case op.Kind == "member" || op.Kind == "id":
+			return "method_reference"
+		default:
+			return "always_truthy"
+		}
+	}
+	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+			return "empty_affix"
+		}
+	}
+	if c.Kind == "constant" && c.Variant == "always_true" {
+		if len(c.Operands) == 1 && c.Operands[0] != nil {
+			switch c.Operands[0].Kind {
+			case "text":
+				return "string_literal"
+			case "number":
+				return "number_literal"
+			case "collection":
+				return "tuple_literal"
+			}
+		}
+		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
+			return "disjunction"
+		}
+		return "constant_condition"
+	}
+	return "boolean_literal"
+}
+
+func positiveConstantCallName(c *graph.Check) string {
+	if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+		return ""
+	}
+	op := c.Operands[0]
+	if op.Origin != nil && op.Origin.Name != "" {
+		return op.Origin.Name
+	}
+	return ""
 }
 
 func positiveConstantCause(c *graph.Check) string {

@@ -6,39 +6,61 @@ import (
 )
 
 type Report struct {
-	Diagnostics        []Diagnostic          `json:"-"`
-	Run                Run                   `json:"run"`
-	Groups             []*Group              `json:"groups"`
-	Acknowledged       []AcknowledgedFinding `json:"acknowledged,omitempty"`
-	DiagnosticsSummary *Breakdown            `json:"diagnostics,omitempty"`
+	Diagnostics           []Diagnostic `json:"-"`
+	baseFindingIDs        map[string]bool
+	Run                   Run                   `json:"run"`
+	Groups                []*Group              `json:"groups"`
+	Acknowledged          []AcknowledgedFinding `json:"acknowledged,omitempty"`
+	StaleAcknowledgements []Acknowledgement     `json:"stale_acknowledgements,omitempty"`
+	AddedAcknowledgements []Acknowledgement     `json:"added_acknowledgements,omitempty"`
+	Resolved              []ResolvedFinding     `json:"resolved,omitempty"`
+	NewlyUnresolved       []UnresolvedChange    `json:"newly_unresolved,omitempty"`
+	DiagnosticsSummary    *Breakdown            `json:"diagnostics,omitempty"`
+}
+type ResolvedFinding struct {
+	ID     string     `json:"id"`
+	RuleID string     `json:"rule_id"`
+	Title  string     `json:"title"`
+	Claim  string     `json:"claim"`
+	Test   string     `json:"test"`
+	Span   graph.Span `json:"span"`
+}
+type UnresolvedChange struct {
+	Test    string     `json:"test"`
+	Span    graph.Span `json:"span"`
+	Reasons []string   `json:"reasons,omitempty"`
 }
 type UnknownSummary struct {
 	Extents map[string]int `json:"extents"`
 	Causes  map[string]int `json:"causes"`
 }
 type Run struct {
-	Schema          string         `json:"schema"`
-	Version         string         `json:"version"`
-	OperatorVersion string         `json:"operator_version"`
-	Source          string         `json:"source_digest"`
-	Base            string         `json:"base,omitempty"`
-	Catalog         string         `json:"catalog_digest"`
-	Frameworks      string         `json:"frameworks_digest"`
-	Files           int            `json:"files"`
-	Support         int            `json:"support_files"`
-	Tests           int            `json:"tests"`
-	Checks          int            `json:"checks"`
-	Skipped         int            `json:"skipped"`
-	Unrecognized    int            `json:"unrecognized"`
-	Unresolved      int            `json:"unresolved_tests"`
-	Unknown         int            `json:"unknown_relations"`
-	Truncated       int            `json:"truncated"`
-	Acknowledged    int            `json:"acknowledged,omitempty"`
-	Unknowns        UnknownSummary `json:"unknowns"`
-	Warnings        []string       `json:"warnings"`
-	Languages       map[string]int `json:"languages"`
-	Before          map[string]int `json:"before_filter"`
-	After           map[string]int `json:"after_filter"`
+	Schema                 string         `json:"schema"`
+	Version                string         `json:"version"`
+	OperatorVersion        string         `json:"operator_version"`
+	Source                 string         `json:"source_digest"`
+	Base                   string         `json:"base,omitempty"`
+	Catalog                string         `json:"catalog_digest"`
+	Frameworks             string         `json:"frameworks_digest"`
+	Files                  int            `json:"files"`
+	Support                int            `json:"support_files"`
+	Tests                  int            `json:"tests"`
+	Checks                 int            `json:"checks"`
+	Skipped                int            `json:"skipped"`
+	Unrecognized           int            `json:"unrecognized"`
+	Unresolved             int            `json:"unresolved_tests"`
+	Unknown                int            `json:"unknown_relations"`
+	Truncated              int            `json:"truncated"`
+	OmittedGroups          int            `json:"omitted_groups,omitempty"`
+	Acknowledged           int            `json:"acknowledged,omitempty"`
+	AcknowledgedCertain    int            `json:"acknowledged_cannot_fail,omitempty"`
+	StaleAcknowledgements  int            `json:"stale_acknowledgements,omitempty"`
+	UncommittedTestChanges bool           `json:"uncommitted_test_changes,omitempty"`
+	Unknowns               UnknownSummary `json:"unknowns"`
+	Warnings               []string       `json:"warnings"`
+	Languages              map[string]int `json:"languages"`
+	Before                 map[string]int `json:"before_filter"`
+	After                  map[string]int `json:"after_filter"`
 }
 type Group struct {
 	Change      string `json:"change,omitempty"`
@@ -63,6 +85,7 @@ type Finding struct {
 	Evidence         string       `json:"evidence"`
 	Recommendation   string       `json:"recommendation,omitempty"`
 	RecommendedCheck string       `json:"recommended_check,omitempty"`
+	AdviceVariant    string       `json:"advice_variant,omitempty"`
 	Span             graph.Span   `json:"span"`
 	Related          []graph.Span `json:"related,omitempty"`
 	Omitted          int          `json:"omitted,omitempty"`
@@ -74,10 +97,15 @@ type AssumedCall struct {
 	Span graph.Span `json:"span"`
 }
 type Witness struct {
-	Type         string        `json:"type"`
-	Value        string        `json:"value"`
-	Assumptions  string        `json:"assumptions"`
-	AssumedCalls []AssumedCall `json:"assumed_calls,omitempty"`
+	Type           string        `json:"type"`
+	Value          string        `json:"value"`
+	ValidatedValue string        `json:"validated_value,omitempty"`
+	Cause          string        `json:"cause,omitempty"`
+	RejectingKind  string        `json:"rejecting_kind,omitempty"`
+	SecondSite     string        `json:"second_site,omitempty"`
+	CallName       string        `json:"call_name,omitempty"`
+	Assumptions    string        `json:"assumptions"`
+	AssumedCalls   []AssumedCall `json:"assumed_calls,omitempty"`
 }
 
 var Version = "local"

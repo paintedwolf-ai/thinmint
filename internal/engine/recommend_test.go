@@ -7,53 +7,149 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestRecommendationsAndAcknowledgements(t *testing.T) {
+func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
+	// Verify rejecting_kind is registered in Registry().
+	if sig, ok := Registry().Facts["rejecting_kind"]; !ok || len(sig) != 2 || sig[0] != "Observation" || sig[1] != "ObservationKind" {
+		t.Fatalf("expected rejecting_kind(Observation, ObservationKind) in Registry, got %v (ok=%v)", sig, ok)
+	}
+
+	// RM02 + RM03 positive: T703-style admits template with validated witness and rejecting kind.
 	fAdmits := Finding{
-		ID:   "id-admits",
-		Rule: query.Rule{ID: "T101", Claim: "admits", Advice: "Check the concrete value."},
+		ID: "id-admits",
+		Rule: query.Rule{
+			ID:     "R_SHAPE",
+			Claim:  "admits",
+			Advice: "If the contents are part of the contract, add a {check_kind} check that rejects {witness}.",
+			AdviceVariants: map[string]string{
+				"no_witness": "If the contract includes content, check a value or element property (no concrete counterexample could be built).",
+			},
+		},
 		Witness: &Witness{
-			Type:  "typed_value",
-			Value: "[]",
+			Type:           "observation_trace",
+			Value:          `cardinality, independent expectation = true; alternative ["", ""]`,
+			ValidatedValue: `["", ""]`,
+			Cause:          "cardinality",
+			RejectingKind:  "membership",
 		},
 	}
 	populateRecommendation(&fAdmits)
-	if fAdmits.RecommendedCheck != "cardinality or equality" {
-		t.Fatalf("expected cardinality or equality, got %q", fAdmits.RecommendedCheck)
+	if fAdmits.RecommendedCheck != "membership" {
+		t.Fatalf("expected RecommendedCheck=membership, got %q", fAdmits.RecommendedCheck)
 	}
-	if !strings.Contains(fAdmits.Recommendation, "[]") {
-		t.Fatalf("expected witness in recommendation, got %q", fAdmits.Recommendation)
+	if fAdmits.AdviceVariant != "default" {
+		t.Fatalf("expected default variant, got %q", fAdmits.AdviceVariant)
+	}
+	if !strings.HasPrefix(fAdmits.Recommendation, "If ") || !strings.Contains(fAdmits.Recommendation, `["", ""]`) || !strings.Contains(fAdmits.Recommendation, "membership") {
+		t.Fatalf("unexpected admits recommendation: %q", fAdmits.Recommendation)
 	}
 
-	fCertain := Finding{
-		ID:   "id-certain",
-		Rule: query.Rule{ID: "T405", Claim: "cannot_fail", Severity: "high", Advice: "Compare against the subject under test."},
+	// RM02 + RM03 countercase: no validated witness selects no_witness variant and withholds RecommendedCheck.
+	fNoWitness := Finding{
+		ID:   "id-nowitness",
+		Rule: fAdmits.Rule,
+		Witness: &Witness{
+			Type:  "observation_trace",
+			Value: "cardinality; no concrete alternative validated",
+			Cause: "no_witness",
+		},
 	}
-	populateRecommendation(&fCertain)
+	populateRecommendation(&fNoWitness)
+	if fNoWitness.RecommendedCheck != "" {
+		t.Fatalf("expected empty RecommendedCheck when no witness validated, got %q", fNoWitness.RecommendedCheck)
+	}
+	if fNoWitness.AdviceVariant != "no_witness" {
+		t.Fatalf("expected no_witness variant, got %q", fNoWitness.AdviceVariant)
+	}
+
+	// RM02 positive: cannot_fail cause variants select tuple_literal and unawaited_call.
+	constRule := query.Rule{
+		ID:     "R_CONST",
+		Claim:  "cannot_fail",
+		Gate:   true,
+		Advice: "Replace the constant condition with a check on the computed result.",
+		AdviceVariants: map[string]string{
+			"tuple_literal":  "Remove the parentheses so the comparison is the assertion condition.",
+			"unawaited_call": "Await {call} before asserting its result.",
+		},
+	}
+	fTuple := Finding{
+		ID:      "id-tuple",
+		Rule:    constRule,
+		Witness: &Witness{Type: "source_span", Cause: "tuple_literal", Value: "non-empty tuple"},
+	}
+	populateRecommendation(&fTuple)
+	if fTuple.AdviceVariant != "tuple_literal" || !strings.Contains(fTuple.Recommendation, "parentheses") {
+		t.Fatalf("expected tuple_literal variant, got variant=%q rec=%q", fTuple.AdviceVariant, fTuple.Recommendation)
+	}
+
+	fAwait := Finding{
+		ID:      "id-await",
+		Rule:    constRule,
+		Witness: &Witness{Type: "source_span", Cause: "unawaited_call", CallName: "fetch_total", Value: "un-awaited coroutine"},
+	}
+	populateRecommendation(&fAwait)
+	if fAwait.AdviceVariant != "unawaited_call" || !strings.Contains(fAwait.Recommendation, "fetch_total") {
+		t.Fatalf("expected unawaited_call variant with call name, got variant=%q rec=%q", fAwait.AdviceVariant, fAwait.Recommendation)
+	}
+}
+
+func TestAcknowledgementsAndGateSemantics(t *testing.T) {
+	fGated := Finding{
+		ID:   "id-gated",
+		Rule: query.Rule{ID: "R_GATE", Claim: "cannot_fail", Gate: true, Severity: "medium", Advice: "Fix it."},
+	}
+	fUngatedCertain := Finding{
+		ID:   "id-ungated",
+		Rule: query.Rule{ID: "R_NOGATE", Claim: "cannot_fail", Gate: false, Severity: "high", Advice: "Fix it."},
+	}
+	fAdmits := Finding{
+		ID:   "id-admits",
+		Rule: query.Rule{ID: "R_ADMITS", Claim: "admits", Gate: false, Severity: "medium", Advice: "Check contents."},
+	}
 
 	rep := &Report{
+		baseFindingIDs: map[string]bool{"id-preexisting": true},
 		Groups: []*Group{
-			{ID: "g1", Test: "TestA", Findings: []Finding{fCertain}},
-			{ID: "g2", Test: "TestB", Findings: []Finding{fAdmits}},
+			{ID: "g1", Test: "TestGated", Findings: []Finding{fGated}},
+			{ID: "g2", Test: "TestUngated", Findings: []Finding{fUngatedCertain}},
+			{ID: "g3", Test: "TestAdmits", Findings: []Finding{fAdmits}},
 		},
 	}
 
-	// Gate fails on unacknowledged cannot_fail, ignores admits.
-	if got := rep.GateFindings(false); len(got) != 1 || got[0].ID != "id-certain" {
-		t.Fatalf("expected 1 gated finding (id-certain), got %+v", got)
+	// Only rule with gate: true and claim: cannot_fail gates.
+	if got := rep.GateFindings(false); len(got) != 1 || got[0].ID != "id-gated" {
+		t.Fatalf("expected only id-gated to fail gate, got %+v", got)
 	}
 
-	// Decode explicit acknowledgement source and suppress id-certain.
-	ackYAML := "schema: thinmint.ack/v1\nacknowledged:\n  - id: id-certain\n    reason: Intentional smoke check\n"
+	// Pre-existing finding under --changed does not fail gate.
+	rep.baseFindingIDs["id-gated"] = true
+	if got := rep.GateFindings(true); len(got) != 0 {
+		t.Fatalf("expected pre-existing finding not to fail --changed gate, got %+v", got)
+	}
+	delete(rep.baseFindingIDs, "id-gated")
+
+	// Reject acknowledgement without reason.
+	badAck := "schema: thinmint.ack/v1\nacknowledged:\n  - id: id-gated\n"
+	if _, err := DecodeAcknowledgements([]query.Source{{Name: "bad.yaml", Data: []byte(badAck)}}); err == nil {
+		t.Fatalf("expected missing reason to be rejected")
+	}
+
+	// Decode valid ack with one matched entry and one stale entry.
+	ackYAML := "schema: thinmint.ack/v1\nacknowledged:\n  - id: id-gated\n    reason: Intentional smoke check\n  - id: id-stale\n    reason: Old finding\n"
 	acks, err := DecodeAcknowledgements([]query.Source{{Name: "ack.yaml", Data: []byte(ackYAML)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep.ApplyAcknowledgements(acks)
-	if rep.Run.Acknowledged != 1 || len(rep.Acknowledged) != 1 {
-		t.Fatalf("expected 1 acknowledged finding, got %d", rep.Run.Acknowledged)
+	rep.ApplyAcknowledgements(acks, map[string]string{"id-stale": "Old finding"})
+
+	if rep.Run.Acknowledged != 1 || rep.Run.AcknowledgedCertain != 1 {
+		t.Fatalf("expected 1 acknowledged (1 cannot_fail), got %d (%d)", rep.Run.Acknowledged, rep.Run.AcknowledgedCertain)
 	}
-	if len(rep.Groups) != 1 || rep.Groups[0].ID != "g2" {
-		t.Fatalf("expected only g2 remaining after ack, got %+v", rep.Groups)
+	if len(rep.StaleAcknowledgements) != 1 || rep.StaleAcknowledgements[0].ID != "id-stale" {
+		t.Fatalf("expected 1 stale acknowledgement (id-stale), got %+v", rep.StaleAcknowledgements)
+	}
+	if len(rep.AddedAcknowledgements) != 1 || rep.AddedAcknowledgements[0].ID != "id-gated" {
+		t.Fatalf("expected 1 added acknowledgement (id-gated), got %+v", rep.AddedAcknowledgements)
 	}
 	if got := rep.GateFindings(false); len(got) != 0 {
 		t.Fatalf("expected 0 gated findings after ack, got %+v", got)
