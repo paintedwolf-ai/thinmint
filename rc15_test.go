@@ -671,3 +671,139 @@ public class LabelsTest {
 		t.Errorf("expected isNotNull-only test to emit an admits finding accepting empty string, got groups=%+v", rep.Groups)
 	}
 }
+
+func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
+	scanDefault := func(files map[string]string) *engine.Report {
+		t.Helper()
+		dir := t.TempDir()
+		runGit := func(args ...string) {
+			cmd := exec.Command("git", args...)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(),
+				"GIT_AUTHOR_NAME=Test",
+				"GIT_AUTHOR_EMAIL=test@example.com",
+				"GIT_COMMITTER_NAME=Test",
+				"GIT_COMMITTER_EMAIL=test@example.com",
+			)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, string(out))
+			}
+		}
+		runGit("init", "-q")
+		for rel, body := range files {
+			full := filepath.Join(dir, rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		runGit("add", ".")
+		runGit("commit", "-q", "-m", "init")
+
+		orig, _ := os.Getwd()
+		if err := os.Chdir(dir); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chdir(orig) })
+
+		plan, err := compile("", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+
+	// C#: Single / ShouldHaveSingleItem / ContainSingle (exact size 1) and
+	// ShouldNotBeNullOrWhiteSpace (rejects " ") must abstain rather than
+	// claiming 2-element collections or " " pass.
+	csRep := scanDefault(map[string]string{
+		"src/App.cs": `public static class App {
+  public static string[] Items(string x) => new[] { x };
+  public static string Label(string x) => x.Trim();
+}
+`,
+		"tests/AppTests.cs": `using Xunit;
+using Shouldly;
+
+public class AppTests {
+  [Fact]
+  public void SingleItemMustNotAdmitTwoElements() {
+    var items = App.Items("a");
+    Assert.Single(items);
+  }
+
+  [Fact]
+  public void ShouldHaveSingleItemMustNotAdmitTwoElements() {
+    var items = App.Items("a");
+    items.ShouldHaveSingleItem();
+  }
+
+  [Fact]
+  public void NotNullOrWhiteSpaceMustNotAdmitSpace() {
+    var label = App.Label("hello");
+    label.ShouldNotBeNullOrWhiteSpace();
+  }
+}
+`,
+	})
+	csDiscovered := map[string]bool{}
+	for _, d := range csRep.Diagnostics {
+		csDiscovered[d.Test] = true
+	}
+	for _, name := range []string{
+		"AppTests.SingleItemMustNotAdmitTwoElements",
+		"AppTests.ShouldHaveSingleItemMustNotAdmitTwoElements",
+		"AppTests.NotNullOrWhiteSpaceMustNotAdmitSpace",
+	} {
+		if !csDiscovered[name] {
+			t.Fatalf("C# test %s was not discovered (discovered=%v)", name, csDiscovered)
+		}
+	}
+	for _, g := range csRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" {
+				t.Errorf("C# stronger-than-nonempty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+			}
+		}
+	}
+
+	// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
+	// assertNotEmpty must abstain and never claim "0", "", or [] passes.
+	phpRep := scanDefault(map[string]string{
+		"src/App.php": `<?php
+function normalize_val($x) {
+  return trim($x);
+}
+`,
+		"tests/AppTest.php": `<?php
+use PHPUnit\Framework\TestCase;
+
+final class AppTest extends TestCase {
+  public function testNotEmptyMustNotAdmitZeroString(): void {
+    $out = normalize_val("1");
+    $this->assertNotEmpty($out);
+  }
+}
+`,
+	})
+	phpDiscovered := map[string]bool{}
+	for _, d := range phpRep.Diagnostics {
+		phpDiscovered[d.Test] = true
+	}
+	if !phpDiscovered["AppTest::testNotEmptyMustNotAdmitZeroString"] {
+		t.Fatalf("PHP test was not discovered (discovered=%v)", phpDiscovered)
+	}
+	for _, g := range phpRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Claim == "admits" {
+				t.Errorf("PHP assertNotEmpty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+			}
+		}
+	}
+}
