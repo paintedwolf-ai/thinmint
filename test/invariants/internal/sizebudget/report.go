@@ -16,19 +16,20 @@ import (
 
 // Report is the machine-readable budget evaluation output.
 type Report struct {
-	Suite       string                         `json:"suite"`
-	PolicyPath  string                         `json:"policy_path"`
-	Base        string                         `json:"base,omitempty"`
-	Head        string                         `json:"head,omitempty"`
-	Limits      map[string]Limit               `json:"limits"`
-	Findings    []Finding                      `json:"findings"`
-	Untouched   map[string]int                 `json:"untouched_over_limit,omitempty"`
-	Measured    Measurements                   `json:"measured,omitempty"`
-	Sources     map[string]map[string][]string `json:"sources,omitempty"`
-	Notes       []string                       `json:"notes,omitempty"`
-	FailureCnt  int                            `json:"failure_count"`
-	WarningCnt  int                            `json:"warning_count"`
-	LegacyCount int                            `json:"legacy_debt_count"`
+	Suite        string                         `json:"suite"`
+	PolicyPath   string                         `json:"policy_path"`
+	PolicySource string                         `json:"policy_source,omitempty"`
+	Base         string                         `json:"base,omitempty"`
+	Head         string                         `json:"head,omitempty"`
+	Limits       map[string]Limit               `json:"limits"`
+	Findings     []Finding                      `json:"findings"`
+	Untouched    map[string]int                 `json:"untouched_over_limit,omitempty"`
+	Measured     Measurements                   `json:"measured,omitempty"`
+	Sources      map[string]map[string][]string `json:"sources,omitempty"`
+	Notes        []string                       `json:"notes,omitempty"`
+	FailureCnt   int                            `json:"failure_count"`
+	WarningCnt   int                            `json:"warning_count"`
+	LegacyCount  int                            `json:"legacy_debt_count"`
 }
 
 // NewReport builds a Report from evaluated findings and untouched debt counts.
@@ -36,7 +37,7 @@ func NewReport(suite Suite, policy Policy, findings []Finding, untouched map[str
 	var failCnt, warnCnt, legacyCnt int
 	for _, f := range findings {
 		switch f.Kind {
-		case OverLimit, OverCap:
+		case OverLimit, OverCap, LimitWeakened, Unneeded, Vanished:
 			failCnt++
 		case OverWarn:
 			warnCnt++
@@ -87,13 +88,23 @@ func FailureReport(suite Suite, failures []Finding, detail func(Finding) []strin
 			unit = "units"
 		}
 		fmt.Fprintf(&b, "\n  %s: %s[%q]\n", f.Kind, f.Category, f.ID)
-		if f.Kind == OverCap {
+		switch f.Kind {
+		case OverCap:
 			fmt.Fprintf(&b, "    measured: %d %s | exception cap: %d %s | over by %d\n", f.Measured, unit, f.Bound, unit, f.Measured-f.Bound)
 			if f.Reason != "" {
 				fmt.Fprintf(&b, "    reason: %s\n", f.Reason)
 			}
 			fmt.Fprintf(&b, "    action: bring it within its cap or revisit the reason\n")
-		} else {
+		case LimitWeakened:
+			fmt.Fprintf(&b, "    threshold %s changed from %d to %d (%s)\n", f.ID, f.Bound, f.Measured, f.Reason)
+			fmt.Fprintf(&b, "    action: restore the base threshold; do not weaken limits to mask growth\n")
+		case Unneeded:
+			fmt.Fprintf(&b, "    measured: %d %s | limit: %d %s (exception is no longer needed)\n", f.Measured, unit, f.Bound, unit)
+			fmt.Fprintf(&b, "    action: remove the stale exception from %s\n", suite.PolicyPath)
+		case Vanished:
+			fmt.Fprintf(&b, "    exception target no longer exists in the maintained inventory\n")
+			fmt.Fprintf(&b, "    action: remove the stale exception from %s\n", suite.PolicyPath)
+		default:
 			if f.Previous != nil {
 				fmt.Fprintf(&b, "    measured: %d %s (was %d, +%d) | limit: %d %s | over by %d\n",
 					f.Measured, unit, *f.Previous, f.Measured-*f.Previous, f.Bound, unit, f.Measured-f.Bound)
@@ -166,6 +177,57 @@ func InspectSummary(suite Suite, policy Policy, measured Measurements, touched T
 	}
 	if found == 0 {
 		fmt.Fprintf(&b, "  no matching artifacts\n")
+	}
+	return b.String()
+}
+
+// Summary formats warnings, legacy debt, exception changes, untouched debt,
+// and policy notes so successful runs remain visible for architectural review.
+func Summary(suite Suite, report Report, detail func(Finding) []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s budget summary (policy: %s", suite.Name, report.PolicyPath)
+	if report.PolicySource != "" {
+		fmt.Fprintf(&b, ", source: %s", report.PolicySource)
+	}
+	fmt.Fprintf(&b, ")\n")
+	if report.Base != "" {
+		head := report.Head
+		if head == "" {
+			head = "working-tree"
+		}
+		fmt.Fprintf(&b, "  comparison: base=%s head=%s\n", report.Base, head)
+	}
+	fmt.Fprintf(&b, "  counts: failures=%d warnings=%d legacy_debt=%d\n",
+		report.FailureCnt, report.WarningCnt, report.LegacyCount)
+	for _, f := range report.Findings {
+		if f.Kind == OverLimit || f.Kind == OverCap || f.Kind == LimitWeakened || f.Kind == Unneeded || f.Kind == Vanished {
+			continue
+		}
+		unit := suite.Categories[f.Category].Unit
+		if f.Previous != nil {
+			fmt.Fprintf(&b, "  %s: %s[%q] measured=%d %s (was %d) bound=%d", f.Kind, f.Category, f.ID, f.Measured, unit, *f.Previous, f.Bound)
+		} else {
+			fmt.Fprintf(&b, "  %s: %s[%q] measured=%d %s bound=%d", f.Kind, f.Category, f.ID, f.Measured, unit, f.Bound)
+		}
+		if f.Reason != "" {
+			fmt.Fprintf(&b, " reason=%q", f.Reason)
+		}
+		if detail != nil {
+			if extra := detail(f); len(extra) > 0 {
+				fmt.Fprintf(&b, " [%s]", strings.Join(extra, ", "))
+			}
+		}
+		b.WriteByte('\n')
+	}
+	if len(report.Untouched) > 0 {
+		var parts []string
+		for _, cat := range sortedKeys(report.Untouched) {
+			parts = append(parts, fmt.Sprintf("%s=%d", cat, report.Untouched[cat]))
+		}
+		fmt.Fprintf(&b, "  untouched_over_limit: %s\n", strings.Join(parts, ", "))
+	}
+	for _, note := range report.Notes {
+		fmt.Fprintf(&b, "  note: %s\n", note)
 	}
 	return b.String()
 }

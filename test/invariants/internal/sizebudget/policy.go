@@ -23,9 +23,11 @@ type Limit struct {
 	Limit int `yaml:"limit"`
 }
 
-// Exception caps an artifact above its category's hard limit with an explicit reason.
+// Exception caps an artifact above its category's hard limit with an explicit
+// owner and architectural reason.
 type Exception struct {
 	Cap    int    `yaml:"cap"`
+	Owner  string `yaml:"owner"`
 	Reason string `yaml:"reason"`
 }
 
@@ -77,6 +79,7 @@ const (
 	Unneeded         Kind = "unneeded_exception"
 	Vanished         Kind = "vanished_exception"
 	ExceptionChanged Kind = "exception_changed"
+	LimitWeakened    Kind = "limit_weakened"
 )
 
 // Finding is one evaluated artifact or exception outcome.
@@ -133,6 +136,9 @@ func (p Policy) Validate(categories []string) error {
 			return fmt.Errorf("category %q has no hard limit and cannot declare exceptions", c)
 		}
 		for id, exc := range entries {
+			if strings.TrimSpace(exc.Owner) == "" {
+				return fmt.Errorf("exception %s[%q] requires a non-empty owner", c, id)
+			}
 			if strings.TrimSpace(exc.Reason) == "" {
 				return fmt.Errorf("exception %s[%q] requires a non-empty reason", c, id)
 			}
@@ -253,11 +259,13 @@ func Evaluate(policy Policy, measured Measurements, touched Touched) []Finding {
 	return findings
 }
 
-// Failures returns findings that fail the budget check.
+// Failures returns findings that fail the budget check: exceeded limits/caps,
+// weakened policy thresholds, and stale exceptions.
 func Failures(findings []Finding) []Finding {
 	var out []Finding
 	for _, f := range findings {
-		if f.Kind == OverLimit || f.Kind == OverCap {
+		switch f.Kind {
+		case OverLimit, OverCap, LimitWeakened, Unneeded, Vanished:
 			out = append(out, f)
 		}
 	}
@@ -282,6 +290,50 @@ func Untouched(policy Policy, measured Measurements, touched Touched) map[string
 			out[cat]++
 		}
 	}
+	return out
+}
+
+// PolicyChanges reports any weakened category threshold (raised warn, raised
+// hard limit, or removed hard limit) and any added or raised exception cap
+// between base and head.
+func PolicyChanges(base, head Policy) []Finding {
+	var out []Finding
+	for _, cat := range sortedKeys(base.Limits) {
+		bl := base.Limits[cat]
+		hl, ok := head.Limits[cat]
+		if !ok {
+			continue
+		}
+		if hl.Warn > bl.Warn {
+			prev := bl.Warn
+			out = append(out, Finding{
+				Category: cat,
+				ID:       "warn",
+				Kind:     LimitWeakened,
+				Measured: hl.Warn,
+				Bound:    bl.Warn,
+				Previous: &prev,
+				Reason:   "warning threshold raised relative to base policy",
+			})
+		}
+		if bl.Limit > 0 && (hl.Limit == 0 || hl.Limit > bl.Limit) {
+			prev := bl.Limit
+			reason := "hard limit raised relative to base policy"
+			if hl.Limit == 0 {
+				reason = "hard limit removed relative to base policy"
+			}
+			out = append(out, Finding{
+				Category: cat,
+				ID:       "limit",
+				Kind:     LimitWeakened,
+				Measured: hl.Limit,
+				Bound:    bl.Limit,
+				Previous: &prev,
+				Reason:   reason,
+			})
+		}
+	}
+	out = append(out, ExceptionChanges(base, head)...)
 	return out
 }
 

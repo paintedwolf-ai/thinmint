@@ -36,7 +36,7 @@ func TestMaintainabilityPolicyRejectsWhatAReviewerCannotWeigh(t *testing.T) {
 	for _, name := range suite.CategoryNames() {
 		limits.WriteString("    " + name + ": {warn: 400, limit: 600}\n")
 	}
-	valid := "limits:\n" + limits.String() + "exceptions:\n    source_files:\n        a.go:\n            cap: 700\n            reason: one table per dialect\n"
+	valid := "limits:\n" + limits.String() + "exceptions:\n    source_files:\n        a.go:\n            cap: 700\n            owner: core\n            reason: one table per dialect\n"
 	if _, err := decodePolicy([]byte(valid)); err != nil {
 		t.Fatalf("valid policy rejected: %v", err)
 	}
@@ -46,6 +46,7 @@ func TestMaintainabilityPolicyRejectsWhatAReviewerCannotWeigh(t *testing.T) {
 		"fractional cap":     strings.Replace(valid, "cap: 700", "cap: 700.5", 1),
 		"quoted cap":         strings.Replace(valid, "cap: 700", "cap: '700'", 1),
 		"cap within limit":   strings.Replace(valid, "cap: 700", "cap: 600", 1),
+		"missing owner":      strings.Replace(valid, "owner: core", "owner: ''", 1),
 		"missing reason":     strings.Replace(valid, "reason: one table per dialect", "reason: ''", 1),
 		"missing category":   strings.Replace(valid, "    source_files: {warn: 400, limit: 600}\n", "", 1),
 	} {

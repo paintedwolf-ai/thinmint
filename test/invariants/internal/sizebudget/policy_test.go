@@ -17,10 +17,10 @@ func testPolicy() Policy {
 	return Policy{
 		Limits: map[string]Limit{"files": {Warn: 10, Limit: 20}},
 		Exceptions: map[string]map[string]Exception{"files": {
-			"special":  {Cap: 50, Reason: "one table per wire type"},
-			"outgrown": {Cap: 30, Reason: "r"},
-			"fits":     {Cap: 30, Reason: "r"},
-			"gone":     {Cap: 40, Reason: "r"},
+			"special":  {Cap: 50, Owner: "core", Reason: "one table per wire type"},
+			"outgrown": {Cap: 30, Owner: "core", Reason: "r"},
+			"fits":     {Cap: 30, Owner: "core", Reason: "r"},
+			"gone":     {Cap: 40, Owner: "core", Reason: "r"},
 		}},
 	}
 }
@@ -60,8 +60,8 @@ func TestEvaluateHoldsTouchedArtifactsToAnAbsoluteStandard(t *testing.T) {
 	for _, f := range Failures(Evaluate(testPolicy(), measured, touched)) {
 		failing[f.ID] = true
 	}
-	if !reflect.DeepEqual(failing, map[string]bool{"big": true, "outgrown": true}) {
-		t.Fatalf("failures = %v, want the touched oversized artifact and the outgrown exception", failing)
+	if !reflect.DeepEqual(failing, map[string]bool{"big": true, "outgrown": true, "fits": true, "gone": true}) {
+		t.Fatalf("failures = %v, want oversized, outgrown, and stale exceptions", failing)
 	}
 	if got := Untouched(testPolicy(), measured, touched); !reflect.DeepEqual(got, map[string]int{"files": 1}) {
 		t.Fatalf("untouched past limit = %v, want 1", got)
@@ -80,12 +80,35 @@ func TestEvaluateCarriesTheExceptionReason(t *testing.T) {
 func TestExceptionChangesNameAddedAndRaisedCaps(t *testing.T) {
 	t.Parallel()
 	head := testPolicy()
-	head.Exceptions["files"]["special"] = Exception{Cap: 60, Reason: "grew a wire type"}
-	head.Exceptions["files"]["added"] = Exception{Cap: 22, Reason: "new"}
-	head.Exceptions["files"]["fits"] = Exception{Cap: 25, Reason: "lowered"}
+	head.Exceptions["files"]["special"] = Exception{Cap: 60, Owner: "core", Reason: "grew a wire type"}
+	head.Exceptions["files"]["added"] = Exception{Cap: 22, Owner: "core", Reason: "new"}
+	head.Exceptions["files"]["fits"] = Exception{Cap: 25, Owner: "core", Reason: "lowered"}
 	got := ExceptionChanges(testPolicy(), head)
 	if len(got) != 2 || got[0].ID != "added" || got[0].Previous != nil || got[1].ID != "special" || *got[1].Previous != 50 || got[1].Measured != 60 {
 		t.Fatalf("exception changes = %+v", got)
+	}
+}
+
+func TestPolicyChangesRejectsSilentLimitWeakening(t *testing.T) {
+	t.Parallel()
+	base := Policy{Limits: map[string]Limit{"files": {Warn: 10, Limit: 20}}}
+	raisedLimit := Policy{Limits: map[string]Limit{"files": {Warn: 10, Limit: 25}}}
+	raisedWarn := Policy{Limits: map[string]Limit{"files": {Warn: 12, Limit: 20}}}
+	removedLimit := Policy{Limits: map[string]Limit{"files": {Warn: 10, Limit: 0}}}
+	tightened := Policy{Limits: map[string]Limit{"files": {Warn: 8, Limit: 15}}}
+
+	for name, head := range map[string]Policy{
+		"raised limit":  raisedLimit,
+		"raised warn":   raisedWarn,
+		"removed limit": removedLimit,
+	} {
+		findings := PolicyChanges(base, head)
+		if len(Failures(findings)) != 1 || findings[0].Kind != LimitWeakened {
+			t.Errorf("%s: got %+v, want 1 limit_weakened failure", name, findings)
+		}
+	}
+	if findings := PolicyChanges(base, tightened); len(findings) != 0 {
+		t.Errorf("tightened policy produced unexpected findings: %+v", findings)
 	}
 }
 
@@ -122,14 +145,17 @@ func TestValidateRejectsPoliciesThatCannotBeReviewed(t *testing.T) {
 		t.Fatalf("valid policy rejected: %v", err)
 	}
 	for name, mutate := range map[string]func(*Policy){
-		"missing limit":          func(p *Policy) { delete(p.Limits, "files") },
-		"warn not below limit":   func(p *Policy) { p.Limits["files"] = Limit{Warn: 20, Limit: 20} },
-		"unknown category":       func(p *Policy) { p.Limits["other"] = Limit{Warn: 1, Limit: 2} },
-		"no warning line":        func(p *Policy) { p.Limits["files"] = Limit{Limit: 20} },
-		"negative limit":         func(p *Policy) { p.Limits["files"] = Limit{Warn: 10, Limit: -1} },
-		"exception without why":  func(p *Policy) { p.Exceptions["files"]["bare"] = Exception{Cap: 30} },
-		"exception within limit": func(p *Policy) { p.Exceptions["files"]["small"] = Exception{Cap: 20, Reason: "r"} },
-		"exception for unknown":  func(p *Policy) { p.Exceptions["other"] = map[string]Exception{"x": {Cap: 99, Reason: "r"}} },
+		"missing limit":           func(p *Policy) { delete(p.Limits, "files") },
+		"warn not below limit":    func(p *Policy) { p.Limits["files"] = Limit{Warn: 20, Limit: 20} },
+		"unknown category":        func(p *Policy) { p.Limits["other"] = Limit{Warn: 1, Limit: 2} },
+		"no warning line":         func(p *Policy) { p.Limits["files"] = Limit{Limit: 20} },
+		"negative limit":          func(p *Policy) { p.Limits["files"] = Limit{Warn: 10, Limit: -1} },
+		"exception without why":   func(p *Policy) { p.Exceptions["files"]["bare"] = Exception{Cap: 30, Owner: "core"} },
+		"exception without owner": func(p *Policy) { p.Exceptions["files"]["noowner"] = Exception{Cap: 30, Reason: "r"} },
+		"exception within limit":  func(p *Policy) { p.Exceptions["files"]["small"] = Exception{Cap: 20, Owner: "core", Reason: "r"} },
+		"exception for unknown": func(p *Policy) {
+			p.Exceptions["other"] = map[string]Exception{"x": {Cap: 99, Owner: "core", Reason: "r"}}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -170,7 +196,11 @@ func TestFailureReportNamesTheRemedy(t *testing.T) {
 			"files": {Unit: "lines", Measures: "lines per file", Remedy: "split by responsibility"},
 		},
 	}
-	failures := Failures(Evaluate(testPolicy(), Measurements{"files": {"big": 21, "outgrown": 31}}, touchedOnly("big")))
+	policy := Policy{
+		Limits:     map[string]Limit{"files": {Warn: 10, Limit: 20}},
+		Exceptions: map[string]map[string]Exception{"files": {"outgrown": {Cap: 30, Owner: "core", Reason: "r"}}},
+	}
+	failures := Failures(Evaluate(policy, Measurements{"files": {"big": 21, "outgrown": 31}}, touchedOnly("big")))
 	report := FailureReport(suite, failures, func(f Finding) []string { return []string{"source: " + f.ID + ".go"} })
 	for _, want := range []string{
 		"sample budget: 2 artifact(s)",

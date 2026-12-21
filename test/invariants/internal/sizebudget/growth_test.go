@@ -30,7 +30,7 @@ func TestGrowthDistinguishesDebtFromNewExcess(t *testing.T) {
 		}
 	}
 	policy.Exceptions = map[string]map[string]Exception{
-		"files": {"a": {Cap: 12, Reason: "fixed table"}},
+		"files": {"a": {Cap: 12, Owner: "core", Reason: "fixed table"}},
 	}
 	findings := EvaluateGrowth(
 		policy,

@@ -34,4 +34,4 @@ Run the same uncached check CI runs against your base branch:
 THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
 ```
 
-Use an explicit exception cap in `test/invariants/maintainability-budgets.yaml` only when splitting would harm clarity, and state the architectural reason in the exception entry.
+Use an explicit exception cap in `test/invariants/maintainability-budgets.yaml` only when splitting would harm clarity, and state the `cap`, `owner`, and architectural `reason` in the exception entry.
