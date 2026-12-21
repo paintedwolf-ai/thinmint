@@ -515,10 +515,6 @@ func (s source) term(n *node, d int) term {
 					return args[0]
 				}
 			}
-			if name == "vec" || name == "std::vec" || name == "alloc::vec" {
-				t.kind = "collection"
-				t.stdKind = StdCollection
-			}
 		}
 	case "new_expression":
 		t.kind = "new"
