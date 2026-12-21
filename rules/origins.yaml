@@ -3310,11 +3310,13 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: ef_test.rs:3
+    span: ef_test.rs:5
     witness_type: "source_span"
     witness_value: "make_item"
     files:
       ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
         #[test]
         #[should_panic]
         fn panics_bare() {
@@ -3325,6 +3327,8 @@ rules:
     expect: clear
     files:
       ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
         #[test]
         #[should_panic(expected = "negative input")]
         fn panics_expected() {
@@ -3335,6 +3339,8 @@ rules:
     expect: unknown
     files:
       ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
         #[test]
         #[should_panic(expected = MSG)]
         fn panics_const() {
@@ -3379,6 +3385,98 @@ rules:
             cfg = parse_cfg("x")
             with pytest.raises(ValueError):
                 work(cfg)
+  - name: js_match
+    surface: js
+    expect: match
+    span: ef.test.js:2
+    witness_type: "paired_slice"
+    files:
+      ef.test.js: |
+        test("multi", () => {
+          expect(() => {
+            const cfg = parseCfg("x");
+            work(cfg);
+          }).toThrow(RangeError);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ef.test.js: |
+        test("single", () => {
+          const cfg = parseCfg("x");
+          expect(() => work(cfg)).toThrow(RangeError);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: ef.test.ts:2
+    witness_type: "paired_slice"
+    files:
+      ef.test.ts: |
+        test("multi", () => {
+          expect(() => {
+            const cfg = parseCfg("x");
+            work(cfg);
+          }).toThrow(RangeError);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ef.test.ts: |
+        test("single", () => {
+          const cfg = parseCfg("x");
+          expect(() => work(cfg)).toThrow(RangeError);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ef.test.tsx:2
+    witness_type: "paired_slice"
+    files:
+      ef.test.tsx: |
+        test("multi", () => {
+          expect(() => {
+            const cfg = parseCfg("x");
+            work(cfg);
+          }).toThrow(RangeError);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ef.test.tsx: |
+        test("single", () => {
+          const cfg = parseCfg("x");
+          expect(() => work(cfg)).toThrow(RangeError);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: ef_test.rs:5
+    witness_type: "paired_slice"
+    files:
+      ef_test.rs: |
+        fn parse_cfg(x: &str) -> i32 { panic!("cfg") }
+        fn work(x: i32) { panic!("work") }
+        #[test]
+        #[should_panic(expected = "work")]
+        fn multi() {
+            let cfg = parse_cfg("x");
+            work(cfg);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      ef_test.rs: |
+        fn work(x: i32) { panic!("work") }
+        #[test]
+        #[should_panic(expected = "work")]
+        fn single() {
+            work(1);
+        }
 - id: T628
   title: A successful path skips every check
   scope: test
