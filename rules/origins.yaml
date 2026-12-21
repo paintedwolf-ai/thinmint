@@ -1087,6 +1087,300 @@ rules:
           const x = calc(1);
           expect(x).toBe(2);
         });
+  - name: go_match
+    surface: go
+    expect: match
+    span: idle_test.go:6
+    witness_type: "source_span"
+    witness_value: "x != 2"
+    files:
+      idle_test.go: |
+        package p
+        import "testing"
+        func TestAfterReturn(t *testing.T) {
+            x := calc(1)
+            return
+            if x != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      idle_test.go: |
+        package p
+        import "testing"
+        func TestReached(t *testing.T) {
+            x := calc(1)
+            if x != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: idle.test.js:4
+    witness_type: "source_span"
+    witness_value: "expect(x).toBe(2)"
+    files:
+      idle.test.js: |
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      idle.test.js: |
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: idle.test.tsx:4
+    witness_type: "source_span"
+    witness_value: "expect(x).toBe(2)"
+    files:
+      idle.test.tsx: |
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      idle.test.tsx: |
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: idle.rs:5
+    witness_type: "source_span"
+    witness_value: "assert_eq!(x, 2)"
+    files:
+      idle.rs: |
+        #[test]
+        fn ret() {
+            let x = calc(1);
+            return;
+            assert_eq!(x, 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      idle.rs: |
+        #[test]
+        fn reached() {
+            let x = calc(1);
+            assert_eq!(x, 2);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: IdleTest.java:7
+    witness_type: "source_span"
+    witness_value: "assertEquals(2, x)"
+    files:
+      IdleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IdleTest {
+          @Test void ret() {
+            int x = calc(1);
+            return;
+            assertEquals(2, x);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      IdleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IdleTest {
+          @Test void reached() {
+            int x = calc(1);
+            assertEquals(2, x);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: IdleTest.kt:7
+    witness_type: "source_span"
+    witness_value: "assertEquals(2, x)"
+    files:
+      IdleTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class IdleTest {
+          @Test fun ret() {
+            val x = calc(1)
+            return
+            assertEquals(2, x)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      IdleTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class IdleTest {
+          @Test fun reached() {
+            val x = calc(1)
+            assertEquals(2, x)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: IdleTests.cs:6
+    witness_type: "source_span"
+    witness_value: "Assert.Equal(2, x)"
+    files:
+      IdleTests.cs: |
+        using Xunit;
+        public class IdleTests {
+          [Fact] public void Ret() {
+            var x = calc(1);
+            return;
+            Assert.Equal(2, x);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      IdleTests.cs: |
+        using Xunit;
+        public class IdleTests {
+          [Fact] public void Reached() {
+            var x = calc(1);
+            Assert.Equal(2, x);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: idle_spec.rb:5
+    witness_type: "source_span"
+    witness_value: "expect(x).to eq(2)"
+    files:
+      idle_spec.rb: |
+        RSpec.describe 'idle' do
+          it 'ret' do
+            x = calc(1)
+            return
+            expect(x).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      idle_spec.rb: |
+        RSpec.describe 'idle' do
+          it 'reached' do
+            x = calc(1)
+            expect(x).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: IdleTest.php:7
+    witness_type: "source_span"
+    witness_value: "$this->assertEquals(2, $x)"
+    files:
+      IdleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class IdleTest extends TestCase {
+          public function testRet(): void {
+            $x = calc(1);
+            return;
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      IdleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class IdleTest extends TestCase {
+          public function testReached(): void {
+            $x = calc(1);
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: IdleTests.swift:6
+    witness_type: "source_span"
+    witness_value: "XCTAssertEqual(x, 2)"
+    files:
+      IdleTests.swift: |
+        import XCTest
+        final class IdleTests: XCTestCase {
+          func testRet() {
+            let x = calc(1)
+            return
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      IdleTests.swift: |
+        import XCTest
+        final class IdleTests: XCTestCase {
+          func testReached() {
+            let x = calc(1)
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: idle_test.cc:5
+    witness_type: "source_span"
+    witness_value: "EXPECT_EQ(x, 2)"
+    files:
+      idle_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(IdleSuite, Ret) {
+          int x = calc(1);
+          return;
+          EXPECT_EQ(x, 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      idle_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(IdleSuite, Reached) {
+          int x = calc(1);
+          EXPECT_EQ(x, 2);
+        }
 - id: T608
   title: Checked value comes from an unconfigured double
   scope: test

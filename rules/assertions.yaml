@@ -1294,6 +1294,360 @@ rules:
         def test_nonempty_in():
             out = str(compute())
             assert "ready" in out
+  - name: go_match
+    surface: go
+    expect: match
+    span: empty_test.go:8
+    witness_type: "source_span"
+    witness_value: "!strings.Contains(out, \"\")"
+    files:
+      prod.go: |
+        package p
+        func compute() string { return "ready" }
+      empty_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEmptySubstr(t *testing.T) {
+            out := compute()
+            if !strings.Contains(out, "") {
+                t.Fatal("missing")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute() string { return "ready" }
+      empty_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestNonEmptySubstr(t *testing.T) {
+            out := compute()
+            if !strings.Contains(out, "ready") {
+                t.Fatal("missing")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: empty.test.js:4
+    witness_type: "source_span"
+    witness_value: "expect(out).toContain(\"\")"
+    files:
+      empty.test.js: |
+        function compute() { return "ready"; }
+        test("empty", () => {
+          const out = compute();
+          expect(out).toContain("");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      empty.test.js: |
+        function compute() { return "ready"; }
+        test("nonempty", () => {
+          const out = compute();
+          expect(out).toContain("ready");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: empty.test.ts:4
+    witness_type: "source_span"
+    witness_value: "expect(out).toContain(\"\")"
+    files:
+      empty.test.ts: |
+        function compute(): string { return "ready"; }
+        test("empty", () => {
+          const out = compute();
+          expect(out).toContain("");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      empty.test.ts: |
+        function compute(): string { return "ready"; }
+        test("nonempty", () => {
+          const out = compute();
+          expect(out).toContain("ready");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: empty.test.tsx:4
+    witness_type: "source_span"
+    witness_value: "expect(out).toContain(\"\")"
+    files:
+      empty.test.tsx: |
+        function compute(): string { return "ready"; }
+        test("empty", () => {
+          const out = compute();
+          expect(out).toContain("");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      empty.test.tsx: |
+        function compute(): string { return "ready"; }
+        test("nonempty", () => {
+          const out = compute();
+          expect(out).toContain("ready");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: empty.rs:5
+    witness_type: "source_span"
+    witness_value: "out.contains(\"\")"
+    files:
+      empty.rs: |
+        fn compute() -> &'static str { "ready" }
+        #[test]
+        fn empty_sub() {
+            let out = compute();
+            assert!(out.contains(""));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      empty.rs: |
+        fn compute() -> &'static str { "ready" }
+        #[test]
+        fn nonempty_sub() {
+            let out = compute();
+            assert!(out.contains("ready"));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EmptyTest.java:7
+    witness_type: "source_span"
+    witness_value: "assertTrue(out.contains(\"\"))"
+    files:
+      EmptyTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EmptyTest {
+          static String compute() { return "ready"; }
+          @Test void emptySub() {
+            String out = compute();
+            assertTrue(out.contains(""));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      EmptyTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EmptyTest {
+          static String compute() { return "ready"; }
+          @Test void nonemptySub() {
+            String out = compute();
+            assertTrue(out.contains("ready"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: EmptyTest.kt:9
+    witness_type: "source_span"
+    witness_value: "assertTrue(out.contains(\"\"))"
+    files:
+      EmptyTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EmptyTest {
+          private fun compute(): String {
+            return "ready"
+          }
+          @Test fun emptySub() {
+            val out = compute()
+            assertTrue(out.contains(""))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      EmptyTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EmptyTest {
+          private fun compute(): String {
+            return "ready"
+          }
+          @Test fun nonemptySub() {
+            val out = compute()
+            assertTrue(out.contains("ready"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EmptyTests.cs:8
+    witness_type: "source_span"
+    witness_value: "Assert.Contains(\"\", text)"
+    files:
+      EmptyTests.cs: |
+        using Xunit;
+        public class EmptyTests {
+          static string Compute() {
+            return "ready";
+          }
+          [Fact] public void EmptySub() {
+            string text = Compute();
+            Assert.Contains("", text);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      EmptyTests.cs: |
+        using Xunit;
+        public class EmptyTests {
+          static string Compute() {
+            return "ready";
+          }
+          [Fact] public void NonEmptySub() {
+            string text = Compute();
+            Assert.Contains("ready", text);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: empty_spec.rb:5
+    witness_type: "source_span"
+    witness_value: "expect(out).to include(\"\")"
+    files:
+      empty_spec.rb: |
+        def compute; "ready"; end
+        RSpec.describe 'empty' do
+          it 'empty sub' do
+            out = compute()
+            expect(out).to include("")
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      empty_spec.rb: |
+        def compute; "ready"; end
+        RSpec.describe 'empty' do
+          it 'nonempty sub' do
+            out = compute()
+            expect(out).to include("ready")
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: EmptyTest.php:9
+    witness_type: "source_span"
+    witness_value: "$this->assertStringContainsString('', $out)"
+    files:
+      EmptyTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ready';
+        }
+        class EmptyTest extends TestCase {
+          public function testEmptySub(): void {
+            $out = compute();
+            $this->assertStringContainsString('', $out);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      EmptyTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ready';
+        }
+        class EmptyTest extends TestCase {
+          public function testNonEmptySub(): void {
+            $out = compute();
+            $this->assertStringContainsString('ready', $out);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: EmptyTests.swift:6
+    witness_type: "source_span"
+    witness_value: "XCTAssertTrue(out.contains(\"\"))"
+    files:
+      EmptyTests.swift: |
+        import XCTest
+        final class EmptyTests: XCTestCase {
+          func compute() -> String { return "ready" }
+          func testEmptySub() {
+            let out = compute()
+            XCTAssertTrue(out.contains(""))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      EmptyTests.swift: |
+        import XCTest
+        final class EmptyTests: XCTestCase {
+          func compute() -> String { return "ready" }
+          func testNonEmptySub() {
+            let out = compute()
+            XCTAssertTrue(out.contains("ready"))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: empty_test.cc:7
+    witness_type: "source_span"
+    witness_value: "EXPECT_THAT(out, testing::HasSubstr(\"\"))"
+    files:
+      empty_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include <string>
+        std::string compute() { return "ready"; }
+        TEST(EmptySuite, EmptySub) {
+          std::string out = compute();
+          EXPECT_THAT(out, testing::HasSubstr(""));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      empty_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include <string>
+        std::string compute() { return "ready"; }
+        TEST(EmptySuite, NonEmptySub) {
+          std::string out = compute();
+          EXPECT_THAT(out, testing::HasSubstr("ready"));
+        }
 - id: T408
   title: Comparison cannot fail the test
   scope: test

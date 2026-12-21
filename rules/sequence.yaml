@@ -127,6 +127,130 @@ rules:
             assert_eq!(x[0], 1);
             assert_eq!(x[1], 2);
         }
+  - name: js_match
+    surface: js
+    expect: match
+    span: list.test.js:2
+    witness_type: "sequence"
+    witness_value: "[1,1]"
+    files:
+      list.test.js: |
+        test("size", () => {
+          const x = process([1, 2]);
+          expect(x.length).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      list.test.js: |
+        test("helper", () => {
+          const x = process([1, 2]);
+          verify(x);
+          expect(x.length).toBe(2);
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    files:
+      list.test.js: |
+        test("contains", () => {
+          const x = process([1, 2]);
+          expect(x.length).toBe(2);
+          expect(x).toContain(2);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: list.test.ts:2
+    witness_type: "sequence"
+    witness_value: "[1,1]"
+    files:
+      list.test.ts: |
+        test("size", () => {
+          const x = process([1, 2]);
+          expect(x.length).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      list.test.ts: |
+        test("helper", () => {
+          const x = process([1, 2]);
+          verify(x);
+          expect(x.length).toBe(2);
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      list.test.ts: |
+        test("contains", () => {
+          const x = process([1, 2]);
+          expect(x.length).toBe(2);
+          expect(x).toContain(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: list.test.tsx:2
+    witness_type: "sequence"
+    witness_value: "[1,1]"
+    files:
+      list.test.tsx: |
+        test("size", () => {
+          const x = process([1, 2]);
+          expect(x.length).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      list.test.tsx: |
+        test("helper", () => {
+          const x = process([1, 2]);
+          verify(x);
+          expect(x.length).toBe(2);
+        });
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: list_spec.rb:3
+    witness_type: "sequence"
+    witness_value: "[1,1]"
+    files:
+      list_spec.rb: |
+        RSpec.describe 'list' do
+          it 'size' do
+            x = process([1, 2])
+            expect(x.length).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      list_spec.rb: |
+        RSpec.describe 'list' do
+          it 'helper' do
+            x = process([1, 2])
+            verify(x)
+            expect(x.length).to eq(2)
+          end
+        end
+  - name: rb_unknown
+    surface: rb
+    expect: unknown
+    files:
+      list_spec.rb: |
+        RSpec.describe 'list' do
+          it 'contains' do
+            x = process([1, 2])
+            expect(x.length).to eq(2)
+            expect(x).to include(2)
+          end
+        end
 - id: T682
   title: Normalization hides order or duplicates
   scope: test
