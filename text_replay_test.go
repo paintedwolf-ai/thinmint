@@ -73,7 +73,10 @@ def test_not_edge():
 func TestT689AdmitsPolarityAndControls(t *testing.T) {
 	files := map[string]string{
 		"test_t689.py": `def test_echo_admits():
-    assert convert("red blue").startswith("red")
+    s = convert(
+        "red blue"
+    )
+    assert s.startswith("red")
 
 def test_rejected_prefix():
     assert convert("red blue").startswith("green")
@@ -86,7 +89,10 @@ def test_second_check_rejects():
 def test_dynamic_arg_unknown(raw):
     assert convert(raw).startswith("red")
 
-def test_mixed_dynamic_rejected_unknown(opt):
+def test_multi_arg_literal_prefix_clears(payload):
+    assert format("ID:", payload).startswith("ID:")
+
+def test_mixed_dynamic_rejected_clears(opt):
     assert convert("red blue", opt).startswith("green")
 
 def test_unresolved_helper_unknown():
@@ -94,7 +100,7 @@ def test_unresolved_helper_unknown():
     assert s.startswith("red")
     unknown_check(s)
 
-def test_member_receiver_unknown():
+def test_member_receiver_clears():
     assert "red blue".prop.startswith("red")
 `,
 	}
@@ -107,8 +113,8 @@ def test_member_receiver_unknown():
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 7 {
-		t.Fatalf("expected 7 discovered tests, got %d", r.Run.Tests)
+	if r.Run.Tests != 8 {
+		t.Fatalf("expected 8 discovered tests, got %d", r.Run.Tests)
 	}
 
 	var hits []engine.Finding
@@ -122,8 +128,21 @@ def test_member_receiver_unknown():
 				if f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value != "red blue" {
 					t.Fatalf("expected text \"red blue\" witness on T689, got %+v", f.Witness)
 				}
-				if f.Span.Path != "test_t689.py" || f.Span.Line != 2 {
-					t.Fatalf("expected decisive span test_t689.py:2, got %s:%d", f.Span.Path, f.Span.Line)
+				if f.Span.Path != "test_t689.py" || f.Span.Line != 5 {
+					t.Fatalf("expected decisive span test_t689.py:5, got %s:%d", f.Span.Path, f.Span.Line)
+				}
+				hasArgSpan := false
+				for _, rel := range f.Related {
+					if rel.Path == "test_t689.py" && rel.Line == 3 {
+						hasArgSpan = true
+						break
+					}
+				}
+				if !hasArgSpan {
+					t.Fatalf("expected echoed argument span test_t689.py:3 in Related, got %+v", f.Related)
+				}
+				if f.Witness.Assumptions == "" {
+					t.Fatalf("expected non-empty witness assumptions on T689")
 				}
 			}
 		}
@@ -141,9 +160,10 @@ def test_member_receiver_unknown():
 		{"test_rejected_prefix", query.False, "admits"},
 		{"test_second_check_rejects", query.False, "admits"},
 		{"test_dynamic_arg_unknown", query.Unknown, "admits"},
-		{"test_mixed_dynamic_rejected_unknown", query.Unknown, "admits"},
+		{"test_multi_arg_literal_prefix_clears", query.False, "compare"},
+		{"test_mixed_dynamic_rejected_clears", query.False, "compare"},
 		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
-		{"test_member_receiver_unknown", query.Unknown, "admits"},
+		{"test_member_receiver_clears", query.False, "compare"},
 	}
 	for _, tc := range wantTruth {
 		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T689", "test_t689.py::"+tc.test)
