@@ -945,8 +945,7 @@ function stepB(x: number) {
 }
 
 test("resolved competitors survive unrelated unknown", () => {
-  const other = { v: 1 };
-  opaqueMutate(other);
+  const unrelated = opaqueHelper();
   expect(() => stepB(stepA(-1))).toThrow(Error);
 });
 `,
