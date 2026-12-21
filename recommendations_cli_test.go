@@ -352,7 +352,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [inert, item]
+      fact: [check_operator, item, inert]
   witness: source_span
   risk: Inert comparison.
   advice: Assert the comparison.
