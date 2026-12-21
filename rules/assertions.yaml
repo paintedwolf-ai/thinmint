@@ -266,7 +266,7 @@ rules:
             }
         }
 - id: T406
-  title: Shared result binding
+  title: Identical alias comparison
   scope: test
   severity: medium
   claim: cannot_fail
@@ -276,13 +276,13 @@ rules:
     where:
       all:
       - fact: [check_operator, item, equal]
-      - call: [value.same_origin, item.subject, item.expected]
+      - fact: [same, item.subject, item.expected]
       - fact: [immutable, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span
-  risk: The values share a producer.
-  advice: Check whether the aliases diverge.
+  risk: Both operands refer to the same value binding.
+  advice: Compare the result against an independent expected value.
   examples:
   - name: py_match
     surface: py
