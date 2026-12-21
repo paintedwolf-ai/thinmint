@@ -183,6 +183,9 @@ func normalizedEquality(t *graph.Test, c *graph.Check) query.Truth {
 	if c == nil || t.IsIdle(c) || c.Kind == "inert" || c.Kind != "equal" || len(c.Operands) != 2 {
 		return query.False
 	}
+	if c.Operands[0] != nil && c.Operands[0].Unknown {
+		return query.Unknown
+	}
 	inner, normKind := normalizedInner(c.Operands[0])
 	if inner == nil {
 		return query.False
@@ -190,7 +193,10 @@ func normalizedEquality(t *graph.Test, c *graph.Check) query.Truth {
 	if normKind == graph.NormalizerUnknown {
 		return query.Unknown
 	}
-	if inner.Origin == nil || !inner.Origin.Production || inner.Unknown {
+	if inner.Unknown || (inner.Origin != nil && inner.Origin.Target == "" && inner.Origin.Unknown) {
+		return query.Unknown
+	}
+	if inner.Origin == nil || !inner.Origin.Production {
 		return query.False
 	}
 	// Withhold when the production function's resolved return is itself a set or unordered map.
