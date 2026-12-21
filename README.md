@@ -13,6 +13,14 @@ thinmint uses Tree-sitter to parse your code, follows values into assertions and
 
 Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
+## How it works
+
+- **Semantic analysis** — Identifies what assertions and operations mean.
+- **Data-flow analysis** — Tracks values, dependencies and aliases.
+- **Control-flow analysis** — Determines which execution paths can bypass checks.
+- **Constraint analysis** — Determines what conditions a result must satisfy.
+- **Counterexample generation** — Constructs alternative results and verifies them against modeled constraints.
+
 ## Install
 
 The [release workflow](.github/workflows/release.yml) builds Linux and macOS binaries for amd64 and arm64. Verify the download against `SHA256SUMS` before making it executable.
