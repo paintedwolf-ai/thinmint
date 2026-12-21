@@ -350,6 +350,19 @@ func TestWaitGroupEscapeAbstains(t *testing.T) {
 	}()
 	p.Wait()
 }
+
+func TestWaitGroupNonLiteralAddAbstains(t *testing.T) {
+	const n = 1
+	var wg sync.WaitGroup
+	wg.Add(n)
+	go func() {
+		defer wg.Done()
+		if f(1) != 3 {
+			t.Errorf("const add")
+		}
+	}()
+	wg.Wait()
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -390,6 +403,7 @@ func TestWaitGroupEscapeAbstains(t *testing.T) {
 		"TestAliasedChannelJoinAbstains",
 		"TestAliasedChannelPreloadedAbstains",
 		"TestWaitGroupEscapeAbstains",
+		"TestWaitGroupNonLiteralAddAbstains",
 	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || u.IsUnsettled(u.Checks[0]) {

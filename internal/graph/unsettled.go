@@ -8,10 +8,11 @@ import (
 )
 
 type goSyncBinding struct {
-	kind   string // "waitgroup" or "chan"
-	id     int
-	declID uintptr // AST node ID of declaring identifier for sync use audit
-	added  bool    // for waitgroup: wg.Add(k>0) observed before goroutine launch
+	kind       string // "waitgroup" or "chan"
+	id         int
+	declID     uintptr // AST node ID of declaring identifier for sync use audit
+	added      bool    // for waitgroup: wg.Add(k>0) observed before goroutine launch
+	addUnknown bool    // for waitgroup: non-literal or unsupported wg.Add argument
 }
 
 type goSyncUseInfo struct {
@@ -543,19 +544,23 @@ func (b *builder) goTrackWaitGroupAdd(n *node) {
 	if kind(op) != "identifier" || b.text(field(fn, "field")) != "Add" {
 		return
 	}
-	args := children(field(n, "arguments"))
-	if len(args) != 1 || kind(args[0]) != "int_literal" {
-		return
-	}
-	v, err := strconv.Atoi(strings.ReplaceAll(b.text(args[0]), "_", ""))
-	if err != nil || v <= 0 {
-		return
-	}
 	name := b.text(op)
-	if bind, ok := b.goSyncScope[name]; ok && bind.kind == "waitgroup" {
-		bind.added = true
-		b.goSyncScope[name] = bind
+	bind, ok := b.goSyncScope[name]
+	if !ok || bind.kind != "waitgroup" {
+		return
 	}
+	args := children(field(n, "arguments"))
+	if len(args) == 1 && kind(args[0]) == "int_literal" {
+		if v, err := strconv.Atoi(strings.ReplaceAll(b.text(args[0]), "_", "")); err == nil {
+			if v > 0 {
+				bind.added = true
+				b.goSyncScope[name] = bind
+			}
+			return
+		}
+	}
+	bind.addUnknown = true
+	b.goSyncScope[name] = bind
 }
 
 func (b *builder) goWaitSettleKeys(n *node) []string {
@@ -664,7 +669,7 @@ func (b *builder) goStatementSignal(stmt *node, shadowed map[string]bool) (strin
 				if !shadowed[name] {
 					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "waitgroup" {
 						info := b.goSyncInfo[bind.declID]
-						if info == nil || info.unknown {
+						if info == nil || info.unknown || bind.addUnknown {
 							return "", true
 						}
 						if bind.added {
