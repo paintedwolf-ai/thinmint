@@ -3731,3 +3731,191 @@ rules:
                 y = pick(x)
                 assert y in ["red", "blue"]
                 assert y == x
+  - name: go_match
+    surface: go
+    expect: match
+    span: answer_test.go:7
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer_test.go: |
+        package demo
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestAnswer(t *testing.T) {
+            for _, x := range items() {
+                y := pick(x)
+                assert.Contains(t, []string{"red", "blue"}, y)
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      answer_test.go: |
+        package demo
+        import "testing"
+        func TestAnswer(t *testing.T) {
+            if pick("red") != "red" { t.Fatal() }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    files:
+      answer_test.go: |
+        package demo
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestAnswer(t *testing.T) {
+            for _, x := range items() {
+                y := pick(x)
+                assert.Contains(t, []string{"red", "blue"}, y)
+                if y != x { t.Fatal() }
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: answer.test.js:2
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer.test.js: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      answer.test.js: |
+        test("answer", () => {
+          expect(pick("red")).toBe("red");
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    files:
+      answer.test.js: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x);
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: answer.test.ts:2
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer.test.ts: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      answer.test.ts: |
+        test("answer", () => {
+          expect(pick("red")).toBe("red");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      answer.test.ts: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x);
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: answer.test.tsx:2
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer.test.tsx: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      answer.test.tsx: |
+        test("answer", () => {
+          expect(pick("red")).toBe("red");
+        });
+  - name: tsx_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      answer.test.tsx: |
+        test("answer", () => {
+          for (const x of items()) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x);
+          }
+        });
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: answer_spec.rb:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer_spec.rb: |
+        RSpec.describe 'answer' do
+          it 'checks' do
+            for x in items()
+              y = pick(x)
+              expect(['red', 'blue']).to include(y)
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      answer_spec.rb: |
+        RSpec.describe 'answer' do
+          it 'checks' do
+            expect(pick('red')).to eq('red')
+          end
+        end
+  - name: rb_unknown
+    surface: rb
+    expect: unknown
+    files:
+      answer_spec.rb: |
+        RSpec.describe 'answer' do
+          it 'checks' do
+            for x in items()
+              y = pick(x)
+              expect(['red', 'blue']).to include(y)
+              expect(y).to eq(x)
+            end
+          end
+        end

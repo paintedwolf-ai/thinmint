@@ -40,6 +40,156 @@ rules:
       test_edge.py: |
         def test_x():
             assert normalize("old a").startswith("new")
+  - name: go_match
+    surface: go
+    expect: match
+    span: edge_test.go:7
+    witness_type: "text"
+    witness_value: "old a"
+    files:
+      edge_test.go: |
+        package demo
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEdge(t *testing.T) {
+            if !strings.HasPrefix(normalize("old a"), "old") { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      edge_test.go: |
+        package demo
+        import "testing"
+        func TestEdge(t *testing.T) {
+            if normalize("old a") != "new a" { t.Fatal() }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    files:
+      edge_test.go: |
+        package demo
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEdge(t *testing.T) {
+            if !strings.HasPrefix(normalize("old a"), "new") { t.Fatal() }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: edge.rs:3
+    witness_type: "text"
+    witness_value: "old a"
+    files:
+      edge.rs: |
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("old"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      edge.rs: |
+        #[test]
+        fn edge() {
+            assert_eq!(normalize("old a"), "new a");
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      edge.rs: |
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("new"));
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: edge.test.js:2
+    witness_type: "text"
+    witness_value: "old a"
+    files:
+      edge.test.js: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      edge.test.js: |
+        test("edge", () => {
+          expect(normalize("old a")).toEqual("new a");
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    files:
+      edge.test.js: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: edge.test.ts:2
+    witness_type: "text"
+    witness_value: "old a"
+    files:
+      edge.test.ts: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      edge.test.ts: |
+        test("edge", () => {
+          expect(normalize("old a")).toEqual("new a");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      edge.test.ts: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: edge.test.tsx:2
+    witness_type: "text"
+    witness_value: "old a"
+    files:
+      edge.test.tsx: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      edge.test.tsx: |
+        test("edge", () => {
+          expect(normalize("old a")).toEqual("new a");
+        });
+  - name: tsx_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      edge.test.tsx: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
 - id: T690
   title: Reordered and duplicated fragments both pass
   scope: test

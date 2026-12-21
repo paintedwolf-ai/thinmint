@@ -153,3 +153,111 @@ rules:
             expected = [2, 3]
             for key in source:
                 assert key in expected
+  - name: js_match
+    surface: js
+    expect: match
+    span: items.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.js: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      items.test.js: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: items.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.ts: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      items.test.ts: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: items.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.tsx: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      items.test.tsx: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: items_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(source).to include(key)"
+    files:
+      items_spec.rb: |
+        RSpec.describe 'items' do
+          it 'checks' do
+            source = [2, 3]
+            for key in source
+              expect(source).to include(key)
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      items_spec.rb: |
+        RSpec.describe 'items' do
+          it 'checks' do
+            source = [2, 3]
+            expected = [2, 3]
+            for key in source
+              expect(expected).to include(key)
+            end
+          end
+        end
