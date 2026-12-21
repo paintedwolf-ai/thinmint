@@ -122,7 +122,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		if len(matcherArgs) == 0 {
 			status = rootFailureTrue
 		} else if len(matcherArgs) == 1 {
-			status = s.webRootFailureArg(entry, matcherArgs[0])
+			status = (webExpectedFailure{s}).webRootFailureArg(entry, matcherArgs[0])
 		}
 		if status == rootFailureUnknown && check.variant == "" {
 			check.variant = "unknown_failure"

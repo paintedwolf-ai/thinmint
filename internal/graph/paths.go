@@ -10,20 +10,21 @@ import (
 // enumeration records a concrete path for each modeled transfer. A symbolic
 // iteration represents the first iteration only.
 type instruction struct {
-	at                   Span
-	op                   string
-	expr                 string
-	guard                *Value
-	check                *Check
-	operation            *Operation
-	loop                 *Loop
-	region               *Region
-	otherRegion          *Region
-	cleanupRegion        *Region
-	exitObj              *Exit
-	body, other, cleanup []instruction
-	catches, unknown     bool
-	settled              bool
+	at                      Span
+	op                      string
+	expr                    string
+	guard                   *Value
+	check                   *Check
+	operation               *Operation
+	loop                    *Loop
+	region                  *Region
+	otherRegion             *Region
+	cleanupRegion           *Region
+	exitObj                 *Exit
+	body, other, cleanup    []instruction
+	settleKeys              []string
+	catches, unknown        bool
+	settled, settledUnknown bool
 }
 type route struct {
 	failed bool
@@ -375,7 +376,7 @@ func (t *Test) buildRegions(block []instruction) {
 				t.Regions = append(t.Regions, ef)
 				walk(ef, i.body, unconditional)
 			case "detached":
-				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, Parent: reg, Span: i.at, Order: order}
+				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, SettledUnknown: i.settledUnknown, Parent: reg, Span: i.at, Order: order}
 				order++
 				i.region = dt
 				t.Regions = append(t.Regions, dt)
@@ -691,4 +692,53 @@ func sentinelRefuted(checks []*Check, caught *Value, msg string) bool {
 		}
 	}
 	return false
+}
+
+func countMatchingUnsettled(steps []instruction, variant, key string) int {
+	n := 0
+	for i := range steps {
+		if steps[i].op == "detached" && steps[i].expr == variant && !steps[i].settled && slices.Contains(steps[i].settleKeys, key) {
+			n++
+		}
+		if len(steps[i].body) > 0 {
+			n += countMatchingUnsettled(steps[i].body, variant, key)
+		}
+		if len(steps[i].other) > 0 {
+			n += countMatchingUnsettled(steps[i].other, variant, key)
+		}
+		if len(steps[i].cleanup) > 0 {
+			n += countMatchingUnsettled(steps[i].cleanup, variant, key)
+		}
+	}
+	return n
+}
+
+func settleDetachedKey(steps []instruction, variant, key string) {
+	for i := range steps {
+		if steps[i].op == "detached" && steps[i].expr == variant && slices.Contains(steps[i].settleKeys, key) {
+			steps[i].settled = true
+		}
+		if len(steps[i].body) > 0 {
+			settleDetachedKey(steps[i].body, variant, key)
+		}
+		if len(steps[i].other) > 0 {
+			settleDetachedKey(steps[i].other, variant, key)
+		}
+		if len(steps[i].cleanup) > 0 {
+			settleDetachedKey(steps[i].cleanup, variant, key)
+		}
+	}
+}
+
+func settleDetachedSteps(steps []instruction, variant string, keys []string) {
+	for _, key := range keys {
+		if strings.HasPrefix(key, "chan:") {
+			// A single channel receive can only settle one unambiguous producer.
+			if countMatchingUnsettled(steps, variant, key) == 1 {
+				settleDetachedKey(steps, variant, key)
+			}
+			continue
+		}
+		settleDetachedKey(steps, variant, key)
+	}
 }

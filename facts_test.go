@@ -173,7 +173,7 @@ def test_unresolved():
 		if e.Kind == "Effect" {
 			sawEffect = true
 			for _, f := range e.Facts {
-				if f.Name == "observable" {
+				if f.Name == "has_subject" || f.Name == "escapes" {
 					sawObservable = true
 				}
 			}
@@ -975,14 +975,14 @@ def test_t637_ctrl():
 		expect [2]query.Truth
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
-		{"T625", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
-		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
-		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
+		{"T625", "test_t639_pos", "test_t639_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
+		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "check_operator", "present", [2]query.Truth{query.True, query.False}},
+		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
-		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
-		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "excludes", "", [2]query.Truth{query.True, query.False}},
+		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
+		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "check_operator", "excludes", [2]query.Truth{query.True, query.False}},
 		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
-		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "inert", "", [2]query.Truth{query.True, query.False}},
+		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "check_operator", "inert", [2]query.Truth{query.True, query.False}},
 		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
 	}
 
@@ -1188,7 +1188,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Constant check always passes.
     advice: Assert a computed result.
@@ -1345,7 +1345,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1396,7 +1396,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1463,7 +1463,7 @@ rules:
 		}
 		orig := string(data)
 		// Mutate T405: replace positive_constant with equality so control (assert compute() == 1) now matches!
-		mutated := strings.Replace(orig, "- fact: [positive_constant, item]", "- fact: [equality, item]", 1)
+		mutated := strings.Replace(orig, "- call: [check.positive_constant, item]", "- fact: [check_operator, item, equal]", 1)
 		if mutated == orig {
 			t.Fatal("failed to locate T405 positive_constant clause for mutation test")
 		}
@@ -1509,7 +1509,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1669,7 +1669,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.

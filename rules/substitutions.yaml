@@ -843,7 +843,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [nullable_lookup, item.subject]
       - fact: [nullable_lookup, item.expected]
       - fact: [accepts_comparison, test, item, both_missing]

@@ -10,7 +10,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [ordering, item]
+      - call: [check.ordering, item]
       - not:
           call: [test.reached, test, item.subject]
       - call: [constraint.dominates, test, item]

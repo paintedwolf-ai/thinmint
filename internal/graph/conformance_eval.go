@@ -144,69 +144,599 @@ func cloneSurfaceCapabilities(src map[string]CapabilityStatus) map[string]Capabi
 	return maps.Clone(src)
 }
 
-// EvaluateConstructConformance executes every cell for a narrow shared
-// construct (such as truncating_loop or parameter_uses) and fails closed if
-// any registered surface is missing a fixture or fails its positive/control
-// verifiers without an explicit grounded Unsupported reason.
-func EvaluateConstructConformance(construct string, conventions *fw.Set) (map[string]CapabilityStatus, error) {
-	if conventions == nil {
-		conventions = fw.Builtin()
-	}
-	bySurface, ok := constructConformanceCells()[construct]
-	if !ok {
-		return nil, fmt.Errorf("unknown construct conformance %q", construct)
-	}
-	return evaluateConstructCells(construct, bySurface, conventions)
+
+type ConformanceKey struct {
+	Capability string
+	Surface    string
 }
 
-func evaluateConstructCells(construct string, bySurface map[string]ConformanceCell, conventions *fw.Set) (map[string]CapabilityStatus, error) {
-	res := make(map[string]CapabilityStatus, len(adapterOrder))
-	var problems []string
-	for _, a := range adapterOrder {
-		cell, ok := bySurface[a.name]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("%s/%s: missing conformance fixture", construct, a.name))
-			res[a.name] = supportedCapability()
-			continue
-		}
-		if strings.TrimSpace(cell.Unsupported) != "" {
-			res[a.name] = unsupportedCapability(cell.Unsupported)
-			continue
-		}
-		st := EvaluateConformanceCell(construct, cell, conventions)
-		if !st.Supported {
-			problems = append(problems, fmt.Sprintf("%s/%s: %s", construct, a.name, st.Reason))
-			res[a.name] = supportedCapability()
-			continue
-		}
-		res[a.name] = st
-	}
-	if len(problems) > 0 {
-		return res, fmt.Errorf("construct conformance failed: %s", strings.Join(problems, "; "))
-	}
-	return res, nil
+// ConformanceCell holds either a paired positive + control fixture exercising
+// one (capability, surface) cell, or the recorded unsupported reason matching
+// the adapter's registration.
+type ConformanceCell struct {
+	Unsupported   string
+	Support       map[string]string
+	Path          string
+	Positive      string
+	Control       string
+	Verify        func(tests []*Test) bool
+	VerifyControl func(tests []*Test) bool
 }
 
-// ConstructSupport returns evaluated conformance for a narrow shared construct
-// within an existing coarse capability family. Missing or failing fixtures fail
-// closed (keeping the surface obligation unresolved) rather than silently
-// marking a surface unsupported.
-func ConstructSupport(construct string, conventions *fw.Set) map[string]CapabilityStatus {
-	if conventions == nil || conventions == fw.Builtin() {
-		builtinConstructSupportOnce.Do(func() {
-			builtinConstructSupport = computeConstructSupport(fw.Builtin())
-		})
-		return maps.Clone(builtinConstructSupport[construct])
+func hasAnyCheckOfKind(tests []*Test, kind string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == kind {
+				return true
+			}
+		}
 	}
-	return maps.Clone(computeConstructSupport(conventions)[construct])
+	return false
 }
 
-func computeConstructSupport(conventions *fw.Set) map[string]map[string]CapabilityStatus {
-	all := constructConformanceCells()
-	out := make(map[string]map[string]CapabilityStatus, len(all))
-	for construct, bySurface := range all {
-		res, _ := evaluateConstructCells(construct, bySurface, conventions)
-		out[construct] = res
+func hasEqualLiterals(tests []*Test, a, b string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == "equal" && len(c.Operands) >= 2 &&
+				((c.Operands[0].Raw == a && c.Operands[1].Raw == b) ||
+					(c.Operands[0].Raw == b && c.Operands[1].Raw == a)) {
+				return true
+			}
+		}
 	}
-	return out
+	return false
 }
+
+func hasCheckCallLiteral(tests []*Test, checkKind, callName, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != checkKind || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if (a.Name == callName && b.Raw == literal) || (b.Name == callName && a.Raw == literal) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
+	return hasCheckCallLiteral(tests, "equal", callName, literal)
+}
+
+func hasEqualAwaitedCallLiteral(tests []*Test, callName, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != "equal" || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if a.Name == "await" && len(a.Args) == 1 && a.Args[0].Name == callName && b.Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasExactUnknownCall(tests []*Test, callName string) bool {
+	for _, x := range tests {
+		for _, u := range x.Unknowns {
+			if u.Call != nil && u.Call.Name == callName {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasFlowEdgeToCheck(tests []*Test, fromName, toName, edgeKind, literal string) bool {
+	if len(tests) != 1 {
+		return false
+	}
+	t := tests[0]
+	var target *Value
+	for _, c := range t.Checks {
+		if c.Kind != "equal" || len(c.Operands) < 2 {
+			continue
+		}
+		a, b := c.Operands[0], c.Operands[1]
+		if a.Name == toName && b.Raw == literal {
+			target = a
+			break
+		}
+		if b.Name == toName && a.Raw == literal {
+			target = b
+			break
+		}
+	}
+	if target == nil {
+		return false
+	}
+	for _, e := range t.Flows {
+		if e != nil && e.Kind == edgeKind && e.To == target && e.From != nil && e.From.Name == fromName {
+			return true
+		}
+	}
+	return false
+}
+
+func verifyReceiverMethod(callName, checkKind string, wantProduction bool) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		if len(tests) != 1 || !hasCheckCallLiteral(tests, checkKind, callName, "2") {
+			return false
+		}
+		for _, op := range tests[0].Operations {
+			if op.Name != callName {
+				continue
+			}
+			if wantProduction && op.Target != "" && op.Production {
+				return true
+			}
+			if !wantProduction && op.Target == "" && !op.Production {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func verifyCheckControl(callName string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) == 0 && hasExactUnknownCall(tests, callName)
+	}
+}
+
+func verifyProjectionControl(callName string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, "2")
+	}
+}
+
+func hasMessageProjection(tests []*Test) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != "equal" {
+				continue
+			}
+			for _, op := range c.Operands {
+				for _, src := range x.Values {
+					if MessageOf(op, src) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func verifyMessageControl(callName, literal string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
+	}
+}
+
+func verifyLookupControl(callName, literal string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
+	}
+}
+
+func hasDetachedRegion(tests []*Test) bool {
+	for _, x := range tests {
+		for _, r := range x.Regions {
+			if r.Kind == "detached" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasBodyRegion(tests []*Test) bool {
+	for _, x := range tests {
+		for _, r := range x.Regions {
+			if r.Kind == "body" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasPathWithEqualCheck(tests []*Test) bool {
+	for _, x := range tests {
+		for _, p := range x.Paths {
+			for _, c := range p.Checks {
+				if c.Kind == "equal" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func hasUncheckedPassingPath(tests []*Test) bool {
+	for _, x := range tests {
+		for _, p := range x.Paths {
+			if x.IsPathSuccessful(p) && len(p.Checks) == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasInteractionCheck(tests []*Test) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == "interaction" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// defaultConformanceVerifier returns the shared behavioral predicate for each
+// capability: true on Positive, false on Control.
+var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
+	"declarations": func(tests []*Test) bool {
+		return len(tests) == 1 && !tests[0].Skipped
+	},
+	"checks": func(tests []*Test) bool {
+		return hasEqualCallLiteral(tests, "f", "3")
+	},
+	"fatality": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Paths) > 0 && !hasPathWithEqualCheck(tests)
+	},
+	"setup_scope": func(tests []*Test) bool {
+		return hasEqualCallLiteral(tests, "f", "3")
+	},
+	"declared_rows": func(tests []*Test) bool {
+		return len(tests) >= 2 && hasEqualCallLiteral(tests, "f", "2") && hasEqualCallLiteral(tests, "f", "4")
+	},
+	"branches_and_loops": func(tests []*Test) bool {
+		return len(tests) == 1 && hasUncheckedPassingPath(tests)
+	},
+	"value_flow": func(tests []*Test) bool {
+		return hasFlowEdgeToCheck(tests, "f", "g", "result_consumer", "3")
+	},
+	"interactions": func(tests []*Test) bool {
+		return len(tests) == 1 && hasInteractionCheck(tests)
+	},
+	"receiver_methods": verifyReceiverMethod("c.total", "equal", true),
+	"expected_failures": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if x.IsBroadFailure(c) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"settlement": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if x.IsUnsettled(c) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"snapshots": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Variant == "snapshot" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"tolerances": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "allclose" || (c.Kind == "equal" && len(c.Operands) >= 3) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"lenient_marks": func(tests []*Test) bool {
+		return len(tests) == 1 && tests[0].LenientMark
+	},
+	"ambient_reads": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.Ambient {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"regions_and_exits": func(tests []*Test) bool {
+		if len(tests) != 1 {
+			return false
+		}
+		hasNonBodyRegion := false
+		for _, r := range tests[0].Regions {
+			if r.Kind == "branch" || r.Kind == "loop" || r.Kind == "handler" {
+				hasNonBodyRegion = true
+				break
+			}
+		}
+		hasExit := false
+		for _, ex := range tests[0].Exits {
+			if ex.Kind == "return" || ex.Kind == "throw" || ex.Kind == "fail" {
+				hasExit = true
+				break
+			}
+		}
+		return hasNonBodyRegion && hasExit
+	},
+	"unknowns": func(tests []*Test) bool {
+		return len(tests) == 1 && hasExactUnknownCall(tests, "mystery")
+	},
+	"size_projections": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if SizeOf(v) != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"message_projections": hasMessageProjection,
+	"nullable_lookups": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if NullableLookup(v) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"auto_member_doubles": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 {
+					v := c.Operands[0]
+					if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
+	"target_patching": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.PatchTarget != "" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"reversible_projections": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.Reversible {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"universal_quantifiers": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"membership_probes": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.Membership != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"text_boundaries": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "prefix" || c.Kind == "suffix" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"truncating_loop": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, l := range x.Loops {
+				if l.Truncating {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"parameter_uses": func(tests []*Test) bool {
+		if len(tests) < 2 {
+			return false
+		}
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				for _, arg := range op.Arguments {
+					for _, p := range x.Parameters {
+						if p == arg && !p.Unknown {
+							return true
+						}
+					}
+				}
+			}
+		}
+		return false
+	},
+	"handlers": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, r := range x.Regions {
+				if r.Kind == "handler" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"sequence_literals": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.ShapeKind == SequenceLiteral {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"normalized_equality": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "equal" && len(c.Operands) == 2 {
+					v := c.Operands[0]
+					if len(v.Args) == 1 && (v.NormalizerKind == NormalizerSet || v.NormalizerKind == NormalizerOrder) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
+	"typed_observations": func(tests []*Test) bool {
+		return hasAnyCheckOfKind(tests, "type")
+	},
+	"configured_doubles": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.Configuration != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+}
+
+// defaultConformanceControlVerifier requires every control fixture to prove
+// test discovery and the specific control relation or explicit unknown rather
+// than passing vacuously when a declaration, binding, or check is lost.
+var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
+	"declarations": func(tests []*Test) bool {
+		return len(tests) == 1 && tests[0].Skipped
+	},
+	"checks": verifyCheckControl("checkEqual"),
+	"fatality": func(tests []*Test) bool {
+		return len(tests) == 1 && hasPathWithEqualCheck(tests)
+	},
+	"setup_scope": func(tests []*Test) bool {
+		return len(tests) >= 1 && hasEqualLiterals(tests, "3", "3")
+	},
+	"declared_rows": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "2")
+	},
+	"branches_and_loops": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Paths) > 0 && len(tests[0].Checks) >= 1 && !hasUncheckedPassingPath(tests)
+	},
+	"value_flow": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualLiterals(tests, "3", "3")
+	},
+	"interactions": func(tests []*Test) bool {
+		return len(tests) == 1 && (len(tests[0].Checks) >= 1 || len(tests[0].Operations) >= 1) && !hasInteractionCheck(tests)
+	},
+	"receiver_methods": verifyReceiverMethod("c.total", "equal", false),
+	"expected_failures": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "throws")
+	},
+	"settlement": func(tests []*Test) bool {
+		return len(tests) == 1 && !hasDetachedRegion(tests) && hasEqualAwaitedCallLiteral(tests, "fetch", "3")
+	},
+	"snapshots": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"tolerances": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"lenient_marks": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3") && !tests[0].LenientMark
+	},
+	"ambient_reads": func(tests []*Test) bool {
+		return len(tests) >= 1 && len(tests[0].Checks) >= 1
+	},
+	"regions_and_exits": func(tests []*Test) bool {
+		return len(tests) == 1 && hasBodyRegion(tests) && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"unknowns": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Unknowns) == 0 && hasEqualLiterals(tests, "1", "1")
+	},
+	"size_projections":    verifyProjectionControl("xs.custom"),
+	"message_projections": verifyMessageControl("err.custom", `"boom"`),
+	"nullable_lookups":    verifyLookupControl("document.custom", "1"),
+	"auto_member_doubles": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"target_patching": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"reversible_projections": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"universal_quantifiers": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"membership_probes": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"text_boundaries": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"truncating_loop": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Loops) >= 1 && !tests[0].Loops[0].Truncating
+	},
+	"parameter_uses": func(tests []*Test) bool {
+		return len(tests) >= 2 && len(tests[0].Parameters) >= 2 && len(tests[0].Operations) >= 1 && len(tests[0].Checks) >= 1
+	},
+	"handlers": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"sequence_literals": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"normalized_equality": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"typed_observations": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"configured_doubles": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+}
+

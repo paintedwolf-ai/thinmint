@@ -52,7 +52,7 @@ names:
   assertions: {effect: check, kind: predicate, rest: true, variant: assertion_count}
   hasAssertions: {effect: check, kind: predicate, rest: true, variant: assertion_count}
   equal: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
-  toHaveBeenCalled: {effect: interaction, kind: interaction, rest: true, bare: true}
+  toHaveBeenCalled: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledOnce: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledTimes: {effect: interaction, kind: interaction, rest: true}
   toHaveBeenCalledWith: {effect: interaction, kind: interaction, rest: true}

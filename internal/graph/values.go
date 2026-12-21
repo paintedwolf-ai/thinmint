@@ -105,7 +105,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
+	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
 		v.Type = x.kind
 	}
@@ -222,7 +222,7 @@ func (f *frame) resolve(x term) *Value {
 			}
 		}
 	}
-	f.classifyValueSemantics(v, x)
+	(valueClassifier{f}).classifyValueSemantics(v, x)
 	propagateReads(v)
 	return f.add(v)
 }
@@ -709,8 +709,8 @@ func (f *frame) run(events []event) {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
 		}
-		if isGoSettleEvent(e) {
-			settleDetachedSteps(f.steps, "goroutine")
+		if e.op != "region" && len(e.settleKeys) > 0 {
+			settleDetachedSteps(f.steps, "goroutine", e.settleKeys)
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -904,7 +904,7 @@ func (f *frame) run(events []event) {
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
-			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)
@@ -976,23 +976,6 @@ func (f *frame) recordIdleChecks(events []event) {
 		}
 		if len(e.other) > 0 {
 			f.recordIdleChecks(e.other)
-		}
-	}
-}
-
-func settleDetachedSteps(steps []instruction, variant string) {
-	for i := range steps {
-		if steps[i].op == "detached" && steps[i].expr == variant {
-			steps[i].settled = true
-		}
-		if len(steps[i].body) > 0 {
-			settleDetachedSteps(steps[i].body, variant)
-		}
-		if len(steps[i].other) > 0 {
-			settleDetachedSteps(steps[i].other, variant)
-		}
-		if len(steps[i].cleanup) > 0 {
-			settleDetachedSteps(steps[i].cleanup, variant)
 		}
 	}
 }

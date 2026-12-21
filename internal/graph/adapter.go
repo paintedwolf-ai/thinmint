@@ -24,6 +24,14 @@ type SurfaceInfo struct {
 // grammar, file rules, node vocabulary, import resolution, declaration shapes,
 // and binding evidence for framework tables. Adapters never assign severity,
 // name rules, or emit findings.
+// valueSemanticsHooks groups adapter-specific value classification, builtin
+// shadowing, and standard size-receiver validation hooks.
+type valueSemanticsHooks struct {
+	classifyValue     func(f *frame, v *Value, x term)
+	isBuiltinShadowed func(f *frame, name string) bool
+	validSizeReceiver func(v, target *Value) bool
+}
+
 type adapter struct {
 	// Required identity and parsing capabilities.
 	name             string
@@ -113,9 +121,7 @@ type adapter struct {
 	isReversible          func(v *Value) bool
 	onCallValue           func(f *frame, v *Value, x term)
 	onCallOp              func(f *frame, v *Value, o *Operation)
-	classifyValue         func(f *frame, v *Value, x term)
-	isBuiltinShadowed     func(f *frame, name string) bool
-	validSizeReceiver     func(v, target *Value) bool
+	semantics             valueSemanticsHooks
 	isTextView            func(f *frame, v *Value) bool
 	validateCheck         func(f *frame, e event) (reason string, invalid bool)
 	collectionCardinality func(v *Value) (cardinality, bool)

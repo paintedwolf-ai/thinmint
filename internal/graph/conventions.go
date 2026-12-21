@@ -37,8 +37,10 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 		return c
 	case "throws":
-		if e.Callable && !e.Negate && len(args) == 1 {
-			return s.failureExit(args[0])
+		if e.Callable && !e.Negate {
+			if len(args) == 1 || (len(e.Roles) >= 2 && e.Roles[0] == fw.Actual && e.Roles[1] == fw.Message) {
+				return s.failureExit(args[0])
+			}
 		}
 	}
 	need := 0

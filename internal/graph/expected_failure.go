@@ -46,11 +46,19 @@ func isKnownNarrowJSBuiltinError(name string) bool {
 	return false
 }
 
+// pythonExpectedFailure resolves Python expected-failure manager contracts
+// (root exception types, keyword filters, and AssertionError exclusion) using
+// positive lexical and import bindings.
+type pythonExpectedFailure struct {
+	b *builder
+}
+
 // pythonBuiltinIdentity resolves an exception type AST node to a positive
 // Python builtin name when provable from lexical and import bindings (no
 // qualification stripping). It returns isLocalClass=true when the name binds
 // to a class defined in the current file (not a builtin).
-func (b *builder) pythonBuiltinIdentity(arg *node) (builtin string, isLocalClass bool, ok bool) {
+func (p pythonExpectedFailure) pythonBuiltinIdentity(arg *node) (builtin string, isLocalClass bool, ok bool) {
+	b := p.b
 	if arg == nil {
 		return "", false, false
 	}
@@ -89,14 +97,14 @@ func (b *builder) pythonBuiltinIdentity(arg *node) (builtin string, isLocalClass
 
 // pythonRootFailureArg classifies a Python exception argument using positive
 // binding evidence (no qualification stripping).
-func (b *builder) pythonRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
+func (p pythonExpectedFailure) pythonRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
 	if arg == nil || len(entry.RootTypes) == 0 {
 		return rootFailureFalse
 	}
 	if kind(arg) == "tuple" {
 		status := rootFailureFalse
 		for _, item := range children(arg) {
-			switch b.pythonRootFailureArg(entry, item) {
+			switch p.pythonRootFailureArg(entry, item) {
 			case rootFailureTrue:
 				return rootFailureTrue
 			case rootFailureUnknown:
@@ -105,7 +113,7 @@ func (b *builder) pythonRootFailureArg(entry fw.Entry, arg *node) rootFailureSta
 		}
 		return status
 	}
-	builtin, isLocalClass, ok := b.pythonBuiltinIdentity(arg)
+	builtin, isLocalClass, ok := p.pythonBuiltinIdentity(arg)
 	if isLocalClass {
 		return rootFailureFalse
 	}
@@ -123,7 +131,7 @@ func (b *builder) pythonRootFailureArg(entry fw.Entry, arg *node) rootFailureSta
 
 // pythonArgExcludesAssertionError reports whether arg positively resolves to
 // known Python builtin exception type(s) that cannot catch AssertionError.
-func (b *builder) pythonArgExcludesAssertionError(arg *node) bool {
+func (p pythonExpectedFailure) pythonArgExcludesAssertionError(arg *node) bool {
 	if arg == nil {
 		return false
 	}
@@ -133,19 +141,20 @@ func (b *builder) pythonArgExcludesAssertionError(arg *node) bool {
 			return false
 		}
 		for _, item := range items {
-			if !b.pythonArgExcludesAssertionError(item) {
+			if !p.pythonArgExcludesAssertionError(item) {
 				return false
 			}
 		}
 		return true
 	}
-	builtin, _, ok := b.pythonBuiltinIdentity(arg)
+	builtin, _, ok := p.pythonBuiltinIdentity(arg)
 	return ok && builtin != "AssertionError" && isKnownNarrowPythonBuiltin(builtin)
 }
 
 // pythonExpectedFailureArgs extracts the exception-type argument and keyword
 // constraint flags from a bound Python expected-failure manager call.
-func (b *builder) pythonExpectedFailureArgs(mgr *node) (excNode *node, hasFilterKw, hasUnknownKw, hasSplat bool) {
+func (p pythonExpectedFailure) pythonExpectedFailureArgs(mgr *node) (excNode *node, hasFilterKw, hasUnknownKw, hasSplat bool) {
+	b := p.b
 	for _, arg := range children(field(mgr, "arguments")) {
 		switch kind(arg) {
 		case "list_splat", "dictionary_splat":
@@ -170,9 +179,15 @@ func (b *builder) pythonExpectedFailureArgs(mgr *node) (excNode *node, hasFilter
 	return excNode, hasFilterKw, hasUnknownKw, false
 }
 
+// webExpectedFailure classifies JS/TS toThrow matcher arguments using lexical bindings.
+type webExpectedFailure struct {
+	s source
+}
+
 // webRootFailureArg classifies a JS/TS toThrow matcher argument using lexical
 // bindings (no qualification stripping).
-func (s source) webRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
+func (w webExpectedFailure) webRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
+	s := w.s
 	if arg == nil || len(entry.RootTypes) == 0 {
 		return rootFailureFalse
 	}
@@ -219,7 +234,8 @@ func (s source) webRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
 	}
 }
 
-func (b *builder) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
+func (p pythonExpectedFailure) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
+	b := p.b
 	if kind(mgr) != "call" {
 		return fw.Entry{}, false
 	}
@@ -240,12 +256,12 @@ func (b *builder) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
 	return fw.Entry{}, false
 }
 
-func (b *builder) pythonExpectedFailureStatus(mgr *node) rootFailureStatus {
-	entry, ok := b.pythonExpectedFailureEntry(mgr)
+func (p pythonExpectedFailure) pythonExpectedFailureStatus(mgr *node) rootFailureStatus {
+	entry, ok := p.pythonExpectedFailureEntry(mgr)
 	if !ok || contextEffect(entry) != fw.ExpectedFailure || len(entry.RootTypes) == 0 {
 		return rootFailureFalse
 	}
-	excNode, hasFilterKw, hasUnknownKw, hasSplat := b.pythonExpectedFailureArgs(mgr)
+	excNode, hasFilterKw, hasUnknownKw, hasSplat := p.pythonExpectedFailureArgs(mgr)
 	if hasSplat {
 		return rootFailureUnknown
 	}
@@ -255,22 +271,22 @@ func (b *builder) pythonExpectedFailureStatus(mgr *node) rootFailureStatus {
 	if hasUnknownKw || excNode == nil {
 		return rootFailureUnknown
 	}
-	return b.pythonRootFailureArg(entry, excNode)
+	return p.pythonRootFailureArg(entry, excNode)
 }
 
 // pythonRaisesExcludesAssertionError reports whether mgr is a positively bound
 // expected-failure manager whose exception type argument is proven not to catch
 // AssertionError (so a check after a raising call in the block is unreachable).
-func (b *builder) pythonRaisesExcludesAssertionError(mgr *node) bool {
-	entry, ok := b.pythonExpectedFailureEntry(mgr)
+func (p pythonExpectedFailure) pythonRaisesExcludesAssertionError(mgr *node) bool {
+	entry, ok := p.pythonExpectedFailureEntry(mgr)
 	if !ok || contextEffect(entry) != fw.ExpectedFailure || len(entry.RootTypes) == 0 {
 		return false
 	}
-	excNode, _, _, hasSplat := b.pythonExpectedFailureArgs(mgr)
+	excNode, _, _, hasSplat := p.pythonExpectedFailureArgs(mgr)
 	if hasSplat {
 		return false
 	}
-	return b.pythonArgExcludesAssertionError(excNode)
+	return p.pythonArgExcludesAssertionError(excNode)
 }
 
 // ValueDependsOn reports whether v transitively depends on target via Deps or Args.

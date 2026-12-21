@@ -48,8 +48,6 @@ type FactDiff struct {
 	Diffs      []FactDiffRow     `json:"diffs"`
 }
 
-// DiffFacts aligns entities of two FactReports structurally by kind, role, and
-// operand/origin shape, reporting unmatched entities, shifted roles, and every
 // fact whose truth value differs (with unknown counted as a value).
 func DiffFacts(left, right *FactReport) *FactDiff {
 	out := &FactDiff{

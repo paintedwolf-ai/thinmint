@@ -118,6 +118,7 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
 		b.flag(&x.hasMsg, write)
+		b.flag(&x.settledUnknown, write)
 		if x.hasMsg {
 			ms := []term{x.msg}
 			b.terms(&ms, path, write)
@@ -132,6 +133,14 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		}
 		for j := range x.names {
 			b.text(&x.names[j], write)
+		}
+		if write {
+			b.count(len(x.settleKeys))
+		} else if n := b.number(); n != 0 {
+			x.settleKeys = make([]string, n)
+		}
+		for j := range x.settleKeys {
+			b.text(&x.settleKeys[j], write)
 		}
 		b.terms(&x.args, path, write)
 		b.events(&x.body, path, write)

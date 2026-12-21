@@ -537,7 +537,7 @@ func valueAffectedByUnknown(a *arena, v *graph.Value, u *graph.Unknown) bool {
 	if u.Extent >= graph.ConstructExtent {
 		return v.Unknown
 	}
-	return a.unknownReaches(u, v) == query.True
+	return unknownReaches(u, v) == query.True
 }
 
 func checkRole(c *graph.Check) string {

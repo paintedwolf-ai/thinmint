@@ -239,7 +239,7 @@ func pythonAdapter() *adapter {
 		},
 
 		normalizeCall: func(s source, n, fn *node, t *term, d int) {
-			if s.pythonNormalizeApprox(n, fn, t, d) {
+			if (pythonApproxNormalizer{s}).normalize(n, fn, t, d) {
 				return
 			}
 			if kind(fn) == "identifier" {
@@ -387,86 +387,93 @@ func pythonAdapter() *adapter {
 
 		onCallValue: func(f *frame, v *Value, x term) {
 			f.pythonIteration(v, x)
+			if (v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") && len(v.Args) == 1 {
+				if (v.Origin == nil || v.Origin.Target == "") && (valueClassifier{f}).isShadowedIdent(v.Name) {
+					v.Unknown = true
+				}
+			}
 		},
 
-		isBuiltinShadowed: func(f *frame, name string) bool {
-			if slices.Contains(f.u.params, name) || f.vars[name] != nil {
-				return true
-			}
-			if f.p.defs[f.u.scope+"\x00"+name] != nil {
-				return true
-			}
-			if file, ok := f.p.files[f.u.Path]; ok {
-				if target, bound := file.pyImports[name]; bound && target != "builtins."+name {
+		semantics: valueSemanticsHooks{
+			isBuiltinShadowed: func(f *frame, name string) bool {
+				if slices.Contains(f.u.params, name) || f.vars[name] != nil {
 					return true
 				}
-			}
-			return false
-		},
-
-		classifyValue: func(f *frame, v *Value, x term) {
-			if v.Kind != "call" {
-				return
-			}
-			if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
-				switch v.Name {
-				case "dict":
-					if !f.isShadowedIdent("dict") {
-						v.StdKind = StdMapping
+				if f.p.defs[f.u.scope+"\x00"+name] != nil {
+					return true
+				}
+				if file, ok := f.p.files[f.u.Path]; ok {
+					if target, bound := file.pyImports[name]; bound && target != "builtins."+name {
+						return true
 					}
-					return
-				case "set", "frozenset":
-					if f.isShadowedIdent(v.Name) {
-						v.NormalizerKind = NormalizerUnknown
-					} else {
-						v.StdKind = StdCollection
-						v.NormalizerKind = NormalizerSet
-					}
-					return
-				case "sorted":
-					if f.isShadowedIdent(v.Name) {
-						v.NormalizerKind = NormalizerUnknown
-					} else {
-						v.StdKind = StdCollection
-						v.NormalizerKind = NormalizerOrder
-					}
+				}
+				return false
+			},
+			classifyValue: func(f *frame, v *Value, x term) {
+				if v.Kind != "call" {
 					return
 				}
-			}
-			if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
-				return
-			}
-			if v.Name == "os.environ.get" && !slices.Contains(f.u.params, "os") && f.vars["os"] == nil {
-				if v.Origin != nil && v.Origin.Target != "" && v.Origin.Target != "ambient:os.environ.get" {
+				if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
+					vc := valueClassifier{f}
+					switch v.Name {
+					case "dict":
+						if !vc.isShadowedIdent("dict") {
+							v.StdKind = StdMapping
+						}
+						return
+					case "set", "frozenset":
+						if vc.isShadowedIdent(v.Name) {
+							v.NormalizerKind = NormalizerUnknown
+						} else {
+							v.StdKind = StdCollection
+							v.NormalizerKind = NormalizerSet
+						}
+						return
+					case "sorted":
+						if vc.isShadowedIdent(v.Name) {
+							v.NormalizerKind = NormalizerUnknown
+						} else {
+							v.StdKind = StdCollection
+							v.NormalizerKind = NormalizerOrder
+						}
+						return
+					}
+				}
+				if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
+					return
+				}
+				if v.Name == "os.environ.get" && !slices.Contains(f.u.params, "os") && f.vars["os"] == nil {
+					if v.Origin != nil && v.Origin.Target != "" && v.Origin.Target != "ambient:os.environ.get" {
+						v.LookupKind = LookupNone
+						return
+					}
+					if file, ok := f.p.files[f.u.Path]; ok && file.pyImports["os"] == "os" {
+						v.LookupKind = LookupNullable
+						return
+					}
+					v.LookupKind = LookupUnknown
+					return
+				}
+				if v.Origin != nil && v.Origin.Target != "" {
 					v.LookupKind = LookupNone
 					return
 				}
-				if file, ok := f.p.files[f.u.Path]; ok && file.pyImports["os"] == "os" {
+				var recv *Value
+				if x.receiver != "" && v.Name == x.receiver+".get" {
+					recv = f.vars[x.receiver]
+				} else if len(v.Deps) == 2 {
+					recv = v.Deps[1]
+				}
+				if recv == nil {
+					v.LookupKind = LookupUnknown
+					return
+				}
+				if recv.ShapeKind == MappingLiteral || recv.StdKind == StdMapping {
 					v.LookupKind = LookupNullable
 					return
 				}
 				v.LookupKind = LookupUnknown
-				return
-			}
-			if v.Origin != nil && v.Origin.Target != "" {
-				v.LookupKind = LookupNone
-				return
-			}
-			var recv *Value
-			if x.receiver != "" && v.Name == x.receiver+".get" {
-				recv = f.vars[x.receiver]
-			} else if len(v.Deps) == 2 {
-				recv = v.Deps[1]
-			}
-			if recv == nil {
-				v.LookupKind = LookupUnknown
-				return
-			}
-			if recv.ShapeKind == MappingLiteral || recv.StdKind == StdMapping {
-				v.LookupKind = LookupNullable
-				return
-			}
-			v.LookupKind = LookupUnknown
+			},
 		},
 
 		callCardinality: func(v *Value) (cardinality, bool) {
@@ -505,7 +512,14 @@ func pythonAdapter() *adapter {
 	}
 }
 
-func (s source) pythonIsBoundPytestApprox(fn *node) bool {
+// pythonApproxNormalizer resolves bound pytest.approx calls and extracts
+// their expected value and explicit tolerance keyword/positional arguments.
+type pythonApproxNormalizer struct {
+	s source
+}
+
+func (p pythonApproxNormalizer) isBoundPytestApprox(fn *node) bool {
+	s := p.s
 	if fn == nil || s.pyImports == nil {
 		return false
 	}
@@ -525,8 +539,9 @@ func (s source) pythonIsBoundPytestApprox(fn *node) bool {
 	return false
 }
 
-func (s source) pythonNormalizeApprox(n, fn *node, t *term, d int) bool {
-	if !s.pythonIsBoundPytestApprox(fn) {
+func (p pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
+	s := p.s
+	if !p.isBoundPytestApprox(fn) {
 		return false
 	}
 	var expNode, relNode, absNode *node

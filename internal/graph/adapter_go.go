@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
@@ -104,6 +105,7 @@ func goAdapter() *adapter {
 
 		initBuilder: func(b *builder, root *node) {
 			b.goPackages = b.goImports(root)
+			b.goSync = settlement.NewGoSyncTracker(b.data, b.goPackages, b.params)
 			for _, c := range children(root) {
 				if kind(c) == "package_clause" {
 					b.scope = filepath.Dir(b.path) + ":" + b.text(c)

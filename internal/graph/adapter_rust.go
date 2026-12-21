@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	rs "github.com/tree-sitter/tree-sitter-rust/bindings/go"
@@ -88,7 +90,8 @@ func rustAdapter() *adapter {
 		},
 
 		postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, bodyEvents []event) []event {
-			var shouldPanic, hasExpected bool
+			var shouldPanic bool
+			variant := ""
 			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
 				attr := p.NamedChild(0)
 				if attr == nil {
@@ -99,22 +102,10 @@ func rustAdapter() *adapter {
 					continue
 				}
 				shouldPanic = true
-				for i := uint(1); i < attr.NamedChildCount(); i++ {
-					traverse(attr.NamedChild(i), func(c *node) bool {
-						if kind(c) == "identifier" && b.text(c) == "expected" {
-							hasExpected = true
-							return false
-						}
-						return true
-					})
-				}
+				variant = rustShouldPanicVariant(b, attr)
 			}
 			if !shouldPanic {
 				return bodyEvents
-			}
-			variant := ""
-			if !hasExpected {
-				variant = "root_failure"
 			}
 			check := event{
 				op:      "check",
@@ -393,7 +384,6 @@ func (s source) rustInCfgTest(n *node) bool {
 	}
 	return false
 }
-
 func rustAttrBinding(set *fw.Set, attrName string) (fw.Entry, bool) {
 	if set == nil || attrName == "" {
 		return fw.Entry{}, false
@@ -634,4 +624,168 @@ func rustStandardType(s source, n *node, raw string) StdKind {
 		}
 	}
 	return StdNone
+}
+
+// rustShouldPanicVariant classifies a parsed #[should_panic] attribute into:
+//   - "root_failure": absent or empty expected literal (matches any panic)
+//   - "": non-empty expected string literal (constrained)
+//   - "unknown_failure": non-literal or unrecognized attribute form (preserves Unknown)
+func rustShouldPanicVariant(b *builder, attr *node) string {
+	if attr.NamedChildCount() == 1 {
+		return "root_failure"
+	}
+	if attr.NamedChildCount() != 2 {
+		return "unknown_failure"
+	}
+	tt := attr.NamedChild(1)
+	if kind(tt) != "token_tree" {
+		return "unknown_failure"
+	}
+	var toks []*node
+	for i := uint(0); i < tt.ChildCount(); i++ {
+		c := tt.Child(i)
+		if kind(c) == "line_comment" || kind(c) == "block_comment" {
+			continue
+		}
+		toks = append(toks, c)
+	}
+	if len(toks) < 2 || toks[0].IsNamed() || b.text(toks[0]) != "(" || toks[len(toks)-1].IsNamed() || b.text(toks[len(toks)-1]) != ")" {
+		return "unknown_failure"
+	}
+	inner := toks[1 : len(toks)-1]
+	if len(inner) > 0 && !inner[len(inner)-1].IsNamed() && b.text(inner[len(inner)-1]) == "," {
+		inner = inner[:len(inner)-1]
+	}
+	if len(inner) == 0 {
+		return "root_failure"
+	}
+	if len(inner) != 3 || kind(inner[0]) != "identifier" || b.text(inner[0]) != "expected" || inner[1].IsNamed() || b.text(inner[1]) != "=" {
+		return "unknown_failure"
+	}
+	val := inner[2]
+	switch kind(val) {
+	case "string_literal":
+		decoded, ok := rustDecodeStringLiteral(b.text(val))
+		if !ok {
+			return "unknown_failure"
+		}
+		if decoded == "" {
+			return "root_failure"
+		}
+		return ""
+	case "raw_string_literal":
+		raw := b.text(val)
+		if len(raw) < 3 || raw[0] != 'r' {
+			return "unknown_failure"
+		}
+		rest := raw[1:]
+		hashes := 0
+		for hashes < len(rest) && rest[hashes] == '#' {
+			hashes++
+		}
+		if hashes >= len(rest) || rest[hashes] != '"' {
+			return "unknown_failure"
+		}
+		body := rest[hashes+1:]
+		suffix := `"` + strings.Repeat("#", hashes)
+		if !strings.HasSuffix(body, suffix) {
+			return "unknown_failure"
+		}
+		if len(body) == len(suffix) {
+			return "root_failure"
+		}
+		return ""
+	default:
+		return "unknown_failure"
+	}
+}
+
+// rustDecodeStringLiteral decodes a Rust normal string literal, including line
+// continuations (\ followed by newline and ASCII whitespace), standard escapes,
+// \xHH ASCII escapes, and \u{...} Unicode scalar escapes. Any unsupported or
+// malformed escape returns ok=false so callers preserve Unknown.
+func rustDecodeStringLiteral(raw string) (string, bool) {
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return "", false
+	}
+	s := raw[1 : len(raw)-1]
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
+			out.WriteByte(s[i])
+			i++
+			continue
+		}
+		if i+1 >= len(s) {
+			return "", false
+		}
+		switch s[i+1] {
+		case '\n':
+			i += 2
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+				i++
+			}
+		case '\r':
+			if i+2 >= len(s) || s[i+2] != '\n' {
+				return "", false
+			}
+			i += 3
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+				i++
+			}
+		case 'n':
+			out.WriteByte('\n')
+			i += 2
+		case 'r':
+			out.WriteByte('\r')
+			i += 2
+		case 't':
+			out.WriteByte('\t')
+			i += 2
+		case '\\':
+			out.WriteByte('\\')
+			i += 2
+		case '0':
+			out.WriteByte(0)
+			i += 2
+		case '\'':
+			out.WriteByte('\'')
+			i += 2
+		case '"':
+			out.WriteByte('"')
+			i += 2
+		case 'x':
+			if i+4 > len(s) {
+				return "", false
+			}
+			v, err := strconv.ParseUint(s[i+2:i+4], 16, 8)
+			if err != nil || v > 0x7f {
+				return "", false
+			}
+			out.WriteByte(byte(v))
+			i += 4
+		case 'u':
+			if i+3 >= len(s) || s[i+2] != '{' {
+				return "", false
+			}
+			end := strings.IndexByte(s[i+3:], '}')
+			if end < 1 {
+				return "", false
+			}
+			hexStr := strings.ReplaceAll(s[i+3:i+3+end], "_", "")
+			if len(hexStr) == 0 || len(hexStr) > 6 {
+				return "", false
+			}
+			v, err := strconv.ParseUint(hexStr, 16, 32)
+			r := rune(v)
+			if err != nil || !utf8.ValidRune(r) {
+				return "", false
+			}
+			out.WriteRune(r)
+			i += 3 + end + 1
+		default:
+			return "", false
+		}
+	}
+	return out.String(), true
 }

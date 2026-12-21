@@ -1,13 +1,21 @@
 package graph
 
 import (
-	"fmt"
-	"maps"
 	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
+
+func hasAnyCheckEvent(events []event) bool {
+	for _, e := range events {
+		if e.op == "check" || hasAnyCheckEvent(e.body) || hasAnyCheckEvent(e.other) || hasAnyCheckEvent(e.cleanup) {
+			return true
+		}
+	}
+	return false
+}
 
 func unpack(n *node) []*node {
 	if n == nil {
@@ -75,6 +83,14 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
+		var savedGoSync settlement.GoSyncBlockScope
+		if b.goSync != nil && kind(n) == "block" && depth > 0 {
+			savedGoSync = b.goSync.EnterBlock()
+		}
+		var savedWebProm settlement.WebPromiseScope
+		if b.webPromises != nil && kind(n) == "statement_block" && depth > 0 {
+			savedWebProm = b.webPromises.EnterBlock()
+		}
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -101,11 +117,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			events = append(events, sub(c)...)
 		}
+		if savedGoSync.Active {
+			b.goSync.LeaveBlock(savedGoSync)
+		}
+		if savedWebProm.Active {
+			b.webPromises.LeaveBlock(savedWebProm)
+		}
 		return events
 	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "init_declarator", "var_spec", "let_declaration", "property_declaration", "augmented_assignment", "augmented_assignment_expression", "operator_assignment":
+		if b.goSync.Active() {
+			b.goSync.TrackDecl(n)
+			if keys := b.goSync.SettleKeysFromDecl(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
+		if b.webPromises.Active() {
+			b.webPromises.TrackDecl(u.params, b.shadow, n)
+		}
 		if kind(n) == "property_declaration" && b.lang == "kt" {
 			var lhs, rhs *node
 			for _, c := range children(n) {
@@ -202,7 +233,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		// A captured write can happen after an arbitrary call or suspension.
 		if u.test {
 			for _, arg := range unpack(r) {
-				b.invalidateCapturedWrites(arg, add)
+				(captureInvalidator{b}).invalidateCapturedWrites(arg, add)
 			}
 		}
 		if u.test && b.usedLocals != nil && r != nil && isClosureLiteral(r) {
@@ -696,8 +727,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
-			if ev, ok := b.webUnsettledThen(u, n, sub); ok {
-				return ev
+			if b.webPromises != nil {
+				if cbs := b.webPromises.UnsettledThenCallbacks(u.test, u.params, b.shadow, n); len(cbs) > 0 {
+					var out []event
+					for _, cb := range cbs {
+						if lowered := sub(cb.Body); len(lowered) > 0 {
+							out = append(out, event{
+								op:      "region",
+								expr:    "detached",
+								variant: "promise_callback",
+								at:      b.span(cb.Arg),
+								body:    lowered,
+							})
+						}
+					}
+					if len(out) > 0 {
+						return out
+					}
+				}
 			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
@@ -717,6 +764,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
+		if b.goSync.Active() {
+			b.goSync.TrackWaitGroupAdd(n)
+			if keys := b.goSync.WaitSettleKeys(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
 		if b.adapter.importedCall != nil {
 			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
 				for _, ev := range evs {
@@ -789,7 +842,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				}
 			}
 			if u.test {
-				b.invalidateClosureWrites(n, add)
+				(captureInvalidator{b}).invalidateClosureWrites(n, add)
 			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
@@ -815,7 +868,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		if u.test {
-			b.invalidateClosureWrites(n, add)
+			(captureInvalidator{b}).invalidateClosureWrites(n, add)
 		}
 		e.op = "eval"
 		e.args = []term{b.term(n, 0)}
@@ -840,13 +893,28 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.name = "unsupported control: " + kind(n)
 	case "expression_switch_statement":
 		if b.lang == "go" {
-			return b.goSwitch(u, n, depth)
+			return (goSwitchLowerer{b}).lower(u, n, depth)
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "go_statement":
-		if ev, ok := b.goUnsettledGo(n, sub); ok {
-			return ev
+		if b.goSync != nil {
+			if ev, ok := settlement.LowerGoStatement(b.goSync, n, func(stmt *node) ([]event, bool) {
+				lowered := sub(stmt)
+				return lowered, hasAnyCheckEvent(lowered)
+			}, func(body []event, keys []string, unknown bool) event {
+				return event{
+					op:             "region",
+					expr:           "detached",
+					variant:        "goroutine",
+					at:             b.span(n),
+					body:           body,
+					settleKeys:     keys,
+					settledUnknown: unknown,
+				}
+			}); ok {
+				return ev
+			}
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
@@ -854,8 +922,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "unary_expression":
-		if b.lang == "go" && strings.HasPrefix(strings.TrimSpace(b.text(n)), "<-") {
-			return []event{{op: "eval", at: at, args: []term{b.term(n, 0)}}}
+		if b.goSync != nil && settlement.IsGoReceiveExpr(b.data, n) {
+			ev := event{op: "eval", at: at, args: []term{b.term(n, 0)}}
+			if keys := b.goSync.ReceiveSettleKeys(n); len(keys) > 0 {
+				ev.settleKeys = keys
+			}
+			return []event{ev}
 		}
 		return nil
 	default:
@@ -974,388 +1046,4 @@ func (b *builder) rustMatchPattern(pat *node) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// goSwitch lowers a Go expression switch without fallthrough or switch-level
-// break into chained if/else events, placing default as the final else branch.
-func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
-	unsupported := false
-	for _, c := range children(n) {
-		if kind(c) != "expression_case" && kind(c) != "default_case" {
-			continue
-		}
-		traverse(c, func(x *node) bool {
-			switch kind(x) {
-			case "fallthrough_statement", "break_statement":
-				unsupported = true
-				return false
-			case "for_statement", "expression_switch_statement", "type_switch_statement", "select_statement", "func_literal":
-				return false
-			}
-			return !unsupported
-		})
-		if unsupported {
-			return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
-		}
-	}
-	sub := func(x *node) []event { return b.block(u, x, depth+1) }
-	var events []event
-	if init := field(n, "initializer"); init != nil {
-		events = append(events, sub(init)...)
-	}
-	val := field(n, "value")
-	var scrutinee term
-	if val != nil {
-		if kind(val) == "identifier" {
-			scrutinee = b.term(val, 0)
-		} else {
-			tmp := fmt.Sprintf("\x00switch%d", depth)
-			events = append(events, event{at: b.span(val), op: "bind", declare: true, names: []string{tmp}, args: []term{b.term(val, 0)}})
-			scrutinee = term{at: b.span(val), kind: "id", raw: tmp}
-		}
-	}
-	type switchArm struct {
-		at    Span
-		guard term
-		body  []event
-	}
-	var arms []switchArm
-	var defaultBody []event
-	caseBody := func(c *node) []event {
-		for _, ch := range children(c) {
-			if kind(ch) == "statement_list" {
-				return sub(ch)
-			}
-		}
-		return nil
-	}
-	for _, c := range children(n) {
-		switch kind(c) {
-		case "default_case":
-			defaultBody = caseBody(c)
-		case "expression_case":
-			vals := unpack(field(c, "value"))
-			if len(vals) == 0 {
-				return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
-			}
-			var guard term
-			for i, cv := range vals {
-				var cond term
-				if val == nil {
-					cond = b.term(cv, 0)
-				} else {
-					rhs := b.term(cv, 0)
-					cond = term{at: b.span(cv), kind: "expression", name: "==", args: []term{scrutinee, rhs}, raw: scrutinee.raw + " == " + rhs.raw}
-				}
-				if i == 0 {
-					guard = cond
-				} else {
-					guard = term{at: b.span(c), kind: "expression", name: "||", args: []term{guard, cond}, raw: guard.raw + " || " + cond.raw}
-				}
-			}
-			arms = append(arms, switchArm{at: b.span(c), guard: guard, body: caseBody(c)})
-		}
-	}
-	tail := defaultBody
-	for i := len(arms) - 1; i >= 0; i-- {
-		tail = []event{{at: arms[i].at, op: "if", args: []term{arms[i].guard}, body: arms[i].body, other: tail}}
-	}
-	return append(events, tail...)
-}
-
-func (b *builder) hasIncDecToken(n *node) bool {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		ch := n.Child(i)
-		if !ch.IsNamed() {
-			if tok := b.text(ch); tok == "++" || tok == "--" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func isClosureScope(n *node) bool {
-	if isClosureLiteral(n) {
-		return true
-	}
-	switch kind(n) {
-	case "lambda_expression", "anonymous_method_expression", "anonymous_function", "do_block", "function_definition", "function_declaration":
-		return true
-	}
-	return false
-}
-
-// captureScope describes which outer bindings a closure may mutate. The zero
-// value allows all unshadowed outer bindings to be mutated directly or through
-// member writes (default lexical capture).
-type captureScope struct {
-	restrictByRef bool
-	byRef         map[string]bool
-	restrictByVal bool
-	byVal         map[string]bool
-}
-
-func (c captureScope) allowsDirect(name string) bool {
-	if !c.restrictByRef {
-		return true
-	}
-	return name != "" && c.byRef[name]
-}
-
-func (c captureScope) allowsMember(name string) bool {
-	if !c.restrictByRef || !c.restrictByVal {
-		return true
-	}
-	return name != "" && (c.byRef[name] || c.byVal[name])
-}
-
-func (b *builder) walkClosureParams(n *node, inner map[string]bool, capScope captureScope, add func(event)) {
-	if n == nil {
-		return
-	}
-	addIdent := func(id *node) {
-		if id == nil {
-			return
-		}
-		switch kind(id) {
-		case "identifier", "simple_identifier", "variable_name":
-			if name := b.text(id); name != "" {
-				inner[name] = true
-			}
-		}
-	}
-	var walkParam func(*node)
-	walkParam = func(p *node) {
-		if p == nil {
-			return
-		}
-		switch kind(p) {
-		case "identifier", "simple_identifier", "variable_name":
-			addIdent(p)
-		case "assignment_pattern":
-			if def := field(p, "right"); def != nil {
-				b.walkCapturedWrites(def, inner, capScope, add)
-			}
-			walkParam(field(p, "left"))
-		case "parameter", "required_parameter", "optional_parameter", "typed_parameter", "default_parameter", "simple_parameter", "parameter_declaration", "implicit_parameter":
-			if def := field(p, "value"); def != nil {
-				b.walkCapturedWrites(def, inner, capScope, add)
-			} else if def := field(p, "default_value"); def != nil {
-				b.walkCapturedWrites(def, inner, capScope, add)
-			}
-			if name := field(p, "name"); name != nil {
-				addIdent(name)
-			} else if pat := field(p, "pattern"); pat != nil {
-				walkParam(pat)
-			}
-		case "pattern":
-			if id := field(p, "bound_identifier"); id != nil {
-				addIdent(id)
-				return
-			}
-			for _, ch := range children(p) {
-				walkParam(ch)
-			}
-		case "shorthand_property_identifier_pattern":
-			if name := b.text(p); name != "" {
-				inner[name] = true
-			}
-		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "tuple_pattern", "array_pattern", "object_pattern", "pair_pattern":
-			for _, ch := range children(p) {
-				walkParam(ch)
-			}
-		}
-	}
-	if p := field(n, "parameter"); p != nil {
-		walkParam(p)
-	}
-	if p := field(n, "parameters"); p != nil {
-		walkParam(p)
-		return
-	}
-	for _, ch := range children(n) {
-		switch kind(ch) {
-		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
-			walkParam(ch)
-		}
-	}
-}
-
-func (b *builder) collectDeclNames(n *node, dst map[string]bool) {
-	l := field(n, "left")
-	if l == nil {
-		l = field(n, "name")
-		if l == nil {
-			l = field(n, "pattern")
-		}
-		if l == nil {
-			l = field(n, "declarator")
-		}
-	}
-	if l == nil {
-		return
-	}
-	for _, lhs := range unpack(l) {
-		if kind(lhs) == "pattern" {
-			if id := field(lhs, "bound_identifier"); id != nil {
-				lhs = id
-			}
-		}
-		if kind(n) == "init_declarator" {
-			if id := cppDeclaratorIdent(lhs); id != nil {
-				lhs = id
-			}
-		}
-		switch kind(lhs) {
-		case "identifier", "simple_identifier", "variable_name":
-			if name := b.text(lhs); name != "" {
-				dst[name] = true
-			}
-		}
-	}
-}
-
-func (b *builder) invalidateCapturedWrites(root *node, add func(event)) {
-	b.walkCapturedWrites(root, nil, captureScope{}, add)
-}
-
-func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, capScope captureScope, add func(event)) {
-	if n == nil {
-		return
-	}
-	if isClosureScope(n) {
-		inner := maps.Clone(shadowed)
-		if inner == nil {
-			inner = map[string]bool{}
-		}
-		b.walkClosureParams(n, inner, capScope, add)
-		bodyCap := capScope
-		if b.adapter.closureCapture != nil {
-			bodyCap = b.adapter.closureCapture(b, n, capScope)
-		}
-		if body := field(n, "body"); body != nil {
-			b.walkCapturedWrites(body, inner, bodyCap, add)
-			return
-		}
-		for _, ch := range children(n) {
-			switch kind(ch) {
-			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "anonymous_function_use_clause":
-				continue
-			}
-			if p := field(n, "parameter"); p != nil && ch.Id() == p.Id() {
-				continue
-			}
-			b.walkCapturedWrites(ch, inner, bodyCap, add)
-		}
-		return
-	}
-	switch kind(n) {
-	case "block", "statement_block", "statement_list", "statements", "compound_statement", "body_statement", "block_body",
-		"for_statement", "for_in_statement", "enhanced_for_statement", "for_range_loop", "foreach_statement", "for_expression",
-		"while_statement", "while_expression", "catch_clause", "except_clause", "catch_block":
-		inner := maps.Clone(shadowed)
-		if inner == nil {
-			inner = map[string]bool{}
-		}
-		for _, ch := range children(n) {
-			b.walkCapturedWrites(ch, inner, capScope, add)
-		}
-		return
-	case "variable_declarator", "let_declaration", "const_item", "short_var_declaration", "var_spec", "init_declarator", "property_declaration":
-		if r := field(n, "value"); r != nil {
-			b.walkCapturedWrites(r, shadowed, capScope, add)
-		} else if r := field(n, "right"); r != nil {
-			b.walkCapturedWrites(r, shadowed, capScope, add)
-		} else if kind(n) == "variable_declarator" && n.NamedChildCount() >= 2 {
-			b.walkCapturedWrites(n.NamedChild(n.NamedChildCount()-1), shadowed, capScope, add)
-		}
-		if shadowed != nil {
-			b.collectDeclNames(n, shadowed)
-		}
-		return
-	case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
-		if n.NamedChildCount() > 0 {
-			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, capScope, add)
-		}
-	case "postfix_unary_expression", "prefix_unary_expression":
-		if b.hasIncDecToken(n) && n.NamedChildCount() > 0 {
-			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, capScope, add)
-		}
-	}
-	for _, ch := range children(n) {
-		b.walkCapturedWrites(ch, shadowed, capScope, add)
-	}
-}
-
-// resolveWriteTarget walks index/subscript and member chains on a write LHS to
-// find its base binding and whether the write goes through a member projection.
-// Subscripting a value (e.g. $arr[] = v) does not set viaMember, whereas
-// mutating a property or a subscripted property (e.g. $box->items[] = v) does.
-func resolveWriteTarget(t term) (rootName string, viaMember bool, ok bool) {
-	cur := t
-	for depth := 0; depth < 16; depth++ {
-		switch cur.kind {
-		case "id":
-			return cur.raw, viaMember, cur.raw != ""
-		case "member":
-			viaMember = true
-			if cur.receiver != "" {
-				return cur.receiver, true, true
-			}
-			if len(cur.args) > 0 {
-				cur = cur.args[0]
-				continue
-			}
-			return "", true, false
-		case "expression":
-			if cur.name == "index" && len(cur.args) > 0 {
-				cur = cur.args[0]
-				continue
-			}
-			return "", viaMember, false
-		default:
-			return "", viaMember, false
-		}
-	}
-	return "", viaMember, false
-}
-
-func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed map[string]bool, capScope captureScope, add func(event)) {
-	if lhs == nil {
-		return
-	}
-	t := b.term(lhs, 0)
-	rootName, viaMember, resolved := resolveWriteTarget(t)
-	if !resolved {
-		// Unsupported write target: preserve uncertainty whenever the closure
-		// can capture any outer binding, without blanket-invalidating locals.
-		if !capScope.restrictByRef || len(capScope.byRef) > 0 || len(capScope.byVal) > 0 {
-			add(event{op: "invalidate", args: []term{t}})
-		}
-		return
-	}
-	if shadowed != nil && shadowed[rootName] {
-		return
-	}
-	if !viaMember {
-		if !capScope.allowsDirect(rootName) {
-			return
-		}
-	} else {
-		if !capScope.allowsMember(rootName) {
-			return
-		}
-	}
-	add(event{op: "invalidate", args: []term{t}})
-}
-
-func (b *builder) invalidateClosureWrites(call *node, add func(event)) {
-	traverse(call, func(c *node) bool {
-		if isClosureScope(c) {
-			b.walkCapturedWrites(c, nil, captureScope{}, add)
-			return false
-		}
-		return true
-	})
 }

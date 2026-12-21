@@ -70,7 +70,7 @@ func (b *builder) isBroadExceptionCall(ctx *node) bool {
 	if len(args) != 1 {
 		return false
 	}
-	return b.pythonExpectedFailureStatus(ctx) == rootFailureTrue
+	return (pythonExpectedFailure{b}).pythonExpectedFailureStatus(ctx) == rootFailureTrue
 }
 
 // Recover an explicit catch binding only when the entire test consists of

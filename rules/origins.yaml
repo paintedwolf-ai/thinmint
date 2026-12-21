@@ -116,7 +116,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - not:
           fact: [same, item.subject, item.expected]
       - fact: [identity_projection, item.expected, item.subject]
@@ -1083,7 +1083,9 @@ rules:
           from: item.effects
           as: e
           where:
-            fact: [observable, e]
+            any:
+            - fact: [has_subject, e]
+            - fact: [escapes, e]
       - every:
           from: test.checks
           as: c
@@ -2294,7 +2296,7 @@ rules:
     where:
       all:
       - not:
-          fact: [inert, item]
+          fact: [check_operator, item, inert]
       - call: [check.idle, test, item]
       - exists:
           from: test.paths
@@ -2657,7 +2659,7 @@ rules:
     where:
       all:
       - not:
-          fact: [interaction, item]
+          fact: [check_operator, item, interaction]
       - fact: [double_derived, item.subject]
       - call: [check.reachable, test, item]
   witness: paired_slice
@@ -2860,7 +2862,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [interaction, item]
+      - fact: [check_operator, item, interaction]
       - exists:
           from: item.operands
           as: arg

@@ -74,8 +74,8 @@ type Entry struct {
 	Roles []string
 	Rest  bool
 	// Literal is a fixed expected operand, null or undefined.
-	Literal                                                string
-	Negate, Fatal, Bare, Callable, Positional, AutoMembers bool
+	Literal                                          string
+	Negate, Fatal, Callable, Positional, AutoMembers bool
 	// Short says what fewer arguments than roles produce: condition or unknown.
 	Short string
 	// Context is the effect when the name opens a block, such as a with-statement.
@@ -562,7 +562,7 @@ func entry(doc *docload.Node) (Entry, error) {
 			return e, err
 		}
 	}
-	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "bare": &e.Bare, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
+	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}

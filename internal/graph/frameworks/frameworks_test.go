@@ -140,3 +140,16 @@ names:
 		t.Fatalf("expected auto_members error, got %v", err)
 	}
 }
+
+func TestObsoleteBareKeyRejected(t *testing.T) {
+	obsolete := `framework: custom-bare
+surfaces: [py]
+bind:
+  - import: custom_bare
+names:
+  called: {effect: interaction, kind: interaction, rest: true, bare: true}
+`
+	if _, err := load(t, "obsolete.yaml", obsolete); err == nil || !strings.Contains(err.Error(), "bare") {
+		t.Fatalf("expected obsolete bare key to be rejected, got %v", err)
+	}
+}

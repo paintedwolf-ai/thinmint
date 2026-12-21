@@ -1,16 +1,52 @@
 schema: thinmint.rules/v1
 predicates:
+# check.presence(c): Check asserts presence or variant tag only (present or variant).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.presence
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, present]
+    - fact: [check_operator, c, variant]
+# check.boundary(c): Check asserts a text prefix or suffix boundary.
+# Returns Unknown on unmodeled condition checks.
+# Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on
+# java, kt, cs, rb, php, swift, cpp).
+- name: check.boundary
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, prefix]
+    - fact: [check_operator, c, suffix]
+# check.ordering(c): Check asserts a relational inequality (<, <=, >, >=).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.ordering
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, gt]
+    - fact: [check_operator, c, ge]
+    - fact: [check_operator, c, lt]
+    - fact: [check_operator, c, le]
+# check.membership(c): Check asserts positive or negative membership (contains or excludes).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.membership
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, contains]
+    - fact: [check_operator, c, excludes]
 - name: check.present
   params: [{c: Check}]
   where:
     any:
-    - fact: [presence, c]
-    - fact: [truthiness, c]
+    - call: [check.presence, c]
+    - fact: [check_operator, c, truthy]
 - name: check.search
   params: [{c: Check}]
   where:
     all:
-    - fact: [membership, c]
+    - call: [check.membership, c]
     - fact: [literal, c.expected]
 - name: check.echo
   params: [{c: Check}]
@@ -18,7 +54,7 @@ predicates:
     all:
     - call: [check.search, c]
     - not:
-        fact: [excludes, c]
+        fact: [check_operator, c, excludes]
     - exists:
         from: c.subject.arguments
         as: arg
@@ -37,7 +73,7 @@ predicates:
   where:
     any:
     - fact: [same, c.subject, v]
-    - fact: [projects_from, c.subject, v]
+    - call: [value.projects_from, c.subject, v]
 - name: check.guard
   params: [{c: Check}, {v: Value}]
   where:
@@ -48,18 +84,54 @@ predicates:
   params: [{c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
+# check.positive_constant(c): Check passes unconditionally from its operand
+# structure (always_true constant, always-truthy subject, empty text affix,
+# or boolean constant matching polarity). Returns Unknown when an operand is
+# unknown or check is an unmodeled condition. Applicable surfaces: all 13.
+- name: check.positive_constant
+  params: [{c: Check}]
+  where:
+    any:
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [check_variant, c, always_true]
+    - all:
+      - fact: [check_operator, c, truthy]
+      - fact: [always_truthy, c.subject]
+    - all:
+      - any:
+        - fact: [check_operator, c, prefix]
+        - fact: [check_operator, c, suffix]
+        - fact: [check_operator, c, contains]
+      - fact: [binary_operands, c]
+      - fact: [text, c.expected]
+      - fact: [empty_value, c.expected]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - fact: [true_literal, c.subject]
+      - not:
+          fact: [check_variant, c, negated]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - fact: [boolean, c.subject]
+      - fact: [literal, c.subject]
+      - not:
+          fact: [true_literal, c.subject]
+      - fact: [check_variant, c, negated]
 - name: check.positive
   params: [{c: Check}]
   where:
     all:
-    - fact: [membership, c]
+    - call: [check.membership, c]
     - not:
-        fact: [excludes, c]
+        fact: [check_operator, c, excludes]
 - name: value.input
   params: [{t: Test}, {v: Value}]
   where:
@@ -107,7 +179,7 @@ predicates:
   params: [{c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - any:
       - call: [oracle.configured, c.subject, c.expected]
       - call: [oracle.configured, c.expected, c.subject]
@@ -166,7 +238,7 @@ predicates:
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - not:
         fact: [same, c.subject.origin, c.expected.origin]
     - fact: [same_target, c.subject.origin, c.expected.origin]

@@ -858,7 +858,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
       - call: [value.reflexive, item.subject]
       - not:
@@ -1251,7 +1251,7 @@ rules:
     where:
       any:
       - call: [check.equal_constant, item]
-      - fact: [positive_constant, item]
+      - call: [check.positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Check the computed result.
@@ -1563,9 +1563,9 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
-      - call: [value.reflexive, item.subject]
+      - fact: [immutable, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span
@@ -2371,7 +2371,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [inert, item]
+      fact: [check_operator, item, inert]
   witness: source_span
   risk: The comparison is evaluated or named without failing the test on mismatch.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
