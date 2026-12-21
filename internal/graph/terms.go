@@ -601,6 +601,19 @@ func (s source) term(n *node, d int) term {
 	}
 	return t
 }
+func hasGuaranteedElement(n *node) bool {
+	for _, c := range children(n) {
+		if c.IsError() || c.IsMissing() {
+			continue
+		}
+		switch kind(c) {
+		case "list_splat", "dictionary_splat", "spread_element", "splat_argument", "hash_splat_argument", "variadic_unpacking":
+			continue
+		}
+		return true
+	}
+	return false
+}
 func (s source) predicate(n *node, neg bool) event {
 	plain := event{op: "check", name: "condition"}
 	if n == nil {
@@ -632,7 +645,7 @@ func (s source) predicate(n *node, neg bool) event {
 	}
 	switch kind(n) {
 	case "tuple", "list", "array", "array_expression", "array_literal":
-		if n.NamedChildCount() > 0 {
+		if hasGuaranteedElement(n) {
 			plain.name = "constant"
 			plain.variant = "always_true"
 			if neg {
