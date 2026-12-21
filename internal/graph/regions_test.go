@@ -219,6 +219,72 @@ func TestMatchedAndUnrelatedChannel(t *testing.T) {
 	}()
 	<-done
 }
+
+func TestSendBeforeCheckStaysUnsettled(t *testing.T) {
+	done := make(chan bool, 1)
+	go func() {
+		done <- true
+		if f(1) != 3 {
+			t.Errorf("after send")
+		}
+	}()
+	<-done
+}
+
+func TestEarlyDoneBeforeCheckStaysUnsettled(t *testing.T) {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		wg.Done()
+		if f(1) != 3 {
+			t.Errorf("after done")
+		}
+	}()
+	wg.Wait()
+}
+
+func TestDeferDoneWithoutAddBeforeLaunchStaysUnsettled(t *testing.T) {
+	var wg sync.WaitGroup
+	go func() {
+		wg.Add(1)
+		defer wg.Done()
+		if f(1) != 3 {
+			t.Errorf("no add before launch")
+		}
+	}()
+	wg.Wait()
+}
+
+func TestTwoProducersSharedChannelOneReceive(t *testing.T) {
+	done := make(chan bool, 2)
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("first")
+		}
+		done <- true
+	}()
+	go func() {
+		if f(2) != 4 {
+			t.Errorf("second")
+		}
+		done <- true
+	}()
+	<-done
+}
+
+func TestBlockLocalChannelDoesNotJoinOuter(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("outer")
+		}
+		close(done)
+	}()
+	{
+		done := make(chan struct{})
+		<-done
+	}
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -240,11 +306,22 @@ func TestMatchedAndUnrelatedChannel(t *testing.T) {
 	if two.IsUnsettled(two.Checks[0]) || !two.IsUnsettled(two.Checks[1]) {
 		t.Fatalf("expected first goroutine settled and second unsettled, got [0]=%v [1]=%v", two.IsUnsettled(two.Checks[0]), two.IsUnsettled(two.Checks[1]))
 	}
-	for _, name := range []string{"TestUnrelatedWaitGroupDoesNotSettle", "TestCustomWaitDoesNotSettle"} {
+	for _, name := range []string{
+		"TestUnrelatedWaitGroupDoesNotSettle",
+		"TestCustomWaitDoesNotSettle",
+		"TestSendBeforeCheckStaysUnsettled",
+		"TestEarlyDoneBeforeCheckStaysUnsettled",
+		"TestDeferDoneWithoutAddBeforeLaunchStaysUnsettled",
+		"TestBlockLocalChannelDoesNotJoinOuter",
+	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
 			t.Fatalf("%s: expected check to remain unsettled, got %+v", name, u)
 		}
+	}
+	shared := goByName["TestTwoProducersSharedChannelOneReceive"]
+	if shared == nil || len(shared.Checks) != 2 || !shared.IsUnsettled(shared.Checks[0]) || !shared.IsUnsettled(shared.Checks[1]) {
+		t.Fatalf("TestTwoProducersSharedChannelOneReceive: expected both checks unsettled, got %+v", shared)
 	}
 	chTest := goByName["TestMatchedAndUnrelatedChannel"]
 	if chTest == nil || len(chTest.Checks) != 2 {
@@ -275,6 +352,25 @@ test("sync custom thenable", () => {
   obj.then((x) => { expect(x).toBe(3); });
 });
 
+test("sync thenable before later promise rebind", () => {
+  let p = { then(cb) { cb(1); } };
+  p.then((x) => { expect(x).toBe(1); });
+  p = Promise.resolve(2);
+  p.then((x) => { expect(x).toBe(2); });
+});
+
+test("nested async fn does not leak across tests", () => {
+  const helper = () => {
+    async function localOnly() { return 1; }
+    return localOnly;
+  };
+  helper();
+});
+
+test("caller of non-top-level name stays clear", () => {
+  localOnly().then((x) => { expect(x).toBe(1); });
+});
+
 test("unawaited resolves", () => {
   expect(fetch(1)).resolves.toBe(3);
 });
@@ -294,14 +390,23 @@ test("awaited resolves", async () => {
 			t.Fatalf("%s: expected unsettled check via detached region, got %+v", name, u)
 		}
 	}
-	syncThen := webByName["sync custom thenable"]
-	if syncThen == nil {
-		t.Fatal("missing sync custom thenable test")
-	}
-	for _, c := range syncThen.Checks {
-		if syncThen.IsUnsettled(c) {
-			t.Fatalf("sync custom thenable unexpectedly marked check unsettled: %+v", c)
+	for _, name := range []string{"sync custom thenable", "caller of non-top-level name stays clear"} {
+		u := webByName[name]
+		if u == nil {
+			t.Fatalf("missing test %q", name)
 		}
+		for _, c := range u.Checks {
+			if u.IsUnsettled(c) {
+				t.Fatalf("%s unexpectedly marked check unsettled: %+v", name, c)
+			}
+		}
+	}
+	rebind := webByName["sync thenable before later promise rebind"]
+	if rebind == nil || len(rebind.Checks) != 1 || !rebind.IsUnsettled(rebind.Checks[0]) {
+		t.Fatalf("sync thenable before later promise rebind: expected only the later promise check to be detached, got %+v", rebind)
+	}
+	if rebind.Checks[0].Span.Line != 26 {
+		t.Fatalf("sync thenable before later promise rebind: detached check on line %d, want line 26", rebind.Checks[0].Span.Line)
 	}
 	awaited := webByName["awaited resolves"]
 	if awaited == nil || len(awaited.Checks) != 1 || awaited.IsUnsettled(awaited.Checks[0]) {

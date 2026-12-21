@@ -129,6 +129,41 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			},
 			want: true,
 		},
+		{
+			name: "go send before check still reports T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoSendBeforeCheck(t *testing.T) {\n\tdone := make(chan bool, 1)\n\tgo func() {\n\t\tdone <- true\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n\t<-done\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go early wg.Done before check still reports T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport (\"sync\"; \"testing\")\nfunc TestGoEarlyDone(t *testing.T) {\n\tvar wg sync.WaitGroup\n\twg.Add(1)\n\tgo func() {\n\t\twg.Done()\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n\twg.Wait()\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go two producers sharing one channel with single receive still reports T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoSharedChan(t *testing.T) {\n\tdone := make(chan bool, 2)\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"a\")\n\t\t}\n\t\tdone <- true\n\t}()\n\tgo func() {\n\t\tif work() != 2 {\n\t\t\tt.Errorf(\"b\")\n\t\t}\n\t\tdone <- true\n\t}()\n\t<-done\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go block-local shadowed channel does not settle outer goroutine",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoBlockShadowChan(t *testing.T) {\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tclose(done)\n\t}()\n\t{\n\t\tdone := make(chan struct{})\n\t\t<-done\n\t}\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "ts earlier sync thenable is not detached by later Promise.resolve rebind",
+			files: map[string]string{
+				"u.test.ts": "test('sync then rebind', () => {\n  let p: any = { then(cb: (v: number) => void) { cb(1); } };\n  p.then((x: number) => { expect(x).toBe(1); });\n  p = Promise.resolve(2);\n});\n",
+			},
+			want: false,
+		},
 	}
 
 	for _, tc := range cases {
