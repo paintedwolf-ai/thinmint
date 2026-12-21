@@ -341,3 +341,77 @@ func TestPartialPathsCannotResolveTrackedReads(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopBoundDepthExhaustionStaysOpaque(t *testing.T) {
+	// Direct traversal check: a 20-hop dependency chain exceeding the depth-16
+	// budget must conservatively report dependence (true), whereas a known
+	// independent constant reports false.
+	param := &Value{Kind: "id", Raw: "x"}
+	cur := param
+	for i := 0; i < 20; i++ {
+		cur = &Value{Kind: "expression", Name: "+", Args: []*Value{cur, {Kind: "number", Raw: "1"}}}
+	}
+	deepRet := &Value{Kind: "collection", Args: []*Value{cur}}
+	if !valueMayDependOnAny(deepRet, []*Value{param}, 0) {
+		t.Fatalf("expected depth-exhausted dependency chain to conservatively return true")
+	}
+	constRet := &Value{Kind: "collection", Args: []*Value{{Kind: "number", Raw: "1"}, {Kind: "number", Raw: "2"}}}
+	if valueMayDependOnAny(constRet, []*Value{param}, 0) {
+		t.Fatalf("expected known independent constant collection to return false")
+	}
+
+	// End-to-end paired behavioral check: deep_dep chains >16 hops from x and
+	// must stay conservatively opaque (EmptyIteration known=false), while
+	// fixed_const returns an independent constant [1, 2] (possible=false, known=true).
+	ts := tests(t, map[string]string{
+		"app.py": `def deep_dep(x):
+    v0 = x + 1
+    v1 = v0 + 1
+    v2 = v1 + 1
+    v3 = v2 + 1
+    v4 = v3 + 1
+    v5 = v4 + 1
+    v6 = v5 + 1
+    v7 = v6 + 1
+    v8 = v7 + 1
+    v9 = v8 + 1
+    v10 = v9 + 1
+    v11 = v10 + 1
+    v12 = v11 + 1
+    v13 = v12 + 1
+    v14 = v13 + 1
+    v15 = v14 + 1
+    v16 = v15 + 1
+    v17 = v16 + 1
+    return [v17]
+
+def fixed_const(x):
+    return [1, 2]
+`,
+		"test_app.py": `from app import deep_dep, fixed_const
+
+def test_deep_dep():
+    for item in deep_dep(1):
+        assert item > 0
+
+def test_fixed_const():
+    for item in fixed_const(1):
+        assert item > 0
+`,
+	})
+	if len(ts) != 2 {
+		t.Fatalf("expected 2 tests, got %d", len(ts))
+	}
+	byName := map[string]*Test{}
+	for _, tc := range ts {
+		byName[tc.Name] = tc
+	}
+	deepLoop := byName["test_deep_dep"].Loops[0]
+	if possible, known := EmptyIteration(deepLoop.Guard); known {
+		t.Fatalf("deep_dep exceeded depth budget and must remain opaque, got possible=%t known=%t", possible, known)
+	}
+	fixedLoop := byName["test_fixed_const"].Loops[0]
+	if possible, known := EmptyIteration(fixedLoop.Guard); !known || possible {
+		t.Fatalf("fixed_const independent constant should prove nonempty (possible=false, known=true), got possible=%t known=%t", possible, known)
+	}
+}
