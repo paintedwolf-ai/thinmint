@@ -1064,7 +1064,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "test_late.py"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		plan, err := loadPlan("")
+		plan, err := compile("", false)
 		if err != nil {
 			t.Fatal(err)
 		}
