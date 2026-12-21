@@ -1464,15 +1464,18 @@ type ExampleFailure struct {
 // RuleExampleCoverage reports live-catalog and capability-matrix example
 // coverage for one rule.
 type RuleExampleCoverage struct {
-	RuleID            string   `json:"rule_id"`
-	Scope             string   `json:"scope"`
-	Examples          int      `json:"examples"`
-	HasMatch          bool     `json:"has_match"`
-	HasControl        bool     `json:"has_control"`
-	HasUnknown        bool     `json:"has_unknown"`
-	SupportedSurfaces []string `json:"supported_surfaces"`
-	CoveredSurfaces   []string `json:"covered_surfaces,omitempty"`
-	MissingSurfaces   []string `json:"missing_surfaces,omitempty"`
+	RuleID                 string   `json:"rule_id"`
+	Scope                  string   `json:"scope"`
+	Examples               int      `json:"examples"`
+	HasMatch               bool     `json:"has_match"`
+	HasControl             bool     `json:"has_control"`
+	HasUnknown             bool     `json:"has_unknown"`
+	CanBeUnknown           bool     `json:"can_be_unknown"`
+	SupportedSurfaces      []string `json:"supported_surfaces"`
+	CoveredSurfaces        []string `json:"covered_surfaces,omitempty"`
+	UnknownSurfaces        []string `json:"unknown_surfaces,omitempty"`
+	MissingSurfaces        []string `json:"missing_surfaces,omitempty"`
+	MissingUnknownSurfaces []string `json:"missing_unknown_surfaces,omitempty"`
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
@@ -1523,10 +1526,18 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				supportedSurfaces = append(supportedSurfaces, s.Name)
 			}
 		}
+		canBeUnknown := false
+		for _, f := range p.RuleFacts(rule.ID) {
+			if meta, ok := reg.FactDocs[f]; ok && meta.UnknownWhen != "" && meta.UnknownWhen != "never" {
+				canBeUnknown = true
+				break
+			}
+		}
 		cov := RuleExampleCoverage{
 			RuleID:            rule.ID,
 			Scope:             rule.Scope,
 			Examples:          len(rule.Examples),
+			CanBeUnknown:      canBeUnknown,
 			SupportedSurfaces: supportedSurfaces,
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
@@ -1543,6 +1554,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		}
 		surfMatch := map[string]bool{}
 		surfControl := map[string]bool{}
+		surfUnknown := map[string]bool{}
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -1857,12 +1869,20 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				surfMatch[ex.Surface] = true
 			} else if ex.Expect == "clear" {
 				surfControl[ex.Surface] = true
+			} else if ex.Expect == "unknown" {
+				surfUnknown[ex.Surface] = true
 			}
 			rep.Passed++
 		}
 		for _, s := range supportedSurfaces {
+			if surfUnknown[s] {
+				cov.UnknownSurfaces = append(cov.UnknownSurfaces, s)
+			}
 			if surfMatch[s] && surfControl[s] {
 				cov.CoveredSurfaces = append(cov.CoveredSurfaces, s)
+				if canBeUnknown && !surfUnknown[s] {
+					cov.MissingUnknownSurfaces = append(cov.MissingUnknownSurfaces, s)
+				}
 			} else {
 				cov.MissingSurfaces = append(cov.MissingSurfaces, s)
 			}

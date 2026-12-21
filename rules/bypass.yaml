@@ -153,7 +153,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: source_span
+    span: test_univ.py:3
+    witness_type: paired_slice
+    witness_value: "not any(row < 1 for row in rows)"
     files:
       test_univ.py: |
         def test_all_pos():

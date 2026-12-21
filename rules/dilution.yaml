@@ -22,7 +22,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_dilute.py:5
+    witness_type: number
+    witness_value: "12"
     files:
       prod.py: |
         def compute(x):

@@ -178,7 +178,7 @@ rules:
     files:
       prod.go: |
         package p
-        func compute() int { return 1 }
+        func compute() string { return "ok" }
       reflexive_test.go: |
         package p
         import "testing"
@@ -194,13 +194,13 @@ rules:
     files:
       prod.go: |
         package p
-        func compute() int { return 1 }
+        func compute() string { return "ok" }
       reflexive_test.go: |
         package p
         import "testing"
         func TestDistinctVars(t *testing.T) {
             val := compute()
-            if val != 42 {
+            if val != "expected" {
                 t.Fatal("mismatch")
             }
         }
