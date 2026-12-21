@@ -487,11 +487,11 @@ const maxReplayCandidateLen = 16
 func normalizedTypeKind(raw string) string {
 	cleaned := strings.Trim(strings.TrimSpace(raw), "\"'`")
 	switch strings.ToLower(cleaned) {
-	case "str", "string", "text":
+	case "str", "string":
 		return "text"
 	case "int", "float", "number", "i32", "i64", "u32", "u64":
 		return "number"
-	case "list", "array", "vec", "slice", "collection":
+	case "list", "array", "vec", "slice":
 		return "collection"
 	case "dict", "map", "object":
 		return "object"
@@ -506,9 +506,6 @@ func concreteValueType(v *graph.Value) string {
 		return ""
 	}
 	if v.Type != "" {
-		if k := normalizedTypeKind(v.Type); k != "" {
-			return k
-		}
 		return v.Type
 	}
 	switch v.Kind {

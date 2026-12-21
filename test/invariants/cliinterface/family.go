@@ -589,9 +589,7 @@ def test_second_tautology():
 `
 
 const targetProdPy = `def totals(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 `
 
 const targetExamplesPy = `from prod import totals

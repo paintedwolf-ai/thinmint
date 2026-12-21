@@ -596,6 +596,10 @@ func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
 	files := map[string]string{
 		"src/main/java/Labels.java": `public class Labels {
   public static String format(String x) {
+    return x.trim();
+  }
+
+  public static String label(String x) {
     if (x == null) {
       return "none";
     }
@@ -608,14 +612,20 @@ import org.junit.jupiter.api.Test;
 
 public class LabelsTest {
   @Test
-  public void notNullOnlyAdmitsEmptyString() {
+  public void opaqueTrimAbstains() {
     String out = Labels.format("hello");
     assertThat(out).isNotNull();
   }
 
   @Test
+  public void notNullOnlyAdmitsEmptyString() {
+    String out = Labels.label("hello");
+    assertThat(out).isNotNull();
+  }
+
+  @Test
   public void notEmptyRejectsEmptyString() {
-    String out = Labels.format("hello");
+    String out = Labels.label("hello");
     assertThat(out).isNotEmpty();
   }
 }
@@ -651,7 +661,7 @@ public class LabelsTest {
 	for _, d := range rep.Diagnostics {
 		discovered[d.Test] = true
 	}
-	for _, name := range []string{"LabelsTest.notNullOnlyAdmitsEmptyString", "LabelsTest.notEmptyRejectsEmptyString"} {
+	for _, name := range []string{"LabelsTest.opaqueTrimAbstains", "LabelsTest.notNullOnlyAdmitsEmptyString", "LabelsTest.notEmptyRejectsEmptyString"} {
 		if !discovered[name] {
 			t.Fatalf("test %s was not discovered (discovered=%v)", name, discovered)
 		}
@@ -659,19 +669,25 @@ public class LabelsTest {
 	notNullAdmittedEmpty := false
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.Claim != "admits" || f.Witness == nil {
+			if f.Rule.Claim != "admits" {
 				continue
 			}
-			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && ((f.Witness.Validated && f.Witness.ValidatedValue == "") || f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
+			if g.Test == "LabelsTest.opaqueTrimAbstains" {
+				t.Errorf("expected opaque x.trim() test to abstain under replay-validated admits, got rule=%s witness=%+v", f.Rule.ID, f.Witness)
+			}
+			if f.Witness == nil {
+				continue
+			}
+			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && f.Witness.Validated && f.Witness.ValidatedValue == "" {
 				notNullAdmittedEmpty = true
 			}
-			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && ((f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]")) || f.Witness.Value == "" || f.Witness.Value == "[]") {
+			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]") {
 				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
 			}
 		}
 	}
 	if !notNullAdmittedEmpty {
-		t.Errorf("expected isNotNull-only test to emit an admits finding accepting empty string, got groups=%+v", rep.Groups)
+		t.Errorf("expected typed isNotNull-only test to emit an admits finding with structured validated empty witness, got groups=%+v", rep.Groups)
 	}
 }
 
