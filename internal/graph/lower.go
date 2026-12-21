@@ -259,7 +259,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(match)
 			}
 		}
-		typ := strings.TrimSpace(strings.TrimPrefix(b.text(field(n, "type")), ":"))
+		typNode := field(n, "type")
+		if typNode == nil && (kind(n) == "variable_declarator" || kind(n) == "init_declarator") && n.Parent() != nil {
+			typNode = field(n.Parent(), "type")
+		}
+		typ := strings.TrimSpace(strings.TrimPrefix(b.text(typNode), ":"))
 		if len(e.args) == 0 && kind(n) == "var_spec" && typ != "" && len(e.names) > 0 {
 			ctor := strings.TrimPrefix(typ, "*")
 			e.args = []term{{at: at, kind: "object", raw: b.text(n), ctorType: ctor}}
@@ -269,8 +273,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.args[0].ctorType = typ
 			}
 		}
-		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
-			e.args[0].typ = "text"
+		if len(e.args) == 1 && typ != "" && b.adapter.stdType != nil {
+			if sk := b.adapter.stdType(b.source, n, typ); sk != StdNone {
+				e.args[0].stdKind = sk
+			}
 		}
 	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")

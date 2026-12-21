@@ -72,7 +72,7 @@ func TestComparisonSubjects(t *testing.T) {
 			t.Fatalf("missing %s on collection", want)
 		}
 	}
-	rs := one(t, "lib.rs", `#[test] fn lengths(){assert_eq!(load().len(), 2); assert!(!load().is_none()); assert!(!load().is_some());}`)
+	rs := one(t, "lib.rs", `#[test] fn lengths(){let xs: Vec<i32> = load(); assert_eq!(xs.len(), 2); assert!(!load().is_none()); assert!(!load().is_some());}`)
 	if len(rs.Checks) != 3 || rs.Checks[1].Variant != "Some" || rs.Checks[2].Variant != "None" {
 		t.Fatalf("variant polarity %v", rs.Checks)
 	}

@@ -111,7 +111,7 @@ func TestIterationShapes(t *testing.T) {
 	files := map[string]string{
 		"test_single.py": "def test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
 		"one.test.js":    `it("one",()=>{for(const k of keys()){expect(lookup(k)).toHaveLength(1)}})`,
-		"list.rs":        `#[test] fn one(){for k in keys(){assert_eq!(lookup(k).len(),1);}}`,
+		"list.rs":        `#[test] fn one(){for k in keys(){let xs: Vec<i32> = lookup(k); assert_eq!(xs.len(),1);}}`,
 		"list_test.go": `package p
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}

@@ -17,6 +17,8 @@ type term struct {
 	iterKind                                 IteratorKind
 	iterArgIndices                           []int
 	shape                                    ShapeKind
+	stdKind                                  StdKind
+	lookupKind                               LookupKind
 	memberCall, awaited                      bool
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string

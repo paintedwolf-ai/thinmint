@@ -40,18 +40,18 @@ def test_negative():
 def test_literal():
     assert len([1]) < 6
 `,
-		"bounds.rs": `#[test] fn upper(){let xs=fetch(); assert!(xs.len()<9);}
+		"bounds.rs": `#[test] fn upper(){let xs: Vec<i32> = fetch(); assert!(xs.len()<9);}
 #[test] fn mixed(){assert_eq!(version(),2);let s=emit();assert!(s.contains("red"));}
-#[test] fn lower(){let xs=fetch();assert!(xs.len()>0);}`,
+#[test] fn lower(){let xs: Vec<i32> = fetch(); assert!(xs.len()>0);}`,
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		files["bounds.test."+ext] = `it("upper",()=>{const xs=fetch();expect(xs.length).toBeLessThan(4)})
+		files["bounds.test."+ext] = `it("upper",()=>{const xs=Array.from(fetch());expect(xs.length).toBeLessThan(4)})
  it("mixed",()=>{const x={...base,a:1};expect(parse(x).field).toEqual(x.field);expect(emit(x)).toContain("red")})
  it("sibling",()=>{const a=emit();expect(a.text).toContain("red");expect(a.code).toBe(1)})
  it("method",()=>{const a=emit();expect(a.getText()).toContain("red");expect(version()).toBe(1)})
  it("linked",()=>{const s=emit();expect(s).toContain("red");expect(JSON.parse(s).field).toEqual(1)})
- it("nonempty",()=>{const xs=fetch();expect(xs.length).toBeLessThan(4);expect(xs[0]).toBe(1)})
- it("both",()=>{const xs=fetch();expect(xs.length).toBeLessThan(4);expect(xs.length).toBeGreaterThan(0)})`
+ it("nonempty",()=>{const xs=Array.from(fetch());expect(xs.length).toBeLessThan(4);expect(xs[0]).toBe(1)})
+ it("both",()=>{const xs=Array.from(fetch());expect(xs.length).toBeLessThan(4);expect(xs.length).toBeGreaterThan(0)})`
 	}
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
