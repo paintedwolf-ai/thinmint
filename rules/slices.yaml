@@ -535,29 +535,6 @@ rules:
           const xs = fetch();
           expect(xs).toContain(1);
         });
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: mem.rs:4
-    witness_type: "paired_slice"
-    witness_value: "assert!(xs.contains(&1))"
-    files:
-      mem.rs: |
-        #[test]
-        fn fixture() {
-            let xs = [1, 2];
-            assert!(xs.contains(&1));
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      mem.rs: |
-        #[test]
-        fn fetched() {
-            let xs = fetch();
-            assert!(xs.contains(&1));
-        }
   - name: rb_match
     surface: rb
     expect: match

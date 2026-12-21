@@ -2868,7 +2868,7 @@ rules:
         def test_catch_only():
             try:
                 parse("{")
-            except ValueError as e:
+            except Exception as e:
                 assert e is not None
   - name: py_control
     surface: py
@@ -2879,7 +2879,7 @@ rules:
             try:
                 parse("{")
                 assert False
-            except ValueError as e:
+            except Exception as e:
                 assert e is not None
   - name: js_match
     surface: js
@@ -2951,7 +2951,7 @@ rules:
           @Test void catchOnly() {
             try {
               parse("{");
-            } catch (Exception e) {
+            } catch (Throwable e) {
               assertNotNull(e);
             }
           }
@@ -2967,8 +2967,8 @@ rules:
           @Test void failAfter() {
             try {
               parse("{");
-              fail("expected failure");
-            } catch (Exception e) {
+              throw new AssertionError("expected failure");
+            } catch (Throwable e) {
               assertNotNull(e);
             }
           }
@@ -2987,7 +2987,7 @@ rules:
           @Test fun catchOnly() {
             try {
               parse("{")
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
               assertNotNull(e)
             }
           }
@@ -2999,13 +2999,12 @@ rules:
       EfTest.kt: |
         import kotlin.test.Test
         import kotlin.test.assertNotNull
-        import kotlin.test.fail
         class EfTest {
           @Test fun failAfter() {
             try {
               parse("{")
-              fail("expected failure")
-            } catch (e: Exception) {
+              throw AssertionError("expected failure")
+            } catch (e: Throwable) {
               assertNotNull(e)
             }
           }
@@ -3058,7 +3057,7 @@ rules:
           it 'catch only' do
             begin
               parse('{')
-            rescue StandardError => e
+            rescue Exception => e
               expect(e).not_to be_nil
             end
           end
@@ -3073,7 +3072,7 @@ rules:
             begin
               parse('{')
               raise 'expected failure'
-            rescue StandardError => e
+            rescue Exception => e
               expect(e).not_to be_nil
             end
           end
