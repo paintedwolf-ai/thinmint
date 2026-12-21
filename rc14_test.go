@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestRC14TrivialOperands(t *testing.T) {
@@ -216,15 +217,26 @@ def test_py_control_dynamic():
 	if err := os.MkdirAll(filepath.Join(dir, "spec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for rel, content := range map[string]string{
+	files := map[string]string{
 		"spec/truthy_spec.rb": rubySrc,
 		"truthy.test.js":      jsSrc,
 		"test_truthy.py":      pySrc,
-	} {
+	}
+	var idx graph.Index
+	tracked := map[string]bool{}
+	for rel, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, rel), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if err := idx.Add(rel, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+		tracked[rel] = true
 	}
+	discovered := map[string]bool{}
+	idx.Tests(tracked, func(gt *graph.Test) {
+		discovered[gt.Name] = true
+	})
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
 
@@ -245,56 +257,73 @@ def test_py_control_dynamic():
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 24 {
-		t.Fatalf("discovered %d tests, want 24", rep.Run.Tests)
-	}
-	got := map[string]string{}
-	for _, g := range rep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "T405" && f.Witness != nil {
-				got[g.Test] = f.Witness.Value
-			}
-		}
-	}
 
 	positives := []string{
-		"truthiness::true be_truthy",
-		"truthiness::false be_falsy",
-		"truthiness::false be_falsey",
-		"truthiness::false not_to be_truthy",
-		"truthiness::true not_to be_falsy",
-		"truthiness::true bare be",
+		"true be_truthy",
+		"false be_falsy",
+		"false be_falsey",
+		"false not_to be_truthy",
+		"true not_to be_falsy",
+		"true bare be",
 		"js true toBeTruthy",
 		"js false toBeFalsy",
 		"test_py_true",
 		"test_py_not_false",
 	}
-	for _, name := range positives {
-		w, ok := got[name]
-		if !ok || w == "" {
-			t.Errorf("positive %q did not report T405 with witness (got=%v)", name, got)
-		}
-	}
-
 	controls := []string{
-		"truthiness::control false be_truthy",
-		"truthiness::control dynamic be_truthy",
-		"truthiness::control true be_falsy",
-		"truthiness::control true not_to be_truthy",
-		"truthiness::control false not_to be_falsy",
-		"truthiness::control nil be_truthy",
-		"truthiness::control indirect variable",
-		"truthiness::control bare zero-arg method",
-		"truthiness::control called zero-arg method",
+		"control false be_truthy",
+		"control dynamic be_truthy",
+		"control true be_falsy",
+		"control true not_to be_truthy",
+		"control false not_to be_falsy",
+		"control nil be_truthy",
+		"control indirect variable",
+		"control bare zero-arg method",
+		"control called zero-arg method",
 		"js control false toBeTruthy",
 		"js control true toBeFalsy",
 		"js control dynamic toBeTruthy",
 		"test_py_control_false",
 		"test_py_control_dynamic",
 	}
-	for _, name := range controls {
-		if w, ok := got[name]; ok {
-			t.Errorf("control %q unexpectedly reported T405 (%q)", name, w)
+	wantTotal := len(positives) + len(controls)
+	if rep.Run.Tests != wantTotal {
+		t.Fatalf("discovered %d tests, want %d", rep.Run.Tests, wantTotal)
+	}
+	for _, name := range append(append([]string{}, positives...), controls...) {
+		if !discovered[name] {
+			t.Fatalf("expected test %q not discovered (discovered=%v)", name, discovered)
 		}
+	}
+
+	found := map[string]bool{}
+	witnesses := map[string]string{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T405" {
+				found[g.Test] = true
+				if f.Witness != nil {
+					witnesses[g.Test] = f.Witness.Value
+				}
+			}
+		}
+	}
+
+	for _, name := range positives {
+		if !found[name] {
+			t.Errorf("positive %q did not report T405 (found=%v)", name, found)
+			continue
+		}
+		if w := witnesses[name]; !strings.Contains(w, "literal boolean constant") {
+			t.Errorf("positive %q T405 witness = %q, want literal boolean constant explanation", name, w)
+		}
+	}
+	for _, name := range controls {
+		if found[name] {
+			t.Errorf("control %q unexpectedly reported T405 (witness=%q)", name, witnesses[name])
+		}
+	}
+	if len(found) != len(positives) {
+		t.Errorf("T405 findings count = %d, want %d (found=%v)", len(found), len(positives), found)
 	}
 }
