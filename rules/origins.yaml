@@ -204,7 +204,7 @@ rules:
       all:
       - not:
           fact: [check_operator, item, interaction]
-      - call: [value.double_derived, item.subject]
+      - fact: [double_derived, item.subject]
       - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.

@@ -318,8 +318,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
 			return truth(v.MockSetup)
-		case "configured":
-			return truth(v.Configuration != nil)
 		case "fallible":
 			return truth(!v.Total && !v.MockSetup)
 		case "multi_failure_exit":
@@ -536,12 +534,17 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "wildcard":
 		return truth(v.Wildcard)
-	case "double_auto_member":
-		return truth(v.Double && v.DoubleAutoMembers)
-	case "double_configured":
-		return truth(v.DoubleConfigured)
-	case "has_origin":
-		return truth(v.Origin != nil)
+	case "double_derived":
+		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {
+			return query.False
+		}
+		if v.Origin != nil {
+			if v.Origin.Unknown {
+				return query.Unknown
+			}
+			return truth(v.Origin.Configuration == nil)
+		}
+		return query.True
 	case "ambient":
 		return truth(v.Ambient)
 	case "null_literal":

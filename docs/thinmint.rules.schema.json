@@ -553,19 +553,6 @@
             },
             {
               "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "configured"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -662,20 +649,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "double_auto_member"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "double_configured"
+                  "const": "double_derived"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -901,19 +875,6 @@
               "prefixItems": [
                 {
                   "const": "has_controls"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "has_origin"
                 },
                 {
                   "$ref": "#/$defs/path"
