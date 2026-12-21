@@ -1805,9 +1805,51 @@ rules:
 			t.Fatalf("expected CLI rules test to fail with no_examples, err=%v out=%s", err, out)
 		}
 
-		// (b) Per-rule supported-surface obligation: tracked_expectation supports [js, ts, tsx].
-		// SnapFull covers js, ts, tsx; SnapMissingTsx covers only js, ts.
-		// CLI MUST fail SnapMissingTsx on tsx even though SnapFull covers tsx!
+		// (b) Project-pack workflow (091-wb05-project-scope.md): a Python-only custom rule pack
+		// using a cross-surface fact (positive_constant) MUST PASS `thinmint rules test <path>`
+		// with Python examples only (not forced to supply Go/Rust/Java/etc. examples).
+		pyProjectPack := `schema: thinmint.rules/v1
+rules:
+  - id: PyProjectConst
+    title: Python-only project rule
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        span: test_p.py:2
+        witness_type: source_span
+        files:
+          test_p.py: |
+            def test_p():
+                assert True
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_p.py: |
+            def test_p():
+                assert compute() == 1
+`
+		out, err = runCLI(pyProjectPack)
+		if err != nil {
+			t.Fatalf("expected Python-only project pack to pass CLI rules test, err=%v out=%s", err, out)
+		}
+
+		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
+		// tracked_expectation supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
+		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
+		// SnapFull covers tsx in the same bundle!
 		mkPositiveSnapRule := func(id string, includeTSX bool) string {
 			ex := `      - name: js_match
         surface: js
@@ -1884,19 +1926,17 @@ rules:
 ` + ex
 		}
 
-		// Complete bundle with SnapFull (js, ts, tsx) passes CLI!
-		out, err = runCLI("schema: thinmint.rules/v1\nrules:\n" + mkPositiveSnapRule("SnapFull", true))
-		if err != nil {
-			t.Fatalf("expected complete bundle to pass CLI rules test, err=%v out=%s", err, out)
+		// Complete bundled-style rule covering all supported surfaces (js, ts, tsx) passes RequireSurfaces.
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
+			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
 		}
 
 		// Bundle where SnapFull covers tsx but SnapMissingTsx lacks tsx MUST FAIL SnapMissingTsx on tsx!
-		out, err = runCLI("schema: thinmint.rules/v1\nrules:\n" + mkPositiveSnapRule("SnapFull", true) + mkPositiveSnapRule("SnapMissingTsx", false))
-		if err == nil || !strings.Contains(out, `"rule_id":"SnapMissingTsx"`) || !strings.Contains(out, `"surface":"tsx"`) || !strings.Contains(out, `"got":"missing_surface"`) {
-			t.Fatalf("expected CLI rules test to fail SnapMissingTsx on tsx with missing_surface, err=%v out=%s", err, out)
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)+mkPositiveSnapRule("SnapMissingTsx", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "SnapMissingTsx" || rep.Failures[0].Surface != "tsx" || rep.Failures[0].Got != "missing_surface" {
+			t.Fatalf("expected RequireSurfaces to fail SnapMissingTsx on tsx with missing_surface, err=%v rep=%+v", err, rep)
 		}
 
-		// (c) Removing a condition from a rule breaks its control and names the failing control!
+		// (d) Removing a condition from a rule breaks its control and names the failing control via CLI!
 		brokenYAML := `schema: thinmint.rules/v1
 rules:
   - id: LenientBroken

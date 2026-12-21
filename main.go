@@ -186,7 +186,7 @@ func run(args []string) error {
 			return err
 		}
 		o.RequireExamples = true
-		o.RequireSurfaces = true
+		o.RequireSurfaces = testPath == ""
 		rep, err := engine.TestRuleExamples(plan, o)
 		if err != nil {
 			return err
