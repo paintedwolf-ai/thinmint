@@ -194,14 +194,6 @@ func ValidateRegistryClasses(r query.Registry) error {
 }
 
 func defaultFactDocs(facts map[string][]string, classes map[string]string) map[string]query.FactMeta {
-	surfacesByCap := map[string][]string{}
-	for _, s := range graph.SurfacesWith(frameworks.Builtin()) {
-		for capID, st := range s.Capabilities {
-			if st.Supported {
-				surfacesByCap[capID] = append(surfacesByCap[capID], s.Name)
-			}
-		}
-	}
 	docs := make(map[string]query.FactMeta, len(facts))
 	doc := func(name, question, capID, desc, unknownWhen string) {
 		if _, ok := facts[name]; ok {
@@ -211,7 +203,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 				Description: desc,
 				UnknownWhen: unknownWhen,
 				Capability:  capID,
-				Surfaces:    surfacesByCap[capID],
 			}
 		}
 	}
@@ -373,27 +364,12 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_operation", qCompare, "declared_rows", "Two cases invoke the same target operation.", "never")
 	doc("distinct_inputs", qCompare, "declared_rows", "Two cases pass distinct literal inputs to their target operation.", "never")
 
-	// Narrow executable construct conformance intersected with parent capability.
-	narrowSurfaces := func(parentCap, construct string) []string {
-		stBySurf := graph.ConstructSupport(construct, frameworks.Builtin())
-		var out []string
-		for _, s := range graph.SurfacesWith(frameworks.Builtin()) {
-			if pst, ok := s.Capabilities[parentCap]; ok && !pst.Supported {
-				continue
-			}
-			if st, ok := stBySurf[s.Name]; ok && st.Supported {
-				out = append(out, s.Name)
-			}
+	factSurfs, _ := factEligibility(docs, frameworks.Builtin())
+	for name, meta := range docs {
+		if surfs, ok := factSurfs[name]; ok {
+			meta.Surfaces = surfs
+			docs[name] = meta
 		}
-		return out
-	}
-	if meta, ok := docs["truncating_loop"]; ok {
-		meta.Surfaces = narrowSurfaces(meta.Capability, "truncating_loop")
-		docs["truncating_loop"] = meta
-	}
-	if meta, ok := docs["varying_input"]; ok {
-		meta.Surfaces = narrowSurfaces(meta.Capability, "parameter_uses")
-		docs["varying_input"] = meta
 	}
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
@@ -404,4 +380,66 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 		}
 	}
 	return docs
+}
+
+type narrowConstructBinding struct {
+	key       string
+	parentCap string
+	construct string
+}
+
+var narrowConstructBindings = []narrowConstructBinding{
+	{key: "truncating_loop", parentCap: "branches_and_loops", construct: "truncating_loop"},
+	{key: "varying_input", parentCap: "declared_rows", construct: "parameter_uses"},
+	{key: "field:parameters", parentCap: "declared_rows", construct: "parameter_uses"},
+}
+
+// factEligibility computes supported surfaces and per-surface exclusion reasons
+// for every registered fact (plus field:parameters) under conventions,
+// intersecting narrow construct conformance with the parent capability.
+func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set) (map[string][]string, map[string]map[string]string) {
+	allSurfaces := graph.SurfacesWith(conventions)
+	factSurfaces := make(map[string][]string, len(docs)+1)
+	factReasons := make(map[string]map[string]string, len(docs)+1)
+	for name, meta := range docs {
+		if meta.Capability == "" {
+			continue
+		}
+		var surfs []string
+		reasons := map[string]string{}
+		for _, s := range allSurfaces {
+			if st, exists := s.Capabilities[meta.Capability]; !exists || st.Supported {
+				surfs = append(surfs, s.Name)
+			} else if st.Reason != "" {
+				reasons[s.Name] = st.Reason
+			}
+		}
+		factSurfaces[name] = surfs
+		if len(reasons) > 0 {
+			factReasons[name] = reasons
+		}
+	}
+	for _, b := range narrowConstructBindings {
+		stBySurf := graph.ConstructSupport(b.construct, conventions)
+		var surfs []string
+		reasons := map[string]string{}
+		for _, s := range allSurfaces {
+			if pst, ok := s.Capabilities[b.parentCap]; ok && !pst.Supported {
+				if pst.Reason != "" {
+					reasons[s.Name] = pst.Reason
+				}
+				continue
+			}
+			if st, ok := stBySurf[s.Name]; ok && st.Supported {
+				surfs = append(surfs, s.Name)
+			} else if st.Reason != "" {
+				reasons[s.Name] = st.Reason
+			}
+		}
+		factSurfaces[b.key] = surfs
+		if len(reasons) > 0 {
+			factReasons[b.key] = reasons
+		}
+	}
+	return factSurfaces, factReasons
 }

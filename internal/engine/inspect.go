@@ -1547,51 +1547,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		allSurfaceNames = append(allSurfaceNames, s.Name)
 		surfaceCaps[s.Name] = s.Capabilities
 	}
-	factSurfaces := make(map[string][]string, len(reg.FactDocs)+1)
-	factReasons := make(map[string]map[string]string, len(reg.FactDocs)+1)
-	for name, meta := range reg.FactDocs {
-		if meta.Capability == "" {
-			continue
-		}
-		var surfs []string
-		reasons := map[string]string{}
-		for _, s := range allSurfaces {
-			if st, exists := s.Capabilities[meta.Capability]; !exists || st.Supported {
-				surfs = append(surfs, s.Name)
-			} else if st.Reason != "" {
-				reasons[s.Name] = st.Reason
-			}
-		}
-		factSurfaces[name] = surfs
-		if len(reasons) > 0 {
-			factReasons[name] = reasons
-		}
-	}
-	applyConstruct := func(key, parentCap, construct string) {
-		stBySurf := graph.ConstructSupport(construct, conventions)
-		var surfs []string
-		reasons := map[string]string{}
-		for _, s := range allSurfaces {
-			if pst, ok := s.Capabilities[parentCap]; ok && !pst.Supported {
-				if pst.Reason != "" {
-					reasons[s.Name] = pst.Reason
-				}
-				continue
-			}
-			if st, ok := stBySurf[s.Name]; ok && st.Supported {
-				surfs = append(surfs, s.Name)
-			} else if st.Reason != "" {
-				reasons[s.Name] = st.Reason
-			}
-		}
-		factSurfaces[key] = surfs
-		if len(reasons) > 0 {
-			factReasons[key] = reasons
-		}
-	}
-	applyConstruct("truncating_loop", "branches_and_loops", "truncating_loop")
-	applyConstruct("varying_input", "declared_rows", "parameter_uses")
-	applyConstruct("field:parameters", "declared_rows", "parameter_uses")
+	factSurfaces, factReasons := factEligibility(reg.FactDocs, conventions)
 	rep := &ExampleTestReport{}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {

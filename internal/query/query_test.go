@@ -485,14 +485,14 @@ rules:
 		"beta":   {"js", "py"},
 		"common": {"go", "js", "py", "rs"},
 	}
-	if got, want := plan.RuleSupportedSurfaces("R_ANY", all, factSurfs), []string{"go", "js", "py"}; !slices.Equal(got, want) {
-		t.Fatalf("R_ANY surfaces = %v, want %v", got, want)
+	if got, _ := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py"}) {
+		t.Fatalf("R_ANY surfaces = %v, want [go js py]", got)
 	}
-	if got, want := plan.RuleSupportedSurfaces("R_ALL", all, factSurfs), []string{"py"}; !slices.Equal(got, want) {
-		t.Fatalf("R_ALL surfaces = %v, want %v", got, want)
+	if got, _ := plan.RuleSurfaceSupport("R_ALL", all, factSurfs, nil); !slices.Equal(got, []string{"py"}) {
+		t.Fatalf("R_ALL surfaces = %v, want [py]", got)
 	}
-	if got, want := plan.RuleSupportedSurfaces("R_NOT", all, factSurfs), []string{"go", "js", "py", "rs"}; !slices.Equal(got, want) {
-		t.Fatalf("R_NOT surfaces = %v, want %v", got, want)
+	if got, _ := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py", "rs"}) {
+		t.Fatalf("R_NOT surfaces = %v, want [go js py rs]", got)
 	}
 
 	// Prerequisite-path reasons: negated facts must not exclude surfaces or supply

@@ -121,15 +121,6 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
-// RuleSupportedSurfaces returns the sorted surfaces that can satisfy rule id
-// given the full surface list and the supported surfaces per native fact.
-// Conjunctions intersect supported surface sets, disjunctions union them, and
-// negations or universal quantifiers impose no positive surface restriction.
-func (p *Plan) RuleSupportedSurfaces(id string, allSurfaces []string, factSurfaces map[string][]string) []string {
-	supported, _ := p.RuleSurfaceSupport(id, allSurfaces, factSurfaces, nil)
-	return supported
-}
-
 // RuleSurfaceSupport computes both the sorted supported surfaces and the exact
 // prerequisite-path exclusion reasons for every unsupported surface of rule id.
 // Negations and universal quantifiers impose no restriction and never supply
