@@ -31,15 +31,6 @@ func javaAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
-
-		indexModule: func(_ *Index, s source, root *node, m *module) {
-			imp := s.buildJavaImports(root)
-			m.pkg = imp.pkg
-			m.typeImports = imp.types
-		},
 
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
@@ -88,84 +79,6 @@ func javaAdapter() *adapter {
 			return out
 		},
 
-		frameworkLabels: javaFrameworkLabels,
-
-		initBuilder: func(b *builder, root *node) {
-			b.javaImports = b.buildJavaImports(root)
-			if b.tests {
-				b.javaClasses = b.javaClassSetupIndex(root)
-			}
-		},
-
-		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-			b.javaPrepareTest(u, n)
-		},
-
-		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
-			return b.javaDeclaredRows(u, n)
-		},
-
-		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
-			return b.javaSetupScope(u, n)
-		},
-
-		enterScope: func(b *builder, _ *node) {
-			b.localShadow = b.shadow
-		},
-
-		leaveScope: func(b *builder, prev map[string]bool) {
-			b.localShadow = prev
-		},
-
-		loopParts: func(_ *builder, n *node) (*node, *node) {
-			if kind(n) == "enhanced_for_statement" {
-				return field(n, "name"), field(n, "value")
-			}
-			return nil, nil
-		},
-
-		loopIteratesItems: func(_ source, n *node) bool {
-			return kind(n) == "enhanced_for_statement"
-		},
-
-		catchClause: javaCatchClause,
-		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-			return b.javaLowerCall(u, n, add)
-		},
-
-		stdType: func(s source, _ *node, raw string) StdKind {
-			return javaStandardType(s, raw)
-		},
-
-		normalizeCall: func(s source, n, _ *node, t *term, _ int) {
-			obj := field(n, "object")
-			if obj == nil {
-				return
-			}
-			owner := s.text(obj)
-			method := s.text(field(n, "name"))
-			if owner == "" || method == "" || s.localShadow[owner] {
-				return
-			}
-			pkg, simple, ok := javaResolveStdClass(s, owner)
-			if !ok {
-				return
-			}
-			if pkg == "java.util" {
-				switch simple + "." + method {
-				case "List.of", "List.copyOf", "Set.of", "Set.copyOf", "Map.of", "Map.copyOf",
-					"Arrays.asList", "Collections.emptyList", "Collections.emptySet", "Collections.emptyMap",
-					"Collections.singletonList", "Collections.singleton", "Collections.singletonMap":
-					t.stdKind = StdCollection
-				}
-			} else if pkg == "java.lang" && simple == "String" {
-				switch method {
-				case "valueOf", "format", "join":
-					t.stdKind = StdText
-				}
-			}
-		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -185,22 +98,6 @@ func javaAdapter() *adapter {
 			return nil
 		},
 
-		validSizeReceiver: func(v, target *Value) bool {
-			if target == nil || target.Unknown {
-				return false
-			}
-			if v.Kind == "member" && v.Name == "length" {
-				return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
-			}
-			if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
-				return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
-			}
-			if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
-				return target.StdKind == StdCollection
-			}
-			return false
-		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -213,6 +110,116 @@ func javaAdapter() *adapter {
 
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".getMessage") || strings.HasSuffix(v.Name, ".toString")) && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+		adapterFlags: adapterFlags{
+			unwrapCast:      true,
+			skipDirectCall:  true,
+			receiverMethods: true,
+		},
+		moduleHooks: moduleHooks{
+
+			indexModule: func(_ *Index, s source, root *node, m *module) {
+				imp := s.buildJavaImports(root)
+				m.pkg = imp.pkg
+				m.typeImports = imp.types
+			},
+
+			frameworkLabels: javaFrameworkLabels,
+
+			initBuilder: func(b *builder, root *node) {
+				b.javaImports = b.buildJavaImports(root)
+				if b.tests {
+					b.javaClasses = b.javaClassSetupIndex(root)
+				}
+			},
+
+			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+				b.javaPrepareTest(u, n)
+			},
+
+			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+				return b.javaDeclaredRows(u, n)
+			},
+
+			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+				return b.javaSetupScope(u, n)
+			},
+
+			enterScope: func(b *builder, _ *node) {
+				b.localShadow = b.shadow
+			},
+
+			leaveScope: func(b *builder, prev map[string]bool) {
+				b.localShadow = prev
+			},
+		},
+		loweringHooks: loweringHooks{
+
+			loopParts: func(_ *builder, n *node) (*node, *node) {
+				if kind(n) == "enhanced_for_statement" {
+					return field(n, "name"), field(n, "value")
+				}
+				return nil, nil
+			},
+
+			loopIteratesItems: func(_ source, n *node) bool {
+				return kind(n) == "enhanced_for_statement"
+			},
+
+			catchClause: javaCatchClause,
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				return b.javaLowerCall(u, n, add)
+			},
+
+			stdType: func(s source, _ *node, raw string) StdKind {
+				return javaStandardType(s, raw)
+			},
+
+			normalizeCall: func(s source, n, _ *node, t *term, _ int) {
+				obj := field(n, "object")
+				if obj == nil {
+					return
+				}
+				owner := s.text(obj)
+				method := s.text(field(n, "name"))
+				if owner == "" || method == "" || s.localShadow[owner] {
+					return
+				}
+				pkg, simple, ok := javaResolveStdClass(s, owner)
+				if !ok {
+					return
+				}
+				if pkg == "java.util" {
+					switch simple + "." + method {
+					case "List.of", "List.copyOf", "Set.of", "Set.copyOf", "Map.of", "Map.copyOf",
+						"Arrays.asList", "Collections.emptyList", "Collections.emptySet", "Collections.emptyMap",
+						"Collections.singletonList", "Collections.singleton", "Collections.singletonMap":
+						t.stdKind = StdCollection
+					}
+				} else if pkg == "java.lang" && simple == "String" {
+					switch method {
+					case "valueOf", "format", "join":
+						t.stdKind = StdText
+					}
+				}
+			},
+		},
+		valueSemanticsHooks: valueSemanticsHooks{
+			validSizeReceiver: func(v, target *Value) bool {
+				if target == nil || target.Unknown {
+					return false
+				}
+				if v.Kind == "member" && v.Name == "length" {
+					return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
+				}
+				if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
+					return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
+				}
+				if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
+					return target.StdKind == StdCollection
+				}
+				return false
+			},
 		},
 	}
 }

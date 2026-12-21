@@ -57,7 +57,13 @@ func webHookScope(call *node) (*node, bool) {
 	return nil, conditional
 }
 
-func (s source) webIndex(root *node) {
+// webBindingIndex builds and queries lexical bindings for JS/TS/TSX modules.
+type webBindingIndex struct {
+	s source
+}
+
+func (wb webBindingIndex) index(root *node) {
+	s := wb.s
 	w := &webFile{names: map[webKey]webBinding{}, hooks: map[uintptr][]webHook{}}
 	s.bindings.web = w
 	var declare func(*node, *node, webBinding)
@@ -159,10 +165,6 @@ func (s source) webIndex(root *node) {
 				}
 				declare(n, p, webBinding{})
 			}
-		case "class_declaration", "interface_declaration", "type_alias_declaration":
-			if name := field(n, "name"); name != nil {
-				declare(webScope(n.Parent()), name, webBinding{})
-			}
 		case "assignment_expression", "augmented_assignment_expression", "update_expression":
 			if lhs := n.NamedChild(0); kind(lhs) == "identifier" {
 				writes = append(writes, lhs)
@@ -177,13 +179,13 @@ func (s source) webIndex(root *node) {
 		return true
 	})
 	for _, lhs := range writes {
-		if key, _, ok := s.webLookup(lhs); ok {
+		if key, _, ok := wb.lookup(lhs); ok {
 			w.names[key] = webBinding{}
 		}
 	}
 	for _, call := range calls {
 		fn := field(call, "function")
-		if role := s.webRole(fn, 0); role == "setup" || role == "teardown" {
+		if role := wb.role(fn, 0); role == "setup" || role == "teardown" {
 			if scope, conditional := webHookScope(call); scope != nil {
 				h := webHook{kind: role, at: s.span(call), conditional: conditional}
 				if !conditional && !call.HasError() {
@@ -205,7 +207,7 @@ func (s source) webIndex(root *node) {
 		if kind(cb) != "arrow_function" && kind(cb) != "function_expression" {
 			continue
 		}
-		if s.webRole(fn, 0) != "tape" {
+		if wb.role(fn, 0) != "tape" {
 			continue
 		}
 		w.tape = true
@@ -221,13 +223,14 @@ func (s source) webIndex(root *node) {
 		}
 	}
 	for _, lhs := range writes {
-		if key, _, ok := s.webLookup(lhs); ok {
+		if key, _, ok := wb.lookup(lhs); ok {
 			w.names[key] = webBinding{}
 		}
 	}
 }
 
-func (s source) webLookup(n *node) (webKey, webBinding, bool) {
+func (wb webBindingIndex) lookup(n *node) (webKey, webBinding, bool) {
+	s := wb.s
 	name := s.text(n)
 	for p := webScope(n); p != nil; p = webScope(p.Parent()) {
 		key := webKey{p.Id(), name}
@@ -238,7 +241,8 @@ func (s source) webLookup(n *node) (webKey, webBinding, bool) {
 	return webKey{}, webBinding{}, false
 }
 
-func (s source) webIsBound(n *node, name string) bool {
+func (wb webBindingIndex) isBound(n *node, name string) bool {
+	s := wb.s
 	if s.bindings == nil || s.bindings.web == nil || n == nil || name == "" {
 		return false
 	}
@@ -250,12 +254,13 @@ func (s source) webIsBound(n *node, name string) bool {
 	return false
 }
 
-func (s source) webRequireModule(n *node, depth int) (string, bool) {
+func (wb webBindingIndex) requireModule(n *node, depth int) (string, bool) {
+	s := wb.s
 	if kind(n) != "call_expression" || depth > 8 {
 		return "", false
 	}
 	fn := field(n, "function")
-	if s.text(fn) != "require" || s.webRole(fn, depth+1) != "require" {
+	if s.text(fn) != "require" || wb.role(fn, depth+1) != "require" {
 		return "", false
 	}
 	args := children(field(n, "arguments"))
@@ -265,16 +270,17 @@ func (s source) webRequireModule(n *node, depth int) (string, bool) {
 	return trim(s.text(args[0])), true
 }
 
-func (s source) webRole(n *node, depth int) string {
+func (wb webBindingIndex) role(n *node, depth int) string {
+	s := wb.s
 	if s.bindings == nil || s.bindings.web == nil || n == nil || depth > 8 {
 		return ""
 	}
 	if kind(n) == "member_expression" {
 		obj, prop := field(n, "object"), s.text(field(n, "property"))
-		if mod, ok := s.webRequireModule(obj, depth+1); ok {
+		if mod, ok := wb.requireModule(obj, depth+1); ok {
 			return s.fw.Export(s.lang, fw.Import, mod, prop)
 		}
-		if s.webRole(obj, depth+1) == "chai" {
+		if wb.role(obj, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", prop)
 		}
 		return ""
@@ -282,7 +288,7 @@ func (s source) webRole(n *node, depth int) string {
 	if kind(n) != "identifier" {
 		return ""
 	}
-	_, b, ok := s.webLookup(n)
+	_, b, ok := wb.lookup(n)
 	if !ok {
 		// CommonJS require is a language construct, not a framework name.
 		if s.text(n) == "require" {
@@ -297,18 +303,18 @@ func (s source) webRole(n *node, depth int) string {
 		return ""
 	}
 	if b.prop != "" {
-		if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+		if mod, ok := wb.requireModule(b.value, depth+1); ok {
 			return s.fw.Export(s.lang, fw.Import, mod, b.prop)
 		}
-		if s.webRole(b.value, depth+1) == "chai" {
+		if wb.role(b.value, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", b.prop)
 		}
 		return ""
 	}
-	if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+	if mod, ok := wb.requireModule(b.value, depth+1); ok {
 		if role := s.fw.Export(s.lang, fw.Import, mod, "default"); role != "" {
 			return role
 		}
 	}
-	return s.webRole(b.value, depth+1)
+	return wb.role(b.value, depth+1)
 }

@@ -2,6 +2,7 @@ package graph
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -465,6 +466,159 @@ func isAsyncNode(s source, n *node) bool {
 	for i := uint(0); i < n.ChildCount(); i++ {
 		c := n.Child(i)
 		if !c.IsNamed() && s.text(c) == "async" {
+			return true
+		}
+	}
+	return false
+}
+
+// callConfinement classifies call shapes and confines receiver-scoped state
+// mutations on locally constructed production receivers.
+type callConfinement struct {
+	f *frame
+}
+
+func (cc callConfinement) callShape(v *Value, x term, discarded bool) *CallShape {
+	f := cc.f
+	shape := &CallShape{
+		Result: "used",
+	}
+	if discarded {
+		shape.Result = "discarded"
+	}
+	if v == nil {
+		shape.Receiver = "none"
+		return shape
+	}
+	if v.Origin != nil {
+		shape.TargetResolved = v.Origin.Target != ""
+		shape.CalleeTracked = v.Origin.Production || v.Origin.Summary != nil
+	}
+	recvName := x.receiver
+	if recvName == "" {
+		if i := strings.Index(v.Name, "->"); i > 0 {
+			recvName = v.Name[:i]
+		} else if i := strings.IndexByte(v.Name, '.'); i > 0 {
+			recvName = v.Name[:i]
+		} else if i := strings.Index(v.Name, "::"); i > 0 {
+			recvName = v.Name[:i]
+		}
+	}
+	if recvName == "" {
+		shape.Receiver = "none"
+		return shape
+	}
+	if rv := f.vars[recvName]; rv != nil {
+		switch {
+		case slices.Contains(f.test.Parameters, rv):
+			shape.Receiver = "parameter"
+		case rv.Kind == "collection" || rv.Kind == "object" || rv.Kind == "literal" ||
+			(rv.Kind == "op" && rv.Name == "&") ||
+			strings.HasPrefix(rv.Name, "new ") ||
+			strings.HasSuffix(rv.Name, ".new") ||
+			strings.HasSuffix(rv.Name, "::new") ||
+			(rv.Origin != nil && (!rv.Origin.Unknown || rv.Origin.Production)):
+			shape.Receiver = "local"
+			if !shape.CalleeTracked && cc.receiverTypeTracked(rv) {
+				shape.CalleeTracked = true
+			}
+		case rv.Kind == "call" && cc.receiverTypeTracked(rv):
+			shape.Receiver = "local"
+			shape.CalleeTracked = true
+		default:
+			shape.Receiver = "fixture"
+		}
+		return shape
+	}
+	if recvName == "self" || recvName == "this" {
+		shape.Receiver = "fixture"
+		return shape
+	}
+	if slices.Contains(f.u.params, recvName) {
+		shape.Receiver = "parameter"
+		return shape
+	}
+	shape.Receiver = "module"
+	if !shape.CalleeTracked && f.p.resolve(f.u, recvName) != nil {
+		shape.CalleeTracked = true
+	}
+	return shape
+}
+
+// confineReceiverStateChange records a resolved discarded production call on a
+// locally constructed receiver as a receiver-scoped write effect instead of a
+// declaration-wide unknown (RC05, D7/D8).
+func (cc callConfinement) confineReceiverStateChange(e event, v *Value) bool {
+	f := cc.f
+	if f.caller != nil || v == nil {
+		return false
+	}
+	targetVal := v
+	if (targetVal.Name == ".unwrap" || targetVal.Name == ".expect") && len(targetVal.Args) >= 1 && targetVal.Args[0] != nil {
+		targetVal = targetVal.Args[0]
+	}
+	if targetVal.Origin == nil || targetVal.Origin.Target == "" || !targetVal.Origin.Production {
+		return false
+	}
+	alias, _, ok := splitMemberCall(targetVal.Name)
+	if !ok || alias == "" || f.invalid[alias] || f.reassigned[alias] {
+		return false
+	}
+	rv := f.vars[alias]
+	if rv == nil || rv.Unknown || rv.Killed || f.mocks[rv] != nil || slices.Contains(f.test.Parameters, rv) {
+		return false
+	}
+	ctor := constructedTypeName(f.u.lang, rv)
+	if ctor == "" {
+		return false
+	}
+	// Record the write effect on the receiver and on any locally constructed
+	// mutable argument passed to the call.
+	targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: rv})
+	for _, arg := range targetVal.Origin.Arguments {
+		if arg != nil && !literal(arg) && arg != rv && constructedTypeName(f.u.lang, arg) != "" {
+			targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: arg})
+		}
+	}
+	// Advance the receiver binding while preserving its constructed type so
+	// subsequent method calls still resolve and depend on this production write.
+	next := f.add(&Value{
+		Span:        e.at,
+		Kind:        rv.Kind,
+		Name:        rv.Name,
+		Raw:         rv.Raw,
+		Constructed: ctor,
+		Origin:      targetVal.Origin,
+		Deps:        []*Value{rv, targetVal},
+	})
+	f.vars[alias] = next
+	clear(f.mocks)
+	f.state++
+	return true
+}
+
+func (cc callConfinement) receiverTypeTracked(rv *Value) bool {
+	f := cc.f
+	if rv == nil {
+		return false
+	}
+	if rv.Origin != nil && (rv.Origin.Production || rv.Origin.Summary != nil) {
+		return true
+	}
+	name := strings.TrimPrefix(rv.Name, "new ")
+	name = strings.TrimSuffix(name, ".new")
+	name = strings.TrimSuffix(name, "::new")
+	name = strings.TrimPrefix(name, "&")
+	name = strings.TrimSuffix(name, "{}")
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	if f.p.resolve(f.u, name) != nil {
+		return true
+	}
+	for _, u := range f.p.defs {
+		if u != nil && (strings.HasPrefix(u.name, name+".") || strings.HasPrefix(u.name, name+"::") || strings.HasPrefix(u.name, "(*"+name+").") || strings.HasPrefix(u.name, "("+name+").")) {
 			return true
 		}
 	}

@@ -400,3 +400,63 @@ func sentinelRefuted(checks []*Check, caught *Value, msg string) bool {
 	}
 	return false
 }
+
+// frameControlFlow clones and joins frame bindings across control-flow branches.
+type frameControlFlow struct {
+	f *frame
+}
+
+func (fc frameControlFlow) branch(body []event, guard *Value, binding string, element *Value) *frame {
+	f := fc.f
+	b := *f
+	b.steps = nil
+	b.vars = maps.Clone(f.vars)
+	b.mocks = maps.Clone(f.mocks)
+	b.reassigned = maps.Clone(f.reassigned)
+	b.configuredDoubles = maps.Clone(f.configuredDoubles)
+	b.configuredMockOps = maps.Clone(f.configuredMockOps)
+	if guard != nil {
+		b.controls = append(slices.Clone(f.controls), guard)
+	}
+	if binding != "" {
+		b.vars[binding] = element
+	}
+	b.run(body)
+	// A block-local declaration shadows the outer binding only inside the
+	// branch. Function-scoped languages (such as Python) keep bindings across branches.
+	if !adapterFor(f.u.lang).functionScopedBind {
+		for _, e := range body {
+			if e.declare {
+				for _, name := range e.names {
+					b.vars[name] = f.vars[name]
+				}
+			}
+		}
+		if binding != "" {
+			b.vars[binding] = f.vars[binding]
+		}
+	}
+	return &b
+}
+
+func (fc frameControlFlow) join(left, right *frame) {
+	f := fc.f
+	// Preserve the same visitation order when multiple names need joins.
+	for _, key := range slices.Sorted(maps.Keys(f.vars)) {
+		old := f.vars[key]
+		a, b := left.vars[key], right.vars[key]
+		if a == old && b == old {
+			continue
+		}
+		if a == b {
+			f.vars[key] = a
+			continue
+		}
+		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
+	}
+	for receiver, original := range f.mocks {
+		if left.mocks[receiver] != original || right.mocks[receiver] != original {
+			delete(f.mocks, receiver)
+		}
+	}
+}

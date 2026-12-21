@@ -39,10 +39,35 @@ the relevant source. Treat scanned projects as untrusted input.
   constructs explicitly with a non-empty reason. Extend the same capability
   matrix and paired fixture table when introducing another language.
 
-## Evidence over heuristics
+## Single sources of truth
 
-- Use parsed structure, resolved identities and explicit semantics. Do not
-  infer quality from keywords, naming, issue references, source length,
+Maintain one owner per semantic decision across discovery, resolution, fact
+extraction, rule compilation, witness replay, reporting and CLI specification.
+
+- Reuse the existing owner when extending a capability and delete competing
+  implementations, duplicate tables and secondary decoders in the same change.
+- Pair each single owner with independent behavioral controls that verify its
+  contract directly rather than duplicating the logic under another name.
+- Enforce ownership boundaries through typed package and declaration invariants
+  in `test/invariants/architecture/` rather than adding a central registry
+  rewrite or extra process paperwork.
+
+## No heuristics
+
+Heuristics are prohibited throughout thinmint. This applies to every stage,
+including discovery, resolution, fact extraction, rule evaluation, witness
+selection, reporting and gating. A deterministic guess is still a heuristic.
+
+Require direct evidence from parsed structure, resolved identities, explicit
+language or framework semantics, or declared policy. A framework's documented
+discovery convention is evidence for discovery only. A familiar spelling
+alone cannot establish the identity or behavior of a call.
+
+Never use proxies, scores, approximate matches, guesses or model judgments
+to fill gaps. When evidence is insufficient, preserve unknown or report the
+unsupported case. Never convert a limit or missing evidence into a verdict.
+
+- Do not infer quality from keywords, naming, issue references, source length,
   assertion counts, coverage or suspected authorship. Never use a model to
   decide whether a test is thin.
 - Distinguish unknown from false. Preserve uncertainty from incomplete
@@ -84,7 +109,14 @@ the systemic invariant worth testing.
   with CGO and a C compiler. Policy and architectural invariants are enforced
   by `go test ./test/invariants/...`; every exemption must state a reason and
   an owning card (or `permanent:`) and is removed in the same change that
-  closes the gap. For prose-only edits inspect the diff, links, consistency
+  closes the gap. Structural size budgets for maintained Go code live in
+  [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml);
+  before growing a large file, directory, or Go type, inspect its current size
+  and headroom with
+  `THINMINT_BUDGET_INSPECT=<path> go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`
+  and check a branch against its base with
+  `THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`.
+  For prose-only edits inspect the diff, links, consistency
   and `git diff --check`. Verify executable examples separately.
 
 ## Preserve concurrent work

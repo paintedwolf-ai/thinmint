@@ -341,38 +341,6 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			rule: "T405",
 			want: false,
 		},
-		{
-			name: "python assertTrue with numeric message T410",
-			files: map[string]string{
-				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 121.0)\n",
-			},
-			rule: "T410",
-			want: true,
-		},
-		{
-			name: "python assertTrue with text message control",
-			files: map[string]string{
-				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 'positive price')\n",
-			},
-			rule: "T410",
-			want: false,
-		},
-		{
-			name: "node assert.ok with numeric message T410",
-			files: map[string]string{
-				"ok.test.js": "import assert from 'node:assert';\nit('x', () => { assert.ok(actual, 5); });\n",
-			},
-			rule: "T410",
-			want: true,
-		},
-		{
-			name: "php assertTrue with numeric message T410",
-			files: map[string]string{
-				"MsgTest.php": "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testX(): void { $this->assertTrue($got, 42); }\n}\n",
-			},
-			rule: "T410",
-			want: true,
-		},
 	}
 	for _, tc := range cases {
 		r := lossScan(t, nil, tc.files)
