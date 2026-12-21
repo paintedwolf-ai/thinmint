@@ -3236,7 +3236,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "source_span"
-    witness_value: "makeItem()"
+    witness_value: "makeItem"
     files:
       ef.test.js: |
         test("broad", () => {
@@ -3255,7 +3255,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "source_span"
-    witness_value: "makeItem()"
+    witness_value: "makeItem"
     files:
       ef.test.ts: |
         test("broad", () => {
@@ -3274,7 +3274,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "source_span"
-    witness_value: "makeItem()"
+    witness_value: "makeItem"
     files:
       ef.test.tsx: |
         test("broad", () => {
