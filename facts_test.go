@@ -1123,9 +1123,16 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		t.Fatalf("expected all bundled inline examples to pass (>=70), got %+v", bundledRep)
 	}
 
+	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	compileOne := func(t *testing.T, yamlText string) *query.Plan {
 		t.Helper()
-		p, err := query.Compile([]query.Source{{Name: "ex.yaml", Data: []byte(yamlText)}}, reg)
+		p, err := query.Compile([]query.Source{
+			{Name: "predicates/unknowns.yaml", Data: unknownsPreds},
+			{Name: "ex.yaml", Data: []byte(yamlText)},
+		}, reg)
 		if err != nil {
 			t.Fatalf("compile: %v", err)
 		}
