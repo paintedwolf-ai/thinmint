@@ -699,8 +699,8 @@ test("plain object length abstains", () => {
 
 	t.Run("js_toHaveLength_vs_unresolved_dot_length_revision", func(t *testing.T) {
 		base := map[string]string{
-			"matcher.test.js": `it("toHaveLength",()=>{const old=render(1); expect(old).toEqual("ab")})
-it("unresolvedLength",()=>{const old=render(1); expect(old).toEqual("ab")})`,
+			"matcher.test.js": `it("toHaveLength",()=>{const value=render(1); expect(value).toEqual("ab")})
+it("unresolvedLength",()=>{const value=render(1); expect(value).toEqual("ab")})`,
 		}
 		now := map[string]string{
 			"matcher.test.js": `it("toHaveLength",()=>{const value=render(1); expect(value).toHaveLength(2)})
