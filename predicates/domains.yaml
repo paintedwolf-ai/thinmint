@@ -30,7 +30,7 @@ predicates:
     all:
     - fact: [throws, c]
     - exists:
-        from: t.regions
+        from: c.regions
         as: r
         where:
           all:
@@ -57,7 +57,7 @@ predicates:
     all:
     - fact: [throws, c]
     - exists:
-        from: t.regions
+        from: c.regions
         as: r
         where:
           all:

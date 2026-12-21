@@ -1110,8 +1110,8 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		t.Fatalf("late_narrow_exc: expected 61 evaluated bindings, got %d", len(narrowWhy.Bindings))
 	}
 	lastNarrow := narrowWhy.Bindings[len(narrowWhy.Bindings)-1]
-	if lastNarrow.BudgetExhausted || lastNarrow.Truth != query.False || lastNarrow.Decisive == nil || lastNarrow.Decisive.Op != "broad_failure" {
-		t.Errorf("late_narrow_exc: expected late binding Truth=False with decisive broad_failure, got %+v", lastNarrow)
+	if lastNarrow.BudgetExhausted || lastNarrow.Truth != query.False || lastNarrow.Decisive == nil || lastNarrow.Decisive.Op != "root_failure" {
+		t.Errorf("late_narrow_exc: expected late binding Truth=False with decisive root_failure, got %+v", lastNarrow)
 	}
 	if hasRule(narrowRep, "T626") || !hasRule(narrowRep, "T627") {
 		t.Errorf("late_narrow_exc: expected T626 clear and T627 match on late check")
@@ -1127,8 +1127,8 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		t.Fatalf("late_single_call: expected 61 evaluated bindings, got %d", len(singleWhy.Bindings))
 	}
 	lastSingle := singleWhy.Bindings[len(singleWhy.Bindings)-1]
-	if lastSingle.BudgetExhausted || lastSingle.Truth != query.False || lastSingle.Decisive == nil || lastSingle.Decisive.Op != "competing_failure" {
-		t.Errorf("late_single_call: expected late binding Truth=False with decisive competing_failure, got %+v", lastSingle)
+	if lastSingle.BudgetExhausted || lastSingle.Truth != query.False || lastSingle.Decisive == nil || lastSingle.Decisive.Op != "exists" {
+		t.Errorf("late_single_call: expected late binding Truth=False with decisive exists, got %+v", lastSingle)
 	}
 	if hasRule(singleRep, "T626") || hasRule(singleRep, "T627") {
 		t.Errorf("late_single_call: expected both T626 and T627 to clear")
