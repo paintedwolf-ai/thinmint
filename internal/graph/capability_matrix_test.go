@@ -1139,6 +1139,13 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Source: "use pretty_assertions::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
 			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
 		},
+		{"rs", "quickcheck"}: {
+			Path:   "fw_quickcheck.rs",
+			Source: "#[quickcheck_macros::quickcheck]\nfn prop(x: i32) -> bool { f(x) > x }\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Variant == "property_verdict"
+			},
+		},
 		{"rs", "rust-assert"}: {
 			Path:   "fw_assert.rs",
 			Source: "#[test]\nfn x() { assert_eq!(f(1), 3); }\n",

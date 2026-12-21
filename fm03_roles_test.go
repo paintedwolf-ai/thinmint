@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
@@ -272,29 +274,37 @@ fn test_lookalike_panic() {
 			t.Fatalf("qualified lookalike #[my_crate::should_panic] must not bind as built-in should_panic")
 		}
 
-		// Real unqualified #[ignore] skips (T104); qualified lookalike #[other::ignore] must NOT skip.
-		realIgnore := lossScan(t, nil, map[string]string{
-			"lib.rs": `#[test]
+		// Real unqualified #[ignore] sets Skipped=true; qualified lookalike #[other::ignore] must NOT skip.
+		lowerOne := func(src string) *graph.Test {
+			t.Helper()
+			idx := &graph.Index{Frameworks: frameworks.Builtin()}
+			if err := idx.Add("lib.rs", []byte(src)); err != nil {
+				t.Fatal(err)
+			}
+			tests := idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 lowered test, got %d", len(tests))
+			}
+			return tests[0]
+		}
+		realIgnore := lowerOne(`#[test]
 #[ignore]
 fn test_ignored() {
     assert_eq!(1, 1);
 }
-`,
-		})
-		if !hasRule(realIgnore, "T104") {
-			t.Fatalf("unqualified #[ignore] must fire T104")
+`)
+		if !realIgnore.Skipped {
+			t.Fatalf("unqualified #[ignore] must set Test.Skipped=true")
 		}
 
-		lookalikeIgnore := lossScan(t, nil, map[string]string{
-			"lib.rs": `#[test]
+		lookalikeIgnore := lowerOne(`#[test]
 #[other::ignore]
 fn test_lookalike_ignore() {
     assert_eq!(1, 1);
 }
-`,
-		})
-		if hasRule(lookalikeIgnore, "T104") {
-			t.Fatalf("qualified lookalike #[other::ignore] must not bind as built-in ignore")
+`)
+		if lookalikeIgnore.Skipped {
+			t.Fatalf("qualified lookalike #[other::ignore] must not set Test.Skipped=true")
 		}
 
 		// Supported qualified quickcheck forms clear T702; unrelated #[other::quickcheck] must NOT bind.
