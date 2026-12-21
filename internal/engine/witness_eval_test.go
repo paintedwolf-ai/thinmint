@@ -17,7 +17,7 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	listTest := &graph.Test{Name: "test_list", Checks: []*graph.Check{listPresent}}
 	listObs := &observation{test: listTest, result: listSubj, checks: []*graph.Check{listPresent}}
 
-	ans, got := evalAdmits(query.True, listObs, "empty")
+	ans, _, got := evalAdmits(query.True, listObs, "empty")
 	if got != query.True || ans.Kind != "collection" || ans.Raw != "[]" {
 		t.Fatalf("known collection empty: got (%s, %+v), want (True, {collection []})", got, ans)
 	}
@@ -28,7 +28,7 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	strTest := &graph.Test{Name: "test_str", Checks: []*graph.Check{strPresent}}
 	strObs := &observation{test: strTest, result: strSubj, checks: []*graph.Check{strPresent}}
 
-	ans, got = evalAdmits(query.True, strObs, "empty")
+	ans, _, got = evalAdmits(query.True, strObs, "empty")
 	if got != query.True || ans.Kind != "text" || ans.Raw != "" {
 		t.Fatalf("known text empty: got (%s, %+v), want (True, {text \"\"})", got, ans)
 	}
@@ -36,7 +36,7 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	// Adding an exact equality check definitively rejects empty (False).
 	strEqual := &graph.Check{Kind: "equal", Operands: []*graph.Value{strSubj, {Kind: "text", Raw: `"ok"`}}}
 	strictObs := &observation{test: strTest, result: strSubj, checks: []*graph.Check{strPresent, strEqual}}
-	if _, got := evalAdmits(query.True, strictObs, "empty"); got != query.False {
+	if _, _, got := evalAdmits(query.True, strictObs, "empty"); got != query.False {
 		t.Fatalf("strict text empty: got %s, want False", got)
 	}
 
@@ -44,13 +44,13 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	objSubj := &graph.Value{Kind: "call", Name: "obj", Type: "object", Raw: "obj()"}
 	objPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{objSubj}}
 	objObs := &observation{test: &graph.Test{Name: "test_obj", Checks: []*graph.Check{objPresent}}, result: objSubj, checks: []*graph.Check{objPresent}}
-	if _, got := evalAdmits(query.True, objObs, "empty"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, objObs, "empty"); got != query.Unknown {
 		t.Fatalf("object empty: got %s, want Unknown", got)
 	}
-	if _, got := evalAdmits(query.True, strObs, "zero"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, strObs, "zero"); got != query.Unknown {
 		t.Fatalf("text zero: got %s, want Unknown", got)
 	}
-	if _, got := evalAdmits(query.True, strObs, "false"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, strObs, "false"); got != query.Unknown {
 		t.Fatalf("text false: got %s, want Unknown", got)
 	}
 
@@ -58,7 +58,7 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	untypedSubj := &graph.Value{Kind: "call", Name: "f", Raw: "f()"}
 	untypedPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{untypedSubj}}
 	untypedObs := &observation{test: &graph.Test{Name: "test_untyped", Checks: []*graph.Check{untypedPresent}}, result: untypedSubj, checks: []*graph.Check{untypedPresent}}
-	if _, got := evalAdmits(query.True, untypedObs, "empty"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, untypedObs, "empty"); got != query.Unknown {
 		t.Fatalf("untyped empty: got %s, want Unknown", got)
 	}
 
@@ -68,20 +68,20 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 		result: strSubj,
 		checks: []*graph.Check{strPresent, {Kind: "condition", Operands: []*graph.Value{strSubj}}},
 	}
-	if _, got := evalAdmits(query.True, unmodeledObs, "empty"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, unmodeledObs, "empty"); got != query.Unknown {
 		t.Fatalf("unmodeled check: got %s, want Unknown", got)
 	}
 
 	// Non-isolated / unresolved observation stays Unknown.
-	if _, got := evalAdmits(query.Unknown, strObs, "empty"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.Unknown, strObs, "empty"); got != query.Unknown {
 		t.Fatalf("non-isolated Unknown: got %s, want Unknown", got)
 	}
-	if _, got := evalAdmits(query.False, strObs, "empty"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.False, strObs, "empty"); got != query.Unknown {
 		t.Fatalf("non-isolated False: got %s, want Unknown", got)
 	}
 
 	// Empty candidate set (argument_echo with no literal args) stays Unknown, not False.
-	if _, got := evalAdmits(query.True, strObs, "argument_echo"); got != query.Unknown {
+	if _, _, got := evalAdmits(query.True, strObs, "argument_echo"); got != query.Unknown {
 		t.Fatalf("empty argument_echo: got %s, want Unknown", got)
 	}
 }

@@ -11,6 +11,14 @@ rules:
     where:
       all:
       - call: [text.boundary, group]
+      - compare:
+        - eq
+        - count:
+            from: group.result.origin.arguments
+            as: arg
+            where:
+              fact: [same, arg, arg]
+        - 1
       - fact: [isolated_result, group]
       - fact: [admits, group, argument_echo]
   witness: typed_value

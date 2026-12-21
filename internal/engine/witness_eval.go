@@ -10,11 +10,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+type admitsCandidate struct {
+	ans  answer
+	span graph.Span
+}
+
 // admitsCandidates generates typed concrete replacement answers for mode that
 // match d.kind, reusing the shared constraint replay model in constraints.go.
 // Returns exhaustive=true only when the returned set covers every in-domain
 // candidate for mode so all-rejected yields query.False rather than Unknown.
-func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) {
+func admitsCandidates(mode string, d domain) (values []admitsCandidate, exhaustive bool) {
 	if d.kind == "" {
 		return nil, false
 	}
@@ -24,28 +29,28 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 		if !ok {
 			return nil, false
 		}
-		return []answer{x}, true
+		return []admitsCandidate{{ans: x}}, true
 	case "zero":
 		if d.kind != "number" {
 			return nil, false
 		}
-		return []answer{number(0)}, true
+		return []admitsCandidate{{ans: number(0)}}, true
 	case "one":
 		if d.kind != "number" {
 			return nil, false
 		}
-		return []answer{number(1)}, true
+		return []admitsCandidate{{ans: number(1)}}, true
 	case "false":
 		if d.kind != "bool" {
 			return nil, false
 		}
-		return []answer{{"bool", "false"}}, true
+		return []admitsCandidate{{ans: answer{"bool", "false"}}}, true
 	case "argument_echo":
 		if d.subject == nil || d.subject.Kind != "call" || len(d.subject.Args) > 256 {
 			return nil, false
 		}
 		exhaustive = true
-		var out []answer
+		var out []admitsCandidate
 		for _, arg := range d.subject.Args {
 			x, ok := literal(arg)
 			if !ok {
@@ -58,7 +63,7 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 				continue
 			}
 			if x.Kind == d.kind {
-				out = append(out, x)
+				out = append(out, admitsCandidate{ans: x, span: arg.Span})
 			}
 		}
 		if len(out) == 0 {
@@ -72,22 +77,23 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 
 // evalAdmits replays typed candidates from mode against every check in obs
 // using the shared constraint domain in constraints.go. It returns:
-//   - (ans, True) when a typed candidate satisfies every modeled check;
-//   - (answer{}, False) only when all candidates in a nonempty, exhaustive set
-//     are definitively rejected;
-//   - (answer{}, Unknown) when the observation is not isolated, the subject is
-//     unsupported or untyped/incompatible, any check is unmodeled, or the
-//     candidate search is empty, non-exhaustive, or budget-bounded.
-func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, query.Truth) {
+//   - (ans, srcSpan, True) when a typed candidate satisfies every modeled check;
+//   - (answer{}, graph.Span{}, False) only when all candidates in a nonempty,
+//     exhaustive set are definitively rejected;
+//   - (answer{}, graph.Span{}, Unknown) when the observation is not isolated,
+//     the subject is unsupported or untyped/incompatible, any check is
+//     unmodeled, or the candidate search is empty, non-exhaustive, or
+//     budget-bounded.
+func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, graph.Span, query.Truth) {
 	if isolated != query.True || obs == nil || obs.test == nil || obs.result == nil || len(obs.checks) == 0 {
-		return answer{}, query.Unknown
+		return answer{}, graph.Span{}, query.Unknown
 	}
 	if !obs.test.Supports(obs.result) {
-		return answer{}, query.Unknown
+		return answer{}, graph.Span{}, query.Unknown
 	}
 	if input := graph.SizeOf(obs.result); input != nil {
 		if input.Unknown || input.Killed || input.Kind == "text" || input.Kind == "collection" {
-			return answer{}, query.Unknown
+			return answer{}, graph.Span{}, query.Unknown
 		}
 	}
 	projected := graph.Test{
@@ -100,29 +106,29 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, qu
 	}
 	d, ok := requirements(&projected)
 	if !ok || d.subject != obs.result || d.kind == "" {
-		return answer{}, query.Unknown
+		return answer{}, graph.Span{}, query.Unknown
 	}
 	values, exhaustive := admitsCandidates(mode, d)
 	if len(values) == 0 {
-		return answer{}, query.Unknown
+		return answer{}, graph.Span{}, query.Unknown
 	}
 	sawUnknown := false
-	for _, x := range values {
-		if len(x.Raw) > 4096 {
+	for _, cand := range values {
+		if len(cand.ans.Raw) > 4096 {
 			sawUnknown = true
 			continue
 		}
-		switch d.replay(x) {
+		switch d.replay(cand.ans) {
 		case query.True:
-			return x, query.True
+			return cand.ans, cand.span, query.True
 		case query.Unknown:
 			sawUnknown = true
 		}
 	}
 	if exhaustive && !sawUnknown {
-		return answer{}, query.False
+		return answer{}, graph.Span{}, query.False
 	}
-	return answer{}, query.Unknown
+	return answer{}, graph.Span{}, query.Unknown
 }
 
 type provenAnswer struct {

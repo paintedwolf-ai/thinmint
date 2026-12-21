@@ -292,13 +292,21 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				a.membershipSites(step.Args, related)
 			}
 			if step.Op == "admits" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
+				key := step.Op + ":" + step.Args[0] + step.Args[1]
+				if x, ok := a.answers[key]; ok {
+					assump := "Replayed only the modeled checks on this result with a validated typed candidate."
+					if step.Args[1] == "argument_echo" && x.Kind == "text" {
+						assump += " Assume standard string operations on a text result."
+					}
+					if sp, ok := a.answerSpans[key]; ok {
+						related(sp)
+					}
 					proven = append(proven, provenAnswer{
 						op:         step.Op,
 						obsID:      step.Args[0],
 						mode:       step.Args[1],
 						ans:        x,
-						assumption: "Replayed only the modeled checks on this result with a validated typed candidate.",
+						assumption: assump,
 					})
 				}
 			}
@@ -306,7 +314,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
 					assump := "Replay only the checks on this result, holding independent results fixed."
 					switch step.Args[1] {
-					case "identity", "duplicate", "reversed":
+					case "duplicate", "reversed":
 						assump += " Assume standard string operations on a text result."
 						for _, arg := range a.byID[step.Args[0]].Data.(*observation).result.Args {
 							related(arg.Span)
