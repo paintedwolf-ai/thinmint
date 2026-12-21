@@ -284,7 +284,6 @@
                 {
                   "enum": [
                     "membership",
-                    "zero_size",
                     "identity",
                     "duplicate",
                     "reversed",
@@ -346,6 +345,7 @@
                   "enum": [
                     "empty",
                     "zero",
+                    "one",
                     "false",
                     "argument_echo"
                   ]

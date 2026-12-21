@@ -38,14 +38,14 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
-- `CandidateKind(empty, zero, false, argument_echo)`
+- `CandidateKind(empty, zero, one, false, argument_echo)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `FamilySubstitute(argument, constant, empty, success)`
 - `FlowKind(def_use, arg_param, receiver_member, result_consumer)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
-- `ObservationSubstitute(membership, zero_size, identity, duplicate, reversed, constant, argument, empty, success)`
+- `ObservationSubstitute(membership, identity, duplicate, reversed, constant, argument, empty, success)`
 - `PairSubstitute(constant, swapped)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked)`
 - `ScalarSubstitute(argument, constant, empty, success)`

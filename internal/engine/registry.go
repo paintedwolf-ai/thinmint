@@ -24,7 +24,7 @@ func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
 			"ObservationKind":       {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
-			"ObservationSubstitute": {"membership", "zero_size", "identity", "duplicate", "reversed", "constant", "argument", "empty", "success"},
+			"ObservationSubstitute": {"membership", "identity", "duplicate", "reversed", "constant", "argument", "empty", "success"},
 			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
 			"FamilySubstitute":      {"argument", "constant", "empty", "success"},
 			"PairSubstitute":        {"constant", "swapped"},
@@ -34,7 +34,7 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
-			"CandidateKind":         {"empty", "zero", "false", "argument_echo"},
+			"CandidateKind":         {"empty", "zero", "one", "false", "argument_echo"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},

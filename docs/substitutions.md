@@ -9,7 +9,7 @@ The [shared rules](../rules/substitutions.yaml) select a strategy for each fact.
 | Fact | Strategies | Question |
 | --- | --- | --- |
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
-| `accepts_observation(group, …)` | constant, argument, success, empty, membership, zero_size, identity, duplicate, reversed | Which [alternatives](counterexamples.md) pass the checks on [one output](observations.md)? |
+| `accepts_observation(group, …)` | constant, argument, success, empty, membership, identity, duplicate, reversed | Which [alternatives](counterexamples.md) pass the checks on [one output](observations.md)? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 | `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
 | `accepts_pair(pair, …)` | constant, swapped | Can two cases share an answer or exchange answers? |

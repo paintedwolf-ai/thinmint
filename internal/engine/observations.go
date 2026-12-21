@@ -145,15 +145,6 @@ func (a *arena) observe(o *observation, mode string) (answer, bool) {
 			return answer{}, false
 		}
 		return answer{"membership", fmt.Sprintf("text %q or sequence %s", text.Raw, elements.Raw)}, true
-	case "zero_size":
-		if input := graph.SizeOf(v); input == nil || input.Unknown || input.Kind == "text" || input.Kind == "collection" || input.Killed {
-			return answer{}, false
-		}
-		d, ok := requirementsWithType(&projected, "number")
-		if !ok || d.subject != v || d.replay(number(0)) != query.True || d.replay(number(1)) != query.True {
-			return answer{}, false
-		}
-		return number(0), true
 	}
 	return replacement(&projected, v, mode)
 }

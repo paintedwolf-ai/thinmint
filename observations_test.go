@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func observationPairs() []rulePair {
@@ -94,6 +95,86 @@ def test_literal():
 			if seen[path+rule] != 1 {
 				t.Errorf("%s %s got %d", path, rule, seen[path+rule])
 			}
+		}
+	}
+}
+
+func TestT671AdmitsPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"test_t671.py": `def test_upper_admits():
+    rows = fetch()
+    assert len(rows) < 4
+
+def test_lower_rejects_zero():
+    rows = fetch()
+    assert len(rows) < 4
+    assert len(rows) > 0
+
+def test_only_empty_rejects_one():
+    rows = fetch()
+    assert len(rows) <= 0
+
+def test_literal_collection_unknown():
+    assert len([1]) < 6
+
+def test_unresolved_helper_unknown():
+    rows = fetch()
+    assert len(rows) < 4
+    unknown_check(rows)
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T671"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 5 {
+		t.Fatalf("expected 5 discovered tests, got %d", r.Run.Tests)
+	}
+
+	var hits []engine.Finding
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T671" {
+				hits = append(hits, f)
+				if g.Test != "test_upper_admits" {
+					t.Fatalf("unexpected T671 on %s", g.Test)
+				}
+				if f.Witness == nil || f.Witness.Type != "number" || f.Witness.Value != "0" {
+					t.Fatalf("expected number 0 witness on T671, got %+v", f.Witness)
+				}
+				if f.Span.Path != "test_t671.py" || f.Span.Line != 3 {
+					t.Fatalf("expected decisive span test_t671.py:3, got %s:%d", f.Span.Path, f.Span.Line)
+				}
+			}
+		}
+	}
+	if len(hits) != 1 {
+		t.Fatalf("expected exactly 1 T671 finding, got %d", len(hits))
+	}
+
+	// Verify exact three-valued ExplainRule verdicts for T671 across all 5 cases.
+	wantTruth := []struct {
+		test string
+		want query.Truth
+	}{
+		{"test_upper_admits", query.True},
+		{"test_lower_rejects_zero", query.False},
+		{"test_only_empty_rejects_one", query.False},
+		{"test_literal_collection_unknown", query.Unknown},
+		{"test_unresolved_helper_unknown", query.Unknown},
+	}
+	for _, tc := range wantTruth {
+		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T671", "test_t671.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(T671, %s): %v", tc.test, err)
+		}
+		if len(why.Bindings) == 0 || why.Bindings[0].Truth != tc.want {
+			t.Fatalf("%s: got bindings=%+v, want truth=%s", tc.test, why.Bindings, tc.want)
 		}
 	}
 }

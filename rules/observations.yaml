@@ -41,7 +41,8 @@ rules:
       - call: [observation.order_only, group]
       - fact: [size, group.result]
       - fact: [isolated_result, group]
-      - fact: [accepts_observation, group, zero_size]
+      - fact: [admits, group, one]
+      - fact: [admits, group, zero]
   witness: typed_value
   risk: Both zero and one satisfy these size bounds. No modeled check requires an element.
   advice: If results must be retained, assert the identity of an expected element.

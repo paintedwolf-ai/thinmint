@@ -25,6 +25,11 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 			return nil, false
 		}
 		return []answer{number(0)}, true
+	case "one":
+		if d.kind != "number" {
+			return nil, false
+		}
+		return []answer{number(1)}, true
 	case "false":
 		if d.kind != "bool" {
 			return nil, false
@@ -69,6 +74,11 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, qu
 	}
 	if !obs.test.Supports(obs.result) {
 		return answer{}, query.Unknown
+	}
+	if input := graph.SizeOf(obs.result); input != nil {
+		if input.Unknown || input.Killed || input.Kind == "text" || input.Kind == "collection" {
+			return answer{}, query.Unknown
+		}
 	}
 	projected := graph.Test{
 		Checks: make([]*graph.Check, 0, len(obs.checks)),

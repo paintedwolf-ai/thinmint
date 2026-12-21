@@ -313,8 +313,6 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						for _, arg := range a.byID[step.Args[0]].Data.(*observation).result.Args {
 							related(arg.Span)
 						}
-					case "zero_size":
-						f.Witness.Assumptions = "Assume standard size semantics. Both zero and one satisfy every bound on this result."
 					}
 					if x.Kind == "membership" {
 						f.Witness.Assumptions += " The result type is unresolved. The alternatives assume standard substring or sequence membership."
