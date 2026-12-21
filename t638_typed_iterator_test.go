@@ -188,7 +188,7 @@ rules:
       as: loop
       where:
         fact: [truncating_loop, loop]
-    witness: source_span
+    witness: paired_slice
     risk: Loop truncates.
     advice: Use strict=True.
   - id: E638_NEG
@@ -202,7 +202,7 @@ rules:
       where:
         not:
           fact: [truncating_loop, loop]
-    witness: source_span
+    witness: paired_slice
     risk: Loop does not truncate.
     advice: None.
 `), 0o644); err != nil {
