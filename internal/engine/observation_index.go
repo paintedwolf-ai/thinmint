@@ -22,11 +22,18 @@ type operationInsight struct {
 	observations     []*constraintObservation
 	complete         bool
 	incompleteCauses []*graph.Unknown
+	incompleteNotes  []UnknownEntry
 }
 
 func (info *operationInsight) addCause(u *graph.Unknown) {
 	if u != nil && !slices.Contains(info.incompleteCauses, u) {
 		info.incompleteCauses = append(info.incompleteCauses, u)
+	}
+}
+
+func (info *operationInsight) addNote(e UnknownEntry) {
+	if e.Reason != "" && !slices.Contains(info.incompleteNotes, e) {
+		info.incompleteNotes = append(info.incompleteNotes, e)
 	}
 }
 
@@ -145,15 +152,34 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		info := b.index[op]
 		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
 			info.complete = false
+			if b.budget <= 0 {
+				info.addNote(UnknownEntry{Reason: "observation analysis budget exhausted", Extent: "operation", Span: op.Span})
+			}
 			for _, u := range t.Unknowns {
 				if u.Extent >= graph.ConstructExtent {
 					info.addCause(u)
 					continue
 				}
+				var anyBounded, anyUncertain bool
+				var hit bool
 				for _, r := range op.Results {
-					if reached, _ := u.Reaches(r); reached {
+					reached, uncertain, bounded := u.ReachesDetail(r)
+					if reached {
 						info.addCause(u)
+						hit = true
 						break
+					}
+					if bounded {
+						anyBounded = true
+					} else if uncertain {
+						anyUncertain = true
+					}
+				}
+				if !hit {
+					if anyBounded {
+						info.addNote(UnknownEntry{Reason: "reach traversal bound exhausted", Extent: "operation", Span: op.Span})
+					} else if anyUncertain {
+						info.addNote(UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
 					}
 				}
 			}

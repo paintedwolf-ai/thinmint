@@ -418,6 +418,66 @@ rules:
 	if got := evalNotReached(tMixed, knownTarget); got != query.False {
 		t.Fatalf("not(reached) with definite hit = %s, want False", got)
 	}
+
+	// 6. Immutable literal is never reached even when unknown's reach is unknown or bounded.
+	litVal := &graph.Value{Kind: "text", Raw: `"ok"`}
+	if r, unc, bnd := uMarkUnk.ReachesDetail(litVal); r || unc || bnd {
+		t.Fatalf("immutable literal must be unreached: got reached=%v uncertain=%v bounded=%v", r, unc, bnd)
+	}
+	if r, unc, bnd := uLongMark.ReachesDetail(litVal); r || unc || bnd {
+		t.Fatalf("immutable literal must be unreached even on bounded mark: got reached=%v uncertain=%v bounded=%v", r, unc, bnd)
+	}
+
+	// 7. Operation observation-completeness causes distinguish inconclusive reach
+	//    from traversal bound exhaustion without claiming definite contact.
+	opUnk := &graph.Operation{Name: "compute", Production: true}
+	opUnkRes := &graph.Value{Kind: "call", Name: "compute", Origin: opUnk}
+	opUnk.Results = []*graph.Value{opUnkRes}
+	tObsUnk := &graph.Test{
+		Name:       "t_obs_unk",
+		Lang:       "py",
+		Operations: []*graph.Operation{opUnk},
+		Values:     []*graph.Value{unkReachDep, reachedVal, opUnkRes},
+		Unknowns:   []*graph.Unknown{uMarkUnk},
+	}
+	aObsUnk := newArena()
+	aObsUnk.wrap(tObsUnk)
+	unkNotes := attributeEntityUnknowns(aObsUnk, tObsUnk, inspectItem{kind: "Operation", raw: opUnk})
+	var sawInconclusive bool
+	for _, n := range unkNotes {
+		if n.Reason == "opaque call" {
+			t.Fatalf("inconclusive walk must not falsely claim definite contact: %+v", unkNotes)
+		}
+		if n.Reason == "inconclusive dependency reach (opaque call)" {
+			sawInconclusive = true
+		}
+	}
+	if !sawInconclusive {
+		t.Fatalf("expected inconclusive dependency reach note on Operation, got %+v", unkNotes)
+	}
+
+	opBnd := &graph.Operation{Name: "compute", Production: true}
+	opBndRes := &graph.Value{Kind: "call", Name: "compute", Origin: opBnd}
+	opBnd.Results = []*graph.Value{opBndRes}
+	tObsBnd := &graph.Test{
+		Name:       "t_obs_bnd",
+		Lang:       "py",
+		Operations: []*graph.Operation{opBnd},
+		Values:     []*graph.Value{longMarkTail, opBndRes},
+		Unknowns:   []*graph.Unknown{uLongMark},
+	}
+	aObsBnd := newArena()
+	aObsBnd.wrap(tObsBnd)
+	bndNotes := attributeEntityUnknowns(aObsBnd, tObsBnd, inspectItem{kind: "Operation", raw: opBnd})
+	var sawBound bool
+	for _, n := range bndNotes {
+		if n.Reason == "reach traversal bound exhausted" {
+			sawBound = true
+		}
+	}
+	if !sawBound {
+		t.Fatalf("expected reach traversal bound exhausted note on Operation, got %+v", bndNotes)
+	}
 }
 
 func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {

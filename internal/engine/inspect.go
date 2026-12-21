@@ -484,6 +484,12 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			out = append(out, e)
 		}
 	}
+	addEntry := func(e UnknownEntry) {
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
 	for _, u := range match.Unknowns {
 		switch v := item.raw.(type) {
 		case *graph.Test:
@@ -548,6 +554,13 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 		case *constraintObservation:
 			if (v.operation != nil && u.Call == v.operation) || valueAffectedByUnknown(a, v.result, u) || valueAffectedByUnknown(a, v.expected, u) || u.Extent >= graph.ConstructExtent {
 				add(u)
+			}
+		}
+	}
+	if op, ok := item.raw.(*graph.Operation); ok {
+		if info := a.insights(match)[op]; info != nil {
+			for _, note := range info.incompleteNotes {
+				addEntry(note)
 			}
 		}
 	}

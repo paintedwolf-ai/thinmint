@@ -148,26 +148,39 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 	return true, true
 }
 
+// EnclosingRegions returns c's direct region followed by its active enclosing
+// ancestor regions, stopping at handler or cleanup boundaries.
+func (t *Test) EnclosingRegions(c *Check) []*Region {
+	if t == nil || c == nil {
+		return nil
+	}
+	var start *Region
+	for _, r := range t.Regions {
+		if slices.Contains(r.Checks, c) {
+			start = r
+			break
+		}
+	}
+	if start == nil {
+		return nil
+	}
+	var out []*Region
+	for cur := start; cur != nil; cur = cur.Parent {
+		out = append(out, cur)
+		if cur.Kind == "cleanup" || cur.Kind == "handler" {
+			break
+		}
+	}
+	return out
+}
+
 // RegionEncloses reports whether c lies in target or in a descendant region of
 // target without crossing a handler or cleanup boundary.
 func (t *Test) RegionEncloses(target *Region, c *Check) bool {
 	if t == nil || target == nil || c == nil {
 		return false
 	}
-	for _, r := range t.Regions {
-		if !slices.Contains(r.Checks, c) {
-			continue
-		}
-		for cur := r; cur != nil; cur = cur.Parent {
-			if cur == target {
-				return true
-			}
-			if cur.Kind == "cleanup" || cur.Kind == "handler" {
-				break
-			}
-		}
-	}
-	return false
+	return slices.Contains(t.EnclosingRegions(c), target)
 }
 
 // ExitPrecedes reports whether ex precedes c in c's region or an enclosing
@@ -601,14 +614,16 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 	t.record(u)
 }
 
-// Reaches reports whether a call or variable unknown u may have touched v.
-// It marks non-literal backward dependencies of u.Reach (so shared immutable
-// literals never link unrelated values) and checks whether v depends on any
-// marked node. Both traversals are bounded at 4096 nodes; uncertain is true if
-// either walk hit the bound or encountered an unknown value before matching.
-func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
+// ReachesDetail reports whether a call or variable unknown u may have touched v,
+// distinguishing definite reach, inconclusive uncertainty (an unknown value in
+// either backward walk), and traversal bound exhaustion (4096 nodes). Immutable
+// literals are never reached.
+func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
 	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) {
-		return false, false
+		return false, false, false
+	}
+	if literal(v) {
+		return false, false, false
 	}
 	touched := map[*Value]bool{}
 	var mark func(*Value)
@@ -617,6 +632,7 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 			return
 		}
 		if len(touched) >= 4096 {
+			bounded = true
 			uncertain = true
 			return
 		}
@@ -638,6 +654,7 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 			return false
 		}
 		if len(seen) >= 4096 {
+			bounded = true
 			uncertain = true
 			return false
 		}
@@ -651,9 +668,19 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 		return slices.ContainsFunc(x.Deps, dep)
 	}
 	if dep(v) {
-		return true, false
+		return true, false, false
 	}
-	return false, uncertain
+	return false, uncertain, bounded
+}
+
+// Reaches reports whether a call or variable unknown u may have touched v.
+// It marks non-literal backward dependencies of u.Reach (so shared immutable
+// literals never link unrelated values) and checks whether v depends on any
+// marked node. Both traversals are bounded at 4096 nodes; uncertain is true if
+// either walk hit the bound or encountered an unknown value before matching.
+func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
+	reached, uncertain, _ = u.ReachesDetail(v)
+	return reached, uncertain
 }
 
 // ReachedState reports whether any call or variable unknown definitely reaches

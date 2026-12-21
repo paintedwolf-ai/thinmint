@@ -464,11 +464,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return append(asBindings, sub(bodyNode)...)
 	}
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
-	broad := false
+	status := rootFailureFalse
 	var aliasName string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			broad = b.pythonBroadExpectedFailure(info.mgr)
+			status = b.pythonExpectedFailureStatus(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -480,8 +480,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		aliasNames = []string{aliasName}
 	}
 	failureVariant := ""
-	if broad {
+	switch status {
+	case rootFailureTrue:
 		failureVariant = "root_failure"
+	case rootFailureUnknown:
+		failureVariant = "unknown_failure"
 	}
 	if len(infos) == 1 && infos[0].alias == nil && singleCall != nil && b.isBroadExceptionCall(infos[0].mgr) {
 		c := b.failureExit(singleCall)
@@ -495,7 +498,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
-		if info.effect == fw.ExpectedFailure && pythonRaisesNarrowType(b.source, info.mgr) {
+		if info.effect == fw.ExpectedFailure && b.pythonRaisesExcludesAssertionError(info.mgr) {
 			bodyEvents = markPostCallIdle(bodyEvents)
 			break
 		}

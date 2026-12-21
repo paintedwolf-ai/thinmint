@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // usedLocalNames collects identifier names that are called, passed, returned,
 // or assigned to a non-blank target inside a test body. A nested function or
@@ -138,35 +135,4 @@ func markPostCallIdle(evs []event) []event {
 		}
 	}
 	return evs
-}
-
-func pythonRaisesNarrowType(s source, mgr *node) bool {
-	if kind(mgr) != "call" {
-		return false
-	}
-	fn := strings.TrimSpace(s.text(field(mgr, "function")))
-	if i := strings.LastIndexByte(fn, '.'); i >= 0 {
-		fn = fn[i+1:]
-	}
-	switch fn {
-	case "raises", "assertRaises", "assertRaisesRegex", "assert_raises", "assert_raises_regex":
-	default:
-		return false
-	}
-	args := children(field(mgr, "arguments"))
-	if len(args) == 0 {
-		return false
-	}
-	first := args[0]
-	if kind(first) == "keyword_argument" {
-		return false
-	}
-	typ := strings.TrimSpace(s.text(first))
-	if typ == "" {
-		return false
-	}
-	if slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, typ) {
-		return false
-	}
-	return kind(first) == "identifier" || kind(first) == "attribute"
 }

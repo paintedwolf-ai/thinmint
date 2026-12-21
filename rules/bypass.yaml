@@ -246,7 +246,6 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - exists:
           from: test.loops
           as: loop
@@ -254,6 +253,7 @@ rules:
             all:
             - fact: [truncating_loop, loop]
             - fact: [contains, loop.checks, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
@@ -308,7 +308,6 @@ rules:
                 as: item
                 where:
                   all:
-                  - call: [check.reachable, test, item]
                   - any:
                     - all:
                       - fact: [universal, item]
@@ -320,6 +319,7 @@ rules:
                           all:
                           - fact: [contains, loop.checks, item]
                           - call: [value.depends_on, loop.element, res]
+                  - call: [check.reachable, test, item]
             - every:
                 from: test.checks
                 as: item
