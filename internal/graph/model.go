@@ -81,6 +81,7 @@ type StdKind uint8
 
 const (
 	StdNone StdKind = iota
+	StdArray
 	StdCollection
 	StdText
 	StdMapping

@@ -73,13 +73,18 @@ func (f *frame) classifySize(v *Value) {
 		v.SizeKind = SizeStandard
 		return
 	}
-	// Member/method size projections require positive standard collection/text identity.
-	if isStandardSizeReceiver(target) {
-		v.SizeKind = SizeStandard
+	// Member/method size projections require positive standard collection/text
+	// identity matching the specific size operation.
+	if ad.validSizeReceiver != nil {
+		if ad.validSizeReceiver(v, target) {
+			v.SizeKind = SizeStandard
+			return
+		}
+		v.SizeKind = SizeUnknown
 		return
 	}
-	if target.Constructed != "" {
-		v.SizeKind = SizeNone
+	if isStandardSizeReceiver(target) {
+		v.SizeKind = SizeStandard
 		return
 	}
 	v.SizeKind = SizeUnknown
@@ -98,5 +103,5 @@ func isStandardSizeReceiver(recv *Value) bool {
 	if recv.ShapeKind == SequenceLiteral || recv.ShapeKind == MappingLiteral {
 		return true
 	}
-	return recv.StdKind == StdCollection || recv.StdKind == StdText || recv.StdKind == StdMapping
+	return recv.StdKind == StdArray || recv.StdKind == StdCollection || recv.StdKind == StdText || recv.StdKind == StdMapping
 }

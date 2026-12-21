@@ -136,10 +136,21 @@ test("proven document querySelector", () => {
   expect(document.querySelector("a")).toBe(a);
 });
 
+test("proven document getElementById", () => {
+  const a = document.getElementById("a");
+  expect(document.getElementById("a")).toBe(a);
+});
+
 test("proven created element querySelector", () => {
   const el = document.createElement("div");
   const a = el.querySelector("a");
   expect(el.querySelector("a")).toBe(a);
+});
+
+test("created element getElementById clears", () => {
+  const el = document.createElement("div");
+  const a = el.getElementById("a");
+  expect(el.getElementById("a")).toBe(a);
 });
 
 test("custom raising querySelector clears", () => {
@@ -175,11 +186,13 @@ test("shadowed document abstains", () => {
 		}
 
 		want := map[string]bool{
-			"proven document querySelector":        true,
-			"proven created element querySelector": true,
-			"custom raising querySelector clears":  false,
-			"unresolved receiver abstains":         false,
-			"shadowed document abstains":           false,
+			"proven document querySelector":         true,
+			"proven document getElementById":        true,
+			"proven created element querySelector":  true,
+			"created element getElementById clears": false,
+			"custom raising querySelector clears":   false,
+			"unresolved receiver abstains":          false,
+			"shadowed document abstains":            false,
 		}
 		for name, expect := range want {
 			if !discovered[name] {
@@ -245,6 +258,10 @@ def test_false():
 def test_unknown():
     s = get_store()
     assert s.get("k") == None
+
+def test_unresolved_ctor_unknown():
+    s = ExternalStore()
+    assert s.get("k") == None
 `,
 		})
 
@@ -265,6 +282,9 @@ def test_unknown():
 		}
 		if fired["test_unknown"]["E650_POS"] || fired["test_unknown"]["E650_NEG"] {
 			t.Fatalf("test_unknown expected both withheld (Unknown), got %v", fired["test_unknown"])
+		}
+		if fired["test_unresolved_ctor_unknown"]["E650_POS"] || fired["test_unresolved_ctor_unknown"]["E650_NEG"] {
+			t.Fatalf("test_unresolved_ctor_unknown expected both withheld (Unknown), got %v", fired["test_unresolved_ctor_unknown"])
 		}
 	})
 
@@ -452,6 +472,12 @@ public class SizeTest {
     var x = fetch();
     assertEquals(2, x.size());
   }
+
+  @Test
+  public void unresolvedExternalCtorIsUnknown() {
+    var x = new ExternalBox();
+    assertEquals(2, x.size());
+  }
 }
 `,
 		})
@@ -473,6 +499,9 @@ public class SizeTest {
 		}
 		if fired["SizeTest.unresolvedReceiverIsUnknown"]["ESIZE_POS"] || fired["SizeTest.unresolvedReceiverIsUnknown"]["ESIZE_NEG"] {
 			t.Fatalf("unresolvedReceiverIsUnknown expected both withheld (Unknown), got %v", fired["SizeTest.unresolvedReceiverIsUnknown"])
+		}
+		if fired["SizeTest.unresolvedExternalCtorIsUnknown"]["ESIZE_POS"] || fired["SizeTest.unresolvedExternalCtorIsUnknown"]["ESIZE_NEG"] {
+			t.Fatalf("unresolvedExternalCtorIsUnknown expected both withheld (Unknown), got %v", fired["SizeTest.unresolvedExternalCtorIsUnknown"])
 		}
 	})
 
@@ -543,6 +572,24 @@ public class UnimportedFactoryTest {
   }
 }
 `,
+			"src/main/java/demo/List.java": `package demo;
+public class List<T> {
+  public int size() { return 99; }
+}
+`,
+			"src/test/java/demo/WildcardShadowTest.java": `package demo;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class WildcardShadowTest {
+  @Test
+  public void wildcardSamePackageListAbstains() {
+    List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+}
+`,
 		})
 
 		discovered := map[string]bool{}
@@ -578,7 +625,79 @@ public class UnimportedFactoryTest {
 			"CustomImportTest.explicitCustomQualifiedAbstains",
 			"UnimportedFactoryTest.unimportedListFactoryAbstains",
 			"UnimportedFactoryTest.unimportedListTypeAbstains",
+			"WildcardShadowTest.wildcardSamePackageListAbstains",
 		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected Unknown (both withheld), got %v", name, fired[name])
+			}
+		}
+	})
+
+	t.Run("web_receiver_member_combinations", func(t *testing.T) {
+		rep := scanRC11Fixture(t, policyPath, map[string]string{
+			"size_combos.test.ts": `test("array length matches", () => {
+  const arr = [1, 2];
+  expect(arr.length).toBe(2);
+});
+
+test("array size abstains", () => {
+  const arr = [1, 2];
+  expect((arr as any).size).toBe(2);
+});
+
+test("map size matches", () => {
+  const m = new Map<string, number>();
+  expect(m.size).toBe(2);
+});
+
+test("map length abstains", () => {
+  const m = new Map<string, number>();
+  expect((m as any).length).toBe(2);
+});
+
+test("set size matches", () => {
+  const s = new Set<string>();
+  expect(s.size).toBe(2);
+});
+
+test("set length abstains", () => {
+  const s = new Set<string>();
+  expect((s as any).length).toBe(2);
+});
+
+test("plain object length abstains", () => {
+  const obj = { length: 2 };
+  expect(obj.length).toBe(2);
+});
+`,
+		})
+
+		discovered := map[string]bool{}
+		for _, d := range rep.Diagnostics {
+			discovered[d.Test] = true
+		}
+		fired := map[string]map[string]bool{}
+		for _, g := range rep.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+
+		for _, name := range []string{"array length matches", "map size matches", "set size matches"} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if !fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected POS=true NEG=false, got %v", name, fired[name])
+			}
+		}
+		for _, name := range []string{"array size abstains", "map length abstains", "set length abstains", "plain object length abstains"} {
 			if !discovered[name] {
 				t.Fatalf("test %s not discovered", name)
 			}
@@ -627,8 +746,8 @@ def test_module_import_shadowed_len():
 		if fired["test_param_shadowed_len"]["ESIZE_POS"] || fired["test_param_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_param_shadowed_len expected both withheld (Unknown), got %v", fired["test_param_shadowed_len"])
 		}
-		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || !fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_def_shadowed_len expected POS=false NEG=true (resolved local def), got %v", fired["test_module_def_shadowed_len"])
+		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_def_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_def_shadowed_len"])
 		}
 		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])

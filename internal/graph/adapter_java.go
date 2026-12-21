@@ -185,6 +185,22 @@ func javaAdapter() *adapter {
 			return nil
 		},
 
+		validSizeReceiver: func(v, target *Value) bool {
+			if target == nil || target.Unknown {
+				return false
+			}
+			if v.Kind == "member" && v.Name == "length" {
+				return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
+			}
+			if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
+				return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
+			}
+			if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
+				return target.StdKind == StdCollection
+			}
+			return false
+		},
+
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -242,9 +258,6 @@ func javaResolveStdClass(s source, name string) (string, string, bool) {
 	if javaLangTextType(name) {
 		return "java.lang", name, true
 	}
-	if len(s.javaImports.typeWildcards) == 1 && s.javaImports.typeWildcards[0] == "java.util" {
-		return "java.util", name, true
-	}
 	return "", "", false
 }
 
@@ -254,7 +267,7 @@ func javaStandardType(s source, raw string) StdKind {
 		return StdNone
 	}
 	if strings.HasSuffix(t, "[]") {
-		return StdCollection
+		return StdArray
 	}
 	base := stripTypeGenerics(t)
 	pkg, simple, ok := javaResolveStdClass(s, base)

@@ -305,7 +305,11 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if !s.webIsBound(n, "String") {
 					return StdText
 				}
-			case "Array", "ReadonlyArray", "Map", "Set",
+			case "Map", "Set":
+				if !s.webIsBound(n, base) {
+					return StdMapping
+				}
+			case "Array", "ReadonlyArray",
 				"Int8Array", "Uint8Array", "Uint8ClampedArray",
 				"Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
 				"Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array":
@@ -481,18 +485,34 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				return
 			}
 			if recv.StdKind == StdDOM {
+				if method == ".getElementById" {
+					v.LookupKind = LookupNone
+					return
+				}
 				v.LookupKind = LookupNullable
-				return
-			}
-			if recv.Constructed != "" {
-				v.LookupKind = LookupNone
 				return
 			}
 			v.LookupKind = LookupUnknown
 		},
 
+		validSizeReceiver: func(v, target *Value) bool {
+			if target == nil || target.Unknown || v.Kind != "member" {
+				return false
+			}
+			switch v.Name {
+			case "length":
+				return target.Kind == "collection" || target.Kind == "text" ||
+					target.Type == "collection" || target.Type == "text" || target.Type == "array" ||
+					target.ShapeKind == SequenceLiteral ||
+					target.StdKind == StdCollection || target.StdKind == StdText
+			case "size":
+				return target.StdKind == StdMapping
+			}
+			return false
+		},
+
 		sizeOf: func(v *Value) *Value {
-			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
+			if v.Kind == "member" && (v.Name == "length" || v.Name == "size") && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil

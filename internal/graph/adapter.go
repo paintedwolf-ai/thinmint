@@ -118,6 +118,7 @@ type adapter struct {
 	onCallOp              func(f *frame, v *Value, o *Operation)
 	classifyValue         func(f *frame, v *Value, x term)
 	isBuiltinShadowed     func(f *frame, name string) bool
+	validSizeReceiver     func(v, target *Value) bool
 	isTextView            func(f *frame, v *Value) bool
 	validateCheck         func(f *frame, e event) (reason string, invalid bool)
 	collectionCardinality func(v *Value) (cardinality, bool)

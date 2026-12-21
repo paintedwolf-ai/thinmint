@@ -450,10 +450,6 @@ func pythonAdapter() *adapter {
 				v.LookupKind = LookupNullable
 				return
 			}
-			if recv.Constructed != "" {
-				v.LookupKind = LookupNone
-				return
-			}
 			v.LookupKind = LookupUnknown
 		},
 
