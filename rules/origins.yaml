@@ -195,10 +195,10 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - not:
           fact: [interaction, item]
       - fact: [double_derived, item.subject]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
@@ -257,9 +257,9 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - fact: [broad_failure, item]
       - fact: [competing_failure, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
@@ -273,8 +273,8 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - fact: [ambiguous_failure, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.
@@ -316,8 +316,8 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - call: [check.unsettled, test, item]
+      - call: [check.reachable, test, item]
   witness: source_span
   risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.
   advice: Await or return the promise assertion, or join the background goroutine before the test returns.

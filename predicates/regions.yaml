@@ -1,9 +1,8 @@
 schema: thinmint.rules/v1
 predicates:
-- name: check.unsettled
+- name: region.has_unsettled
   params:
   - t: Test
-  - c: Check
   where:
     exists:
       from: t.regions
@@ -13,19 +12,56 @@ predicates:
         - fact: [region_kind, r, detached]
         - not:
             fact: [settled, r]
-        - fact: [region_encloses, r, c]
-- name: check.in_uninvoked_region
+- name: region.has_uninvoked
   params:
   - t: Test
-  - c: Check
   where:
     exists:
       from: t.regions
       as: r
       where:
-        all:
-        - fact: [region_kind, r, uninvoked]
-        - fact: [region_encloses, r, c]
+        fact: [region_kind, r, uninvoked]
+- name: region.has_handler_or_cleanup
+  params:
+  - t: Test
+  where:
+    exists:
+      from: t.regions
+      as: r
+      where:
+        any:
+        - fact: [region_kind, r, handler]
+        - fact: [region_kind, r, cleanup]
+- name: check.unsettled
+  params:
+  - t: Test
+  - c: Check
+  where:
+    all:
+    - call: [region.has_unsettled, t]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, detached]
+          - not:
+              fact: [settled, r]
+          - fact: [region_encloses, r, c]
+- name: check.in_uninvoked_region
+  params:
+  - t: Test
+  - c: Check
+  where:
+    all:
+    - call: [region.has_uninvoked, t]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, uninvoked]
+          - fact: [region_encloses, r, c]
 - name: check.after_exit
   params:
   - t: Test
@@ -41,15 +77,26 @@ predicates:
   - t: Test
   - c: Check
   where:
+    all:
+    - call: [region.has_handler_or_cleanup, t]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - any:
+            - fact: [region_kind, r, handler]
+            - fact: [region_kind, r, cleanup]
+          - fact: [region_encloses, r, c]
+- name: test.has_reachable_check
+  params:
+  - t: Test
+  where:
     exists:
-      from: t.regions
-      as: r
+      from: t.checks
+      as: check
       where:
-        all:
-        - any:
-          - fact: [region_kind, r, handler]
-          - fact: [region_kind, r, cleanup]
-        - fact: [region_encloses, r, c]
+        call: [check.reachable, t, check]
 - name: check.idle
   params:
   - t: Test

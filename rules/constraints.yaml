@@ -197,8 +197,8 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - fact: [wide_tolerance, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The tolerance admits a distinct candidate such as zero or an input argument.
   advice: Tighten the tolerance so distinct candidates fail the check.

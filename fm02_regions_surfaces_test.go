@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -1035,5 +1036,65 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
 			}
 		})
+	}
+}
+
+// TestFM02LateQualifyingCheckWithManyIrrelevantChecks verifies that cheap
+// necessary shape checks and memoized region guards prevent irrelevant checks
+// from exhausting the tuple budget before a late qualifying check is reached,
+// paired with a near-identical control that clears without truncation.
+func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
+	var prefix strings.Builder
+	prefix.WriteString("import pytest\n\ndef test_late_check(flag):\n    x = compute(1)\n")
+	for i := 0; i < 60; i++ {
+		prefix.WriteString("    if flag:\n        assert x == 1\n")
+	}
+
+	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n        step_b()\n"
+	ctrlSrc := prefix.String() + "    with pytest.raises(ValueError):\n        step_a()\n"
+
+	scan := func(name, src string) *engine.Report {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "test_late.py"), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := loadPlan("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := engine.Scan(plan, engine.Options{
+			Paths:       []string{dir},
+			Severity:    "low",
+			Workers:     1,
+			Diagnostics: true,
+			Frameworks:  frameworks.Builtin(),
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return rep
+	}
+
+	posRep := scan("late_pos", posSrc)
+	requireSingleTest(t, "late_pos", posRep, true)
+	for _, w := range posRep.Run.Warnings {
+		if strings.Contains(w, "T626: tuple budget exhausted") || strings.Contains(w, "T627: tuple budget exhausted") || strings.Contains(w, "T608: tuple budget exhausted") || strings.Contains(w, "T629: tuple budget exhausted") {
+			t.Errorf("late_pos: unexpected tuple budget warning: %s", w)
+		}
+	}
+	if !hasRule(posRep, "T626") {
+		t.Errorf("late_pos: expected late qualifying T626 finding, got groups=%+v warnings=%v", posRep.Groups, posRep.Run.Warnings)
+	}
+
+	ctrlRep := scan("late_ctrl", ctrlSrc)
+	requireSingleTest(t, "late_ctrl", ctrlRep, true)
+	for _, w := range ctrlRep.Run.Warnings {
+		if strings.Contains(w, "T626: tuple budget exhausted") || strings.Contains(w, "T627: tuple budget exhausted") || strings.Contains(w, "T608: tuple budget exhausted") || strings.Contains(w, "T629: tuple budget exhausted") {
+			t.Errorf("late_ctrl: unexpected tuple budget warning: %s", w)
+		}
+	}
+	if hasRule(ctrlRep, "T626") {
+		t.Errorf("late_ctrl: narrow pytest.raises(ValueError) must clear T626")
 	}
 }
