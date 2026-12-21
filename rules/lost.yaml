@@ -135,11 +135,12 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: render.rs:4
+    span: render.rs:5
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let old = render(1);
@@ -147,6 +148,7 @@ rules:
         }
     files:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let value = render(1);
@@ -157,6 +159,7 @@ rules:
     expect: clear
     before:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let old = render(1);
@@ -164,6 +167,7 @@ rules:
         }
     files:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let value = render(1);
@@ -174,6 +178,7 @@ rules:
     expect: unknown
     before:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let old = render(1);
@@ -181,6 +186,7 @@ rules:
         }
     files:
       render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
         #[test]
         fn render_test() {
             let value = render(2);
@@ -459,26 +465,38 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
-    span: RenderTest.kt:6
+    span: src/test/kotlin/RenderTest.kt:7
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old = render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
     files:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val value = render(1)
+            val value: String = render(1)
             assertEquals(2, value.length)
           }
         }
@@ -486,22 +504,34 @@ rules:
     surface: kt
     expect: clear
     before:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val value = render(1)
+            val value: String = render(1)
             assertEquals(2, value.length)
           }
         }
     files:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old = render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
@@ -509,22 +539,34 @@ rules:
     surface: kt
     expect: unknown
     before:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old = render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
     files:
-      RenderTest.kt: |
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
+        }
+      src/test/kotlin/RenderTest.kt: |
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val value = render(2)
+            val value: String = render(2)
             assertEquals(2, value.length)
           }
         }
@@ -539,7 +581,7 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var old = render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
@@ -548,7 +590,7 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var value = render(1);
+            string value = render(1);
             Assert.Equal(2, value.Length);
           }
         }
@@ -560,7 +602,7 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var value = render(1);
+            string value = render(1);
             Assert.Equal(2, value.Length);
           }
         }
@@ -569,7 +611,7 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var old = render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
@@ -581,7 +623,7 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var old = render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
@@ -590,18 +632,23 @@ rules:
         using Xunit;
         public class RenderTests {
           [Fact] public void RenderCase() {
-            var value = render(2);
+            string value = render(2);
             Assert.Equal(2, value.Length);
           }
         }
   - name: rb_match
     surface: rb
     expect: match
-    span: render_spec.rb:4
+    span: render_spec.rb:5
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             old = render(1)
@@ -609,7 +656,12 @@ rules:
           end
         end
     files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             value = render(1)
@@ -620,7 +672,12 @@ rules:
     surface: rb
     expect: clear
     before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             value = render(1)
@@ -628,7 +685,12 @@ rules:
           end
         end
     files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             old = render(1)
@@ -639,7 +701,12 @@ rules:
     surface: rb
     expect: unknown
     before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             old = render(1)
@@ -647,7 +714,12 @@ rules:
           end
         end
     files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
       render_spec.rb: |
+        require_relative 'prod'
         RSpec.describe 'render' do
           it 'renders' do
             value = render(2)
@@ -729,24 +801,30 @@ rules:
   - name: swift_match
     surface: swift
     expect: match
-    span: RenderTests.swift:5
+    span: Tests/ShopTests/RenderTests.swift:6
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old = render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
     files:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value = render(1)
+            let value: String = render(1)
             XCTAssertEqual(value.count, 2)
           }
         }
@@ -754,20 +832,26 @@ rules:
     surface: swift
     expect: clear
     before:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value = render(1)
+            let value: String = render(1)
             XCTAssertEqual(value.count, 2)
           }
         }
     files:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old = render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
@@ -775,41 +859,49 @@ rules:
     surface: swift
     expect: unknown
     before:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old = render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
     files:
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value = render(2)
+            let value: String = render(2)
             XCTAssertEqual(value.count, 2)
           }
         }
   - name: cpp_match
     surface: cpp
     expect: match
-    span: render_test.cc:4
+    span: render_test.cc:5
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto old = render(1);
+          std::string old = render(1);
           EXPECT_EQ(old, "ab");
         }
     files:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto value = render(1);
+          std::string value = render(1);
           EXPECT_EQ(value.size(), 2);
         }
   - name: cpp_control
@@ -817,16 +909,18 @@ rules:
     expect: clear
     before:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto value = render(1);
+          std::string value = render(1);
           EXPECT_EQ(value.size(), 2);
         }
     files:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto old = render(1);
+          std::string old = render(1);
           EXPECT_EQ(old, "ab");
         }
   - name: cpp_unknown
@@ -834,15 +928,17 @@ rules:
     expect: unknown
     before:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto old = render(1);
+          std::string old = render(1);
           EXPECT_EQ(old, "ab");
         }
     files:
       render_test.cc: |
+        #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
-          auto value = render(2);
+          std::string value = render(2);
           EXPECT_EQ(value.size(), 2);
         }

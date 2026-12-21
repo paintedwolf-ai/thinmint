@@ -160,7 +160,7 @@ rules:
         import { process } from "./prod.js";
         test("size", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
         });
   - name: js_control
     surface: js
@@ -172,7 +172,7 @@ rules:
         import { process } from "./prod.js";
         test("contains", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
           expect(x).toContain(2);
         });
   - name: js_unknown
@@ -200,7 +200,7 @@ rules:
         import { process } from "./prod";
         test("size", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
         });
   - name: ts_control
     surface: ts
@@ -212,7 +212,7 @@ rules:
         import { process } from "./prod";
         test("contains", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
           expect(x).toContain(2);
         });
   - name: ts_unknown
@@ -240,7 +240,7 @@ rules:
         import { process } from "./prod";
         test("size", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
         });
   - name: tsx_control
     surface: tsx
@@ -252,7 +252,7 @@ rules:
         import { process } from "./prod";
         test("contains", () => {
           const x = process([1, 2]);
-          expect(x.length).toBe(2);
+          expect(x).toHaveLength(2);
           expect(x).toContain(2);
         });
   - name: tsx_unknown

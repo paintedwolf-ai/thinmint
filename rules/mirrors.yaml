@@ -47,3 +47,423 @@ rules:
         def test_distinct_formula():
             x = 3
             assert bump(x) == other(x)
+  - name: go_match
+    surface: go
+    expect: match
+    span: mirror_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "bump(x) != x+1"
+    files:
+      prod.go: |
+        package demo
+        func bump(x int) int { return x + 1 }
+      mirror_test.go: |
+        package demo
+        import "testing"
+        func TestMirrored(t *testing.T) {
+            x := 3
+            if bump(x) != x+1 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(x int) int { return x + 1 }
+        func other(x int) int { return x + 2 }
+      mirror_test.go: |
+        package demo
+        import "testing"
+        func TestDistinct(t *testing.T) {
+            x := 3
+            if bump(x) != other(x) {
+                t.Fatal()
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: mirror.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(x)).toBe(x + 1)"
+    files:
+      prod.js: |
+        export function bump(x) { return x + 1; }
+      mirror.test.js: |
+        import { bump } from "./prod.js";
+        test("mirrored", () => {
+          const x = 3;
+          expect(bump(x)).toBe(x + 1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(x) { return x + 1; }
+        export function other(x) { return x + 2; }
+      mirror.test.js: |
+        import { bump, other } from "./prod.js";
+        test("distinct", () => {
+          const x = 3;
+          expect(bump(x)).toBe(other(x));
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: mirror.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(x)).toBe(x + 1)"
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      mirror.test.ts: |
+        import { bump } from "./prod";
+        test("mirrored", () => {
+          const x = 3;
+          expect(bump(x)).toBe(x + 1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+        export function other(x: number): number { return x + 2; }
+      mirror.test.ts: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          const x = 3;
+          expect(bump(x)).toBe(other(x));
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: mirror.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(x)).toBe(x + 1)"
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      mirror.test.tsx: |
+        import { bump } from "./prod";
+        test("mirrored", () => {
+          const x = 3;
+          expect(bump(x)).toBe(x + 1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+        export function other(x: number): number { return x + 2; }
+      mirror.test.tsx: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          const x = 3;
+          expect(bump(x)).toBe(other(x));
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: mirror.rs:5
+    witness_type: "paired_slice"
+    witness_value: "assert_eq!(bump(x), x + 1)"
+    files:
+      mirror.rs: |
+        fn bump(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn mirrored() {
+            let x = 3;
+            assert_eq!(bump(x), x + 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      mirror.rs: |
+        fn bump(x: i32) -> i32 { x + 1 }
+        fn other(x: i32) -> i32 { x + 2 }
+        #[test]
+        fn distinct() {
+            let x = 3;
+            assert_eq!(bump(x), other(x));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: MirrorTest.java:6
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(x + 1, Prod.bump(x))"
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int x) { return x + 1; }
+        }
+      MirrorTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class MirrorTest {
+          @Test void mirrored() {
+            int x = 3;
+            assertEquals(x + 1, Prod.bump(x));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int x) { return x + 1; }
+          static int other(int x) { return x + 2; }
+        }
+      MirrorTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class MirrorTest {
+          @Test void distinct() {
+            int x = 3;
+            assertEquals(Prod.other(x), Prod.bump(x));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/MirrorTest.kt:8
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(x + 1, c.bump(x))"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun bump(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/MirrorTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class MirrorTest {
+          @Test fun mirrored() {
+            val c = Calc()
+            val x = 3
+            assertEquals(x + 1, c.bump(x))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun bump(x: Int): Int { return x + 1 }
+          fun other(x: Int): Int { return x + 2 }
+        }
+      src/test/kotlin/MirrorTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class MirrorTest {
+          @Test fun distinct() {
+            val c = Calc()
+            val x = 3
+            assertEquals(c.other(x), c.bump(x))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: MirrorTests.cs:5
+    witness_type: "paired_slice"
+    witness_value: "Assert.Equal(x + 1, Prod.Bump(x))"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int x) { return x + 1; }
+        }
+      MirrorTests.cs: |
+        using Xunit;
+        public class MirrorTests {
+          [Fact] public void Mirrored() {
+            int x = 3;
+            Assert.Equal(x + 1, Prod.Bump(x));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int x) { return x + 1; }
+          public static int Other(int x) { return x + 2; }
+        }
+      MirrorTests.cs: |
+        using Xunit;
+        public class MirrorTests {
+          [Fact] public void Distinct() {
+            int x = 3;
+            Assert.Equal(Prod.Other(x), Prod.Bump(x));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: mirror_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(x)).to eq(x + 1)"
+    files:
+      prod.rb: |
+        def bump(x)
+          x + 1
+        end
+      mirror_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'mirror' do
+          it 'mirrored' do
+            x = 3
+            expect(bump(x)).to eq(x + 1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def bump(x)
+          x + 1
+        end
+        def other(x)
+          x + 2
+        end
+      mirror_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'mirror' do
+          it 'distinct' do
+            x = 3
+            expect(bump(x)).to eq(other(x))
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/MirrorTest.php:8
+    witness_type: "paired_slice"
+    witness_value: "$this->assertEquals($x + 1, $c->bump($x))"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function bump(int $x): int { return $x + 1; }
+        }
+      tests/MirrorTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class MirrorTest extends TestCase {
+          public function testMirrored(): void {
+            $c = new Calc();
+            $x = 3;
+            $this->assertEquals($x + 1, $c->bump($x));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function bump(int $x): int { return $x + 1; }
+          public function other(int $x): int { return $x + 2; }
+        }
+      tests/MirrorTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class MirrorTest extends TestCase {
+          public function testDistinct(): void {
+            $c = new Calc();
+            $x = 3;
+            $this->assertEquals($c->other($x), $c->bump($x));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/MirrorTests.swift:7
+    witness_type: "paired_slice"
+    witness_value: "XCTAssertEqual(c.bump(x), x + 1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func bump(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/MirrorTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class MirrorTests: XCTestCase {
+          func testMirrored() {
+            let c = Calc()
+            let x = 3
+            XCTAssertEqual(c.bump(x), x + 1)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func bump(_ x: Int) -> Int { return x + 1 }
+          public func other(_ x: Int) -> Int { return x + 2 }
+        }
+      Tests/ShopTests/MirrorTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class MirrorTests: XCTestCase {
+          func testDistinct() {
+            let c = Calc()
+            let x = 3
+            XCTAssertEqual(c.bump(x), c.other(x))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: mirror_test.cc:5
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_EQ(bump(x), x + 1)"
+    files:
+      prod.h: |
+        inline int bump(int x) { return x + 1; }
+      mirror_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(MirrorSuite, Mirrored) {
+          int x = 3;
+          EXPECT_EQ(bump(x), x + 1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int bump(int x) { return x + 1; }
+        inline int other(int x) { return x + 2; }
+      mirror_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(MirrorSuite, Distinct) {
+          int x = 3;
+          EXPECT_EQ(bump(x), other(x));
+        }

@@ -200,8 +200,8 @@ rules:
     files:
       lookup.test.ts: |
         test("same", () => {
-          const a = root.querySelector("a");
-          expect(root.querySelector("a")).toBe(a);
+          const a = document.querySelector("a");
+          expect(document.querySelector("a")).toBe(a);
         });
   - name: ts_control
     surface: ts
@@ -209,7 +209,7 @@ rules:
     files:
       lookup.test.ts: |
         test("same", () => {
-          const a = root.querySelector("a");
+          const a = document.querySelector("a");
           expect(a).toBe("ok");
         });
   - name: ts_unknown
@@ -218,19 +218,20 @@ rules:
     files:
       lookup.test.ts: |
         test("same", () => {
-          const a = root.querySelector("a");
+          const a = document.querySelector("a");
           expect(a).not.toBeNull();
-          expect(root.querySelector("a")).toBe(a);
+          expect(document.querySelector("a")).toBe(a);
         });
   - name: py_match
     surface: py
     expect: match
-    span: test_lookup.py:3
+    span: test_lookup.py:4
     witness_type: "missing pair"
     witness_value: "null = null"
     files:
       test_lookup.py: |
         def test_same():
+            store = {"a": 1}
             a = store.get("a")
             assert store.get("a") == a
   - name: py_control
@@ -239,6 +240,7 @@ rules:
     files:
       test_lookup.py: |
         def test_same():
+            store = {"a": 1}
             a = store.get("a")
             assert a == "ok"
   - name: js_match
@@ -250,8 +252,8 @@ rules:
     files:
       lookup.test.js: |
         test("same", () => {
-          const a = root.querySelector("a");
-          expect(root.querySelector("a")).toBe(a);
+          const a = document.querySelector("a");
+          expect(document.querySelector("a")).toBe(a);
         });
   - name: js_control
     surface: js
@@ -259,7 +261,7 @@ rules:
     files:
       lookup.test.js: |
         test("same", () => {
-          const a = root.querySelector("a");
+          const a = document.querySelector("a");
           expect(a).toBe("ok");
         });
   - name: tsx_match
@@ -271,8 +273,8 @@ rules:
     files:
       lookup.test.tsx: |
         test("same", () => {
-          const a = root.querySelector("a");
-          expect(root.querySelector("a")).toBe(a);
+          const a = document.querySelector("a");
+          expect(document.querySelector("a")).toBe(a);
         });
   - name: tsx_control
     surface: tsx
@@ -280,6 +282,6 @@ rules:
     files:
       lookup.test.tsx: |
         test("same", () => {
-          const a = root.querySelector("a");
+          const a = document.querySelector("a");
           expect(a).toBe("ok");
         });
