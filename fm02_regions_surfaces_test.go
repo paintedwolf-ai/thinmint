@@ -628,6 +628,60 @@ def test_dynamic_xfail(n):
 			t.Errorf("dynamic parametrize xfail: expected T637, got %+v", rep.Groups)
 		}
 	})
+
+	// Path/route budget exhaustion (>255 paths via 9 sequential branches) compromises
+	// body control-flow proof: reachability MUST stay Unknown (neither P_REACHABLE nor
+	// P_UNREACHABLE fires, and T637/T409 stay withheld).
+	t.Run("python/path_budget_exhaustion_preserves_unknown", func(t *testing.T) {
+		src := `import pytest
+@pytest.mark.xfail
+def test_path_budget(a, b, c, d, e, f, g, h, i):
+    x = 0
+    if a: x = 1
+    if b: x = 2
+    if c: x = 3
+    if d: x = 4
+    if e: x = 5
+    if f: x = 6
+    if g: x = 7
+    if h: x = 8
+    if i: x = 9
+    assert x == 1
+`
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_budget.py": src})
+		d := requireSingleTest(t, "python/path_budget", rep, true)
+		if !d.Unresolved {
+			t.Errorf("path budget: expected Unresolved=true, got stage=%s causes=%+v", d.Stage, d.Causes)
+		}
+		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
+			t.Errorf("path budget: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
+		}
+		if hasRule(rep, "T409") || hasRule(rep, "T637") {
+			t.Errorf("path budget: must not fire T409 or T637 when path budget is exhausted (groups=%+v)", rep.Groups)
+		}
+	})
+
+	// Parse loss inside a test compromises body control-flow modeling: reachability
+	// MUST stay Unknown (no P_REACHABLE, no P_UNREACHABLE, no T409/T637).
+	t.Run("python/parse_loss_preserves_unknown", func(t *testing.T) {
+		src := `import pytest
+@pytest.mark.xfail
+def test_parse_loss():
+    x = (1 +
+    assert x == 1
+`
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_loss.py": src})
+		d := requireSingleTest(t, "python/parse_loss", rep, false)
+		if !d.Unresolved {
+			t.Errorf("parse loss: expected Unresolved=true, got stage=%s causes=%+v", d.Stage, d.Causes)
+		}
+		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
+			t.Errorf("parse loss: reachability must stay unknown")
+		}
+		if hasRule(rep, "T409") || hasRule(rep, "T637") {
+			t.Errorf("parse loss: must not fire T409 or T637")
+		}
+	})
 }
 
 // TestFM02TryReturnFinallyReachability verifies try/finally return reachability

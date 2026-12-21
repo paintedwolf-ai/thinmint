@@ -18,6 +18,8 @@ type arena struct {
 	domains          map[string][]domain
 	tracked          map[string]bool
 	reach            map[*graph.Value]closure
+	incoming         map[*graph.Value][]*graph.Value
+	hasFlows         bool
 	nodes            map[any]*node
 	byID             map[string]*node
 	checkOwner       map[*graph.Check]*graph.Test
@@ -224,6 +226,18 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
+		if len(v.Flows) == 0 && len(v.Values) > 0 {
+			v.BuildFlows()
+		}
+		if a.incoming == nil {
+			a.incoming = map[*graph.Value][]*graph.Value{}
+		}
+		for _, fe := range v.Flows {
+			if fe != nil && fe.From != nil && fe.To != nil {
+				a.incoming[fe.To] = append(a.incoming[fe.To], fe.From)
+			}
+		}
+		a.hasFlows = true
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -264,7 +278,7 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs", "flows")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks", "pairs")
 		}

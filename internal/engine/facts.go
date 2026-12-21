@@ -46,8 +46,12 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			todo = append(todo, v.Deps...)
-			todo = append(todo, v.Args...)
+			if a.hasFlows {
+				todo = append(todo, a.incoming[v]...)
+			} else {
+				todo = append(todo, v.Deps...)
+				todo = append(todo, v.Args...)
+			}
 		}
 		if len(a.reach) < 256 {
 			a.reach[from] = c

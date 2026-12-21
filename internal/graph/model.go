@@ -69,16 +69,42 @@ type FlowEdge struct {
 	Kind     string // def_use, arg_param, receiver_member, result_consumer
 }
 
+// bodyControlIncomplete reports whether t has a DeclarationExtent unknown that
+// compromises body or control-flow modeling (parse loss, unsupported
+// declaration, instruction/path budget, shadowed receiver/quantifier), as
+// opposed to parameter-row metadata unknowns alone.
+func (t *Test) bodyControlIncomplete() bool {
+	if t == nil {
+		return false
+	}
+	for _, u := range t.Unknowns {
+		if u.Extent != DeclarationExtent {
+			continue
+		}
+		switch u.Reason {
+		case "dynamic rows", "ambiguous row binding", "parameter arity":
+			continue
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // CheckReachability derives whether c is reachable from typed Regions, Exits,
 // and modeled path membership:
 //   - A check inside an uninvoked region is definitely unreachable (false, true).
-//   - A check executed on any modeled path is definitely reachable (true, true).
-//   - If declaration analysis is incomplete or any modeled path is Unknown and
-//     no modeled path executes c, reachability is unknown (false, false).
+//   - If body/control-flow analysis is incomplete (parse loss, unsupported
+//     declaration, instruction/path budget) or no paths were modeled,
+//     reachability is unknown (false, false).
+//   - A check executed on any modeled path before a construct unknown is
+//     definitely reachable (true, true).
+//   - If any modeled path is Unknown/Construct and no modeled path executes c,
+//     reachability is unknown (false, false).
 //   - Otherwise, if an exit precedes c in its region (or an enclosing active
-//     region without crossing a handler/cleanup boundary), or every modeled
-//     path exits via return/fail/skip/uncaught throw before c, c is definitely
-//     unreachable (false, true).
+//     region without crossing a handler/cleanup boundary), or (outside handler/
+//     cleanup) every modeled path exits via return/fail/skip/uncaught throw
+//     before c, c is definitely unreachable (false, true).
 func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if t == nil || c == nil {
 		return true, true
@@ -99,40 +125,41 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 			}
 		}
 	}
-	if len(t.Paths) > 0 {
-		anyUnknown := false
+	if t.bodyControlIncomplete() || len(t.Paths) == 0 {
+		return false, false
+	}
+	anyUnknown := false
+	for _, p := range t.Paths {
+		if slices.Contains(p.Checks, c) {
+			return true, true
+		}
+		if p.Unknown || p.Construct {
+			anyUnknown = true
+		}
+	}
+	if anyUnknown {
+		return false, false
+	}
+	if hasOrd && !inHandlerOrCleanup {
+		allExitedBefore := true
 		for _, p := range t.Paths {
-			if slices.Contains(p.Checks, c) {
-				return true, true
-			}
-			if p.Unknown || p.Construct {
-				anyUnknown = true
-			}
-		}
-		if anyUnknown {
-			return false, false
-		}
-		if hasOrd && !inHandlerOrCleanup {
-			allExitedBefore := true
-			for _, p := range t.Paths {
-				exitedBefore := false
-				for _, ex := range p.Exits {
-					if ex == nil {
-						continue
-					}
-					if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
-						exitedBefore = true
-						break
-					}
+			exitedBefore := false
+			for _, ex := range p.Exits {
+				if ex == nil {
+					continue
 				}
-				if !exitedBefore {
-					allExitedBefore = false
+				if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+					exitedBefore = true
 					break
 				}
 			}
-			if allExitedBefore {
-				return false, true
+			if !exitedBefore {
+				allExitedBefore = false
+				break
 			}
+		}
+		if allExitedBefore {
+			return false, true
 		}
 	}
 	if hasOrd {
@@ -218,6 +245,7 @@ type Value struct {
 	Span
 	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
 	Args, Deps                                                                                                               []*Value
+	Receiver                                                                                                                 *Value
 	Origin                                                                                                                   *Operation
 	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }

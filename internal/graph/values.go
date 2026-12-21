@@ -44,6 +44,9 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	if u.unknown {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
+	if u.dynamicRows {
+		t.declarationUnknown("dynamic rows", t.Span)
+	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
 	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}}
 	for i, arg := range row {
@@ -134,6 +137,7 @@ func (f *frame) resolve(x term) *Value {
 	}
 	if x.receiver != "" && x.kind == "call" {
 		if receiver := f.vars[x.receiver]; receiver != nil {
+			v.Receiver = receiver
 			v.Deps = append(v.Deps, receiver)
 		}
 	}

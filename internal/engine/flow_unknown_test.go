@@ -7,6 +7,161 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func TestParsedCallFlowEndpointsAndClosureAgreement(t *testing.T) {
+	src := `
+def format_value(v):
+    return str(v)
+
+def test_flow_endpoints():
+    svc = Service()
+    arg = 7
+    res = svc.compute(arg)
+    out = format_value(res)
+    unrelated = 99
+    assert out == "7"
+`
+	a, test := traceTest(t, "test_flow_endpoints.py", src)
+
+	var svc, arg, res, out, unrelated *graph.Value
+	for _, v := range test.Values {
+		switch {
+		case v.Kind == "call" && v.Name == "Service":
+			svc = v
+		case v.Kind == "number" && v.Raw == "7":
+			arg = v
+		case v.Kind == "call" && v.Name == "svc.compute":
+			res = v
+		case v.Kind == "call" && v.Name == "format_value":
+			out = v
+		case v.Kind == "number" && v.Raw == "99":
+			unrelated = v
+		}
+	}
+	if svc == nil || arg == nil || res == nil || out == nil || unrelated == nil {
+		t.Fatalf("missing parsed values: svc=%v arg=%v res=%v out=%v unrelated=%v", svc, arg, res, out, unrelated)
+	}
+
+	// Verify exact non-invented FlowEdge kinds between parsed endpoints.
+	kinds := func(from, to *graph.Value) []string {
+		var got []string
+		for _, fe := range test.Flows {
+			if fe.From == from && fe.To == to {
+				got = append(got, fe.Kind)
+			}
+		}
+		return got
+	}
+	assertSingleKind := func(label string, from, to *graph.Value, want string) {
+		t.Helper()
+		got := kinds(from, to)
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: FlowEdges = %v, want [%s]", label, got, want)
+		}
+	}
+	assertSingleKind("svc -> res", svc, res, "receiver_member")
+	assertSingleKind("arg -> res", arg, res, "arg_param")
+	assertSingleKind("res -> out", res, out, "result_consumer")
+	if got := kinds(unrelated, res); len(got) != 0 {
+		t.Fatalf("unrelated -> res: unexpected edges %v", got)
+	}
+	if got := kinds(unrelated, out); len(got) != 0 {
+		t.Fatalf("unrelated -> out: unexpected edges %v", got)
+	}
+
+	// Verify flows_to agrees with BFS transitive closure over emitted FlowEdges.
+	bfs := func(start, goal *graph.Value) bool {
+		if start == goal {
+			return true
+		}
+		adj := map[*graph.Value][]*graph.Value{}
+		for _, fe := range test.Flows {
+			adj[fe.From] = append(adj[fe.From], fe.To)
+		}
+		seen := map[*graph.Value]bool{start: true}
+		q := []*graph.Value{start}
+		for len(q) > 0 {
+			cur := q[0]
+			q = q[1:]
+			for _, nxt := range adj[cur] {
+				if nxt == goal {
+					return true
+				}
+				if !seen[nxt] {
+					seen[nxt] = true
+					q = append(q, nxt)
+				}
+			}
+		}
+		return false
+	}
+	vals := []*graph.Value{svc, arg, res, out, unrelated}
+	for _, u := range vals {
+		for _, v := range vals {
+			wantReach := bfs(u, v)
+			got := a.fact("flows_to", []any{a.wrap(u), a.wrap(v)})
+			if wantReach && got != query.True {
+				t.Fatalf("flows_to(%s, %s) = %s, want True (reachable in FlowEdges)", u.Raw, v.Raw, got)
+			}
+			if !wantReach && got == query.True {
+				t.Fatalf("flows_to(%s, %s) = True, want not True (unreachable in FlowEdges)", u.Raw, v.Raw)
+			}
+		}
+	}
+	if got := a.fact("flows_to", []any{a.wrap(svc), a.wrap(out)}); got != query.True {
+		t.Fatalf("flows_to(svc, out) = %s, want True", got)
+	}
+	if got := a.fact("flows_to", []any{a.wrap(arg), a.wrap(out)}); got != query.True {
+		t.Fatalf("flows_to(arg, out) = %s, want True", got)
+	}
+	if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
+		t.Fatalf("flows_to(unrelated, out) = %s, want False", got)
+	}
+}
+
+func TestParsedUnresolvedCallFlowAndUnknownReach(t *testing.T) {
+	src := `
+def test_unresolved_consumer():
+    seed = 7
+    ext = unknown_helper(seed)
+    unrelated = 99
+    assert ext == 7
+`
+	a, test := traceTest(t, "test_unresolved_consumer.py", src)
+
+	var ext, unrelated *graph.Value
+	for _, v := range test.Values {
+		switch {
+		case v.Kind == "call" && v.Name == "unknown_helper":
+			ext = v
+		case v.Kind == "number" && v.Raw == "99":
+			unrelated = v
+		}
+	}
+	if ext == nil || unrelated == nil {
+		t.Fatalf("missing parsed values: ext=%v unrelated=%v", ext, unrelated)
+	}
+	var callUnknown *graph.Unknown
+	for _, u := range test.Unknowns {
+		if u.Extent == graph.CallExtent {
+			callUnknown = u
+			break
+		}
+	}
+	if callUnknown == nil {
+		t.Fatalf("expected CallExtent unknown for unknown_helper, got %+v", test.Unknowns)
+	}
+	un := a.wrap(callUnknown)
+	if got := a.fact("unknown_extent", []any{un, "call"}); got != query.True {
+		t.Fatalf("unknown_extent(callUnknown, call) = %s, want True", got)
+	}
+	if got := a.fact("unknown_reaches", []any{un, a.wrap(ext)}); got != query.True {
+		t.Fatalf("unknown_reaches(callUnknown, ext) = %s, want True", got)
+	}
+	if got := a.fact("unknown_reaches", []any{un, a.wrap(unrelated)}); got != query.False {
+		t.Fatalf("unknown_reaches(callUnknown, unrelated) = %s, want False", got)
+	}
+}
+
 func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 	v1 := &graph.Value{Kind: "call", Name: "f", Raw: "f(1)"}
 	v2 := &graph.Value{Kind: "op", Name: "+", Raw: "x + 1", Deps: []*graph.Value{v1}}
@@ -22,14 +177,13 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 		Name:     "test_flow",
 		Lang:     "py",
 		Values:   []*graph.Value{v1, v2, v3, unrelated, unknownMid, afterUnknown},
-		Flows:    []*graph.FlowEdge{{From: v1, To: v2, Kind: "def_use"}, {From: v2, To: v3, Kind: "def_use"}},
 		Unknowns: []*graph.Unknown{uCall, uConstruct, uDecl},
 	}
 
 	a := newArena()
 	tn := a.wrap(test)
-	if len(tn.Fields["flows"].([]*node)) != 2 {
-		t.Fatalf("expected 2 flow nodes on Test, got %d", len(tn.Fields["flows"].([]*node)))
+	if len(tn.Fields["flows"].([]*node)) != 3 {
+		t.Fatalf("expected 3 flow nodes on Test, got %d", len(tn.Fields["flows"].([]*node)))
 	}
 	if len(tn.Fields["unknowns"].([]*node)) != 3 {
 		t.Fatalf("expected 3 unknown nodes on Test, got %d", len(tn.Fields["unknowns"].([]*node)))
@@ -46,14 +200,20 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 		t.Fatalf("expected flows_to(v1, afterUnknown) == Unknown, got %s", got)
 	}
 
-	// flows_to bound exhaustion (>4096 nodes) must return Unknown, not False.
+	// flows_to bound exhaustion (>4096 FlowEdges) must return Unknown, not False.
 	head := &graph.Value{Kind: "ident", Name: "n0"}
 	cur := head
 	for i := 0; i < 4100; i++ {
 		cur = &graph.Value{Kind: "op", Name: "+", Deps: []*graph.Value{cur}}
 	}
-	if got := a.fact("flows_to", []any{a.wrap(head), a.wrap(cur)}); got != query.Unknown {
-		t.Fatalf("expected flows_to over 4100-node chain == Unknown, got %s", got)
+	longTest := &graph.Test{Name: "test_long_flow", Lang: "py", Values: []*graph.Value{cur}}
+	la := newArena()
+	la.wrap(longTest)
+	if len(longTest.Flows) != 4100 {
+		t.Fatalf("expected 4100 FlowEdges in longTest, got %d", len(longTest.Flows))
+	}
+	if got := la.fact("flows_to", []any{la.wrap(head), la.wrap(cur)}); got != query.Unknown {
+		t.Fatalf("expected flows_to over 4100-node FlowEdge chain == Unknown, got %s", got)
 	}
 
 	// flow_kind on FlowEdge.
