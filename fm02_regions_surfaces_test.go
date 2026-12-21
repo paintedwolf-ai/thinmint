@@ -583,6 +583,51 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 			t.Errorf("go nonfatal: must not fire T409 or P_UNREACHABLE")
 		}
 	})
+
+	// PHP try { call(); self::fail(); } catch (\Error $e) { self::assertSame(...); }:
+	// fail() inside try must not mark the handler check unreachable or trigger T702.
+	t.Run("php/handler_check_after_try_fail_stays_reachable", func(t *testing.T) {
+		src := `<?php
+use PHPUnit\Framework\TestCase;
+class TryFailTest extends TestCase {
+    public function testPropagates(): void {
+        try {
+            runCall();
+            self::fail('Expected error');
+        } catch (\Throwable $e) {
+            self::assertSame('boom', $e->getMessage());
+        }
+    }
+}
+`
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"TryFailTest.php": src})
+		requireSingleTest(t, "php/try_fail_handler", rep, true)
+		if !hasRule(probe, "P_REACHABLE") {
+			t.Errorf("php try/fail handler: expected P_REACHABLE")
+		}
+		if hasRule(rep, "T409") || hasRule(rep, "T702") || hasRule(probe, "P_UNREACHABLE") {
+			t.Errorf("php try/fail handler: must not fire T409/T702/P_UNREACHABLE (groups=%+v)", rep.Groups)
+		}
+	})
+
+	// Dynamic @pytest.mark.parametrize (DeclarationExtent) with @pytest.mark.xfail
+	// keeps straight-line checks reachable so T637 is preserved.
+	t.Run("python/dynamic_parametrize_xfail_keeps_reachable_T637", func(t *testing.T) {
+		src := `import pytest
+@pytest.mark.xfail
+@pytest.mark.parametrize("n", make_sizes())
+def test_dynamic_xfail(n):
+    assert f(n) == 1
+`
+		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_dyn_xfail.py": src})
+		requireSingleTest(t, "python/dyn_xfail", rep, true)
+		if !hasRule(probe, "P_REACHABLE") {
+			t.Errorf("dynamic parametrize xfail: expected P_REACHABLE")
+		}
+		if !hasRule(rep, "T637") {
+			t.Errorf("dynamic parametrize xfail: expected T637, got %+v", rep.Groups)
+		}
+	})
 }
 
 // TestFM02TryReturnFinallyReachability verifies try/finally return reachability

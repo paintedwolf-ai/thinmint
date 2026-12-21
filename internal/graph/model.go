@@ -77,6 +77,7 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 		return true, true
 	}
 	ord, hasOrd := t.checkOrder[c]
+	inHandlerOrCleanup := false
 	for _, r := range t.Regions {
 		if !slices.Contains(r.Checks, c) {
 			continue
@@ -86,6 +87,7 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 				return false, true
 			}
 			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				inHandlerOrCleanup = true
 				break
 			}
 		}
@@ -100,10 +102,10 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 				anyUnknown = true
 			}
 		}
-		if t.Widest() == DeclarationExtent || anyUnknown {
+		if anyUnknown {
 			return false, false
 		}
-		if hasOrd {
+		if hasOrd && !inHandlerOrCleanup {
 			allExitedBefore := true
 			for _, p := range t.Paths {
 				exitedBefore := false
@@ -125,8 +127,6 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 				return false, true
 			}
 		}
-	} else if t.Widest() == DeclarationExtent {
-		return false, false
 	}
 	if hasOrd {
 		for _, r := range t.Regions {
