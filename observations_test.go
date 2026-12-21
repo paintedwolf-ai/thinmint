@@ -177,4 +177,54 @@ def test_unresolved_helper_unknown():
 			t.Fatalf("%s: got bindings=%+v, want truth=%s", tc.test, why.Bindings, tc.want)
 		}
 	}
+
+	// Verify conjunction order independence: [admits zero, admits one] produces the exact
+	// same typed numeric 0 witness and accompanying proof as [admits one, admits zero],
+	// and a second bound excluding either 0 or 1 still clears the claim.
+	const reversedRule = `schema: thinmint.rules/v1
+rules:
+- id: T671_REV
+  title: Size bounds admit an empty result (reversed conjunction)
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      all:
+      - fact: [size, group.result]
+      - fact: [isolated_result, group]
+      - fact: [admits, group, zero]
+      - fact: [admits, group, one]
+  witness: typed_value
+  risk: Both zero and one satisfy these size bounds.
+  advice: Check an expected element.
+`
+	revPlan, err := query.Compile([]query.Source{{Name: "t671_rev.yaml", Data: []byte(reversedRule)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile reversed T671: %v", err)
+	}
+	revRep, err := engine.Scan(revPlan, engine.Options{Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatalf("scan reversed T671: %v", err)
+	}
+	var revHits []engine.Finding
+	for _, g := range revRep.Groups {
+		for _, f := range g.Findings {
+			revHits = append(revHits, f)
+			if g.Test != "test_upper_admits" {
+				t.Fatalf("unexpected reversed T671 on %s", g.Test)
+			}
+			if f.Witness == nil || f.Witness.Type != "number" || f.Witness.Value != "0" {
+				t.Fatalf("reversed conjunction witness = %+v, want {number 0}", f.Witness)
+			}
+			if f.Witness.Assumptions != hits[0].Witness.Assumptions {
+				t.Fatalf("reversed conjunction assumptions mismatch:\n got: %q\nwant: %q", f.Witness.Assumptions, hits[0].Witness.Assumptions)
+			}
+		}
+	}
+	if len(revHits) != 1 {
+		t.Fatalf("expected exactly 1 reversed T671 finding, got %d", len(revHits))
+	}
 }

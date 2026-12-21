@@ -200,7 +200,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 		}
 		var substitutions, assumptions []string
 		subjectCheck, _ := data.(*graph.Check)
+		type admittedWitness struct {
+			obsID string
+			mode  string
+			ans   answer
+		}
 		var (
+			admitted       []admittedWitness
 			hasRootFailure bool
 			matchedRegions []*graph.Region
 			multiExitOps   []*graph.Operation
@@ -293,15 +299,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "admits" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{
-						Type:        x.Kind,
-						Value:       x.Raw,
-						Assumptions: "Replayed only the modeled checks on this result with a validated typed candidate.",
-					}
-					substitutions = append(substitutions, step.Args[1]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
-					if !slices.Contains(assumptions, f.Witness.Assumptions) {
-						assumptions = append(assumptions, f.Witness.Assumptions)
-					}
+					admitted = append(admitted, admittedWitness{obsID: step.Args[0], mode: step.Args[1], ans: x})
 				}
 			}
 			if step.Op == "accepts_observation" && len(step.Args) == 2 {
@@ -398,6 +396,52 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					label = fmt.Sprintf("line %d", comp.Span.Line)
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			}
+		}
+		if len(admitted) > 0 {
+			const admitsAssumption = "Replayed only the modeled checks on this result with a validated typed candidate."
+			if len(admitted) == 1 {
+				e := admitted[0]
+				f.Witness = &Witness{Type: e.ans.Kind, Value: e.ans.Raw, Assumptions: admitsAssumption}
+			} else {
+				sameObsAndKind := true
+				emptyIdx := -1
+				emptyCount := 0
+				for i, e := range admitted {
+					if e.obsID != admitted[0].obsID || e.ans.Kind != admitted[0].ans.Kind {
+						sameObsAndKind = false
+					}
+					if e.ans.empty() {
+						emptyIdx = i
+						emptyCount++
+					}
+				}
+				if sameObsAndKind && emptyCount == 1 {
+					primary := admitted[emptyIdx]
+					var also []string
+					for i, e := range admitted {
+						if i == emptyIdx {
+							continue
+						}
+						also = append(also, e.mode+" ("+e.ans.Kind+") "+strconv.Quote(e.ans.Raw))
+					}
+					slices.Sort(also)
+					f.Witness = &Witness{
+						Type:        primary.ans.Kind,
+						Value:       primary.ans.Raw,
+						Assumptions: admitsAssumption + " Also admitted: " + strings.Join(also, ", ") + ".",
+					}
+				} else {
+					var entries []string
+					for _, e := range admitted {
+						entries = append(entries, e.mode+" ("+e.ans.Kind+") "+strconv.Quote(e.ans.Raw))
+					}
+					slices.Sort(entries)
+					substitutions = append(substitutions, entries...)
+					if !slices.Contains(assumptions, admitsAssumption) {
+						assumptions = append(assumptions, admitsAssumption)
+					}
+				}
 			}
 		}
 		if len(substitutions) > 1 {
