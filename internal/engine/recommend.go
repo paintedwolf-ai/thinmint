@@ -295,12 +295,12 @@ func pureResolvedCall(op *graph.Operation) bool {
 // (op.Target, never bare name spelling), with equivalent supported inputs and
 // compatible pure/total non-double context. Scans ALL matching siblings and
 // abstains when any two siblings disagree on the expected value.
-func groundedExpectedForOperation(a *arena, curTest *graph.Test, op *graph.Operation) (answer, graph.Span, bool) {
-	if a == nil || !pureResolvedCall(op) {
+func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, op *graph.Operation) (answer, graph.Span, bool) {
+	if !pureResolvedCall(op) {
 		return answer{}, graph.Span{}, false
 	}
 	if curTest == nil {
-		for _, s := range a.fileTests {
+		for _, s := range fileTests {
 			if s != nil && slices.Contains(s.Operations, op) {
 				curTest = s
 				break
@@ -313,7 +313,7 @@ func groundedExpectedForOperation(a *arena, curTest *graph.Test, op *graph.Opera
 	var found answer
 	var foundSpan graph.Span
 	matched := false
-	for _, s := range a.fileTests {
+	for _, s := range fileTests {
 		if s == nil || s == curTest || s.Skipped || slices.Contains(s.Operations, op) {
 			continue
 		}
@@ -359,7 +359,7 @@ func groundedExpectedForOperation(a *arena, curTest *graph.Test, op *graph.Opera
 // direct equality check on o.result or a consistent sibling case calling the
 // exact same resolved target with equivalent inputs. Never treats call input
 // arguments, membership needles, or size bounds as whole-result expectations.
-func groundedExpectedForObservation(a *arena, o *observation) (answer, graph.Span, bool) {
+func groundedExpectedForObservation(fileTests []*graph.Test, o *observation) (answer, graph.Span, bool) {
 	if o == nil {
 		return answer{}, graph.Span{}, false
 	}
@@ -372,7 +372,7 @@ func groundedExpectedForObservation(a *arena, o *observation) (answer, graph.Spa
 		}
 	}
 	if o.result != nil && o.result.Origin != nil {
-		return groundedExpectedForOperation(a, o.test, o.result.Origin)
+		return groundedExpectedForOperation(fileTests, o.test, o.result.Origin)
 	}
 	return answer{}, graph.Span{}, false
 }
@@ -403,14 +403,14 @@ func strongestObservedKind(checks []*graph.Check) string {
 // reject a specific admitted witness against a grounded whole-result expected
 // value named in the test. Returns Unknown when an unknown reaches the result,
 // and False when no grounded expected value or rejecting check kind can be proved.
-func rejectingKindForObservation(a *arena, o *observation) (string, query.Truth) {
+func (a *arena) rejectingKindForObservation(o *observation) (string, query.Truth) {
 	if o == nil || o.result == nil || o.test == nil {
 		return "", query.Unknown
 	}
 	if a.isolatedResult(o) != query.True {
 		return "", query.Unknown
 	}
-	expected, _, ok := groundedExpectedForObservation(a, o)
+	expected, _, ok := groundedExpectedForObservation(a.fileTests, o)
 	if !ok {
 		return "", query.False
 	}
@@ -429,11 +429,11 @@ func rejectingKindForObservation(a *arena, o *observation) (string, query.Truth)
 // specific reported witness on o, returning the sibling expectation span when
 // grounded from another declaration. Abstains ("") when ungrounded or when the
 // candidate check still passes the witness.
-func rejectingKindForObservationWitness(a *arena, o *observation, witness answer) (string, graph.Span) {
+func rejectingKindForObservationWitness(fileTests []*graph.Test, o *observation, witness answer) (string, graph.Span) {
 	if o == nil || o.result == nil || o.result.Unknown || o.result.Killed {
 		return "", graph.Span{}
 	}
-	expected, span, ok := groundedExpectedForObservation(a, o)
+	expected, span, ok := groundedExpectedForObservation(fileTests, o)
 	if !ok {
 		return "", graph.Span{}
 	}
@@ -450,7 +450,7 @@ func rejectingKindForObservationWitness(a *arena, o *observation, witness answer
 // v.kind == "equality", or from a consistent sibling case calling the exact
 // same resolved target with equivalent inputs). Abstains ("") when uncertain,
 // ungrounded, or conflicting.
-func rejectingKindForConstraintObservation(a *arena, v *constraintObservation, alt answer) (string, graph.Span) {
+func rejectingKindForConstraintObservation(fileTests []*graph.Test, v *constraintObservation, alt answer) (string, graph.Span) {
 	if v == nil || v.uncertain || alt.Kind == "" {
 		return "", graph.Span{}
 	}
@@ -461,7 +461,7 @@ func rejectingKindForConstraintObservation(a *arena, v *constraintObservation, a
 		expected, ok = literalValue(v.expected)
 	}
 	if !ok && v.operation != nil {
-		expected, groundSpan, ok = groundedExpectedForOperation(a, nil, v.operation)
+		expected, groundSpan, ok = groundedExpectedForOperation(fileTests, nil, v.operation)
 	}
 	if !ok {
 		return "", graph.Span{}

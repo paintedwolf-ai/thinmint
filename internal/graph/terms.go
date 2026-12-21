@@ -890,3 +890,12 @@ func (s source) predicates(n *node, neg bool, add func(event)) {
 	}
 	add(s.predicate(n, neg))
 }
+
+func exprOperatorText(s source, n *node) string {
+	for _, key := range []string{"operator", "op", "operation"} {
+		if text := s.text(field(n, key)); text != "" {
+			return text
+		}
+	}
+	return ""
+}
