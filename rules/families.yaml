@@ -4149,3 +4149,293 @@ rules:
             end
           end
         end
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: answer.rs:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      answer.rs: |
+        #[test]
+        fn answer() {
+            for x in items() {
+                let y = pick(x);
+                assert!(["red", "blue"].contains(&y));
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      answer.rs: |
+        #[test]
+        fn answer() {
+            assert_eq!(pick("a"), "A");
+            assert_eq!(pick("b"), "B");
+        }
+  - name: rs_distinct_inputs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      answer.rs: |
+        #[test]
+        fn answer() {
+            for (inp, want) in [("a", "A"), ("b", "B")] {
+                assert_eq!(pick(inp), want);
+            }
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: AnswerTest.java:6
+    witness_type: "member"
+    witness_value: "one fixed member of allowed()"
+    files:
+      AnswerTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.assertThat;
+        class AnswerTest {
+          @Test void answer() {
+            var set = allowed();
+            for (var x : items()) {
+              var y = pick(x);
+              assertThat(set).contains(y);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      AnswerTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class AnswerTest {
+          @Test void answer() {
+            assertEquals("A", pick("a"));
+            assertEquals("B", pick("b"));
+          }
+        }
+  - name: java_distinct_inputs_unknown
+    surface: java
+    expect: unknown
+    files:
+      AnswerTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class AnswerTest {
+          @Test void answer() {
+            for (var pair : pairs()) {
+              assertEquals(pair.want, pick(pair.inp));
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: AnswerTest.kt:6
+    witness_type: "member"
+    witness_value: "one fixed member of allowed()"
+    files:
+      AnswerTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertContains
+        class AnswerTest {
+          @Test fun answer() {
+            val set = allowed()
+            for (x in items()) {
+              val y = pick(x)
+              assertContains(set, y)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      AnswerTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class AnswerTest {
+          @Test fun answer() {
+            assertEquals("A", pick("a"))
+            assertEquals("B", pick("b"))
+          }
+        }
+  - name: kt_distinct_inputs_unknown
+    surface: kt
+    expect: unknown
+    files:
+      AnswerTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class AnswerTest {
+          @Test fun answer() {
+            for ((inp, want) in listOf("a" to "A", "b" to "B")) {
+              assertEquals(want, pick(inp))
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: AnswerTests.cs:5
+    witness_type: "member"
+    witness_value: "one fixed member of allowed()"
+    files:
+      AnswerTests.cs: |
+        using Xunit;
+        public class AnswerTests {
+          [Fact] public void Answer() {
+            var set = allowed();
+            foreach (var x in items()) {
+              var y = pick(x);
+              Assert.Contains(y, set);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      AnswerTests.cs: |
+        using Xunit;
+        public class AnswerTests {
+          [Fact] public void Answer() {
+            Assert.Equal("A", pick("a"));
+            Assert.Equal("B", pick("b"));
+          }
+        }
+  - name: cs_distinct_inputs_unknown
+    surface: cs
+    expect: unknown
+    files:
+      AnswerTests.cs: |
+        using Xunit;
+        public class AnswerTests {
+          [Fact] public void Answer() {
+            foreach (var pair in pairs()) {
+              Assert.Equal(pair.Want, pick(pair.Inp));
+            }
+          }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: AnswerTest.php:6
+    witness_type: "member"
+    witness_value: "one fixed member of allowed()"
+    files:
+      AnswerTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class AnswerTest extends TestCase {
+          public function testAnswer(): void {
+            $set = allowed();
+            foreach (items() as $x) {
+              $y = pick($x);
+              $this->assertContains($y, $set);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      AnswerTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class AnswerTest extends TestCase {
+          public function testAnswer(): void {
+            $this->assertEquals('A', pick('a'));
+            $this->assertEquals('B', pick('b'));
+          }
+        }
+  - name: php_distinct_inputs_unknown
+    surface: php
+    expect: unknown
+    files:
+      AnswerTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class AnswerTest extends TestCase {
+          public function testAnswer(): void {
+            foreach ([['a', 'A'], ['b', 'B']] as $pair) {
+              $this->assertEquals($pair[1], pick($pair[0]));
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: AnswerTests.swift:4
+    witness_type: "member"
+    witness_value: "one fixed member of allowed()"
+    files:
+      AnswerTests.swift: |
+        import Testing
+        @Test func answer() {
+          let set = allowed()
+          for x in items() {
+            let y = pick(x)
+            #expect(set.contains(y))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      AnswerTests.swift: |
+        import Testing
+        @Test func answer() {
+          #expect(pick("a") == "A")
+          #expect(pick("b") == "B")
+        }
+  - name: swift_distinct_inputs_unknown
+    surface: swift
+    expect: unknown
+    files:
+      AnswerTests.swift: |
+        import Testing
+        @Test func answer() {
+          for (inp, want) in [("a", "A"), ("b", "B")] {
+            #expect(pick(inp) == want)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: answer_test.cc:3
+    witness_type: "shape"
+    witness_value: "the same one-item result"
+    files:
+      answer_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(AnswerSuite, Loop) {
+          for (auto x : items()) {
+            auto y = pick(x);
+            EXPECT_EQ(y.size(), 1);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      answer_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(AnswerSuite, Direct) {
+          EXPECT_EQ(pick("a"), "A");
+          EXPECT_EQ(pick("b"), "B");
+        }
+  - name: cpp_distinct_inputs_unknown
+    surface: cpp
+    expect: unknown
+    files:
+      answer_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(AnswerSuite, Pairs) {
+          for (auto& pair : pairs()) {
+            EXPECT_EQ(pick(pair.inp), pair.want);
+          }
+        }

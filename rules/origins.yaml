@@ -190,6 +190,58 @@ rules:
           const x = { id: 3 };
           expect(compute(x)).toBe(3);
         });
+  - name: go_match
+    surface: go
+    expect: match
+    span: field_test.go:6
+    witness_type: "paired_slice"
+    witness_value: "x.id != 3"
+    files:
+      field_test.go: |
+        package demo
+        import "testing"
+        type Item struct { id int }
+        func TestField(t *testing.T) {
+            x := Item{id: 3}
+            if x.id != 3 { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      field_test.go: |
+        package demo
+        import "testing"
+        type Item struct { id int }
+        func TestField(t *testing.T) {
+            x := Item{id: 3}
+            if compute(x) != 3 { t.Fatal() }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: field.rs:5
+    witness_type: "paired_slice"
+    witness_value: "assert_eq!(x.id, 3)"
+    files:
+      field.rs: |
+        struct Item { id: i32 }
+        #[test]
+        fn field() {
+            let x = Item { id: 3 };
+            assert_eq!(x.id, 3);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      field.rs: |
+        struct Item { id: i32 }
+        #[test]
+        fn field() {
+            let x = Item { id: 3 };
+            assert_eq!(compute(x), 3);
+        }
 - id: T604
   title: Self-derived answer
   scope: test

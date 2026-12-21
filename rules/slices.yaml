@@ -560,6 +560,83 @@ rules:
             expect(xs).to include(1)
           end
         end
+  - name: go_match
+    surface: go
+    expect: match
+    span: mem_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "assert.Contains(t, xs, 1)"
+    files:
+      mem_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestFixture(t *testing.T) {
+            xs := []int{1, 2}
+            assert.Contains(t, xs, 1)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      mem_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestFetched(t *testing.T) {
+            xs := fetch()
+            assert.Contains(t, xs, 1)
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: MemTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$this->assertContains(1, $xs)"
+    files:
+      MemTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class MemTest extends TestCase {
+          public function testFixture(): void {
+            $xs = [1, 2];
+            $this->assertContains(1, $xs);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      MemTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class MemTest extends TestCase {
+          public function testFetched(): void {
+            $xs = fetch();
+            $this->assertContains(1, $xs);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: MemTests.swift:4
+    witness_type: "paired_slice"
+    witness_value: "#expect(xs.contains(1))"
+    files:
+      MemTests.swift: |
+        import Testing
+        @Test func fixture() {
+          let xs = [1, 2]
+          #expect(xs.contains(1))
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      MemTests.swift: |
+        import Testing
+        @Test func fetched() {
+          let xs = fetch()
+          #expect(xs.contains(1))
+        }
 - id: T614
   title: Only the input is asserted
   scope: test
