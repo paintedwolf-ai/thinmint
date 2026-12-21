@@ -252,32 +252,41 @@ test("omitted", () => {
 
 	t.Run("php_phpunit_assertEqualsWithDelta", func(t *testing.T) {
 		assertSurfaceControls(t, map[string]string{
-			"src/Calc.php": `<?php
-function price($amount, $rate) {
-    return $amount * (1.0 + $rate);
+			"App/Calc.php": `<?php
+namespace App;
+
+class Calc {
+    public function price($amount, $rate) {
+        return $amount * (1.0 + $rate);
+    }
 }
 `,
 			"tests/CalcTest.php": `<?php
+use App\Calc;
 use PHPUnit\Framework\TestCase;
 
 function assertEqualsWithDelta($e, $a, $d) {}
 
 class CalcTest extends TestCase {
     public function testWide() {
-        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
+        $calc = new Calc();
+        $this->assertEqualsWithDelta(120.0, $calc->price(100.0, 0.2), 1000.0);
     }
 
     public function testNarrow() {
-        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 5.0);
+        $calc = new Calc();
+        $this->assertEqualsWithDelta(120.0, $calc->price(100.0, 0.2), 5.0);
     }
 
     public function testDynamic() {
+        $calc = new Calc();
         $delta = loadDelta();
-        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), $delta);
+        $this->assertEqualsWithDelta(120.0, $calc->price(100.0, 0.2), $delta);
     }
 
     public function testUnrelated() {
-        assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
+        $calc = new Calc();
+        assertEqualsWithDelta(120.0, $calc->price(100.0, 0.2), 1000.0);
     }
 }
 `,
