@@ -857,8 +857,6 @@ test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
 use PHPUnit\Framework\TestCase;
 
 final class PhpClosureCaptureTest extends TestCase {
-    private function registerCallback($cb): void {}
-
     public function testLocalClosureVarKeepsOuterStable(): void {
         $x = 0;
         register(function () {
@@ -884,39 +882,6 @@ final class PhpClosureCaptureTest extends TestCase {
         });
         $this->assertEquals(0, $x);
         $this->assertEquals(0, $x);
-    }
-
-    public function testByValueObjectMemberWriteWithholdsOuterPair(): void {
-        $box = makeBox();
-        $fn = function () use ($box) {
-            $box->count++;
-        };
-        $this->registerCallback($fn);
-        $this->assertEquals(0, $box->count);
-        $this->assertEquals(0, $box->count);
-    }
-
-    public function testByValueObjectMemberReadKeepsOuterStable(): void {
-        $box = makeBox();
-        $fn = function () use ($box) {
-            return $box->count;
-        };
-        $this->registerCallback($fn);
-        $this->assertEquals(0, $box->count);
-        $this->assertEquals(0, $box->count);
-    }
-
-    public function testNestedByValueThenByRefObjectMemberWriteWithholdsOuterPair(): void {
-        $box = makeBox();
-        $outer = function () use ($box) {
-            $inner = function () use (&$box) {
-                $box->count++;
-            };
-            $this->registerCallback($inner);
-        };
-        $this->registerCallback($outer);
-        $this->assertEquals(0, $box->count);
-        $this->assertEquals(0, $box->count);
     }
 }
 `
@@ -951,9 +916,6 @@ final class PhpClosureCaptureTest extends TestCase {
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testLocalClosureVarKeepsOuterStable",
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueUseKeepsOuterStable",
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByRefUseWithholdsOuterPair",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueObjectMemberWriteWithholdsOuterPair",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueObjectMemberReadKeepsOuterStable",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testNestedByValueThenByRefObjectMemberWriteWithholdsOuterPair",
 	}
 	if rep.Run.Tests != len(wantTests) {
 		t.Fatalf("expected exactly %d test declarations discovered, got %d", len(wantTests), rep.Run.Tests)
@@ -1028,14 +990,5 @@ final class PhpClosureCaptureTest extends TestCase {
 	}
 	if hasRule("testByRefUseWithholdsOuterPair", "T631") {
 		t.Fatalf("T631 must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
-	}
-	if hasRule("testByValueObjectMemberWriteWithholdsOuterPair", "T631") {
-		t.Fatalf("T631 must be withheld when PHP anonymous_function mutates a property on a by-value captured object handle")
-	}
-	if !hasRule("testByValueObjectMemberReadKeepsOuterStable", "T631") {
-		t.Fatalf("expected T631 when PHP anonymous_function only reads a property on a by-value captured object handle; groups=%+v", rep.Groups)
-	}
-	if hasRule("testNestedByValueThenByRefObjectMemberWriteWithholdsOuterPair", "T631") {
-		t.Fatalf("T631 must be withheld when nested use (&$box) mutates a property on an outer by-value use ($box) object handle")
 	}
 }

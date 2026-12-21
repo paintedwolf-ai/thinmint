@@ -563,3 +563,146 @@ func TestEmptyReachAndPropertyKeyIndependence(t *testing.T) {
 		t.Fatalf("captured outer write must reach outer count")
 	}
 }
+
+func TestPHPClosureCaptureSemantics(t *testing.T) {
+	hasCapturedAssign := func(test *graph.Test) bool {
+		for _, u := range test.Unknowns {
+			if u.Reason == "captured assignment" {
+				return true
+			}
+		}
+		return false
+	}
+
+	cases := []struct {
+		name               string
+		src                string
+		wantCapturedAssign bool
+		wantReachSubject   bool
+	}{
+		{
+			name: "uncaptured_local_write",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $x = 0;
+        $runner->run(function () { $x++; });
+        $this->assertEquals(0, $x);
+    }
+}
+`,
+			wantCapturedAssign: false,
+			wantReachSubject:   false,
+		},
+		{
+			name: "by_value_scalar_write",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $x = 0;
+        $runner->run(function () use ($x) { $x++; });
+        $this->assertEquals(0, $x);
+    }
+}
+`,
+			wantCapturedAssign: false,
+			wantReachSubject:   false,
+		},
+		{
+			name: "by_ref_scalar_write",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $x = 0;
+        $runner->run(function () use (&$x) { $x++; });
+        $this->assertEquals(0, $x);
+    }
+}
+`,
+			wantCapturedAssign: true,
+			wantReachSubject:   true,
+		},
+		{
+			name: "by_value_object_member_write",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $box = makeBox();
+        $fn = function () use ($box) { $box->count++; };
+        $this->assertEquals(0, $box->count);
+        $runner->run($fn);
+        $this->assertEquals(0, $box->count);
+    }
+}
+`,
+			wantCapturedAssign: true,
+			wantReachSubject:   true,
+		},
+		{
+			name: "by_value_object_member_read_only",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $box = makeBox();
+        $fn = function () use ($box) { return $box->count; };
+        $this->assertEquals(0, $box->count);
+        $runner->run($fn);
+        $this->assertEquals(0, $box->count);
+    }
+}
+`,
+			wantCapturedAssign: false,
+			wantReachSubject:   false,
+		},
+		{
+			name: "nested_by_value_then_by_ref_object_member_write",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $box = makeBox();
+        $outer = function () use ($box) {
+            $inner = function () use (&$box) { $box->count++; };
+            $runner->run($inner);
+        };
+        $this->assertEquals(0, $box->count);
+        $runner->run($outer);
+        $this->assertEquals(0, $box->count);
+    }
+}
+`,
+			wantCapturedAssign: true,
+			wantReachSubject:   true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, test := traceTest(t, tc.name+"Test.php", tc.src)
+			if len(test.Checks) == 0 || len(test.Checks[0].Operands) < 2 {
+				t.Fatalf("expected at least 1 check with 2 operands, got %d", len(test.Checks))
+			}
+			gotCap := hasCapturedAssign(test)
+			if gotCap != tc.wantCapturedAssign {
+				t.Fatalf("hasCapturedAssign = %v, want %v (unknowns=%+v)", gotCap, tc.wantCapturedAssign, test.Unknowns)
+			}
+			subj := test.Checks[len(test.Checks)-1].Operands[0]
+			var reachedByCap bool
+			for _, u := range test.Unknowns {
+				if u.Reason == "captured assignment" {
+					if r, _ := u.Reaches(subj); r {
+						reachedByCap = true
+					}
+				}
+			}
+			if reachedByCap != tc.wantReachSubject {
+				t.Fatalf("captured assignment reaches subject = %v, want %v (subj=%+v unknowns=%+v)", reachedByCap, tc.wantReachSubject, subj, test.Unknowns)
+			}
+		})
+	}
+}
