@@ -3,6 +3,7 @@ rules:
 - id: T601
   title: Shared transformation
   scope: assertion
+  about: declaration
   severity: medium
   claim: admits
   select:

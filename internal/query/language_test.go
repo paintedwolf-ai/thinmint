@@ -415,8 +415,33 @@ rules:
           as: other
           where: { not: { fact: [weak, other] } }
 `
-	if _, err := Compile([]Source{{Name: "safe.yaml", Data: []byte(safeDecl)}}, aboutCompletenessRegistry()); err != nil {
+	safeDeclPlan, err := Compile([]Source{{Name: "safe.yaml", Data: []byte(safeDecl)}}, aboutCompletenessRegistry())
+	if err != nil {
 		t.Fatalf("safe about:declaration rejected: %v", err)
+	}
+	// Adding a universal over test.checks must NOT weaken about:declaration's
+	// abstention on a call-extent unknown.
+	chk := &Node{ID: "c1", Type: "Check", Fields: map[string]any{"operands": []*Node{}}}
+	uCall := &Node{ID: "u_call", Type: "Unknown", Fields: map[string]any{"reach": []*Node{}}}
+	declRoot := &Node{ID: "t_decl", Type: "Test", Fields: map[string]any{
+		"checks":   []*Node{chk},
+		"unknowns": []*Node{uCall},
+	}}
+	trDecl, err := safeDeclPlan.TraceRule("R_SAFE_DECL", "test", map[string]any{"test": declRoot}, func(name string, args []any) Truth {
+		switch name {
+		case "weak":
+			return True
+		case "unknown_extent":
+			if args[1].(string) == "call" {
+				return True
+			}
+			return False
+		default:
+			return False
+		}
+	})
+	if err != nil || len(trDecl.Bindings) != 1 || trDecl.Bindings[0].Truth != Unknown || trDecl.Bindings[0].Decisive == nil || trDecl.Bindings[0].Decisive.Op != "unknown_extent" {
+		t.Fatalf("about:declaration must still abstain Unknown on call unknown even with test.checks universal: err=%v bindings=%+v", err, trDecl.Bindings)
 	}
 
 	// Independent local claim: about: check with none over c.operands compiles cleanly.

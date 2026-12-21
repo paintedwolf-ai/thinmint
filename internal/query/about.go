@@ -14,13 +14,6 @@ type declUniversal struct {
 	field   string
 }
 
-var checkClosureFields = map[string]bool{
-	"checks":      true,
-	"subjects":    true,
-	"pairs":       true,
-	"constraints": true,
-}
-
 // compileCompleteness validates that declaration-wide universal or negated-
 // existential quantifiers (direct or nested through named predicates) are not
 // paired with a narrower `about` scope or an omitted `about`, and emits the
@@ -49,7 +42,7 @@ func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, 
 	if r.About == "" {
 		return nil
 	}
-	return buildAboutGuard(b, aboutNode, r, sel, typ, universals)
+	return buildAboutGuard(b, aboutNode, r, sel, typ)
 }
 
 func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTypes []string, e *expression, neg bool, seen map[string]bool) []declUniversal {
@@ -147,7 +140,7 @@ func refItemType(reg Registry, rootType string, fields []string) string {
 
 // buildAboutGuard compiles a rule's declared `about` scope into a compiler-owned
 // completeness guard over the registry's existing unknown primitives.
-func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string, universals []declUniversal) *expression {
+func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
 	reg := b.c.reg
 	sp := aboutNode.Span
 
@@ -162,66 +155,25 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 		if _, ok := reg.Facts["unknown_extent"]; !ok {
 			aboutNode.fail("about %q requires unknown_extent in registry", r.About)
 		}
-		onlyCheckClosure := len(universals) > 0
-		for _, u := range universals {
-			if !checkClosureFields[u.field] {
-				onlyCheckClosure = false
-				break
+		uSlot := allocGuardSlot(b, aboutNode)
+		uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
+		var extents []*expression
+		for _, ext := range []string{"call", "variable", "construct", "declaration"} {
+			if len(reg.Choices["UnknownExtent"]) == 0 || slices.Contains(reg.Choices["UnknownExtent"], ext) {
+				extents = append(extents, &expression{
+					op:   "fact",
+					name: "unknown_extent",
+					span: sp,
+					args: []*expression{uRef, {op: "substitute", name: ext, span: sp}},
+				})
 			}
 		}
-		if onlyCheckClosure && reg.Facts["testing_handle"] != nil && reg.Fields["Unknown"]["reach"] == "[]Value" {
-			uSlot := allocGuardSlot(b, aboutNode)
-			vSlot := allocGuardSlot(b, aboutNode)
-			uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-			vRef := &expression{op: "ref", span: sp, name: "$v", slot: vSlot}
-			reachRef := &expression{op: "ref", span: sp, name: "$u", fields: []string{"reach"}, slot: uSlot}
-			nonHandle := &expression{
-				op:   "exists",
-				name: "$v",
-				span: sp,
-				slot: vSlot,
-				args: []*expression{
-					reachRef,
-					{op: "not", span: sp, args: []*expression{
-						{op: "fact", name: "testing_handle", span: sp, args: []*expression{vRef}},
-					}},
-				},
-			}
-			guard = &expression{
-				op:   "none",
-				name: "$u",
-				span: sp,
-				slot: uSlot,
-				args: []*expression{
-					unknownsRef,
-					{op: "any", span: sp, args: []*expression{
-						{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "construct", span: sp}}},
-						{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "declaration", span: sp}}},
-						nonHandle,
-					}},
-				},
-			}
-		} else {
-			uSlot := allocGuardSlot(b, aboutNode)
-			uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-			var extents []*expression
-			for _, ext := range []string{"call", "variable", "construct", "declaration"} {
-				if len(reg.Choices["UnknownExtent"]) == 0 || slices.Contains(reg.Choices["UnknownExtent"], ext) {
-					extents = append(extents, &expression{
-						op:   "fact",
-						name: "unknown_extent",
-						span: sp,
-						args: []*expression{uRef, {op: "substitute", name: ext, span: sp}},
-					})
-				}
-			}
-			guard = &expression{
-				op:   "none",
-				name: "$u",
-				span: sp,
-				slot: uSlot,
-				args: []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
-			}
+		guard = &expression{
+			op:   "none",
+			name: "$u",
+			span: sp,
+			slot: uSlot,
+			args: []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
 		}
 
 	case "result":
