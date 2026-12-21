@@ -221,8 +221,8 @@ test("nested call in toThrow closure", () => {
 });
 `,
 		})
-		if rep.Run.UnresolvedTests != 0 {
-			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.UnresolvedTests)
+		if rep.Run.Unresolved != 0 {
+			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.Unresolved)
 		}
 		f := findRuleFinding(rep, "T626")
 		if f == nil {
