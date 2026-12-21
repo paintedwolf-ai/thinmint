@@ -20,6 +20,8 @@ def div_one(x):
 			body     string
 			wantT627 bool
 			wantT626 bool
+			wantPath string
+			wantLine int
 		}{
 			{
 				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
@@ -33,6 +35,8 @@ def test_case():
 `,
 				wantT627: true,
 				wantT626: true,
+				wantPath: "test_case.py",
+				wantLine: 7,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -58,6 +62,8 @@ def test_case():
 `,
 				wantT627: true,
 				wantT626: true,
+				wantPath: "test_case.py",
+				wantLine: 6,
 			},
 		}
 
@@ -81,8 +87,8 @@ def test_case():
 					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != "work" {
 						t.Fatalf("expected T626 competing-site witness value %q, got %+v", "work", found)
 					}
-					if !hasRelatedLine(found, 7) {
-						t.Fatalf("expected T626 Related to contain competing site line 7, got %+v", found.Related)
+					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) {
+						t.Fatalf("expected T626 Related to contain competing site %s:%d, got %+v", tc.wantPath, tc.wantLine, found.Related)
 					}
 				}
 			})
@@ -115,8 +121,8 @@ def test_inside():
 `,
 		})
 		fInside := findRuleFinding(insideRep, "T626")
-		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "work" || !hasRelatedLine(fInside, 6) {
-			t.Fatalf("expected T626 inside region with witness 'work' and related line 6, got %+v", fInside)
+		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "work" || !hasRelatedSpan(fInside, "test_inside.py", 6) {
+			t.Fatalf("expected T626 inside region with witness 'work' and related test_inside.py:6, got %+v", fInside)
 		}
 
 		// 3. Unrelated earlier expected_failure region -> must CLEAR T626 on second single-call region.
@@ -144,8 +150,8 @@ def test_nested():
 `,
 		})
 		fNested := findRuleFinding(nestedRep, "T626")
-		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "work" || !hasRelatedLine(fNested, 5) {
-			t.Fatalf("expected T626 nested call with witness 'work' and related line 5, got %+v", fNested)
+		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
+			t.Fatalf("expected T626 nested call with witness 'work' and related test_nested.py:5, got %+v", fNested)
 		}
 	})
 
@@ -190,12 +196,12 @@ func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
 	return nil
 }
 
-func hasRelatedLine(f *engine.Finding, line int) bool {
+func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
 	if f == nil {
 		return false
 	}
 	for _, sp := range f.Related {
-		if sp.Line == line {
+		if sp.Path == path && sp.Line == line {
 			return true
 		}
 	}
