@@ -92,7 +92,7 @@ rules:
     where:
       all:
       - call: [family.compatible, item]
-      - fact: [accepts_pair, item, swapped]
+      - fact: [admits, item, swapped]
   witness: case_matrix
   risk: The cases accept two interchangeable outputs.
   advice: Check which output belongs to which case.

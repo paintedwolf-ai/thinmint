@@ -25,14 +25,27 @@ func Registry() query.Registry {
 		Choices: map[string][]string{
 			"ObservationKind":      {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
 			"FamilySubstitute":     {"argument", "constant", "empty", "success"},
-			"PairSubstitute":       {"constant", "swapped"},
 			"EffectSubstitute":     {"omit_write"},
 			"ComparisonSubstitute": {"both_missing"},
 			"RegionKind":           {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":             {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":             {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":        {"call", "variable", "construct", "declaration"},
-			"CandidateKind":        {"empty", "zero", "one", "false", "argument_echo", "constant", "membership", "duplicate", "reversed"},
+			"CandidateKind":        {"empty", "zero", "one", "false", "argument_echo", "constant", "membership", "duplicate", "reversed", "swapped"},
+		},
+		ChoiceSubjects: map[string]map[string][]string{
+			"admits": {
+				"empty":         {"Observation"},
+				"zero":          {"Observation"},
+				"one":           {"Observation"},
+				"false":         {"Observation"},
+				"argument_echo": {"Observation"},
+				"constant":      {"Observation"},
+				"membership":    {"Observation"},
+				"duplicate":     {"Observation"},
+				"reversed":      {"Observation"},
+				"swapped":       {"CasePair"},
+			},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -146,10 +159,9 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
 
 	// Replay facts (static witness replay and alternative-answer simulation).
-	add(FactClassReplay, "admits", "Observation", "CandidateKind")
+	add(FactClassReplay, "admits", "T", "CandidateKind")
 	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
 	add(FactClassReplay, "accepts_sequence", "Test", "Value")
-	add(FactClassReplay, "accepts_pair", "CasePair", "PairSubstitute")
 	add(FactClassReplay, "accepts_family", "Family", "FamilySubstitute")
 	add(FactClassReplay, "accepts_effect", "Test", "Operation", "EffectSubstitute")
 	add(FactClassReplay, "accepts_comparison", "Test", "Check", "ComparisonSubstitute")
@@ -341,10 +353,9 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("unknown_reaches", qUnknown, "value_flow", "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 
 	// What alternative answers pass
-	doc("admits", qAlt, "checks", "All modeled checks on the isolated observation accept a typed candidate from the named generator.", "observation is not isolated, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty")
+	doc("admits", qAlt, "checks", "All modeled checks on the isolated observation or case pair accept a typed candidate from the named generator.", "subject is not isolated or supported, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty")
 	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
 	doc("accepts_sequence", qAlt, "checks", "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
-	doc("accepts_pair", qAlt, "declared_rows", "Pair of test cases still passes when outputs are constant or swapped.", "pair constraints cannot be lowered or replayed")
 	doc("accepts_family", qAlt, "declared_rows", "All cases in a test family still pass under one shared substitute.", "family constraints cannot be lowered or replayed")
 	doc("accepts_effect", qAlt, "value_flow", "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
 	doc("accepts_comparison", qAlt, "checks", "Comparison check still passes when both operands are missing/null.", "comparison operands cannot be replayed")

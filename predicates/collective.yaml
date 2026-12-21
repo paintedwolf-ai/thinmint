@@ -23,4 +23,4 @@ predicates:
     - call: [family.compatible, p]
     - fact: [varying_input, p.left, p.right]
     - fact: [equivalent_domain, p.left, p.right]
-    - fact: [accepts_pair, p, swapped]
+    - fact: [admits, p, swapped]

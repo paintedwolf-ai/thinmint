@@ -244,6 +244,19 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, gr
 	return answer{}, graph.Span{}, query.Unknown
 }
 
+// evalAdmitsPair replays a CasePair candidate mode using the shared constraint
+// domain. Unsupported modes or incomplete/unmodeled pairs return query.Unknown
+// so both positive and negated polarity stay sound.
+func evalAdmitsPair(p *casePair, mode string) (answer, query.Truth) {
+	if p == nil || mode != "swapped" {
+		return answer{}, query.Unknown
+	}
+	if ans, ok := swapped(p); ok {
+		return ans, query.True
+	}
+	return answer{}, query.Unknown
+}
+
 type provenAnswer struct {
 	op         string
 	obsID      string

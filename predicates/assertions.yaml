@@ -210,7 +210,7 @@ predicates:
   where:
     all:
     - call: [family.compatible, p]
-    - fact: [accepts_pair, p, swapped]
+    - fact: [admits, p, swapped]
 - name: check.guarded_message
   params: [{t: Test}, {c: Check}]
   where:

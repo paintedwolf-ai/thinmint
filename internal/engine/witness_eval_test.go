@@ -480,3 +480,184 @@ func TestDomainReplayMixedUnknownAndFalseOrderIndependence(t *testing.T) {
 		t.Fatalf("[True, Unknown]: got %s, want Unknown", got)
 	}
 }
+
+func TestAdmitsChoiceSubjectsCompileValidationAndPairPolarity(t *testing.T) {
+	reg := Registry()
+	invalidRules := []struct {
+		name string
+		yaml string
+	}{
+		{
+			name: "test_with_swapped",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_TEST_SWAPPED
+  title: Invalid test subject
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, test, swapped]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`,
+		},
+		{
+			name: "observation_with_swapped",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_OBS_SWAPPED
+  title: Invalid observation mode
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, swapped]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`,
+		},
+		{
+			name: "case_pair_with_empty",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_PAIR_EMPTY
+  title: Invalid pair mode
+  scope: family
+  severity: low
+  claim: admits
+  select:
+    from: family.pairs
+    as: item
+    where:
+      fact: [admits, item, empty]
+  witness: case_matrix
+  risk: probe
+  advice: probe
+`,
+		},
+	}
+	for _, tc := range invalidRules {
+		if _, err := query.Compile([]query.Source{{Name: tc.name + ".yaml", Data: []byte(tc.yaml)}}, reg); err == nil {
+			t.Fatalf("%s: expected compile error for mismatched subject/mode, got nil", tc.name)
+		}
+	}
+
+	// Valid CasePair swapped rules (both positive and negated polarity) compile and preserve Unknown.
+	const pairRules = `schema: thinmint.rules/v1
+rules:
+- id: PAIR_POS
+  title: Pair admits swapped
+  scope: family
+  severity: low
+  claim: admits
+  select:
+    from: family.pairs
+    as: item
+    where:
+      fact: [admits, item, swapped]
+  witness: case_matrix
+  risk: probe
+  advice: probe
+- id: PAIR_NEG
+  title: Pair rejects swapped
+  scope: family
+  severity: low
+  claim: admits
+  select:
+    from: family.pairs
+    as: item
+    where:
+      not:
+        fact: [admits, item, swapped]
+  witness: case_matrix
+  risk: probe
+  advice: probe
+`
+	plan, err := query.Compile([]query.Source{{Name: "pair.yaml", Data: []byte(pairRules)}}, reg)
+	if err != nil {
+		t.Fatalf("compile pair rules: %v", err)
+	}
+
+	// Construct interchangeable, distinct-exact, and unresolved-helper CasePairs.
+	opA := &graph.Operation{Name: "score", Production: true, Target: "prod.score"}
+	opB := &graph.Operation{Name: "score", Production: true, Target: "prod.score"}
+	valA := &graph.Value{Kind: "call", Name: "score", Type: "number", Origin: opA}
+	valB := &graph.Value{Kind: "call", Name: "score", Type: "number", Origin: opB}
+	opA.Results = []*graph.Value{valA}
+	opB.Results = []*graph.Value{valB}
+
+	testSwapA := &graph.Test{
+		Name:       "test_a",
+		Operations: []*graph.Operation{opA},
+		Checks:     []*graph.Check{{Kind: "gt", Operands: []*graph.Value{valA, {Kind: "number", Raw: "0"}}}},
+	}
+	testSwapB := &graph.Test{
+		Name:       "test_b",
+		Operations: []*graph.Operation{opB},
+		Checks:     []*graph.Check{{Kind: "gt", Operands: []*graph.Value{valB, {Kind: "number", Raw: "0"}}}},
+	}
+	testExactB := &graph.Test{
+		Name:       "test_exact_b",
+		Operations: []*graph.Operation{opB},
+		Checks:     []*graph.Check{{Kind: "equal", Operands: []*graph.Value{valB, {Kind: "number", Raw: "7"}}}},
+	}
+	testUnresB := &graph.Test{
+		Name:       "test_unres_b",
+		Operations: []*graph.Operation{opB},
+		Checks:     []*graph.Check{{Kind: "gt", Operands: []*graph.Value{valB, {Kind: "number", Raw: "0"}}}},
+		Unresolved: true,
+		Unknowns:   []graph.Unknown{{Extent: graph.DeclarationExtent, Reason: "unresolved helper"}},
+	}
+
+	evalPair := func(ruleID string, aTest, bTest *graph.Test) query.Truth {
+		t.Helper()
+		a := newArena()
+		fam := []*graph.Test{aTest, bTest}
+		famNode := a.make("Family", &fam)
+		pairNode := a.make("CasePair", &casePair{a: aTest, b: bTest})
+		famNode.Fields["pairs"] = []*node{pairNode}
+		tr, err := plan.TraceRule(ruleID, "family", fields{"family": famNode}, a.fact)
+		if err != nil {
+			t.Fatalf("TraceRule(%s): %v", ruleID, err)
+		}
+		if len(tr.Bindings) != 1 {
+			t.Fatalf("%s: expected 1 binding, got %d", ruleID, len(tr.Bindings))
+		}
+		return tr.Bindings[0].Truth
+	}
+
+	// 1. Interchangeable pair: positive True, negated False.
+	if got := evalPair("PAIR_POS", testSwapA, testSwapB); got != query.True {
+		t.Fatalf("interchangeable PAIR_POS: got %s, want True", got)
+	}
+	if got := evalPair("PAIR_NEG", testSwapA, testSwapB); got != query.False {
+		t.Fatalf("interchangeable PAIR_NEG: got %s, want False", got)
+	}
+	// 2. Non-interchangeable exact pair: non-exhaustive search stays Unknown under both polarities.
+	if got := evalPair("PAIR_POS", testSwapA, testExactB); got != query.Unknown {
+		t.Fatalf("exact PAIR_POS: got %s, want Unknown", got)
+	}
+	if got := evalPair("PAIR_NEG", testSwapA, testExactB); got != query.Unknown {
+		t.Fatalf("exact PAIR_NEG: got %s, want Unknown", got)
+	}
+	// 3. Unresolved helper on either side: stays Unknown under both polarities.
+	if got := evalPair("PAIR_POS", testSwapA, testUnresB); got != query.Unknown {
+		t.Fatalf("unresolved PAIR_POS: got %s, want Unknown", got)
+	}
+	if got := evalPair("PAIR_NEG", testSwapA, testUnresB); got != query.Unknown {
+		t.Fatalf("unresolved PAIR_NEG: got %s, want Unknown", got)
+	}
+	// 4. Unsupported mode on CasePair directly returns Unknown.
+	if _, got := evalAdmitsPair(&casePair{a: testSwapA, b: testSwapB}, "empty"); got != query.Unknown {
+		t.Fatalf("unsupported pair mode: got %s, want Unknown", got)
+	}
+}

@@ -439,6 +439,8 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			v.fail("%s needs %d operands", e.name, len(sig))
 		}
 		generic := ""
+		var subArg *syntax
+		subName := ""
 		for i, want := range sig {
 			x := a[i+1]
 			if choices, ok := b.c.reg.Choices[want]; ok {
@@ -446,6 +448,7 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 				if !slices.Contains(choices, sub) {
 					x.fail("invalid substitute %s", sub)
 				}
+				subArg, subName = x, sub
 				e.args = append(e.args, &expression{op: "substitute", name: sub, span: x.Span})
 				continue
 			}
@@ -463,6 +466,13 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 				x.fail("%s operand %d needs %s, got %s", e.name, i+1, want, typ)
 			}
 			e.args = append(e.args, ref)
+		}
+		if subArg != nil && generic != "" {
+			if byChoice := b.c.reg.ChoiceSubjects[e.name]; byChoice != nil {
+				if allowed := byChoice[subName]; len(allowed) > 0 && !slices.Contains(allowed, generic) {
+					subArg.fail("%s with %s requires %s, got %s", e.name, subName, strings.Join(allowed, " or "), generic)
+				}
+			}
 		}
 	default:
 		s.fail("unknown expression operator %q", op)

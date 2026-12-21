@@ -483,18 +483,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 		}
 	case *casePair:
-		mode := x[1].(string)
-		var value answer
-		var ok bool
-		switch mode {
-		case "constant":
-			value, ok = common([]*graph.Test{v.a, v.b})
-		case "swapped":
-			value, ok = swapped(v)
-		}
-		if ok {
-			a.answers[name+":"+n.ID+mode] = value
-			return query.True
+		if name == "admits" {
+			mode := x[1].(string)
+			ans, tr := evalAdmitsPair(v, mode)
+			if tr == query.True {
+				a.answers[name+":"+n.ID+mode] = ans
+			}
+			return tr
 		}
 	case *change:
 		val, ok := literal(other.(*graph.Value))

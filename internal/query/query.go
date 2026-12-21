@@ -14,12 +14,13 @@ type FactMeta struct {
 }
 
 type Registry struct {
-	Choices   map[string][]string
-	Fields    map[string]map[string]string
-	Scopes    map[string]map[string]string
-	Facts     map[string][]string
-	FactDocs  map[string]FactMeta
-	Witnesses map[string][]string
+	Choices        map[string][]string
+	ChoiceSubjects map[string]map[string][]string
+	Fields         map[string]map[string]string
+	Scopes         map[string]map[string]string
+	Facts          map[string][]string
+	FactDocs       map[string]FactMeta
+	Witnesses      map[string][]string
 }
 
 // Example is an inline inert test case carried by a rule.

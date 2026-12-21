@@ -122,14 +122,13 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
-#### 2. Replay Facts (13)
+#### 2. Replay Facts (12)
 
 | Fact | Signature | Unknown & Definite-False Semantics |
 | --- | --- | --- |
-| `admits` | `(Observation, CandidateKind)` | For exhaustive finite generators (`empty`, `zero`, `one`, `false`, `argument_echo` with `<=256` literal call arguments), returns `true` when a typed candidate passes every modeled check on an isolated observation, definite `false` when every in-domain candidate is definitively rejected, and `unknown` when the observation is not isolated, subject type is unresolved/incompatible, a check is unmodeled, or the candidate search is empty, non-exhaustive, or budget-bounded (`>4096` bytes). For non-exhaustive or untyped generators (`constant`, `membership`, `duplicate`, `reversed`), returns `true` when a candidate passes and `unknown` otherwise (or `false` for typed `duplicate`/`reversed` when definitively rejected). |
+| `admits` | `(T, CandidateKind)` | For exhaustive finite `Observation` generators (`empty`, `zero`, `one`, `false`, `argument_echo` with `<=256` literal call arguments), returns `true` when a typed candidate passes every modeled check on an isolated observation, definite `false` when every in-domain candidate is definitively rejected, and `unknown` when the observation is not isolated, subject type is unresolved/incompatible, a check is unmodeled, or the candidate search is empty, non-exhaustive, or budget-bounded (`>4096` bytes). For non-exhaustive or untyped generators (`constant`, `membership`, `duplicate`, `reversed` on `Observation`, and `swapped` on `CasePair`), returns `true` when a candidate passes and `unknown` otherwise (or `false` for typed `duplicate`/`reversed` when `initial` passes and `changed` is definitively rejected). |
 | `accepts_iteration` | `(Test, Loop)` | `true` when constant-iteration proof succeeds; `unknown` otherwise |
 | `accepts_sequence` | `(Test, Value)` | `true` when sequence replacement passes all checks; `unknown` otherwise |
-| `accepts_pair` | `(CasePair, PairSubstitute)` | `true` when constant/swapped pair replay succeeds; `unknown` otherwise |
 | `accepts_family` | `(Family, FamilySubstitute)` | `true` when family substitute satisfies all cases; `unknown` otherwise |
 | `accepts_effect` | `(Test, Operation, EffectSubstitute)` | `true` when omitting write passes all checks; `unknown` otherwise |
 | `accepts_comparison` | `(Test, Check, ComparisonSubstitute)` | `true` when `both_missing` passes comparison; `unknown` otherwise |

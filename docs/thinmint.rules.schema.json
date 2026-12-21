@@ -252,25 +252,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "accepts_pair"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "constant",
-                    "swapped"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "accepts_sequence"
                 },
                 {
@@ -302,7 +283,8 @@
                     "constant",
                     "membership",
                     "duplicate",
-                    "reversed"
+                    "reversed",
+                    "swapped"
                   ]
                 }
               ],
