@@ -219,7 +219,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return tr
 		case "accepts_empty_collection":
-			ans, res := acceptsEmptyCollection(a, v, other.(*graph.Value))
+			ans, res := acceptsEmptyCollection(a.depends, v, other.(*graph.Value))
 			if res == query.True {
 				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
 			}

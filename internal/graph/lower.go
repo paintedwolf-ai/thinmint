@@ -493,7 +493,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					e.body = sub(c)
 				}
 			case "catch_block":
-				param, scope := inspectCatch(b, c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
@@ -518,7 +518,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "rescue":
-				param, scope := inspectCatch(b, c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
@@ -587,7 +587,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause", "catch_block":
-				param, scope := inspectCatch(b, c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
@@ -637,7 +637,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "raise_statement", "throw_statement", "throw_expression":
 		e.op = "throw"
 		e.args = b.terms(children(n), 0)
-		e.variant = raiseEventVariant(b, n)
+		if n.NamedChildCount() == 0 {
+			e.variant = "rethrow"
+		} else if b.lang == "py" {
+			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
+				e.variant = "exception"
+			}
+		}
 	case "control_transfer_statement":
 		kw := ""
 		if n.ChildCount() > 0 {
@@ -657,7 +663,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			return nil
 		}
 	case "assert_statement":
-		lowerAssertStatement(b, n, add)
+		addThrow := func(ev event) {
+			if ev.op == "check" {
+				ev.throws = true
+			}
+			add(ev)
+		}
+		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
+			addThrow(chain)
+			return events
+		}
+		b.predicates(n.NamedChild(0), false, addThrow)
 		return events
 	case "macro_invocation":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {

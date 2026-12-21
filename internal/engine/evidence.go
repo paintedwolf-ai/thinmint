@@ -259,7 +259,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					t := a.byID[step.Args[0]].Data.(*graph.Test)
 					val := a.byID[step.Args[1]].Data.(*graph.Value)
 					for _, l := range t.Loops {
-						if loopEmptyBehavior(a, l.Guard, val) == loopEmptyOnEmpty {
+						if loopEmptyBehavior(a.depends, l.Guard, val) == loopEmptyOnEmpty {
 							related(l.Span)
 							for _, c := range l.Checks {
 								related(c.Span)

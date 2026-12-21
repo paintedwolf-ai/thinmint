@@ -19,7 +19,9 @@ const (
 // check iterates or universally quantifies over v, no iterator over v fails
 // when v is empty, and every modeled check on v still holds when v is empty.
 // Any unmodeled or uncertain constraint yields Unknown.
-func acceptsEmptyCollection(a *arena, t *graph.Test, v *graph.Value) (answer, query.Truth) {
+type valueDepends func(from, on *graph.Value) query.Truth
+
+func acceptsEmptyCollection(depends valueDepends, t *graph.Test, v *graph.Value) (answer, query.Truth) {
 	if t == nil || v == nil || t.Skipped || v.Unknown {
 		return answer{}, query.Unknown
 	}
@@ -40,7 +42,7 @@ func acceptsEmptyCollection(a *arena, t *graph.Test, v *graph.Value) (answer, qu
 
 	skipped := map[*graph.Check]bool{}
 	for _, l := range t.Loops {
-		switch loopEmptyBehavior(a, l.Guard, v) {
+		switch loopEmptyBehavior(depends, l.Guard, v) {
 		case loopRaisesOnEmpty:
 			return answer{}, query.False
 		case loopUnknownOnEmpty:
@@ -59,7 +61,7 @@ func acceptsEmptyCollection(a *arena, t *graph.Test, v *graph.Value) (answer, qu
 			continue
 		}
 		if c.Kind == "condition" || c.Kind == "inert" {
-			dep := checkDepends(a, c, v)
+			dep := checkDepends(depends, c, v)
 			if dep != query.False {
 				return answer{}, query.Unknown
 			}
@@ -80,7 +82,7 @@ func acceptsEmptyCollection(a *arena, t *graph.Test, v *graph.Value) (answer, qu
 				return answer{}, query.Unknown
 			}
 		}
-		dep := checkDepends(a, c, v)
+		dep := checkDepends(depends, c, v)
 		if dep == query.False {
 			continue
 		}
@@ -105,7 +107,7 @@ func acceptsEmptyCollection(a *arena, t *graph.Test, v *graph.Value) (answer, qu
 	return empty, query.True
 }
 
-func loopEmptyBehavior(a *arena, guard, v *graph.Value) emptyLoopOutcome {
+func loopEmptyBehavior(depends valueDepends, guard, v *graph.Value) emptyLoopOutcome {
 	if guard == nil || v == nil {
 		return loopIndependent
 	}
@@ -145,11 +147,11 @@ func loopEmptyBehavior(a *arena, guard, v *graph.Value) emptyLoopOutcome {
 			return loopUnknownOnEmpty
 		}
 	case graph.IteratorUnknown:
-		if a.depends(guard, v) != query.False {
+		if depends(guard, v) != query.False {
 			return loopUnknownOnEmpty
 		}
 	}
-	dep := a.depends(guard, v)
+	dep := depends(guard, v)
 	if dep == query.False {
 		return loopIndependent
 	}
@@ -212,10 +214,10 @@ func universal(c *graph.Check) query.Truth {
 	return truth((v.Name == "all") == positive)
 }
 
-func checkDepends(a *arena, c *graph.Check, v *graph.Value) query.Truth {
+func checkDepends(depends valueDepends, c *graph.Check, v *graph.Value) query.Truth {
 	res := query.False
 	for _, op := range c.Operands {
-		switch a.depends(op, v) {
+		switch depends(op, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:
@@ -223,7 +225,7 @@ func checkDepends(a *arena, c *graph.Check, v *graph.Value) query.Truth {
 		}
 	}
 	for _, ctrl := range c.Controls {
-		switch a.depends(ctrl, v) {
+		switch depends(ctrl, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:

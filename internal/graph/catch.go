@@ -33,7 +33,7 @@ func catchScopeVariant(s catchScope) string {
 	}
 }
 
-func inspectCatch(b *builder, c *node) (param string, scope catchScope) {
+func (b *builder) inspectCatch(c *node) (param string, scope catchScope) {
 	if b.adapter.catchClause != nil {
 		return b.adapter.catchClause(b, c)
 	}
@@ -50,7 +50,7 @@ func cleanCatchType(raw string) string {
 	return s
 }
 
-func pythonRaiseIsExceptionSubclass(b *builder, expr *node) bool {
+func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
 	if expr == nil {
 		return false
 	}
@@ -66,30 +66,6 @@ func pythonRaiseIsExceptionSubclass(b *builder, expr *node) bool {
 		return true
 	}
 	return isKnownNarrowPythonBuiltin(builtin) && builtin != "SystemExit" && builtin != "KeyboardInterrupt" && builtin != "GeneratorExit"
-}
-
-func raiseEventVariant(b *builder, n *node) string {
-	if n.NamedChildCount() == 0 {
-		return "rethrow"
-	}
-	if b.lang == "py" && pythonRaiseIsExceptionSubclass(b, n.NamedChild(0)) {
-		return "exception"
-	}
-	return ""
-}
-
-func lowerAssertStatement(b *builder, n *node, add func(event)) {
-	addThrow := func(ev event) {
-		if ev.op == "check" {
-			ev.throws = true
-		}
-		add(ev)
-	}
-	if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
-		addThrow(chain)
-		return
-	}
-	b.predicates(n.NamedChild(0), false, addThrow)
 }
 
 func pythonCatchClause(b *builder, c *node) (string, catchScope) {
