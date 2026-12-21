@@ -614,7 +614,6 @@ rules:
 		Name:       "test_unres_b",
 		Operations: []*graph.Operation{opB},
 		Checks:     []*graph.Check{{Kind: "gt", Operands: []*graph.Value{valB, {Kind: "number", Raw: "0"}}}},
-		Unresolved: true,
 		Unknowns:   []graph.Unknown{{Extent: graph.DeclarationExtent, Reason: "unresolved helper"}},
 	}
 
