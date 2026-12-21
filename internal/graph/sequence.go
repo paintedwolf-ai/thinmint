@@ -7,6 +7,7 @@ type ShapeKind uint8
 const (
 	unknownShape ShapeKind = iota
 	SequenceLiteral
+	MappingLiteral
 	IndexAccess
 	sharedReference
 )
@@ -19,6 +20,8 @@ func (s source) shape(n *node) ShapeKind {
 		}
 	case "list":
 		return SequenceLiteral
+	case "dictionary":
+		return MappingLiteral
 	case "array_expression":
 		if field(n, "length") == nil {
 			return SequenceLiteral

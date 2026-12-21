@@ -122,6 +122,39 @@ func javaAdapter() *adapter {
 			return b.javaLowerCall(u, n, add)
 		},
 
+		stdType: func(s source, _ *node, raw string) StdKind {
+			return javaStandardType(s, raw)
+		},
+
+		normalizeCall: func(s source, n, _ *node, t *term, _ int) {
+			obj := field(n, "object")
+			if obj == nil {
+				return
+			}
+			owner := s.text(obj)
+			method := s.text(field(n, "name"))
+			if owner == "" || method == "" || s.localShadow[owner] {
+				return
+			}
+			pkg, simple, ok := javaResolveStdClass(s, owner)
+			if !ok {
+				return
+			}
+			if pkg == "java.util" {
+				switch simple + "." + method {
+				case "List.of", "List.copyOf", "Set.of", "Set.copyOf", "Map.of", "Map.copyOf",
+					"Arrays.asList", "Collections.emptyList", "Collections.emptySet", "Collections.emptyMap",
+					"Collections.singletonList", "Collections.singleton", "Collections.singletonMap":
+					t.stdKind = StdCollection
+				}
+			} else if pkg == "java.lang" && simple == "String" {
+				switch method {
+				case "valueOf", "format", "join":
+					t.stdKind = StdText
+				}
+			}
+		},
+
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -141,6 +174,22 @@ func javaAdapter() *adapter {
 			return nil
 		},
 
+		validSizeReceiver: func(v, target *Value) bool {
+			if target == nil || target.Unknown {
+				return false
+			}
+			if v.Kind == "member" && v.Name == "length" {
+				return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
+			}
+			if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
+				return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
+			}
+			if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
+				return target.StdKind == StdCollection
+			}
+			return false
+		},
+
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -155,4 +204,73 @@ func javaAdapter() *adapter {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".getMessage") || strings.HasSuffix(v.Name, ".toString")) && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
+}
+
+func javaLangTextType(simple string) bool {
+	switch simple {
+	case "String", "StringBuilder", "StringBuffer", "CharSequence":
+		return true
+	}
+	return false
+}
+
+func javaUtilCollectionType(simple string) bool {
+	switch simple {
+	case "List", "ArrayList", "LinkedList",
+		"Set", "HashSet", "LinkedHashSet", "TreeSet", "EnumSet",
+		"Map", "HashMap", "LinkedHashMap", "TreeMap",
+		"Collection", "Queue", "Deque", "ArrayDeque", "PriorityQueue", "Stack", "Vector":
+		return true
+	}
+	return false
+}
+
+func javaResolveStdClass(s source, name string) (string, string, bool) {
+	if name == "" {
+		return "", "", false
+	}
+	if dot := strings.LastIndex(name, "."); dot > 0 {
+		return name[:dot], name[dot+1:], true
+	}
+	if s.javaImports == nil || s.javaImports.localTypes[name] {
+		return "", "", false
+	}
+	if fqn, ok := s.javaImports.types[name]; ok {
+		if fqn == "" {
+			return "", "", false
+		}
+		if dot := strings.LastIndex(fqn, "."); dot > 0 {
+			return fqn[:dot], fqn[dot+1:], true
+		}
+		return "", "", false
+	}
+	if javaLangTextType(name) {
+		return "java.lang", name, true
+	}
+	return "", "", false
+}
+
+func javaStandardType(s source, raw string) StdKind {
+	t := strings.TrimSpace(raw)
+	if t == "" {
+		return StdNone
+	}
+	if strings.HasSuffix(t, "[]") {
+		return StdArray
+	}
+	base := stripTypeGenerics(t)
+	pkg, simple, ok := javaResolveStdClass(s, base)
+	if !ok {
+		return StdNone
+	}
+	if pkg == "java.lang" && javaLangTextType(simple) {
+		return StdText
+	}
+	if pkg == "java.util" && javaUtilCollectionType(simple) {
+		return StdCollection
+	}
+	if pkg == "java.util.concurrent" && (simple == "CopyOnWriteArrayList" || simple == "ConcurrentHashMap") {
+		return StdCollection
+	}
+	return StdNone
 }

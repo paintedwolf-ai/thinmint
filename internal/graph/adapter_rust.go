@@ -335,6 +335,10 @@ func rustAdapter() *adapter {
 			return 0, false
 		},
 
+		stdType: func(s source, n *node, raw string) StdKind {
+			return rustStandardType(s, n, raw)
+		},
+
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && v.Name == ".len" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -383,4 +387,160 @@ func rustIsTest(s source, n *node) bool {
 		}
 	}
 	return false
+}
+
+func rustShadowsPrelude(s source, n *node, name string) bool {
+	if n == nil || name == "" {
+		return false
+	}
+	for scope := n.Parent(); scope != nil; scope = scope.Parent() {
+		switch kind(scope) {
+		case "block", "declaration_list", "source_file":
+			for _, stmt := range children(scope) {
+				switch kind(stmt) {
+				case "struct_item", "enum_item", "type_item", "trait_item", "union_item":
+					if s.text(field(stmt, "name")) == name {
+						return true
+					}
+				case "use_declaration":
+					if arg := field(stmt, "argument"); arg != nil && rustUseShadows(s, arg, "", name) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func rustJoinPath(prefix, part string) string {
+	part = strings.TrimSpace(strings.TrimPrefix(part, "::"))
+	if prefix == "" {
+		return part
+	}
+	if part == "" || part == "self" {
+		return prefix
+	}
+	return prefix + "::" + part
+}
+
+func rustIsStdPreludePath(full, name string) bool {
+	full = strings.TrimPrefix(strings.TrimSpace(full), "::")
+	switch name {
+	case "Vec":
+		return full == "std::vec::Vec" || full == "alloc::vec::Vec" || full == "std::prelude::v1::Vec"
+	case "String":
+		return full == "std::string::String" || full == "alloc::string::String" || full == "std::prelude::v1::String"
+	}
+	return false
+}
+
+func rustIsStdPreludeWildcard(prefix string) bool {
+	p := strings.TrimPrefix(strings.TrimSpace(prefix), "::")
+	return p == "std::prelude::v1" || p == "std::prelude::rust_2015" || p == "std::prelude::rust_2018" || p == "std::prelude::rust_2021" || p == "std::prelude::rust_2024"
+}
+
+func rustUseShadows(s source, arg *node, prefix, name string) bool {
+	if arg == nil {
+		return false
+	}
+	switch kind(arg) {
+	case "scoped_identifier":
+		bound := s.text(field(arg, "name"))
+		if bound != name {
+			return false
+		}
+		full := rustJoinPath(prefix, s.text(arg))
+		return !rustIsStdPreludePath(full, name)
+	case "identifier":
+		bound := s.text(arg)
+		if bound != name {
+			return false
+		}
+		full := rustJoinPath(prefix, bound)
+		return !rustIsStdPreludePath(full, name)
+	case "self":
+		if prefix == "" {
+			return false
+		}
+		bound := prefix
+		if idx := strings.LastIndex(bound, "::"); idx >= 0 {
+			bound = bound[idx+2:]
+		}
+		if bound != name {
+			return false
+		}
+		return !rustIsStdPreludePath(prefix, name)
+	case "use_as_clause":
+		alias := s.text(field(arg, "alias"))
+		if alias != name {
+			return false
+		}
+		full := rustJoinPath(prefix, s.text(field(arg, "path")))
+		return !rustIsStdPreludePath(full, name)
+	case "scoped_use_list":
+		next := rustJoinPath(prefix, s.text(field(arg, "path")))
+		return rustUseShadows(s, field(arg, "list"), next, name)
+	case "use_list":
+		for _, item := range children(arg) {
+			if rustUseShadows(s, item, prefix, name) {
+				return true
+			}
+		}
+		return false
+	case "use_wildcard":
+		// A wildcard import from a non-prelude module may bring a same-named
+		// type into scope; abstain rather than assuming the prelude binding.
+		base := prefix
+		if pathNode := arg.NamedChild(0); pathNode != nil {
+			base = rustJoinPath(prefix, s.text(pathNode))
+		}
+		return !rustIsStdPreludeWildcard(base)
+	}
+	return false
+}
+
+func rustStandardType(s source, n *node, raw string) StdKind {
+	t := strings.TrimSpace(raw)
+	for {
+		if strings.HasPrefix(t, "&") {
+			t = strings.TrimSpace(strings.TrimPrefix(t, "&"))
+			if strings.HasPrefix(t, "'") {
+				if sp := strings.IndexByte(t, ' '); sp > 0 {
+					t = strings.TrimSpace(t[sp+1:])
+				}
+			}
+			t = strings.TrimSpace(strings.TrimPrefix(t, "mut "))
+			continue
+		}
+		break
+	}
+	if t == "" {
+		return StdNone
+	}
+	if t == "str" {
+		return StdText
+	}
+	if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+		return StdCollection
+	}
+	base := stripTypeGenerics(strings.TrimPrefix(t, "::"))
+	switch base {
+	case "std::string::String", "alloc::string::String":
+		return StdText
+	case "std::vec::Vec", "alloc::vec::Vec",
+		"std::collections::HashMap", "std::collections::HashSet",
+		"std::collections::BTreeMap", "std::collections::BTreeSet",
+		"std::collections::VecDeque", "std::collections::LinkedList", "std::collections::BinaryHeap":
+		return StdCollection
+	case "String":
+		if !rustShadowsPrelude(s, n, "String") {
+			return StdText
+		}
+	case "Vec":
+		if !rustShadowsPrelude(s, n, "Vec") {
+			return StdCollection
+		}
+	}
+	return StdNone
 }
