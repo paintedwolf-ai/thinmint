@@ -417,9 +417,9 @@ rules:
     as: item
     where:
       all:
-      - call: [check.reachable, test, item]
       - not:
           fact: [tracked_expectation, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
   advice: Commit the expected snapshot file or replace it with an explicit inline assertion.

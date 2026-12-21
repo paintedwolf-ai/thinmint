@@ -3,11 +3,13 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 const fm02ReachabilityProbeRules = `schema: thinmint.rules/v1
@@ -1035,5 +1037,100 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
 			}
 		})
+	}
+}
+
+// TestFM02LateQualifyingCheckWithManyIrrelevantChecks verifies that cheap
+// necessary shape checks and direct Check.regions traversal prevent irrelevant
+// checks from exhausting the tuple budget before a late qualifying check is
+// reached, paired with single-variable controls verified via structured
+// ExplainRule traces (BudgetExhausted and decisive late binding).
+func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
+	var prefix strings.Builder
+	prefix.WriteString("import pytest\n\ndef test_late_check(flag):\n    x = compute(1)\n")
+	for i := 0; i < 60; i++ {
+		prefix.WriteString("    if flag:\n        assert x == 1\n")
+	}
+
+	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n        step_b()\n"
+	// Single-variable control A: change ONLY exception type (Exception -> ValueError), keeping both calls.
+	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        step_a()\n        step_b()\n"
+	// Single-variable control B: change ONLY call count (2 calls -> 1 call), keeping broad Exception.
+	singleCallSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n"
+
+	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
+		t.Helper()
+		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"test_late.py": src})
+		plan, err := compile("", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := engine.Options{
+			Severity:    "low",
+			Workers:     1,
+			Diagnostics: true,
+			Frameworks:  frameworks.Builtin(),
+		}
+		rep, err := engine.Scan(plan, opts)
+		if err != nil {
+			t.Fatalf("%s scan: %v", name, err)
+		}
+		why, err := engine.ExplainRule(plan, opts, ruleID, "test_late.py::test_late_check")
+		if err != nil {
+			t.Fatalf("%s explain %s: %v", name, ruleID, err)
+		}
+		return rep, why
+	}
+
+	// Positive: late T626 fires with no budget exhaustion and all 61 checks evaluated.
+	posRep, posWhy := scanAndExplain("late_pos", posSrc, "T626")
+	requireSingleTest(t, "late_pos", posRep, true)
+	if posWhy.BudgetExhausted {
+		t.Errorf("late_pos: expected BudgetExhausted=false for T626")
+	}
+	if len(posWhy.Bindings) != 61 {
+		t.Fatalf("late_pos: expected 61 evaluated bindings (60 irrelevant + 1 late), got %d", len(posWhy.Bindings))
+	}
+	lastPos := posWhy.Bindings[len(posWhy.Bindings)-1]
+	if lastPos.BudgetExhausted || lastPos.Truth != query.True {
+		t.Errorf("late_pos: expected late binding Truth=True without budget exhaustion, got %+v", lastPos)
+	}
+	if !hasRule(posRep, "T626") {
+		t.Errorf("late_pos: expected late qualifying T626 finding")
+	}
+
+	// Control A: narrow exception type only -> T626 clears on decisive broad_failure,
+	// while T627 still fires on the same late check (proving it was reached).
+	narrowRep, narrowWhy := scanAndExplain("late_narrow_exc", narrowExcSrc, "T626")
+	requireSingleTest(t, "late_narrow_exc", narrowRep, true)
+	if narrowWhy.BudgetExhausted {
+		t.Errorf("late_narrow_exc: expected BudgetExhausted=false for T626")
+	}
+	if len(narrowWhy.Bindings) != 61 {
+		t.Fatalf("late_narrow_exc: expected 61 evaluated bindings, got %d", len(narrowWhy.Bindings))
+	}
+	lastNarrow := narrowWhy.Bindings[len(narrowWhy.Bindings)-1]
+	if lastNarrow.BudgetExhausted || lastNarrow.Truth != query.False || lastNarrow.Decisive == nil || lastNarrow.Decisive.Op != "broad_failure" {
+		t.Errorf("late_narrow_exc: expected late binding Truth=False with decisive broad_failure, got %+v", lastNarrow)
+	}
+	if hasRule(narrowRep, "T626") || !hasRule(narrowRep, "T627") {
+		t.Errorf("late_narrow_exc: expected T626 clear and T627 match on late check")
+	}
+
+	// Control B: single call only -> T626 clears on decisive competing_failure.
+	singleRep, singleWhy := scanAndExplain("late_single_call", singleCallSrc, "T626")
+	requireSingleTest(t, "late_single_call", singleRep, true)
+	if singleWhy.BudgetExhausted {
+		t.Errorf("late_single_call: expected BudgetExhausted=false for T626")
+	}
+	if len(singleWhy.Bindings) != 61 {
+		t.Fatalf("late_single_call: expected 61 evaluated bindings, got %d", len(singleWhy.Bindings))
+	}
+	lastSingle := singleWhy.Bindings[len(singleWhy.Bindings)-1]
+	if lastSingle.BudgetExhausted || lastSingle.Truth != query.False || lastSingle.Decisive == nil || lastSingle.Decisive.Op != "competing_failure" {
+		t.Errorf("late_single_call: expected late binding Truth=False with decisive competing_failure, got %+v", lastSingle)
+	}
+	if hasRule(singleRep, "T626") || hasRule(singleRep, "T627") {
+		t.Errorf("late_single_call: expected both T626 and T627 to clear")
 	}
 }

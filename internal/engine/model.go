@@ -90,6 +90,9 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Check", v)
 		n.Fields["operands"] = many(a, v.Operands)
 		n.Fields["controls"] = many(a, v.Controls)
+		if owner := a.checkOwner[v]; owner != nil {
+			n.Fields["regions"] = many(a, owner.EnclosingRegions(v))
+		}
 		n.Fields["slice"] = a.project(v, "all", slices.Concat(v.Operands, v.Controls))
 		if len(v.Operands) > 0 {
 			a.field(n, "subject", v.Operands[0])

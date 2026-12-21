@@ -15,7 +15,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Case`  checks []Check, operations []Operation, parameters []Value
 - `CasePair`  left Case, right Case
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
-- `Check`  actual_slice Slice, controls []Value, expected Value, expected_slice Slice, message Value, operands []Value, slice Slice, subject Value
+- `Check`  actual_slice Slice, controls []Value, expected Value, expected_slice Slice, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `CheckPair`  left Check, right Check
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
