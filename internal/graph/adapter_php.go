@@ -209,8 +209,12 @@ func phpClosureCapture(b *builder, fn *node, outer captureScope) captureScope {
 				case "by_ref":
 					for _, vc := range children(uc) {
 						if kind(vc) == "variable_name" {
-							if name := b.text(vc); name != "" && outer.allowsDirect(name) {
-								byRef[name] = true
+							if name := b.text(vc); name != "" {
+								if outer.allowsDirect(name) {
+									byRef[name] = true
+								} else if outer.allowsMember(name) {
+									byVal[name] = true
+								}
 							}
 						}
 					}
