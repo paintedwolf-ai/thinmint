@@ -36,11 +36,97 @@ func hasAnyCheckOfKind(tests []*Test, kind string) bool {
 	return false
 }
 
+func hasEqualLiterals(tests []*Test, a, b string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == "equal" && len(c.Operands) >= 2 &&
+				((c.Operands[0].Raw == a && c.Operands[1].Raw == b) ||
+					(c.Operands[0].Raw == b && c.Operands[1].Raw == a)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
 	for _, x := range tests {
 		for _, c := range x.Checks {
 			if c.Kind == "equal" && len(c.Operands) >= 2 &&
 				c.Operands[0].Name == callName && c.Operands[1].Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasEqualCallSuffixLiteral(tests []*Test, suffixLower, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != "equal" || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if strings.HasSuffix(strings.ToLower(a.Name), suffixLower) && b.Raw == literal {
+				return true
+			}
+			if strings.HasSuffix(strings.ToLower(b.Name), suffixLower) && a.Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasEqualAwaitedCallLiteral(tests []*Test, callName, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != "equal" || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if a.Name == "await" && len(a.Args) == 1 && a.Args[0].Name == callName && b.Raw == literal {
+				return true
+			}
+			if a.Name == callName && b.Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isReceiverTotalMethod(name string) bool {
+	return strings.HasSuffix(name, ".total") || strings.HasSuffix(name, ".Total") || strings.HasSuffix(name, "->total")
+}
+
+func hasUnknownCall(tests []*Test, wantLower string) bool {
+	for _, x := range tests {
+		for _, u := range x.Unknowns {
+			if u.Call != nil && strings.Contains(strings.ToLower(u.Call.Name), wantLower) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasDetachedRegion(tests []*Test) bool {
+	for _, x := range tests {
+		for _, r := range x.Regions {
+			if r.Kind == "detached" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasBodyRegion(tests []*Test) bool {
+	for _, x := range tests {
+		for _, r := range x.Regions {
+			if r.Kind == "body" {
 				return true
 			}
 		}
@@ -115,7 +201,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 			return false
 		}
 		for _, op := range tests[0].Operations {
-			if op.Target != "" && op.Production && (strings.HasSuffix(op.Name, ".total") || strings.HasSuffix(op.Name, ".Total") || strings.HasSuffix(op.Name, "->total")) {
+			if op.Target != "" && op.Production && isReceiverTotalMethod(op.Name) {
 				return true
 			}
 		}
@@ -195,15 +281,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		return hasNonBodyRegion && hasExit
 	},
 	"unknowns": func(tests []*Test) bool {
-		if len(tests) != 1 || len(tests[0].Unknowns) == 0 {
-			return false
-		}
-		for _, u := range tests[0].Unknowns {
-			if u.Reason != "" {
-				return true
-			}
-		}
-		return false
+		return len(tests) == 1 && hasUnknownCall(tests, "mystery")
 	},
 	"projections": func(tests []*Test) bool {
 		for _, x := range tests {
@@ -218,20 +296,20 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
-// test discovery and expected control rows or explicit unknowns rather than
-// passing vacuously when a declaration or check is lost.
+// test discovery and the specific control relation or explicit unknown rather
+// than passing vacuously when a declaration, binding, or check is lost.
 var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"declarations": func(tests []*Test) bool {
 		return len(tests) == 1 && tests[0].Skipped
 	},
 	"checks": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) > 0
+		return len(tests) == 1 && len(tests[0].Checks) == 0 && hasUnknownCall(tests, "check")
 	},
 	"fatality": func(tests []*Test) bool {
 		return len(tests) == 1 && hasPathWithEqualCheck(tests)
 	},
 	"setup_scope": func(tests []*Test) bool {
-		return len(tests) >= 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) >= 1 && hasEqualLiterals(tests, "3", "3")
 	},
 	"declared_rows": func(tests []*Test) bool {
 		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "2")
@@ -240,25 +318,34 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && len(tests[0].Paths) > 0 && len(tests[0].Checks) >= 1 && !hasUncheckedPassingPath(tests)
 	},
 	"value_flow": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && hasEqualLiterals(tests, "3", "3")
 	},
 	"interactions": func(tests []*Test) bool {
 		return len(tests) == 1 && (len(tests[0].Checks) >= 1 || len(tests[0].Operations) >= 1) && !hasInteractionCheck(tests)
 	},
 	"receiver_methods": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		if len(tests) != 1 || !hasEqualCallSuffixLiteral(tests, "total", "2") {
+			return false
+		}
+		for _, op := range tests[0].Operations {
+			if isReceiverTotalMethod(op.Name) && op.Target == "" && !op.Production {
+				return true
+			}
+		}
+		return false
 	},
 	"expected_failures": func(tests []*Test) bool {
 		return len(tests) == 1 && hasAnyCheckOfKind(tests, "throws")
 	},
 	"settlement": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && !hasDetachedRegion(tests) &&
+			(hasEqualCallLiteral(tests, "f", "3") || hasEqualAwaitedCallLiteral(tests, "fetch", "3"))
 	},
 	"snapshots": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
 	},
 	"tolerances": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && (hasEqualCallLiteral(tests, "f", "3") || hasEqualCallLiteral(tests, "f", "3.0"))
 	},
 	"lenient_marks": func(tests []*Test) bool {
 		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3") && !tests[0].LenientMark
@@ -267,13 +354,13 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) >= 1 && len(tests[0].Checks) >= 1
 	},
 	"regions_and_exits": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Regions) >= 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && hasBodyRegion(tests) && hasEqualCallLiteral(tests, "f", "3")
 	},
 	"unknowns": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Checks) >= 1 && len(tests[0].Unknowns) == 0
+		return len(tests) == 1 && len(tests[0].Unknowns) == 0 && hasEqualLiterals(tests, "1", "1")
 	},
 	"projections": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+		return len(tests) == 1 && hasEqualCallSuffixLiteral(tests, "custom", "2")
 	},
 }
 

@@ -114,6 +114,30 @@ func TestConformanceDetectsDroppedCapability(t *testing.T) {
 	if !strings.Contains(stLost.Reason, "lost_check.py") {
 		t.Errorf("unsupported reason %q must cite lost-check control path", stLost.Reason)
 	}
+
+	// Dropping the branch region (leaving only a straight-line return) must flip
+	// regions_and_exits from supported to unsupported.
+	droppedRegion := graph.ConformanceCell{
+		Path:     "dropped_region.py",
+		Positive: "def test_r():\n    return\n    assert f(1) == 3\n",
+		Control:  "def test_r():\n    assert f(1) == 3\n",
+	}
+	stRegion := graph.EvaluateConformanceCell("regions_and_exits", droppedRegion, fw.Builtin())
+	if stRegion.Supported {
+		t.Fatalf("dropping branch region must flip regions_and_exits cell to unsupported")
+	}
+
+	// Dropping the variable flow edge (y = 0 instead of y = x) must flip
+	// value_flow from supported to unsupported.
+	droppedFlow := graph.ConformanceCell{
+		Path:     "dropped_flow.py",
+		Positive: "def test_flow():\n    x = f(1)\n    y = 0\n    assert y == 3\n",
+		Control:  "def test_flow():\n    x = f(1)\n    y = x\n    y = 3\n    assert y == 3\n",
+	}
+	stFlow := graph.EvaluateConformanceCell("value_flow", droppedFlow, fw.Builtin())
+	if stFlow.Supported {
+		t.Fatalf("dropping value flow edge must flip value_flow cell to unsupported")
+	}
 }
 
 func TestNoHandDeclaredAdapterCapabilities(t *testing.T) {

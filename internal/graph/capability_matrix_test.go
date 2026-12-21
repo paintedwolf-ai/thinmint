@@ -94,6 +94,13 @@ func TestCapabilityMatrixFixtures(t *testing.T) {
 			if verify == nil {
 				t.Fatalf("no verifier for capability %q", c.ID)
 			}
+			verifyControl := cell.VerifyControl
+			if verifyControl == nil {
+				verifyControl = defaultConformanceControlVerifier[c.ID]
+			}
+			if verifyControl == nil {
+				t.Fatalf("no control verifier for capability %q", c.ID)
+			}
 			t.Run(c.ID+"/"+s.Name, func(t *testing.T) {
 				pos := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
 				if !verify(pos) {
@@ -103,9 +110,74 @@ func TestCapabilityMatrixFixtures(t *testing.T) {
 				if verify(ctrl) {
 					t.Errorf("control fixture for (%s, %s) unexpectedly satisfied capability verifier (tests=%d)", c.ID, s.Name, len(ctrl))
 				}
+				if !verifyControl(ctrl) {
+					t.Errorf("control fixture for (%s, %s) failed explicit control verifier (tests=%d)", c.ID, s.Name, len(ctrl))
+				}
 			})
 		}
 	}
+}
+
+func TestConformanceDetectsDroppedRegionOrFlowEdge(t *testing.T) {
+	cells := ConformanceFixtures(fw.Builtin())
+
+	t.Run("dropping branch region flips regions_and_exits", func(t *testing.T) {
+		cell := cells[ConformanceKey{"regions_and_exits", "py"}]
+		tests := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
+		if !defaultConformanceVerifier["regions_and_exits"](tests) {
+			t.Fatal("baseline regions_and_exits positive must pass")
+		}
+		var bodyOnly []*Region
+		for _, r := range tests[0].Regions {
+			if r.Kind == "body" {
+				bodyOnly = append(bodyOnly, r)
+			}
+		}
+		tests[0].Regions = bodyOnly
+		if defaultConformanceVerifier["regions_and_exits"](tests) {
+			t.Fatal("dropping non-body regions must fail regions_and_exits verifier")
+		}
+	})
+
+	t.Run("dropping exit flips regions_and_exits", func(t *testing.T) {
+		cell := cells[ConformanceKey{"regions_and_exits", "py"}]
+		tests := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
+		if !defaultConformanceVerifier["regions_and_exits"](tests) {
+			t.Fatal("baseline regions_and_exits positive must pass")
+		}
+		tests[0].Exits = nil
+		if defaultConformanceVerifier["regions_and_exits"](tests) {
+			t.Fatal("dropping exits must fail regions_and_exits verifier")
+		}
+	})
+
+	t.Run("dropping value flow edge flips value_flow", func(t *testing.T) {
+		cell := cells[ConformanceKey{"value_flow", "py"}]
+		tests := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
+		if !defaultConformanceVerifier["value_flow"](tests) {
+			t.Fatal("baseline value_flow positive must pass")
+		}
+		tests[0].Checks[0].Operands[0] = &Value{Kind: "literal", Raw: "0"}
+		if defaultConformanceVerifier["value_flow"](tests) {
+			t.Fatal("dropping value flow edge must fail value_flow verifier")
+		}
+	})
+
+	t.Run("unrelated unknown fails checks control verifier", func(t *testing.T) {
+		cell := cells[ConformanceKey{"checks", "py"}]
+		ctrl := runMatrixFixture(t, cell.Path, cell.Control, cell.Support)
+		if !defaultConformanceControlVerifier["checks"](ctrl) {
+			t.Fatal("baseline checks control must pass")
+		}
+		for _, u := range ctrl[0].Unknowns {
+			if u.Call != nil {
+				u.Call = &Operation{Name: "unrelated_helper"}
+			}
+		}
+		if defaultConformanceControlVerifier["checks"](ctrl) {
+			t.Fatal("unrelated unknown call must fail checks control verifier")
+		}
+	})
 }
 
 func TestCapabilityMatrixMissingCellRejected(t *testing.T) {
