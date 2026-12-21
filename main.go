@@ -16,6 +16,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 var usage = cli.Usage()
@@ -183,7 +184,18 @@ func run(args []string) error {
 	}
 	if cmd == "explain" {
 		if len(rest) < 1 {
-			return errors.New("expected a finding ID")
+			return errors.New("expected a finding ID or PATH::TEST with --rule")
+		}
+		if len(o.Rules) == 1 && strings.Contains(rest[0], "::") {
+			rep, err := engine.ExplainRule(plan, o, o.Rules[0], rest[0])
+			if err != nil {
+				return err
+			}
+			if *format == "json" {
+				return json.NewEncoder(os.Stdout).Encode(rep)
+			}
+			writeWhyNot(os.Stdout, rep)
+			return nil
 		}
 		o.Explain = rest[0]
 		rest = rest[1:]
@@ -359,5 +371,69 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
 		}
 		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
+	}
+}
+
+func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
+	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, terminal(rep.Path), terminal(rep.Test))
+	if rep.Skipped {
+		fmt.Fprint(w, " (skipped test)")
+	}
+	if rep.Incomplete {
+		fmt.Fprint(w, " (incomplete selector)")
+	}
+	if rep.BindingsTruncated {
+		fmt.Fprint(w, " (bindings display limit reached)")
+	}
+	if rep.BudgetExhausted {
+		fmt.Fprint(w, " (evaluation budget exhausted)")
+	}
+	fmt.Fprintln(w)
+	for _, b := range rep.Bindings {
+		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, terminal(b.Span.Path), b.Span.Line, b.Truth)
+		if b.ProofTruncated {
+			fmt.Fprint(w, " [proof display truncated]")
+		}
+		if b.BudgetExhausted {
+			fmt.Fprint(w, " [evaluation budget exhausted]")
+		}
+		fmt.Fprintln(w)
+		if b.Truth == query.True {
+			for _, s := range b.Steps {
+				fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+			}
+			if b.ProofTruncated {
+				fmt.Fprintln(w, "    [proof display limit reached]")
+			}
+		} else {
+			if b.Decisive != nil {
+				if b.Decisive.Op == "ref" {
+					fmt.Fprintf(w, "    decisive: %s:%d missing reference %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				} else {
+					fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				}
+			}
+			for _, u := range b.Blocking {
+				if u.Call != "" {
+					fmt.Fprintf(w, "    blocked by: %s (%s:%d) %s\n", terminal(u.Call), terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				} else {
+					fmt.Fprintf(w, "    blocked by: %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				}
+			}
+		}
+	}
+	if len(rep.Unknowns) > 0 {
+		fmt.Fprintln(w, "  unknowns:")
+		for _, u := range rep.Unknowns {
+			call := ""
+			if u.Call != "" {
+				call = " " + terminal(u.Call)
+			}
+			if u.Extent != "" {
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
+			}
+		}
 	}
 }

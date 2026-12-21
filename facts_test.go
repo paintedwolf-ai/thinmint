@@ -1011,3 +1011,221 @@ def test_t637_ctrl():
 		})
 	}
 }
+
+func TestExplainRuleWhyNot(t *testing.T) {
+	initFactTestRepo(t, map[string]string{
+		"helpers.py": `def check_exact(val):
+    assert val == 42
+`,
+		"test_explain.py": `from helpers import check_exact
+
+def compute(x):
+    return x + 1
+
+def test_exact_eq():
+    assert compute(1) == 2
+
+def test_unresolved():
+    val = compute(1)
+    unknown_helper(val)
+
+def test_cross_file_helper():
+    val = compute(41)
+    check_exact(val)
+`,
+	})
+
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unresolved helper: why-not explains silence on T703 and lists declaration unknowns.
+	whyUnres, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_unresolved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(whyUnres.Unknowns) == 0 {
+		t.Fatal("expected declaration unknowns in why-not report for test_unresolved")
+	}
+
+	// Clean control: T405 has non-matching binding with structural decisive cause
+	// (not a false inside a successful negation).
+	whyClean, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_explain.py::test_exact_eq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(whyClean.Bindings) == 0 || whyClean.Bindings[0].Truth == query.True || whyClean.Bindings[0].Decisive == nil {
+		t.Fatalf("expected non-matching binding with decisive clause for T405 on clean test, got %+v", whyClean.Bindings)
+	}
+
+	// Assertion-scope rule (T601): works cleanly under ExplainRule.
+	whyAssertion, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_explain.py::test_exact_eq")
+	if err != nil {
+		t.Fatalf("ExplainRule(T601 assertion scope): %v", err)
+	}
+	if len(whyAssertion.Bindings) == 0 {
+		t.Fatalf("expected candidate bindings for assertion-scope T601, got %+v", whyAssertion)
+	}
+
+	// Cross-file support parity: helpers.py is loaded via snapshotOf so check_exact resolves
+	// identically to Scan (no unresolved-helper unknown).
+	whyCross, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_cross_file_helper")
+	if err != nil {
+		t.Fatalf("ExplainRule(cross-file): %v", err)
+	}
+	for _, u := range whyCross.Unknowns {
+		if strings.Contains(u.Reason, "check_exact") || strings.Contains(u.Reason, "unresolved") {
+			t.Fatalf("expected cross-file helper check_exact to resolve via snapshotOf, got unknown: %+v", u)
+		}
+	}
+}
+
+func TestExplainRuleBlockingAttributionProofAndAggregateCap(t *testing.T) {
+	var manyAssertions strings.Builder
+	manyAssertions.WriteString("from prod import compute\ndef test_many_assertions():\n    x = compute(1)\n")
+	for i := range 70 {
+		fmt.Fprintf(&manyAssertions, "    assert x + %d == %d\n", i, i+2)
+	}
+
+	initFactTestRepo(t, map[string]string{
+		"prod.py": `def compute(x):
+    return x + 1
+`,
+		"test_attr.py": `from prod import compute
+
+def test_t703_blocked_with_unrelated():
+    got = compute(1)
+    assert got is not None
+    unrelated_log()
+    verify(got)
+
+def test_missing_ref_with_unrelated():
+    unrelated_log()
+    assert compute(1) == 2
+
+def test_t405_match():
+    assert True
+`,
+		"test_many.py": manyAssertions.String(),
+	})
+
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Per-binding blocking helper attribution: verify(got) is attributed to the
+	// affected T703 binding, while unrelated_log() stays ONLY in declaration unknowns.
+	repBlocked, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_attr.py::test_t703_blocked_with_unrelated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repBlocked.Unknowns) < 2 {
+		t.Fatalf("expected both unrelated_log and verify in declaration unknowns, got %+v", repBlocked.Unknowns)
+	}
+	foundBlocked := false
+	for _, b := range repBlocked.Bindings {
+		if b.Truth != query.Unknown {
+			continue
+		}
+		foundBlocked = true
+		if len(b.Blocking) == 0 {
+			t.Fatalf("expected per-binding blocking helper on unknown T703 binding, got %+v", b)
+		}
+		sawVerify := false
+		for _, u := range b.Blocking {
+			if u.Call == "unrelated_log" {
+				t.Fatalf("unrelated_log must NOT be attributed as blocking cause of got: %+v", b.Blocking)
+			}
+			if u.Call == "verify" {
+				sawVerify = true
+			}
+		}
+		if !sawVerify {
+			t.Fatalf("expected verify in binding.Blocking, got %+v", b.Blocking)
+		}
+	}
+	if !foundBlocked {
+		t.Fatalf("expected an unknown T703 binding for test_t703_blocked_with_unrelated, got %+v", repBlocked.Bindings)
+	}
+	var textBuf strings.Builder
+	writeWhyNot(&textBuf, repBlocked)
+	outBlocked := textBuf.String()
+	if !strings.Contains(outBlocked, "blocked by: verify") || strings.Contains(outBlocked, "blocked by: unrelated_log") {
+		t.Fatalf("unexpected text attribution output:\n%s", outBlocked)
+	}
+
+	// 2. Missing reference must say so explicitly WITHOUT blaming unrelated_log().
+	reg := engine.Registry()
+	missingRefYAML := `schema: thinmint.rules/v1
+rules:
+  - id: MissingRef01
+    title: Check message origin
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [production, item.message.origin]
+    witness: source_span
+    risk: Test risk.
+    advice: Test advice.
+`
+	missingPlan, err := query.Compile([]query.Source{{Name: "missing.yaml", Data: []byte(missingRefYAML)}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repMissing, err := engine.ExplainRule(missingPlan, engine.Options{}, "MissingRef01", "test_attr.py::test_missing_ref_with_unrelated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMissing.Bindings) != 1 || repMissing.Bindings[0].Truth != query.Unknown || repMissing.Bindings[0].Decisive == nil || repMissing.Bindings[0].Decisive.Op != "ref" {
+		t.Fatalf("expected decisive missing ref=unknown, got %+v", repMissing.Bindings)
+	}
+	if len(repMissing.Bindings[0].Blocking) != 0 {
+		t.Fatalf("missing reference must NOT blame unrelated calls: %+v", repMissing.Bindings[0].Blocking)
+	}
+	textBuf.Reset()
+	writeWhyNot(&textBuf, repMissing)
+	if !strings.Contains(textBuf.String(), "missing reference") || strings.Contains(textBuf.String(), "blocked by:") {
+		t.Fatalf("expected explicit missing reference without blocked-by call:\n%s", textBuf.String())
+	}
+
+	// 3. Matching rule prints its successful proof steps in text (and keeps them in JSON).
+	repMatch, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_attr.py::test_t405_match")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMatch.Bindings) != 1 || repMatch.Bindings[0].Truth != query.True || len(repMatch.Bindings[0].Steps) == 0 {
+		t.Fatalf("expected matching T405 binding with proof steps, got %+v", repMatch.Bindings)
+	}
+	textBuf.Reset()
+	writeWhyNot(&textBuf, repMatch)
+	if !strings.Contains(textBuf.String(), "= true") || !strings.Contains(textBuf.String(), "positive_constant") {
+		t.Fatalf("expected matching proof steps in writeWhyNot text output:\n%s", textBuf.String())
+	}
+
+	// 4. Aggregate binding cap across assertion scope (70 assertions -> capped at 64 displayed,
+	// BindingsTruncated=true, BudgetExhausted=false, evaluation truth preserved).
+	repMany, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_many.py::test_many_assertions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMany.Bindings) != 64 {
+		t.Fatalf("expected aggregate binding display cap of 64 across assertion scope, got %d", len(repMany.Bindings))
+	}
+	if !repMany.BindingsTruncated {
+		t.Fatalf("expected BindingsTruncated=true across 70 assertion bindings")
+	}
+	if repMany.BudgetExhausted {
+		t.Fatalf("expected BudgetExhausted=false when only display cap was hit")
+	}
+	for i, b := range repMany.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("unexpected match on clean assertion binding %d: %+v", i, b)
+		}
+	}
+}
