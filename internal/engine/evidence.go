@@ -457,7 +457,7 @@ func bindingKey(data any, f Finding) string {
 	switch v := data.(type) {
 	case *graph.Check:
 		variant := v.Variant
-		if v.Kind == "throws" && variant == "root_failure" {
+		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
 			variant = ""
 		}
 		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))

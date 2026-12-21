@@ -144,7 +144,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
 - `resolved_output(Output)` — Summary output resolves cleanly to a modeled return expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: never) [surfaces: py, js, ts, tsx]
+- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [surfaces: py, js, ts, tsx]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_expression(Case, Case)` — Two cases compare identical assertion expressions. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

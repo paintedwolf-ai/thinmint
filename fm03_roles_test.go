@@ -652,6 +652,193 @@ def test_two_regions_in_proof():
 			t.Fatalf("expected Related to contain test_two_regions_proof.py:8, got %+v", fOther.Related)
 		}
 	})
+
+	t.Run("root exception positive identity and three-valued unknown preservation", func(t *testing.T) {
+		probeYAML := `schema: thinmint.rules/v1
+rules:
+- id: P_ROOT
+  title: Positive root_failure probe
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [root_failure, item]
+  witness: paired_slice
+  risk: Probe positive root_failure.
+  advice: Probe only.
+- id: P_NOT_ROOT
+  title: Negated root_failure probe
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [throws, item]
+      - not:
+          fact: [root_failure, item]
+  witness: paired_slice
+  risk: Probe negated root_failure.
+  advice: Probe only.
+`
+		probeFile := filepath.Join(t.TempDir(), "root_probe.yaml")
+		if err := os.WriteFile(probeFile, []byte(probeYAML), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		cases := []struct {
+			name        string
+			files       map[string]string
+			wantT626    bool
+			wantRoot    bool
+			wantNotRoot bool
+		}{
+			{
+				name: "real unshadowed pytest.raises(Exception) is broad root",
+				files: map[string]string{"test_real.py": `import pytest
+def test_real():
+    with pytest.raises(Exception):
+        prep()
+        work()
+`},
+				wantT626:    true,
+				wantRoot:    true,
+				wantNotRoot: false,
+			},
+			{
+				name: "shadowing custom class Exception is narrow (not broad root)",
+				files: map[string]string{"test_shadow.py": `import pytest
+class Exception(ValueError):
+    pass
+def test_shadow():
+    with pytest.raises(Exception):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: true,
+			},
+			{
+				name: "qualified pkg.Exception is unknown (not broad root and not negated to narrow)",
+				files: map[string]string{"test_pkg.py": `import pytest
+import pkg
+def test_pkg():
+    with pytest.raises(pkg.Exception):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+			{
+				name: "imported alias of real builtin (from builtins import Exception as E) is broad root",
+				files: map[string]string{"test_alias.py": `import pytest
+from builtins import Exception as E
+def test_alias():
+    with pytest.raises(E):
+        prep()
+        work()
+`},
+				wantT626:    true,
+				wantRoot:    true,
+				wantNotRoot: false,
+			},
+			{
+				name: "unresolved binding preserves unknown under both positive and negated root_failure",
+				files: map[string]string{"test_unres.py": `import pytest
+def test_unres():
+    with pytest.raises(CustomError):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+			{
+				name: "tuple (Exception, ValueError) is broad root",
+				files: map[string]string{"test_tup_broad.py": `import pytest
+def test_tup_broad():
+    with pytest.raises((Exception, ValueError)):
+        prep()
+        work()
+`},
+				wantT626:    true,
+				wantRoot:    true,
+				wantNotRoot: false,
+			},
+			{
+				name: "tuple (pkg.Exception, ValueError) preserves unknown under negation",
+				files: map[string]string{"test_tup_pkg.py": `import pytest
+import pkg
+def test_tup_pkg():
+    with pytest.raises((pkg.Exception, ValueError)):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+			{
+				name: "js real global Error is broad root",
+				files: map[string]string{"real.test.ts": `import { expect, test } from "vitest";
+test("real error", () => {
+  expect(() => { prep(); work(); }).toThrow(Error);
+});
+`},
+				wantT626:    true,
+				wantRoot:    true,
+				wantNotRoot: false,
+			},
+			{
+				name: "js shadowing local class Error is narrow (not broad root)",
+				files: map[string]string{"shadow.test.ts": `import { expect, test } from "vitest";
+class Error {}
+test("shadow error", () => {
+  expect(() => { prep(); work(); }).toThrow(Error);
+});
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: true,
+			},
+			{
+				name: "js qualified pkg.Error preserves unknown under negation",
+				files: map[string]string{"pkg.test.ts": `import { expect, test } from "vitest";
+import * as pkg from "./pkg";
+test("pkg error", () => {
+  expect(() => { prep(); work(); }).toThrow(pkg.Error);
+});
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				bundled, probe := scanWithProbe(t, probeFile, tc.files)
+				if got := hasRule(bundled, "T626"); got != tc.wantT626 {
+					t.Errorf("T626 = %v, want %v", got, tc.wantT626)
+				}
+				if got := hasRule(probe, "P_ROOT"); got != tc.wantRoot {
+					t.Errorf("P_ROOT (root_failure) = %v, want %v", got, tc.wantRoot)
+				}
+				if got := hasRule(probe, "P_NOT_ROOT"); got != tc.wantNotRoot {
+					t.Errorf("P_NOT_ROOT (not root_failure) = %v, want %v", got, tc.wantNotRoot)
+				}
+			})
+		}
+	})
 }
 
 func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {

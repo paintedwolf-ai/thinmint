@@ -9,9 +9,10 @@ type webKey struct {
 	name  string
 }
 type webBinding struct {
-	role  string
-	value *node
-	prop  string
+	role    string
+	value   *node
+	prop    string
+	isClass bool
 }
 type webHook struct {
 	kind        string
@@ -144,6 +145,8 @@ func (s source) webIndex(root *node) {
 				}
 			}
 			declare(scope, field(n, "name"), b)
+		case "class_declaration":
+			declare(webScope(n.Parent()), field(n, "name"), webBinding{isClass: true})
 		case "function_declaration", "function_expression", "arrow_function", "catch_clause":
 			if name := field(n, "name"); name != nil {
 				scope := n

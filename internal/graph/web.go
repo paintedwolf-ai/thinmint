@@ -118,7 +118,16 @@ func (s source) webExpect(n *node) (event, bool) {
 	var expectedFailureCalls []event
 	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
 		matcherArgs := children(field(n, "arguments"))
-		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
+		status := rootFailureFalse
+		if len(matcherArgs) == 0 {
+			status = rootFailureTrue
+		} else if len(matcherArgs) == 1 {
+			status = s.webRootFailureArg(entry, matcherArgs[0])
+		}
+		if status == rootFailureUnknown && check.variant == "" {
+			check.variant = "unknown_failure"
+		}
+		if status == rootFailureTrue {
 			if check.variant == "" {
 				check.variant = "root_failure"
 			}

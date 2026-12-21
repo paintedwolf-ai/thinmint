@@ -252,7 +252,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
 	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
 	doc("throws", qCheck, "expected_failures", "Check asserts that an expression or region raises, throws, or panics.", "never")
-	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "never")
+	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("tracked_expectation", qCheck, "snapshots", "Snapshot check has a tracked snapshot expectation file in the repository.", "never")
