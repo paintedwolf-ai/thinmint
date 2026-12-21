@@ -411,21 +411,34 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// must produce a concrete candidate {"name":""} that passes BOTH checks, NEVER {}.
 	subjObj := &graph.Value{Kind: "call", Name: "read"}
 	memberName := &graph.Value{Kind: "member", Name: "name", Args: []*graph.Value{subjObj}, Deps: []*graph.Value{subjObj}}
-	testObj := &graph.Test{Checks: []*graph.Check{
-		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testObj, subjObj); !ok || got.Kind != "object" || got.Raw != `{"name":""}` {
+	objFlows := []*graph.FlowEdge{{From: subjObj, To: memberName, Kind: "receiver_member"}}
+	testObj := &graph.Test{
+		Values: []*graph.Value{subjObj, memberName},
+		Flows:  objFlows,
+		Checks: []*graph.Check{
+			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+		},
+	}
+	aObj := newArena()
+	aObj.wrap(testObj)
+	if got, ok := replayAlternativeForSubject(aObj, testObj, subjObj); !ok || got.Kind != "object" || got.Raw != `{"name":""}` {
 		t.Fatalf("projected member type expected validated object {\"name\":\"\"}, got %+v (ok=%v)", got, ok)
 	}
 
 	// 8. Contradictory projected member types (string AND number) -> MUST withhold.
-	testContra := &graph.Test{Checks: []*graph.Check{
-		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testContra, subjObj); ok {
+	testContra := &graph.Test{
+		Values: []*graph.Value{subjObj, memberName},
+		Flows:  objFlows,
+		Checks: []*graph.Check{
+			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
+		},
+	}
+	aContra := newArena()
+	aContra.wrap(testContra)
+	if got, ok := replayAlternativeForSubject(aContra, testContra, subjObj); ok {
 		t.Fatalf("contradictory member types must withhold, got %+v", got)
 	}
 
