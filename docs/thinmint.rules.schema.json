@@ -321,6 +321,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "all_paths_exit_before"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "alternatives"
                 },
                 {
@@ -1139,6 +1155,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "modeled_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "multi_failure_exit"
                 },
                 {
@@ -1247,6 +1276,22 @@
               "prefixItems": [
                 {
                   "const": "observes_effect"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "on_modeled_path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1414,10 +1459,13 @@
             },
             {
               "items": false,
-              "minItems": 2,
+              "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "reachable"
+                  "const": "reached"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1430,7 +1478,7 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "reached"
+                  "const": "region_encloses"
                 },
                 {
                   "$ref": "#/$defs/path"

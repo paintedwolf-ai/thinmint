@@ -229,6 +229,91 @@ test("nested call in toThrow closure", () => {
 			t.Fatalf("expected T626 on nested calls inside toThrow closure")
 		}
 	})
+
+	t.Run("rust built-in attributes vs qualified lookalikes and framework bindings", func(t *testing.T) {
+		// Real unqualified #[should_panic] fires T626; #[should_panic(expected = ...)] clears T626;
+		// qualified lookalike #[my_crate::should_panic] must NOT bind as should_panic.
+		broad := lossScan(t, nil, map[string]string{
+			"lib.rs": `#[test]
+#[should_panic]
+fn test_broad() {
+    prep();
+    work();
+}
+`,
+		})
+		if !hasRule(broad, "T626") {
+			t.Fatalf("unqualified #[should_panic] with two fallible calls must fire T626")
+		}
+
+		expected := lossScan(t, nil, map[string]string{
+			"lib.rs": `#[test]
+#[should_panic(expected = "boom")]
+fn test_expected() {
+    prep();
+    work();
+}
+`,
+		})
+		if hasRule(expected, "T626") {
+			t.Fatalf("#[should_panic(expected = ...)] must clear T626")
+		}
+
+		lookalikePanic := lossScan(t, nil, map[string]string{
+			"lib.rs": `#[test]
+#[my_crate::should_panic]
+fn test_lookalike_panic() {
+    prep();
+    work();
+}
+`,
+		})
+		if hasRule(lookalikePanic, "T626") {
+			t.Fatalf("qualified lookalike #[my_crate::should_panic] must not bind as built-in should_panic")
+		}
+
+		// Real unqualified #[ignore] skips (T104); qualified lookalike #[other::ignore] must NOT skip.
+		realIgnore := lossScan(t, nil, map[string]string{
+			"lib.rs": `#[test]
+#[ignore]
+fn test_ignored() {
+    assert_eq!(1, 1);
+}
+`,
+		})
+		if !hasRule(realIgnore, "T104") {
+			t.Fatalf("unqualified #[ignore] must fire T104")
+		}
+
+		lookalikeIgnore := lossScan(t, nil, map[string]string{
+			"lib.rs": `#[test]
+#[other::ignore]
+fn test_lookalike_ignore() {
+    assert_eq!(1, 1);
+}
+`,
+		})
+		if hasRule(lookalikeIgnore, "T104") {
+			t.Fatalf("qualified lookalike #[other::ignore] must not bind as built-in ignore")
+		}
+
+		// Supported qualified quickcheck forms clear T702; unrelated #[other::quickcheck] must NOT bind.
+		for _, attr := range []string{"#[quickcheck_macros::quickcheck]", "#[quickcheck::quickcheck]"} {
+			qc := lossScan(t, nil, map[string]string{
+				"lib.rs": "pub fn total(x: i32) -> i32 { x + 1 }\n" + attr + "\nfn prop_total(x: i32) -> bool { total(x) > x }\n",
+			})
+			if hasRule(qc, "T702") {
+				t.Fatalf("supported framework attribute %s must bind property_verdict and clear T702", attr)
+			}
+		}
+
+		lookalikeQC := lossScan(t, nil, map[string]string{
+			"lib.rs": "pub fn total(x: i32) -> i32 { x + 1 }\n#[test]\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n",
+		})
+		if !hasRule(lookalikeQC, "T702") {
+			t.Fatalf("qualified lookalike #[other::quickcheck] must not bind quickcheck property_verdict")
+		}
+	})
 }
 
 func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
