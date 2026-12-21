@@ -546,17 +546,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		e.body = sub(tryBody)
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause", "catch_block":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.other = append(e.other, sub(c)...)
 				e.name = "catch"
@@ -564,8 +564,15 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.cleanup = sub(c)
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			switch bestScope {
+			case catchAll:
+				e.variant = "all"
+			case catchAssertion:
+				e.variant = "assertion"
+			default:
+				e.variant = "unknown"
+			}
 		}
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)

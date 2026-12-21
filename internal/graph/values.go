@@ -883,10 +883,17 @@ func (f *frame) run(events []event) {
 			}
 			inst.other = f.branch(e.other, nil, e.expr, caught).steps
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
-			inst.catches = e.name == "catch"
-			inst.unknown = e.variant != ""
-			if inst.unknown {
-				f.test.constructUnknown("narrow exception handler", e.at)
+			if e.name == "catch" {
+				switch e.variant {
+				case "all":
+					inst.catchScope = catchAll
+				case "assertion":
+					inst.catchScope = catchAssertion
+				default:
+					inst.catchScope = catchNarrow
+					inst.unknown = true
+					f.test.constructUnknown("narrow exception handler", e.at)
+				}
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)

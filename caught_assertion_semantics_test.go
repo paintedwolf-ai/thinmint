@@ -485,3 +485,159 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 		})
 	}
 }
+
+func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
+	lowerSingle := func(t *testing.T, path, src string) *graph.Test {
+		t.Helper()
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		if err := idx.Add(path, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Lowerer(map[string]bool{path: true})(path)
+		if len(tests) != 1 {
+			t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
+		}
+		return tests[0]
+	}
+
+	// 1. raise ValueError() with except AssertionError (assertion-only) vs except Exception (catch-all).
+	t.Run("raise_value_error_with_except_assertion_error_not_caught", func(t *testing.T) {
+		src := `def test_raise_value_error_assertion_handler():
+    try:
+        raise ValueError("boom")
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_ae.py": src})
+		requireSingleTest(t, "raise_ve/assertion_error", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("except AssertionError must not claim raise ValueError() was caught (T624), groups=%+v", rep.Groups)
+		}
+		gt := lowerSingle(t, "test_ae.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) {
+				t.Errorf("except AssertionError on raise ValueError() must not produce a successful path")
+			}
+			if p.HasCaughtFailure() {
+				t.Errorf("except AssertionError on raise ValueError() must not produce a caught failure")
+			}
+		}
+	})
+
+	t.Run("raise_value_error_with_except_exception_caught", func(t *testing.T) {
+		src := `def test_raise_value_error_exception_handler():
+    try:
+        raise ValueError("boom")
+    except Exception:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_ex.py": src})
+		requireSingleTest(t, "raise_ve/exception", rep, false)
+		if !hasRule(rep, "T624") {
+			t.Errorf("except Exception catching raise ValueError() must trigger T624, groups=%+v", rep.Groups)
+		}
+		gt := lowerSingle(t, "test_ex.py", src)
+		sawCaughtSuccess := false
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				sawCaughtSuccess = true
+			}
+		}
+		if !sawCaughtSuccess {
+			t.Errorf("except Exception catching raise ValueError() must produce a successful caught path")
+		}
+	})
+
+	// 2. assert False with locally shadowed AssertionError vs builtin AssertionError.
+	t.Run("assert_false_with_shadowed_local_class_assertion_error_abstains", func(t *testing.T) {
+		src := `class AssertionError(Exception):
+    pass
+
+def test_shadowed_class():
+    try:
+        assert False
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_shadow_cls.py": src})
+		d := requireSingleTest(t, "shadow_cls", rep, true)
+		if hasRule(rep, "T624") {
+			t.Errorf("local class AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("shadowed AssertionError class must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+		gt := lowerSingle(t, "test_shadow_cls.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("shadowed AssertionError class must not produce a successful or caught path")
+			}
+		}
+	})
+
+	t.Run("assert_false_with_rebound_assertion_error_abstains", func(t *testing.T) {
+		src := `AssertionError = ValueError
+
+def test_shadowed_assign():
+    try:
+        assert False
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_shadow_assign.py": src})
+		d := requireSingleTest(t, "shadow_assign", rep, true)
+		if hasRule(rep, "T624") {
+			t.Errorf("rebound AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("rebound AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+	})
+
+	t.Run("assert_false_with_builtin_assertion_error_matches", func(t *testing.T) {
+		src := `def test_builtin_assertion_error():
+    try:
+        assert False
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_builtin_ae.py": src})
+		requireSingleTest(t, "builtin_ae", rep, true)
+		if !hasRule(rep, "T624") {
+			t.Errorf("builtin except AssertionError catching assert False must trigger T624")
+		}
+		gt := lowerSingle(t, "test_builtin_ae.py", src)
+		sawCaughtSuccess := false
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				sawCaughtSuccess = true
+			}
+		}
+		if !sawCaughtSuccess {
+			t.Errorf("builtin except AssertionError catching assert False must produce a successful caught path")
+		}
+	})
+
+	// 3. Unrelated qualified same-spelling type in Java must not convert to proof.
+	t.Run("java_custom_package_assertion_error_abstains", func(t *testing.T) {
+		src := `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class CustomPkgTest {
+    @Test void testCustomPkg() {
+        try {
+            assertEquals(1, compute());
+        } catch (com.example.AssertionError e) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"CustomPkgTest.java": src})
+		d := requireSingleTest(t, "java_custom_pkg", rep, true)
+		if hasRule(rep, "T624") {
+			t.Errorf("com.example.AssertionError must not claim JUnit assertion was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("com.example.AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+	})
+}

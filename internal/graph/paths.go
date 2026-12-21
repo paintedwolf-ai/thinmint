@@ -10,28 +10,30 @@ import (
 // enumeration records a concrete path for each modeled transfer. A symbolic
 // iteration represents the first iteration only.
 type instruction struct {
-	at                       Span
-	op                       string
-	expr                     string
-	guard                    *Value
-	check                    *Check
-	operation                *Operation
-	loop                     *Loop
-	region                   *Region
-	otherRegion              *Region
-	cleanupRegion            *Region
-	exitObj                  *Exit
-	body, other, cleanup     []instruction
-	catches, unknown, throws bool
-	settled                  bool
+	at                   Span
+	op                   string
+	expr                 string
+	guard                *Value
+	check                *Check
+	operation            *Operation
+	loop                 *Loop
+	region               *Region
+	otherRegion          *Region
+	cleanupRegion        *Region
+	exitObj              *Exit
+	body, other, cleanup []instruction
+	catchScope           catchScope
+	unknown, throws      bool
+	settled              bool
 }
 type route struct {
 	failed bool
 	Path
-	exit   string
-	thrown *Value
-	guards map[*Value]bool
-	defers [][]instruction
+	exit           string
+	assertionThrow bool
+	thrown         *Value
+	guards         map[*Value]bool
+	defers         [][]instruction
 }
 
 func (r route) fork() route {
@@ -115,6 +117,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
 						if i.throws {
 							r.exit = "throw"
+							r.assertionThrow = true
 							r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
 						} else {
 							r.failed = true
@@ -127,6 +130,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				} else if catch && i.throws {
 					if failed, ok := w.fork(r); ok {
 						failed.exit = "throw"
+						failed.assertionThrow = true
 						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
 						next = append(next, failed)
 					}
@@ -137,6 +141,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					r.Exits = append(r.Exits, i.exitObj)
 				}
 				if i.op == "throw" {
+					r.assertionThrow = false
 					r.thrown = i.guard
 				}
 			case "defer":
@@ -221,16 +226,26 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
-				compatCatch := i.catches && !i.unknown
-				for _, branch := range w.execute(i.body, []route{r}, compatCatch || catch) {
+				canCatchAssertion := i.catchScope == catchAll || i.catchScope == catchAssertion
+				for _, branch := range w.execute(i.body, []route{r}, canCatchAssertion || catch) {
 					branches := []route{branch}
-					if compatCatch && branch.exit == "throw" {
+					caught := false
+					if branch.exit == "throw" {
+						if i.catchScope == catchAll || (i.catchScope == catchAssertion && branch.assertionThrow) {
+							caught = true
+						} else if i.catchScope == catchAssertion && !branch.assertionThrow {
+							branch.Unknown = true
+							branch.Construct = true
+						}
+					}
+					if caught {
 						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 						markCaughtThrow(&branch, i.at)
 						if i.otherRegion != nil {
 							branch.Regions = append(branch.Regions, i.otherRegion)
 						}
 						branch.exit = ""
+						branch.assertionThrow = false
 						branch.thrown = nil
 						before := len(branch.Checks)
 						branches = w.execute(i.other, []route{branch}, catch)
