@@ -826,7 +826,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		return nil
 	case "match_expression":
 		if b.lang == "rs" {
-			if lowered, ok := (rustMatchLowerer{b}).lower(u, n, depth); ok {
+			if lowered, ok := b.rustMatch(u, n, depth); ok {
 				return lowered
 			}
 		}
@@ -834,7 +834,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.name = "unsupported control: " + kind(n)
 	case "expression_switch_statement":
 		if b.lang == "go" {
-			return (goSwitchLowerer{b}).lower(u, n, depth)
+			return b.goSwitch(u, n, depth)
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)

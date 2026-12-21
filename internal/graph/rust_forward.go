@@ -523,13 +523,7 @@ func predicateTerm(t term, neg bool) event {
 	return plain
 }
 
-// rustMatchLowerer lowers bounded Rust match expressions into chained if/else events.
-type rustMatchLowerer struct {
-	b *builder
-}
-
-func (rl rustMatchLowerer) lower(u *unit, n *node, depth int) ([]event, bool) {
-	b := rl.b
+func (b *builder) rustMatch(u *unit, n *node, depth int) ([]event, bool) {
 	val, body := field(n, "value"), field(n, "body")
 	if val == nil || body == nil || kind(body) != "match_block" {
 		return nil, false
@@ -559,7 +553,7 @@ func (rl rustMatchLowerer) lower(u *unit, n *node, depth int) ([]event, bool) {
 		if pat == nil || armBody == nil {
 			return nil, false
 		}
-		bindName, ok := rl.pattern(pat)
+		bindName, ok := b.rustMatchPattern(pat)
 		if !ok {
 			return nil, false
 		}
@@ -588,8 +582,7 @@ func (rl rustMatchLowerer) lower(u *unit, n *node, depth int) ([]event, bool) {
 	return append(preamble, chain...), true
 }
 
-func (rl rustMatchLowerer) pattern(pat *node) (string, bool) {
-	b := rl.b
+func (b *builder) rustMatchPattern(pat *node) (string, bool) {
 	if field(pat, "condition") != nil || pat.NamedChildCount() > 1 {
 		return "", false
 	}

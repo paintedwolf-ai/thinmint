@@ -16,13 +16,7 @@ func isRootFailureType(entry fw.Entry, raw string) bool {
 	return slices.Contains(entry.RootTypes, base)
 }
 
-// pythonExpectedFailure inspects Python expected-failure context managers.
-type pythonExpectedFailure struct {
-	b *builder
-}
-
-func (p pythonExpectedFailure) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
-	b := p.b
+func (b *builder) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
 	if kind(mgr) != "call" {
 		return fw.Entry{}, false
 	}
@@ -43,9 +37,8 @@ func (p pythonExpectedFailure) pythonExpectedFailureEntry(mgr *node) (fw.Entry, 
 	return fw.Entry{}, false
 }
 
-func (p pythonExpectedFailure) pythonBroadExpectedFailure(mgr *node) bool {
-	b := p.b
-	entry, ok := p.pythonExpectedFailureEntry(mgr)
+func (b *builder) pythonBroadExpectedFailure(mgr *node) bool {
+	entry, ok := b.pythonExpectedFailureEntry(mgr)
 	if !ok || len(entry.RootTypes) == 0 {
 		return false
 	}

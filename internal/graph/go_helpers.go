@@ -289,14 +289,9 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 	return check, true
 }
 
-// goSwitchLowerer lowers a Go expression switch without fallthrough or
-// switch-level break into chained if/else events, placing default last.
-type goSwitchLowerer struct {
-	b *builder
-}
-
-func (gl goSwitchLowerer) lower(u *unit, n *node, depth int) []event {
-	b := gl.b
+// goSwitch lowers a Go expression switch without fallthrough or switch-level
+// break into chained if/else events, placing default as the final else branch.
+func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
 	unsupported := false
 	for _, c := range children(n) {
 		if kind(c) != "expression_case" && kind(c) != "default_case" {
