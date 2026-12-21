@@ -184,10 +184,14 @@ rules:
     severity: low
     claim: cannot_fail
     select:
-      from: test.loops
-      as: loop
+      from: test.checks
+      as: item
       where:
-        fact: [truncating_loop, loop]
+        exists:
+          from: test.loops
+          as: loop
+          where:
+            fact: [truncating_loop, loop]
     witness: source_span
     risk: Loop truncates.
     advice: Use strict=True.
@@ -197,11 +201,15 @@ rules:
     severity: low
     claim: cannot_fail
     select:
-      from: test.loops
-      as: loop
+      from: test.checks
+      as: item
       where:
-        not:
-          fact: [truncating_loop, loop]
+        exists:
+          from: test.loops
+          as: loop
+          where:
+            not:
+              fact: [truncating_loop, loop]
     witness: source_span
     risk: Loop does not truncate.
     advice: None.
