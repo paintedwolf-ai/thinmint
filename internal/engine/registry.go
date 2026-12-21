@@ -82,6 +82,7 @@ func Registry() query.Registry {
 	// Region & Exit primitives.
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
 	add(FactClassPrimitive, "settled", "Region")
+	add(FactClassPrimitive, "region_encloses", "Region", "Check")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
@@ -221,6 +222,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("skipped", qEarly, "declarations", "Test declaration is unconditionally marked skipped.", "never")
 	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "never")
 	doc("settled", qEarly, "settlement", "Detached region is explicitly awaited, joined, or settled before the test exits.", "never")
+	doc("region_encloses", qEarly, "branches_and_loops", "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
 	doc("exit_kind", qEarly, "fatality", "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("unconditional_exit", qEarly, "fatality", "Control-flow exit executes unconditionally within its enclosing region.", "never")
 	doc("exit_caught", qEarly, "branches_and_loops", "Throw exit is intercepted by a matching exception handler region.", "never")

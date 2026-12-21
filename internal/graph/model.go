@@ -141,6 +141,28 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 	return true, true
 }
 
+// RegionEncloses reports whether c lies in target or in a descendant region of
+// target without crossing a handler or cleanup boundary.
+func (t *Test) RegionEncloses(target *Region, c *Check) bool {
+	if t == nil || target == nil || c == nil {
+		return false
+	}
+	for _, r := range t.Regions {
+		if !slices.Contains(r.Checks, c) {
+			continue
+		}
+		for cur := r; cur != nil; cur = cur.Parent {
+			if cur == target {
+				return true
+			}
+			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				break
+			}
+		}
+	}
+	return false
+}
+
 // ExitPrecedes reports whether ex precedes c in c's region or an enclosing
 // active region (requiring ex.Unconditional for enclosing regions and stopping
 // at handler/cleanup boundaries).
@@ -152,20 +174,10 @@ func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
 	if !hasOrd || ex.Order >= ord {
 		return false
 	}
-	for _, r := range t.Regions {
-		if !slices.Contains(r.Checks, c) {
-			continue
-		}
-		for cur := r; cur != nil; cur = cur.Parent {
-			if cur == ex.Region && (cur == r || ex.Unconditional) {
-				return true
-			}
-			if cur.Kind == "cleanup" || cur.Kind == "handler" {
-				break
-			}
-		}
+	if slices.Contains(ex.Region.Checks, c) {
+		return true
 	}
-	return false
+	return ex.Unconditional && t.RegionEncloses(ex.Region, c)
 }
 
 // IsIdle reports whether c is definitely unreachable (in an uninvoked region,
@@ -176,17 +188,14 @@ func (t *Test) IsIdle(c *Check) bool {
 	}
 	inHandlerOrCleanup := false
 	for _, r := range t.Regions {
-		if !slices.Contains(r.Checks, c) {
+		if !t.RegionEncloses(r, c) {
 			continue
 		}
-		for cur := r; cur != nil; cur = cur.Parent {
-			if cur.Kind == "uninvoked" {
-				return true
-			}
-			if cur.Kind == "cleanup" || cur.Kind == "handler" {
-				inHandlerOrCleanup = true
-				break
-			}
+		if r.Kind == "uninvoked" {
+			return true
+		}
+		if r.Kind == "cleanup" || r.Kind == "handler" {
+			inHandlerOrCleanup = true
 		}
 	}
 	onPath, known := t.OnModeledPath(c)
@@ -211,7 +220,7 @@ func (t *Test) IsUnsettled(c *Check) bool {
 		return false
 	}
 	for _, r := range t.Regions {
-		if r.Kind == "detached" && !r.Settled && slices.Contains(r.Checks, c) {
+		if r.Kind == "detached" && !r.Settled && t.RegionEncloses(r, c) {
 			return true
 		}
 	}

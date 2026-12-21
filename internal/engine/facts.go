@@ -369,6 +369,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == x[1].(string))
 		case "settled":
 			return truth(v.Settled)
+		case "region_encloses":
+			chk := other.(*graph.Check)
+			if chk == nil {
+				return query.False
+			}
+			owner := a.checkOwner[chk]
+			if owner == nil {
+				return query.Unknown
+			}
+			return truth(owner.RegionEncloses(v, chk))
 		}
 	case *graph.Exit:
 		switch name {
