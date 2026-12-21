@@ -162,7 +162,7 @@ func (s source) webIndex(root *node) {
 				}
 				declare(n, p, webBinding{})
 			}
-		case "class_declaration", "interface_declaration", "type_alias_declaration":
+		case "interface_declaration", "type_alias_declaration":
 			if name := field(n, "name"); name != nil {
 				declare(webScope(n.Parent()), name, webBinding{})
 			}
