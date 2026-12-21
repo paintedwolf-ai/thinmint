@@ -180,7 +180,16 @@ func mergeReads(left, right []Read) []Read {
 	return out
 }
 
-func (b *builder) lowerNestedFunction(u *unit, n *node, depth int) []event {
+func exprOperatorText(s source, n *node) string {
+	for _, key := range []string{"operator", "op", "operation"} {
+		if text := s.text(field(n, key)); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func lowerNestedFunction(b *builder, u *unit, n *node, depth int) []event {
 	name := b.text(field(n, "name"))
 	if u.test && b.usedLocals != nil && name != "" && !b.usedLocals[name] {
 		return b.collectIdleChecks(u, field(n, "body"), depth)

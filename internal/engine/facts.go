@@ -100,7 +100,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		if name == "rejecting_kind" {
 			want := x[1].(string)
-			kind, status := a.rejectingKindForObservation(v)
+			kind, status := rejectingKindForObservation(a, v)
 			if status == query.Unknown {
 				return query.Unknown
 			}

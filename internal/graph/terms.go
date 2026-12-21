@@ -148,13 +148,7 @@ func (s source) term(n *node, d int) term {
 		t.args = s.terms(children(n), d+1)
 	case "binary_expression", "binary", "unary_expression", "unary", "unary_op_expression", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "equality_expression", "comparison_expression", "conjunction_expression", "disjunction_expression", "prefix_expression", "additive_expression", "multiplicative_expression":
 		t.kind = "expression"
-		t.name = s.text(field(n, "operator"))
-		if t.name == "" {
-			t.name = s.text(field(n, "op"))
-		}
-		if t.name == "" {
-			t.name = s.text(field(n, "operation"))
-		}
+		t.name = exprOperatorText(s, n)
 		if t.name == "" && (kind(n) == "comparison_operator" || kind(n) == "binary_expression") && n.ChildCount() == 3 {
 			t.name = s.text(n.Child(1))
 		}

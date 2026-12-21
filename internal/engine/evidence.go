@@ -168,7 +168,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
-			alt, ok := a.replayConstraintObservation(v)
+			alt, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
 					r.Run.Unknown++
@@ -186,7 +186,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if v.operation != nil {
 				callName = v.operation.Name
 			}
-			rejKind, groundSpan := a.rejectingKindForConstraintObservation(v, alt)
+			rejKind, groundSpan := rejectingKindForConstraintObservation(a, v, alt)
 			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 			groundSite := ""
 			if groundSpan.Path != "" {
@@ -292,7 +292,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					if n := a.byID[step.Args[0]]; n != nil {
 						obs, _ = n.Data.(*observation)
 					}
-					rejKind, groundSpan := a.rejectingKindForObservationWitness(obs, x)
+					rejKind, groundSpan := rejectingKindForObservationWitness(a, obs, x)
 					assumption := "Replay only the checks on this result, holding independent results fixed."
 					groundSite := ""
 					if groundSpan.Path != "" {
