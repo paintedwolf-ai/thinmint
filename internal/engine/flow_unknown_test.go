@@ -122,23 +122,27 @@ func TestParsedUnresolvedCallFlowAndUnknownReach(t *testing.T) {
 	src := `
 def test_unresolved_consumer():
     seed = 7
-    ext = unknown_helper(seed)
+    res = compute(seed)
+    unknown_consumer(res)
+    derived = res + 1
     unrelated = 99
-    assert ext == 7
+    assert derived == 8
 `
 	a, test := traceTest(t, "test_unresolved_consumer.py", src)
 
-	var ext, unrelated *graph.Value
+	var res, derived, unrelated *graph.Value
 	for _, v := range test.Values {
 		switch {
-		case v.Kind == "call" && v.Name == "unknown_helper":
-			ext = v
+		case v.Kind == "call" && v.Name == "compute":
+			res = v
+		case v.Kind == "expression" && v.Name == "+":
+			derived = v
 		case v.Kind == "number" && v.Raw == "99":
 			unrelated = v
 		}
 	}
-	if ext == nil || unrelated == nil {
-		t.Fatalf("missing parsed values: ext=%v unrelated=%v", ext, unrelated)
+	if res == nil || derived == nil || unrelated == nil {
+		t.Fatalf("missing parsed values: res=%v derived=%v unrelated=%v", res, derived, unrelated)
 	}
 	var callUnknown *graph.Unknown
 	for _, u := range test.Unknowns {
@@ -148,14 +152,17 @@ def test_unresolved_consumer():
 		}
 	}
 	if callUnknown == nil {
-		t.Fatalf("expected CallExtent unknown for unknown_helper, got %+v", test.Unknowns)
+		t.Fatalf("expected CallExtent unknown for unknown_consumer, got %+v", test.Unknowns)
 	}
 	un := a.wrap(callUnknown)
 	if got := a.fact("unknown_extent", []any{un, "call"}); got != query.True {
 		t.Fatalf("unknown_extent(callUnknown, call) = %s, want True", got)
 	}
-	if got := a.fact("unknown_reaches", []any{un, a.wrap(ext)}); got != query.True {
-		t.Fatalf("unknown_reaches(callUnknown, ext) = %s, want True", got)
+	if got := a.fact("unknown_reaches", []any{un, a.wrap(res)}); got != query.True {
+		t.Fatalf("unknown_reaches(callUnknown, res) = %s, want True", got)
+	}
+	if got := a.fact("unknown_reaches", []any{un, a.wrap(derived)}); got != query.True {
+		t.Fatalf("unknown_reaches(callUnknown, derived) = %s, want True", got)
 	}
 	if got := a.fact("unknown_reaches", []any{un, a.wrap(unrelated)}); got != query.False {
 		t.Fatalf("unknown_reaches(callUnknown, unrelated) = %s, want False", got)
