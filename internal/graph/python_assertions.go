@@ -325,7 +325,6 @@ func applyReexport(e fw.Entry, ev event) event {
 		}
 	}
 	x.name = e.Kind
-	x.bare = e.Bare
 	switch {
 	case e.Rest:
 		x.args = args
@@ -465,11 +464,11 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return append(asBindings, sub(bodyNode)...)
 	}
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
-	broad := false
+	status := rootFailureFalse
 	var aliasName string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			broad = b.pythonBroadExpectedFailure(info.mgr)
+			status = b.pythonExpectedFailureStatus(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -480,25 +479,31 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	if aliasName != "" {
 		aliasNames = []string{aliasName}
 	}
+	failureVariant := ""
+	switch status {
+	case rootFailureTrue:
+		failureVariant = "root_failure"
+	case rootFailureUnknown:
+		failureVariant = "unknown_failure"
+	}
 	if len(infos) == 1 && infos[0].alias == nil && singleCall != nil && b.isBroadExceptionCall(infos[0].mgr) {
 		c := b.failureExit(singleCall)
 		c.at = at
 		c.expr = b.text(n)
-		c.broadFailure = broad
-		return []event{c}
+		return []event{{op: "region", expr: "expected_failure", at: at, body: []event{c}}}
 	}
 	if singleCall != nil {
-		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, args: []term{b.term(singleCall, 0)}}
-		return append(asBindings, c)
+		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, args: []term{b.term(singleCall, 0)}}
+		return append(asBindings, event{op: "region", expr: "expected_failure", at: at, body: []event{c}})
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
-		if info.effect == fw.ExpectedFailure && pythonRaisesNarrowType(b.source, info.mgr) {
+		if info.effect == fw.ExpectedFailure && b.pythonRaisesExcludesAssertionError(info.mgr) {
 			bodyEvents = markPostCallIdle(bodyEvents)
 			break
 		}
 	}
-	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, broadFailure: broad, names: aliasNames, body: bodyEvents})
+	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, body: bodyEvents})
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

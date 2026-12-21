@@ -2,7 +2,6 @@ package graph
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,7 +32,6 @@ type adapter struct {
 	testFile         func(path, stem string) bool
 	grammar          func() unsafe.Pointer
 	defaultFramework string
-	capabilities     map[string]CapabilityStatus
 
 	// Required structural hooks.
 	params     func(s source, n *node) []string
@@ -57,9 +55,6 @@ type adapter struct {
 	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
-	receiverMethods     bool // resolves methods on locally constructed project receivers
-	expectedFailures    bool // lowers root failure types into broad expected-failure checks
-	settlement          bool // models detached execution and unsettled checks
 
 	// Optional module and discovery hooks.
 	frameworkLabels func(s source, root *node, add func(string))
@@ -88,6 +83,7 @@ type adapter struct {
 	loopIteratesItems          func(s source, n *node) bool
 	importedCall               func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool)
 	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
+	closureCapture             func(b *builder, fn *node, outer captureScope) captureScope
 	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
 	catchClause                func(s source, n *node) (param string, broad bool)
 	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
@@ -197,26 +193,6 @@ func validateAdapter(a *adapter) error {
 	if a.messageOf == nil {
 		return missing("messageOf")
 	}
-	if a.capabilities == nil {
-		return missing("capabilities")
-	}
-	for _, cap := range adapterCapabilities {
-		st, ok := a.capabilities[cap.ID]
-		if !ok {
-			return fmt.Errorf("adapter %q: missing capability status for %q", surface, cap.ID)
-		}
-		if !st.Supported && strings.TrimSpace(st.Reason) == "" {
-			return fmt.Errorf("adapter %q: unsupported capability %q has empty reason", surface, cap.ID)
-		}
-		if st.Supported && strings.TrimSpace(st.Reason) != "" {
-			return fmt.Errorf("adapter %q: supported capability %q must not carry an unsupported reason", surface, cap.ID)
-		}
-	}
-	for id := range a.capabilities {
-		if !knownAdapterCapability(id) {
-			return fmt.Errorf("adapter %q: unknown capability %q", surface, id)
-		}
-	}
 	return nil
 }
 
@@ -255,23 +231,20 @@ func Surfaces() []SurfaceInfo {
 }
 
 // SurfacesWith returns read-only metadata for every registered language surface
-// with convention capabilities derived from adapters and conventions.
+// with capabilities derived directly from running the conformance suite.
 func SurfacesWith(conventions *fw.Set) []SurfaceInfo {
 	if conventions == nil {
 		conventions = fw.Builtin()
 	}
+	bySurface := conformanceCapabilities(conventions)
 	out := make([]SurfaceInfo, 0, len(adapterOrder))
 	for _, a := range adapterOrder {
-		caps := maps.Clone(a.capabilities)
-		for k, v := range deriveCapabilities(a, conventions) {
-			caps[k] = v
-		}
 		out = append(out, SurfaceInfo{
 			Name:             a.name,
 			DisplayName:      a.displayName,
 			Extensions:       slices.Clone(a.extensions),
 			DefaultFramework: a.defaultFramework,
-			Capabilities:     caps,
+			Capabilities:     cloneSurfaceCapabilities(bySurface[a.name]),
 		})
 	}
 	return out

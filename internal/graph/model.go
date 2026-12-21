@@ -33,25 +33,239 @@ type Test struct {
 	Operations                        []*Operation
 	Loops                             []*Loop
 	Paths                             []*Path
+	Regions                           []*Region
+	Exits                             []*Exit
+	Flows                             []*FlowEdge
 	Parameters                        []*Value
+	checkOrder                        map[*Check]int
+}
+
+// Region is a lexical or dynamic scope inside a test declaration.
+type Region struct {
+	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant    string
+	Settled    bool
+	Parent     *Region
+	Span       Span
+	Order      int
+	Checks     []*Check
+	Operations []*Operation
+	Exits      []*Exit
+}
+
+// Exit is a control transfer leaving a region.
+type Exit struct {
+	Kind          string // return, throw, fail, skip, break, continue
+	Region        *Region
+	Span          Span
+	Order         int
+	Unconditional bool
+	Caught        bool
+}
+
+// FlowEdge is a direct value-flow edge between two tracked values.
+type FlowEdge struct {
+	From, To *Value
+	Kind     string // def_use, arg_param, receiver_member, result_consumer
+}
+
+// bodyControlIncomplete reports whether t has a DeclarationExtent unknown that
+// compromises body or control-flow modeling (parse loss, unsupported
+// declaration, instruction/path budget, shadowed receiver/quantifier), as
+// opposed to parameter-row metadata unknowns alone.
+func (t *Test) bodyControlIncomplete() bool {
+	if t == nil {
+		return false
+	}
+	for _, u := range t.Unknowns {
+		if u.Extent != DeclarationExtent {
+			continue
+		}
+		switch u.Reason {
+		case "dynamic rows", "ambiguous row binding", "parameter arity":
+			continue
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// OnModeledPath reports whether c executes on any modeled path of t before a
+// construct unknown. Returns (false, false) when body/control-flow analysis is
+// incomplete, no paths were modeled, or any path is unknown and no path reaches c.
+func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
+	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
+		return false, false
+	}
+	anyUnknown := false
+	for _, p := range t.Paths {
+		if slices.Contains(p.Checks, c) {
+			return true, true
+		}
+		if p.Unknown || p.Construct {
+			anyUnknown = true
+		}
+	}
+	if anyUnknown {
+		return false, false
+	}
+	return false, true
+}
+
+// AllPathsExitBefore reports whether every modeled path of t terminates via
+// return, fail, skip, or an uncaught throw with pre-order position before c.
+// Returns (false, false) when body/control-flow analysis is incomplete, no
+// paths were modeled, any path is unknown, or c has no recorded order.
+func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
+	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
+		return false, false
+	}
+	ord, hasOrd := t.checkOrder[c]
+	if !hasOrd {
+		return false, false
+	}
+	for _, p := range t.Paths {
+		if p.Unknown || p.Construct {
+			return false, false
+		}
+	}
+	for _, p := range t.Paths {
+		exitedBefore := false
+		for _, ex := range p.Exits {
+			if ex == nil {
+				continue
+			}
+			if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+				exitedBefore = true
+				break
+			}
+		}
+		if !exitedBefore {
+			return false, true
+		}
+	}
+	return true, true
+}
+
+// EnclosingRegions returns c's direct region followed by its active enclosing
+// ancestor regions, stopping at handler or cleanup boundaries.
+func (t *Test) EnclosingRegions(c *Check) []*Region {
+	if t == nil || c == nil {
+		return nil
+	}
+	var start *Region
+	for _, r := range t.Regions {
+		if slices.Contains(r.Checks, c) {
+			start = r
+			break
+		}
+	}
+	if start == nil {
+		return nil
+	}
+	var out []*Region
+	for cur := start; cur != nil; cur = cur.Parent {
+		out = append(out, cur)
+		if cur.Kind == "cleanup" || cur.Kind == "handler" {
+			break
+		}
+	}
+	return out
+}
+
+// RegionEncloses reports whether c lies in target or in a descendant region of
+// target without crossing a handler or cleanup boundary.
+func (t *Test) RegionEncloses(target *Region, c *Check) bool {
+	if t == nil || target == nil || c == nil {
+		return false
+	}
+	return slices.Contains(t.EnclosingRegions(c), target)
+}
+
+// ExitPrecedes reports whether ex precedes c in c's region or an enclosing
+// active region (requiring ex.Unconditional for enclosing regions and stopping
+// at handler/cleanup boundaries).
+func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
+	if t == nil || ex == nil || ex.Region == nil || c == nil {
+		return false
+	}
+	ord, hasOrd := t.checkOrder[c]
+	if !hasOrd || ex.Order >= ord {
+		return false
+	}
+	if slices.Contains(ex.Region.Checks, c) {
+		return true
+	}
+	return ex.Unconditional && t.RegionEncloses(ex.Region, c)
+}
+
+// IsIdle reports whether c is definitely unreachable (in an uninvoked region,
+// or not on any modeled path and preceded by an exit).
+func (t *Test) IsIdle(c *Check) bool {
+	if t == nil || c == nil {
+		return false
+	}
+	inHandlerOrCleanup := false
+	for _, r := range t.Regions {
+		if !t.RegionEncloses(r, c) {
+			continue
+		}
+		if r.Kind == "uninvoked" {
+			return true
+		}
+		if r.Kind == "cleanup" || r.Kind == "handler" {
+			inHandlerOrCleanup = true
+		}
+	}
+	onPath, known := t.OnModeledPath(c)
+	if !known || onPath {
+		return false
+	}
+	for _, ex := range t.Exits {
+		if t.ExitPrecedes(ex, c) {
+			return true
+		}
+	}
+	if !inHandlerOrCleanup {
+		exited, exKnown := t.AllPathsExitBefore(c)
+		return exKnown && exited
+	}
+	return false
+}
+
+// IsUnsettled reports whether c lies inside an unsettled detached region.
+func (t *Test) IsUnsettled(c *Check) bool {
+	if t == nil || c == nil {
+		return false
+	}
+	for _, r := range t.Regions {
+		if r.Kind == "detached" && !r.Settled && t.RegionEncloses(r, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckOrder returns the pre-order sequence position of c inside its region, or -1.
+func (t *Test) CheckOrder(c *Check) int {
+	if t == nil || t.checkOrder == nil {
+		return -1
+	}
+	if pos, ok := t.checkOrder[c]; ok {
+		return pos
+	}
+	return -1
 }
 
 type Check struct {
-	CallSite              Span
-	Fatal                 bool
-	Inert                 bool
-	Idle                  bool
-	Unsettled             bool
-	BroadFailure          bool
-	AmbiguousFailure      bool
-	CompetingFailure      *Span
-	CompetingFailureLabel string
-	Caught                *Value
+	CallSite Span
+	Fatal    bool
+	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span
 	Kind, Expr, Variant string
-	Bare                bool
 	Operands, Controls  []*Value
 	Message             *Value
 	Original            []string
@@ -93,6 +307,7 @@ type Value struct {
 	Span
 	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
 	Args, Deps                                                                                                               []*Value
+	Receiver                                                                                                                 *Value
 	Origin                                                                                                                   *Operation
 	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
@@ -132,6 +347,7 @@ type Operation struct {
 	Name, Target, PatchTarget                                           string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
+	FailureExits                                                        []Span
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
 }
 
@@ -149,14 +365,79 @@ type Path struct {
 	Assumptions []*Operation
 	// Construct marks a path that passes a construct unknown. It is unknown
 	// from that construct onward.
-	Construct                                                                 bool
-	TookThen                                                                  bool
-	Checks                                                                    []*Check
-	Visits                                                                    []*Visit
-	Operations                                                                []*Operation
-	Successful, EarlyReturn, CaughtFailure, HandlerPath, Conditional, Unknown bool
-	Steps                                                                     []Span
+	Construct  bool
+	TookThen   bool
+	Checks     []*Check
+	Visits     []*Visit
+	Operations []*Operation
+	Regions    []*Region
+	Exits      []*Exit
+	Unknown    bool
+	Steps      []Span
 }
+
+// HasCaughtFailure reports whether the path executed a throw exit that was
+// caught by a handler region.
+func (p *Path) HasCaughtFailure() bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == "throw" && ex.Caught {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSuccessful reports whether the path completes without an unknown construct,
+// failure, skip, or uncaught throw exit.
+func (p *Path) IsSuccessful() bool {
+	if p == nil || p.Unknown {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex == nil {
+			continue
+		}
+		if ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsPathSuccessful reports whether p is a successful execution path of t.
+func (t *Test) IsPathSuccessful(p *Path) bool {
+	return t != nil && !t.Skipped && p.IsSuccessful()
+}
+
+// HasExit reports whether the path executed an exit of the given kind.
+func (p *Path) HasExit(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// InRegion reports whether the path entered a region of the given kind.
+func (p *Path) InRegion(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, r := range p.Regions {
+		if r != nil && r.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 type Visit struct {
 	Loop       *Loop
 	Iterations int
@@ -349,52 +630,116 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 	t.record(u)
 }
 
-// Reached reports whether a call or variable unknown may have touched v.
-// An unknown touches the values it reaches and anything reachable from
-// them, and v is reached when it depends on a touched value. Construct and
-// declaration unknowns act on paths and the whole declaration instead.
-func (t *Test) Reached(v *Value) bool {
+// ReachesDetail reports whether a call or variable unknown u may have touched v,
+// distinguishing definite reach, inconclusive uncertainty (an unknown value in
+// either backward walk), and traversal bound exhaustion (4096 nodes). Immutable
+// literals are never reached.
+func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
+	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
+		return false, false, false
+	}
+	if literal(v) {
+		return false, false, false
+	}
 	touched := map[*Value]bool{}
 	var mark func(*Value)
 	mark = func(x *Value) {
 		if x == nil || touched[x] || literal(x) {
 			return
 		}
+		if len(touched) >= 4096 {
+			bounded = true
+			uncertain = true
+			return
+		}
 		touched[x] = true
+		if x.Unknown {
+			uncertain = true
+		}
 		for _, d := range x.Deps {
 			mark(d)
 		}
 	}
-	for _, u := range t.Unknowns {
-		if u.Extent == CallExtent || u.Extent == VariableExtent {
-			for _, r := range u.Reach {
-				mark(r)
-			}
-		}
+	for _, r := range u.Reach {
+		mark(r)
 	}
 	seen := map[*Value]bool{}
-	var depends func(*Value) bool
-	depends = func(x *Value) bool {
+	var dep func(*Value) bool
+	dep = func(x *Value) bool {
 		if x == nil || seen[x] {
+			return false
+		}
+		if len(seen) >= 4096 {
+			bounded = true
+			uncertain = true
 			return false
 		}
 		seen[x] = true
 		if touched[x] {
 			return true
 		}
-		return slices.ContainsFunc(x.Deps, depends)
+		if x.Unknown {
+			uncertain = true
+		}
+		return slices.ContainsFunc(x.Deps, dep)
 	}
-	return depends(v)
+	if dep(v) {
+		return true, false, false
+	}
+	return false, uncertain, bounded
+}
+
+// Reaches reports whether a call or variable unknown u may have touched v.
+// It marks non-literal backward dependencies of u.Reach (so shared immutable
+// literals never link unrelated values) and checks whether v depends on any
+// marked node. Both traversals are bounded at 4096 nodes; uncertain is true if
+// either walk hit the bound or encountered an unknown value before matching.
+func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
+	reached, uncertain, _ = u.ReachesDetail(v)
+	return reached, uncertain
+}
+
+// ReachedState reports whether any call or variable unknown definitely reaches
+// v, or whether reachability is uncertain due to an unknown intermediate value
+// or traversal bound. A definite hit dominates uncertainty.
+func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
+	for _, u := range t.Unknowns {
+		r, unc := u.Reaches(v)
+		if r {
+			return true, false
+		}
+		if unc {
+			uncertain = true
+		}
+	}
+	return false, uncertain
+}
+
+// Reached reports whether a call or variable unknown definitely touched v.
+// Construct and declaration unknowns act on paths and the whole declaration.
+func (t *Test) Reached(v *Value) bool {
+	reached, _ := t.ReachedState(v)
+	return reached
 }
 
 // Supports reports whether claims about every check on v can hold: no
 // construct or declaration unknown, and no call or variable unknown reaches
-// v or anything it depends on.
+// or has uncertain reachability to v.
 func (t *Test) Supports(v *Value) bool {
 	if v == nil {
 		return !t.Incomplete()
 	}
-	return t.Widest() <= VariableExtent && !t.Reached(v)
+	if t.Widest() > VariableExtent {
+		return false
+	}
+	reached, uncertain := t.ReachedState(v)
+	return !reached && !uncertain
+}
+
+// IsTestingHandle reports whether v is a resolved framework testing handle
+// (such as *testing.T or *testing.TB in Go).
+func (v *Value) IsTestingHandle() bool {
+	return v != nil && v.testingHandle
 }
 
 // ChecksClosed reports whether no unknown can hold a check on a value under

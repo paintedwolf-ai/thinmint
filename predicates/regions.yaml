@@ -1,0 +1,141 @@
+schema: thinmint.rules/v1
+predicates:
+- name: check.unsettled
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, detached]
+        - not:
+            fact: [settled, r]
+- name: check.in_uninvoked_region
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        fact: [region_kind, r, uninvoked]
+- name: check.after_exit
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        exists:
+          from: r.exits
+          as: ex
+          where:
+            fact: [precedes_in_region, ex, c]
+- name: check.in_handler_or_cleanup
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        any:
+        - fact: [region_kind, r, handler]
+        - fact: [region_kind, r, cleanup]
+- name: check.idle
+  params:
+  - t: Test
+  - c: Check
+  where:
+    any:
+    - call: [check.in_uninvoked_region, t, c]
+    - all:
+      - not:
+          fact: [on_modeled_path, t, c]
+      - any:
+        - call: [check.after_exit, t, c]
+        - all:
+          - not:
+              call: [check.in_handler_or_cleanup, t, c]
+          - fact: [all_paths_exit_before, t, c]
+- name: check.reachable
+  params:
+  - t: Test
+  - c: Check
+  where:
+    all:
+    - fact: [modeled_check, c]
+    - any:
+      - fact: [on_modeled_path, t, c]
+      - all:
+        - not:
+            call: [check.idle, t, c]
+        - any:
+          - call: [check.in_handler_or_cleanup, t, c]
+          - not:
+              fact: [all_paths_exit_before, t, c]
+- name: path.early_return
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.exits
+      as: ex
+      where:
+        fact: [exit_kind, ex, return]
+- name: path.conditional
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.regions
+      as: reg
+      where:
+        fact: [region_kind, reg, branch]
+- name: path.handler_path
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.regions
+      as: reg
+      where:
+        fact: [region_kind, reg, handler]
+- name: path.caught_failure
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.exits
+      as: ex
+      where:
+        all:
+        - fact: [exit_kind, ex, throw]
+        - fact: [exit_caught, ex]
+- name: path.successful
+  params:
+  - t: Test
+  - route: Path
+  where:
+    all:
+    - not:
+        fact: [skipped, t]
+    - not:
+        exists:
+          from: route.exits
+          as: ex
+          where:
+            any:
+            - fact: [exit_kind, ex, fail]
+            - fact: [exit_kind, ex, skip]
+            - all:
+              - fact: [exit_kind, ex, throw]
+              - not:
+                  fact: [exit_caught, ex]

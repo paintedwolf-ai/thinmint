@@ -19,22 +19,12 @@ func phpAdapter() *adapter {
 			}
 			return strings.HasSuffix(stem, "Test")
 		},
-		grammar:          php.LanguagePHP,
-		defaultFramework: "phpunit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
+		grammar:            php.LanguagePHP,
+		defaultFramework:   "phpunit",
 		unwrapCast:         true,
 		skipDirectCall:     true,
 		functionScopedBind: true,
-		receiverMethods:    true,
+		closureCapture:     phpClosureCapture,
 
 		indexModule: func(_ *Index, s source, root *node, m *module) {
 			imp := s.buildPHPImports(root)
@@ -187,4 +177,66 @@ func phpAdapter() *adapter {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, "->getMessage") || strings.HasSuffix(v.Name, "->__toString")) && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
+}
+
+// phpClosureCapture restricts outer variable captures according to PHP closure
+// semantics: anonymous_function captures only bindings listed in its use clause
+// (by-reference for &$var, by-value for $var where object-handle property
+// writes still mutate the outer object), while arrow_function captures outer
+// bindings by value only.
+func phpClosureCapture(b *builder, fn *node, outer captureScope) captureScope {
+	switch kind(fn) {
+	case "anonymous_function":
+		byRef := map[string]bool{}
+		byVal := map[string]bool{}
+		for _, ch := range children(fn) {
+			if kind(ch) != "anonymous_function_use_clause" {
+				continue
+			}
+			for _, uc := range children(ch) {
+				switch kind(uc) {
+				case "by_ref":
+					for _, vc := range children(uc) {
+						if kind(vc) == "variable_name" {
+							if name := b.text(vc); name != "" {
+								if outer.allowsDirect(name) {
+									byRef[name] = true
+								} else if outer.allowsMember(name) {
+									byVal[name] = true
+								}
+							}
+						}
+					}
+				case "variable_name":
+					if name := b.text(uc); name != "" && outer.allowsMember(name) {
+						byVal[name] = true
+					}
+				}
+			}
+		}
+		return captureScope{
+			restrictByRef: true,
+			byRef:         byRef,
+			restrictByVal: true,
+			byVal:         byVal,
+		}
+	case "arrow_function":
+		if !outer.restrictByRef || !outer.restrictByVal {
+			return captureScope{restrictByRef: true, byRef: map[string]bool{}}
+		}
+		merged := map[string]bool{}
+		for k := range outer.byRef {
+			merged[k] = true
+		}
+		for k := range outer.byVal {
+			merged[k] = true
+		}
+		return captureScope{
+			restrictByRef: true,
+			byRef:         map[string]bool{},
+			restrictByVal: true,
+			byVal:         merged,
+		}
+	}
+	return outer
 }

@@ -109,15 +109,8 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.text(&x.name, write)
 		b.text(&x.expr, write)
 		b.text(&x.variant, write)
-		b.flag(&x.bare, write)
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
-		b.flag(&x.idle, write)
-		b.flag(&x.broadFailure, write)
-		b.flag(&x.ambiguousFailure, write)
-		b.flag(&x.unsettled, write)
-		b.span(&x.competingFailure, path, write)
-		b.text(&x.competingFailureLabel, write)
 		b.flag(&x.hasMsg, write)
 		if x.hasMsg {
 			ms := []term{x.msg}

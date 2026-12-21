@@ -8,7 +8,6 @@ import (
 )
 
 var (
-	testAttr        = regexp.MustCompile(`#\[(?:[\w:]+::)?(?:test|rstest|quickcheck)(?:\(|\])`)
 	jsTest          = regexp.MustCompile(`^(?:(?:xit|xtest|it|test)(?:\.(?:skip|only|concurrent|each|todo|serial|fixme))*(?:\(.*\))?|\w+\.test)$`)
 	subtest         = regexp.MustCompile(`^\w+\.Run$`)
 	goTest          = regexp.MustCompile(`^Test(?:[^a-z]|$)`)

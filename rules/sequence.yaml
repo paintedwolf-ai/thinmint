@@ -11,7 +11,7 @@ rules:
     where:
       all:
       - not:
-          fact: [reached, test, item]
+          call: [test.reached, test, item]
       - fact: [accepts_sequence, test, item]
   witness: typed_value
   risk: Repeating one element can preserve the checked count while losing distinct values.
@@ -328,8 +328,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - fact: [normalized_equality, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Comparing after set or sort normalization discards order or duplicates with no separate check on what was discarded.
   advice: Check the length or order separately if the contract depends on multiplicity or ordering.

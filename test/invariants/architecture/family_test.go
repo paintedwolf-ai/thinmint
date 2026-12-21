@@ -156,6 +156,54 @@ func TestAdapterFieldsAreModelFields(t *testing.T) {
 			t.Fatalf("expected Weak field violation, got %q", res.Violations[0])
 		}
 	})
+
+	t.Run("reintroducing detector conclusions via indirect storage on Test fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
+type Test struct {
+	Name            string
+	idleChecks      map[*Check]bool
+	unsettledChecks map[*Check]bool
+	failureScopes   map[*Check]struct{}
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
+	})
+
+	t.Run("reintroducing superseded path flags on Path fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
+type Path struct {
+	Successful    bool
+	CaughtFailure bool
+	EarlyReturn   bool
+	Conditional   bool
+	HandlerPath   bool
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 5)
+	})
+
+	t.Run("reintroducing superseded detector flags on event fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/syntax.go": "package graph\n\ntype event struct {\n\tidle                  bool\n\tunsettled             bool\n\tbare                  bool\n\tbroadFailure          bool\n\tambiguousFailure      bool\n\tcompetingFailure      Span\n\tcompetingFailureLabel string\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 7)
+	})
 }
 
 func TestReportsDoNotBranchOnRuleID(t *testing.T) {

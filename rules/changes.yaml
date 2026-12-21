@@ -3696,7 +3696,7 @@ rules:
           from: before.paths
           as: route
           where:
-            fact: [successful, route]
+            call: [path.successful, before, route]
       - exists:
           from: before.checks
           as: prior

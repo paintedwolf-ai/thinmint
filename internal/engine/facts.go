@@ -46,8 +46,7 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			todo = append(todo, v.Deps...)
-			todo = append(todo, v.Args...)
+			todo = append(todo, a.incoming[v]...)
 		}
 		if len(a.reach) < 256 {
 			a.reach[from] = c
@@ -57,6 +56,26 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 		return query.True
 	}
 	return c.otherwise
+}
+
+// unknownReaches is the single source of truth shared by unknown_reaches,
+// YAML test.reached, and thinmint facts entity attribution, delegating to
+// graph.Unknown.Reaches so Go (Test.Reached / Supports), YAML, and facts agree.
+func (a *arena) unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
+	if u == nil || target == nil {
+		return query.False
+	}
+	if u.Extent > graph.VariableExtent {
+		return query.Unknown
+	}
+	reached, uncertain := u.Reaches(target)
+	if reached {
+		return query.True
+	}
+	if uncertain {
+		return query.Unknown
+	}
+	return query.False
 }
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
@@ -125,17 +144,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(jointPath(v))
-		case "complete":
-			return truth(!v.Incomplete())
-		case "closed_checks":
-			return truth(v.ChecksClosed())
-		case "reached":
-			// Construct and declaration unknowns have no reach to consult.
-			value, _ := other.(*graph.Value)
-			if value == nil || v.Widest() > graph.VariableExtent {
+		case "on_modeled_path":
+			chk, _ := other.(*graph.Check)
+			onPath, known := v.OnModeledPath(chk)
+			if !known {
 				return query.Unknown
 			}
-			return truth(v.Reached(value))
+			return truth(onPath)
+		case "all_paths_exit_before":
+			chk, _ := other.(*graph.Check)
+			exited, known := v.AllPathsExitBefore(chk)
+			if !known {
+				return query.Unknown
+			}
+			return truth(exited)
 		case "skipped":
 			return truth(v.Skipped)
 		case "lenient_mark":
@@ -150,21 +172,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			a.answers[x[1].(*node).ID+"file_constant"] = ans
 			return query.True
 		case "alternatives":
-			_, second, ok := alternativesWitness(v, other.(*graph.Value))
-			if ok == query.True {
-				a.answers[name+":"+x[1].(*node).ID] = second
-			}
-			return ok
+			return alternatives(v, other.(*graph.Value))
 		case "consistent":
 			ans, ok := literal(x[2].(*node).Data.(*graph.Value))
 			if !ok {
 				return query.Unknown
 			}
-			res := a.consistent(v, other.(*graph.Value), ans)
-			if res == query.True {
-				a.answers[name+":"+x[1].(*node).ID+":"+x[2].(*node).ID] = ans
-			}
-			return res
+			return a.consistent(v, other.(*graph.Value), ans)
 		case "accepts_comparison":
 			if a.bothMissing(v, other.(*graph.Check)) {
 				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}
@@ -194,17 +208,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return query.Unknown
 		case "accepts_sequence":
-			ans, tr := sequenceReplacement(v, other.(*graph.Value))
-			if tr == query.True {
+			if ans, ok := sequenceReplacement(v, other.(*graph.Value)); ok {
 				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
+				return query.True
 			}
-			return tr
-		case "accepts_empty_collection":
-			ans, res := a.acceptsEmptyCollection(v, other.(*graph.Value))
-			if res == query.True {
-				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
-			}
-			return res
+			return query.Unknown
 		case "accepts":
 			mode := x[2].(string)
 			ans, tr := replacementTruth(v, other.(*graph.Value), mode)
@@ -258,17 +266,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
 				return query.True
 			}
-			if (v.Kind == "prefix" || v.Kind == "suffix" || (v.Kind == "contains" && len(v.Operands) == 2 && (v.Operands[0].Type == "text" || v.Operands[0].Kind == "text"))) && len(v.Operands) == 2 {
+			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
 				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
 					return query.True
 				}
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
-		case "reachable":
-			if v.Idle {
-				return query.False
-			}
-			if v.Kind == "condition" || v.Inert {
+		case "modeled_check":
+			if v.Kind == "condition" || v.Kind == "inert" {
 				return query.Unknown
 			}
 			return query.True
@@ -286,18 +291,28 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == "contains" || v.Kind == "excludes")
 		case "equality":
 			return truth(v.Kind == "equal")
-		case "interaction", "excludes", "pattern":
+		case "interaction", "excludes", "pattern", "throws":
 			return truth(v.Kind == name)
 		case "inert":
-			return truth(v.Inert)
-		case "broad_failure":
-			return truth(v.BroadFailure)
-		case "competing_failure":
-			return truth(v.CompetingFailure != nil)
-		case "ambiguous_failure":
-			return truth(v.AmbiguousFailure)
-		case "unsettled":
-			return truth(v.Unsettled)
+			return truth(v.Kind == "inert")
+		case "root_failure":
+			if v.Kind == "throws" && v.Variant == "unknown_failure" {
+				return query.Unknown
+			}
+			return truth(v.Kind == "throws" && (v.Variant == "root_failure" || v.Variant == "any"))
+		case "binds_caught":
+			return truth(v.Caught != nil)
+		case "inspects_caught":
+			target := other.(*graph.Check)
+			if v == target || target.Caught == nil {
+				return query.False
+			}
+			for _, op := range v.Operands {
+				if graph.ValueDependsOn(op, target.Caught) {
+					return query.True
+				}
+			}
+			return query.False
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":
@@ -325,6 +340,10 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
 			return truth(v.MockSetup)
+		case "fallible":
+			return truth(!v.Total && !v.MockSetup)
+		case "multi_failure_exit":
+			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
 			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":
@@ -368,6 +387,66 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "transforms":
 			return truth(v.Transforms)
 		}
+	case *graph.Region:
+		switch name {
+		case "region_kind":
+			return truth(v.Kind == x[1].(string))
+		case "settled":
+			return truth(v.Settled)
+		case "block_region":
+			return truth(v.Variant == "block")
+		case "region_encloses":
+			chk := other.(*graph.Check)
+			if chk == nil {
+				return query.False
+			}
+			owner := a.checkOwner[chk]
+			if owner == nil {
+				return query.Unknown
+			}
+			return truth(owner.RegionEncloses(v, chk))
+		}
+	case *graph.Exit:
+		switch name {
+		case "exit_kind":
+			return truth(v.Kind == x[1].(string))
+		case "unconditional_exit":
+			return truth(v.Unconditional)
+		case "exit_caught":
+			return truth(v.Caught)
+		case "precedes_in_region":
+			chk := other.(*graph.Check)
+			if v.Region == nil || chk == nil {
+				return query.False
+			}
+			owner := a.checkOwner[chk]
+			if owner == nil {
+				return query.Unknown
+			}
+			return truth(owner.ExitPrecedes(v, chk))
+		}
+	case *graph.FlowEdge:
+		if name == "flow_kind" {
+			return truth(v.Kind == x[1].(string))
+		}
+	case *graph.Unknown:
+		switch name {
+		case "unknown_extent":
+			var want graph.Extent
+			switch x[1].(string) {
+			case "call":
+				want = graph.CallExtent
+			case "variable":
+				want = graph.VariableExtent
+			case "construct":
+				want = graph.ConstructExtent
+			case "declaration":
+				want = graph.DeclarationExtent
+			}
+			return truth(v.Extent == want)
+		case "unknown_reaches":
+			return a.unknownReaches(v, other.(*graph.Value))
+		}
 	case *graph.Path:
 		if v.Unknown {
 			return query.Unknown
@@ -384,16 +463,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return truth(!v.TookThen)
 			}
 			return query.Unknown
-		case "successful":
-			return truth(v.Successful)
-		case "early_return":
-			return truth(v.EarlyReturn)
-		case "conditional":
-			return truth(v.Conditional)
-		case "caught_failure":
-			return truth(v.CaughtFailure)
-		case "handler_path":
-			return truth(v.HandlerPath)
 		}
 	case *[]*graph.Test:
 		if name == "accepts_family" {
@@ -434,8 +503,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	return query.Unknown
 }
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
-	if name == "depends_on" {
-		return a.depends(v, other.(*graph.Value))
+	if name == "flows_to" {
+		return a.depends(other.(*graph.Value), v)
 	}
 	if name == "same_view" {
 		return truth(graph.SameView(v, other.(*graph.Value)))
@@ -449,6 +518,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "ambient" {
 		return truth(v.Ambient)
 	}
+	if name == "testing_handle" {
+		return truth(v.IsTestingHandle())
+	}
 	if v.Unknown {
 		return query.Unknown
 	}
@@ -459,7 +531,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "immutable":
-		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+		return truth(lit || v.Type == "text" || v.Type == "number" || v.Type == "bool")
 	case "text":
 		return truth(v.Type == "text" || v.Kind == "text")
 	case "empty_value":
@@ -496,9 +568,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Killed)
 	case "projects_from":
 		return truth((v.Kind == "member" || v.Kind == "call" && len(v.Args) == 0) && slices.Contains(deps(v), other.(*graph.Value)))
-	case "same_origin":
-		w := other.(*graph.Value)
-		return truth(v == w || v.Origin != nil && v.Origin == w.Origin && len(v.Origin.Results) <= 1)
 	case "same_value":
 		w := other.(*graph.Value)
 		y, ok := literal(w)

@@ -6,6 +6,79 @@ predicates:
     all:
     - fact: [universal, c]
     - fact: [empty_input, c]
+- name: check.broad_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [root_failure, c]
+    - any:
+      - not:
+          fact: [binds_caught, c]
+      - not:
+          exists:
+            from: t.checks
+            as: other
+            where:
+              all:
+              - call: [check.reachable, t, other]
+              - not:
+                  fact: [inert, other]
+              - fact: [inspects_caught, other, c]
+- name: check.ambiguous_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [throws, c]
+    - exists:
+        from: c.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [block_region, r]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
+                - exists:
+                    from: r.operations
+                    as: op2
+                    where:
+                      all:
+                      - fact: [fallible, op2]
+                      - not:
+                          fact: [same, op1, op2]
+- name: check.competing_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [throws, c]
+    - exists:
+        from: c.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
+                - any:
+                  - fact: [multi_failure_exit, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
 - name: constraint.dominates
   params: [{t: Test}, {c: Check}]
   where:

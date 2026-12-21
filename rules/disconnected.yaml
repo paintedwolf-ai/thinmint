@@ -15,7 +15,7 @@ rules:
           from: test.checks
           as: check
           where:
-            fact: [reachable, check]
+            call: [check.reachable, test, check]
   witness: effect_trace
   risk: All results of this operation can be discarded without affecting a check.
   advice: Identify which observable property the operation should guarantee.

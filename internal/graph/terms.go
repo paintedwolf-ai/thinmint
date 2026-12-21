@@ -166,7 +166,7 @@ func (s source) term(n *node, d int) term {
 				t.args = s.terms([]*node{obj, field(n, "index")}, d+1)
 			} else if arg := field(n, "argument"); arg != nil {
 				t.args = s.terms([]*node{arg, field(n, "indices")}, d+1)
-			} else if args := children(n); len(args) == 2 {
+			} else if args := children(n); len(args) >= 1 && len(args) <= 2 {
 				t.args = s.terms(args, d+1)
 			}
 			break
@@ -367,9 +367,9 @@ func (s source) term(n *node, d int) term {
 		} else {
 			t.kind = "id"
 		}
-	case "constant", "scope_resolution":
+	case "constant", "scope_resolution", "shorthand_property_identifier":
 		t.kind = "id"
-	case "simple_symbol", "hash_key_symbol":
+	case "simple_symbol", "hash_key_symbol", "property_identifier":
 		t.kind = "text"
 	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal":
 		t.kind = "text"

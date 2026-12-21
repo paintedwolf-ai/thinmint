@@ -25,20 +25,9 @@ func cppAdapter() *adapter {
 		},
 		grammar:          cpp.Language,
 		defaultFramework: "gtest",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-		hasAddressOf:    true,
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
+		hasAddressOf:     true,
+		unwrapCast:       true,
+		skipDirectCall:   true,
 
 		params: func(s source, n *node) []string {
 			fd := cppFunctionDeclarator(n)

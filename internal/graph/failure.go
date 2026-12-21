@@ -61,13 +61,16 @@ func (s source) failureExit(n *node) event {
 }
 
 // isBroadExceptionCall reports whether ctx is a single-argument call whose
-// sole argument is unshadowed Exception or BaseException.
+// sole argument positively resolves to builtin Exception or BaseException.
 func (b *builder) isBroadExceptionCall(ctx *node) bool {
 	if kind(ctx) != "call" {
 		return false
 	}
 	args := children(field(ctx, "arguments"))
-	return len(args) == 1 && kind(args[0]) == "identifier" && slices.Contains([]string{"Exception", "BaseException"}, b.text(args[0])) && !b.shadow[b.text(args[0])]
+	if len(args) != 1 {
+		return false
+	}
+	return b.pythonExpectedFailureStatus(ctx) == rootFailureTrue
 }
 
 // Recover an explicit catch binding only when the entire test consists of

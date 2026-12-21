@@ -1500,7 +1500,7 @@ rules:
     where:
       all:
       - fact: [equality, item]
-      - fact: [same_origin, item.subject, item.expected]
+      - call: [value.same_origin, item.subject, item.expected]
       - call: [value.reflexive, item.subject]
       - not:
           fact: [same_spelling, item]
@@ -2999,9 +2999,9 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - not:
           fact: [tracked_expectation, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: No tracked snapshot file exists for this test, so the first run writes the expected value from the actual result.
   advice: Commit the expected snapshot file or replace it with an explicit inline assertion.

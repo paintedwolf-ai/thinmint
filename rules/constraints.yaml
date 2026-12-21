@@ -446,7 +446,7 @@ rules:
     where:
       all:
       - not:
-          fact: [reached, test, item.left.subject]
+          call: [test.reached, test, item.left.subject]
       - call: [constraint.equivalent, item.left, item.right]
   witness: implication
   risk: These checks accept the same values.
@@ -920,7 +920,7 @@ rules:
     where:
       all:
       - not:
-          fact: [reached, test, item.left.subject]
+          call: [test.reached, test, item.left.subject]
       - any:
         - fact: [implies, item.left, item.right]
         - fact: [implies, item.right, item.left]
@@ -1863,8 +1863,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - fact: [wide_tolerance, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The tolerance admits a distinct candidate such as zero or an input argument.
   advice: Tighten the tolerance so distinct candidates fail the check.

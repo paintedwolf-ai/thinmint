@@ -13,8 +13,9 @@ import (
 func cleanSurfaceTree() map[string]string {
 	md := graph.CapabilityMatrixMarkdown(frameworks.Builtin())
 	return map[string]string{
-		"internal/graph/capabilities.go": "package graph\n\nfunc Capabilities() {}\nfunc SurfacesWith() {}\nfunc CapabilityMatrixMarkdown() {}\n",
-		"internal/graph/frameworks/f.go": "package frameworks\n\nfunc Builtin() {}\n",
+		"internal/graph/capabilities.go":            "package graph\n\nfunc Capabilities() {}\nfunc SurfacesWith() {}\nfunc CapabilityMatrixMarkdown() {}\nfunc EvaluateConformance() {}\n",
+		"internal/graph/conformance/conformance.go": "package conformance\n\nfunc Run() {}\n",
+		"internal/graph/frameworks/f.go":            "package frameworks\n\nfunc Builtin() {}\n",
 		"docs/analysis.md": "# Analysis\n\n<!-- BEGIN GENERATED: thinmint languages --format markdown -->\n" +
 			md +
 			"\n<!-- END GENERATED: thinmint languages --format markdown -->\n",
@@ -24,6 +25,14 @@ func cleanSurfaceTree() map[string]string {
 func TestEveryCellIsSupportedOrReasoned(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "every-cell-is-supported-or-reasoned"))
+	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
+	defer c.Close()
+	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+}
+
+func TestCapabilitiesDerivedFromConformance(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "capabilities-derived-from-conformance"))
 	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)

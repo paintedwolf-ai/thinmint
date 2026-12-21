@@ -106,10 +106,10 @@ func evidence(x any) string {
 		for _, i := range v.Visits {
 			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
-		if v.EarlyReturn {
+		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.CaughtFailure {
+		if v.HasCaughtFailure() {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
@@ -201,6 +201,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 		}
 		var substitutions, assumptions []string
+		subjectCheck, _ := data.(*graph.Check)
+		var (
+			hasRootFailure bool
+			matchedRegions []*graph.Region
+			multiExitOps   []*graph.Operation
+			fallibleOps    []*graph.Operation
+		)
 		for _, step := range m.Proof {
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
@@ -266,14 +273,36 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "competing_failure" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok && c.CompetingFailure != nil {
-					related(*c.CompetingFailure)
-					label := c.CompetingFailureLabel
-					if label == "" {
-						label = fmt.Sprintf("line %d", c.CompetingFailure.Line)
+			switch step.Op {
+			case "root_failure":
+				if len(step.Args) == 1 && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil && n.Data == subjectCheck {
+						hasRootFailure = true
 					}
-					f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				}
+			case "region_kind":
+				if len(step.Args) == 2 && step.Args[1] == "expected_failure" && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if r, ok := n.Data.(*graph.Region); ok && slices.Contains(r.Checks, subjectCheck) && !slices.Contains(matchedRegions, r) {
+							matchedRegions = append(matchedRegions, r)
+						}
+					}
+				}
+			case "multi_failure_exit":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(multiExitOps, op) {
+							multiExitOps = append(multiExitOps, op)
+						}
+					}
+				}
+			case "fallible":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
+							fallibleOps = append(fallibleOps, op)
+						}
+					}
 				}
 			}
 			if step.Op == "positive_constant" && len(step.Args) == 1 {
@@ -348,6 +377,50 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				}
 			}
 		}
+		if hasRootFailure && len(matchedRegions) > 0 {
+			inMatchedRegion := func(op *graph.Operation) bool {
+				for _, r := range matchedRegions {
+					if slices.Contains(r.Operations, op) {
+						return true
+					}
+				}
+				return false
+			}
+			var scopedMulti *graph.Operation
+			for _, op := range multiExitOps {
+				if inMatchedRegion(op) && len(op.FailureExits) >= 2 {
+					scopedMulti = op
+					break
+				}
+			}
+			var scopedFallible []*graph.Operation
+			for _, op := range fallibleOps {
+				if inMatchedRegion(op) {
+					scopedFallible = append(scopedFallible, op)
+				}
+			}
+			switch {
+			case scopedMulti != nil:
+				comp := scopedMulti.FailureExits[1]
+				related(comp)
+				label := scopedMulti.Name + " second failure exit"
+				if scopedMulti.Name == "" {
+					label = fmt.Sprintf("line %d", comp.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			case len(scopedFallible) >= 2:
+				// Select the earlier fallible operation inside the matched check's
+				// own expected-failure region so unrelated proof ops cannot leak in.
+				comp := scopedFallible[0]
+				related(comp.Span)
+				related(scopedFallible[1].Span)
+				label := comp.Name
+				if label == "" {
+					label = fmt.Sprintf("line %d", comp.Span.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			}
+		}
 		if len(substitutions) > 1 {
 			values := strings.Join(substitutions, "\n")
 			if len(values) > 16384 {
@@ -415,9 +488,13 @@ func canonicalBinding(s string) string {
 func bindingKey(data any, f Finding) string {
 	switch v := data.(type) {
 	case *graph.Check:
-		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
+		variant := v.Variant
+		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
+			variant = ""
+		}
+		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
 	case *graph.Path:
-		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.EarlyReturn), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
 			parts = append(parts, canonicalBinding(v.Guard.Raw))
 		}

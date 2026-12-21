@@ -128,12 +128,6 @@ def test_unresolved():
 	if len(typeRep.Unknowns) != 0 {
 		t.Fatalf("expected cross-file helper.compute to resolve cleanly with 0 unknowns, got %+v", typeRep.Unknowns)
 	}
-	if tr, ok := findEntityFact(typeRep, "Test", "closed_checks", ""); !ok || tr != query.True {
-		t.Fatalf("expected closed_checks=true, got %q (%v)", tr, ok)
-	}
-	if tr, ok := findEntityFact(typeRep, "Test", "complete", ""); !ok || tr != query.True {
-		t.Fatalf("expected complete=true, got %q (%v)", tr, ok)
-	}
 	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "type"); !ok || tr != query.True {
 		t.Fatalf("expected check_kind(type)=true, got %q (%v)", tr, ok)
 	}
@@ -146,14 +140,14 @@ def test_unresolved():
 	if tr, ok := findEntityFact(typeRep, "Check", "independently_constrains", "Operation#0"); !ok || tr != query.True {
 		t.Fatalf("expected relational fact independently_constrains(Operation#0)=true, got %q (%v)", tr, ok)
 	}
-	// Verify same-node binary combinations (e.g. depends_on(Value#0) on Value#0) and
+	// Verify same-node binary combinations (e.g. flows_to(Value#0) on Value#0) and
 	// nonliteral ternary combinations (consistent(Value#i, Value#j)) are NOT omitted.
-	var sawSelfDepends, sawNonLiteralConsistent bool
+	var sawSelfFlow, sawNonLiteralConsistent bool
 	for _, e := range typeRep.Entities {
 		if e.Kind == "Value" && e.Index == 0 {
 			for _, f := range e.Facts {
-				if f.Name == "depends_on" && f.Arg == "Value#0" && f.Truth == query.True {
-					sawSelfDepends = true
+				if f.Name == "flows_to" && f.Arg == "Value#0" && f.Truth == query.True {
+					sawSelfFlow = true
 				}
 			}
 		}
@@ -165,8 +159,8 @@ def test_unresolved():
 			}
 		}
 	}
-	if !sawSelfDepends || !sawNonLiteralConsistent {
-		t.Fatalf("expected same-node depends_on (%v) and nonliteral ternary consistent (%v)", sawSelfDepends, sawNonLiteralConsistent)
+	if !sawSelfFlow || !sawNonLiteralConsistent {
+		t.Fatalf("expected same-node flows_to (%v) and nonliteral ternary consistent (%v)", sawSelfFlow, sawNonLiteralConsistent)
 	}
 
 	// 2. Effect entities enumerated and relational value facts.
@@ -174,7 +168,7 @@ def test_unresolved():
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sawEffect, sawObservable, sawDependsOn bool
+	var sawEffect, sawObservable, sawFlowsTo bool
 	for _, e := range effRep.Entities {
 		if e.Kind == "Effect" {
 			sawEffect = true
@@ -186,8 +180,8 @@ def test_unresolved():
 		}
 		if e.Kind == "Value" {
 			for _, f := range e.Facts {
-				if f.Name == "depends_on" && f.Truth == query.True {
-					sawDependsOn = true
+				if f.Name == "flows_to" && f.Truth == query.True {
+					sawFlowsTo = true
 				}
 			}
 		}
@@ -195,8 +189,8 @@ def test_unresolved():
 	if !sawEffect || !sawObservable {
 		t.Fatalf("expected Effect entity with observable fact, sawEffect=%v sawObservable=%v", sawEffect, sawObservable)
 	}
-	if !sawDependsOn {
-		t.Fatalf("expected Value depends_on relational fact")
+	if !sawFlowsTo {
+		t.Fatalf("expected Value flows_to relational fact")
 	}
 
 	// 3. Unknowns attributed directly to affected Operation and Value entities.
@@ -249,7 +243,7 @@ def test_filter_check():
 		fact   string
 	}{
 		{"Check", ""},
-		{"Value", "depends_on"},
+		{"Value", "flows_to"},
 		{"Test", "consistent"},
 		{"Check", "check_kind"},
 		{"ConstraintObservation", "establishes"},
@@ -526,8 +520,11 @@ TEST(SampleSuite, Basic) {
 			if rep.Language != s.lang {
 				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
 			}
-			if tr, ok := findEntityFact(rep, "Test", "closed_checks", ""); !ok || tr != query.True {
-				t.Fatalf("%s: expected closed_checks=true, got %q (%v)", s.lang, tr, ok)
+			if len(rep.Unknowns) != 0 {
+				t.Fatalf("%s: expected 0 unknowns, got %+v", s.lang, rep.Unknowns)
+			}
+			if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
+				t.Fatalf("%s: expected skipped=false, got %q (%v)", s.lang, tr, ok)
 			}
 			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
 				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
@@ -1099,12 +1096,12 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 		seenDesc[meta.Description] = name
 	}
-	if reg.FactDocs["closed_checks"].UnknownWhen != "never" {
-		t.Errorf("two-valued closed_checks must report unknown_when='never', got %q", reg.FactDocs["closed_checks"].UnknownWhen)
+	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
+		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
 	}
 	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure(", "[surfaces:", "(unknown when: never)"} {
+	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
@@ -1161,9 +1158,16 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
+	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	compileOne := func(t *testing.T, yamlText string) *query.Plan {
 		t.Helper()
-		p, err := query.Compile([]query.Source{{Name: "ex.yaml", Data: []byte(yamlText)}}, reg)
+		p, err := query.Compile([]query.Source{
+			{Name: "predicates/unknowns.yaml", Data: unknownsPreds},
+			{Name: "ex.yaml", Data: []byte(yamlText)},
+		}, reg)
 		if err != nil {
 			t.Fatalf("compile: %v", err)
 		}
@@ -1294,7 +1298,7 @@ rules:
         all:
           - fact: [production, op]
           - fact: [observations_complete, op]
-          - fact: [closed_checks, test]
+          - call: [test.closed_checks, test]
     witness: source_span
     risk: Risk.
     advice: Advice.

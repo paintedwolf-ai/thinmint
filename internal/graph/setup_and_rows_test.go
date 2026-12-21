@@ -160,7 +160,7 @@ class MyTest(unittest.TestCase):
     def test_reads(self):
         self.assertEqual(self.x, 3)
 `)
-	if len(ret.Paths) == 0 || ret.Paths[0].EarlyReturn || !ret.Paths[0].Successful {
+	if len(ret.Paths) == 0 || ret.Paths[0].HasExit("return") || !ret.IsPathSuccessful(ret.Paths[0]) {
 		t.Fatalf("early return in setUp should not terminate test: %+v", ret.Paths)
 	}
 }
@@ -307,7 +307,7 @@ func TestSharedDeclaredRows(t *testing.T) {
 			if len(xs) != 1 {
 				t.Fatalf("expected 1 unexpanded declaration, got %d", len(xs))
 			}
-			if !xs[0].Incomplete() || xs[0].Widest() != DeclarationExtent || !slices.Contains(xs[0].Reasons, "unsupported declaration") {
+			if !xs[0].Incomplete() || xs[0].Widest() != DeclarationExtent || !slices.Contains(xs[0].Reasons, "dynamic rows") {
 				t.Fatalf("dynamic rows must stay unknown: widest=%v reasons=%v", xs[0].Widest(), xs[0].Reasons)
 			}
 		})
@@ -331,7 +331,7 @@ func TestSharedDeclaredRows(t *testing.T) {
 		return fmt.Sprintf("import pytest\n\n@pytest.mark.parametrize('a,b', [%s])\ndef test_rows(a, b):\n    assert f(a) == b\n", strings.Join(items, ", "))
 	}
 	over := tests(t, map[string]string{"test_over.py": makePyRows(maxDeclaredRows + 1)})
-	if len(over) != 1 || !over[0].Incomplete() || over[0].Widest() != DeclarationExtent || !slices.Contains(over[0].Reasons, "unsupported declaration") {
+	if len(over) != 1 || !over[0].Incomplete() || over[0].Widest() != DeclarationExtent || !slices.Contains(over[0].Reasons, "dynamic rows") {
 		t.Fatalf("over-budget rows must stay unknown: len=%d reasons=%v", len(over), over[0].Reasons)
 	}
 	atBudget := tests(t, map[string]string{"test_budget.py": makePyRows(maxDeclaredRows)})
