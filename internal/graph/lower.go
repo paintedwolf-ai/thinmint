@@ -448,7 +448,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.body = sub(field(n, "body"))
 	case "do_statement":
 		e.op = "try"
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "statements":
@@ -456,13 +456,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					e.body = sub(c)
 				}
 			case "catch_block":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.name = "catch"
 				for _, cc := range children(c) {
@@ -472,22 +472,22 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				}
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "begin":
 		e.op = "try"
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "rescue":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.other = append(e.other, sub(field(c, "body"))...)
 				e.name = "catch"
@@ -499,8 +499,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.body = append(e.body, sub(c)...)
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "try_statement", "try_with_resources_statement", "try_expression":
 		if kind(n) == "try_expression" && field(n, "body") == nil {
@@ -565,14 +565,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		if sawCatch {
-			switch bestScope {
-			case catchAll:
-				e.variant = "all"
-			case catchAssertion:
-				e.variant = "assertion"
-			default:
-				e.variant = "unknown"
-			}
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)

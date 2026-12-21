@@ -362,7 +362,7 @@ func (t *Test) buildRegions(block []instruction) {
 				i.region = tr
 				t.Regions = append(t.Regions, tr)
 				walk(tr, i.body, unconditional)
-				if i.catches || len(i.other) > 0 {
+				if i.catchScope != catchNarrow || i.unknown || len(i.other) > 0 {
 					h := &Region{Kind: "handler", Parent: reg, Span: i.at, Order: order}
 					order++
 					i.otherRegion = h

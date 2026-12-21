@@ -10,6 +10,17 @@ const (
 	catchAll                         // proven catch-all (catches both assertion and explicit throws)
 )
 
+func catchScopeVariant(s catchScope) string {
+	switch s {
+	case catchAll:
+		return "all"
+	case catchAssertion:
+		return "assertion"
+	default:
+		return "unknown"
+	}
+}
+
 func (b *builder) inspectCatch(c *node) (param string, scope catchScope) {
 	if b.adapter.catchClause != nil {
 		return b.adapter.catchClause(b, c)
