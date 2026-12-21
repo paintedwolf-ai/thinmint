@@ -449,3 +449,34 @@ func TestProvenAnswerWitnessOrderingAndLimits(t *testing.T) {
 		t.Fatalf("expected combined evidence limit to reject oversized witness")
 	}
 }
+
+func TestDomainReplayMixedUnknownAndFalseOrderIndependence(t *testing.T) {
+	// A non-ASCII text candidate causes length constraint to evaluate to Unknown,
+	// while a mismatched equal constraint evaluates to False. Both check orders
+	// must yield False; a True check paired with an Unknown check must yield
+	// Unknown in both orders.
+	nonASCII := answer{"text", "é"}
+	unkCheck := constraint{op: "length", want: number(1)}
+	falseCheck := constraint{op: "equal", want: answer{"text", "other"}}
+	trueCheck := constraint{op: "present"}
+
+	if got := unkCheck.eval(nonASCII); got != query.Unknown {
+		t.Fatalf("precondition failed: length on non-ASCII = %s, want Unknown", got)
+	}
+	if got := falseCheck.eval(nonASCII); got != query.False {
+		t.Fatalf("precondition failed: equal mismatch = %s, want False", got)
+	}
+
+	if got := (domain{kind: "text", checks: []constraint{unkCheck, falseCheck}}).replay(nonASCII); got != query.False {
+		t.Fatalf("[Unknown, False]: got %s, want False", got)
+	}
+	if got := (domain{kind: "text", checks: []constraint{falseCheck, unkCheck}}).replay(nonASCII); got != query.False {
+		t.Fatalf("[False, Unknown]: got %s, want False", got)
+	}
+	if got := (domain{kind: "text", checks: []constraint{unkCheck, trueCheck}}).replay(nonASCII); got != query.Unknown {
+		t.Fatalf("[Unknown, True]: got %s, want Unknown", got)
+	}
+	if got := (domain{kind: "text", checks: []constraint{trueCheck, unkCheck}}).replay(nonASCII); got != query.Unknown {
+		t.Fatalf("[True, Unknown]: got %s, want Unknown", got)
+	}
+}

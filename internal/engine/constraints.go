@@ -293,12 +293,16 @@ func (d domain) replay(x answer) query.Truth {
 	if x.Kind != d.kind {
 		return query.Unknown
 	}
+	out := query.True
 	for _, p := range d.checks {
-		if result := p.eval(x); result != query.True {
-			return result
+		switch p.eval(x) {
+		case query.False:
+			return query.False
+		case query.Unknown:
+			out = query.Unknown
 		}
 	}
-	return query.True
+	return out
 }
 func candidates(ds ...domain) []answer {
 	out := []answer{{"text", ""}, {"bool", "false"}, {"bool", "true"}, {"collection", "[]"}, number(0), number(1), number(2), {"text", "a"}, {"text", "b"}}
