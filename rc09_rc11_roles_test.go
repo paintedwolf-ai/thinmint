@@ -135,13 +135,13 @@ fn unmodeled_escape_expected() {
 	}
 
 	// Verify three-valued root_failure truth under both positive and negated probes.
-	probeYAML := `schema: 1
+	probeYAML := `schema: thinmint.rules/v1
 rules:
   - id: P_POS
     title: Positive root_failure probe
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
@@ -154,7 +154,7 @@ rules:
     title: Negated root_failure probe
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
@@ -314,13 +314,13 @@ def test_pytest_raises_specific():
 		}
 	}
 
-	probeYAML := `schema: 1
+	probeYAML := `schema: thinmint.rules/v1
 rules:
   - id: P_ROOT
     title: Root failure probe
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
