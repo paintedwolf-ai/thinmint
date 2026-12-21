@@ -305,6 +305,12 @@ def test_t690_ctrl_same_val_exact():
     assert "blue" in out
     assert out == "red blue"
 
+def test_t690_ctrl_exact_newline():
+    out = render()
+    assert "red" in out
+    assert "blue" in out
+    assert out == "red\nblue"
+
 def test_t690_unknown_helper():
     out = render()
     assert "red" in out
@@ -321,8 +327,8 @@ def test_t690_unknown_helper():
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 10 {
-		t.Fatalf("expected 10 discovered tests, got %d", r.Run.Tests)
+	if r.Run.Tests != 11 {
+		t.Fatalf("expected 11 discovered tests, got %d", r.Run.Tests)
 	}
 
 	gotRules := map[string]map[string]engine.Finding{}
@@ -353,6 +359,7 @@ def test_t690_unknown_helper():
 		{"test_t670_ctrl_same_val_exact", "T670"},
 		{"test_t670_unknown_helper", "T670"},
 		{"test_t690_ctrl_same_val_exact", "T690"},
+		{"test_t690_ctrl_exact_newline", "T690"},
 		{"test_t690_unknown_helper", "T690"},
 	} {
 		if f, ok := gotRules[ctrl.test][ctrl.rule]; ok {
@@ -469,8 +476,10 @@ rules:
 		{"NEG_DUP", "test_t690_unknown_helper", query.Unknown},
 		{"NEG_REV", "test_t690_pos", query.False},
 		{"NEG_DUP", "test_t690_pos", query.False},
-		{"NEG_REV", "test_t690_ctrl_same_val_exact", query.True},
-		{"NEG_DUP", "test_t690_ctrl_same_val_exact", query.True},
+		{"NEG_REV", "test_t690_ctrl_same_val_exact", query.Unknown},
+		{"NEG_DUP", "test_t690_ctrl_same_val_exact", query.Unknown},
+		{"NEG_REV", "test_t690_ctrl_exact_newline", query.True},
+		{"NEG_DUP", "test_t690_ctrl_exact_newline", query.True},
 	} {
 		why, err := engine.ExplainRule(negPlan, engine.Options{Workers: 1}, tc.rule, "test_obs_admits.py::"+tc.test)
 		if err != nil {
