@@ -1292,7 +1292,7 @@ public class BoxTest {
 	runGit(t, repo, "init", "-q")
 	runGit(t, repo, "add", "Box.java", "BoxTest.java")
 	runGit(t, repo, "commit", "-q", "-m", "base")
-	baseSHA := strings.TrimSpace(runGitOutput(t, repo, "rev-parse", "HEAD"))
+	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
 
 	orig, err := os.Getwd()
 	if err != nil {
