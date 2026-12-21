@@ -1792,3 +1792,103 @@ def test_edited():
 		t.Fatalf("ambiguous pairing must NOT be labeled new or untouched context:\n%s", amd)
 	}
 }
+
+// TestTransferCollectionPurityAndMixedTypeControls verifies 293-handler-binding-and-coverage.md:
+// 1. A pure collection-returning branched function produces a validated T703 collection witness.
+// 2. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
+// 3. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
+func TestTransferCollectionPurityAndMixedTypeControls(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	prodPy := `def pure_branch(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+
+def mixed_branch(n):
+    if n > 0:
+        return [1, 2]
+    return "ab"
+
+def impure_collection(n):
+    if n > 0:
+        return [1, external_effect(n)]
+    return [3, 4]
+`
+	testPy := `from prod import pure_branch, mixed_branch, impure_collection
+
+def test_pure_branch_size_only():
+    x = pure_branch(1)
+    assert len(x) == 2
+
+def test_mixed_branch_size_only():
+    x = mixed_branch(1)
+    assert len(x) == 2
+
+def test_impure_sibling_exact():
+    assert impure_collection(1) == [1, 2]
+
+def test_impure_collection_size_only():
+    x = impure_collection(1)
+    assert len(x) == 2
+`
+	if err := os.WriteFile(filepath.Join(repo, "prod.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "test_summary_ctrl.py"), []byte(testPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "prod.py", "test_summary_ctrl.py")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byTest := map[string][]engine.Finding{}
+	for _, g := range rep.Groups {
+		byTest[g.Test] = append(byTest[g.Test], g.Findings...)
+	}
+
+	// 1. Positive: pure_branch produces a validated T703 collection witness.
+	foundPure := false
+	for _, f := range byTest["test_pure_branch_size_only"] {
+		if f.Rule.ID == "T703" && f.Witness != nil && f.Witness.Validated && f.Witness.ValidatedValue == `["", ""]` {
+			foundPure = true
+		}
+	}
+	if !foundPure {
+		t.Fatalf("expected validated T703 collection witness on pure_branch, got %+v", byTest["test_pure_branch_size_only"])
+	}
+
+	// 2. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
+	for _, f := range byTest["test_mixed_branch_size_only"] {
+		if f.Rule.ID == "T703" {
+			t.Fatalf("mixed-type branch must NOT establish a T703 collection witness, got %+v", f)
+		}
+	}
+
+	// 3. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
+	// or sibling-grounded recommended_check.
+	for _, f := range byTest["test_impure_collection_size_only"] {
+		if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+			t.Fatalf("impure collection element must NOT grant a pure summary or sibling grounding, got %+v", f)
+		}
+		if f.Rule.ID == "T703" {
+			t.Fatalf("impure collection element must NOT produce a pure collection T703 witness, got %+v", f)
+		}
+	}
+}
