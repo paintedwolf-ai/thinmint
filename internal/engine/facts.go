@@ -51,6 +51,8 @@ func (fc *flowClosure) depends(from, on *graph.Value) query.Truth {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
+			todo = append(todo, v.Deps...)
+			todo = append(todo, v.Args...)
 			todo = append(todo, fc.incoming[v]...)
 		}
 		if len(fc.reach) < 256 {

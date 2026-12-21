@@ -3307,6 +3307,39 @@ rules:
         test("narrow", () => {
           expect(() => work(makeItem(), -1)).toThrow(RangeError);
         });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: ef_test.rs:2
+    witness_type: "source_span"
+    witness_value: "make_item"
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic(expected = "negative input")]
+        fn panics_expected() {
+            work(make_item(), -1);
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic(expected = MSG)]
+        fn panics_const() {
+            work(make_item(), -1);
+        }
 - id: T627
   title: Expected failure does not say which call fails
   scope: test
@@ -3346,39 +3379,6 @@ rules:
             cfg = parse_cfg("x")
             with pytest.raises(ValueError):
                 work(cfg)
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: ef_test.rs:2
-    witness_type: "source_span"
-    witness_value: "make_item"
-    files:
-      ef_test.rs: |
-        #[test]
-        #[should_panic]
-        fn panics_bare() {
-            work(make_item(), -1);
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      ef_test.rs: |
-        #[test]
-        #[should_panic(expected = "negative input")]
-        fn panics_expected() {
-            work(make_item(), -1);
-        }
-  - name: rs_unknown
-    surface: rs
-    expect: unknown
-    files:
-      ef_test.rs: |
-        #[test]
-        #[should_panic(expected = MSG)]
-        fn panics_const() {
-            work(make_item(), -1);
-        }
 - id: T628
   title: A successful path skips every check
   scope: test

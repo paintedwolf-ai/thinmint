@@ -377,15 +377,11 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: pres_test.rs:5
+    span: pres.rs:4
     witness_type: "typed_value"
     files:
-      prod.rs: |
-        pub fn tag(x: &str) -> Option<String> {
-            Some(format!("{}!", x))
-        }
-      pres_test.rs: |
-        use crate::prod::tag;
+      pres.rs: |
+        fn tag(x: &str) -> Option<&str> { Some(x) }
         #[test]
         fn presence_only() {
             assert!(tag("a").is_some());
@@ -394,15 +390,11 @@ rules:
     surface: rs
     expect: clear
     files:
-      prod.rs: |
-        pub fn tag(x: &str) -> Option<String> {
-            Some(format!("{}!", x))
-        }
-      pres_test.rs: |
-        use crate::prod::tag;
+      pres.rs: |
+        fn tag(x: &str) -> Option<&str> { Some(x) }
         #[test]
         fn content_checked() {
-            assert_eq!(tag("a"), Some("a!".to_string()));
+            assert_eq!(tag("a"), Some("a"));
         }
   - name: go_control
     surface: go

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -14,7 +15,33 @@ import (
 //go:embed rules predicates
 var library embed.FS
 
+var (
+	bundledOnce sync.Once
+	bundledPlan *query.Plan
+	bundledErr  error
+)
+
 func compile(path string, validate bool) (*query.Plan, error) {
+	if path == "" {
+		bundledOnce.Do(func() {
+			bundledPlan, bundledErr = compileUncached("")
+		})
+		if bundledErr != nil {
+			return nil, bundledErr
+		}
+		if !validate && len(bundledPlan.Rules) == 0 {
+			return nil, fmt.Errorf("bundle contains no rules")
+		}
+		return bundledPlan, nil
+	}
+	plan, err := compileUncached(path)
+	if err == nil && !validate && len(plan.Rules) == 0 {
+		return nil, fmt.Errorf("bundle contains no rules")
+	}
+	return plan, err
+}
+
+func compileUncached(path string) (*query.Plan, error) {
 	var sources []query.Source
 	for _, dir := range []string{"predicates", "rules"} {
 		if dir == "rules" && path != "" {
@@ -43,9 +70,5 @@ func compile(path string, validate bool) (*query.Plan, error) {
 			sources = append(sources, query.Source{Name: name, Data: data})
 		}
 	}
-	plan, err := query.Compile(sources, engine.Registry())
-	if err == nil && !validate && len(plan.Rules) == 0 {
-		return nil, fmt.Errorf("bundle contains no rules")
-	}
-	return plan, err
+	return query.Compile(sources, engine.Registry())
 }
