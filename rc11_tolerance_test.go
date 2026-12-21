@@ -64,7 +64,7 @@ rules:
     title: Wide tolerance true
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
@@ -77,7 +77,7 @@ rules:
     title: Wide tolerance false
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
@@ -260,6 +260,8 @@ function price($amount, $rate) {
 			"tests/CalcTest.php": `<?php
 use PHPUnit\Framework\TestCase;
 
+function assertEqualsWithDelta($e, $a, $d) {}
+
 class CalcTest extends TestCase {
     public function testWide() {
         $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
@@ -273,18 +275,13 @@ class CalcTest extends TestCase {
         $delta = loadDelta();
         $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), $delta);
     }
-}
-`,
-			"tests/UnrelatedTest.php": `<?php
-class CustomSuite {
-    public function assertEqualsWithDelta($e, $a, $d) {}
 
     public function testUnrelated() {
-        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
+        assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
     }
 }
 `,
-		}, "CalcTest.testWide", "CalcTest.testNarrow", "CalcTest.testDynamic", "CustomSuite.testUnrelated")
+		}, "CalcTest::testWide", "CalcTest::testNarrow", "CalcTest::testDynamic", "CalcTest::testUnrelated")
 	})
 
 	t.Run("cpp_gtest_EXPECT_NEAR", func(t *testing.T) {
