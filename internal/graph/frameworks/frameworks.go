@@ -11,6 +11,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 // Effects form the closed vocabulary a name can have.
@@ -36,7 +38,7 @@ var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardow
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.
-var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "subset", "throws", "truthy", "type", "variant"}
+var kinds = []string{"allclose", "array_equal", "condition", "contains", "equal", "excludes", "falsy", "ge", "gt", "identity", "interaction", "le", "length", "lt", "nonempty", "nonidentity", "not_equal", "numpy_equal", "pattern", "predicate", "present", "subset", "throws", "truthy", "type", "variant"}
 
 // Roles name operand positions. Canonical order is actual, then expected.
 const (
@@ -284,18 +286,18 @@ func (s *Set) HasEntry(surface string, match func(Entry) bool) bool {
 //go:embed tables/*.yaml
 var builtin embed.FS
 
-var sources = func() []source {
+var sources = func() []docload.Source {
 	entries, err := builtin.ReadDir("tables")
 	if err != nil {
 		panic(err)
 	}
-	var out []source
+	var out []docload.Source
 	for _, e := range entries {
 		data, err := builtin.ReadFile(path.Join("tables", e.Name()))
 		if err != nil {
 			panic(err)
 		}
-		out = append(out, source{name: "frameworks/" + e.Name(), data: data})
+		out = append(out, docload.Source{Name: "frameworks/" + e.Name(), Data: data})
 	}
 	return out
 }()
@@ -316,21 +318,21 @@ func Load(p string) (*Set, error) {
 	if p == "" {
 		return defaults, nil
 	}
-	extra, err := loadSources(p)
+	extra, err := docload.Load(p)
 	if err != nil {
 		return nil, err
 	}
 	return build(append(slices.Clone(sources), extra...))
 }
 
-func build(sources []source) (*Set, error) {
+func build(sources []docload.Source) (*Set, error) {
 	h := sha256.New()
 	set := &Set{}
 	seen := map[string]string{}
 	bound := map[string]string{}
 	for _, src := range sources {
-		fmt.Fprintf(h, "%d:%s%d:%s", len(src.name), src.name, len(src.data), src.data)
-		doc, err := decodeSource(src)
+		fmt.Fprintf(h, "%d:%s%d:%s", len(src.Name), src.Name, len(src.Data), src.Data)
+		doc, err := docload.Decode(src)
 		if err != nil {
 			return nil, err
 		}
@@ -338,11 +340,11 @@ func build(sources []source) (*Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		t.Source = src.name
+		t.Source = src.Name
 		if prior, dup := seen[t.Framework]; dup {
 			return nil, doc.Errorf("framework %q already declared in %s", t.Framework, prior)
 		}
-		seen[t.Framework] = src.name
+		seen[t.Framework] = src.Name
 		for _, s := range t.Surfaces {
 			for _, b := range t.Bindings {
 				key := s + "\x00" + b.Kind + "\x00" + b.Value + "\x00" + b.Export
@@ -359,18 +361,18 @@ func build(sources []source) (*Set, error) {
 }
 
 type fields struct {
-	doc  *document
+	doc  *docload.Node
 	used map[string]bool
 }
 
-func object(doc *document) (*fields, error) {
+func object(doc *docload.Node) (*fields, error) {
 	if !doc.IsObject() {
 		return nil, doc.Errorf("expected an object")
 	}
 	return &fields{doc: doc, used: map[string]bool{}}, nil
 }
 
-func (f *fields) get(key string) (*document, bool) {
+func (f *fields) get(key string) (*docload.Node, bool) {
 	f.used[key] = true
 	return f.doc.Field(key)
 }
@@ -431,14 +433,14 @@ func (f *fields) close() error {
 	return nil
 }
 
-func oneOf(doc *document, key, v string, allowed []string) error {
+func oneOf(doc *docload.Node, key, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
 		return doc.Errorf("unknown %s %q", key, v)
 	}
 	return nil
 }
 
-func table(doc *document) (*Table, error) {
+func table(doc *docload.Node) (*Table, error) {
 	f, err := object(doc)
 	if err != nil {
 		return nil, err
@@ -487,7 +489,7 @@ func table(doc *document) (*Table, error) {
 	return t, f.close()
 }
 
-func binding(doc *document) (Binding, error) {
+func binding(doc *docload.Node) (Binding, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Binding{}, err
@@ -536,7 +538,7 @@ func binding(doc *document) (Binding, error) {
 	return b, f.close()
 }
 
-func entry(doc *document) (Entry, error) {
+func entry(doc *docload.Node) (Entry, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Entry{}, err

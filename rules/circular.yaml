@@ -4,13 +4,13 @@ rules:
   title: Lookup supplies its own positive cases
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [check.affirmative, item]
       - exists:
           from: test.loops
@@ -30,7 +30,7 @@ rules:
   title: Membership in the iterated collection
   scope: test
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -39,7 +39,7 @@ rules:
       - fact: [membership, item]
       - fact: [collection, item.subject]
       - not:
-          fact: [reached, test, item.subject]
+          call: [test.reached, test, item.subject]
       - none:
           from: test.operations
           as: op

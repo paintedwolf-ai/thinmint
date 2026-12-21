@@ -1,5 +1,22 @@
 schema: thinmint.rules/v1
 predicates:
+  - name: value.depends_on
+    params: [{target: Value}, {source: Value}]
+    where:
+      fact: [flows_to, source, target]
+
+  - name: value.same_origin
+    params: [{a: Value}, {b: Value}]
+    where:
+      any:
+        - fact: [same, a, b]
+        - all:
+            - not:
+                fact: [literal, a]
+            - not:
+                fact: [literal, b]
+            - fact: [same, a.origin, b.origin]
+
   - name: value.observes
     params: [{check: Check}, {value: Value}]
     where:
@@ -7,7 +24,7 @@ predicates:
         from: check.operands
         as: operand
         where:
-          fact: [depends_on, operand, value]
+          call: [value.depends_on, operand, value]
 
   - name: value.unobserved
     params: [{suite_case: Test}, {value: Value}]
@@ -37,4 +54,35 @@ predicates:
         from: producer.results
         as: result
         where:
-          fact: [depends_on, value, result]
+          call: [value.depends_on, value, result]
+
+  - name: value.used
+    params: [{suite_case: Test}, {value: Value}]
+    where:
+      any:
+        - fact: [used, value]
+        - exists:
+            from: suite_case.checks
+            as: check
+            where:
+              any:
+                - call: [value.observes, check, value]
+                - exists:
+                    from: check.controls
+                    as: ctrl
+                    where:
+                      call: [value.depends_on, ctrl, value]
+        - exists:
+            from: suite_case.operations
+            as: op
+            where:
+              exists:
+                from: op.arguments
+                as: arg
+                where:
+                  call: [value.depends_on, arg, value]
+        - exists:
+            from: suite_case.flows
+            as: edge
+            where:
+              fact: [same, edge.from, value]

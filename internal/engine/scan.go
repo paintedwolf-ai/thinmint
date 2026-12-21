@@ -18,6 +18,7 @@ import (
 type Options struct {
 	Direct                  bool
 	Diagnostics             bool
+	RequireExamples         bool
 	Paths                   []string
 	Workers, Limit          int
 	Base, Severity, Explain string
@@ -269,7 +270,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
-		a.Observations += b.Observations
 		a.Warnings = append(a.Warnings, b.Warnings...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
@@ -501,13 +501,37 @@ func (r *Report) cut(g *Group, reason string) {
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
 func (r *Report) include(g *Group, o Options) {
+	// Assign deterministic source-order ordinals when a declaration has multiple
+	// findings of the same rule with identical binding keys.
+	slices.SortStableFunc(g.Findings, func(a, b Finding) int {
+		if a.Rule.ID != b.Rule.ID {
+			return strings.Compare(a.Rule.ID, b.Rule.ID)
+		}
+		if a.Span.Path != b.Span.Path {
+			return strings.Compare(a.Span.Path, b.Span.Path)
+		}
+		if a.Span.Start != b.Span.Start {
+			return a.Span.Start - b.Span.Start
+		}
+		if a.Span.End != b.Span.End {
+			return a.Span.End - b.Span.End
+		}
+		return strings.Compare(a.Evidence, b.Evidence)
+	})
+	seenID := map[string]int{}
+	for i := range g.Findings {
+		base := g.Findings[i].ID
+		ord := seenID[base]
+		seenID[base] = ord + 1
+		if ord > 0 {
+			g.Findings[i].ID = digest(base, fmt.Sprintf("#%d", ord))
+		}
+	}
+
 	var before string
 	keep := g.Findings[:0]
 	for _, f := range g.Findings {
 		before = higher(before, f.Rule.Severity)
-		if f.Rule.Observation {
-			r.Run.Observations++
-		}
 		if o.Explain != "" {
 			if f.ID != o.Explain {
 				continue

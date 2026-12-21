@@ -2,18 +2,221 @@ package graph
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-func isRootFailureType(entry fw.Entry, raw string) bool {
-	if len(entry.RootTypes) == 0 {
+type rootFailureStatus uint8
+
+const (
+	rootFailureFalse rootFailureStatus = iota
+	rootFailureTrue
+	rootFailureUnknown
+)
+
+func isKnownNarrowPythonBuiltin(name string) bool {
+	switch name {
+	case "ArithmeticError", "AssertionError", "AttributeError", "BlockingIOError",
+		"BrokenPipeError", "BufferError", "BytesWarning", "ChildProcessError",
+		"ConnectionAbortedError", "ConnectionError", "ConnectionRefusedError",
+		"ConnectionResetError", "DeprecationWarning", "EOFError", "EncodingWarning",
+		"FileExistsError", "FileNotFoundError", "FloatingPointError", "FutureWarning",
+		"GeneratorExit", "IOError", "ImportError", "ImportWarning", "IndentationError",
+		"IndexError", "InterruptedError", "IsADirectoryError", "KeyError",
+		"KeyboardInterrupt", "LookupError", "MemoryError", "ModuleNotFoundError",
+		"NameError", "NotADirectoryError", "NotImplementedError", "OSError",
+		"OverflowError", "PendingDeprecationWarning", "PermissionError",
+		"ProcessLookupError", "RecursionError", "ReferenceError", "ResourceWarning",
+		"RuntimeError", "RuntimeWarning", "StopAsyncIteration", "StopIteration",
+		"SyntaxError", "SyntaxWarning", "SystemError", "SystemExit", "TabError",
+		"TimeoutError", "TypeError", "UnboundLocalError", "UnicodeDecodeError",
+		"UnicodeEncodeError", "UnicodeError", "UnicodeTranslateError",
+		"UnicodeWarning", "UserWarning", "ValueError", "Warning", "ZeroDivisionError":
+		return true
+	}
+	return false
+}
+
+func isKnownNarrowJSBuiltinError(name string) bool {
+	switch name {
+	case "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
+		return true
+	}
+	return false
+}
+
+// pythonBuiltinIdentity resolves an exception type AST node to a positive
+// Python builtin name when provable from lexical and import bindings (no
+// qualification stripping). It returns isLocalClass=true when the name binds
+// to a class defined in the current file (not a builtin).
+func (b *builder) pythonBuiltinIdentity(arg *node) (builtin string, isLocalClass bool, ok bool) {
+	if arg == nil {
+		return "", false, false
+	}
+	switch kind(arg) {
+	case "identifier":
+		name := b.text(arg)
+		if b.shadow[name] || b.pyAssigned[name] {
+			return "", false, false
+		}
+		if b.pyClasses != nil && b.pyClasses.byName[name] != nil {
+			return "", true, false
+		}
+		if target, bound := b.pyImports[name]; bound {
+			if bname, cut := strings.CutPrefix(target, "builtins."); cut {
+				return bname, false, true
+			}
+			return "", false, false
+		}
+		return name, false, true
+	case "attribute":
+		obj := field(arg, "object")
+		attr := b.text(field(arg, "attribute"))
+		if kind(obj) == "identifier" {
+			objName := b.text(obj)
+			if !b.shadow[objName] && !b.pyAssigned[objName] {
+				if target, bound := b.pyImports[objName]; bound && target == "builtins" {
+					return attr, false, true
+				}
+			}
+		}
+		return "", false, false
+	default:
+		return "", false, false
+	}
+}
+
+// pythonRootFailureArg classifies a Python exception argument using positive
+// binding evidence (no qualification stripping).
+func (b *builder) pythonRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
+	if arg == nil || len(entry.RootTypes) == 0 {
+		return rootFailureFalse
+	}
+	if kind(arg) == "tuple" {
+		status := rootFailureFalse
+		for _, item := range children(arg) {
+			switch b.pythonRootFailureArg(entry, item) {
+			case rootFailureTrue:
+				return rootFailureTrue
+			case rootFailureUnknown:
+				status = rootFailureUnknown
+			}
+		}
+		return status
+	}
+	builtin, isLocalClass, ok := b.pythonBuiltinIdentity(arg)
+	if isLocalClass {
+		return rootFailureFalse
+	}
+	if !ok {
+		return rootFailureUnknown
+	}
+	if slices.Contains(entry.RootTypes, builtin) {
+		return rootFailureTrue
+	}
+	if isKnownNarrowPythonBuiltin(builtin) {
+		return rootFailureFalse
+	}
+	return rootFailureUnknown
+}
+
+// pythonArgExcludesAssertionError reports whether arg positively resolves to
+// known Python builtin exception type(s) that cannot catch AssertionError.
+func (b *builder) pythonArgExcludesAssertionError(arg *node) bool {
+	if arg == nil {
 		return false
 	}
-	base := catchBaseName(strings.TrimSuffix(strings.TrimSpace(raw), ".class"))
-	return slices.Contains(entry.RootTypes, base)
+	if kind(arg) == "tuple" {
+		items := children(arg)
+		if len(items) == 0 {
+			return false
+		}
+		for _, item := range items {
+			if !b.pythonArgExcludesAssertionError(item) {
+				return false
+			}
+		}
+		return true
+	}
+	builtin, _, ok := b.pythonBuiltinIdentity(arg)
+	return ok && builtin != "AssertionError" && isKnownNarrowPythonBuiltin(builtin)
+}
+
+// pythonExpectedFailureArgs extracts the exception-type argument and keyword
+// constraint flags from a bound Python expected-failure manager call.
+func (b *builder) pythonExpectedFailureArgs(mgr *node) (excNode *node, hasFilterKw, hasUnknownKw, hasSplat bool) {
+	for _, arg := range children(field(mgr, "arguments")) {
+		switch kind(arg) {
+		case "list_splat", "dictionary_splat":
+			return nil, false, false, true
+		case "keyword_argument":
+			switch b.text(field(arg, "name")) {
+			case "match", "expected_regex":
+				hasFilterKw = true
+			case "expected_exception", "expected_warning":
+				if excNode == nil {
+					excNode = field(arg, "value")
+				}
+			default:
+				hasUnknownKw = true
+			}
+		default:
+			if excNode == nil {
+				excNode = arg
+			}
+		}
+	}
+	return excNode, hasFilterKw, hasUnknownKw, false
+}
+
+// webRootFailureArg classifies a JS/TS toThrow matcher argument using lexical
+// bindings (no qualification stripping).
+func (s source) webRootFailureArg(entry fw.Entry, arg *node) rootFailureStatus {
+	if arg == nil || len(entry.RootTypes) == 0 {
+		return rootFailureFalse
+	}
+	switch kind(arg) {
+	case "string", "template_string", "regex", "new_expression":
+		return rootFailureFalse
+	case "identifier":
+		name := s.text(arg)
+		if s.bindings != nil && s.bindings.web != nil {
+			if _, binding, bound := s.webLookup(arg); bound {
+				if binding.isClass {
+					return rootFailureFalse
+				}
+				return rootFailureUnknown
+			}
+		}
+		if slices.Contains(entry.RootTypes, name) {
+			return rootFailureTrue
+		}
+		if isKnownNarrowJSBuiltinError(name) {
+			return rootFailureFalse
+		}
+		return rootFailureUnknown
+	case "member_expression":
+		obj := field(arg, "object")
+		prop := s.text(field(arg, "property"))
+		if kind(obj) == "identifier" && s.text(obj) == "globalThis" {
+			shadowed := false
+			if s.bindings != nil && s.bindings.web != nil {
+				_, _, shadowed = s.webLookup(obj)
+			}
+			if !shadowed {
+				if slices.Contains(entry.RootTypes, prop) {
+					return rootFailureTrue
+				}
+				if isKnownNarrowJSBuiltinError(prop) {
+					return rootFailureFalse
+				}
+			}
+		}
+		return rootFailureUnknown
+	default:
+		return rootFailureUnknown
+	}
 }
 
 func (b *builder) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
@@ -37,43 +240,41 @@ func (b *builder) pythonExpectedFailureEntry(mgr *node) (fw.Entry, bool) {
 	return fw.Entry{}, false
 }
 
-func (b *builder) pythonBroadExpectedFailure(mgr *node) bool {
+func (b *builder) pythonExpectedFailureStatus(mgr *node) rootFailureStatus {
 	entry, ok := b.pythonExpectedFailureEntry(mgr)
-	if !ok || len(entry.RootTypes) == 0 {
-		return false
+	if !ok || contextEffect(entry) != fw.ExpectedFailure || len(entry.RootTypes) == 0 {
+		return rootFailureFalse
 	}
-	args := children(field(mgr, "arguments"))
-	if len(args) == 0 {
-		return true
+	excNode, hasFilterKw, hasUnknownKw, hasSplat := b.pythonExpectedFailureArgs(mgr)
+	if hasSplat {
+		return rootFailureUnknown
 	}
-	var firstPos *node
-	for _, arg := range args {
-		if kind(arg) == "keyword_argument" {
-			k := b.text(field(arg, "name"))
-			if k == "match" || k == "expected_regex" {
-				return false
-			}
-			continue
-		}
-		if firstPos == nil {
-			firstPos = arg
-		}
+	if hasFilterKw {
+		return rootFailureFalse
 	}
-	if firstPos == nil {
-		return true
+	if hasUnknownKw || excNode == nil {
+		return rootFailureUnknown
 	}
-	if kind(firstPos) == "tuple" {
-		for _, item := range children(firstPos) {
-			if isRootFailureType(entry, b.text(item)) {
-				return true
-			}
-		}
-		return false
-	}
-	return isRootFailureType(entry, b.text(firstPos))
+	return b.pythonRootFailureArg(entry, excNode)
 }
 
-func valueDependsOn(v, target *Value) bool {
+// pythonRaisesExcludesAssertionError reports whether mgr is a positively bound
+// expected-failure manager whose exception type argument is proven not to catch
+// AssertionError (so a check after a raising call in the block is unreachable).
+func (b *builder) pythonRaisesExcludesAssertionError(mgr *node) bool {
+	entry, ok := b.pythonExpectedFailureEntry(mgr)
+	if !ok || contextEffect(entry) != fw.ExpectedFailure || len(entry.RootTypes) == 0 {
+		return false
+	}
+	excNode, _, _, hasSplat := b.pythonExpectedFailureArgs(mgr)
+	if hasSplat {
+		return false
+	}
+	return b.pythonArgExcludesAssertionError(excNode)
+}
+
+// ValueDependsOn reports whether v transitively depends on target via Deps or Args.
+func ValueDependsOn(v, target *Value) bool {
 	if v == nil || target == nil {
 		return false
 	}
@@ -103,7 +304,7 @@ func valueDependsOn(v, target *Value) bool {
 
 func hasCheckStep(steps []instruction) bool {
 	for _, s := range steps {
-		if s.op == "check" && s.check != nil && !s.check.IsInert() {
+		if s.op == "check" && s.check != nil && s.check.Kind != "inert" {
 			return true
 		}
 		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
@@ -125,26 +326,26 @@ func hasCallStep(steps []instruction) bool {
 	return false
 }
 
-func (t *Test) clearCheckedCaughtFailures() {
-	for _, c := range t.Checks {
-		if !t.IsBroadFailure(c) || c.Caught == nil {
+// IsBroadFailure derives whether c is a root expected-failure check whose
+// caught failure value is not inspected by any other reachable non-inert check.
+func (t *Test) IsBroadFailure(c *Check) bool {
+	if t == nil || c == nil || c.Kind != "throws" || (c.Variant != "root_failure" && c.Variant != "any") {
+		return false
+	}
+	if c.Caught == nil {
+		return true
+	}
+	for _, other := range t.Checks {
+		if other == c || t.IsIdle(other) || other.Kind == "inert" {
 			continue
 		}
-		for _, other := range t.Checks {
-			if other == c || t.IsIdle(other) || other.IsInert() {
-				continue
-			}
-			for _, op := range other.Operands {
-				if valueDependsOn(op, c.Caught) {
-					t.SetBroadFailure(c, false)
-					break
-				}
-			}
-			if !t.IsBroadFailure(c) {
-				break
+		for _, op := range other.Operands {
+			if ValueDependsOn(op, c.Caught) {
+				return false
 			}
 		}
 	}
+	return true
 }
 
 func collectFailureExits(s source, body *node) []Span {
@@ -199,121 +400,32 @@ func countThrows(events []event, out *[]Span) {
 	}
 }
 
-func findCompetingInValue(v *Value, root *Operation) (Span, string, bool) {
-	if v == nil {
-		return Span{}, "", false
+// CompetingFailure derives a second failure site strictly inside c's own
+// expected_failure Region from r.Operations and resolved callee FailureExits,
+// matching the YAML check.competing_failure predicate without storing detector
+// conclusions on Check.
+func (t *Test) CompetingFailure(c *Check) (*Span, string) {
+	if t == nil || c == nil || c.Kind != "throws" {
+		return nil, ""
 	}
-	seen := map[*Value]bool{}
-	var walk func(*Value) (Span, string, bool)
-	walk = func(cur *Value) (Span, string, bool) {
-		if cur == nil || seen[cur] {
-			return Span{}, "", false
-		}
-		seen[cur] = true
-		if cur.Origin != nil && cur.Origin != root && !cur.Origin.Total && !cur.Origin.Pure && !cur.Origin.MockSetup {
-			return cur.Origin.Span, cur.Origin.Name, true
-		}
-		for _, arg := range cur.Args {
-			if sp, lbl, ok := walk(arg); ok {
-				return sp, lbl, true
-			}
-		}
-		return Span{}, "", false
-	}
-	for _, arg := range v.Args {
-		if sp, lbl, ok := walk(arg); ok {
-			return sp, lbl, true
-		}
-	}
-	return Span{}, "", false
-}
-
-func findCompetingInOperation(p *program, caller *unit, op *Operation) (Span, string, bool) {
-	if op == nil {
-		return Span{}, "", false
-	}
-	for _, arg := range op.Arguments {
-		if arg == nil {
+	for _, r := range t.Regions {
+		if r.Kind != "expected_failure" || !slices.Contains(r.Checks, c) {
 			continue
 		}
-		if arg.Origin != nil && arg.Origin != op && !arg.Origin.Total && !arg.Origin.Pure && !arg.Origin.MockSetup {
-			return arg.Origin.Span, arg.Origin.Name, true
-		}
-		if sp, lbl, ok := findCompetingInValue(arg, op); ok {
-			return sp, lbl, true
-		}
-	}
-	if op.Target != "" && p != nil {
-		if target := p.unitByTarget(op.Target); target != nil {
-			if len(target.failureExits) >= 2 {
-				return target.failureExits[1], target.name + " second failure exit", true
+		var mayFail []*Operation
+		for _, op := range r.Operations {
+			if !op.Total && !op.MockSetup {
+				mayFail = append(mayFail, op)
 			}
 		}
-	}
-	return Span{}, "", false
-}
-
-func (p *program) unitByTarget(target string) *unit {
-	i := strings.LastIndexByte(target, ':')
-	if i <= 0 {
-		return nil
-	}
-	path := target[:i]
-	m, ok := p.files[path]
-	if !ok {
-		return nil
-	}
-	want := target[i+1:]
-	for j := range m.defs {
-		u := &m.defs[j]
-		if strconv.Itoa(u.Start) == want {
-			return u
+		if len(mayFail) >= 1 && len(mayFail[0].FailureExits) >= 2 {
+			sp := mayFail[0].FailureExits[1]
+			return &sp, mayFail[0].Name + " second failure exit"
+		}
+		if len(mayFail) >= 2 {
+			sp := mayFail[0].Span
+			return &sp, mayFail[0].Name
 		}
 	}
-	return nil
-}
-
-func (t *Test) resolveCompetingFailures(p *program, u *unit) {
-	for _, c := range t.Checks {
-		comp, _ := t.CompetingFailure(c)
-		if !t.IsBroadFailure(c) || comp != nil {
-			continue
-		}
-		if c.Expr == "should_panic" {
-			var mayFail []*Operation
-			for _, op := range t.Operations {
-				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail = append(mayFail, op)
-				}
-			}
-			if len(mayFail) >= 2 {
-				t.SetCompetingFailure(c, mayFail[1].Span, mayFail[1].Name)
-				continue
-			}
-			if len(mayFail) == 1 {
-				if sp, lbl, ok := findCompetingInOperation(p, u, mayFail[0]); ok {
-					t.SetCompetingFailure(c, sp, lbl)
-				}
-			}
-			continue
-		}
-		for _, operand := range c.Operands {
-			if operand == nil {
-				continue
-			}
-			if operand.Kind == "exception" && len(operand.Args) == 1 && operand.Args[0] != nil {
-				operand = operand.Args[0]
-			}
-			if operand.Origin != nil {
-				if sp, lbl, ok := findCompetingInOperation(p, u, operand.Origin); ok {
-					t.SetCompetingFailure(c, sp, lbl)
-					break
-				}
-			}
-			if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
-				t.SetCompetingFailure(c, sp, lbl)
-				break
-			}
-		}
-	}
+	return nil, ""
 }

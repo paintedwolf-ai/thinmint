@@ -2,27 +2,6 @@ package graph
 
 import "strings"
 
-func markEventsUnsettled(events []event, variant string) []event {
-	for i := range events {
-		if events[i].op == "check" {
-			events[i].unsettled = true
-			if variant != "" && events[i].variant == "" {
-				events[i].variant = variant
-			}
-		}
-		if len(events[i].body) > 0 {
-			events[i].body = markEventsUnsettled(events[i].body, variant)
-		}
-		if len(events[i].other) > 0 {
-			events[i].other = markEventsUnsettled(events[i].other, variant)
-		}
-		if len(events[i].cleanup) > 0 {
-			events[i].cleanup = markEventsUnsettled(events[i].cleanup, variant)
-		}
-	}
-	return events
-}
-
 func (b *builder) webUnsettledThen(u *unit, n *node, sub func(*node) []event) ([]event, bool) {
 	if !u.test || b.bindings == nil || b.bindings.web == nil || len(u.params) > 0 {
 		return nil, false
@@ -46,7 +25,15 @@ func (b *builder) webUnsettledThen(u *unit, n *node, sub func(*node) []event) ([
 	for _, arg := range children(field(n, "arguments")) {
 		if kind(arg) == "arrow_function" || kind(arg) == "function_expression" || kind(arg) == "function" {
 			if body := field(arg, "body"); body != nil {
-				out = append(out, markEventsUnsettled(sub(body), "promise_callback")...)
+				if lowered := sub(body); len(lowered) > 0 {
+					out = append(out, event{
+						op:      "region",
+						expr:    "detached",
+						variant: "promise_callback",
+						at:      b.span(arg),
+						body:    lowered,
+					})
+				}
 			}
 		}
 	}
@@ -81,11 +68,17 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	if body == nil {
 		return nil, false
 	}
-	ev := markEventsUnsettled(sub(body), "goroutine")
+	ev := sub(body)
 	if !hasAnyCheckEvent(ev) {
 		return nil, false
 	}
-	return ev, true
+	return []event{{
+		op:      "region",
+		expr:    "detached",
+		variant: "goroutine",
+		at:      b.span(n),
+		body:    ev,
+	}}, true
 }
 
 func isGoSettleEvent(e event) bool {

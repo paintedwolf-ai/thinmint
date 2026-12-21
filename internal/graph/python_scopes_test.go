@@ -90,7 +90,7 @@ func TestPythonScopedStateManagers(t *testing.T) {
 		if hasConstructUnknown(x) {
 			t.Errorf("%s: unexpected construct unknown: %v", c.name, x.Reasons)
 		}
-		if len(x.Paths) == 0 || !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Successful && !p.Construct }) {
+		if len(x.Paths) == 0 || !slices.ContainsFunc(x.Paths, func(p *Path) bool { return x.IsPathSuccessful(p) && !p.Construct }) {
 			t.Errorf("%s: expected construct-free successful path, got %+v", c.name, x.Paths)
 		}
 		if len(x.Checks) != 1 {

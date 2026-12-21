@@ -303,8 +303,8 @@ func dynamicRows(x: Int) {
   #expect(f(x) == 3)
 }`
 		dynTests := withTables(t, fw.Builtin(), map[string]string{"RowsTests.swift": dyn})
-		if len(dynTests) != 1 || !swiftHasUnknown(dynTests[0], "unsupported declaration") {
-			t.Errorf("expected unsupported declaration unknown for dynamic arguments, got tests=%d unknowns=%+v", len(dynTests), dynTests[0].Unknowns)
+		if len(dynTests) != 1 || !swiftHasUnknown(dynTests[0], "dynamic rows") {
+			t.Errorf("expected dynamic rows unknown for dynamic arguments, got tests=%d unknowns=%+v", len(dynTests), dynTests[0].Unknowns)
 		}
 	})
 }

@@ -64,7 +64,7 @@ func hasPathWithEqualCheck(tests []*Test) bool {
 func hasUncheckedPassingPath(tests []*Test) bool {
 	for _, x := range tests {
 		for _, p := range x.Paths {
-			if p.Successful && len(p.Checks) == 0 {
+			if x.IsPathSuccessful(p) && len(p.Checks) == 0 {
 				return true
 			}
 		}
@@ -823,6 +823,11 @@ TEST(RowTest, Single) {
 		Positive: "#include <gtest/gtest.h>\nTEST(TolSuite, Near) { EXPECT_NEAR(f(1), 3.0, 0.1); }\n",
 		Control:  "#include <gtest/gtest.h>\nTEST(TolSuite, Exact) { EXPECT_EQ(f(1), 3); }\n",
 	}
+	cells[matrixKey{"tolerances", "go"}] = capabilityCell{
+		Path:     "tol_test.go",
+		Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.1)\n}\n",
+		Control:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3.0, f(1))\n}\n",
+	}
 	cells[matrixKey{"lenient_marks", "py"}] = capabilityCell{
 		Path:     "test_mark.py",
 		Positive: "import pytest\n@pytest.mark.xfail\ndef test_lenient():\n    assert f(1) == 3\n",
@@ -1133,6 +1138,13 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Path:   "fw_pretty_assertions.rs",
 			Source: "use pretty_assertions::assert_eq;\n#[test]\nfn x() { assert_eq!(f(1), 3); }\n",
 			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"rs", "quickcheck"}: {
+			Path:   "fw_quickcheck.rs",
+			Source: "#[quickcheck_macros::quickcheck]\nfn prop(x: i32) -> bool { f(x) > x }\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && len(tests[0].Checks) == 1 && tests[0].Checks[0].Variant == "property_verdict"
+			},
 		},
 		{"rs", "rust-assert"}: {
 			Path:   "fw_assert.rs",

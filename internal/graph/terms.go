@@ -166,7 +166,7 @@ func (s source) term(n *node, d int) term {
 				t.args = s.terms([]*node{obj, field(n, "index")}, d+1)
 			} else if arg := field(n, "argument"); arg != nil {
 				t.args = s.terms([]*node{arg, field(n, "indices")}, d+1)
-			} else if args := children(n); len(args) == 2 {
+			} else if args := children(n); len(args) >= 1 && len(args) <= 2 {
 				t.args = s.terms(args, d+1)
 			}
 			break
@@ -367,9 +367,9 @@ func (s source) term(n *node, d int) term {
 		} else {
 			t.kind = "id"
 		}
-	case "constant", "scope_resolution":
+	case "constant", "scope_resolution", "shorthand_property_identifier":
 		t.kind = "id"
-	case "simple_symbol", "hash_key_symbol":
+	case "simple_symbol", "hash_key_symbol", "property_identifier":
 		t.kind = "text"
 	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal":
 		t.kind = "text"
@@ -640,6 +640,30 @@ func (s source) predicate(n *node, neg bool) event {
 			}
 			plain.args = []term{s.term(n, 0)}
 		}
+	case "string", "string_literal", "encapsed_string", "template_string":
+		if isTruthyConditionLang(s.lang) {
+			t := s.term(n, 0)
+			if str, ok := unquoteSimpleString(t.raw); ok && str != "" {
+				plain.name = "constant"
+				plain.variant = "always_true"
+				if neg {
+					plain.variant = "negated"
+				}
+				plain.args = []term{t}
+			}
+		}
+	case "integer", "float", "number", "integer_literal", "float_literal":
+		if isTruthyConditionLang(s.lang) {
+			t := s.term(n, 0)
+			if isNonZeroNumber(t.raw) {
+				plain.name = "constant"
+				plain.variant = "always_true"
+				if neg {
+					plain.variant = "negated"
+				}
+				plain.args = []term{t}
+			}
+		}
 	case "boolean_operator", "disjunction_expression", "conjunction_expression", "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression", "infix_expression":
 		var operands []*node
 		if lhs, rhs := field(n, "lhs"), field(n, "rhs"); lhs != nil && rhs != nil {
@@ -800,6 +824,38 @@ func (s source) predicate(n *node, neg bool) event {
 		plain.args = []term{s.term(n, 0)}
 	}
 	return plain
+}
+
+func isTruthyConditionLang(lang string) bool {
+	switch lang {
+	case "py", "js", "ts", "tsx", "rb", "php":
+		return true
+	}
+	return false
+}
+
+func unquoteSimpleString(raw string) (string, bool) {
+	if len(raw) < 2 {
+		return "", false
+	}
+	q := raw[0]
+	if (q != '"' && q != '\'' && q != '`') || raw[len(raw)-1] != q {
+		return "", false
+	}
+	body := raw[1 : len(raw)-1]
+	if strings.Contains(body, "${") || strings.Contains(body, "#{") {
+		return "", false
+	}
+	return body, true
+}
+
+func isNonZeroNumber(raw string) bool {
+	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
+	if s == "" {
+		return false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return err == nil && f != 0
 }
 
 // Separate conjuncts only when every operand must hold for success.

@@ -4,13 +4,13 @@ rules:
     title: Early exit skips an item check
     scope: test
     severity: medium
-    observation: true
+    claim: admits
     select:
       from: test.paths
       as: route
       where:
         all:
-          - fact: [early_return, route]
+          - call: [path.early_return, route]
           - call: [path.unchecked_success, test, route]
           - call: [trial.checks_items, test]
     witness: feasible_path

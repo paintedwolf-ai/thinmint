@@ -4,7 +4,7 @@ rules:
   title: One boundary implies the whole set of checks
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -12,9 +12,36 @@ rules:
       all:
       - fact: [ordering, item]
       - not:
-          fact: [reached, test, item.subject]
+          call: [test.reached, test, item.subject]
       - call: [constraint.dominates, test, item]
       - fact: [alternatives, test, item.subject]
-  witness: source_span
+  witness: paired_slice
   risk: One comparison implies all the others and multiple results still pass.
   advice: Exercise an independent boundary or expected value.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 10
+      test_dilute.py: |
+        from prod import compute
+        def test_dominated():
+            val = compute(5)
+            assert val > 0
+            assert val > 10
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 10
+      test_dilute.py: |
+        from prod import compute
+        def test_bounded():
+            val = compute(5)
+            assert val > 0
+            assert val < 20

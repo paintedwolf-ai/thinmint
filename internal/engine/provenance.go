@@ -141,7 +141,7 @@ func fileDomains(tests []*graph.Test) map[string][]domain {
 			}
 			mandatory := true
 			for _, path := range modeledPaths(t) {
-				if path.Unknown || path.CaughtFailure || !slices.Contains(path.Checks, c) {
+				if path.Unknown || path.HasCaughtFailure() || !slices.Contains(path.Checks, c) {
 					mandatory = false
 					break
 				}
@@ -182,7 +182,7 @@ func jointPath(t *graph.Test) bool {
 		return false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || !p.Successful || p.CaughtFailure || len(p.Checks) != len(t.Checks) {
+		if p.Unknown || !t.IsPathSuccessful(p) || p.HasCaughtFailure() || len(p.Checks) != len(t.Checks) {
 			return false
 		}
 	}
