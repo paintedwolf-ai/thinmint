@@ -29,10 +29,10 @@ func location(s graph.Span) properties {
 
 func sarifResult(g *engine.Group, f engine.Finding) properties {
 	level := "note"
-	if f.Rule.Severity == "high" && !f.Rule.Observation {
+	if f.Rule.Claim == "cannot_fail" && f.Rule.Severity == "high" {
 		level = "warning"
 	}
-	props := properties{"replayScope": f.ReplayScope, "change": g.Change, "binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "scope": f.Rule.Scope, "observation": f.Rule.Observation, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
+	props := properties{"replayScope": f.ReplayScope, "change": g.Change, "binding": f.Binding, "group": g.ID, "test": g.Test, "language": g.Language, "declaration": g.Declaration, "priority": f.Rule.Severity, "claim": f.Rule.Claim, "scope": f.Rule.Scope, "limitations": g.Reasons, "omitted": f.Omitted, "proof": f.Proof, "ruleLocation": f.Rule.Span, "span": f.Span}
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness

@@ -14,11 +14,21 @@ require (
 require github.com/tree-sitter/tree-sitter-java v0.23.5
 
 require github.com/tree-sitter-grammars/tree-sitter-kotlin v1.1.0
+
 require github.com/tree-sitter/tree-sitter-c-sharp v0.24.0
+
 require github.com/tree-sitter/tree-sitter-ruby v0.23.1
+
 require github.com/tree-sitter/tree-sitter-php v0.25.2
+
 require github.com/alex-pinkus/tree-sitter-swift v0.0.0-20261004031734-82bb3a533e08
+
 require github.com/tree-sitter/tree-sitter-cpp v0.23.4
+
+require (
+	github.com/paintedwolf-ai/snib v0.1.0 // indirect
+	golang.org/x/mod v0.24.0 // indirect
+)
 
 require (
 	github.com/mattn/go-pointer v0.0.1 // indirect

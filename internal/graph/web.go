@@ -79,6 +79,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		entry.Variant = ""
 	}
 	check := s.apply(entry, append([]*node{actual}, args...))
+	detachedPromise := false
 	if outcome != "" {
 		if check.name == "type" && entry.Kind != "type" {
 			return event{op: "unknown", name: "unresolved type projection on promise"}, true
@@ -88,7 +89,7 @@ func (s source) webExpect(n *node) (event, bool) {
 			p = p.Parent()
 		}
 		if kind(p) == "expression_statement" {
-			check.unsettled = true
+			detachedPromise = true
 		} else if kind(p) != "return_statement" && kind(p) != "await_expression" && kind(p) != "arrow_function" {
 			return event{op: "unknown", name: "unobserved promise assertion"}, true
 		}
@@ -114,33 +115,62 @@ func (s source) webExpect(n *node) (event, bool) {
 			check.args = nil
 		}
 	}
+	var expectedFailureCalls []event
 	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
 		matcherArgs := children(field(n, "arguments"))
-		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
-			check.broadFailure = true
+		status := rootFailureFalse
+		if len(matcherArgs) == 0 {
+			status = rootFailureTrue
+		} else if len(matcherArgs) == 1 {
+			status = s.webRootFailureArg(entry, matcherArgs[0])
+		}
+		if status == rootFailureUnknown && check.variant == "" {
+			check.variant = "unknown_failure"
+		}
+		if status == rootFailureTrue {
+			if check.variant == "" {
+				check.variant = "root_failure"
+			}
 			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
-				var calls []*node
 				body := field(actual, "body")
 				if body != nil {
-					traverse(body, func(c *node) bool {
+					var walkCalls func(*node)
+					walkCalls = func(c *node) {
+						if c == nil {
+							return
+						}
 						if c != body && (kind(c) == "arrow_function" || kind(c) == "function_expression") {
-							return false
+							return
 						}
 						if kind(c) == "call_expression" {
-							calls = append(calls, c)
+							// Descend into chained receiver calls (s.term does not walk
+							// the function object), but not arguments (s.term walks them).
+							walkCalls(field(c, "function"))
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
+							return
 						}
-						return true
-					})
-				}
-				if len(calls) >= 2 {
-					check.competingFailure = s.span(calls[1])
-					check.competingFailureLabel = s.text(calls[1])
+						for i := uint(0); i < c.NamedChildCount(); i++ {
+							walkCalls(c.NamedChild(i))
+						}
+					}
+					walkCalls(body)
 				}
 			}
 		}
 	}
 	check.at = s.span(n)
 	check.expr = s.text(n)
+	if len(expectedFailureCalls) > 0 {
+		regionBody := append([]event{check}, expectedFailureCalls...)
+		regionEv := event{op: "region", expr: "expected_failure", variant: "closure", at: check.at, body: regionBody}
+		if detachedPromise {
+			return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{regionEv}}, true
+		}
+		return regionEv, true
+	}
+	if detachedPromise {
+		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
+	}
 	return check, true
 }
 

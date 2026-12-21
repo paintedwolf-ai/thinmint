@@ -81,8 +81,11 @@ the systemic invariant worth testing.
   Alert volume alone says little about usefulness.
 - Use scoped Go tests while iterating. For code changes run
   `go test -race ./...`, `go vet ./...` and `go build ./...` from the root
-  with CGO and a C compiler. For prose-only edits inspect the diff, links,
-  consistency and `git diff --check`. Verify executable examples separately.
+  with CGO and a C compiler. Policy and architectural invariants are enforced
+  by `go test ./test/invariants/...`; every exemption must state a reason and
+  an owning card (or `permanent:`) and is removed in the same change that
+  closes the gap. For prose-only edits inspect the diff, links, consistency
+  and `git diff --check`. Verify executable examples separately.
 
 ## Preserve concurrent work
 

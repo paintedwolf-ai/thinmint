@@ -1,60 +1,211 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestUnifiedCheckEvaluation(t *testing.T) {
-	// Tolerance check (WE01): allclose(x, 120, 1) accepts 120.5 and rejects 125.
-	tol := &graph.Check{
-		Kind: "allclose",
-		Operands: []*graph.Value{
-			{Kind: "call", Name: "f"},
-			{Kind: "number", Raw: "120"},
-			{Kind: "number", Raw: "1"},
-		},
-	}
-	if got := EvaluateCheck(tol, CandidateValue{Kind: "number", Number: 120.5}); got != query.True {
-		t.Fatalf("expected allclose to accept 120.5, got %s", got)
-	}
-	if got := EvaluateCheck(tol, CandidateValue{Kind: "number", Number: 125}); got != query.False {
-		t.Fatalf("expected allclose to reject 125, got %s", got)
+func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
+	// Known collection with only a presence check admits [] (collection), never "".
+	listSubj := &graph.Value{Kind: "call", Name: "items", Type: "collection", Raw: "items()"}
+	listPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{listSubj}}
+	listTest := &graph.Test{Name: "test_list", Checks: []*graph.Check{listPresent}}
+	listObs := &observation{test: listTest, result: listSubj, checks: []*graph.Check{listPresent}}
+
+	ans, got := evalAdmits(query.True, listObs, "empty")
+	if got != query.True || ans.Kind != "collection" || ans.Raw != "[]" {
+		t.Fatalf("known collection empty: got (%s, %+v), want (True, {collection []})", got, ans)
 	}
 
-	// Unmodeled check stays Unknown (never guesses).
-	unmodeled := &graph.Check{Kind: "condition"}
-	if got := EvaluateCheck(unmodeled, CandidateValue{Kind: "number", Number: 0}); got != query.Unknown {
-		t.Fatalf("expected unmodeled check to return Unknown, got %s", got)
+	// Known string with only a presence check admits "" (text).
+	strSubj := &graph.Value{Kind: "call", Name: "name", Type: "text", Raw: "name()"}
+	strPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{strSubj}}
+	strTest := &graph.Test{Name: "test_str", Checks: []*graph.Check{strPresent}}
+	strObs := &observation{test: strTest, result: strSubj, checks: []*graph.Check{strPresent}}
+
+	ans, got = evalAdmits(query.True, strObs, "empty")
+	if got != query.True || ans.Kind != "text" || ans.Raw != "" {
+		t.Fatalf("known text empty: got (%s, %+v), want (True, {text \"\"})", got, ans)
+	}
+
+	// Adding an exact equality check definitively rejects empty (False).
+	strEqual := &graph.Check{Kind: "equal", Operands: []*graph.Value{strSubj, {Kind: "text", Raw: `"ok"`}}}
+	strictObs := &observation{test: strTest, result: strSubj, checks: []*graph.Check{strPresent, strEqual}}
+	if _, got := evalAdmits(query.True, strictObs, "empty"); got != query.False {
+		t.Fatalf("strict text empty: got %s, want False", got)
+	}
+
+	// Incompatible result type stays Unknown (never False or guessed).
+	objSubj := &graph.Value{Kind: "call", Name: "obj", Type: "object", Raw: "obj()"}
+	objPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{objSubj}}
+	objObs := &observation{test: &graph.Test{Name: "test_obj", Checks: []*graph.Check{objPresent}}, result: objSubj, checks: []*graph.Check{objPresent}}
+	if _, got := evalAdmits(query.True, objObs, "empty"); got != query.Unknown {
+		t.Fatalf("object empty: got %s, want Unknown", got)
+	}
+	if _, got := evalAdmits(query.True, strObs, "zero"); got != query.Unknown {
+		t.Fatalf("text zero: got %s, want Unknown", got)
+	}
+
+	// Untyped subject with presence-only check stays Unknown.
+	untypedSubj := &graph.Value{Kind: "call", Name: "f", Raw: "f()"}
+	untypedPresent := &graph.Check{Kind: "present", Operands: []*graph.Value{untypedSubj}}
+	untypedObs := &observation{test: &graph.Test{Name: "test_untyped", Checks: []*graph.Check{untypedPresent}}, result: untypedSubj, checks: []*graph.Check{untypedPresent}}
+	if _, got := evalAdmits(query.True, untypedObs, "empty"); got != query.Unknown {
+		t.Fatalf("untyped empty: got %s, want Unknown", got)
+	}
+
+	// Unmodeled check in observation stays Unknown.
+	unmodeledObs := &observation{
+		test:   strTest,
+		result: strSubj,
+		checks: []*graph.Check{strPresent, {Kind: "condition", Operands: []*graph.Value{strSubj}}},
+	}
+	if _, got := evalAdmits(query.True, unmodeledObs, "empty"); got != query.Unknown {
+		t.Fatalf("unmodeled check: got %s, want Unknown", got)
+	}
+
+	// Non-isolated / unresolved observation stays Unknown.
+	if _, got := evalAdmits(query.Unknown, strObs, "empty"); got != query.Unknown {
+		t.Fatalf("non-isolated Unknown: got %s, want Unknown", got)
+	}
+	if _, got := evalAdmits(query.False, strObs, "empty"); got != query.Unknown {
+		t.Fatalf("non-isolated False: got %s, want Unknown", got)
+	}
+
+	// Empty candidate set (argument_echo with no literal args) stays Unknown, not False.
+	if _, got := evalAdmits(query.True, strObs, "argument_echo"); got != query.Unknown {
+		t.Fatalf("empty argument_echo: got %s, want Unknown", got)
 	}
 }
 
-func TestAdmitsReplayAndRejection(t *testing.T) {
-	subj := &graph.Value{Kind: "call", Name: "f", Raw: "f(1)"}
-	presentCheck := &graph.Check{Kind: "present", Operands: []*graph.Value{subj}}
-	equalCheck := &graph.Check{Kind: "equal", Operands: []*graph.Value{subj, {Kind: "text", Raw: `"ok"`}}}
+func TestAdmitsEndToEndTypedWitnessAndPolarity(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"prod.py": `
+def get_list() -> list:
+    return [1, 2]
 
-	test := &graph.Test{
-		Name:   "test_admits",
-		Checks: []*graph.Check{presentCheck},
+def get_text() -> str:
+    return "ok"
+
+def get_opaque():
+    return object()
+`,
+		"test_admits.py": `
+from prod import get_list, get_text, get_opaque
+
+def test_known_list_presence():
+    xs = get_list()
+    assert xs is not None
+
+def test_known_text_presence():
+    s = get_text()
+    assert s is not None
+
+def test_known_text_rejected():
+    s = get_text()
+    assert s is not None
+    assert s == "ok"
+
+def test_unresolved_helper():
+    s = get_text()
+    assert s is not None
+    unknown_check(s)
+
+def test_untyped_presence():
+    x = get_opaque()
+    assert x is not None
+`,
 	}
-	// Present check alone admits empty string "" and different_constant.
-	obs := &observation{test: test, result: subj, checks: []*graph.Check{presentCheck}}
-	if truth, label := admitsCandidate(obs, "empty"); truth != query.True || label != `""` {
-		t.Fatalf("expected admits(empty) == True with \"\", got (%s, %q)", truth, label)
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	// Adding an exact equality check rejects different_constant.
-	obsStrict := &observation{test: test, result: subj, checks: []*graph.Check{presentCheck, equalCheck}}
-	if truth, _ := admitsCandidate(obsStrict, "empty"); truth != query.False {
-		t.Fatalf("expected strict observation to reject empty, got %s", truth)
+	const probeRules = `schema: thinmint.rules/v1
+rules:
+- id: WE_POS
+  title: Observation admits empty
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, empty]
+  witness: typed_value
+  risk: empty passes
+  advice: strengthen check
+- id: WE_NEG
+  title: Observation rejects empty
+  scope: test
+  severity: low
+  claim: structural
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, empty]
+  witness: source_span
+  risk: probe
+  advice: probe
+`
+	plan, err := query.Compile(Registry(), []query.Document{{Path: "probe.yaml", Data: []byte(probeRules)}})
+	if err != nil {
+		t.Fatalf("compile probe rules: %v", err)
+	}
+	rep, err := Scan(Options{Root: dir, Plan: plan, Workers: 1})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
 	}
 
-	// An unmodeled check keeps admits Unknown.
-	obsUnknown := &observation{test: test, result: subj, checks: []*graph.Check{presentCheck, {Kind: "condition", Operands: []*graph.Value{subj}}}}
-	if truth, _ := admitsCandidate(obsUnknown, "empty"); truth != query.Unknown {
-		t.Fatalf("expected observation with unmodeled check to yield Unknown, got %s", truth)
+	byTest := map[string]map[string]Finding{}
+	for _, g := range rep.Groups {
+		if byTest[g.Test] == nil {
+			byTest[g.Test] = map[string]Finding{}
+		}
+		for _, f := range g.Findings {
+			byTest[g.Test][f.Rule.ID] = f
+		}
+	}
+
+	// Known list -> WE_POS fires with typed collection witness "[]", not "".
+	fList, ok := byTest["test_known_list_presence"]["WE_POS"]
+	if !ok {
+		t.Fatalf("expected WE_POS on test_known_list_presence, got %+v", byTest["test_known_list_presence"])
+	}
+	if fList.Witness == nil || fList.Witness.Type != "collection" || fList.Witness.Value != "[]" {
+		t.Fatalf("expected collection [] witness on known list, got %+v", fList.Witness)
+	}
+
+	// Known text -> WE_POS fires with typed text witness "".
+	fText, ok := byTest["test_known_text_presence"]["WE_POS"]
+	if !ok {
+		t.Fatalf("expected WE_POS on test_known_text_presence, got %+v", byTest["test_known_text_presence"])
+	}
+	if fText.Witness == nil || fText.Witness.Type != "text" || fText.Witness.Value != "" {
+		t.Fatalf("expected text \"\" witness on known text, got %+v", fText.Witness)
+	}
+
+	// Rejected by exact equality -> WE_POS clears, WE_NEG fires (definite False).
+	if _, ok := byTest["test_known_text_rejected"]["WE_POS"]; ok {
+		t.Fatalf("expected WE_POS clear on test_known_text_rejected")
+	}
+	if _, ok := byTest["test_known_text_rejected"]["WE_NEG"]; !ok {
+		t.Fatalf("expected WE_NEG on test_known_text_rejected (definite False), got %+v", byTest["test_known_text_rejected"])
+	}
+
+	// Unresolved helper and untyped presence -> Unknown under BOTH polarities!
+	for _, name := range []string{"test_unresolved_helper", "test_untyped_presence"} {
+		if len(byTest[name]) != 0 {
+			t.Fatalf("expected Unknown abstention under both polarities for %s, got %+v", name, byTest[name])
+		}
 	}
 }

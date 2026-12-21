@@ -106,10 +106,10 @@ func evidence(x any) string {
 		for _, i := range v.Visits {
 			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
-		if v.EarlyReturn {
+		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.CaughtFailure {
+		if v.HasCaughtFailure() {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
@@ -199,6 +199,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 		}
 		var substitutions, assumptions []string
+		subjectCheck, _ := data.(*graph.Check)
+		var (
+			hasRootFailure bool
+			matchedRegions []*graph.Region
+			multiExitOps   []*graph.Operation
+			fallibleOps    []*graph.Operation
+		)
 		for _, step := range m.Proof {
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
@@ -244,15 +251,34 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "competing_failure" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
-					if owner := a.checkOwner[c]; owner != nil {
-						if comp, label := owner.CompetingFailure(c); comp != nil {
-							related(*comp)
-							if label == "" {
-								label = fmt.Sprintf("line %d", comp.Line)
-							}
-							f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			switch step.Op {
+			case "root_failure":
+				if len(step.Args) == 1 && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil && n.Data == subjectCheck {
+						hasRootFailure = true
+					}
+				}
+			case "region_kind":
+				if len(step.Args) == 2 && step.Args[1] == "expected_failure" && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if r, ok := n.Data.(*graph.Region); ok && slices.Contains(r.Checks, subjectCheck) && !slices.Contains(matchedRegions, r) {
+							matchedRegions = append(matchedRegions, r)
+						}
+					}
+				}
+			case "multi_failure_exit":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(multiExitOps, op) {
+							multiExitOps = append(multiExitOps, op)
+						}
+					}
+				}
+			case "fallible":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
+							fallibleOps = append(fallibleOps, op)
 						}
 					}
 				}
@@ -264,6 +290,19 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "iterated_membership" {
 				a.membershipSites(step.Args, related)
+			}
+			if step.Op == "admits" && len(step.Args) == 2 {
+				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
+					f.Witness = &Witness{
+						Type:        x.Kind,
+						Value:       x.Raw,
+						Assumptions: "Replayed only the modeled checks on this result with a validated typed candidate.",
+					}
+					substitutions = append(substitutions, step.Args[1]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
+					if !slices.Contains(assumptions, f.Witness.Assumptions) {
+						assumptions = append(assumptions, f.Witness.Assumptions)
+					}
+				}
 			}
 			if step.Op == "accepts_observation" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
@@ -319,6 +358,50 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				}
 			}
 		}
+		if hasRootFailure && len(matchedRegions) > 0 {
+			inMatchedRegion := func(op *graph.Operation) bool {
+				for _, r := range matchedRegions {
+					if slices.Contains(r.Operations, op) {
+						return true
+					}
+				}
+				return false
+			}
+			var scopedMulti *graph.Operation
+			for _, op := range multiExitOps {
+				if inMatchedRegion(op) && len(op.FailureExits) >= 2 {
+					scopedMulti = op
+					break
+				}
+			}
+			var scopedFallible []*graph.Operation
+			for _, op := range fallibleOps {
+				if inMatchedRegion(op) {
+					scopedFallible = append(scopedFallible, op)
+				}
+			}
+			switch {
+			case scopedMulti != nil:
+				comp := scopedMulti.FailureExits[1]
+				related(comp)
+				label := scopedMulti.Name + " second failure exit"
+				if scopedMulti.Name == "" {
+					label = fmt.Sprintf("line %d", comp.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			case len(scopedFallible) >= 2:
+				// Select the earlier fallible operation inside the matched check's
+				// own expected-failure region so unrelated proof ops cannot leak in.
+				comp := scopedFallible[0]
+				related(comp.Span)
+				related(scopedFallible[1].Span)
+				label := comp.Name
+				if label == "" {
+					label = fmt.Sprintf("line %d", comp.Span.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			}
+		}
 		if len(substitutions) > 1 {
 			values := strings.Join(substitutions, "\n")
 			if len(values) > 16384 {
@@ -370,12 +453,82 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 			}
 		}
-		f.ID = digest(r.Run.Catalog, g.ID, m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Witness.Value, strconv.Itoa(f.Span.Start-g.Declaration.Start), f.Evidence)
-		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.ID == f.ID }) {
+		f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
+		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		f.ID = digest(m.Rule.ID, g.ID, bindingKey(data, f))
 		g.Findings = append(g.Findings, f)
 	}
+}
+
+func canonicalBinding(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func bindingKey(data any, f Finding) string {
+	switch v := data.(type) {
+	case *graph.Check:
+		variant := v.Variant
+		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
+			variant = ""
+		}
+		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
+	case *graph.Path:
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
+		if v.Guard != nil {
+			parts = append(parts, canonicalBinding(v.Guard.Raw))
+		}
+		for _, visit := range v.Visits {
+			parts = append(parts, fmt.Sprintf("iter:%d", visit.Iterations))
+		}
+		for _, op := range v.Assumptions {
+			parts = append(parts, "assume:"+canonicalBinding(op.Name))
+		}
+		return digest(parts...)
+	case *graph.Operation:
+		return digest("op", canonicalBinding(v.Name), v.Target)
+	case *graph.Value:
+		return digest("val", v.Kind, canonicalBinding(v.Raw))
+	case *graph.Loop:
+		elem := ""
+		if v.Element != nil {
+			elem = canonicalBinding(v.Element.Raw)
+		}
+		return digest("loop", elem)
+	case *graph.Effect:
+		subj := ""
+		if v.Subject != nil {
+			subj = canonicalBinding(v.Subject.Raw)
+		}
+		return digest("effect", v.Kind, subj)
+	case *observation:
+		raw := ""
+		if v.result != nil {
+			raw = canonicalBinding(v.result.Raw)
+		}
+		return digest("obs", raw)
+	case *constraintObservation:
+		parts := []string{"cobs", v.kind}
+		if v.operation != nil {
+			parts = append(parts, canonicalBinding(v.operation.Name))
+		}
+		if v.check != nil {
+			parts = append(parts, canonicalBinding(v.check.Expr))
+		}
+		return digest(parts...)
+	case *checkPair:
+		return digest("checkpair", canonicalBinding(v.a.Expr), canonicalBinding(v.b.Expr))
+	case *casePair:
+		return digest("casepair", v.a.Name, v.b.Name)
+	case *loss:
+		parts := []string{"loss", canonicalBinding(v.candidate)}
+		if v.before != nil && v.before.operation != nil {
+			parts = append(parts, canonicalBinding(v.before.operation.Name))
+		}
+		return digest(parts...)
+	}
+	return digest(f.Rule.Scope, canonicalBinding(f.Evidence))
 }
 
 func (f *Finding) addSite(s graph.Span) {
@@ -406,7 +559,22 @@ func positiveConstantCause(c *graph.Check) string {
 			return "operand is always truthy by construction"
 		}
 	}
+	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+			return "empty affix matches every string"
+		}
+	}
 	if c.Kind == "constant" && c.Variant == "always_true" {
+		if len(c.Operands) == 1 && c.Operands[0] != nil {
+			switch c.Operands[0].Kind {
+			case "text":
+				return "string literal is always truthy"
+			case "number":
+				return "non-zero number literal is always truthy"
+			case "collection":
+				return "non-empty tuple or collection literal is always truthy"
+			}
+		}
 		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
 			return "disjunction contains a constant truthy branch"
 		}

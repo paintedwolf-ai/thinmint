@@ -72,7 +72,7 @@ func TestLog(t *testing.T) {
 				t.Fatalf("%s: expected got to be reached", c.name)
 			}
 		}
-		if c.want == ConstructExtent && !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !p.Successful }) {
+		if c.want == ConstructExtent && !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !x.IsPathSuccessful(p) }) {
 			t.Fatalf("%s: construct unknown did not mark path", c.name)
 		}
 	}
@@ -149,7 +149,7 @@ func TestCleanup(t *testing.T) {
 	if clean.Incomplete() {
 		t.Fatalf("clean Cleanup left unknowns: %v", clean.Reasons)
 	}
-	if len(clean.Paths) == 0 || !slices.ContainsFunc(clean.Paths, func(p *Path) bool { return p.Successful && !p.Construct }) {
+	if len(clean.Paths) == 0 || !slices.ContainsFunc(clean.Paths, func(p *Path) bool { return clean.IsPathSuccessful(p) && !p.Construct }) {
 		t.Fatalf("clean Cleanup paths: %+v", clean.Paths)
 	}
 
@@ -173,7 +173,7 @@ func TestCleanup(t *testing.T) {
 		if x.Widest() != c.want {
 			t.Fatalf("%s: widest %v, want %v (%v)", c.name, x.Widest(), c.want, x.Reasons)
 		}
-		if c.want == ConstructExtent && !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !p.Successful }) {
+		if c.want == ConstructExtent && !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !x.IsPathSuccessful(p) }) {
 			t.Fatalf("%s: construct unknown did not mark path", c.name)
 		}
 	}
@@ -356,7 +356,7 @@ func TestSwitch(t *testing.T) {
 	}
 	var okPaths, failPaths int
 	for _, p := range tagged.Paths {
-		if p.Successful {
+		if p.IsSuccessful() {
 			okPaths++
 		} else {
 			failPaths++

@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // usedLocalNames collects identifier names that are called, passed, returned,
 // or assigned to a non-blank target inside a test body. A nested function or
@@ -77,37 +74,53 @@ func closureBody(n *node) *node {
 	return field(n, "body")
 }
 
-// collectIdleChecks lowers only check events inside an uninvoked local
-// function or closure, marking each idle so it stays in the graph without
+// collectIdleChecks lowers check events inside an uninvoked local function or
+// closure inside a typed "uninvoked" region so they stay in the graph without
 // running on any successful path or polluting the enclosing test's variables.
 func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 	if body == nil || depth > 32 {
 		return nil
 	}
 	raw := b.block(u, body, depth+1)
-	var out []event
-	var harvest func([]event)
-	harvest = func(evs []event) {
+	var harvest func([]event) []event
+	harvest = func(evs []event) []event {
+		var kept []event
 		for _, ev := range evs {
-			if ev.op == "check" && ev.name != "inert" {
-				ev.idle = true
-				out = append(out, ev)
-			}
-			if len(ev.body) > 0 {
-				harvest(ev.body)
-			}
-			if len(ev.other) > 0 {
-				harvest(ev.other)
+			switch ev.op {
+			case "check":
+				if ev.name != "inert" {
+					kept = append(kept, ev)
+				}
+			case "if":
+				bBody := harvest(ev.body)
+				bOther := harvest(ev.other)
+				if len(bBody) > 0 || len(bOther) > 0 {
+					cp := ev
+					cp.body = bBody
+					cp.other = bOther
+					kept = append(kept, cp)
+				}
+			default:
+				if len(ev.body) > 0 {
+					kept = append(kept, harvest(ev.body)...)
+				}
+				if ev.op != "eval" && len(ev.other) > 0 {
+					kept = append(kept, harvest(ev.other)...)
+				}
 			}
 		}
+		return kept
 	}
-	harvest(raw)
-	return out
+	out := harvest(raw)
+	if len(out) == 0 {
+		return nil
+	}
+	return []event{{op: "region", expr: "uninvoked", at: b.span(body), body: out}}
 }
 
-// markPostCallIdle marks checks that appear after a call inside a narrow
+// markPostCallIdle wraps checks that appear after a call inside a narrow
 // expected-failure block (e.g. `with pytest.raises(ValueError): call(); assert ...`)
-// as idle, since raising skips them and returning fails the expected-failure block.
+// in an uninvoked region, since raising skips them and returning fails the block.
 func markPostCallIdle(evs []event) []event {
 	seenCall := false
 	for i := range evs {
@@ -116,40 +129,10 @@ func markPostCallIdle(evs []event) []event {
 			seenCall = true
 		case "check":
 			if seenCall && evs[i].name != "inert" {
-				evs[i].idle = true
+				chk := evs[i]
+				evs[i] = event{op: "region", expr: "uninvoked", at: chk.at, body: []event{chk}}
 			}
 		}
 	}
 	return evs
-}
-
-func pythonRaisesNarrowType(s source, mgr *node) bool {
-	if kind(mgr) != "call" {
-		return false
-	}
-	fn := strings.TrimSpace(s.text(field(mgr, "function")))
-	if i := strings.LastIndexByte(fn, '.'); i >= 0 {
-		fn = fn[i+1:]
-	}
-	switch fn {
-	case "raises", "assertRaises", "assertRaisesRegex", "assert_raises", "assert_raises_regex":
-	default:
-		return false
-	}
-	args := children(field(mgr, "arguments"))
-	if len(args) == 0 {
-		return false
-	}
-	first := args[0]
-	if kind(first) == "keyword_argument" {
-		return false
-	}
-	typ := strings.TrimSpace(s.text(first))
-	if typ == "" {
-		return false
-	}
-	if slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, typ) {
-		return false
-	}
-	return kind(first) == "identifier" || kind(first) == "attribute"
 }

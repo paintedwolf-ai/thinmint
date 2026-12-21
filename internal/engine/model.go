@@ -18,6 +18,7 @@ type arena struct {
 	domains          map[string][]domain
 	tracked          map[string]bool
 	reach            map[*graph.Value]closure
+	incoming         map[*graph.Value][]*graph.Value
 	nodes            map[any]*node
 	byID             map[string]*node
 	checkOwner       map[*graph.Check]*graph.Test
@@ -37,15 +38,6 @@ func newArena() *arena {
 	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, checkOwner: map[*graph.Check]*graph.Test{}, answers: map[string]answer{}}
 }
 
-func (a *arena) isIdle(c *graph.Check) bool {
-	if a == nil || c == nil {
-		return false
-	}
-	if t := a.checkOwner[c]; t != nil {
-		return t.IsIdle(c)
-	}
-	return false
-}
 func (a *arena) make(kind string, x any) *node {
 	a.n++
 	n := &node{Type: kind, ID: fmt.Sprintf("%s%d", kind, a.n), Fields: fields{}, Data: x}
@@ -99,6 +91,9 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Check", v)
 		n.Fields["operands"] = many(a, v.Operands)
 		n.Fields["controls"] = many(a, v.Controls)
+		if owner := a.checkOwner[v]; owner != nil {
+			n.Fields["regions"] = many(a, owner.EnclosingRegions(v))
+		}
 		n.Fields["slice"] = a.project(v, "all", slices.Concat(v.Operands, v.Controls))
 		if len(v.Operands) > 0 {
 			a.field(n, "subject", v.Operands[0])
@@ -180,7 +175,12 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["assumptions"] = many(a, v.Assumptions)
 		if v.Unknown {
-			incomplete(n, "checks", "operations", "visits")
+			n.Fields["regions"] = []*node(nil)
+			n.Fields["exits"] = []*node(nil)
+			incomplete(n, "checks", "operations", "visits", "regions", "exits")
+		} else {
+			n.Fields["regions"] = many(a, v.Regions)
+			n.Fields["exits"] = many(a, v.Exits)
 		}
 	case *graph.Visit:
 		n = a.make("LoopVisit", v)
@@ -228,6 +228,17 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
+		if len(v.Flows) == 0 && len(v.Values) > 0 {
+			v.BuildFlows()
+		}
+		if a.incoming == nil {
+			a.incoming = map[*graph.Value][]*graph.Value{}
+		}
+		for _, fe := range v.Flows {
+			if fe != nil && fe.From != nil && fe.To != nil {
+				a.incoming[fe.To] = append(a.incoming[fe.To], fe.From)
+			}
+		}
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -268,7 +279,7 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs", "flows")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks", "pairs")
 		}

@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
-// PackInfo describes a loaded rule pack and its declared vocabulary version.
+// PackInfo describes a loaded rule pack manifest and its content digest.
 type PackInfo struct {
 	Name       string   `json:"name"`
 	Vocabulary string   `json:"vocabulary"`
@@ -17,9 +19,28 @@ type PackInfo struct {
 	Modules    []string `json:"modules"`
 }
 
-// LoadPack loads a rule pack directory containing a pack.yaml (or pack.json)
-// manifest and its declared rule/predicate modules. Packs are loaded only from
-// explicit operator-supplied paths, never auto-loaded from a scanned checkout.
+var packManifestNames = []string{"pack.yaml", "pack.yml", "pack.json"}
+
+// IsPackDir reports whether path is a directory containing a pack manifest
+// (including a symlinked manifest, so LoadPack fails closed rather than falling
+// back to directory glob loading).
+func IsPackDir(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	for _, name := range packManifestNames {
+		if _, err := os.Lstat(filepath.Join(path, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// LoadPack loads a rule pack directory containing a pack.yaml (or pack.yml /
+// pack.json) manifest and only its declared rule/predicate modules. Packs are
+// loaded only from explicit operator-supplied paths, never auto-loaded from a
+// scanned checkout.
 func LoadPack(dir string) (PackInfo, []Source, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -29,21 +50,26 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 		return PackInfo{}, nil, fmt.Errorf("%s: rule pack must be a directory", dir)
 	}
 	manifestPath := ""
-	for _, name := range []string{"pack.yaml", "pack.yml", "pack.json"} {
+	for _, name := range packManifestNames {
 		candidate := filepath.Join(dir, name)
-		if st, err := os.Lstat(candidate); err == nil && st.Mode().IsRegular() {
-			manifestPath = candidate
-			break
+		if st, err := os.Lstat(candidate); err == nil {
+			if st.Mode()&os.ModeSymlink != 0 {
+				return PackInfo{}, nil, fmt.Errorf("symlink in rule pack manifest: %s", name)
+			}
+			if st.Mode().IsRegular() {
+				manifestPath = candidate
+				break
+			}
 		}
 	}
 	if manifestPath == "" {
 		return PackInfo{}, nil, fmt.Errorf("%s: missing pack.yaml manifest", dir)
 	}
-	manifestSources, err := Load(manifestPath)
+	manifestSources, err := docload.Load(manifestPath)
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
-	doc, err := Decode(manifestSources[0])
+	doc, err := Decode(Source{Name: manifestSources[0].Name, Data: manifestSources[0].Data})
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
@@ -99,14 +125,21 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 		}
 		seen[rel] = true
 		modPath := filepath.Join(dir, filepath.FromSlash(rel))
-		loaded, err := Load(modPath)
+		st, err := os.Lstat(modPath)
+		if err != nil {
+			return PackInfo{}, nil, err
+		}
+		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+			return PackInfo{}, nil, item.Errorf("module %q must be a regular file inside the pack", rel)
+		}
+		loaded, err := docload.Load(modPath)
 		if err != nil {
 			return PackInfo{}, nil, err
 		}
 		for _, s := range loaded {
-			s.Name = packName + "/" + rel
-			fmt.Fprintf(h, "%d:%s%d:%s", len(s.Name), s.Name, len(s.Data), s.Data)
-			sources = append(sources, s)
+			src := Source{Name: packName + "/" + rel, Data: s.Data}
+			fmt.Fprintf(h, "%d:%s%d:%s", len(src.Name), src.Name, len(src.Data), src.Data)
+			sources = append(sources, src)
 		}
 		modNames = append(modNames, rel)
 	}
@@ -116,50 +149,4 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 		Digest:     fmt.Sprintf("%x", h.Sum(nil))[:24],
 		Modules:    modNames,
 	}, sources, nil
-}
-
-func suggestName(target string, candidates map[string][]string) string {
-	best := ""
-	bestDist := 3
-	for name := range candidates {
-		d := editDistance(target, name)
-		if d < bestDist || (d == bestDist && best != "" && name < best) {
-			bestDist = d
-			best = name
-		}
-	}
-	if bestDist <= 2 {
-		return best
-	}
-	return ""
-}
-
-func editDistance(a, b string) int {
-	if a == b {
-		return 0
-	}
-	la, lb := len(a), len(b)
-	if la == 0 {
-		return lb
-	}
-	if lb == 0 {
-		return la
-	}
-	prev := make([]int, lb+1)
-	curr := make([]int, lb+1)
-	for j := 0; j <= lb; j++ {
-		prev[j] = j
-	}
-	for i := 1; i <= la; i++ {
-		curr[0] = i
-		for j := 1; j <= lb; j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			curr[j] = min(prev[j]+1, min(curr[j-1]+1, prev[j-1]+cost))
-		}
-		prev, curr = curr, prev
-	}
-	return prev[lb]
 }

@@ -4,7 +4,7 @@ rules:
   title: Shared transformation
   scope: assertion
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: assertion.actual_slice.operations
     as: producer
@@ -29,3 +29,29 @@ rules:
   witness: paired_slice
   risk: A defect in the common computation can affect both answers.
   advice: Derive an independent expected value or state a separate invariant.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_oracle.py: |
+        from prod import bump
+        def test_shared_transform():
+            x = bump(1)
+            assert x + 1 == x + 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_oracle.py: |
+        from prod import bump
+        def test_independent():
+            x = bump(1)
+            assert x + 1 == x + 1
+            assert x > 0

@@ -28,6 +28,6 @@ names:
   assertFalse: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, negate: true, fatal: true}
   assertNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
   assertNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
-  assertThrows: {effect: check, kind: throws, rest: true, fatal: true}
-  expectThrows: {effect: check, kind: throws, rest: true, fatal: true}
+  assertThrows: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
+  expectThrows: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
   fail: {effect: failure, fatal: true}
