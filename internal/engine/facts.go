@@ -57,6 +57,26 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 	}
 	return c.otherwise
 }
+
+// unknownReaches is the single source of truth shared by unknown_reaches,
+// YAML test.reached, and thinmint facts entity attribution, delegating to
+// graph.Unknown.Reaches so Go (Test.Reached / Supports), YAML, and facts agree.
+func (a *arena) unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
+	if u == nil || target == nil {
+		return query.False
+	}
+	if u.Extent > graph.VariableExtent {
+		return query.Unknown
+	}
+	reached, uncertain := u.Reaches(target)
+	if reached {
+		return query.True
+	}
+	if uncertain {
+		return query.Unknown
+	}
+	return query.False
+}
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
@@ -126,6 +146,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(jointPath(v))
 		case "closed_checks":
 			return truth(v.ChecksClosed())
+		case "on_modeled_path":
+			chk, _ := other.(*graph.Check)
+			onPath, known := v.OnModeledPath(chk)
+			if !known {
+				return query.Unknown
+			}
+			return truth(onPath)
+		case "all_paths_exit_before":
+			chk, _ := other.(*graph.Check)
+			exited, known := v.AllPathsExitBefore(chk)
+			if !known {
+				return query.Unknown
+			}
+			return truth(exited)
 		case "skipped":
 			return truth(v.Skipped)
 		case "lenient_mark":
@@ -240,18 +274,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
-		case "reachable":
-			owner := a.checkOwner[v]
-			if owner == nil {
-				return query.Unknown
-			}
-			reach, known := owner.CheckReachability(v)
-			if !known {
-				return query.Unknown
-			}
-			if !reach {
-				return query.False
-			}
+		case "modeled_check":
 			if v.Kind == "condition" || v.Kind == "inert" {
 				return query.Unknown
 			}
@@ -371,6 +394,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")
+		case "region_encloses":
+			chk := other.(*graph.Check)
+			if chk == nil {
+				return query.False
+			}
+			owner := a.checkOwner[chk]
+			if owner == nil {
+				return query.Unknown
+			}
+			return truth(owner.RegionEncloses(v, chk))
 		}
 	case *graph.Exit:
 		switch name {
@@ -389,11 +422,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if owner == nil {
 				return query.Unknown
 			}
-			ord := owner.CheckOrder(chk)
-			if ord < 0 {
-				return query.False
-			}
-			return truth(slices.Contains(v.Region.Checks, chk) && v.Order < ord)
+			return truth(owner.ExitPrecedes(v, chk))
 		}
 	case *graph.FlowEdge:
 		if name == "flow_kind" {
@@ -415,29 +444,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Extent == want)
 		case "unknown_reaches":
-			target := other.(*graph.Value)
-			if target == nil {
-				return query.False
-			}
-			if v.Extent > graph.VariableExtent {
-				return query.Unknown
-			}
-			if slices.Contains(v.Reach, target) {
-				return query.True
-			}
-			unknown := false
-			for _, r := range v.Reach {
-				switch a.depends(target, r) {
-				case query.True:
-					return query.True
-				case query.Unknown:
-					unknown = true
-				}
-			}
-			if unknown || target.Unknown {
-				return query.Unknown
-			}
-			return query.False
+			return a.unknownReaches(v, other.(*graph.Value))
 		}
 	case *graph.Path:
 		if v.Unknown {

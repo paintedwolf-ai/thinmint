@@ -66,4 +66,4 @@ predicates:
           all:
           - not:
               fact: [inert, check]
-          - fact: [reachable, check]
+          - call: [check.reachable, test, check]

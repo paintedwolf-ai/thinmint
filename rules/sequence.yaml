@@ -26,7 +26,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - fact: [normalized_equality, test, item]
   witness: paired_slice
   risk: Comparing after set or sort normalization discards order or duplicates with no separate check on what was discarded.

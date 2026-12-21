@@ -111,10 +111,14 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `equality_branch` | `(Path)` | `unknown` if `Path.Unknown`, guard nil/unknown, or non-equality operator |
 | `region_kind` | `(Region, RegionKind)` | Never `unknown` (`Region.Kind` matches choice `body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
 | `settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
+| `region_encloses` | `(Region, Check)` | `true` if `Check` lies in `Region` or a descendant region without crossing a `handler`/`cleanup` boundary; `unknown` if check owner is missing |
 | `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`Exit.Kind` matches choice `return`/`fail`/`skip`/`throw`/`break`/`continue`) |
 | `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |
 | `exit_caught` | `(Exit)` | Never `unknown` (`Exit.Caught`) |
-| `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in the same region |
+| `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in its region or an enclosing active region (stopping at `handler`/`cleanup`) |
+| `on_modeled_path` | `(Test, Check)` | `true` if `Check` executes on a modeled path before any construct unknown; `unknown` if body control flow is incomplete, no paths are modeled, or an unknown path precedes `Check` |
+| `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown |
+| `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
@@ -144,7 +148,7 @@ Every derivation below is audited against its current Go implementation in `inte
 | Fact | Signature | Current Semantics & Target Predicate Over Primitives | Unknown Semantics | Missing Primitive(s) Before FM07 |
 | --- | --- | --- | --- | --- |
 | `inert` | `(Check)` | Comparison whose value flows to no failure exit: `none(exit in test.exits: exit_kind(exit, failure) and flows_to_exit(check.value, exit))` | Currently boolean `Check.Inert`; target: `unknown` if enclosing region has construct/declaration unknown | `Exit`, `exit_kind`, `flows_to_exit` |
-| `reachable` | `(Check)` | Check is not idle (`Check.Idle`), not `condition`, and not `inert` | `false` if `Check.Idle`; `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise | `Exit`/`Region` reachability (`Check.Idle` from dead region) |
+| `reachable` (migrated in FM02 to `check.reachable` & `check.idle`) | `(Test, Check)` | Derived in `predicates/regions.yaml` from `check.in_uninvoked_region`, `check.after_exit`, `check.in_handler_or_cleanup`, `on_modeled_path`, `all_paths_exit_before`, and `modeled_check` | Preserves `Unknown` on incomplete body control flow, construct-unknown paths, unmodeled conditions, or inert checks | Migrated in FM02 (path-membership and pre-order `<` remain primitives because `Test.paths` is withheld on `DeclarationExtent` and query lacks integer `<` on opaque pre-order indices) |
 | `positive_constant` | `(Check)` | `(check_operator(c, constant) and (variant == always_true or true_literal_with_negation)) or (check_operator(c, truthy) and always_truthy(c.subject)) or (check_operator(c, prefix/suffix/contains) and empty_text_arg(c.expected))` | Currently returns `false` on `subject.Unknown` for truthy; target: `unknown` if operand is `Unknown` | `check_operator`, `Check.variant`, `Value.always_truthy`, `Value.text_argument` |
 | `pattern_message` | `(Check)` | `Check.Variant == "pattern_message"` (target: `check_role(c, message_arg) and regex_literal(c.message)`) | Currently boolean; target: `unknown` if `c.message` is `Unknown` | `Value.regex_literal`, `check_operator` |
 | `broad_failure` | `(Check)` | Expected-failure region catching a broad root type (`exists(r: region_kind(r, expected_failure) and contains(r.checks, c) and role_root_type(r))`) | Currently boolean; target: `unknown` if expected-failure type is unresolved | `Region`, `region_kind`, `role_root_type` |

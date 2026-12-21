@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 const fm02ReachabilityProbeRules = `schema: thinmint.rules/v1
@@ -32,7 +34,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [reachable, item]
+      call: [check.reachable, test, item]
   witness: source_span
   risk: probe
   advice: probe
@@ -46,7 +48,7 @@ rules:
     as: item
     where:
       not:
-        fact: [reachable, item]
+        call: [check.reachable, test, item]
   witness: source_span
   risk: probe
   advice: probe
@@ -526,9 +528,27 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 	}
 
 	// Isolated narrow Python catch (identical `pass` body to broad `except Exception: pass`,
-	// no opaque call): path is Unknown so neither P_REACHABLE nor P_UNREACHABLE fires,
-	// P_ON_SUCCESSFUL_PATH does not fire, and T409 clears.
+	// no opaque call): path is Unknown with an attributable ConstructExtent reason and site
+	// on the scan report, so neither P_REACHABLE nor P_UNREACHABLE fires, P_ON_SUCCESSFUL_PATH
+	// does not fire, and T409 clears — contrasted with the broad catch control which is complete.
 	t.Run("python/narrow_catch_pass_unknown", func(t *testing.T) {
+		broadSrc := `def test_broad_catch_pass():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except Exception:
+        pass
+    assert x == 1
+`
+		bRep, bProbe := scanWithProbe(t, probePath, map[string]string{"test_broad.py": broadSrc})
+		bd := requireSingleTest(t, "python/broad_catch_pass", bRep, true)
+		if bd.Unresolved || len(bd.Causes) != 0 {
+			t.Errorf("broad catch pass control: expected complete test (Unresolved=false, no causes), got Unresolved=%v causes=%+v", bd.Unresolved, bd.Causes)
+		}
+		if !hasRule(bProbe, "P_ON_SUCCESSFUL_PATH") || !hasRule(bProbe, "P_REACHABLE") || hasRule(bRep, "T409") {
+			t.Errorf("broad catch pass control: expected P_ON_SUCCESSFUL_PATH and P_REACHABLE without T409")
+		}
+
 		narrowSrc := `def test_narrow_catch_pass():
     x = 1
     try:
@@ -538,7 +558,23 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     assert x == 1
 `
 		nRep, nProbe := scanWithProbe(t, probePath, map[string]string{"test_narrow.py": narrowSrc})
-		requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
+		nd := requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
+		if !nd.Unresolved {
+			t.Errorf("narrow catch pass: expected Unresolved=true in scan diagnostics, got stage=%s causes=%+v", nd.Stage, nd.Causes)
+		}
+		hasAttrCause := false
+		for _, c := range nd.Causes {
+			if c.Reason == "narrow exception handler" && c.Site.Path == "test_narrow.py" && c.Site.Line == 3 {
+				hasAttrCause = true
+				break
+			}
+		}
+		if !hasAttrCause {
+			t.Errorf("narrow catch pass: expected attributable cause 'narrow exception handler' at test_narrow.py:3, got causes=%+v", nd.Causes)
+		}
+		if nRep.Run.Unknowns.Causes["narrow exception handler"] == 0 || nRep.Run.Unknowns.Extents["construct"] == 0 {
+			t.Errorf("narrow catch pass: expected scan summary Unknowns to record construct / narrow exception handler, got %+v", nRep.Run.Unknowns)
+		}
 		if hasRule(nRep, "T409") {
 			t.Errorf("narrow catch pass: must not fire T409")
 		}
@@ -680,6 +716,173 @@ def test_parse_loss():
 		}
 		if hasRule(rep, "T409") || hasRule(rep, "T637") {
 			t.Errorf("parse loss: must not fire T409 or T637")
+		}
+	})
+}
+
+// TestFM02NestedRegionAncestryAgreement verifies that ancestor-walking
+// region_encloses keeps YAML predicates (check.in_uninvoked_region,
+// check.in_handler_or_cleanup, check.idle, check.reachable) and graph.Test.IsIdle
+// in exact agreement for nested regions (branch inside uninvoked callback, and
+// branch inside handler/cleanup after a try exit, including when no path visits
+// the nested handler check).
+func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
+	probeDir := t.TempDir()
+	probePath := filepath.Join(probeDir, "probe.yaml")
+	if err := os.WriteFile(probePath, []byte(fm02ReachabilityProbeRules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	buildSingleGraphTest := func(t *testing.T, name string, files map[string]string) *graph.Test {
+		t.Helper()
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		tracked := map[string]bool{}
+		for rel, content := range files {
+			if err := idx.Add(rel, []byte(content)); err != nil {
+				t.Fatal(err)
+			}
+			tracked[rel] = true
+		}
+		lower := idx.Lowerer(tracked)
+		var tests []*graph.Test
+		for rel := range files {
+			tests = append(tests, lower(rel)...)
+		}
+		if len(tests) != 1 {
+			t.Fatalf("%s: expected 1 graph test, got %d", name, len(tests))
+		}
+		return tests[0]
+	}
+
+	// 1. Check nested in a branch within an uninvoked callback vs invoked & opaque controls.
+	t.Run("nested_branch_in_uninvoked_callback", func(t *testing.T) {
+		posFiles := map[string]string{
+			"test_uninv_nested.py": `def test_uninv_nested(flag):
+    x = f(1)
+    def never_called():
+        if flag:
+            assert x == 3
+`,
+		}
+		rep, probe := scanWithProbe(t, probePath, posFiles)
+		requireSingleTest(t, "uninv_nested/pos", rep, true)
+		gt := buildSingleGraphTest(t, "uninv_nested/pos", posFiles)
+		var directReg *graph.Region
+		for _, r := range gt.Regions {
+			for _, rc := range r.Checks {
+				if rc == gt.Checks[0] {
+					directReg = r
+				}
+			}
+		}
+		if directReg == nil || directReg.Kind != "branch" || directReg.Parent == nil || directReg.Parent.Kind != "uninvoked" {
+			t.Fatalf("uninv_nested/pos: expected check nested in branch under uninvoked, got direct=%+v", directReg)
+		}
+		if !gt.IsIdle(gt.Checks[0]) {
+			t.Errorf("uninv_nested/pos: expected graph.Test.IsIdle=true")
+		}
+		if !hasRule(rep, "T409") || !hasRule(probe, "P_UNREACHABLE") || hasRule(probe, "P_REACHABLE") {
+			t.Errorf("uninv_nested/pos: expected T409 and P_UNREACHABLE (not P_REACHABLE), groups=%+v", rep.Groups)
+		}
+
+		// Control: invoked helper clears T409 and agrees with IsIdle=false.
+		invFiles := map[string]string{
+			"test_inv_nested.py": `def verify(flag, x):
+    if flag:
+        assert x == 3
+
+def test_inv_nested(flag):
+    x = f(1)
+    verify(flag, x)
+`,
+		}
+		invRep, invProbe := scanWithProbe(t, probePath, invFiles)
+		requireSingleTest(t, "uninv_nested/invoked", invRep, true)
+		invGT := buildSingleGraphTest(t, "uninv_nested/invoked", invFiles)
+		if invGT.IsIdle(invGT.Checks[0]) {
+			t.Errorf("uninv_nested/invoked: expected graph.Test.IsIdle=false")
+		}
+		if hasRule(invRep, "T409") || hasRule(invProbe, "P_UNREACHABLE") || !hasRule(invProbe, "P_REACHABLE") {
+			t.Errorf("uninv_nested/invoked: expected P_REACHABLE and no T409/P_UNREACHABLE")
+		}
+
+		// Control: callback passed to opaque runner preserves unknown and agrees with IsIdle=false.
+		opFiles := map[string]string{
+			"test_op_nested.py": `def test_op_nested(flag):
+    x = f(1)
+    def verify():
+        if flag:
+            assert x == 3
+    with_runner(verify)
+`,
+		}
+		opRep, _ := scanWithProbe(t, probePath, opFiles)
+		d := requireSingleTest(t, "uninv_nested/opaque", opRep, false)
+		opGT := buildSingleGraphTest(t, "uninv_nested/opaque", opFiles)
+		if len(opGT.Checks) > 0 && opGT.IsIdle(opGT.Checks[0]) {
+			t.Errorf("uninv_nested/opaque: expected graph.Test.IsIdle=false")
+		}
+		if !d.Unresolved || hasRule(opRep, "T409") {
+			t.Errorf("uninv_nested/opaque: expected Unresolved=true and no T409")
+		}
+	})
+
+	// 2. Check nested in a branch inside a handler after a try fail() exit (no modeled path
+	// visits the handler check) vs dead check outside try/finally return.
+	t.Run("nested_branch_in_handler_and_cleanup_after_try_exit", func(t *testing.T) {
+		handlerFiles := map[string]string{
+			"NestedHandlerTest.php": `<?php
+use PHPUnit\Framework\TestCase;
+class NestedHandlerTest extends TestCase {
+    public function testNestedHandler(bool $flag): void {
+        try {
+            runCall();
+            self::fail('Expected error');
+        } catch (\Throwable $e) {
+            if ($flag) {
+                self::assertSame('boom', $e->getMessage());
+            }
+        }
+    }
+}
+`,
+		}
+		hRep, hProbe := scanWithProbe(t, probePath, handlerFiles)
+		requireSingleTest(t, "nested_handler", hRep, true)
+		hGT := buildSingleGraphTest(t, "nested_handler", handlerFiles)
+		if hGT.IsIdle(hGT.Checks[0]) {
+			t.Errorf("nested_handler: expected graph.Test.IsIdle=false")
+		}
+		if !hasRule(hProbe, "P_REACHABLE") || hasRule(hProbe, "P_UNREACHABLE") || hasRule(hRep, "T409") || hasRule(hRep, "T702") {
+			t.Errorf("nested_handler: expected P_REACHABLE and no T409/T702/P_UNREACHABLE (groups=%+v)", hRep.Groups)
+		}
+
+		// Cleanup nested branch after unconditional return in try stays reachable, while check outside is idle.
+		cleanupFiles := map[string]string{
+			"test_nested_cleanup.py": `def test_nested_cleanup(flag):
+    x = 1
+    try:
+        return
+    finally:
+        if flag:
+            assert x == 1
+    assert x == 2
+`,
+		}
+		cRep, cProbe := scanWithProbe(t, probePath, cleanupFiles)
+		requireSingleTest(t, "nested_cleanup", cRep, true)
+		cGT := buildSingleGraphTest(t, "nested_cleanup", cleanupFiles)
+		if len(cGT.Checks) != 2 {
+			t.Fatalf("nested_cleanup: expected 2 checks, got %d", len(cGT.Checks))
+		}
+		if cGT.IsIdle(cGT.Checks[0]) {
+			t.Errorf("nested_cleanup: check nested in finally branch must not be idle")
+		}
+		if !cGT.IsIdle(cGT.Checks[1]) {
+			t.Errorf("nested_cleanup: dead check outside try/finally return must be idle")
+		}
+		if !hasRule(cProbe, "P_REACHABLE") || !hasRule(cProbe, "P_UNREACHABLE") || !hasRule(cRep, "T409") {
+			t.Errorf("nested_cleanup: expected P_REACHABLE (finally), P_UNREACHABLE & T409 (outside)")
 		}
 	})
 }

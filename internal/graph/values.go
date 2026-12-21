@@ -67,12 +67,6 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
-	for _, c := range t.Checks {
-		if c.Kind == "throws" && c.Expr == "should_panic" {
-			f.steps = []instruction{{op: "expected_failure", expr: "attribute", at: c.Span, body: f.steps}}
-			break
-		}
-	}
 	t.markTruncatingLoops()
 	t.routes(f.steps)
 	for _, c := range t.Checks {
@@ -891,6 +885,9 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+			if inst.unknown {
+				f.test.constructUnknown("narrow exception handler", e.at)
+			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})

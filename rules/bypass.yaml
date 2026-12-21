@@ -213,7 +213,7 @@ rules:
     where:
       all:
       - fact: [lenient_mark, test]
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: This test carries a lenient expected-failure mark without strict=True (project configuration such as xfail_strict is not read), so it passes whether or not it fails.
   advice: Set strict=True on the mark or remove it once the defect is fixed.
@@ -246,7 +246,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - exists:
           from: test.loops
           as: loop
@@ -308,7 +308,7 @@ rules:
                 as: item
                 where:
                   all:
-                  - fact: [reachable, item]
+                  - call: [check.reachable, test, item]
                   - any:
                     - all:
                       - fact: [universal, item]

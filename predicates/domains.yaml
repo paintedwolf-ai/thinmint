@@ -20,7 +20,7 @@ predicates:
             as: other
             where:
               all:
-              - fact: [reachable, other]
+              - call: [check.reachable, t, other]
               - not:
                   fact: [inert, other]
               - fact: [inspects_caught, other, c]

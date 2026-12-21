@@ -555,21 +555,13 @@ func valueAffectedByUnknown(a *arena, v *graph.Value, u *graph.Unknown) bool {
 	if v == nil || u == nil {
 		return false
 	}
-	if slices.Contains(u.Reach, v) {
-		return true
-	}
 	if v.Origin != nil && u.Call != nil && v.Origin == u.Call {
 		return true
 	}
-	for _, r := range u.Reach {
-		if a.depends(v, r) == query.True {
-			return true
-		}
+	if u.Extent >= graph.ConstructExtent {
+		return v.Unknown
 	}
-	if u.Extent >= graph.ConstructExtent && v.Unknown {
-		return true
-	}
-	return false
+	return a.unknownReaches(u, v) == query.True
 }
 
 func checkRole(c *graph.Check) string {

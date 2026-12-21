@@ -176,8 +176,7 @@ rules:
       all:
       - not:
           fact: [inert, item]
-      - not:
-          fact: [reachable, item]
+      - call: [check.idle, test, item]
       - exists:
           from: test.paths
           as: p
@@ -196,7 +195,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - not:
           fact: [interaction, item]
       - fact: [double_derived, item.subject]
@@ -258,7 +257,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - call: [check.broad_failure, test, item]
       - call: [check.competing_failure, test, item]
   witness: paired_slice
@@ -274,7 +273,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - call: [check.ambiguous_failure, test, item]
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
@@ -317,7 +316,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - call: [check.unsettled, test, item]
   witness: source_span
   risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.

@@ -18,7 +18,7 @@ func scanTempFiles(t *testing.T, files map[string]string, rules ...string) *engi
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{Rules: rules, Diagnostics: true})
+	rep, err := engine.Scan(plan, engine.Options{Rules: rules, Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,5 +369,137 @@ rules:
 		if got := evalPair(tc.file, tc.src, tc.name, true); got != tc.wantNeg {
 			t.Errorf("%s: not(same_origin) = %s, want %s", tc.name, got, tc.wantNeg)
 		}
+	}
+}
+
+func TestFM05UnknownReachAlignment(t *testing.T) {
+	// Verify Go (Test.Reached / Supports), YAML (test.reached / unknown_reaches),
+	// and thinmint facts (entity Unknowns attribution) agree across all 5 cases
+	// required by 120-unknown-reach.md:
+	// 1. shared mutable binding (unknown receives projection box.a, rule checks box.b)
+	// 2. independent receiver (free.mutate() vs box.size)
+	// 3. shared literal (c = "ok"; unknown(wrap(c)) vs other(c))
+	// 4. unrelated call arguments (unknown(a) vs b)
+	// 5. construct-wide + narrow unknown (goroutine + narrow call)
+	ruleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: X998
+    title: probe test.reached
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [test.reached, test, item.subject]
+    witness: source_span
+    risk: probe
+    advice: probe
+`
+	ruleDir := t.TempDir()
+	rulePath := filepath.Join(ruleDir, "probe_reach.yaml")
+	if err := os.WriteFile(rulePath, []byte(ruleYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probePlan, err := compile(rulePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name          string
+		file          string
+		testName      string
+		src           string
+		wantYAML      query.Truth
+		wantFactsAttr bool
+		subjectSubstr string
+	}{
+		{
+			name:          "shared_mutable_binding_projection",
+			file:          "test_shared.py",
+			testName:      "test_shared",
+			src:           "def test_shared():\n    box = make()\n    unknown_call(box.a)\n    assert box.b == 1\n",
+			wantYAML:      query.True,
+			wantFactsAttr: true,
+			subjectSubstr: "box.b",
+		},
+		{
+			name:          "independent_receiver",
+			file:          "scope.test.ts",
+			testName:      "indep",
+			src:           "test('indep', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
+			wantYAML:      query.False,
+			wantFactsAttr: false,
+			subjectSubstr: "box.size",
+		},
+		{
+			name:          "shared_literal",
+			file:          "test_lit.py",
+			testName:      "test_lit",
+			src:           "def wrap(s):\n    return s\ndef other(s):\n    return s\ndef test_lit():\n    c = 'ok'\n    unknown_call(wrap(c))\n    got = other(c)\n    assert got == 'ok'\n",
+			wantYAML:      query.False,
+			wantFactsAttr: false,
+			subjectSubstr: "other(c)",
+		},
+		{
+			name:          "unrelated_call_arguments",
+			file:          "test_args.py",
+			testName:      "test_args",
+			src:           "def test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
+			wantYAML:      query.False,
+			wantFactsAttr: false,
+			subjectSubstr: "make_b()",
+		},
+		{
+			name:          "construct_plus_narrow_unreached",
+			file:          "construct_test.go",
+			testName:      "TestConstructPlusNarrow",
+			src:           "package p\nimport \"testing\"\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tgo func() { _ = a }()\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			wantYAML:      query.Unknown,
+			wantFactsAttr: false,
+			subjectSubstr: "makeB()",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			initFactTestRepo(t, map[string]string{tc.file: tc.src})
+			why, err := engine.ExplainRule(probePlan, engine.Options{}, "X998", tc.file+"::"+tc.testName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(why.Bindings) != 1 {
+				t.Fatalf("expected 1 check binding, got %d", len(why.Bindings))
+			}
+			if got := why.Bindings[0].Truth; got != tc.wantYAML {
+				t.Errorf("YAML test.reached = %s, want %s", got, tc.wantYAML)
+			}
+
+			frep, err := engine.InspectFacts(engine.Options{}, tc.file+"::"+tc.testName, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var foundVal bool
+			var hasNarrowAttr bool
+			for _, e := range frep.Entities {
+				if e.Kind == "Value" && strings.Contains(e.Label, tc.subjectSubstr) {
+					foundVal = true
+					for _, u := range e.Unknowns {
+						if u.Extent == "call" || u.Extent == "variable" {
+							hasNarrowAttr = true
+						}
+					}
+					break
+				}
+			}
+			if !foundVal {
+				t.Fatalf("did not find Value %q in facts report", tc.subjectSubstr)
+			}
+			if hasNarrowAttr != tc.wantFactsAttr {
+				t.Errorf("facts narrow unknown attribution for %q = %v, want %v", tc.subjectSubstr, hasNarrowAttr, tc.wantFactsAttr)
+			}
+		})
 	}
 }

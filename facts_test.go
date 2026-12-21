@@ -1099,7 +1099,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	}
 	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`reachable(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
+	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}

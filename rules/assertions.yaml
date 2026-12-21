@@ -417,7 +417,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
       - not:
           fact: [tracked_expectation, item]
   witness: paired_slice

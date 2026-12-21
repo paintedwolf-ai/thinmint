@@ -85,22 +85,36 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 		return nil
 	}
 	raw := b.block(u, body, depth+1)
-	var out []event
-	var harvest func([]event)
-	harvest = func(evs []event) {
+	var harvest func([]event) []event
+	harvest = func(evs []event) []event {
+		var kept []event
 		for _, ev := range evs {
-			if ev.op == "check" && ev.name != "inert" {
-				out = append(out, ev)
-			}
-			if len(ev.body) > 0 {
-				harvest(ev.body)
-			}
-			if ev.op != "eval" && len(ev.other) > 0 {
-				harvest(ev.other)
+			switch ev.op {
+			case "check":
+				if ev.name != "inert" {
+					kept = append(kept, ev)
+				}
+			case "if":
+				bBody := harvest(ev.body)
+				bOther := harvest(ev.other)
+				if len(bBody) > 0 || len(bOther) > 0 {
+					cp := ev
+					cp.body = bBody
+					cp.other = bOther
+					kept = append(kept, cp)
+				}
+			default:
+				if len(ev.body) > 0 {
+					kept = append(kept, harvest(ev.body)...)
+				}
+				if ev.op != "eval" && len(ev.other) > 0 {
+					kept = append(kept, harvest(ev.other)...)
+				}
 			}
 		}
+		return kept
 	}
-	harvest(raw)
+	out := harvest(raw)
 	if len(out) == 0 {
 		return nil
 	}

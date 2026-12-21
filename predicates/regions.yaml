@@ -13,7 +13,7 @@ predicates:
         - fact: [region_kind, r, detached]
         - not:
             fact: [settled, r]
-        - fact: [contains, r.checks, c]
+        - fact: [region_encloses, r, c]
 - name: check.in_uninvoked_region
   params:
   - t: Test
@@ -25,7 +25,7 @@ predicates:
       where:
         all:
         - fact: [region_kind, r, uninvoked]
-        - fact: [contains, r.checks, c]
+        - fact: [region_encloses, r, c]
 - name: check.after_exit
   params:
   - t: Test
@@ -36,6 +36,52 @@ predicates:
       as: ex
       where:
         fact: [precedes_in_region, ex, c]
+- name: check.in_handler_or_cleanup
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.regions
+      as: r
+      where:
+        all:
+        - any:
+          - fact: [region_kind, r, handler]
+          - fact: [region_kind, r, cleanup]
+        - fact: [region_encloses, r, c]
+- name: check.idle
+  params:
+  - t: Test
+  - c: Check
+  where:
+    any:
+    - call: [check.in_uninvoked_region, t, c]
+    - all:
+      - not:
+          fact: [on_modeled_path, t, c]
+      - any:
+        - call: [check.after_exit, t, c]
+        - all:
+          - not:
+              call: [check.in_handler_or_cleanup, t, c]
+          - fact: [all_paths_exit_before, t, c]
+- name: check.reachable
+  params:
+  - t: Test
+  - c: Check
+  where:
+    all:
+    - fact: [modeled_check, c]
+    - any:
+      - fact: [on_modeled_path, t, c]
+      - all:
+        - not:
+            call: [check.idle, t, c]
+        - any:
+          - call: [check.in_handler_or_cleanup, t, c]
+          - not:
+              fact: [all_paths_exit_before, t, c]
 - name: path.early_return
   params:
   - route: Path
