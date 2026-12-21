@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -40,6 +41,17 @@ jobs:
         run: go build ./...
       - name: Test
         run: go test -race -count=1 ./...
+      - name: Structural budgets
+        env:
+          THINMINT_BUDGET_ENFORCE: "1"
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE_SHA:-$PUSH_BEFORE_SHA}"
+          if [ "$base" = "0000000000000000000000000000000000000000" ] || [ -z "$base" ]; then
+            base=$(git rev-parse --verify HEAD~1)
+          fi
+          THINMINT_BUDGET_BASE="$base" go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
       - name: Generated files
         run: |
           go run . rules schema > "$RUNNER_TEMP/thinmint.rules.schema.json"

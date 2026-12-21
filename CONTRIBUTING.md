@@ -17,3 +17,21 @@ The required `DCO-owned` status checks the original commits in your pull request
 ## Verify locally
 
 Follow the [build and test instructions](README.md#develop). For analysis changes, include a weak example and a near-identical example where a stronger check defeats the finding. Verify the evidence in both cases.
+
+## Structural budgets
+
+Maintained Go files, directories, and production Go types are checked against [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml) in CI. Existing oversized artifacts may stay unchanged or shrink, but new excess or growth past a hard limit fails the check.
+
+Inspect current sizes and headroom before editing a file or directory:
+
+```sh
+THINMINT_BUDGET_INSPECT=internal/graph/lower.go go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+```
+
+Run the same uncached check CI runs against your base branch:
+
+```sh
+THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+```
+
+Use an explicit exception cap in `test/invariants/maintainability-budgets.yaml` only when splitting would harm clarity, and state the architectural reason in the exception entry.
