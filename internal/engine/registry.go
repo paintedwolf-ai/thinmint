@@ -97,9 +97,8 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
-	add(FactClassPrimitive, "complete closed_checks skipped has_subtests", "Test")
+	add(FactClassPrimitive, "closed_checks skipped has_subtests", "Test")
 	add(FactClassDerivable, "joint_path lenient_mark", "Test")
-	add(FactClassPrimitive, "reached", "Test", "Value")
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
@@ -121,7 +120,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "true_literal member_call size member used collection null_literal nullable_lookup", "Value")
 	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient", "Value")
 	add(FactClassDerivable, "double_derived", "Value")
-	add(FactClassPrimitive, "depends_on same_origin same_value same_view message_of", "Value", "Value")
+	add(FactClassPrimitive, "same_value same_view message_of", "Value", "Value")
 	add(FactClassDerivable, "projects_from identity_projection", "Value", "Value")
 	add(FactClassDerivable, "call_free", "Slice")
 
@@ -271,10 +270,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("consistent", qCheck, "checks", "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
 
 	// Where a value came from
-	doc("depends_on", qValue, "value_flow", "First value flows data-dependently from the second value.", "dataflow provenance is incomplete")
-	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param, receiver_member, result_consumer).", "never")
+	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
 	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "target backward slice hits an unknown value or the 4096-node bound")
-	doc("same_origin", qValue, "value_flow", "Both values originate from the same operation invocation.", "never")
 	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
 	doc("projects_from", qValue, "value_flow", "First value projects a field, index, or slice from the second value.", "never")
 	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
@@ -290,7 +287,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
-	doc("double_derived", qValue, "interactions", "Value originates from a configured test double or mock return value.", "never")
+	doc("double_derived", qValue, "interactions", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
 	doc("ambient", qValue, "value_flow", "Value reads an ambient environment variable or platform flag.", "never")
 	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
 	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
@@ -334,10 +331,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("verifies_invocation", qEffect, "interactions", "Interaction check verifies that the given operation or mock was called.", "never")
 
 	// What is not known
-	doc("complete", qUnknown, "declarations", "Test declaration has zero lowering unknowns at any extent.", "never")
 	doc("closed_checks", qUnknown, "declarations", "All checks in the test are closed (no unresolved calls or dynamic constructs can hide assertions).", "never")
 	doc("observations_complete", qUnknown, "value_flow", "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
-	doc("reached", qUnknown, "value_flow", "An unresolved call or unknown construct reaches the given value.", "declaration has construct-wide or declaration-wide unknowns")
 	doc("unknown_extent", qUnknown, "declarations", "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
 	doc("unknown_reaches", qUnknown, "value_flow", "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 

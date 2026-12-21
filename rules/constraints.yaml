@@ -59,7 +59,7 @@ rules:
     where:
       all:
       - not:
-          fact: [reached, test, item.left.subject]
+          call: [test.reached, test, item.left.subject]
       - call: [constraint.equivalent, item.left, item.right]
   witness: implication
   risk: These checks accept the same values.
@@ -102,7 +102,7 @@ rules:
     where:
       all:
       - not:
-          fact: [reached, test, item.left.subject]
+          call: [test.reached, test, item.left.subject]
       - any:
         - fact: [implies, item.left, item.right]
         - fact: [implies, item.right, item.left]

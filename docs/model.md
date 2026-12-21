@@ -4,7 +4,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 > **Status boundary (proposed model vs. current implementation)**
 >
-> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, `Summary`, `Output`, and `Effect` (plus engine-constructed `Slice`, `Observation`, `ConstraintObservation`, `CheckPair`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses` and the `every-fact-explicitly-classified` catalog invariant.
+> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Region`, `Exit`, `FlowEdge`, `Unknown`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, `Summary`, `Output`, and `Effect` (plus engine-constructed `Slice`, `Observation`, `ConstraintObservation`, `CheckPair`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses` and the `every-fact-explicitly-classified` catalog invariant. Direct value-flow (`FlowEdge`, `flow_kind`, `flows_to`) and first-class `Unknown` entities (`unknown_extent`, `unknown_reaches`) back the YAML predicates `value.depends_on`, `value.same_origin`, `test.reached`, and `test.complete`.
 > - **Proposed target model (FM02–FM07)**: Consolidates adapter output onto the 8 target entities below (`Declaration`, `Region`, `Exit`, `Call`, `Value`, `Effect`, `Role`, `Unknown`) and migrates `derivable` facts out of Go into YAML predicates once the missing primitives listed in [Missing Primitives Required Before FM07](#missing-primitives-required-before-fm07) land. This specification (FM01) changes zero runtime behavior.
 
 ## Target Entities
@@ -61,11 +61,13 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | --- | --- | --- |
 | `same` | `(T, T)` | Never `unknown` (pointer/node identity) |
 | `contains` | `([]T, T)` | `true` if present; `false` if absent (collection incompleteness handled by quantifiers) |
-| `complete` | `(Test)` | Two-valued: `true` if `len(Test.Unknowns) == 0`, definite `false` otherwise |
+| `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (exact emitted edge kind: `def_use`, `arg_param` [actual argument to call site, not resolved formal parameter], `receiver_member`, `result_consumer`) |
+| `flows_to` | `(Value, Value)` | `true` if `Test.Flows` backward slice reaches source; `unknown` if slice hits an unknown value or the 4096-node bound; `false` otherwise |
+| `unknown_extent` | `(Unknown, UnknownExtent)` | Never `unknown` (`call`, `variable`, `construct`, `declaration`) |
+| `unknown_reaches` | `(Unknown, Value)` | `true` if `Unknown.Reach` contains value or flows to it; `unknown` if `Unknown.Extent > VariableExtent` (`construct`/`declaration`) or target flow hits an unknown/bound; `false` otherwise |
 | `closed_checks` | `(Test)` | Two-valued: `true` if `Test.Widest() <= VariableExtent` and every `Unknown.Reach` value is a testing handle; definite `false` when closure is lost |
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
 | `has_subtests` | `(Test)` | Never `unknown` (structural discovery of nested subtests) |
-| `reached` | `(Test, Value)` | `unknown` if `Test.Widest() > VariableExtent` or value nil |
 | `check_kind` | `(Check, ObservationKind)` | `unknown` if `Check.Kind == "condition"` |
 | `direct_operands` | `(Check)` | `unknown` if original operand spellings are unavailable |
 | `same_spelling` | `(Check)` | Never `unknown` (compares parsed operand spellings) |
@@ -89,8 +91,6 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `number` | `(Value)` | `unknown` if `Value.Unknown` |
 | `wildcard` | `(Value)` | `unknown` if `Value.Unknown` |
 | `ambient` | `(Value)` | Never `unknown` (framework table ambient-read role) |
-| `depends_on` | `(Value, Value)` | `true` if backward slice reaches target; `unknown` if slice hits unknown value or 4096-node limit |
-| `same_origin` | `(Value, Value)` | `unknown` if left value is `Unknown` |
 | `same_value` | `(Value, Value)` | `true`/`false` for identical node or both literals; `unknown` otherwise |
 | `same_view` | `(Value, Value)` | Never `unknown` (structural text/view equivalence) |
 | `message_of` | `(Value, Value)` | Never `unknown` (structural diagnostic message relation) |

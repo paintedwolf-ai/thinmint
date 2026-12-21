@@ -22,7 +22,7 @@ rules:
               - 0
             - call: [loop.checks_element, visit.loop]
             - not:
-                fact: [reached, test, visit.loop.element]
+                call: [test.reached, test, visit.loop.element]
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
@@ -302,7 +302,7 @@ rules:
           where:
             all:
             - not:
-                fact: [reached, test, res]
+                call: [test.reached, test, res]
             - exists:
                 from: test.checks
                 as: item
@@ -319,7 +319,7 @@ rules:
                         where:
                           all:
                           - fact: [contains, loop.checks, item]
-                          - fact: [depends_on, loop.element, res]
+                          - call: [value.depends_on, loop.element, res]
             - every:
                 from: test.checks
                 as: item
@@ -329,7 +329,7 @@ rules:
                     - not:
                         fact: [contains, item.slice.values, res]
                     - not:
-                        fact: [depends_on, item.subject, res]
+                        call: [value.depends_on, item.subject, res]
                   - fact: [universal, item]
                   - exists:
                       from: test.loops
@@ -337,7 +337,7 @@ rules:
                       where:
                         all:
                         - fact: [contains, loop.checks, item]
-                        - fact: [depends_on, loop.element, res]
+                        - call: [value.depends_on, loop.element, res]
   witness: effect_trace
   risk: Every modeled check on this production result runs only inside an iteration or universal quantifier over it, so an empty result still passes.
   advice: Assert the expected size or at least one expected element before iterating.

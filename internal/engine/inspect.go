@@ -246,6 +246,40 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			raw:   l,
 		})
 	}
+	for i, fe := range match.Flows {
+		if fe == nil {
+			continue
+		}
+		sp := fe.To.Span
+		if sp.Line == 0 && fe.From != nil {
+			sp = fe.From.Span
+		}
+		register(inspectItem{
+			kind:  "FlowEdge",
+			index: i,
+			label: valueLabel(fe.From) + " -> " + valueLabel(fe.To),
+			role:  fe.Kind,
+			sig:   fe.Kind,
+			span:  sp,
+			node:  a.wrap(fe),
+			raw:   fe,
+		})
+	}
+	for i, u := range match.Unknowns {
+		if u == nil {
+			continue
+		}
+		register(inspectItem{
+			kind:  "Unknown",
+			index: i,
+			label: clip(u.Reason),
+			role:  u.Extent.String(),
+			sig:   u.Extent.String() + ":" + u.Reason,
+			span:  u.Site,
+			node:  a.wrap(u),
+			raw:   u,
+		})
+	}
 	seenEffects := map[*graph.Effect]bool{}
 	effectIdx := 0
 	addEffect := func(e *graph.Effect, owner *graph.Operation) {

@@ -396,7 +396,7 @@ func (t *Test) buildRegions(block []instruction) {
 // Each ordered (from, to) pair receives at most one most-specific edge kind:
 //   - receiver_member: explicit call receiver (v.Receiver -> v) or member base (v.Args[0] -> v)
 //   - result_consumer: call result (u.Origin != nil) flowing into a downstream consumer v
-//   - arg_param: explicit call argument (arg in v.Args where v.Kind == "call") flowing into the call
+//   - arg_param: actual call argument (arg in v.Args where v.Kind == "call") flowing into the call site value (does not imply a resolved formal parameter binding inside the callee)
 //   - def_use: any other direct value dependency in v.Deps or v.Args
 func (t *Test) BuildFlows() {
 	if t == nil {

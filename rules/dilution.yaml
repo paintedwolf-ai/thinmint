@@ -12,7 +12,7 @@ rules:
       all:
       - fact: [ordering, item]
       - not:
-          fact: [reached, test, item.subject]
+          call: [test.reached, test, item.subject]
       - call: [constraint.dominates, test, item]
       - fact: [alternatives, test, item.subject]
   witness: paired_slice

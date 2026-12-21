@@ -1,0 +1,373 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+func scanTempFiles(t *testing.T, files map[string]string, rules ...string) *engine.Report {
+	t.Helper()
+	initFactTestRepo(t, files)
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{Rules: rules, Diagnostics: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func TestFM04FM05FactsInspection(t *testing.T) {
+	src := `def compute(x):
+    return x + 1
+
+def test_flow_and_unknown():
+    seed = 7
+    res = compute(seed)
+    unknown_consumer(res)
+    unrelated = 99
+    assert res == 8
+`
+	initFactTestRepo(t, map[string]string{"test_fm04_fm05.py": src})
+	rep, err := engine.InspectFacts(engine.Options{}, "test_fm04_fm05.py::test_flow_and_unknown", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sawFlowEdge, sawFlowKind, sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse bool
+	for _, e := range rep.Entities {
+		if e.Kind == "FlowEdge" {
+			sawFlowEdge = true
+			for _, f := range e.Facts {
+				if f.Name == "flow_kind" && f.Truth == query.True {
+					sawFlowKind = true
+				}
+			}
+		}
+		if e.Kind == "Unknown" {
+			sawUnknownEntity = true
+			for _, f := range e.Facts {
+				if f.Name == "unknown_extent" && f.Arg == "call" && f.Truth == query.True {
+					sawUnknownExtent = true
+				}
+				if f.Name == "unknown_reaches" && f.Truth == query.True {
+					sawUnknownReachesTrue = true
+				}
+				if f.Name == "unknown_reaches" && f.Truth == query.False {
+					sawUnknownReachesFalse = true
+				}
+			}
+		}
+	}
+	if !sawFlowEdge || !sawFlowKind {
+		t.Fatalf("expected FlowEdge entity with flow_kind=true in thinmint facts, sawFlowEdge=%v sawFlowKind=%v", sawFlowEdge, sawFlowKind)
+	}
+	if !sawUnknownEntity || !sawUnknownExtent || !sawUnknownReachesTrue || !sawUnknownReachesFalse {
+		t.Fatalf("expected Unknown entity with extent=call and true/false reach in thinmint facts: entity=%v extent=%v true=%v false=%v",
+			sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse)
+	}
+}
+
+func TestFM04T408InertVsUnresolvedConsumer(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `def compute(x):
+    return x + 1
+`,
+		"test_inert_controls.py": `from prod import compute
+
+def test_inert_positive():
+    res = compute(6)
+    res == 7
+
+def test_unresolved_consumer_control():
+    res = compute(6)
+    unknown_consumer(res == 7)
+
+def test_active_check_control():
+    res = compute(6)
+    assert res == 7
+`,
+	}
+	rep := scanTempFiles(t, files, "T408")
+	if rep.Run.Tests != 3 {
+		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
+	}
+	flagged := map[string]bool{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T408" {
+				flagged[g.Test] = true
+			}
+		}
+	}
+	if !flagged["test_inert_positive"] {
+		t.Fatalf("expected T408 on test_inert_positive, got %v", flagged)
+	}
+	if flagged["test_unresolved_consumer_control"] {
+		t.Fatalf("T408 must not flag test_unresolved_consumer_control (value flows to unresolved call)")
+	}
+	if flagged["test_active_check_control"] {
+		t.Fatalf("T408 must not flag test_active_check_control (active assertion)")
+	}
+}
+
+func TestFM05ScopedUnknownVsUnseenChecks(t *testing.T) {
+	// An unknown confined to an unrelated receiver (free.mutate()) must not reach
+	// box, while an unknown on box (box.mutate()) reaches box and withholds T406/T601-class findings.
+	src := `class Box {
+  size: number = 1;
+  mutate() {}
+}
+function make(): Box { return new Box(); }
+
+test("confined_to_unrelated_receiver", () => {
+  const box = make();
+  const free = make();
+  free.mutate();
+  expect(box.size).toBe(1);
+});
+
+test("reaches_checked_receiver", () => {
+  const box = make();
+  const free = make();
+  box.mutate();
+  expect(box.size).toBe(1);
+});
+`
+	initFactTestRepo(t, map[string]string{"scope.test.ts": src})
+
+	unrelatedRep, err := engine.InspectFacts(engine.Options{}, "scope.test.ts::confined_to_unrelated_receiver", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reachedRep, err := engine.InspectFacts(engine.Options{}, "scope.test.ts::reaches_checked_receiver", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unknownReachesLabel := func(rep *engine.FactReport, substr string) query.Truth {
+		var valRef string
+		for _, e := range rep.Entities {
+			if e.Kind == "Value" && strings.Contains(e.Label, substr) {
+				valRef = fmt.Sprintf("%s#%d", e.Kind, e.Index)
+				break
+			}
+		}
+		if valRef == "" {
+			t.Fatalf("could not find Value matching %q in %s", substr, rep.Test)
+		}
+		for _, e := range rep.Entities {
+			if e.Kind == "Unknown" {
+				for _, f := range e.Facts {
+					if f.Name == "unknown_reaches" && f.Arg == valRef {
+						return f.Truth
+					}
+				}
+			}
+		}
+		t.Fatalf("missing unknown_reaches for %s (%s) in %s", substr, valRef, rep.Test)
+		return query.Unknown
+	}
+
+	if got := unknownReachesLabel(unrelatedRep, "box.size"); got != query.False {
+		t.Fatalf("free.mutate() must not reach box.size: got %s, want False", got)
+	}
+	if got := unknownReachesLabel(reachedRep, "box.size"); got != query.True {
+		t.Fatalf("box.mutate() must reach box.size: got %s, want True", got)
+	}
+}
+
+func TestFM04SameOriginInvocationVsTarget(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `def compute():
+    return "ok"
+`,
+		"test_same_origin.py": `from prod import compute
+
+def test_shared_invocation():
+    a = compute()
+    b = a
+    assert a == b
+
+def test_distinct_invocations_same_target():
+    a = compute()
+    b = compute()
+    assert a == b
+
+def test_literal_self_comparison():
+    x = "ok"
+    y = x
+    assert x == y
+`,
+	}
+	rep := scanTempFiles(t, files, "T406")
+	if rep.Run.Tests != 3 {
+		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
+	}
+	flagged := map[string]bool{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T406" {
+				flagged[g.Test] = true
+			}
+		}
+	}
+	if !flagged["test_shared_invocation"] {
+		t.Fatalf("expected T406 on test_shared_invocation (same invocation), got %v", flagged)
+	}
+	if flagged["test_distinct_invocations_same_target"] {
+		t.Fatalf("T406 must not flag test_distinct_invocations_same_target (two separate compute() invocations)")
+	}
+	if !flagged["test_literal_self_comparison"] {
+		t.Fatalf("expected T406 on test_literal_self_comparison (same_origin(v, v) holds even with nil Origin), got %v", flagged)
+	}
+}
+
+func TestFM04SameOriginTruthTableAndNegation(t *testing.T) {
+	// Verify all 5 cases of value.same_origin(a, b) AND its negation not(value.same_origin(a, b)):
+	// 1. same value without origin -> True (not -> False)
+	// 2. distinct values with same origin -> True (not -> False)
+	// 3. distinct values with different origins -> False (not -> True)
+	// 4. distinct values with one origin absent:
+	//    - call result vs literal -> False (not -> True)
+	//    - call result vs non-literal parameter (origin absent) -> Unknown (not -> Unknown)
+	// 5. distinct values with both origins absent:
+	//    - two distinct literals -> False (not -> True)
+	//    - two distinct non-literal parameters -> Unknown (not -> Unknown)
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evalPair := func(fileName, src, testName string, negated bool) query.Truth {
+		t.Helper()
+		ruleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: X999
+    title: probe same_origin
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [value.same_origin, item.subject, item.expected]
+    witness: source_span
+    risk: probe
+    advice: probe
+`
+		if negated {
+			ruleYAML = `schema: thinmint.rules/v1
+rules:
+  - id: X999
+    title: probe not same_origin
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        not:
+          call: [value.same_origin, item.subject, item.expected]
+    witness: source_span
+    risk: probe
+    advice: probe
+`
+		}
+		ruleDir := t.TempDir()
+		rulePath := filepath.Join(ruleDir, "probe.yaml")
+		if err := os.WriteFile(rulePath, []byte(ruleYAML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		initFactTestRepo(t, map[string]string{fileName: src})
+		probePlan, err := compile(rulePath, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = plan
+		rep, err := engine.ExplainRule(probePlan, engine.Options{}, "X999", fileName+"::"+testName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Bindings) != 1 {
+			t.Fatalf("%s (neg=%v): expected 1 check binding, got %d", testName, negated, len(rep.Bindings))
+		}
+		return rep.Bindings[0].Truth
+	}
+
+	cases := []struct {
+		file    string
+		name    string
+		src     string
+		wantPos query.Truth
+		wantNeg query.Truth
+	}{
+		{
+			file:    "test_probe.py",
+			name:    "test_same_value_no_origin",
+			src:     "def test_same_value_no_origin():\n    x = 'a'\n    y = x\n    assert x == y\n",
+			wantPos: query.True,
+			wantNeg: query.False,
+		},
+		{
+			file:    "probe_test.go",
+			name:    "TestDistinctValuesSameOrigin",
+			src:     "package p\nimport \"testing\"\nfunc pair() (string, string) { return \"a\", \"b\" }\nfunc TestDistinctValuesSameOrigin(t *testing.T) {\n\ta, b := pair()\n\tif a != b {\n\t\tt.Fatal(\"mismatch\")\n\t}\n}\n",
+			wantPos: query.True,
+			wantNeg: query.False,
+		},
+		{
+			file:    "test_probe.py",
+			name:    "test_different_origins",
+			src:     "def f():\n    return 1\ndef test_different_origins():\n    a = f()\n    b = f()\n    assert a == b\n",
+			wantPos: query.False,
+			wantNeg: query.True,
+		},
+		{
+			file:    "test_probe.py",
+			name:    "test_one_origin_absent_literal",
+			src:     "def f():\n    return 1\ndef test_one_origin_absent_literal():\n    a = f()\n    assert a == 1\n",
+			wantPos: query.False,
+			wantNeg: query.True,
+		},
+		{
+			file:    "test_probe.py",
+			name:    "test_one_origin_absent_param",
+			src:     "def f():\n    return 1\ndef test_one_origin_absent_param(p):\n    a = f()\n    assert a == p\n",
+			wantPos: query.Unknown,
+			wantNeg: query.Unknown,
+		},
+		{
+			file:    "test_probe.py",
+			name:    "test_both_origins_absent_literals",
+			src:     "def test_both_origins_absent_literals():\n    assert 'a' == 'b'\n",
+			wantPos: query.False,
+			wantNeg: query.True,
+		},
+		{
+			file:    "test_probe.py",
+			name:    "test_both_origins_absent_params",
+			src:     "def test_both_origins_absent_params(p, q):\n    assert p == q\n",
+			wantPos: query.Unknown,
+			wantNeg: query.Unknown,
+		},
+	}
+
+	for _, tc := range cases {
+		if got := evalPair(tc.file, tc.src, tc.name, false); got != tc.wantPos {
+			t.Errorf("%s: same_origin = %s, want %s", tc.name, got, tc.wantPos)
+		}
+		if got := evalPair(tc.file, tc.src, tc.name, true); got != tc.wantNeg {
+			t.Errorf("%s: not(same_origin) = %s, want %s", tc.name, got, tc.wantNeg)
+		}
+	}
+}

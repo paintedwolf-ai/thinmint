@@ -1,0 +1,23 @@
+schema: thinmint.rules/v1
+predicates:
+  - name: test.complete
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.unknowns
+        as: unknown
+        where:
+          any:
+            - fact: [unknown_extent, unknown, call]
+            - fact: [unknown_extent, unknown, variable]
+            - fact: [unknown_extent, unknown, construct]
+            - fact: [unknown_extent, unknown, declaration]
+
+  - name: test.reached
+    params: [{suite_case: Test}, {value: Value}]
+    where:
+      exists:
+        from: suite_case.unknowns
+        as: unknown
+        where:
+          fact: [unknown_reaches, unknown, value]

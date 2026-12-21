@@ -276,7 +276,7 @@ rules:
     where:
       all:
       - fact: [equality, item]
-      - fact: [same_origin, item.subject, item.expected]
+      - call: [value.same_origin, item.subject, item.expected]
       - fact: [immutable, item.subject]
       - not:
           fact: [same_spelling, item]

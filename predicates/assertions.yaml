@@ -222,7 +222,7 @@ predicates:
             where:
               all:
               - fact: [message_of, c.subject, source]
-              - fact: [depends_on, guard, source]
+              - call: [value.depends_on, guard, source]
     - exists:
         from: t.paths
         as: path

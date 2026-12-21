@@ -46,12 +46,7 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			if a.hasFlows {
-				todo = append(todo, a.incoming[v]...)
-			} else {
-				todo = append(todo, v.Deps...)
-				todo = append(todo, v.Args...)
-			}
+			todo = append(todo, a.incoming[v]...)
 		}
 		if len(a.reach) < 256 {
 			a.reach[from] = c
@@ -129,17 +124,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(jointPath(v))
-		case "complete":
-			return truth(!v.Incomplete())
 		case "closed_checks":
 			return truth(v.ChecksClosed())
-		case "reached":
-			// Construct and declaration unknowns have no reach to consult.
-			value, _ := other.(*graph.Value)
-			if value == nil || v.Widest() > graph.VariableExtent {
-				return query.Unknown
-			}
-			return truth(v.Reached(value))
 		case "skipped":
 			return truth(v.Skipped)
 		case "lenient_mark":
@@ -509,9 +495,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	return query.Unknown
 }
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
-	if name == "depends_on" {
-		return a.depends(v, other.(*graph.Value))
-	}
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
 	}
@@ -574,9 +557,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Killed)
 	case "projects_from":
 		return truth((v.Kind == "member" || v.Kind == "call" && len(v.Args) == 0) && slices.Contains(deps(v), other.(*graph.Value)))
-	case "same_origin":
-		w := other.(*graph.Value)
-		return truth(v == w || v.Origin != nil && v.Origin == w.Origin)
 	case "same_value":
 		w := other.(*graph.Value)
 		y, ok := literal(w)

@@ -115,7 +115,7 @@ rules:
               from: op.arguments
               as: arg
               where:
-                fact: [depends_on, arg, item]
+                call: [value.depends_on, arg, item]
       - not:
           fact: [used, item]
   witness: source_span

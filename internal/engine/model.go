@@ -19,7 +19,6 @@ type arena struct {
 	tracked          map[string]bool
 	reach            map[*graph.Value]closure
 	incoming         map[*graph.Value][]*graph.Value
-	hasFlows         bool
 	nodes            map[any]*node
 	byID             map[string]*node
 	checkOwner       map[*graph.Check]*graph.Test
@@ -237,7 +236,6 @@ func (a *arena) wrap(x any) *node {
 				a.incoming[fe.To] = append(a.incoming[fe.To], fe.From)
 			}
 		}
-		a.hasFlows = true
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
