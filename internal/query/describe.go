@@ -126,80 +126,126 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 // Conjunctions intersect supported surface sets, disjunctions union them, and
 // negations or universal quantifiers impose no positive surface restriction.
 func (p *Plan) RuleSupportedSurfaces(id string, allSurfaces []string, factSurfaces map[string][]string) []string {
+	supported, _ := p.RuleSurfaceSupport(id, allSurfaces, factSurfaces, nil)
+	return supported
+}
+
+// RuleSurfaceSupport computes both the sorted supported surfaces and the exact
+// prerequisite-path exclusion reasons for every unsupported surface of rule id.
+// Negations and universal quantifiers impose no restriction and never supply
+// exclusion reasons; disjunctions exclude a surface only when every branch
+// excludes it.
+func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) ([]string, map[string]string) {
 	root := p.rules[id]
 	if root == nil {
-		return nil
+		return nil, nil
 	}
-	allSet := make(map[string]bool, len(allSurfaces))
-	for _, s := range allSurfaces {
-		allSet[s] = true
-	}
-	cloneAll := func() map[string]bool {
-		out := make(map[string]bool, len(allSet))
-		for s := range allSet {
-			out[s] = true
+	exclFor := func(key string) map[string]string {
+		surfs, ok := factSurfaces[key]
+		if !ok {
+			return nil
+		}
+		allowed := make(map[string]bool, len(surfs))
+		for _, s := range surfs {
+			allowed[s] = true
+		}
+		out := map[string]string{}
+		for _, s := range allSurfaces {
+			if allowed[s] {
+				continue
+			}
+			r := factReasons[key][s]
+			if r == "" {
+				r = "unsupported " + key + " on " + s
+			}
+			out[s] = r
 		}
 		return out
 	}
+	mergeExcl := func(dst, src map[string]string) {
+		for s, r := range src {
+			if _, exists := dst[s]; !exists {
+				dst[s] = r
+			}
+		}
+	}
 	visiting := map[string]bool{}
-	var eval func(*expression) map[string]bool
-	eval = func(e *expression) map[string]bool {
+	var eval func(*expression) map[string]string
+	eval = func(e *expression) map[string]string {
 		if e == nil {
-			return cloneAll()
+			return nil
 		}
 		switch e.op {
 		case "not", "none", "every":
-			return cloneAll()
+			return nil
 		case "fact":
-			surfs, ok := factSurfaces[e.name]
-			if !ok {
-				return cloneAll()
-			}
-			out := make(map[string]bool, len(surfs))
-			for _, s := range surfs {
-				if allSet[s] {
-					out[s] = true
-				}
-			}
-			return out
+			return exclFor(e.name)
 		case "call":
 			if visiting[e.name] {
-				return cloneAll()
+				return nil
 			}
 			visiting[e.name] = true
 			out := eval(p.predicates[e.name])
 			delete(visiting, e.name)
 			return out
 		case "select", "exists":
-			if len(e.args) > 1 {
-				return eval(e.args[1])
+			out := map[string]string{}
+			if len(e.args) > 0 && e.args[0] != nil {
+				for _, field := range e.args[0].fields {
+					mergeExcl(out, exclFor("field:"+field))
+				}
 			}
-			return cloneAll()
+			if len(e.args) > 1 {
+				mergeExcl(out, eval(e.args[1]))
+			}
+			return out
 		case "any":
 			if len(e.args) == 0 {
-				return cloneAll()
+				return nil
 			}
-			out := map[string]bool{}
-			for _, a := range e.args {
-				for s := range eval(a) {
-					out[s] = true
+			branches := make([]map[string]string, len(e.args))
+			for i, a := range e.args {
+				branches[i] = eval(a)
+			}
+			out := map[string]string{}
+			for _, s := range allSurfaces {
+				var reasons []string
+				allExcluded := true
+				for _, b := range branches {
+					r, ok := b[s]
+					if !ok {
+						allExcluded = false
+						break
+					}
+					if !slices.Contains(reasons, r) {
+						reasons = append(reasons, r)
+					}
+				}
+				if allExcluded {
+					out[s] = strings.Join(reasons, "; ")
 				}
 			}
 			return out
 		default:
-			out := cloneAll()
+			out := map[string]string{}
 			for _, a := range e.args {
-				branch := eval(a)
-				for s := range out {
-					if !branch[s] {
-						delete(out, s)
-					}
-				}
+				mergeExcl(out, eval(a))
 			}
 			return out
 		}
 	}
-	return slices.Sorted(maps.Keys(eval(root)))
+	excluded := eval(root)
+	var supported []string
+	for _, s := range allSurfaces {
+		if _, isExcl := excluded[s]; !isExcl {
+			supported = append(supported, s)
+		}
+	}
+	slices.Sort(supported)
+	if len(excluded) == 0 {
+		return supported, nil
+	}
+	return supported, excluded
 }
 
 // RuleFacts returns the sorted native facts transitively required by rule id.

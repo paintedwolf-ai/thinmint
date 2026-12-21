@@ -1508,16 +1508,17 @@ type ExampleFailure struct {
 // RuleExampleCoverage reports live-catalog and capability-matrix example
 // coverage for one rule.
 type RuleExampleCoverage struct {
-	RuleID            string   `json:"rule_id"`
-	Scope             string   `json:"scope"`
-	Examples          int      `json:"examples"`
-	HasMatch          bool     `json:"has_match"`
-	HasControl        bool     `json:"has_control"`
-	HasUnknown        bool     `json:"has_unknown"`
-	SupportedSurfaces []string `json:"supported_surfaces"`
-	CoveredSurfaces   []string `json:"covered_surfaces,omitempty"`
-	UnknownSurfaces   []string `json:"unknown_surfaces,omitempty"`
-	MissingSurfaces   []string `json:"missing_surfaces,omitempty"`
+	RuleID              string            `json:"rule_id"`
+	Scope               string            `json:"scope"`
+	Examples            int               `json:"examples"`
+	HasMatch            bool              `json:"has_match"`
+	HasControl          bool              `json:"has_control"`
+	HasUnknown          bool              `json:"has_unknown"`
+	SupportedSurfaces   []string          `json:"supported_surfaces"`
+	UnsupportedSurfaces map[string]string `json:"unsupported_surfaces,omitempty"`
+	CoveredSurfaces     []string          `json:"covered_surfaces,omitempty"`
+	UnknownSurfaces     []string          `json:"unknown_surfaces,omitempty"`
+	MissingSurfaces     []string          `json:"missing_surfaces,omitempty"`
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
@@ -1546,30 +1547,63 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		allSurfaceNames = append(allSurfaceNames, s.Name)
 		surfaceCaps[s.Name] = s.Capabilities
 	}
-	factSurfaces := make(map[string][]string, len(reg.FactDocs))
+	factSurfaces := make(map[string][]string, len(reg.FactDocs)+1)
+	factReasons := make(map[string]map[string]string, len(reg.FactDocs)+1)
 	for name, meta := range reg.FactDocs {
 		if meta.Capability == "" {
 			continue
 		}
 		var surfs []string
+		reasons := map[string]string{}
 		for _, s := range allSurfaces {
 			if st, exists := s.Capabilities[meta.Capability]; !exists || st.Supported {
 				surfs = append(surfs, s.Name)
+			} else if st.Reason != "" {
+				reasons[s.Name] = st.Reason
 			}
 		}
 		factSurfaces[name] = surfs
+		if len(reasons) > 0 {
+			factReasons[name] = reasons
+		}
 	}
+	applyConstruct := func(key, parentCap, construct string) {
+		stBySurf := graph.ConstructSupport(construct, conventions)
+		var surfs []string
+		reasons := map[string]string{}
+		for _, s := range allSurfaces {
+			if pst, ok := s.Capabilities[parentCap]; ok && !pst.Supported {
+				if pst.Reason != "" {
+					reasons[s.Name] = pst.Reason
+				}
+				continue
+			}
+			if st, ok := stBySurf[s.Name]; ok && st.Supported {
+				surfs = append(surfs, s.Name)
+			} else if st.Reason != "" {
+				reasons[s.Name] = st.Reason
+			}
+		}
+		factSurfaces[key] = surfs
+		if len(reasons) > 0 {
+			factReasons[key] = reasons
+		}
+	}
+	applyConstruct("truncating_loop", "branches_and_loops", "truncating_loop")
+	applyConstruct("varying_input", "declared_rows", "parameter_uses")
+	applyConstruct("field:parameters", "declared_rows", "parameter_uses")
 	rep := &ExampleTestReport{}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
 		}
-		supportedSurfaces := p.RuleSupportedSurfaces(rule.ID, allSurfaceNames, factSurfaces)
+		supportedSurfaces, unsupportedSurfaces := p.RuleSurfaceSupport(rule.ID, allSurfaceNames, factSurfaces, factReasons)
 		cov := RuleExampleCoverage{
-			RuleID:            rule.ID,
-			Scope:             rule.Scope,
-			Examples:          len(rule.Examples),
-			SupportedSurfaces: supportedSurfaces,
+			RuleID:              rule.ID,
+			Scope:               rule.Scope,
+			Examples:            len(rule.Examples),
+			SupportedSurfaces:   supportedSurfaces,
+			UnsupportedSurfaces: unsupportedSurfaces,
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++

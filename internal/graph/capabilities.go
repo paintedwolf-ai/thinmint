@@ -48,10 +48,14 @@ var sharedCapabilities = []CapabilityInfo{
 	{ID: "snapshots", Name: "Snapshots", Description: "Snapshot expectation conventions"},
 	{ID: "tolerances", Name: "Tolerances", Description: "Numeric tolerance and delta assertion conventions"},
 	{ID: "lenient_marks", Name: "Lenient marks", Description: "Non-strict expected-failure mark conventions"},
-	{ID: "ambient_reads", Name: "Ambient reads", Description: "Table-bound environment and platform ambient read conventions"},
+	{ID: "ambient_reads", Name: "Ambient reads", Description: "Environment and platform ambient read conventions"},
 	{ID: "size_projections", Name: "Size projections", Description: "Demonstrated standard size projection (SizeOf) on a proven receiver (does not certify unmodeled collection constructors or opaque producers)"},
 	{ID: "message_projections", Name: "Message projections", Description: "Error and value message projections (MessageOf)"},
 	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Standard nullable lookup contracts (NullableLookup)"},
+	{ID: "reversible_projections", Name: "Reversible projections", Description: "Reversible encoding/conversion projection detection"},
+	{ID: "universal_quantifiers", Name: "Universal quantifiers", Description: "Universal quantifier (all/every) check lowering"},
+	{ID: "membership_probes", Name: "Membership probes", Description: "Loop-iterated membership probe lowering"},
+	{ID: "text_boundaries", Name: "Text boundaries", Description: "Prefix and suffix text boundary check lowering"},
 }
 
 // Capabilities returns the shared capabilities tracked across every registered

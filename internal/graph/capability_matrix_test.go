@@ -665,3 +665,43 @@ func TestCapabilityMatrixFrameworksExercised(t *testing.T) {
 		t.Errorf("error %q must name unexercised surface and framework", err.Error())
 	}
 }
+
+func TestConstructConformanceFailsClosed(t *testing.T) {
+	conventions := fw.Builtin()
+	for _, construct := range []string{"truncating_loop", "parameter_uses"} {
+		stBySurf, err := EvaluateConstructConformance(construct, conventions)
+		if err != nil {
+			t.Fatalf("EvaluateConstructConformance(%q) failed: %v", construct, err)
+		}
+		if !stBySurf["py"].Supported {
+			t.Errorf("%s on py should be supported, got %+v", construct, stBySurf["py"])
+		}
+	}
+
+	// Missing fixture must fail closed (error + keep surface obligation unresolved)
+	// rather than silently turning into unsupported.
+	cells := maps.Clone(constructConformanceCells()["truncating_loop"])
+	delete(cells, "py")
+	stBySurf, err := evaluateConstructCells("truncating_loop", cells, conventions)
+	if err == nil {
+		t.Fatal("expected error for missing construct fixture, got nil")
+	}
+	if !stBySurf["py"].Supported {
+		t.Fatalf("missing fixture must keep obligation unresolved (Supported=true), got %+v", stBySurf["py"])
+	}
+
+	// Broken positive fixture must also fail closed rather than becoming unsupported.
+	broken := maps.Clone(constructConformanceCells()["truncating_loop"])
+	broken["py"] = ConformanceCell{
+		Path:     "test_broken.py",
+		Positive: "def test_broken():\n    assert 1 == 1\n",
+		Control:  "def test_broken():\n    assert 1 == 1\n",
+	}
+	stBySurf, err = evaluateConstructCells("truncating_loop", broken, conventions)
+	if err == nil {
+		t.Fatal("expected error for broken construct fixture, got nil")
+	}
+	if !stBySurf["py"].Supported {
+		t.Fatalf("broken fixture must keep obligation unresolved (Supported=true), got %+v", stBySurf["py"])
+	}
+}

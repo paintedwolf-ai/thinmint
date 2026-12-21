@@ -18,8 +18,10 @@ type ConformanceResult struct {
 }
 
 var (
-	builtinConformanceOnce sync.Once
-	builtinConformanceCaps map[string]map[string]CapabilityStatus
+	builtinConformanceOnce      sync.Once
+	builtinConformanceCaps      map[string]map[string]CapabilityStatus
+	builtinConstructSupportOnce sync.Once
+	builtinConstructSupport     map[string]map[string]CapabilityStatus
 )
 
 func lowerConformance(conventions *fw.Set, path, src string, support map[string]string) ([]*Test, error) {
@@ -140,4 +142,71 @@ func computeConformanceCapabilities(conventions *fw.Set) map[string]map[string]C
 
 func cloneSurfaceCapabilities(src map[string]CapabilityStatus) map[string]CapabilityStatus {
 	return maps.Clone(src)
+}
+
+// EvaluateConstructConformance executes every cell for a narrow shared
+// construct (such as truncating_loop or parameter_uses) and fails closed if
+// any registered surface is missing a fixture or fails its positive/control
+// verifiers without an explicit grounded Unsupported reason.
+func EvaluateConstructConformance(construct string, conventions *fw.Set) (map[string]CapabilityStatus, error) {
+	if conventions == nil {
+		conventions = fw.Builtin()
+	}
+	bySurface, ok := constructConformanceCells()[construct]
+	if !ok {
+		return nil, fmt.Errorf("unknown construct conformance %q", construct)
+	}
+	return evaluateConstructCells(construct, bySurface, conventions)
+}
+
+func evaluateConstructCells(construct string, bySurface map[string]ConformanceCell, conventions *fw.Set) (map[string]CapabilityStatus, error) {
+	res := make(map[string]CapabilityStatus, len(adapterOrder))
+	var problems []string
+	for _, a := range adapterOrder {
+		cell, ok := bySurface[a.name]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("%s/%s: missing conformance fixture", construct, a.name))
+			res[a.name] = supportedCapability()
+			continue
+		}
+		if strings.TrimSpace(cell.Unsupported) != "" {
+			res[a.name] = unsupportedCapability(cell.Unsupported)
+			continue
+		}
+		st := EvaluateConformanceCell(construct, cell, conventions)
+		if !st.Supported {
+			problems = append(problems, fmt.Sprintf("%s/%s: %s", construct, a.name, st.Reason))
+			res[a.name] = supportedCapability()
+			continue
+		}
+		res[a.name] = st
+	}
+	if len(problems) > 0 {
+		return res, fmt.Errorf("construct conformance failed: %s", strings.Join(problems, "; "))
+	}
+	return res, nil
+}
+
+// ConstructSupport returns evaluated conformance for a narrow shared construct
+// within an existing coarse capability family. Missing or failing fixtures fail
+// closed (keeping the surface obligation unresolved) rather than silently
+// marking a surface unsupported.
+func ConstructSupport(construct string, conventions *fw.Set) map[string]CapabilityStatus {
+	if conventions == nil || conventions == fw.Builtin() {
+		builtinConstructSupportOnce.Do(func() {
+			builtinConstructSupport = computeConstructSupport(fw.Builtin())
+		})
+		return maps.Clone(builtinConstructSupport[construct])
+	}
+	return maps.Clone(computeConstructSupport(conventions)[construct])
+}
+
+func computeConstructSupport(conventions *fw.Set) map[string]map[string]CapabilityStatus {
+	all := constructConformanceCells()
+	out := make(map[string]map[string]CapabilityStatus, len(all))
+	for construct, bySurface := range all {
+		res, _ := evaluateConstructCells(construct, bySurface, conventions)
+		out[construct] = res
+	}
+	return out
 }

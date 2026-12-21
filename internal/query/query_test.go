@@ -494,6 +494,24 @@ rules:
 	if got, want := plan.RuleSupportedSurfaces("R_NOT", all, factSurfs), []string{"go", "js", "py", "rs"}; !slices.Equal(got, want) {
 		t.Fatalf("R_NOT surfaces = %v, want %v", got, want)
 	}
+
+	// Prerequisite-path reasons: negated facts must not exclude surfaces or supply
+	// reasons, and an alternative supported positive route keeps the surface supported.
+	factReasons := map[string]map[string]string{
+		"alpha": {"js": "no alpha on js", "rs": "no alpha on rs"},
+		"beta":  {"go": "no beta on go", "rs": "no beta on rs"},
+	}
+	supAny, exclAny := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, factReasons)
+	if !slices.Equal(supAny, []string{"go", "js", "py"}) {
+		t.Fatalf("R_ANY supported = %v, want [go js py]", supAny)
+	}
+	if len(exclAny) != 1 || exclAny["rs"] != "no alpha on rs; no beta on rs" {
+		t.Fatalf("R_ANY excluded = %v, want only rs with both branch reasons", exclAny)
+	}
+	supNot, exclNot := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, factReasons)
+	if !slices.Equal(supNot, all) || len(exclNot) != 0 {
+		t.Fatalf("R_NOT supported=%v excluded=%v, want all surfaces and no exclusions from negated alpha", supNot, exclNot)
+	}
 }
 
 func TestExampleFilePathCollisions(t *testing.T) {

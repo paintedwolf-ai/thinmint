@@ -369,6 +369,64 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"reversible_projections": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.Reversible {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"universal_quantifiers": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"membership_probes": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.Membership != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"text_boundaries": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "prefix" || c.Kind == "suffix" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"truncating_loop": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, l := range x.Loops {
+				if l.Truncating {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"parameter_uses": func(tests []*Test) bool {
+		for _, x := range tests {
+			if len(x.Parameters) >= 2 && !x.Parameters[0].Unknown && !x.Parameters[1].Unknown {
+				return true
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -425,6 +483,24 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"size_projections":    verifyProjectionControl("xs.custom"),
 	"message_projections": verifyMessageControl("err.custom", `"boom"`),
 	"nullable_lookups":    verifyLookupControl("document.custom", "1"),
+	"reversible_projections": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"universal_quantifiers": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"membership_probes": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
+	},
+	"text_boundaries": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"truncating_loop": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Loops) >= 1 && !tests[0].Loops[0].Truncating
+	},
+	"parameter_uses": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Parameters) == 0 && len(tests[0].Checks) >= 1
+	},
 }
 
 func webCapabilityCells(surface, ext string) map[ConformanceKey]ConformanceCell {
@@ -1382,6 +1458,137 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.what(), \"boom\"); }\n",
 		Control:  "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.custom(), \"boom\"); }\n",
 	}
+
+	// Hook-backed capabilities derived from existing adapter registrations.
+	cells[ConformanceKey{"reversible_projections", "go"}] = ConformanceCell{
+		Path:     "rev_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != string([]byte(x)) { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != \"a\" { t.Fatal() }\n}\n",
+	}
+	cells[ConformanceKey{"reversible_projections", "py"}] = ConformanceCell{
+		Path:     "test_rev.py",
+		Positive: "def test_rev():\n    x = 'a'\n    assert x == x.encode().decode()\n",
+		Control:  "def test_rev():\n    x = 'a'\n    assert x == 'a'\n",
+	}
+	cells[ConformanceKey{"universal_quantifiers", "go"}] = ConformanceCell{
+		Path:     "quant_test.go",
+		Positive: "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n)\nfunc TestAll(t *testing.T) {\n\trows := fetch()\n\tif slices.ContainsFunc(rows, func(x int) bool { return x <= 0 }) { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestAll(t *testing.T) {\n\tif f(1) != 3 { t.Fatal() }\n}\n",
+	}
+	cells[ConformanceKey{"universal_quantifiers", "py"}] = ConformanceCell{
+		Path:     "test_quant.py",
+		Positive: "def test_all():\n    rows = fetch()\n    assert all(x > 0 for x in rows)\n",
+		Control:  "def test_all():\n    assert f(1) == 3\n",
+	}
+	cells[ConformanceKey{"universal_quantifiers", "rs"}] = ConformanceCell{
+		Path:     "quant.rs",
+		Positive: "#[test]\nfn check_all() {\n    let rows = fetch();\n    assert!(rows.iter().all(|x| *x > 0));\n}\n",
+		Control:  "#[test]\nfn check_all() {\n    assert_eq!(f(1), 3);\n}\n",
+	}
+	cells[ConformanceKey{"membership_probes", "go"}] = ConformanceCell{
+		Support:  map[string]string{"prod.go": "package p\nvar ids = map[string]bool{\"a\": true, \"b\": true}\nfunc selected(k string) bool {\n\t_, ok := ids[k]\n\treturn ok\n}\n"},
+		Path:     "probe_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestProbe(t *testing.T) {\n\tfor k := range ids {\n\t\tif !selected(k) { t.Fatal() }\n\t}\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestProbe(t *testing.T) {\n\tif f(1) != 3 { t.Fatal() }\n}\n",
+	}
+	cells[ConformanceKey{"membership_probes", "py"}] = ConformanceCell{
+		Support:  map[string]string{"registry.py": "IDS = [2, 3]\ndef selected(n):\n    return n in IDS\n"},
+		Path:     "test_probe.py",
+		Positive: "from registry import IDS, selected\ndef test_probe():\n    for k in IDS:\n        assert selected(k)\n",
+		Control:  "def test_probe():\n    assert f(1) == 3\n",
+	}
+	cells[ConformanceKey{"membership_probes", "rs"}] = ConformanceCell{
+		Path:     "probe.rs",
+		Positive: "const IDS: [i32; 2] = [2, 3];\nfn selected(n: i32) -> bool { IDS.contains(&n) }\n#[test]\nfn probe() {\n    for k in IDS {\n        assert!(selected(k));\n    }\n}\n",
+		Control:  "#[test]\nfn probe() {\n    assert_eq!(f(1), 3);\n}\n",
+	}
+	cells[ConformanceKey{"text_boundaries", "go"}] = ConformanceCell{
+		Path:     "bound_test.go",
+		Positive: "package p\nimport (\n\t\"strings\"\n\t\"testing\"\n)\nfunc TestBound(t *testing.T) {\n\tif !strings.HasPrefix(f(\"a\"), \"a\") { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestBound(t *testing.T) {\n\tif f(\"a\") != \"a\" { t.Fatal() }\n}\n",
+	}
+	cells[ConformanceKey{"text_boundaries", "py"}] = ConformanceCell{
+		Path:     "test_bound.py",
+		Positive: "def test_bound():\n    assert f('a').startswith('a')\n",
+		Control:  "def test_bound():\n    assert f('a') == 'a'\n",
+	}
+	cells[ConformanceKey{"text_boundaries", "rs"}] = ConformanceCell{
+		Path:     "bound.rs",
+		Positive: "#[test]\nfn bound() {\n    assert!(f(\"a\").starts_with(\"a\"));\n}\n",
+		Control:  "#[test]\nfn bound() {\n    assert_eq!(f(\"a\"), \"a\");\n}\n",
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		cells[ConformanceKey{"universal_quantifiers", spec.surface}] = ConformanceCell{
+			Path:     "quant.test." + spec.ext,
+			Positive: "test(\"all\", () => { const rows = fetch(); expect(rows.every(x => x > 0)).toBe(true); });\n",
+			Control:  "test(\"all\", () => { expect(f(1)).toBe(3); });\n",
+		}
+		cells[ConformanceKey{"membership_probes", spec.surface}] = ConformanceCell{
+			Support:  map[string]string{"registry." + spec.ext: "export const ids = [\"x\", \"y\"];\nexport function member(k) { return ids.includes(k); }\n"},
+			Path:     "probe.test." + spec.ext,
+			Positive: "import { ids, member } from \"./registry." + spec.ext + "\";\ntest(\"probe\", () => { for (const k of ids) { expect(member(k)).toBe(true); } });\n",
+			Control:  "test(\"probe\", () => { expect(f(1)).toBe(3); });\n",
+		}
+		cells[ConformanceKey{"text_boundaries", spec.surface}] = ConformanceCell{
+			Path:     "bound.test." + spec.ext,
+			Positive: "test(\"bound\", () => { assert(f(\"a\").startsWith(\"a\")); });\n",
+			Control:  "test(\"bound\", () => { expect(f(\"a\")).toBe(\"a\"); });\n",
+		}
+	}
+
+	// Ambient reads across the 12 surfaces registered in ambient.go (swift unsupported).
+	cells[ConformanceKey{"ambient_reads", "go"}] = ConformanceCell{
+		Path:     "env_test.go",
+		Positive: "package p\nimport (\"os\"; \"testing\")\nfunc TestEnv(t *testing.T) { if os.Getenv(\"CI\") == \"\" { return }; if f(1) != 3 { t.Fatal() } }\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestEnv(t *testing.T) { if f(1) != 3 { t.Fatal() } }\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "py"}] = ConformanceCell{
+		Path:     "test_env.py",
+		Positive: "import os\ndef test_env():\n    if not os.getenv('CI'):\n        return\n    assert f(1) == 3\n",
+		Control:  "def test_env():\n    assert f(1) == 3\n",
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		cells[ConformanceKey{"ambient_reads", spec.surface}] = ConformanceCell{
+			Path:     "env.test." + spec.ext,
+			Positive: "test(\"env\", () => { if (!process.env.CI) { return } expect(f(1)).toBe(3) })\n",
+			Control:  "test(\"env\", () => { expect(f(1)).toBe(3) })\n",
+		}
+	}
+	cells[ConformanceKey{"ambient_reads", "rs"}] = ConformanceCell{
+		Path:     "env.rs",
+		Positive: "#[test]\nfn env_case() { if std::env::var(\"CI\").is_err() { return; } assert_eq!(f(1), 3); }\n",
+		Control:  "#[test]\nfn env_case() { assert_eq!(f(1), 3); }\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "java"}] = ConformanceCell{
+		Path:     "EnvTest.java",
+		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass EnvTest {\n  @Test void env() { if (System.getenv(\"CI\") == null) { return; } assertEquals(3, f(1)); }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass EnvTest {\n  @Test void env() { assertEquals(3, f(1)); }\n}\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "kt"}] = ConformanceCell{
+		Path:     "EnvTest.kt",
+		Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass EnvTest {\n  @Test fun env() { if (System.getenv(\"CI\") == null) { return }; assertEquals(3, f(1)) }\n}\n",
+		Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass EnvTest {\n  @Test fun env() { assertEquals(3, f(1)) }\n}\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "cs"}] = ConformanceCell{
+		Path:     "EnvTests.cs",
+		Positive: "using System;\nusing Xunit;\npublic class EnvTests {\n  [Fact] public void Env() { if (Environment.GetEnvironmentVariable(\"CI\") == null) { return; } Assert.Equal(3, f(1)); }\n}\n",
+		Control:  "using Xunit;\npublic class EnvTests {\n  [Fact] public void Env() { Assert.Equal(3, f(1)); }\n}\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "rb"}] = ConformanceCell{
+		Path:     "env_spec.rb",
+		Positive: "RSpec.describe 'env' do\n  it 'checks' do\n    return unless ENV['CI']\n    expect(f(1)).to eq(3)\n  end\nend\n",
+		Control:  "RSpec.describe 'env' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "php"}] = ConformanceCell{
+		Path:     "EnvTest.php",
+		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass EnvTest extends TestCase {\n  public function testEnv(): void { if (!getenv('CI')) { return; } $this->assertEquals(3, f(1)); }\n}\n",
+		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass EnvTest extends TestCase {\n  public function testEnv(): void { $this->assertEquals(3, f(1)); }\n}\n",
+	}
+	cells[ConformanceKey{"ambient_reads", "cpp"}] = ConformanceCell{
+		Path:     "env_test.cc",
+		Positive: "#include <gtest/gtest.h>\nTEST(EnvSuite, Env) { if (!getenv(\"CI\")) { return; } EXPECT_EQ(f(1), 3); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(EnvSuite, Env) { EXPECT_EQ(f(1), 3); }\n",
+	}
 }
 
 func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, conventions *fw.Set) {
@@ -1403,8 +1610,12 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 			"snapshots":        "no snapshot conventions in " + fwSuffix,
 			"tolerances":       "no tolerance conventions in " + fwSuffix,
 			"lenient_marks":    "no lenient mark conventions in " + fwSuffix,
-			"ambient_reads":    "no ambient read rows in " + fwSuffix,
-			"nullable_lookups": "no nullable lookup contract registered on " + a.name,
+			"ambient_reads":          "no ambient read convention registered on " + a.name,
+			"nullable_lookups":       "no nullable lookup contract registered on " + a.name,
+			"reversible_projections": "no reversible projection hook registered on " + a.name,
+			"universal_quantifiers":  "no universal quantifier hook registered on " + a.name,
+			"membership_probes":      "no membership probe hook registered on " + a.name,
+			"text_boundaries":        "no text boundary hook registered on " + a.name,
 		}
 		for capID, reason := range defaults {
 			key := ConformanceKey{capID, a.name}
@@ -1413,4 +1624,48 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 			}
 		}
 	}
+}
+
+func constructConformanceCells() map[string]map[string]ConformanceCell {
+	out := map[string]map[string]ConformanceCell{
+		"truncating_loop": {
+			"py": {
+				Path:     "test_zip.py",
+				Positive: "def test_zip():\n    items = fetch()\n    for a, b in zip(items, [1, 2]):\n        assert a == b\n",
+				Control:  "def test_zip():\n    items = fetch()\n    for a, b in zip(items, [1, 2], strict=True):\n        assert a == b\n",
+			},
+		},
+		"parameter_uses": {
+			"py": {
+				Path:     "test_params.py",
+				Positive: "import pytest\n@pytest.mark.parametrize('a,b', [(1, 2), (3, 4)])\ndef test_p(a, b):\n    assert f(a) == b\n",
+				Control:  "def test_p():\n    assert f(1) == 2\n",
+			},
+			"go": {
+				Path:     "params_test.go",
+				Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tcases := []struct{ a, b int }{{1, 2}, {3, 4}}\n\tfor _, tc := range cases {\n\t\tif f(tc.a) != tc.b { t.Fatal() }\n\t}\n}\n",
+				Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tif f(1) != 2 { t.Fatal() }\n}\n",
+			},
+		},
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		out["parameter_uses"][spec.surface] = ConformanceCell{
+			Path:     "params.test." + spec.ext,
+			Positive: "test.each([[1, 2], [3, 4]])(\"row\", (a, b) => { expect(f(a)).toBe(b) })\n",
+			Control:  "test(\"row\", () => { expect(f(1)).toBe(2) })\n",
+		}
+	}
+	for _, a := range adapterOrder {
+		if _, ok := out["truncating_loop"][a.name]; !ok {
+			out["truncating_loop"][a.name] = ConformanceCell{Unsupported: "truncating zip loop lowering is Python-only"}
+		}
+		if _, ok := out["parameter_uses"][a.name]; !ok {
+			reason := "parameter use tracking in parameters.go currently covers py, go, js, ts, tsx only"
+			if a.name == "rs" {
+				reason = "standard #[test] functions have no built-in parametrized row attribute"
+			}
+			out["parameter_uses"][a.name] = ConformanceCell{Unsupported: reason}
+		}
+	}
+	return out
 }

@@ -252,15 +252,15 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("pattern", qCheck, "checks", "Check matches its subject against a regular expression pattern.", "never")
 	doc("truthiness", qCheck, "checks", "Check asserts boolean truthiness of its subject.", "never")
 	doc("ordering", qCheck, "checks", "Check asserts a relational inequality (<, <=, >, >=) between operands.", "never")
-	doc("boundary", qCheck, "checks", "Check asserts a prefix or suffix boundary on text.", "never")
+	doc("boundary", qCheck, "text_boundaries", "Check asserts a prefix or suffix boundary on text.", "never")
 	doc("excludes", qCheck, "checks", "Check asserts negative membership (does not contain).", "never")
 	doc("pattern_message", qCheck, "expected_failures", "Expected-failure check constrains the failure message with a pattern.", "never")
 	doc("direct_operands", qCheck, "checks", "Check compares its subject and expected operands directly without wrapper projections.", "never")
 	doc("same_spelling", qCheck, "checks", "Both operands of a binary check have identical source spelling.", "never")
 	doc("positive_constant", qCheck, "checks", "Check evaluates a constant truthy or always-passing literal condition.", "never")
 	doc("inert", qCheck, "checks", "Comparison expression is evaluated without failing the test on mismatch.", "never")
-	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
-	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
+	doc("universal", qCheck, "universal_quantifiers", "Check quantifies universally (all/every/not any) over an iterable.", "never")
+	doc("empty_input", qCheck, "universal_quantifiers", "Universal check is applied to an explicitly empty input collection.", "never")
 	doc("throws", qCheck, "expected_failures", "Check asserts that an expression or region raises, throws, or panics.", "never")
 	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
@@ -283,7 +283,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("projects_from", qValue, "value_flow", "First value projects a field, index, or slice from the second value.", "never")
 	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
 	doc("message_of", qValue, "message_projections", "First value is the failure message operand associated with the second value's check.", "never")
-	doc("identity_projection", qValue, "value_flow", "Projection returns its input value unchanged.", "never")
+	doc("identity_projection", qValue, "reversible_projections", "Projection returns its input value unchanged.", "never")
 	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
 	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
 	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
@@ -295,7 +295,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "interactions", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
-	doc("ambient", qValue, "value_flow", "Value reads an ambient environment variable or platform flag.", "never")
+	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "never")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
 	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
@@ -334,7 +334,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("summarized", qEffect, "value_flow", "Operation has a complete structural summary of its body.", "never")
 	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
 	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
-	doc("iterated_membership", qEffect, "branches_and_loops", "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("iterated_membership", qEffect, "membership_probes", "Loop checks membership of each iterated element against the operation's result.", "never")
 	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 	doc("verifies_invocation", qEffect, "interactions", "Interaction check verifies that the given operation or mock was called.", "never")
 
@@ -372,6 +372,29 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_expression", qCompare, "declared_rows", "Two cases compare identical assertion expressions.", "never")
 	doc("same_operation", qCompare, "declared_rows", "Two cases invoke the same target operation.", "never")
 	doc("distinct_inputs", qCompare, "declared_rows", "Two cases pass distinct literal inputs to their target operation.", "never")
+
+	// Narrow executable construct conformance intersected with parent capability.
+	narrowSurfaces := func(parentCap, construct string) []string {
+		stBySurf := graph.ConstructSupport(construct, frameworks.Builtin())
+		var out []string
+		for _, s := range graph.SurfacesWith(frameworks.Builtin()) {
+			if pst, ok := s.Capabilities[parentCap]; ok && !pst.Supported {
+				continue
+			}
+			if st, ok := stBySurf[s.Name]; ok && st.Supported {
+				out = append(out, s.Name)
+			}
+		}
+		return out
+	}
+	if meta, ok := docs["truncating_loop"]; ok {
+		meta.Surfaces = narrowSurfaces(meta.Capability, "truncating_loop")
+		docs["truncating_loop"] = meta
+	}
+	if meta, ok := docs["varying_input"]; ok {
+		meta.Surfaces = narrowSurfaces(meta.Capability, "parameter_uses")
+		docs["varying_input"] = meta
+	}
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
 	// from classes so ValidateRegistryClasses and catalog invariants fail closed.
