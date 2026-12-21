@@ -23,15 +23,20 @@ import "testing"
 func TestRender(t *testing.T){ value := render(1); if len(value) != 2 { t.Fatal() } }
 func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal() } }`,
 		"test_render.py": "def test_render():\n    value = render(1)\n    assert len(value) == 2\ndef test_changed():\n    value = render(2)\n    assert len(value) == 2\n",
-		"render.rs": `#[test] fn render_test(){let value = render(1); assert_eq!(value.len(),2);}
-#[test] fn changed(){let value = render(2); assert_eq!(value.len(),2);}`,
+		"render.rs": `#[test] fn render_test(){let value: String = render(1); assert_eq!(value.len(),2);}
+#[test] fn changed(){let value: String = render(2); assert_eq!(value.len(),2);}`,
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		file := "render.test." + ext
 		base[file] = `it("render",()=>{const old=render(1); expect(old).toEqual("ab")})
 it("changed",()=>{const old=render(1); expect(old).toEqual("ab")})`
-		now[file] = `it("render",()=>{const value=render(1); expect(value.length).toBe(2)})
-it("changed",()=>{const value=render(2); expect(value.length).toBe(2)})`
+		if ext == "js" {
+			now[file] = `it("render",()=>{const value=render(1); expect(value).toHaveLength(2)})
+it("changed",()=>{const value=render(2); expect(value).toHaveLength(2)})`
+		} else {
+			now[file] = `it("render",()=>{const value: string = render(1); expect(value.length).toBe(2)})
+it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)})`
+		}
 	}
 	r := scanRevisions(t, base, now, "T654")
 	for _, g := range r.Groups {

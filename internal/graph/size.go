@@ -64,12 +64,10 @@ func (f *frame) classifyPythonLookup(v *Value, x term) {
 		v.LookupKind = LookupNone
 		return
 	}
-	if v.Name == "os.environ.get" && !f.isShadowedIdent("os") {
-		if file, ok := f.p.files[f.u.Path]; ok {
-			if _, imported := file.pyImports["os"]; imported {
-				v.LookupKind = LookupNullable
-				return
-			}
+	if v.Name == "os.environ.get" && !slices.Contains(f.u.params, "os") && f.vars["os"] == nil {
+		if file, ok := f.p.files[f.u.Path]; ok && file.pyImports["os"] == "os" {
+			v.LookupKind = LookupNullable
+			return
 		}
 		v.LookupKind = LookupUnknown
 		return

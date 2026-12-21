@@ -24,9 +24,9 @@ func TestMap(t *testing.T){x:=process(map[string]int{"x":1,"y":2});if len(x)!=2{
 func TestDiscardedScalar(t *testing.T){_, err := total([]int{1,2}); if err != nil { t.Fatal(err) }}
 func TestUncheckedScalar(t *testing.T){_ = process([]int{1,2})}
 func TestUnknownHelper(t *testing.T){x := process([]int{1,2}); verify(x); if len(x)!=2{t.Fatal()}}`,
-		"list.rs": `#[test] fn size(){let x=process([1,2]); assert_eq!(x.len(),2);}
- #[test] fn both(){let x=process([1,2]);assert_eq!(x[0],1); assert_eq!(x[1],2);}
- #[test] fn repeat(){let x=process([1;2]);assert_eq!(x.len(),2);}`,
+		"list.rs": `#[test] fn size(){let x: Vec<i32> = process([1,2]); assert_eq!(x.len(),2);}
+ #[test] fn both(){let x: Vec<i32> = process([1,2]);assert_eq!(x[0],1); assert_eq!(x[1],2);}
+ #[test] fn repeat(){let x: Vec<i32> = process([1;2]);assert_eq!(x.len(),2);}`,
 		"test_list.py": `def test_size():
     xs=process([1,2])
     assert len(xs)==2
