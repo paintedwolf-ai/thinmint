@@ -76,8 +76,10 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.flag(&x.awaited, write)
 		if write {
 			b.count(int(x.shape))
+			b.count(int(x.approxKind))
 		} else {
 			x.shape = ShapeKind(b.number())
+			x.approxKind = ApproxKind(b.number())
 		}
 		b.text(&x.typ, write)
 		b.text(&x.ctorType, write)

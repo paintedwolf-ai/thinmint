@@ -44,51 +44,45 @@ func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol f
 		return nil, 0, 0, 0, query.False
 	}
 	act, expVal := c.Operands[0], c.Operands[1]
-	if expVal.Kind != "call" || (expVal.Name != "pytest.approx" && expVal.Name != "approx") {
-		if act.Kind == "call" && (act.Name == "pytest.approx" || act.Name == "approx") {
+	if expVal.Kind != "call" || expVal.ApproxKind == graph.ApproxNone {
+		if act.Kind == "call" && act.ApproxKind != graph.ApproxNone {
 			act, expVal = expVal, act
 		} else {
 			return nil, 0, 0, 0, query.False
 		}
 	}
-	if len(expVal.Args) == 0 {
+	if expVal.ApproxKind == graph.ApproxUnknown || len(expVal.Args) != 3 {
 		return act, 0, 0, 0, query.Unknown
 	}
 	exp, ok1 := parseFloatLiteral(expVal.Args[0])
 	if !ok1 {
 		return act, 0, 0, 0, query.Unknown
 	}
-	absTol = 1e-12
-	relTol = 1e-6
-	hasExplicit := false
-	hasDynamic := false
-	for _, arg := range expVal.Args[1:] {
-		raw := strings.TrimSpace(arg.Raw)
-		if k, val, found := strings.Cut(raw, "="); found {
-			k = strings.TrimSpace(k)
-			if k != "abs" && k != "rel" {
-				continue
-			}
-			f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
-			if err != nil {
-				hasDynamic = true
-				continue
-			}
-			if f < 0 {
-				continue
-			}
-			switch k {
-			case "abs":
-				absTol = f
-				hasExplicit = true
-			case "rel":
-				relTol = f
-				hasExplicit = true
-			}
-		}
-	}
-	if hasDynamic || !hasExplicit {
+	relArg, absArg := expVal.Args[1], expVal.Args[2]
+	hasRel := relArg != nil && relArg.Kind != "null"
+	hasAbs := absArg != nil && absArg.Kind != "null"
+	if !hasRel && !hasAbs {
 		return act, exp, 0, 0, query.Unknown
+	}
+	if hasRel {
+		f, ok := parseFloatLiteral(relArg)
+		if !ok {
+			return act, exp, 0, 0, query.Unknown
+		}
+		if f < 0 {
+			return act, exp, 0, f, query.False
+		}
+		relTol = f
+	}
+	if hasAbs {
+		f, ok := parseFloatLiteral(absArg)
+		if !ok {
+			return act, exp, 0, 0, query.Unknown
+		}
+		if f < 0 {
+			return act, exp, f, relTol, query.False
+		}
+		absTol = f
 	}
 	return act, exp, absTol, relTol, query.True
 }

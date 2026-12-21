@@ -15,6 +15,7 @@ type source struct {
 	adapter                  *adapter
 	data                     []byte
 	bindings                 *jsBindings
+	pyImports                map[string]string
 	pyShadow                 map[string]bool
 	localShadow              map[string]bool
 	classFields              map[string]bool

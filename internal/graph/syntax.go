@@ -17,6 +17,7 @@ type term struct {
 	iterSource                               string
 	iterBound                                cardinality
 	shape                                    ShapeKind
+	approxKind                               ApproxKind
 	memberCall, awaited                      bool
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string

@@ -336,12 +336,98 @@ def test_dynamic():
     delta = load_delta()
     assert price(100, 0.2) == pytest.approx(120, abs=delta)
 
-def approx_helper(x, abs=0):
-    return x
-
-def test_unrelated():
-    assert price(100, 0.2) == approx_helper(120, abs=1000)
+def test_unrelated(pytest):
+    assert price(100, 0.2) == pytest.approx(120, abs=1000)
 `,
 		}, "test_wide", "test_narrow", "test_dynamic", "test_unrelated")
+	})
+
+	t.Run("python_approx_binding_and_abs_without_rel_soundness", func(t *testing.T) {
+		files := map[string]string{
+			"calc.py": `def price(amount, rate):
+    return amount * (1.0 + rate)
+`,
+			"test_from_import.py": `from pytest import approx
+from calc import price
+
+def test_bound_from_import_approx_fires():
+    assert price(100, 0.2) == approx(120, abs=1000)
+
+def test_omitted_explicit_tol_abstains():
+    assert price(100, 0.2) == approx(120)
+
+def test_abs_without_rel_does_not_admit_default_rel():
+    assert price(1000001, 0) == approx(1000000, abs=0.01)
+
+def test_explicit_rel_and_abs_admits_candidate():
+    assert price(1000001, 0) == approx(1000000, rel=1e-6, abs=0.01)
+`,
+			"test_local_approx.py": `from calc import price
+
+def approx(x, abs=0):
+    return x
+
+def test_local_same_name_approx_clears():
+    assert price(100, 0.2) == approx(120, abs=1000)
+`,
+			"test_shadowed_pytest.py": `import pytest
+from calc import price
+
+def test_local_shadowed_pytest_clears():
+    pytest = fake_pytest()
+    assert price(100, 0.2) == pytest.approx(120, abs=1000)
+`,
+		}
+
+		bundled := scanToleranceFixture(t, "", files)
+		discovered := map[string]bool{}
+		for _, d := range bundled.Diagnostics {
+			discovered[d.Test] = true
+		}
+		firedT635 := map[string]bool{}
+		for _, g := range bundled.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T635" {
+					firedT635[g.Test] = true
+				}
+			}
+		}
+
+		wantT635 := map[string]bool{
+			"test_bound_from_import_approx_fires":             true,
+			"test_explicit_rel_and_abs_admits_candidate":      true,
+			"test_abs_without_rel_does_not_admit_default_rel": false,
+			"test_omitted_explicit_tol_abstains":              false,
+			"test_local_same_name_approx_clears":              false,
+			"test_local_shadowed_pytest_clears":               false,
+		}
+		for name, want := range wantT635 {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if firedT635[name] != want {
+				t.Errorf("%s: T635 fired=%v, want %v", name, firedT635[name], want)
+			}
+		}
+
+		probe := scanToleranceFixture(t, policyPath, files)
+		fired := map[string]map[string]bool{}
+		for _, g := range probe.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+		if fired["test_abs_without_rel_does_not_admit_default_rel"]["ETOL_POS"] || !fired["test_abs_without_rel_does_not_admit_default_rel"]["ETOL_NEG"] {
+			t.Errorf("abs-without-rel expected POS=false NEG=true, got %v", fired["test_abs_without_rel_does_not_admit_default_rel"])
+		}
+		if !fired["test_explicit_rel_and_abs_admits_candidate"]["ETOL_POS"] || fired["test_explicit_rel_and_abs_admits_candidate"]["ETOL_NEG"] {
+			t.Errorf("explicit rel+abs expected POS=true NEG=false, got %v", fired["test_explicit_rel_and_abs_admits_candidate"])
+		}
+		if fired["test_omitted_explicit_tol_abstains"]["ETOL_POS"] || fired["test_omitted_explicit_tol_abstains"]["ETOL_NEG"] {
+			t.Errorf("omitted explicit tol expected Unknown (both withheld), got %v", fired["test_omitted_explicit_tol_abstains"])
+		}
 	})
 }
