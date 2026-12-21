@@ -533,45 +533,98 @@ func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
 	if !pa.isBoundPytestApprox(fn) {
 		return false
 	}
-	var expNode, relNode, absNode *node
+	var expNode, relNode, absNode, nanOkNode *node
+	var seenExp, seenRel, seenAbs, seenNanOk bool
 	posIdx := 0
-	splat := false
+	invalid := false
 	for _, a := range children(field(n, "arguments")) {
 		switch kind(a) {
 		case "list_splat", "dictionary_splat":
-			splat = true
+			invalid = true
 		case "keyword_argument":
 			k := s.text(field(a, "name"))
 			val := field(a, "value")
 			switch k {
 			case "expected":
-				expNode = val
+				if seenExp {
+					invalid = true
+				} else {
+					seenExp = true
+					expNode = val
+				}
 			case "rel":
-				if kind(val) != "none" {
-					relNode = val
+				if seenRel {
+					invalid = true
+				} else {
+					seenRel = true
+					if kind(val) != "none" {
+						relNode = val
+					}
 				}
 			case "abs":
-				if kind(val) != "none" {
-					absNode = val
+				if seenAbs {
+					invalid = true
+				} else {
+					seenAbs = true
+					if kind(val) != "none" {
+						absNode = val
+					}
 				}
+			case "nan_ok":
+				if seenNanOk {
+					invalid = true
+				} else {
+					seenNanOk = true
+					nanOkNode = val
+				}
+			default:
+				invalid = true
 			}
 		default:
 			switch posIdx {
 			case 0:
-				expNode = a
+				if seenExp {
+					invalid = true
+				} else {
+					seenExp = true
+					expNode = a
+				}
 			case 1:
-				if kind(a) != "none" {
-					relNode = a
+				if seenRel {
+					invalid = true
+				} else {
+					seenRel = true
+					if kind(a) != "none" {
+						relNode = a
+					}
 				}
 			case 2:
-				if kind(a) != "none" {
-					absNode = a
+				if seenAbs {
+					invalid = true
+				} else {
+					seenAbs = true
+					if kind(a) != "none" {
+						absNode = a
+					}
 				}
+			case 3:
+				if seenNanOk {
+					invalid = true
+				} else {
+					seenNanOk = true
+					nanOkNode = a
+				}
+			default:
+				invalid = true
 			}
 			posIdx++
 		}
 	}
-	if splat || expNode == nil {
+	if nanOkNode != nil && kind(nanOkNode) != "false" {
+		invalid = true
+	}
+	if invalid || expNode == nil {
+		// Leave t.args intact so unmodeled argument dependencies are preserved.
 		t.approxKind = ApproxUnknown
 		return true
 	}
