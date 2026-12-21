@@ -265,7 +265,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: const_test.go:4
+    span: reflexive_test.go:5
     witness_type: source_span
     files:
       prod.go: |
