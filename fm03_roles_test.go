@@ -467,7 +467,8 @@ rules:
 			if err := os.WriteFile(ruleFile, []byte(variant.yaml), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got := findRuleFinding(lossScan(t, func(o *engine.Options) { o.RulesFile = ruleFile }, files), "T626")
+			_, probeRep := scanWithProbe(t, ruleFile, files)
+			got := findRuleFinding(probeRep, "T626")
 			if got == nil || got.Witness == nil {
 				t.Fatalf("%s: expected T626 finding with witness, got %+v", variant.name, got)
 			}
