@@ -174,7 +174,7 @@ def test_unresolved_helper_unknown():
 		{"test_shared_binding_rejects_zero", query.False, "admits"},
 		{"test_only_empty_rejects_one", query.False, "admits"},
 		{"test_literal_collection_unknown", query.Unknown, "admits"},
-		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
+		{"test_unresolved_helper_unknown", query.Unknown, "incomplete_ref"},
 	}
 	for _, tc := range wantTruth {
 		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T671", "test_t671.py::"+tc.test)
