@@ -284,13 +284,9 @@
                 {
                   "enum": [
                     "membership",
-                    "identity",
                     "duplicate",
                     "reversed",
-                    "constant",
-                    "argument",
-                    "empty",
-                    "success"
+                    "constant"
                   ]
                 }
               ],

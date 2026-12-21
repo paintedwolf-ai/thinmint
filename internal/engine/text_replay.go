@@ -46,13 +46,6 @@ func textReplacement(o *observation, mode string) (answer, bool) {
 		return x, true
 	}
 	switch mode {
-	case "identity":
-		if len(v.Origin.Arguments) == 1 {
-			arg := v.Origin.Arguments[0]
-			if s, ok := graph.TextArgument(arg); ok && s != "" && !arg.Unknown {
-				return replay(s)
-			}
-		}
 	case "duplicate", "reversed":
 		if len(parts) < 2 || parts[0] == parts[len(parts)-1] {
 			return answer{}, false

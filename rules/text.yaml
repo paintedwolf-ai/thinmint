@@ -11,7 +11,8 @@ rules:
     where:
       all:
       - call: [text.boundary, group]
-      - fact: [accepts_observation, group, identity]
+      - fact: [isolated_result, group]
+      - fact: [admits, group, argument_echo]
   witness: typed_value
   risk: Returning a supplied string unchanged passes the observed checks, including the prefix or suffix.
   advice: Include an input whose boundary must change.

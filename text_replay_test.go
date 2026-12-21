@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func textPairs() []rulePair {
@@ -66,5 +67,97 @@ def test_not_edge():
 	}
 	if counts["js/T691"]+counts["ts/T691"]+counts["tsx/T691"] != 3 {
 		t.Error(counts)
+	}
+}
+
+func TestT689AdmitsPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"test_t689.py": `def test_echo_admits():
+    assert convert("red blue").startswith("red")
+
+def test_rejected_prefix():
+    assert convert("red blue").startswith("green")
+
+def test_second_check_rejects():
+    s = convert("red blue")
+    assert s.startswith("red")
+    assert s == "red"
+
+def test_dynamic_arg_unknown(raw):
+    assert convert(raw).startswith("red")
+
+def test_mixed_dynamic_rejected_unknown(opt):
+    assert convert("red blue", opt).startswith("green")
+
+def test_unresolved_helper_unknown():
+    s = convert("red blue")
+    assert s.startswith("red")
+    unknown_check(s)
+
+def test_member_receiver_unknown():
+    assert "red blue".prop.startswith("red")
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T689"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 7 {
+		t.Fatalf("expected 7 discovered tests, got %d", r.Run.Tests)
+	}
+
+	var hits []engine.Finding
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T689" {
+				hits = append(hits, f)
+				if g.Test != "test_echo_admits" {
+					t.Fatalf("unexpected T689 on %s: %+v", g.Test, f)
+				}
+				if f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value != "red blue" {
+					t.Fatalf("expected text \"red blue\" witness on T689, got %+v", f.Witness)
+				}
+				if f.Span.Path != "test_t689.py" || f.Span.Line != 2 {
+					t.Fatalf("expected decisive span test_t689.py:2, got %s:%d", f.Span.Path, f.Span.Line)
+				}
+			}
+		}
+	}
+	if len(hits) != 1 {
+		t.Fatalf("expected exactly 1 T689 finding, got %d", len(hits))
+	}
+
+	wantTruth := []struct {
+		test       string
+		want       query.Truth
+		decisiveOp string
+	}{
+		{"test_echo_admits", query.True, ""},
+		{"test_rejected_prefix", query.False, "admits"},
+		{"test_second_check_rejects", query.False, "admits"},
+		{"test_dynamic_arg_unknown", query.Unknown, "admits"},
+		{"test_mixed_dynamic_rejected_unknown", query.Unknown, "admits"},
+		{"test_unresolved_helper_unknown", query.Unknown, "incomplete_ref"},
+		{"test_member_receiver_unknown", query.Unknown, "admits"},
+	}
+	for _, tc := range wantTruth {
+		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T689", "test_t689.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(T689, %s): %v", tc.test, err)
+		}
+		if len(why.Bindings) == 0 || why.Bindings[0].Truth != tc.want {
+			t.Fatalf("%s: got bindings=%+v, want truth=%s", tc.test, why.Bindings, tc.want)
+		}
+		if tc.decisiveOp != "" {
+			dec := why.Bindings[0].Decisive
+			if dec == nil || dec.Op != tc.decisiveOp || dec.Truth != tc.want {
+				t.Fatalf("%s: got decisive=%+v, want op=%s truth=%s", tc.test, dec, tc.decisiveOp, tc.want)
+			}
+		}
 	}
 }

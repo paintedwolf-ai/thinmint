@@ -45,7 +45,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `FamilySubstitute(argument, constant, empty, success)`
 - `FlowKind(def_use, arg_param, receiver_member, result_consumer)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
-- `ObservationSubstitute(membership, identity, duplicate, reversed, constant, argument, empty, success)`
+- `ObservationSubstitute(membership, duplicate, reversed, constant)`
 - `PairSubstitute(constant, swapped)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked)`
 - `ScalarSubstitute(argument, constant, empty, success)`

@@ -41,13 +41,18 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 		}
 		return []answer{{"bool", "false"}}, true
 	case "argument_echo":
-		if d.subject == nil || len(d.subject.Args) > 256 {
+		if d.subject == nil || d.subject.Kind != "call" || len(d.subject.Args) > 256 {
 			return nil, false
 		}
 		exhaustive = true
 		var out []answer
 		for _, arg := range d.subject.Args {
 			x, ok := literal(arg)
+			if !ok {
+				if s, okText := graph.TextArgument(arg); okText {
+					x, ok = answer{"text", s}, true
+				}
+			}
 			if !ok {
 				exhaustive = false
 				continue

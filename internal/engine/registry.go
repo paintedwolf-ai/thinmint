@@ -24,7 +24,7 @@ func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
 			"ObservationKind":       {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
-			"ObservationSubstitute": {"membership", "identity", "duplicate", "reversed", "constant", "argument", "empty", "success"},
+			"ObservationSubstitute": {"membership", "duplicate", "reversed", "constant"},
 			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
 			"FamilySubstitute":      {"argument", "constant", "empty", "success"},
 			"PairSubstitute":        {"constant", "swapped"},
