@@ -384,6 +384,38 @@ rules:
           assert.NotNil(t, parse("a"))
           assert.NotNil(t, parse("b"))
         }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: parse_test.rs:5
+    witness_type: "observation_trace"
+    files:
+      prod.rs: |
+        pub fn parse(x: &str) -> Option<String> {
+            Some(x.to_string())
+        }
+      parse_test.rs: |
+        use crate::prod::parse;
+        #[test]
+        fn distinct_presence() {
+            assert!(parse("a").is_some());
+            assert!(parse("b").is_some());
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      prod.rs: |
+        pub fn parse(x: &str) -> Option<String> {
+            Some(x.to_string())
+        }
+      parse_test.rs: |
+        use crate::prod::parse;
+        #[test]
+        fn distinct_content() {
+            assert_eq!(parse("a"), Some("a".to_string()));
+            assert_eq!(parse("b"), Some("b".to_string()));
+        }
   - name: go_control
     surface: go
     expect: clear
