@@ -689,6 +689,60 @@ final class T extends TestCase {
 			wantCapturedAssign: true,
 			wantReachSubject:   true,
 		},
+		{
+			name: "by_ref_array_append",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $received = [];
+        $fn = function ($item) use (&$received) { $received[] = $item; };
+        $this->assertEquals([], $received);
+        $fn(1);
+        $this->assertEquals([1], $received);
+    }
+}
+`,
+			wantChecks:         2,
+			wantCapturedAssign: true,
+			wantReachSubject:   true,
+		},
+		{
+			name: "by_value_array_append",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $received = [];
+        $fn = function ($item) use ($received) { $received[] = $item; };
+        $this->assertEquals([], $received);
+        $fn(1);
+        $this->assertEquals([], $received);
+    }
+}
+`,
+			wantChecks:         2,
+			wantCapturedAssign: false,
+			wantReachSubject:   false,
+		},
+		{
+			name: "by_value_object_member_array_append",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+final class T extends TestCase {
+    public function testCase(): void {
+        $box = makeBox();
+        $fn = function ($item) use ($box) { $box->items[] = $item; };
+        $this->assertEquals([], $box->items);
+        $fn(1);
+        $this->assertEquals([1], $box->items);
+    }
+}
+`,
+			wantChecks:         2,
+			wantCapturedAssign: true,
+			wantReachSubject:   true,
+		},
 	}
 
 	for _, tc := range cases {

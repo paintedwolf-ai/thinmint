@@ -166,7 +166,7 @@ func (s source) term(n *node, d int) term {
 				t.args = s.terms([]*node{obj, field(n, "index")}, d+1)
 			} else if arg := field(n, "argument"); arg != nil {
 				t.args = s.terms([]*node{arg, field(n, "indices")}, d+1)
-			} else if args := children(n); len(args) == 2 {
+			} else if args := children(n); len(args) >= 1 && len(args) <= 2 {
 				t.args = s.terms(args, d+1)
 			}
 			break

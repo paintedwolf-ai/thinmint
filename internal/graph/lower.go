@@ -1282,22 +1282,57 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, capScope
 	}
 }
 
+// resolveWriteTarget walks index/subscript and member chains on a write LHS to
+// find its base binding and whether the write goes through a member projection.
+// Subscripting a value (e.g. $arr[] = v) does not set viaMember, whereas
+// mutating a property or a subscripted property (e.g. $box->items[] = v) does.
+func resolveWriteTarget(t term) (rootName string, viaMember bool, ok bool) {
+	cur := t
+	for depth := 0; depth < 16; depth++ {
+		switch cur.kind {
+		case "id":
+			return cur.raw, viaMember, cur.raw != ""
+		case "member":
+			viaMember = true
+			if cur.receiver != "" {
+				return cur.receiver, true, true
+			}
+			if len(cur.args) > 0 {
+				cur = cur.args[0]
+				continue
+			}
+			return "", true, false
+		case "expression":
+			if cur.name == "index" && len(cur.args) > 0 {
+				cur = cur.args[0]
+				continue
+			}
+			return "", viaMember, false
+		default:
+			return "", viaMember, false
+		}
+	}
+	return "", viaMember, false
+}
+
 func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed map[string]bool, capScope captureScope, add func(event)) {
 	if lhs == nil {
 		return
 	}
 	t := b.term(lhs, 0)
-	rootName := ""
-	isDirect := t.kind == "id"
-	if isDirect {
-		rootName = t.raw
-	} else if t.receiver != "" {
-		rootName = t.receiver
-	}
-	if shadowed != nil && rootName != "" && shadowed[rootName] {
+	rootName, viaMember, resolved := resolveWriteTarget(t)
+	if !resolved {
+		// Unsupported write target: preserve uncertainty whenever the closure
+		// can capture any outer binding, without blanket-invalidating locals.
+		if !capScope.restrictByRef || len(capScope.byRef) > 0 || len(capScope.byVal) > 0 {
+			add(event{op: "invalidate", args: []term{t}})
+		}
 		return
 	}
-	if isDirect {
+	if shadowed != nil && shadowed[rootName] {
+		return
+	}
+	if !viaMember {
 		if !capScope.allowsDirect(rootName) {
 			return
 		}
