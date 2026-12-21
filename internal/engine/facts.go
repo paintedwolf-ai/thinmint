@@ -280,7 +280,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Kind == "contains" || v.Kind == "excludes")
 		case "equality":
 			return truth(v.Kind == "equal")
-		case "interaction", "excludes", "pattern":
+		case "interaction", "excludes", "pattern", "throws":
 			return truth(v.Kind == name)
 		case "inert":
 			return truth(v.Kind == "inert")

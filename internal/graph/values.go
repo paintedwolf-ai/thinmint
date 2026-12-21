@@ -801,6 +801,9 @@ func (f *frame) run(events []event) {
 				}
 			}
 			v := f.resolve(e.args[0])
+			if e.variant == "expected_failure" {
+				continue
+			}
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 				if !v.Origin.Pure {

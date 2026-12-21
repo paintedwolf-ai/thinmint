@@ -20,6 +20,8 @@ def div_one(x):
 			body     string
 			wantT627 bool
 			wantT626 bool
+			wantPath string
+			wantLine int
 		}{
 			{
 				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
@@ -33,6 +35,8 @@ def test_case():
 `,
 				wantT627: true,
 				wantT626: true,
+				wantPath: "test_case.py",
+				wantLine: 7,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -58,6 +62,8 @@ def test_case():
 `,
 				wantT627: true,
 				wantT626: true,
+				wantPath: "test_case.py",
+				wantLine: 6,
 			},
 		}
 
@@ -77,20 +83,75 @@ def test_case():
 				}
 				// Verify predicate, witness, and competing-site evidence agree when T626 fires.
 				if tc.wantT626 {
-					var found *engine.Finding
-					for _, g := range rep.Groups {
-						for i := range g.Findings {
-							if g.Findings[i].Rule.ID == "T626" {
-								found = &g.Findings[i]
-								break
-							}
-						}
+					found := findRuleFinding(rep, "T626")
+					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != "work" {
+						t.Fatalf("expected T626 competing-site witness value %q, got %+v", "work", found)
 					}
-					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value == "" {
-						t.Fatalf("expected T626 competing-site source_span witness, got %+v", found)
+					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) {
+						t.Fatalf("expected T626 Related to contain competing site %s:%d, got %+v", tc.wantPath, tc.wantLine, found.Related)
 					}
 				}
 			})
+		}
+	})
+
+	t.Run("region boundary controls: before-region vs inside-region vs unrelated-region vs nested-call", func(t *testing.T) {
+		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626 & T627!
+		beforeRep := lossScan(t, nil, map[string]string{
+			"test_before.py": `import pytest
+
+def test_before():
+    y = prep()
+    with pytest.raises(Exception):
+        work(y)
+`,
+		})
+		if hasRule(beforeRep, "T626") || hasRule(beforeRep, "T627") {
+			t.Fatalf("prep() before expected_failure region must not be treated as competing; got groups=%+v", beforeRep.Groups)
+		}
+
+		// 2. Both prep() and work(y) INSIDE with pytest.raises(Exception) -> fires T626 with exact site line 6 & label "work".
+		insideRep := lossScan(t, nil, map[string]string{
+			"test_inside.py": `import pytest
+
+def test_inside():
+    with pytest.raises(Exception):
+        y = prep()
+        work(y)
+`,
+		})
+		fInside := findRuleFinding(insideRep, "T626")
+		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "work" || !hasRelatedSpan(fInside, "test_inside.py", 6) {
+			t.Fatalf("expected T626 inside region with witness 'work' and related test_inside.py:6, got %+v", fInside)
+		}
+
+		// 3. Unrelated earlier expected_failure region -> must CLEAR T626 on second single-call region.
+		unrelatedRep := lossScan(t, nil, map[string]string{
+			"test_unrelated.py": `import pytest
+
+def test_unrelated():
+    with pytest.raises(ValueError):
+        prep()
+    with pytest.raises(Exception):
+        work(-1)
+`,
+		})
+		if hasRule(unrelatedRep, "T626") {
+			t.Fatalf("unrelated earlier expected_failure region must not cause T626 on single-call region; got groups=%+v", unrelatedRep.Groups)
+		}
+
+		// 4. Nested call inside expected_failure region -> fires T626 with exact site line 5 & label "work".
+		nestedRep := lossScan(t, nil, map[string]string{
+			"test_nested.py": `import pytest
+
+def test_nested():
+    with pytest.raises(Exception):
+        work(make_item(), -1)
+`,
+		})
+		fNested := findRuleFinding(nestedRep, "T626")
+		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
+			t.Fatalf("expected T626 nested call with witness 'work' and related test_nested.py:5, got %+v", fNested)
 		}
 	})
 
@@ -122,4 +183,73 @@ def test_unbound():
 			t.Fatalf("unbound local raises(Exception) without framework import must not bind expected_failure role; got groups=%+v", unbound.Groups)
 		}
 	})
+
+	t.Run("non-throws check inside expected_failure block does not fire T627", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"test_inner_assert.py": `import pytest
+
+def test_inner_check():
+    with pytest.raises(ValueError):
+        x = prep()
+        assert x == 1
+        work(x)
+`,
+		})
+		var t627Count int
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T627" {
+					t627Count++
+					if f.Span.Line != 4 {
+						t.Fatalf("T627 must fire only on the throws check at line 4, got line %d (%s)", f.Span.Line, f.Evidence)
+					}
+				}
+			}
+		}
+		if t627Count != 1 {
+			t.Fatalf("expected exactly 1 T627 finding on pytest.raises, got %d", t627Count)
+		}
+	})
+
+	t.Run("js expected_failure closure stays resolved and avoids duplicate ops", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"schema.test.ts": `import { expect, test } from "vitest";
+import { z } from "zod";
+
+test("nested call in toThrow closure", () => {
+  expect(() => z.string().parse(buildInput())).toThrow();
+});
+`,
+		})
+		if rep.Run.Unresolved != 0 {
+			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.Unresolved)
+		}
+		f := findRuleFinding(rep, "T626")
+		if f == nil {
+			t.Fatalf("expected T626 on nested calls inside toThrow closure")
+		}
+	})
+}
+
+func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
+	for _, g := range rep.Groups {
+		for i := range g.Findings {
+			if g.Findings[i].Rule.ID == ruleID {
+				return &g.Findings[i]
+			}
+		}
+	}
+	return nil
+}
+
+func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
+	if f == nil {
+		return false
+	}
+	for _, sp := range f.Related {
+		if sp.Path == path && sp.Line == line {
+			return true
+		}
+	}
+	return false
 }

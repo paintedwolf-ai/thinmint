@@ -199,64 +199,14 @@ func countThrows(events []event, out *[]Span) {
 	}
 }
 
-func findCompetingInValue(v *Value, root *Operation) (Span, string, bool) {
-	if v == nil {
-		return Span{}, "", false
-	}
-	seen := map[*Value]bool{}
-	var walk func(*Value) (Span, string, bool)
-	walk = func(cur *Value) (Span, string, bool) {
-		if cur == nil || seen[cur] {
-			return Span{}, "", false
-		}
-		seen[cur] = true
-		if cur.Origin != nil && cur.Origin != root && !cur.Origin.Total && !cur.Origin.MockSetup {
-			return cur.Origin.Span, cur.Origin.Name, true
-		}
-		for _, arg := range cur.Args {
-			if sp, lbl, ok := walk(arg); ok {
-				return sp, lbl, true
-			}
-		}
-		return Span{}, "", false
-	}
-	for _, arg := range v.Args {
-		if sp, lbl, ok := walk(arg); ok {
-			return sp, lbl, true
-		}
-	}
-	return Span{}, "", false
-}
-
-func findCompetingInOperation(op *Operation) (Span, string, bool) {
-	if op == nil {
-		return Span{}, "", false
-	}
-	for _, arg := range op.Arguments {
-		if arg == nil {
-			continue
-		}
-		if arg.Origin != nil && arg.Origin != op && !arg.Origin.Total && !arg.Origin.MockSetup {
-			return arg.Origin.Span, arg.Origin.Name, true
-		}
-		if sp, lbl, ok := findCompetingInValue(arg, op); ok {
-			return sp, lbl, true
-		}
-	}
-	if len(op.FailureExits) >= 2 {
-		return op.FailureExits[1], op.Name + " second failure exit", true
-	}
-	return Span{}, "", false
-}
-
-// CompetingFailure derives a second failure site inside c's expected-failure
-// scope from typed expected_failure Regions, Operations, Operands, and
-// resolved callee FailureExits without storing detector conclusions on Check.
+// CompetingFailure derives a second failure site strictly inside c's own
+// expected_failure Region from r.Operations and resolved callee FailureExits,
+// matching the YAML check.competing_failure predicate without storing detector
+// conclusions on Check.
 func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 	if t == nil || c == nil || c.Kind != "throws" {
 		return nil, ""
 	}
-	// 1. Check operations inside any expected_failure region owning c.
 	for _, r := range t.Regions {
 		if r.Kind != "expected_failure" || !slices.Contains(r.Checks, c) {
 			continue
@@ -271,27 +221,9 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 			sp := mayFail[1].Span
 			return &sp, mayFail[1].Name
 		}
-		if len(mayFail) == 1 {
-			if sp, lbl, ok := findCompetingInOperation(mayFail[0]); ok {
-				return &sp, lbl
-			}
-		}
-	}
-	// 2. Direct operand call with nested fallible argument or multi-exit callee.
-	for _, operand := range c.Operands {
-		if operand == nil {
-			continue
-		}
-		if operand.Kind == "exception" && len(operand.Args) == 1 && operand.Args[0] != nil {
-			operand = operand.Args[0]
-		}
-		if operand.Origin != nil {
-			if sp, lbl, ok := findCompetingInOperation(operand.Origin); ok {
-				return &sp, lbl
-			}
-		}
-		if sp, lbl, ok := findCompetingInValue(operand, operand.Origin); ok {
-			return &sp, lbl
+		if len(mayFail) == 1 && len(mayFail[0].FailureExits) >= 2 {
+			sp := mayFail[0].FailureExits[1]
+			return &sp, mayFail[0].Name + " second failure exit"
 		}
 	}
 	return nil, ""

@@ -103,7 +103,7 @@ func Registry() query.Registry {
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
-	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught", "Check")
+	add(FactClassPrimitive, "direct_operands same_spelling throws root_failure binds_caught", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
 	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert tracked_expectation", "Check")
@@ -255,6 +255,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("inert", qCheck, "checks", "Comparison expression is evaluated without failing the test on mismatch.", "never")
 	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
 	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
+	doc("throws", qCheck, "expected_failures", "Check asserts that an expression or region raises, throws, or panics.", "never")
 	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "never")
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
