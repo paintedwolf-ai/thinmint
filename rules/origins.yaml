@@ -40,6 +40,72 @@ rules:
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
+  - name: js_match
+    surface: js
+    expect: match
+    span: mock.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.js: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      mock.test.js: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: mock.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.ts: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      mock.test.ts: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: mock.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.tsx: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      mock.test.tsx: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
 - id: T603
   title: Fixture field
   scope: test

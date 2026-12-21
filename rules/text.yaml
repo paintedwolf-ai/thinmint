@@ -96,7 +96,7 @@ rules:
     expect: match
     span: order_test.go:8
     witness_type: "alternatives"
-    witness_value: "reversed (membership) \"text \\\"blue\\\\nred\\\" or sequence [\\\"blue\\\",\\\"red\\\"]\"\nduplicate (membership) \"text \\\"red\\\\nblue\\\\nred\\\\nblue\\\" or sequence [\\\"red\\\",\\\"blue\\\",\\\"red\\\",\\\"blue\\\"]\""
+    witness_value: "reversed (text) \"blue\\nred\"\nduplicate (text) \"red\\nblue\\nred\\nblue\""
     files:
       order_test.go: |
         package demo
@@ -435,7 +435,7 @@ rules:
       order_spec.rb: |
         RSpec.describe 'order' do
           it 'checks' do
-            out = render
+            out = render()
             expect(out).to include('red')
             expect(out).to include('blue')
           end
@@ -447,7 +447,7 @@ rules:
       order_spec.rb: |
         RSpec.describe 'order' do
           it 'checks' do
-            out = render
+            out = render()
             expect(out).to include('red')
             expect(out).to include('blue')
             expect(out).to eq('red blue')
@@ -460,7 +460,7 @@ rules:
       order_spec.rb: |
         RSpec.describe 'order' do
           it 'checks' do
-            out = render
+            out = render()
             verify(out)
             expect(out).to include('red')
             expect(out).to include('blue')
