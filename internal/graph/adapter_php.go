@@ -132,7 +132,7 @@ func phpAdapter() *adapter {
 				return b.phpSetupScope(u, n)
 			},
 			postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
-				return b.phpPostLowerTest(u, n, setup, bodyEvents)
+				return (phpAssertionLowerer{b}).phpPostLowerTest(u, n, setup, bodyEvents)
 			},
 		},
 		loweringHooks: loweringHooks{
@@ -163,7 +163,7 @@ func phpAdapter() *adapter {
 			},
 			catchClause: phpCatchClause,
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-				return b.phpLowerCall(u, n, add)
+				return (phpAssertionLowerer{b}).phpLowerCall(u, n, add)
 			},
 		},
 	}

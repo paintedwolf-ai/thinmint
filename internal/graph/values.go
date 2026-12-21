@@ -813,7 +813,7 @@ func (f *frame) run(events []event) {
 				}
 			}
 		case "region":
-			child := cf.branch(e.body, nil, "", nil)
+			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":

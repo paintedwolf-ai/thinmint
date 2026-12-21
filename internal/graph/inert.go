@@ -104,7 +104,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 			return allInner, true
 		}
 	}
-	if ev, ok := b.inertExpression(u, expr); ok {
+	if ev, ok := (inertLowerer{b}).inertExpression(u, expr); ok {
 		return []event{ev}, true
 	}
 	return nil, false
