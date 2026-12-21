@@ -55,3 +55,447 @@ rules:
         def test_no_early_return():
             val = compute(1)
             assert val == 2
+  - name: go_match
+    surface: go
+    expect: match
+    span: early_test.go:5
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      early_test.go: |
+        package p
+        import "testing"
+        func TestGuardReturns(t *testing.T) {
+            val := compute(1)
+            if val == 0 {
+                return
+            }
+            if val != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      early_test.go: |
+        package p
+        import "testing"
+        func TestNoEarlyReturn(t *testing.T) {
+            val := compute(1)
+            if val != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: early.test.js:4
+    witness_type: "feasible_path"
+    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    files:
+      prod.js: |
+        export function compute(x) { return x + 1; }
+      early.test.js: |
+        import { compute } from "./prod.js";
+        test("guard", () => {
+          const val = compute(1);
+          if (val === 0) {
+            return;
+          }
+          expect(val).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(x) { return x + 1; }
+      early.test.js: |
+        import { compute } from "./prod.js";
+        test("no guard", () => {
+          const val = compute(1);
+          expect(val).toBe(2);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: early.test.ts:4
+    witness_type: "feasible_path"
+    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      early.test.ts: |
+        import { compute } from "./prod";
+        test("guard", () => {
+          const val = compute(1);
+          if (val === 0) {
+            return;
+          }
+          expect(val).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      early.test.ts: |
+        import { compute } from "./prod";
+        test("no guard", () => {
+          const val = compute(1);
+          expect(val).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: early.test.tsx:4
+    witness_type: "feasible_path"
+    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      early.test.tsx: |
+        import { compute } from "./prod";
+        test("guard", () => {
+          const val = compute(1);
+          if (val === 0) {
+            return;
+          }
+          expect(val).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      early.test.tsx: |
+        import { compute } from "./prod";
+        test("no guard", () => {
+          const val = compute(1);
+          expect(val).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: early.rs:5
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      early.rs: |
+        fn compute(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn guard() {
+            let val = compute(1);
+            if val == 0 {
+                return;
+            }
+            assert_eq!(val, 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      early.rs: |
+        fn compute(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn no_guard() {
+            let val = compute(1);
+            assert_eq!(val, 2);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EarlyTest.java:6
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int x) { return x + 1; }
+        }
+      EarlyTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EarlyTest {
+          @Test void guard() {
+            int val = Prod.compute(1);
+            if (val == 0) {
+              return;
+            }
+            assertEquals(2, val);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int x) { return x + 1; }
+        }
+      EarlyTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EarlyTest {
+          @Test void noGuard() {
+            int val = Prod.compute(1);
+            assertEquals(2, val);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/EarlyTest.kt:8
+    witness_type: "feasible_path"
+    witness_value: "branch val1 == 0 = true, early return, 0 checks executed"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/EarlyTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EarlyTest {
+          @Test fun guard() {
+            val c = Calc()
+            val val1 = c.compute(1)
+            if (val1 == 0) {
+              return
+            }
+            assertEquals(2, val1)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/EarlyTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EarlyTest {
+          @Test fun noGuard() {
+            val c = Calc()
+            val val1 = c.compute(1)
+            assertEquals(2, val1)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EarlyTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int x) { return x + 1; }
+        }
+      EarlyTests.cs: |
+        using Xunit;
+        public class EarlyTests {
+          [Fact] public void Guard() {
+            int val = Prod.Compute(1);
+            if (val == 0) {
+              return;
+            }
+            Assert.Equal(2, val);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int x) { return x + 1; }
+        }
+      EarlyTests.cs: |
+        using Xunit;
+        public class EarlyTests {
+          [Fact] public void NoGuard() {
+            int val = Prod.Compute(1);
+            Assert.Equal(2, val);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: early_spec.rb:5
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      prod.rb: |
+        def compute(x)
+          x + 1
+        end
+      early_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'early' do
+          it 'guard' do
+            val = compute(1)
+            if val == 0
+              return
+            end
+            expect(val).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(x)
+          x + 1
+        end
+      early_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'early' do
+          it 'no guard' do
+            val = compute(1)
+            expect(val).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/EarlyTest.php:8
+    witness_type: "feasible_path"
+    witness_value: "branch $val == 0 = true, early return, 0 checks executed"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function compute(int $x): int { return $x + 1; }
+        }
+      tests/EarlyTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class EarlyTest extends TestCase {
+          public function testGuard(): void {
+            $c = new Calc();
+            $val = $c->compute(1);
+            if ($val == 0) {
+              return;
+            }
+            $this->assertEquals(2, $val);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function compute(int $x): int { return $x + 1; }
+        }
+      tests/EarlyTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class EarlyTest extends TestCase {
+          public function testNoGuard(): void {
+            $c = new Calc();
+            $val = $c->compute(1);
+            $this->assertEquals(2, $val);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/EarlyTests.swift:7
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/EarlyTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EarlyTests: XCTestCase {
+          func testGuard() {
+            let c = Calc()
+            let val = c.compute(1)
+            if val == 0 {
+              return
+            }
+            XCTAssertEqual(val, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/EarlyTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EarlyTests: XCTestCase {
+          func testNoGuard() {
+            let c = Calc()
+            let val = c.compute(1)
+            XCTAssertEqual(val, 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: early_test.cc:6
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    files:
+      calc.h: |
+        struct Calc { int compute(int x) const { return x + 1; } };
+      early_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(EarlySuite, Guard) {
+          Calc c;
+          int val = c.compute(1);
+          if (val == 0) {
+            return;
+          }
+          EXPECT_EQ(val, 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      calc.h: |
+        struct Calc { int compute(int x) const { return x + 1; } };
+      early_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(EarlySuite, NoGuard) {
+          Calc c;
+          int val = c.compute(1);
+          EXPECT_EQ(val, 2);
+        }

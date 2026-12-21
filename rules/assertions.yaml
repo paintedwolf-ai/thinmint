@@ -887,6 +887,376 @@ rules:
             a = compute()
             b = "ok"
             assert a == b
+  - name: go_match
+    surface: go
+    expect: match
+    span: alias_test.go:6
+    witness_type: "source_span"
+    witness_value: "a != b"
+    files:
+      prod.go: |
+        package p
+        func compute() string { return "ok" }
+      alias_test.go: |
+        package p
+        import "testing"
+        func TestShared(t *testing.T) {
+            a := compute()
+            b := a
+            if a != b {
+                t.Fatal("mismatch")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute() string { return "ok" }
+      alias_test.go: |
+        package p
+        import "testing"
+        func TestIndependent(t *testing.T) {
+            a := compute()
+            b := "ok"
+            if a != b {
+                t.Fatal("mismatch")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: alias.test.js:5
+    witness_type: "source_span"
+    witness_value: "expect(a).toBe(b)"
+    files:
+      alias.test.js: |
+        function compute() { return "ok"; }
+        test("shared", () => {
+          const a = compute();
+          const b = a;
+          expect(a).toBe(b);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      alias.test.js: |
+        function compute() { return "ok"; }
+        test("independent", () => {
+          const a = compute();
+          const b = "ok";
+          expect(a).toBe(b);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: alias.test.ts:5
+    witness_type: "source_span"
+    witness_value: "expect(a).toBe(b)"
+    files:
+      alias.test.ts: |
+        function compute(): string { return "ok"; }
+        test("shared", () => {
+          const a = compute();
+          const b = a;
+          expect(a).toBe(b);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      alias.test.ts: |
+        function compute(): string { return "ok"; }
+        test("independent", () => {
+          const a = compute();
+          const b = "ok";
+          expect(a).toBe(b);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: alias.test.tsx:5
+    witness_type: "source_span"
+    witness_value: "expect(a).toBe(b)"
+    files:
+      alias.test.tsx: |
+        function compute(): string { return "ok"; }
+        test("shared", () => {
+          const a = compute();
+          const b = a;
+          expect(a).toBe(b);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      alias.test.tsx: |
+        function compute(): string { return "ok"; }
+        test("independent", () => {
+          const a = compute();
+          const b = "ok";
+          expect(a).toBe(b);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: alias.rs:6
+    witness_type: "source_span"
+    witness_value: "assert_eq!(a, b)"
+    files:
+      alias.rs: |
+        fn compute() -> &'static str { "ok" }
+        #[test]
+        fn shared() {
+            let a = compute();
+            let b = a;
+            assert_eq!(a, b);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      alias.rs: |
+        fn compute() -> &'static str { "ok" }
+        #[test]
+        fn independent() {
+            let a = compute();
+            let b = "ok";
+            assert_eq!(a, b);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: AliasTest.java:8
+    witness_type: "source_span"
+    witness_value: "assertEquals(a, b)"
+    files:
+      AliasTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class AliasTest {
+          static String compute() { return "ok"; }
+          @Test void shared() {
+            String a = compute();
+            String b = a;
+            assertEquals(a, b);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      AliasTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class AliasTest {
+          static String compute() { return "ok"; }
+          @Test void independent() {
+            String a = compute();
+            String b = "ok";
+            assertEquals(a, b);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: AliasTest.kt:10
+    witness_type: "source_span"
+    witness_value: "assertEquals(a, b)"
+    files:
+      AliasTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class AliasTest {
+          private fun compute(): String {
+            return "ok"
+          }
+          @Test fun shared() {
+            val a = compute()
+            val b = a
+            assertEquals(a, b)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      AliasTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class AliasTest {
+          private fun compute(): String {
+            return "ok"
+          }
+          @Test fun independent() {
+            val a = compute()
+            val b = "ok"
+            assertEquals(a, b)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: AliasTests.cs:9
+    witness_type: "source_span"
+    witness_value: "Assert.Equal(a, b)"
+    files:
+      AliasTests.cs: |
+        using Xunit;
+        public class AliasTests {
+          static string Compute() {
+            return "ok";
+          }
+          [Fact] public void Shared() {
+            string a = Compute();
+            string b = a;
+            Assert.Equal(a, b);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      AliasTests.cs: |
+        using Xunit;
+        public class AliasTests {
+          static string Compute() {
+            return "ok";
+          }
+          [Fact] public void Independent() {
+            string a = Compute();
+            string b = "ok";
+            Assert.Equal(a, b);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: alias_spec.rb:6
+    witness_type: "source_span"
+    witness_value: "expect(a).to eq(b)"
+    files:
+      alias_spec.rb: |
+        def compute; "ok"; end
+        RSpec.describe 'alias' do
+          it 'shared' do
+            a = compute()
+            b = a
+            expect(a).to eq(b)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      alias_spec.rb: |
+        def compute; "ok"; end
+        RSpec.describe 'alias' do
+          it 'independent' do
+            a = compute()
+            b = "ok"
+            expect(a).to eq(b)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: AliasTest.php:10
+    witness_type: "source_span"
+    witness_value: "$this->assertEquals($a, $b)"
+    files:
+      AliasTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ok';
+        }
+        class AliasTest extends TestCase {
+          public function testShared(): void {
+            $a = compute();
+            $b = $a;
+            $this->assertEquals($a, $b);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      AliasTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ok';
+        }
+        class AliasTest extends TestCase {
+          public function testIndependent(): void {
+            $a = compute();
+            $b = 'ok';
+            $this->assertEquals($a, $b);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: AliasTests.swift:7
+    witness_type: "source_span"
+    witness_value: "XCTAssertEqual(a, b)"
+    files:
+      AliasTests.swift: |
+        import XCTest
+        final class AliasTests: XCTestCase {
+          func compute() -> String { return "ok" }
+          func testShared() {
+            let a = compute()
+            let b = a
+            XCTAssertEqual(a, b)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      AliasTests.swift: |
+        import XCTest
+        final class AliasTests: XCTestCase {
+          func compute() -> String { return "ok" }
+          func testIndependent() {
+            let a = compute()
+            let b = "ok"
+            XCTAssertEqual(a, b)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: alias_test.cc:7
+    witness_type: "source_span"
+    witness_value: "EXPECT_EQ(a, b)"
+    files:
+      alias_test.cc: |
+        #include <gtest/gtest.h>
+        #include <string>
+        std::string compute() { return "ok"; }
+        TEST(AliasSuite, Shared) {
+          std::string a = compute();
+          std::string b = a;
+          EXPECT_EQ(a, b);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      alias_test.cc: |
+        #include <gtest/gtest.h>
+        #include <string>
+        std::string compute() { return "ok"; }
+        TEST(AliasSuite, Independent) {
+          std::string a = compute();
+          std::string b = "ok";
+          EXPECT_EQ(a, b);
+        }
 - id: T407
   title: Empty substring
   scope: test
@@ -955,6 +1325,235 @@ rules:
       test_inert.py: |
         def test_asserted_cmp():
             assert compute() == 1
+  - name: go_match
+    surface: go
+    expect: match
+    span: inert_test.go:4
+    witness_type: "source_span"
+    witness_value: "compute() != 1"
+    files:
+      inert_test.go: |
+        package p
+        import "testing"
+        func TestOutputOnly(t *testing.T) {
+            if compute() != 1 {
+                t.Log("mismatch")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      inert_test.go: |
+        package p
+        import "testing"
+        func TestAsserted(t *testing.T) {
+            if compute() != 1 {
+                t.Fatal("mismatch")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: inert.test.js:2
+    witness_type: "source_span"
+    witness_value: "compute() === 1"
+    files:
+      inert.test.js: |
+        test("bare", () => {
+          compute() === 1;
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      inert.test.js: |
+        test("asserted", () => {
+          expect(compute()).toBe(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: inert.test.ts:2
+    witness_type: "source_span"
+    witness_value: "compute() === 1"
+    files:
+      inert.test.ts: |
+        test("bare", () => {
+          compute() === 1;
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      inert.test.ts: |
+        test("asserted", () => {
+          expect(compute()).toBe(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: inert.test.tsx:2
+    witness_type: "source_span"
+    witness_value: "compute() === 1"
+    files:
+      inert.test.tsx: |
+        test("bare", () => {
+          compute() === 1;
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      inert.test.tsx: |
+        test("asserted", () => {
+          expect(compute()).toBe(1);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: inert.rs:3
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
+    files:
+      inert.rs: |
+        #[test]
+        fn bare() {
+            compute() == 1;
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      inert.rs: |
+        #[test]
+        fn asserted() {
+            assert_eq!(compute(), 1);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: InertTest.java:5
+    witness_type: "source_span"
+    witness_value: "assertThat(compute())"
+    files:
+      InertTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class InertTest {
+          @Test void bare() {
+            assertThat(compute());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      InertTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class InertTest {
+          @Test void asserted() {
+            assertThat(compute()).isEqualTo(1);
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: InertTests.cs:4
+    witness_type: "source_span"
+    witness_value: "Object.Equals(compute(), 1)"
+    files:
+      InertTests.cs: |
+        using Xunit;
+        public class InertTests {
+          [Fact] public void Bare() {
+            Object.Equals(compute(), 1);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      InertTests.cs: |
+        using Xunit;
+        public class InertTests {
+          [Fact] public void Asserted() {
+            Assert.Equal(1, compute());
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: inert_spec.rb:4
+    witness_type: "source_span"
+    witness_value: "svc.assert_called_once"
+    files:
+      inert_spec.rb: |
+        RSpec.describe 'inert' do
+          it 'bare' do
+            svc = spy('svc')
+            svc.assert_called_once
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      inert_spec.rb: |
+        RSpec.describe 'inert' do
+          it 'asserted' do
+            expect(compute()).to eq(1)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: InertTest.php:5
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
+    files:
+      InertTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class InertTest extends TestCase {
+          public function testBare(): void {
+            compute() == 1;
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      InertTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class InertTest extends TestCase {
+          public function testAsserted(): void {
+            $this->assertEquals(1, compute());
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: inert_test.cc:3
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
+    files:
+      inert_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(InertSuite, Bare) {
+          compute() == 1;
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      inert_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(InertSuite, Asserted) {
+          EXPECT_EQ(compute(), 1);
+        }
 - id: T310
   title: Membership repeats an input
   scope: test

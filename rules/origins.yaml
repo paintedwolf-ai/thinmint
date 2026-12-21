@@ -331,6 +331,360 @@ rules:
                 assert status
             else:
                 assert blocked
+  - name: go_match
+    surface: go
+    expect: match
+    span: cond_test.go:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_test.go: |
+        package p
+        import "testing"
+        func TestConditional(t *testing.T) {
+            if ready {
+                if !status {
+                    t.Fatal("bad")
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      cond_test.go: |
+        package p
+        import "testing"
+        func TestBothBranches(t *testing.T) {
+            if ready {
+                if !status {
+                    t.Fatal("bad")
+                }
+            } else {
+                if !blocked {
+                    t.Fatal("bad")
+                }
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: cond.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.js: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      cond.test.js: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: cond.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.ts: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      cond.test.ts: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: cond.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.tsx: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      cond.test.tsx: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: cond.rs:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.rs: |
+        #[test]
+        fn conditional() {
+            if ready {
+                assert!(status);
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      cond.rs: |
+        #[test]
+        fn both() {
+            if ready {
+                assert!(status);
+            } else {
+                assert!(blocked);
+            }
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CondTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CondTest {
+          @Test void conditional() {
+            if (ready) {
+              assertTrue(status);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      CondTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CondTest {
+          @Test void both() {
+            if (ready) {
+              assertTrue(status);
+            } else {
+              assertTrue(blocked);
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: CondTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class CondTest {
+          @Test fun conditional() {
+            if (ready) {
+              assertTrue(status)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      CondTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class CondTest {
+          @Test fun both() {
+            if (ready) {
+              assertTrue(status)
+            } else {
+              assertTrue(blocked)
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CondTests.cs:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTests.cs: |
+        using Xunit;
+        public class CondTests {
+          [Fact] public void Conditional() {
+            if (ready) {
+              Assert.True(status);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      CondTests.cs: |
+        using Xunit;
+        public class CondTests {
+          [Fact] public void Both() {
+            if (ready) {
+              Assert.True(status);
+            } else {
+              Assert.True(blocked);
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: cond_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_spec.rb: |
+        RSpec.describe 'cond' do
+          it 'conditional' do
+            if ready
+              expect(status).to be_truthy
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      cond_spec.rb: |
+        RSpec.describe 'cond' do
+          it 'both' do
+            if ready
+              expect(status).to be_truthy
+            else
+              expect(blocked).to be_truthy
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: CondTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "branch $ready = false, 0 checks executed"
+    files:
+      CondTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CondTest extends TestCase {
+          public function testConditional(): void {
+            if ($ready) {
+              $this->assertTrue($status);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      CondTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CondTest extends TestCase {
+          public function testBoth(): void {
+            if ($ready) {
+              $this->assertTrue($status);
+            } else {
+              $this->assertTrue($blocked);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: CondTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTests.swift: |
+        import XCTest
+        final class CondTests: XCTestCase {
+          func testConditional() {
+            if ready {
+              XCTAssertTrue(status)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CondTests.swift: |
+        import XCTest
+        final class CondTests: XCTestCase {
+          func testBoth() {
+            if ready {
+              XCTAssertTrue(status)
+            } else {
+              XCTAssertTrue(blocked)
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: cond_test.cc:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CondSuite, Conditional) {
+          if (ready) {
+            EXPECT_TRUE(status);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      cond_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CondSuite, Both) {
+          if (ready) {
+            EXPECT_TRUE(status);
+          } else {
+            EXPECT_TRUE(blocked);
+          }
+        }
 - id: T624
   title: Caught failure
   scope: test
