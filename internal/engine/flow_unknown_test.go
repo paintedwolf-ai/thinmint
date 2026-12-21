@@ -533,4 +533,33 @@ func TestEmptyReachAndPropertyKeyIndependence(t *testing.T) {
 	if reached || uncertain {
 		t.Fatalf("static object-literal keys must not leak uncertainty to independent output: reached=%v uncertain=%v", reached, uncertain)
 	}
+
+	// Callback parameter shadowing vs captured outer write reach evidence.
+	shadowSrc := `test('shadow_param', () => {
+  let count = 0;
+  register(count => count++);
+  expect(count).toBe(0);
+});
+`
+	_, shadowTest := traceTest(t, "shadow_param.test.ts", shadowSrc)
+	if len(shadowTest.Checks) != 1 || len(shadowTest.Checks[0].Operands) == 0 {
+		t.Fatalf("expected 1 check in shadow_param, got %d", len(shadowTest.Checks))
+	}
+	if r, unc := shadowTest.ReachedState(shadowTest.Checks[0].Operands[0]); r || unc {
+		t.Fatalf("shadowed callback parameter must not reach outer count: reached=%v uncertain=%v", r, unc)
+	}
+
+	capSrc := `test('captured_outer', () => {
+  let count = 0;
+  register(() => count++);
+  expect(count).toBe(0);
+});
+`
+	_, capTest := traceTest(t, "captured_outer.test.ts", capSrc)
+	if len(capTest.Checks) != 1 || len(capTest.Checks[0].Operands) == 0 {
+		t.Fatalf("expected 1 check in captured_outer, got %d", len(capTest.Checks))
+	}
+	if r, _ := capTest.ReachedState(capTest.Checks[0].Operands[0]); !r {
+		t.Fatalf("captured outer write must reach outer count")
+	}
 }

@@ -2,6 +2,7 @@ package graph
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -1056,32 +1057,225 @@ func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
 	return append(events, tail...)
 }
 
-func (b *builder) invalidateCapturedWrites(root *node, add func(event)) {
-	traverse(root, func(c *node) bool {
-		switch kind(c) {
-		case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
-			if c.NamedChildCount() > 0 {
-				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
-			}
-		case "postfix_unary_expression":
-			txt := strings.TrimSpace(b.text(c))
-			if (strings.HasSuffix(txt, "++") || strings.HasSuffix(txt, "--")) && c.NamedChildCount() > 0 {
-				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
-			}
-		case "prefix_unary_expression":
-			txt := strings.TrimSpace(b.text(c))
-			if (strings.HasPrefix(txt, "++") || strings.HasPrefix(txt, "--")) && c.NamedChildCount() > 0 {
-				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
+func (b *builder) hasIncDecToken(n *node) bool {
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if !ch.IsNamed() {
+			if tok := b.text(ch); tok == "++" || tok == "--" {
+				return true
 			}
 		}
+	}
+	return false
+}
+
+func isClosureScope(n *node) bool {
+	if isClosureLiteral(n) {
 		return true
-	})
+	}
+	switch kind(n) {
+	case "lambda_expression", "anonymous_method_expression", "anonymous_function", "do_block", "function_definition", "function_declaration":
+		return true
+	}
+	return false
+}
+
+func (b *builder) collectParamNames(n *node, dst map[string]bool) {
+	if n == nil {
+		return
+	}
+	addIdent := func(id *node) {
+		if id == nil {
+			return
+		}
+		switch kind(id) {
+		case "identifier", "simple_identifier", "variable_name":
+			if name := b.text(id); name != "" {
+				dst[name] = true
+			}
+		}
+	}
+	var walkParams func(*node)
+	walkParams = func(p *node) {
+		if p == nil {
+			return
+		}
+		switch kind(p) {
+		case "identifier", "simple_identifier", "variable_name":
+			addIdent(p)
+		case "parameter", "required_parameter", "optional_parameter", "typed_parameter", "default_parameter", "simple_parameter", "parameter_declaration", "implicit_parameter":
+			if name := field(p, "name"); name != nil {
+				addIdent(name)
+				return
+			}
+			if pat := field(p, "pattern"); pat != nil {
+				walkParams(pat)
+				return
+			}
+			// Fallback for typed parameter nodes without a named "name" field:
+			// the declared identifier is the last identifier child.
+			var last *node
+			for _, ch := range children(p) {
+				switch kind(ch) {
+				case "identifier", "simple_identifier", "variable_name":
+					last = ch
+				}
+			}
+			addIdent(last)
+		case "pattern":
+			if id := field(p, "bound_identifier"); id != nil {
+				addIdent(id)
+				return
+			}
+			for _, ch := range children(p) {
+				walkParams(ch)
+			}
+		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "tuple_pattern", "array_pattern", "object_pattern", "shorthand_property_identifier_pattern", "pair_pattern":
+			if kind(p) == "shorthand_property_identifier_pattern" {
+				if name := b.text(p); name != "" {
+					dst[name] = true
+				}
+				return
+			}
+			for _, ch := range children(p) {
+				walkParams(ch)
+			}
+		}
+	}
+	if p := field(n, "parameter"); p != nil {
+		walkParams(p)
+	}
+	if p := field(n, "parameters"); p != nil {
+		walkParams(p)
+	}
+	for _, ch := range children(n) {
+		switch kind(ch) {
+		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
+			walkParams(ch)
+		}
+	}
+}
+
+func (b *builder) collectDeclNames(n *node, dst map[string]bool) {
+	l := field(n, "left")
+	if l == nil {
+		l = field(n, "name")
+		if l == nil {
+			l = field(n, "pattern")
+		}
+		if l == nil {
+			l = field(n, "declarator")
+		}
+	}
+	if l == nil {
+		return
+	}
+	for _, lhs := range unpack(l) {
+		if kind(lhs) == "pattern" {
+			if id := field(lhs, "bound_identifier"); id != nil {
+				lhs = id
+			}
+		}
+		if kind(n) == "init_declarator" {
+			if id := cppDeclaratorIdent(lhs); id != nil {
+				lhs = id
+			}
+		}
+		switch kind(lhs) {
+		case "identifier", "simple_identifier", "variable_name":
+			if name := b.text(lhs); name != "" {
+				dst[name] = true
+			}
+		}
+	}
+}
+
+func (b *builder) invalidateCapturedWrites(root *node, add func(event)) {
+	b.walkCapturedWrites(root, nil, add)
+}
+
+func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func(event)) {
+	if n == nil {
+		return
+	}
+	if isClosureScope(n) {
+		inner := maps.Clone(shadowed)
+		if inner == nil {
+			inner = map[string]bool{}
+		}
+		b.collectParamNames(n, inner)
+		if body := field(n, "body"); body != nil {
+			b.walkCapturedWrites(body, inner, add)
+			return
+		}
+		for _, ch := range children(n) {
+			switch kind(ch) {
+			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
+				continue
+			}
+			if p := field(n, "parameter"); p != nil && ch.Id() == p.Id() {
+				continue
+			}
+			b.walkCapturedWrites(ch, inner, add)
+		}
+		return
+	}
+	switch kind(n) {
+	case "block", "statement_block", "statement_list", "statements", "compound_statement", "body_statement", "block_body":
+		inner := maps.Clone(shadowed)
+		if inner == nil {
+			inner = map[string]bool{}
+		}
+		for _, ch := range children(n) {
+			b.walkCapturedWrites(ch, inner, add)
+		}
+		return
+	case "variable_declarator", "let_declaration", "const_item", "short_var_declaration", "var_spec", "init_declarator", "property_declaration":
+		if r := field(n, "value"); r != nil {
+			b.walkCapturedWrites(r, shadowed, add)
+		} else if r := field(n, "right"); r != nil {
+			b.walkCapturedWrites(r, shadowed, add)
+		} else if kind(n) == "variable_declarator" && n.NamedChildCount() >= 2 {
+			b.walkCapturedWrites(n.NamedChild(n.NamedChildCount()-1), shadowed, add)
+		}
+		if shadowed != nil {
+			b.collectDeclNames(n, shadowed)
+		}
+		return
+	case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
+		if n.NamedChildCount() > 0 {
+			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, add)
+		}
+	case "postfix_unary_expression", "prefix_unary_expression":
+		if b.hasIncDecToken(n) && n.NamedChildCount() > 0 {
+			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, add)
+		}
+	}
+	for _, ch := range children(n) {
+		b.walkCapturedWrites(ch, shadowed, add)
+	}
+}
+
+func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed map[string]bool, add func(event)) {
+	if lhs == nil {
+		return
+	}
+	t := b.term(lhs, 0)
+	if shadowed != nil {
+		if t.kind == "id" && shadowed[t.raw] {
+			return
+		}
+		if t.receiver != "" && shadowed[t.receiver] {
+			return
+		}
+	}
+	add(event{op: "invalidate", args: []term{t}})
 }
 
 func (b *builder) invalidateClosureWrites(call *node, add func(event)) {
 	traverse(call, func(c *node) bool {
-		if isClosureLiteral(c) || kind(c) == "lambda_expression" || kind(c) == "anonymous_method_expression" || kind(c) == "anonymous_function" || kind(c) == "do_block" {
-			b.invalidateCapturedWrites(c, add)
+		if isClosureScope(c) {
+			b.walkCapturedWrites(c, nil, add)
 			return false
 		}
 		return true

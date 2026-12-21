@@ -795,15 +795,46 @@ test('independent_object_literal_options', () => {
   expect(output).toContain('alpha');
   expect(output).toContain('beta');
 });
+
+test('shadowed_callback_param_keeps_outer_stable', () => {
+  let count = 0;
+  register(count => count++);
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
+
+test('shadowed_callback_local_keeps_outer_stable', () => {
+  let count = 0;
+  register(() => {
+    let count = 0;
+    count++;
+  });
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
+
+test('captured_callback_write_withholds_outer_pair', () => {
+  let count = 0;
+  register(() => count++);
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
 `
 	initFactTestRepo(t, map[string]string{
 		"CapturedStateTests.cs": csSrc,
 		"ambiguity.test.tsx":    tsAmbiguous,
 	})
 
-	rep, err := engine.Scan(bundledPlan(t), engine.Options{Severity: "low"})
+	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Run.Tests < 9 {
+		t.Fatalf("expected all 9 test declarations to be discovered, got %d", rep.Run.Tests)
 	}
 	hasRule := func(testSubstr, ruleID string) bool {
 		for _, g := range rep.Groups {
@@ -836,5 +867,14 @@ test('independent_object_literal_options', () => {
 	}
 	if !hasRule("independent_object_literal_options", "T690") {
 		t.Fatalf("expected T690 when an earlier unresolved call only passes static object-literal keys unrelated to output; groups=%+v", rep.Groups)
+	}
+	if !hasRule("shadowed_callback_param_keeps_outer_stable", "T631") {
+		t.Fatalf("expected T631 when callback parameter shadows outer count; groups=%+v", rep.Groups)
+	}
+	if !hasRule("shadowed_callback_local_keeps_outer_stable", "T631") {
+		t.Fatalf("expected T631 when callback local shadows outer count; groups=%+v", rep.Groups)
+	}
+	if hasRule("captured_callback_write_withholds_outer_pair", "T631") {
+		t.Fatalf("T631 must be withheld when callback mutates captured outer count")
 	}
 }
