@@ -41,13 +41,13 @@ func TestSettledFactThreeValued(t *testing.T) {
 	unsettled := &graph.Region{Kind: "detached", Settled: false}
 	uncertain := &graph.Region{Kind: "detached", Settled: false, SettledUnknown: true}
 
-	if got := a.fact("settled", []any{joined}); got != query.True {
+	if got := a.fact("settled", []any{a.wrap(joined)}); got != query.True {
 		t.Fatalf("settled(joined) = %v, want True", got)
 	}
-	if got := a.fact("settled", []any{unsettled}); got != query.False {
+	if got := a.fact("settled", []any{a.wrap(unsettled)}); got != query.False {
 		t.Fatalf("settled(unsettled) = %v, want False", got)
 	}
-	if got := a.fact("settled", []any{uncertain}); got != query.Unknown {
+	if got := a.fact("settled", []any{a.wrap(uncertain)}); got != query.Unknown {
 		t.Fatalf("settled(uncertain) = %v, want Unknown", got)
 	}
 
