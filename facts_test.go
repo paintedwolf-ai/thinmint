@@ -821,6 +821,11 @@ func TestFactsTenMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
     return [n, n + 1]
 
+def compute_branched_list(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+
 def compute_text():
     return "ok"
 
@@ -838,7 +843,7 @@ def format_msg(s):
     return "status: err"
 `
 	src := `import pytest
-from prod import compute_list, compute_text, compute_num, parse_text, format_msg
+from prod import compute_list, compute_branched_list, compute_text, compute_num, parse_text, format_msg
 
 # Pair 1 (T703): cardinality vs equality on production call
 def test_t703_pos():
@@ -848,6 +853,12 @@ def test_t703_pos():
 def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
+
+# Branched-return abstention control: under #100's replay contract, a multi-branch
+# list return with unresolved Value.Type intentionally abstains from T703.
+def test_t703_branched_abstains():
+    x = compute_branched_list(1)
+    assert len(x) == 2
 
 # Pair 2 (T625): universal predicate on dynamic iterable accepts empty input vs exact equality
 def test_t625_pos():
@@ -1019,6 +1030,16 @@ def test_t637_ctrl():
 		if fired["test_t625_pos"]["T639"] || fired["test_t625_ctrl"]["T639"] {
 			t.Fatalf("retired rule T639 unexpectedly fired under default bundled catalog: pos=%v ctrl=%v",
 				fired["test_t625_pos"], fired["test_t625_ctrl"])
+		}
+	})
+
+	// Representative branched-return abstention control: under #100's replay-validated
+	// admits contract, a branched list return without a concrete Value.Type intentionally
+	// abstains from T703 rather than emitting an unvalidated counterexample.
+	t.Run("T703_branched_return_abstains_control", func(t *testing.T) {
+		if fired["test_t703_branched_abstains"]["T703"] {
+			t.Fatalf("branched list return unexpectedly fired T703 under #100 replay abstention contract: %v",
+				fired["test_t703_branched_abstains"])
 		}
 	})
 }
