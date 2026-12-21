@@ -1606,10 +1606,10 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 				}
 				return "root failure types not lowered on " + a.name
 			}(),
-			"settlement":       "no detached execution conventions in " + fwSuffix,
-			"snapshots":        "no snapshot conventions in " + fwSuffix,
-			"tolerances":       "no tolerance conventions in " + fwSuffix,
-			"lenient_marks":    "no lenient mark conventions in " + fwSuffix,
+			"settlement":             "no detached execution conventions in " + fwSuffix,
+			"snapshots":              "no snapshot conventions in " + fwSuffix,
+			"tolerances":             "no tolerance conventions in " + fwSuffix,
+			"lenient_marks":          "no lenient mark conventions in " + fwSuffix,
 			"ambient_reads":          "no ambient read convention registered on " + a.name,
 			"nullable_lookups":       "no nullable lookup contract registered on " + a.name,
 			"reversible_projections": "no reversible projection hook registered on " + a.name,
