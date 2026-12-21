@@ -112,7 +112,7 @@ type Plan struct {
 type expression struct {
 	op, name      string
 	completeScope string
-	completeOwner string
+	completeOwner ownerRef
 	span          Span
 	args          []*expression
 	slot          int

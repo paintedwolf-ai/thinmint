@@ -1,20 +1,90 @@
 package query
 
 import (
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 )
 
 var validAboutScopes = []string{"check", "checks", "result", "effect", "declaration"}
+
+// ownerRef identifies a bound Test reference (root variable or local/parameter
+// slot plus field path) without string encoding or parsing.
+type ownerRef struct {
+	root   string
+	slot   int
+	fields []string
+}
+
+func invalidOwner() ownerRef { return ownerRef{slot: -2} }
+
+func ownerFromRef(e *expression) ownerRef {
+	if e == nil || e.op != "ref" {
+		return invalidOwner()
+	}
+	return ownerRef{
+		root:   e.name,
+		slot:   e.slot,
+		fields: slices.Clone(e.fields),
+	}
+}
+
+func (o ownerRef) valid() bool {
+	return o.slot >= 0 || (o.slot == -1 && o.root != "")
+}
+
+func (o ownerRef) equal(other ownerRef) bool {
+	if !o.valid() || !other.valid() || o.slot != other.slot {
+		return false
+	}
+	if o.slot == -1 && o.root != other.root {
+		return false
+	}
+	return slices.Equal(o.fields, other.fields)
+}
+
+func (o ownerRef) remap(args []*expression) ownerRef {
+	if o.slot < 0 || o.slot >= len(args) {
+		return invalidOwner()
+	}
+	base := ownerFromRef(args[o.slot])
+	if !base.valid() {
+		return invalidOwner()
+	}
+	fields := make([]string, 0, len(base.fields)+len(o.fields))
+	fields = append(fields, base.fields...)
+	fields = append(fields, o.fields...)
+	return ownerRef{root: base.root, slot: base.slot, fields: fields}
+}
+
+func (o ownerRef) label() string {
+	if !o.valid() {
+		return "Test"
+	}
+	base := o.root
+	if base == "" {
+		base = "Test"
+	}
+	if len(o.fields) == 0 {
+		return base
+	}
+	return base + "." + strings.Join(o.fields, ".")
+}
+
+func ownerSliceContains(list []ownerRef, target ownerRef) bool {
+	for _, o := range list {
+		if o.equal(target) {
+			return true
+		}
+	}
+	return false
+}
 
 type declUniversal struct {
 	span    Span
 	op      string
 	negated bool
 	field   string
-	owner   string
+	owner   ownerRef
 }
 
 var checkClosureFields = map[string]bool{
@@ -27,28 +97,23 @@ var checkClosureFields = map[string]bool{
 // compiler-owned `require_complete` guard when `about` is declared.
 func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
 	reg := b.c.reg
-	hasTestRoot := false
-	for _, rt := range b.root {
-		if rt == "Test" {
-			hasTestRoot = true
-			break
-		}
-	}
-	if hasTestRoot && reg.Fields["Test"]["unknowns"] == "[]Unknown" {
+	if reg.Fields["Test"]["unknowns"] == "[]Unknown" {
 		slotTypes := make([]string, 8)
 		if sel.slot >= 0 && sel.slot < len(slotTypes) {
 			slotTypes[sel.slot] = typ
 		}
+		testOwner := ownerRef{root: "test", slot: -1}
 		universals := findDeclarationUniversals(b.c, b.root, slotTypes, sel.args[1], false, map[string]bool{})
 		for _, u := range universals {
 			needsDecl := !checkClosureFields[u.field]
-			ok := u.owner == "test" && (r.About == "declaration" || (!needsDecl && r.About == "checks"))
+			isRootTest := b.root["test"] == "Test" && u.owner.equal(testOwner)
+			ok := isRootTest && (r.About == "declaration" || (!needsDecl && r.About == "checks"))
 			if !ok {
 				desc := u.op
 				if u.negated {
 					desc = "negated " + u.op
 				}
-				if b.root["test"] == "Test" && u.owner == "test" {
+				if isRootTest {
 					want := "about: declaration"
 					if !needsDecl {
 						want = "about: checks or about: declaration"
@@ -58,15 +123,12 @@ func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, 
 					}
 					panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " requires " + want})
 				}
-				owner := u.owner
-				if owner == "" {
-					owner = "Test"
-				}
-				want := "complete: [declaration, " + owner + "]"
+				label := u.owner.label()
+				want := "complete: [declaration, " + label + "]"
 				if !needsDecl {
-					want = "complete: [checks, " + owner + "] or " + want
+					want = "complete: [checks, " + label + "] or " + want
 				}
-				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " (" + owner + ") requires " + want})
+				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " (" + label + ") requires " + want})
 			}
 		}
 	}
@@ -83,29 +145,23 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 	var out []declUniversal
 	switch e.op {
 	case "all":
-		var checksGuarded, declGuarded map[string]bool
+		var checksGuarded, declGuarded []ownerRef
 		if !neg {
 			for _, a := range e.args {
-				if a == nil || a.completeOwner == "" {
+				if a == nil || !a.completeOwner.valid() {
 					continue
 				}
 				switch a.completeScope {
 				case "checks":
-					if checksGuarded == nil {
-						checksGuarded = map[string]bool{}
-					}
-					checksGuarded[a.completeOwner] = true
+					checksGuarded = append(checksGuarded, a.completeOwner)
 				case "declaration":
-					if declGuarded == nil {
-						declGuarded = map[string]bool{}
-					}
-					declGuarded[a.completeOwner] = true
+					declGuarded = append(declGuarded, a.completeOwner)
 				}
 			}
 		}
 		for _, a := range e.args {
 			for _, u := range findDeclarationUniversals(c, rootTypes, slotTypes, a, neg, seen) {
-				if declGuarded[u.owner] || (checksGuarded[u.owner] && checkClosureFields[u.field]) {
+				if ownerSliceContains(declGuarded, u.owner) || (ownerSliceContains(checksGuarded, u.owner) && checkClosureFields[u.field]) {
 					continue
 				}
 				out = append(out, u)
@@ -131,11 +187,16 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		}
 		from := e.args[0]
 		rootType := refRootType(rootTypes, slotTypes, from)
-		if rootType == "Test" && len(from.fields) >= 1 && from.fields[0] != "unknowns" {
-			isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
-			if isUniv {
-				owner := refOwnerKey(&expression{op: "ref", name: from.name, slot: from.slot})
-				out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: from.fields[0], owner: owner})
+		if len(from.fields) >= 1 {
+			ownerFields := from.fields[:len(from.fields)-1]
+			ownerType := resolveFieldType(c.reg, rootType, ownerFields)
+			field := from.fields[len(from.fields)-1]
+			if ownerType == "Test" && field != "unknowns" {
+				isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
+				if isUniv {
+					owner := ownerRef{root: from.name, slot: from.slot, fields: slices.Clone(ownerFields)}
+					out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: field, owner: owner})
+				}
 			}
 		}
 		// Recurse into quantifier body with item binding type.
@@ -165,48 +226,26 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		}
 		sub := findDeclarationUniversals(c, nil, childSlots, predBody, neg, seen)
 		delete(seen, e.name)
-		// Remap each child parameter slot owner (e.g. "#0") back to the caller's
-		// actual argument owner key so caller-side guards bind to the right Test
-		// and distinct calls never collide on "#0".
+		// Remap each child parameter owner back to the caller's actual argument
+		// reference, preserving any nested field suffix (e.g. #0.before -> change.before).
 		for _, u := range sub {
 			u.span = e.span
-			if idx, ok := slotIndexFromKey(u.owner); ok && idx < len(e.args) {
-				u.owner = refOwnerKey(e.args[idx])
-			} else {
-				u.owner = ""
-			}
+			u.owner = u.owner.remap(e.args)
 			out = append(out, u)
 		}
 	}
 	return out
 }
 
-func slotIndexFromKey(k string) (int, bool) {
-	if !strings.HasPrefix(k, "#") {
-		return 0, false
+func resolveFieldType(reg Registry, rootType string, fields []string) string {
+	cur := rootType
+	for _, f := range fields {
+		cur = reg.Fields[cur][f]
+		if cur == "" {
+			return ""
+		}
 	}
-	n, err := strconv.Atoi(k[1:])
-	if err != nil || n < 0 {
-		return 0, false
-	}
-	return n, true
-}
-
-func refOwnerKey(e *expression) string {
-	if e == nil || e.op != "ref" {
-		return ""
-	}
-	var b strings.Builder
-	if e.slot >= 0 {
-		fmt.Fprintf(&b, "#%d", e.slot)
-	} else {
-		b.WriteString(e.name)
-	}
-	for _, f := range e.fields {
-		b.WriteByte('.')
-		b.WriteString(f)
-	}
-	return b.String()
+	return cur
 }
 
 func refRootType(rootTypes map[string]string, slotTypes []string, ref *expression) string {
@@ -279,7 +318,7 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 			op:            "none",
 			name:          "$u",
 			completeScope: "checks",
-			completeOwner: refOwnerKey(testRef),
+			completeOwner: ownerFromRef(testRef),
 			span:          sp,
 			slot:          uSlot,
 			args: []*expression{
@@ -310,7 +349,7 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 			op:            "none",
 			name:          "$u",
 			completeScope: "declaration",
-			completeOwner: refOwnerKey(testRef),
+			completeOwner: ownerFromRef(testRef),
 			span:          sp,
 			slot:          uSlot,
 			args:          []*expression{unknownsRef, {op: "any", span: sp, args: extents}},

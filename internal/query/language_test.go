@@ -16,13 +16,14 @@ func aboutCompletenessRegistry() Registry {
 		},
 		Fields: map[string]map[string]string{
 			"Test":    {"values": "[]Value", "checks": "[]Check", "operations": "[]Value", "unknowns": "[]Unknown"},
+			"Change":  {"before": "Test", "after": "Test"},
 			"Value":   {"dependencies": "[]Value"},
 			"Check":   {"operands": "[]Value"},
 			"Unknown": {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
 			"test":   {"test": "Test"},
-			"change": {"before": "Test", "after": "Test"},
+			"change": {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{
 			"checked":         {"Value"},
@@ -1175,6 +1176,65 @@ rules:
         all:
           - complete: [checks, after]
           - call: [p.no_weak, after]
+`,
+		},
+		{
+			name: "nested Change parameter: change.before guard cannot discharge p(change) over change.after.checks",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.after_no_weak
+    params: [{ch: Change}]
+    where:
+      none:
+        from: ch.after.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_NESTED_CHANGE_MISMATCH
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, change.before]
+          - call: [p.after_no_weak, change]
+`,
+			wantErr: "declaration-wide none over Test.checks (change.after) requires complete: [checks, change.after]",
+		},
+		{
+			name: "nested Change parameter: change.after guard discharges p(change) over change.after.checks",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.after_no_weak
+    params: [{ch: Change}]
+    where:
+      none:
+        from: ch.after.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_NESTED_CHANGE_OK
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, change.after]
+          - call: [p.after_no_weak, change]
 `,
 		},
 	} {
