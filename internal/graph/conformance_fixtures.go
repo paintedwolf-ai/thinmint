@@ -699,4 +699,3 @@ TEST(RowTest, Single) {
 	fillUnsupportedConformanceCells(cells, conventions)
 	return cells
 }
-

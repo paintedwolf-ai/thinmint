@@ -144,7 +144,6 @@ func cloneSurfaceCapabilities(src map[string]CapabilityStatus) map[string]Capabi
 	return maps.Clone(src)
 }
 
-
 type ConformanceKey struct {
 	Capability string
 	Surface    string
@@ -739,4 +738,3 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 }
-
