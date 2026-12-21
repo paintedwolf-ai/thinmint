@@ -173,7 +173,7 @@ func rustAdapter() *adapter {
 				return false
 			},
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
-				t.iterSource, t.iterBound = s.rustIter(n)
+				t.iterSource, t.iterBound = rustIter(s, n)
 				if kind(fn) != "field_expression" {
 					return
 				}

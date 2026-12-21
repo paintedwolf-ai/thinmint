@@ -326,7 +326,7 @@ func (s source) enclosingBound(loop *node, name string) string {
 // Resolve cardinality-preserving Rust iterator views on a named fixture,
 // constant range, array literal or string literal. Leave the call itself
 // intact for dependency and effect analysis.
-func (s source) rustIter(n *node) (string, cardinality) {
+func rustIter(s source, n *node) (string, cardinality) {
 	seen := false
 	for depth := 0; depth < 8 && kind(n) == "call_expression"; depth++ {
 		fn := field(n, "function")
@@ -378,7 +378,7 @@ func (s source) rustIter(n *node) (string, cardinality) {
 
 // Resolve cardinality-preserving .map chains on a JS/TS array literal, local
 // binding or enclosing const.
-func (s source) jsMapSource(n *node) (string, cardinality) {
+func jsMapSource(s source, n *node) (string, cardinality) {
 	seen := false
 	root := n
 	for depth := 0; depth < 8 && kind(root) == "call_expression"; depth++ {
