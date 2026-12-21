@@ -57,7 +57,13 @@ func webHookScope(call *node) (*node, bool) {
 	return nil, conditional
 }
 
-func (s source) webIndex(root *node) {
+// webBindingIndex builds and queries lexical bindings for JS/TS/TSX modules.
+type webBindingIndex struct {
+	s source
+}
+
+func (wb webBindingIndex) index(root *node) {
+	s := wb.s
 	w := &webFile{names: map[webKey]webBinding{}, hooks: map[uintptr][]webHook{}}
 	s.bindings.web = w
 	var declare func(*node, *node, webBinding)
@@ -234,7 +240,8 @@ func (s source) webLookup(n *node) (webKey, webBinding, bool) {
 	return webKey{}, webBinding{}, false
 }
 
-func (s source) webRequireModule(n *node, depth int) (string, bool) {
+func (wb webBindingIndex) requireModule(n *node, depth int) (string, bool) {
+	s := wb.s
 	if kind(n) != "call_expression" || depth > 8 {
 		return "", false
 	}
@@ -255,7 +262,7 @@ func (s source) webRole(n *node, depth int) string {
 	}
 	if kind(n) == "member_expression" {
 		obj, prop := field(n, "object"), s.text(field(n, "property"))
-		if mod, ok := s.webRequireModule(obj, depth+1); ok {
+		if mod, ok := (webBindingIndex{s}).requireModule(obj, depth+1); ok {
 			return s.fw.Export(s.lang, fw.Import, mod, prop)
 		}
 		if s.webRole(obj, depth+1) == "chai" {
@@ -281,7 +288,7 @@ func (s source) webRole(n *node, depth int) string {
 		return ""
 	}
 	if b.prop != "" {
-		if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+		if mod, ok := (webBindingIndex{s}).requireModule(b.value, depth+1); ok {
 			return s.fw.Export(s.lang, fw.Import, mod, b.prop)
 		}
 		if s.webRole(b.value, depth+1) == "chai" {
@@ -289,7 +296,7 @@ func (s source) webRole(n *node, depth int) string {
 		}
 		return ""
 	}
-	if mod, ok := s.webRequireModule(b.value, depth+1); ok {
+	if mod, ok := (webBindingIndex{s}).requireModule(b.value, depth+1); ok {
 		if role := s.fw.Export(s.lang, fw.Import, mod, "default"); role != "" {
 			return role
 		}

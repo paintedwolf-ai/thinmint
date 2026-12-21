@@ -31,9 +31,6 @@ func swiftAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       unsupportedCapability("no built-in Swift mock framework table"),
 		},
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
 
 		params: func(s source, n *node) []string {
 			return swiftFuncParams(s, n)
@@ -58,61 +55,6 @@ func swiftAdapter() *adapter {
 				out[mod] = mod + "\x00*"
 			}
 			return out
-		},
-
-		frameworkLabels: swiftFrameworkLabels,
-
-		initBuilder: func(b *builder, root *node) {
-			b.swiftImports = b.buildSwiftImports(root)
-			if b.tests {
-				b.swiftTypes = b.swiftTypeIndex(root)
-			}
-		},
-
-		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-			b.swiftPrepareTest(u, n)
-		},
-
-		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
-			return b.swiftDeclaredRows(u, n)
-		},
-
-		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
-			return b.swiftSetupScope(u, n)
-		},
-
-		postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, bodyEvents []event) []event {
-			return b.swiftPostLowerTest(u, n, bodyEvents)
-		},
-
-		enterScope: func(b *builder, _ *node) {
-			b.localShadow = b.shadow
-		},
-
-		leaveScope: func(b *builder, prev map[string]bool) {
-			b.localShadow = prev
-		},
-
-		loopParts: func(_ *builder, n *node) (*node, *node) {
-			if kind(n) == "for_statement" {
-				item := field(n, "item")
-				if kind(item) == "pattern" {
-					if id := field(item, "bound_identifier"); id != nil {
-						item = id
-					}
-				}
-				return item, field(n, "collection")
-			}
-			return nil, nil
-		},
-
-		loopIteratesItems: func(_ source, n *node) bool {
-			return kind(n) == "for_statement"
-		},
-
-		catchClause: swiftCatchClause,
-		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-			return b.swiftLowerCall(u, n, add)
 		},
 
 		resolveDef: func(p *program, caller *unit, name string) *unit {
@@ -143,6 +85,70 @@ func swiftAdapter() *adapter {
 
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "member" && (v.Name == "localizedDescription" || v.Name == "description") && len(v.Args) == 1 && v.Args[0] == source
+		},
+		adapterFlags: adapterFlags{
+			unwrapCast:      true,
+			skipDirectCall:  true,
+			receiverMethods: true,
+		},
+		moduleHooks: moduleHooks{
+
+			frameworkLabels: swiftFrameworkLabels,
+
+			initBuilder: func(b *builder, root *node) {
+				b.swiftImports = b.buildSwiftImports(root)
+				if b.tests {
+					b.swiftTypes = b.swiftTypeIndex(root)
+				}
+			},
+
+			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+				b.swiftPrepareTest(u, n)
+			},
+
+			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+				return b.swiftDeclaredRows(u, n)
+			},
+
+			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+				return b.swiftSetupScope(u, n)
+			},
+
+			postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, bodyEvents []event) []event {
+				return b.swiftPostLowerTest(u, n, bodyEvents)
+			},
+
+			enterScope: func(b *builder, _ *node) {
+				b.localShadow = b.shadow
+			},
+
+			leaveScope: func(b *builder, prev map[string]bool) {
+				b.localShadow = prev
+			},
+		},
+		loweringHooks: loweringHooks{
+
+			loopParts: func(_ *builder, n *node) (*node, *node) {
+				if kind(n) == "for_statement" {
+					item := field(n, "item")
+					if kind(item) == "pattern" {
+						if id := field(item, "bound_identifier"); id != nil {
+							item = id
+						}
+					}
+					return item, field(n, "collection")
+				}
+				return nil, nil
+			},
+
+			loopIteratesItems: func(_ source, n *node) bool {
+				return kind(n) == "for_statement"
+			},
+
+			catchClause: swiftCatchClause,
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				return b.swiftLowerCall(u, n, add)
+			},
 		},
 	}
 }
