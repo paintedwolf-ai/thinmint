@@ -261,6 +261,156 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 	}
 }
 
+func TestUnknownReachUncertaintyAndSupportsSafety(t *testing.T) {
+	// 1. Unresolved dependency on the unknown's own reach (mark walk):
+	//    Supports must withhold (false), unknown_reaches must return Unknown,
+	//    and facts attribution must NOT treat uncertain as a definite hit.
+	unkReachDep := &graph.Value{Kind: "ident", Name: "u_reach", Unknown: true}
+	reachedVal := &graph.Value{Kind: "op", Name: "+", Deps: []*graph.Value{unkReachDep}}
+	knownTarget := &graph.Value{Kind: "call", Name: "known"}
+	uMarkUnk := &graph.Unknown{Reason: "opaque call", Extent: graph.CallExtent, Reach: []*graph.Value{reachedVal}}
+	tMark := &graph.Test{Name: "t_mark", Lang: "py", Values: []*graph.Value{unkReachDep, reachedVal, knownTarget}, Unknowns: []*graph.Unknown{uMarkUnk}}
+	if tMark.Supports(knownTarget) {
+		t.Fatal("Supports must not affirm a closed claim when unknown's reach has an unknown dependency")
+	}
+	if tMark.Reached(knownTarget) {
+		t.Fatal("Reached must not report a definite hit for an uncertain mark traversal")
+	}
+	aMark := newArena()
+	aMark.wrap(tMark)
+	if got := aMark.fact("unknown_reaches", []any{aMark.wrap(uMarkUnk), aMark.wrap(knownTarget)}); got != query.Unknown {
+		t.Fatalf("unknown_reaches with unknown mark dep = %s, want Unknown", got)
+	}
+	if valueAffectedByUnknown(aMark, knownTarget, uMarkUnk) {
+		t.Fatal("facts attribution must not treat uncertain reach as a definite hit")
+	}
+
+	// 2. Unresolved dependency on the target (dep walk):
+	unkTargetDep := &graph.Value{Kind: "ident", Name: "u_tgt", Unknown: true}
+	targetWithUnk := &graph.Value{Kind: "op", Name: "+", Deps: []*graph.Value{unkTargetDep}}
+	otherKnown := &graph.Value{Kind: "call", Name: "other"}
+	uDepUnk := &graph.Unknown{Reason: "opaque call", Extent: graph.CallExtent, Reach: []*graph.Value{otherKnown}}
+	tDep := &graph.Test{Name: "t_dep", Lang: "py", Values: []*graph.Value{unkTargetDep, targetWithUnk, otherKnown}, Unknowns: []*graph.Unknown{uDepUnk}}
+	if tDep.Supports(targetWithUnk) {
+		t.Fatal("Supports must not affirm a closed claim when target has an unknown dependency")
+	}
+	if !tDep.Supports(knownTarget) {
+		t.Fatal("Supports must still hold for an independent known value")
+	}
+	aDep := newArena()
+	aDep.wrap(tDep)
+	if got := aDep.fact("unknown_reaches", []any{aDep.wrap(uDepUnk), aDep.wrap(targetWithUnk)}); got != query.Unknown {
+		t.Fatalf("unknown_reaches with unknown target dep = %s, want Unknown", got)
+	}
+	if valueAffectedByUnknown(aDep, targetWithUnk, uDepUnk) {
+		t.Fatal("facts attribution must not treat uncertain dep reach as a definite hit")
+	}
+
+	// 3. Exhausted 4096-node traversal in mark walk AND in dep walk:
+	makeChain := func(n int) (*graph.Value, *graph.Value) {
+		h := &graph.Value{Kind: "ident", Name: "n0"}
+		c := h
+		for i := 0; i < n; i++ {
+			c = &graph.Value{Kind: "op", Name: "+", Deps: []*graph.Value{c}}
+		}
+		return h, c
+	}
+	_, longMarkTail := makeChain(4100)
+	uLongMark := &graph.Unknown{Reason: "opaque call", Extent: graph.CallExtent, Reach: []*graph.Value{longMarkTail}}
+	tLongMark := &graph.Test{Name: "t_long_mark", Lang: "py", Values: []*graph.Value{longMarkTail, knownTarget}, Unknowns: []*graph.Unknown{uLongMark}}
+	if tLongMark.Supports(knownTarget) {
+		t.Fatal("Supports must not affirm a closed claim when mark traversal exceeds 4096 nodes")
+	}
+	aLM := newArena()
+	aLM.wrap(tLongMark)
+	if got := aLM.fact("unknown_reaches", []any{aLM.wrap(uLongMark), aLM.wrap(knownTarget)}); got != query.Unknown {
+		t.Fatalf("unknown_reaches with 4100-node mark walk = %s, want Unknown", got)
+	}
+
+	_, longDepTail := makeChain(4100)
+	uLongDep := &graph.Unknown{Reason: "opaque call", Extent: graph.CallExtent, Reach: []*graph.Value{otherKnown}}
+	tLongDep := &graph.Test{Name: "t_long_dep", Lang: "py", Values: []*graph.Value{longDepTail, otherKnown}, Unknowns: []*graph.Unknown{uLongDep}}
+	if tLongDep.Supports(longDepTail) {
+		t.Fatal("Supports must not affirm a closed claim when dep traversal exceeds 4096 nodes")
+	}
+	aLD := newArena()
+	aLD.wrap(tLongDep)
+	if got := aLD.fact("unknown_reaches", []any{aLD.wrap(uLongDep), aLD.wrap(longDepTail)}); got != query.Unknown {
+		t.Fatalf("unknown_reaches with 4100-node dep walk = %s, want Unknown", got)
+	}
+
+	// 4. Definite hit dominates uncertainty across multiple unknowns.
+	uDefinite := &graph.Unknown{Reason: "direct call", Extent: graph.CallExtent, Reach: []*graph.Value{knownTarget}}
+	tMixed := &graph.Test{Name: "t_mixed", Lang: "py", Values: []*graph.Value{unkReachDep, reachedVal, knownTarget}, Unknowns: []*graph.Unknown{uMarkUnk, uDefinite}}
+	r, unc := tMixed.ReachedState(knownTarget)
+	if !r || unc {
+		t.Fatalf("definite hit must dominate uncertainty: got reached=%v uncertain=%v", r, unc)
+	}
+	if tMixed.Supports(knownTarget) {
+		t.Fatal("Supports must be false on definite hit")
+	}
+
+	// 5. Negation under Kleene three-valued logic (not: unknown_reaches) preserves Unknown
+	//    on unresolved dependencies and 4100-node exhausted traversals, while evaluating to
+	//    True for an independent known value and False on a definite hit.
+	plan, err := query.Compile([]query.Source{{
+		Path: "neg.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: X990
+    title: probe not reached
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        not:
+          exists:
+            from: test.unknowns
+            as: u
+            where:
+              fact: [unknown_reaches, u, item.subject]
+    witness: source_span
+    risk: probe
+    advice: probe
+`),
+	}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	evalNotReached := func(gt *graph.Test, subj *graph.Value) query.Truth {
+		t.Helper()
+		gt.Checks = []*graph.Check{{Kind: "equal", Operands: []*graph.Value{subj}}}
+		ar := newArena()
+		tn := ar.wrap(gt)
+		tr := plan.TraceRule("X990", map[string]any{"test": tn}, ar.fact)
+		if len(tr.Bindings) != 1 {
+			t.Fatalf("%s: expected 1 binding, got %d", gt.Name, len(tr.Bindings))
+		}
+		return tr.Bindings[0].Truth
+	}
+	if got := evalNotReached(tMark, knownTarget); got != query.Unknown {
+		t.Fatalf("not(reached) with unknown mark dep = %s, want Unknown", got)
+	}
+	if got := evalNotReached(tDep, targetWithUnk); got != query.Unknown {
+		t.Fatalf("not(reached) with unknown target dep = %s, want Unknown", got)
+	}
+	if got := evalNotReached(tDep, knownTarget); got != query.True {
+		t.Fatalf("not(reached) with independent known value = %s, want True", got)
+	}
+	if got := evalNotReached(tLongMark, knownTarget); got != query.Unknown {
+		t.Fatalf("not(reached) with 4100-node mark walk = %s, want Unknown", got)
+	}
+	if got := evalNotReached(tLongDep, longDepTail); got != query.Unknown {
+		t.Fatalf("not(reached) with 4100-node dep walk = %s, want Unknown", got)
+	}
+	if got := evalNotReached(tMixed, knownTarget); got != query.False {
+		t.Fatalf("not(reached) with definite hit = %s, want False", got)
+	}
+}
+
 func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 	r := Registry()
 	if err := ValidateRegistryClasses(r); err != nil {

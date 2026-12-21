@@ -144,8 +144,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(jointPath(v))
-		case "closed_checks":
-			return truth(v.ChecksClosed())
 		case "on_modeled_path":
 			chk, _ := other.(*graph.Check)
 			onPath, known := v.OnModeledPath(chk)
@@ -516,6 +514,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	}
 	if name == "ambient" {
 		return truth(v.Ambient)
+	}
+	if name == "testing_handle" {
+		return truth(v.IsTestingHandle())
 	}
 	if v.Unknown {
 		return query.Unknown

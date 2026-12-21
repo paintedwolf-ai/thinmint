@@ -100,7 +100,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
-	add(FactClassPrimitive, "closed_checks skipped has_subtests", "Test")
+	add(FactClassPrimitive, "skipped has_subtests", "Test")
 	add(FactClassDerivable, "joint_path lenient_mark", "Test")
 
 	// Check facts.
@@ -121,7 +121,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal member_call size member used collection null_literal nullable_lookup", "Value")
-	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient", "Value")
+	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient testing_handle", "Value")
 	add(FactClassDerivable, "double_derived", "Value")
 	add(FactClassPrimitive, "same_value same_view message_of", "Value", "Value")
 	add(FactClassDerivable, "projects_from identity_projection", "Value", "Value")
@@ -295,6 +295,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "interactions", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
 	doc("ambient", qValue, "value_flow", "Value reads an ambient environment variable or platform flag.", "never")
+	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
 	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
 	doc("collection", qValue, "value_flow", "Value has statically established collection/list/array type.", "never")
@@ -337,7 +338,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("verifies_invocation", qEffect, "interactions", "Interaction check verifies that the given operation or mock was called.", "never")
 
 	// What is not known
-	doc("closed_checks", qUnknown, "declarations", "All checks in the test are closed (no unresolved calls or dynamic constructs can hide assertions).", "never")
 	doc("observations_complete", qUnknown, "value_flow", "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
 	doc("unknown_extent", qUnknown, "declarations", "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
 	doc("unknown_reaches", qUnknown, "value_flow", "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")

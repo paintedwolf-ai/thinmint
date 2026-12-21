@@ -135,7 +135,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [check.vacuous, item]
       - every:
           from: test.checks
@@ -173,7 +173,7 @@ rules:
     as: route
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - call: [path.early_return, route]
       - fact: [ambient, route.guard]
@@ -295,7 +295,7 @@ rules:
     where:
       all:
       - fact: [production, op]
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - exists:
           from: op.results
           as: res

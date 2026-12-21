@@ -13,6 +13,23 @@ predicates:
             - fact: [unknown_extent, unknown, construct]
             - fact: [unknown_extent, unknown, declaration]
 
+  - name: test.closed_checks
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.unknowns
+        as: unknown
+        where:
+          any:
+            - fact: [unknown_extent, unknown, construct]
+            - fact: [unknown_extent, unknown, declaration]
+            - exists:
+                from: unknown.reach
+                as: value
+                where:
+                  not:
+                    fact: [testing_handle, value]
+
   - name: test.reached
     params: [{suite_case: Test}, {value: Value}]
     where:

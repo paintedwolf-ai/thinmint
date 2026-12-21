@@ -621,6 +621,9 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 			return
 		}
 		touched[x] = true
+		if x.Unknown {
+			uncertain = true
+		}
 		for _, d := range x.Deps {
 			mark(d)
 		}
@@ -653,27 +656,47 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 	return false, uncertain
 }
 
-// Reached reports whether a call or variable unknown may have touched v.
-// An unknown touches the values it reaches and anything reachable from
-// them, and v is reached when it depends on a touched value. Construct and
-// declaration unknowns act on paths and the whole declaration instead.
-func (t *Test) Reached(v *Value) bool {
+// ReachedState reports whether any call or variable unknown definitely reaches
+// v, or whether reachability is uncertain due to an unknown intermediate value
+// or traversal bound. A definite hit dominates uncertainty.
+func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
 	for _, u := range t.Unknowns {
-		if reached, _ := u.Reaches(v); reached {
-			return true
+		r, unc := u.Reaches(v)
+		if r {
+			return true, false
+		}
+		if unc {
+			uncertain = true
 		}
 	}
-	return false
+	return false, uncertain
+}
+
+// Reached reports whether a call or variable unknown definitely touched v.
+// Construct and declaration unknowns act on paths and the whole declaration.
+func (t *Test) Reached(v *Value) bool {
+	reached, _ := t.ReachedState(v)
+	return reached
 }
 
 // Supports reports whether claims about every check on v can hold: no
 // construct or declaration unknown, and no call or variable unknown reaches
-// v or anything it depends on.
+// or has uncertain reachability to v.
 func (t *Test) Supports(v *Value) bool {
 	if v == nil {
 		return !t.Incomplete()
 	}
-	return t.Widest() <= VariableExtent && !t.Reached(v)
+	if t.Widest() > VariableExtent {
+		return false
+	}
+	reached, uncertain := t.ReachedState(v)
+	return !reached && !uncertain
+}
+
+// IsTestingHandle reports whether v is a resolved framework testing handle
+// (such as *testing.T or *testing.TB in Go).
+func (v *Value) IsTestingHandle() bool {
+	return v != nil && v.testingHandle
 }
 
 // ChecksClosed reports whether no unknown can hold a check on a value under

@@ -10,7 +10,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [check.affirmative, item]
       - exists:
           from: test.loops

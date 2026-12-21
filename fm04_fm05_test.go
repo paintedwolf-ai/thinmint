@@ -91,14 +91,20 @@ def test_unresolved_consumer_control():
     res = compute(6)
     unknown_consumer(res == 7)
 
+def test_meaningful_consumer_control():
+    res = compute(6)
+    ok = (res == 7)
+    if not ok:
+        raise AssertionError("mismatch")
+
 def test_active_check_control():
     res = compute(6)
     assert res == 7
 `,
 	}
 	rep := scanTempFiles(t, files, "T408")
-	if rep.Run.Tests != 3 {
-		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
+	if rep.Run.Tests != 4 {
+		t.Fatalf("expected 4 discovered tests, got %d", rep.Run.Tests)
 	}
 	flagged := map[string]bool{}
 	for _, g := range rep.Groups {
@@ -113,6 +119,9 @@ def test_active_check_control():
 	}
 	if flagged["test_unresolved_consumer_control"] {
 		t.Fatalf("T408 must not flag test_unresolved_consumer_control (value flows to unresolved call)")
+	}
+	if flagged["test_meaningful_consumer_control"] {
+		t.Fatalf("T408 must not flag test_meaningful_consumer_control (comparison flows to branch failure)")
 	}
 	if flagged["test_active_check_control"] {
 		t.Fatalf("T408 must not flag test_active_check_control (active assertion)")
@@ -374,8 +383,7 @@ rules:
 
 func TestFM05UnknownReachAlignment(t *testing.T) {
 	// Verify Go (Test.Reached / Supports), YAML (test.reached / unknown_reaches),
-	// and thinmint facts (entity Unknowns attribution) agree across all 5 cases
-	// required by 120-unknown-reach.md:
+	// and thinmint facts (entity Unknowns attribution) agree across:
 	// 1. shared mutable binding (unknown receives projection box.a, rule checks box.b)
 	// 2. independent receiver (free.mutate() vs box.size)
 	// 3. shared literal (c = "ok"; unknown(wrap(c)) vs other(c))
@@ -501,5 +509,231 @@ rules:
 				t.Errorf("facts narrow unknown attribution for %q = %v, want %v", tc.subjectSubstr, hasNarrowAttr, tc.wantFactsAttr)
 			}
 		})
+	}
+}
+
+func TestFM05ClosedChecksControls(t *testing.T) {
+	// Verify test.closed_checks across:
+	// (a) handle alone (note(t, "ok")) -> True
+	// (b) handle + tested value (helper(t, got)) -> False (proven failure)
+	// (c) unrelated receiver (free.mutate()) -> False (non-handle unknown may hold checks)
+	// (d) construct unknown (goroutine) -> False (proven failure)
+	ruleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: X997
+    title: probe test.closed_checks
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [test.closed_checks, test]
+    witness: source_span
+    risk: probe
+    advice: probe
+`
+	ruleDir := t.TempDir()
+	rulePath := filepath.Join(ruleDir, "probe_closed.yaml")
+	if err := os.WriteFile(rulePath, []byte(ruleYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probePlan, err := compile(rulePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		file     string
+		testName string
+		src      string
+		want     query.Truth
+	}{
+		{
+			name:     "handle_alone",
+			file:     "handle_test.go",
+			testName: "TestHandleAlone",
+			src:      "package p\nimport \"testing\"\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.True,
+		},
+		{
+			name:     "handle_plus_tested_value",
+			file:     "handle_val_test.go",
+			testName: "TestHandlePlusValue",
+			src:      "package p\nimport \"testing\"\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.False,
+		},
+		{
+			name:     "unrelated_receiver",
+			file:     "unrelated_recv.test.ts",
+			testName: "unrelated_recv",
+			src:      "test('unrelated_recv', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
+			want:     query.False,
+		},
+		{
+			name:     "construct_unknown",
+			file:     "construct_closed_test.go",
+			testName: "TestConstructClosed",
+			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.False,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			initFactTestRepo(t, map[string]string{tc.file: tc.src})
+			why, err := engine.ExplainRule(probePlan, engine.Options{}, "X997", tc.file+"::"+tc.testName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(why.Bindings) != 1 {
+				t.Fatalf("expected 1 check binding, got %d", len(why.Bindings))
+			}
+			if got := why.Bindings[0].Truth; got != tc.want {
+				t.Errorf("%s: test.closed_checks = %s, want %s", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFM05ObservationsCompleteAttributionAndNegation(t *testing.T) {
+	// Verify:
+	// 1. observations_complete(op) returns Unknown when an opaque helper consumes op's result,
+	//    AND not(observations_complete(op)) also returns Unknown (Kleene negation preserved).
+	// 2. Clean control returns True (and not -> False).
+	// 3. thinmint facts attributes the responsible opaque helper's Unknown (with source line)
+	//    directly to the affected Operation entity.
+	posRule := `schema: thinmint.rules/v1
+rules:
+  - id: X996
+    title: probe observations_complete
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - fact: [observations_complete, op]
+    witness: effect_trace
+    risk: probe
+    advice: probe
+`
+	negRule := `schema: thinmint.rules/v1
+rules:
+  - id: X995
+    title: probe not observations_complete
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - not:
+              fact: [observations_complete, op]
+    witness: effect_trace
+    risk: probe
+    advice: probe
+`
+	ruleDir := t.TempDir()
+	posPath := filepath.Join(ruleDir, "pos.yaml")
+	negPath := filepath.Join(ruleDir, "neg.yaml")
+	if err := os.WriteFile(posPath, []byte(posRule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(negPath, []byte(negRule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	posPlan, err := compile(posPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	negPlan, err := compile(negPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files := map[string]string{
+		"prod.py": `def compute(x):
+    return x + 1
+`,
+		"test_obs_complete.py": `from prod import compute
+
+def test_opaque_consumer():
+    res = compute(1)
+    opaque_check(res)
+    assert res is not None
+
+def test_clean_consumer():
+    res = compute(1)
+    assert res == 2
+`,
+	}
+	initFactTestRepo(t, files)
+
+	findOpTruth := func(rep *engine.WhyNotReport, label string) query.Truth {
+		for _, b := range rep.Bindings {
+			if strings.Contains(b.Label, label) {
+				return b.Truth
+			}
+		}
+		t.Fatalf("operation %q not found in WhyNotReport bindings for %s", label, rep.Test)
+		return query.False
+	}
+
+	posOpaque, err := engine.ExplainRule(posPlan, engine.Options{}, "X996", "test_obs_complete.py::test_opaque_consumer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	negOpaque, err := engine.ExplainRule(negPlan, engine.Options{}, "X995", "test_obs_complete.py::test_opaque_consumer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := findOpTruth(posOpaque, "compute"); got != query.Unknown {
+		t.Fatalf("opaque consumer: observations_complete(compute) = %s, want Unknown", got)
+	}
+	if got := findOpTruth(negOpaque, "compute"); got != query.Unknown {
+		t.Fatalf("opaque consumer: not(observations_complete(compute)) = %s, want Unknown", got)
+	}
+
+	posClean, err := engine.ExplainRule(posPlan, engine.Options{}, "X996", "test_obs_complete.py::test_clean_consumer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	negClean, err := engine.ExplainRule(negPlan, engine.Options{}, "X995", "test_obs_complete.py::test_clean_consumer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := findOpTruth(posClean, "compute"); got != query.True {
+		t.Fatalf("clean consumer: observations_complete(compute) = %s, want True", got)
+	}
+	if got := findOpTruth(negClean, "compute"); got != query.False {
+		t.Fatalf("clean consumer: not(observations_complete(compute)) = %s, want False", got)
+	}
+
+	// Verify thinmint facts shows the responsible opaque_check Unknown site (line 5) on Operation compute.
+	frep, err := engine.InspectFacts(engine.Options{}, "test_obs_complete.py::test_opaque_consumer", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attributed bool
+	for _, e := range frep.Entities {
+		if e.Kind == "Operation" && strings.Contains(e.Label, "compute") {
+			for _, u := range e.Unknowns {
+				if u.Span.Line == 5 && u.Reason != "" {
+					attributed = true
+				}
+			}
+		}
+	}
+	if !attributed {
+		t.Fatalf("expected thinmint facts to attribute opaque_check (line 5) unknown to Operation compute, entities=%+v", frep.Entities)
 	}
 }

@@ -126,9 +126,6 @@ def test_unresolved():
 	if len(typeRep.Unknowns) != 0 {
 		t.Fatalf("expected cross-file helper.compute to resolve cleanly with 0 unknowns, got %+v", typeRep.Unknowns)
 	}
-	if tr, ok := findEntityFact(typeRep, "Test", "closed_checks", ""); !ok || tr != query.True {
-		t.Fatalf("expected closed_checks=true, got %q (%v)", tr, ok)
-	}
 	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "type"); !ok || tr != query.True {
 		t.Fatalf("expected check_kind(type)=true, got %q (%v)", tr, ok)
 	}

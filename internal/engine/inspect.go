@@ -494,6 +494,9 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
 			}
+			if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+				add(u)
+			}
 		case *graph.Value:
 			if valueAffectedByUnknown(a, v, u) {
 				add(u)
@@ -1332,6 +1335,8 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 			}
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
+				add(u)
+			} else if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
 				add(u)
 			} else {
 				for _, res := range v.Results {

@@ -106,18 +106,8 @@ rules:
     as: item
     where:
       all:
-      - call: [value.unobserved, test, item]
-      - none:
-          from: test.operations
-          as: op
-          where:
-            exists:
-              from: op.arguments
-              as: arg
-              where:
-                call: [value.depends_on, arg, item]
       - not:
-          fact: [used, item]
+          call: [value.used, test, item]
   witness: source_span
   risk: The row varies an unused input.
   advice: Exercise the parameter in the behavior.

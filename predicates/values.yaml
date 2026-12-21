@@ -55,3 +55,34 @@ predicates:
         as: result
         where:
           call: [value.depends_on, value, result]
+
+  - name: value.used
+    params: [{suite_case: Test}, {value: Value}]
+    where:
+      any:
+        - fact: [used, value]
+        - exists:
+            from: suite_case.checks
+            as: check
+            where:
+              any:
+                - call: [value.observes, check, value]
+                - exists:
+                    from: check.controls
+                    as: ctrl
+                    where:
+                      call: [value.depends_on, ctrl, value]
+        - exists:
+            from: suite_case.operations
+            as: op
+            where:
+              exists:
+                from: op.arguments
+                as: arg
+                where:
+                  call: [value.depends_on, arg, value]
+        - exists:
+            from: suite_case.flows
+            as: edge
+            where:
+              fact: [same, edge.from, value]

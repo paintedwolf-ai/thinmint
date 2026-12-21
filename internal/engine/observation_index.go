@@ -19,8 +19,15 @@ type constraintObservation struct {
 	uncertain        bool
 }
 type operationInsight struct {
-	observations []*constraintObservation
-	complete     bool
+	observations     []*constraintObservation
+	complete         bool
+	incompleteCauses []*graph.Unknown
+}
+
+func (info *operationInsight) addCause(u *graph.Unknown) {
+	if u != nil && !slices.Contains(info.incompleteCauses, u) {
+		info.incompleteCauses = append(info.incompleteCauses, u)
+	}
 }
 
 func observationKind(c *graph.Check) string {
@@ -138,6 +145,18 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		info := b.index[op]
 		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
 			info.complete = false
+			for _, u := range t.Unknowns {
+				if u.Extent >= graph.ConstructExtent {
+					info.addCause(u)
+					continue
+				}
+				for _, r := range op.Results {
+					if reached, _ := u.Reaches(r); reached {
+						info.addCause(u)
+						break
+					}
+				}
+			}
 		}
 		if len(info.observations) == 0 {
 			if !op.Discarded {
@@ -159,25 +178,44 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 // An opaque consumer can constrain the result through an alias, a
 // projection or a transformation. Follow each uncertain input once.
 func (b *observer) opaqueUses(t *graph.Test) {
-	var queue []*graph.Value
+	byCall := map[*graph.Operation]*graph.Unknown{}
+	for _, u := range t.Unknowns {
+		if u.Call != nil {
+			byCall[u.Call] = u
+		}
+	}
+	type item struct {
+		val   *graph.Value
+		cause *graph.Unknown
+	}
+	var queue []item
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
-			queue = append(queue, v.Deps...)
+			u := byCall[v.Origin]
+			for _, d := range v.Deps {
+				queue = append(queue, item{val: d, cause: u})
+			}
 		}
 	}
 	seen := map[*graph.Value]bool{}
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
-		v := queue[0]
+		cur := queue[0]
 		queue = queue[1:]
-		if v == nil || seen[v] {
+		if cur.val == nil {
 			continue
 		}
-		seen[v] = true
-		if info := b.index[v.Origin]; info != nil {
+		if info := b.index[cur.val.Origin]; info != nil {
 			info.complete = false
+			info.addCause(cur.cause)
 		}
-		queue = append(queue, v.Deps...)
+		if seen[cur.val] {
+			continue
+		}
+		seen[cur.val] = true
+		for _, d := range cur.val.Deps {
+			queue = append(queue, item{val: d, cause: cur.cause})
+		}
 	}
 }
 

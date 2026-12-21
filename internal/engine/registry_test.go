@@ -27,7 +27,7 @@ func TestRegistryFactClassification(t *testing.T) {
 		"flow_kind":       FactClassPrimitive,
 		"unknown_extent":  FactClassPrimitive,
 		"unknown_reaches": FactClassPrimitive,
-		"closed_checks":   FactClassPrimitive,
+		"testing_handle":  FactClassPrimitive,
 	}
 	for name, want := range checks {
 		got := reg.FactDocs[name].Class
