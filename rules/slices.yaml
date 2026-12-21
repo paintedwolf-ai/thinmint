@@ -3,6 +3,7 @@ rules:
 - id: T203
   title: Fragment-only output
   scope: test
+  about: checks
   severity: low
   claim: admits
   select:
@@ -41,6 +42,7 @@ rules:
 - id: T607
   title: Membership supplied by the fixture
   scope: test
+  about: declaration
   severity: medium
   claim: admits
   select:
@@ -89,6 +91,7 @@ rules:
 - id: T614
   title: Only the input is asserted
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:

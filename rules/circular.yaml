@@ -3,6 +3,7 @@ rules:
 - id: T660
   title: Lookup supplies its own positive cases
   scope: test
+  about: checks
   severity: low
   claim: admits
   select:
@@ -29,6 +30,7 @@ rules:
 - id: T661
   title: Membership in the iterated collection
   scope: test
+  about: declaration
   severity: medium
   claim: admits
   select:

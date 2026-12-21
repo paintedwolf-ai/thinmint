@@ -3,6 +3,7 @@ rules:
 - id: T602
   title: Mock echo
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -22,6 +23,7 @@ rules:
 - id: T603
   title: Fixture field
   scope: test
+  about: declaration
   severity: low
   claim: admits
   select:
@@ -59,6 +61,7 @@ rules:
 - id: T605
   title: Copied oracle
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -72,6 +75,7 @@ rules:
 - id: T612
   title: Overwritten result
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -89,6 +93,7 @@ rules:
 - id: T613
   title: Unchecked write
   scope: test
+  about: checks
   severity: low
   claim: admits
   select:
@@ -120,6 +125,7 @@ rules:
 - id: T622
   title: Conditional bypass
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -255,6 +261,7 @@ rules:
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -286,6 +293,7 @@ rules:
 - id: T628
   title: Checks run only when a failure is caught
   scope: test
+  about: checks
   severity: medium
   claim: cannot_fail
   select:

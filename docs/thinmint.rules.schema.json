@@ -2196,6 +2196,7 @@
         "about": {
           "enum": [
             "check",
+            "checks",
             "result",
             "effect",
             "declaration"

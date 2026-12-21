@@ -1,13 +1,156 @@
 package query
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
-var validAboutScopes = []string{"check", "result", "effect", "declaration"}
+var validAboutScopes = []string{"check", "checks", "result", "effect", "declaration"}
+
+type declUniversal struct {
+	span    Span
+	op      string
+	negated bool
+	field   string
+}
+
+var checkClosureFields = map[string]bool{
+	"checks": true,
+}
+
+// compileCompleteness validates that declaration-wide universal or negated-
+// existential quantifiers (direct or nested through named predicates) are not
+// paired with a narrower `about` scope or an omitted `about`, and emits the
+// compiler-owned `require_complete` guard when `about` is declared.
+func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
+	reg := b.c.reg
+	var universals []declUniversal
+	if b.root["test"] == "Test" && reg.Fields["Test"]["unknowns"] == "[]Unknown" {
+		slotTypes := make([]string, 8)
+		if sel.slot >= 0 && sel.slot < len(slotTypes) {
+			slotTypes[sel.slot] = typ
+		}
+		universals = findDeclarationUniversals(b.c, b.root, slotTypes, sel.args[1], false, map[string]bool{})
+		for _, u := range universals {
+			needsDecl := !checkClosureFields[u.field]
+			ok := r.About == "declaration" || (!needsDecl && r.About == "checks")
+			if !ok {
+				desc := u.op
+				if u.negated {
+					desc = "negated " + u.op
+				}
+				want := "about: declaration"
+				if !needsDecl {
+					want = "about: checks or about: declaration"
+				}
+				if r.About != "" {
+					panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " cannot be guarded by about: " + r.About + "; use " + want + " or a local collection"})
+				}
+				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " requires " + want})
+			}
+		}
+	}
+	if r.About == "" {
+		return nil
+	}
+	return buildAboutGuard(b, aboutNode, r, sel, typ)
+}
+
+func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTypes []string, e *expression, neg bool, seen map[string]bool) []declUniversal {
+	if e == nil {
+		return nil
+	}
+	var out []declUniversal
+	switch e.op {
+	case "all", "any":
+		for _, a := range e.args {
+			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, a, neg, seen)...)
+		}
+	case "not":
+		if len(e.args) > 0 {
+			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, e.args[0], !neg, seen)...)
+		}
+	case "compare":
+		for _, a := range e.args {
+			if a != nil && a.op == "count" {
+				out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, a, false, seen)...)
+			}
+		}
+	case "every", "none", "exists", "count":
+		if len(e.args) < 2 {
+			return nil
+		}
+		from := e.args[0]
+		rootType := refRootType(rootTypes, slotTypes, from)
+		if rootType == "Test" && len(from.fields) >= 1 && from.fields[0] != "unknowns" {
+			isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
+			if isUniv {
+				out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: from.fields[0]})
+			}
+		}
+		// Recurse into quantifier body with item binding type.
+		nextSlots := append([]string(nil), slotTypes...)
+		if e.slot >= 0 && e.slot < len(nextSlots) {
+			nextSlots[e.slot] = refItemType(c.reg, rootType, from.fields)
+		}
+		bodyNeg := neg
+		if e.op == "none" {
+			bodyNeg = !neg
+		} else if e.op == "count" {
+			bodyNeg = false
+		}
+		out = append(out, findDeclarationUniversals(c, rootTypes, nextSlots, e.args[1], bodyNeg, seen)...)
+	case "call":
+		predBody := c.plan.predicates[e.name]
+		if predBody == nil || seen[e.name] {
+			return nil
+		}
+		seen[e.name] = true
+		sig := c.signatures[e.name]
+		childSlots := make([]string, 8)
+		for i, t := range sig {
+			if i < len(childSlots) {
+				childSlots[i] = t
+			}
+		}
+		sub := findDeclarationUniversals(c, nil, childSlots, predBody, neg, seen)
+		delete(seen, e.name)
+		// Attribute nested predicate universals to the call site so diagnostics
+		// point directly at the offending rule clause.
+		for _, u := range sub {
+			u.span = e.span
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func refRootType(rootTypes map[string]string, slotTypes []string, ref *expression) string {
+	if ref == nil {
+		return ""
+	}
+	if ref.slot >= 0 && ref.slot < len(slotTypes) {
+		return slotTypes[ref.slot]
+	}
+	if rootTypes != nil {
+		return rootTypes[ref.name]
+	}
+	return ""
+}
+
+func refItemType(reg Registry, rootType string, fields []string) string {
+	cur := rootType
+	for _, f := range fields {
+		cur = reg.Fields[cur][f]
+		if cur == "" {
+			return ""
+		}
+	}
+	return strings.TrimPrefix(cur, "[]")
+}
 
 // buildAboutGuard compiles a rule's declared `about` scope into a compiler-owned
 // completeness guard over the registry's existing unknown primitives.
-// The returned guard is wrapped in require_complete so incomplete evidence
-// yields Unknown abstention rather than definite False.
 func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
 	reg := b.c.reg
 	sp := aboutNode.Span
@@ -19,29 +162,81 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 
 	var guard *expression
 	switch r.About {
-	case "declaration":
-		if _, ok := reg.Facts["unknown_extent"]; !ok {
-			aboutNode.fail("about %q requires unknown_extent in registry", r.About)
-		}
-		uSlot := allocGuardSlot(b, aboutNode)
-		uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-		var extents []*expression
-		for _, ext := range []string{"call", "variable", "construct", "declaration"} {
-			if len(reg.Choices["UnknownExtent"]) == 0 || slices.Contains(reg.Choices["UnknownExtent"], ext) {
-				extents = append(extents, &expression{
-					op:   "fact",
-					name: "unknown_extent",
-					span: sp,
-					args: []*expression{uRef, {op: "substitute", name: ext, span: sp}},
-				})
+	case "checks":
+		if b.c.plan.predicates["test.closed_checks"] != nil {
+			testRef := &expression{op: "ref", span: sp, name: "test", slot: -1}
+			guard = &expression{op: "call", name: "test.closed_checks", span: sp, args: []*expression{testRef}}
+		} else {
+			if _, ok := reg.Facts["unknown_extent"]; !ok {
+				aboutNode.fail("about %q requires unknown_extent in registry", r.About)
+			}
+			if _, ok := reg.Facts["testing_handle"]; !ok {
+				aboutNode.fail("about %q requires testing_handle in registry", r.About)
+			}
+			if reg.Fields["Unknown"]["reach"] != "[]Value" {
+				aboutNode.fail("about %q requires Unknown.reach: []Value", r.About)
+			}
+			uSlot := allocGuardSlot(b, aboutNode)
+			vSlot := allocGuardSlot(b, aboutNode)
+			uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
+			vRef := &expression{op: "ref", span: sp, name: "$v", slot: vSlot}
+			reachRef := &expression{op: "ref", span: sp, name: "$u", fields: []string{"reach"}, slot: uSlot}
+			nonHandle := &expression{
+				op:   "exists",
+				name: "$v",
+				span: sp,
+				slot: vSlot,
+				args: []*expression{
+					reachRef,
+					{op: "not", span: sp, args: []*expression{
+						{op: "fact", name: "testing_handle", span: sp, args: []*expression{vRef}},
+					}},
+				},
+			}
+			guard = &expression{
+				op:   "none",
+				name: "$u",
+				span: sp,
+				slot: uSlot,
+				args: []*expression{
+					unknownsRef,
+					{op: "any", span: sp, args: []*expression{
+						{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "construct", span: sp}}},
+						{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "declaration", span: sp}}},
+						nonHandle,
+					}},
+				},
 			}
 		}
-		guard = &expression{
-			op:   "none",
-			name: "$u",
-			span: sp,
-			slot: uSlot,
-			args: []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
+
+	case "declaration":
+		if b.c.plan.predicates["test.complete"] != nil {
+			testRef := &expression{op: "ref", span: sp, name: "test", slot: -1}
+			guard = &expression{op: "call", name: "test.complete", span: sp, args: []*expression{testRef}}
+		} else {
+			if _, ok := reg.Facts["unknown_extent"]; !ok {
+				aboutNode.fail("about %q requires unknown_extent in registry", r.About)
+			}
+			uSlot := allocGuardSlot(b, aboutNode)
+			uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
+			var extents []*expression
+			for _, ext := range []string{"call", "variable", "construct", "declaration"} {
+				if len(reg.Choices["UnknownExtent"]) == 0 || slices.Contains(reg.Choices["UnknownExtent"], ext) {
+					extents = append(extents, &expression{
+						op:   "fact",
+						name: "unknown_extent",
+						span: sp,
+						args: []*expression{uRef, {op: "substitute", name: ext, span: sp}},
+					})
+				}
+			}
+			guard = &expression{
+				op:   "none",
+				name: "$u",
+				span: sp,
+				slot: uSlot,
+				args: []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
+			}
 		}
 
 	case "result":
