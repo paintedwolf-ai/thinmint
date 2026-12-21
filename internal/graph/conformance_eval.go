@@ -645,13 +645,18 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	"wildcard_interactions": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if c.Kind != "interaction" {
+				if c.Kind != "interaction" || len(c.Operands) < 2 {
 					continue
 				}
-				for _, op := range c.Operands {
-					if op != nil && op.Wildcard {
-						return true
+				allWild := true
+				for _, op := range c.Operands[1:] {
+					if op == nil || !op.Wildcard {
+						allWild = false
+						break
 					}
+				}
+				if allWild {
+					return true
 				}
 			}
 		}

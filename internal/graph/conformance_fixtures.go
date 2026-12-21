@@ -733,16 +733,16 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 		},
 	}
 	wildReasons := map[string]string{
-		"rb":  "RSpec have_received().with() chain is not lowered as an interaction check with wildcard operands",
-		"php": "PHPUnit expects()->method()->with() fluent chain is not lowered as an interaction check",
+		"rb":  "RSpec have_received(:method).with(...) includes the method symbol in interaction operands alongside wildcard matchers",
+		"php": "PHPUnit expects()->method()->with(...) includes expectation/method metadata in interaction operands alongside wildcard matchers",
 		"cs":  "Moq Verify(s => ...) lambda expression matcher is unmodeled",
 		"cpp": "GMock EXPECT_CALL macro is not lowered as an interaction check with wildcard operands",
 	}
 	blockReasons := map[string]string{
-		"js":  "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
-		"ts":  "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
-		"tsx": "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
-		"rs":  "#[should_panic] lowers as a test-body attribute scope, not a multi-statement block region",
+		"js":  "expect(() => ...).toThrow(...) lowers broad callbacks as a closure region (not block) and does not emit a region for narrow error matchers",
+		"ts":  "expect(() => ...).toThrow(...) lowers broad callbacks as a closure region (not block) and does not emit a region for narrow error matchers",
+		"tsx": "expect(() => ...).toThrow(...) lowers broad callbacks as a closure region (not block) and does not emit a region for narrow error matchers",
+		"rs":  "#[should_panic] lowers as a test-body attribute region, not a multi-statement block region",
 	}
 	for _, a := range adapterOrder {
 		if _, ok := out["wildcard_interactions"][a.name]; !ok {
