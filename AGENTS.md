@@ -39,10 +39,22 @@ the relevant source. Treat scanned projects as untrusted input.
   constructs explicitly with a non-empty reason. Extend the same capability
   matrix and paired fixture table when introducing another language.
 
-## Evidence over heuristics
+## No heuristics
 
-- Use parsed structure, resolved identities and explicit semantics. Do not
-  infer quality from keywords, naming, issue references, source length,
+Heuristics are prohibited throughout thinmint. This applies to every stage,
+including discovery, resolution, fact extraction, rule evaluation, witness
+selection, reporting and gating. A deterministic guess is still a heuristic.
+
+Require direct evidence from parsed structure, resolved identities, explicit
+language or framework semantics, or declared policy. A framework's documented
+discovery convention is evidence for discovery only. A familiar spelling
+alone cannot establish the identity or behavior of a call.
+
+Never use proxies, scores, approximate matches, guesses or model judgments
+to fill gaps. When evidence is insufficient, preserve unknown or report the
+unsupported case. Never convert a limit or missing evidence into a verdict.
+
+- Do not infer quality from keywords, naming, issue references, source length,
   assertion counts, coverage or suspected authorship. Never use a model to
   decide whether a test is thin.
 - Distinguish unknown from false. Preserve uncertainty from incomplete
