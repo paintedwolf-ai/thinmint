@@ -455,6 +455,134 @@ rules:
             rows = fetch()
             assert len(rows) > 0
             assert not any(row < 1 for row in rows)
+  - name: go_match
+    surface: go
+    expect: match
+    span: every_test.go:8
+    witness_type: "paired_slice"
+    witness_value: "slices.ContainsFunc(rows, func(row int) bool { return row < 1 })"
+    files:
+      every_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestEvery(t *testing.T) {
+            rows := fetch()
+            if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      every_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestEvery(t *testing.T) {
+            rows := fetch()
+            if len(rows) == 0 {
+                t.Fatal()
+            }
+            if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                t.Fatal()
+            }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: every.rs:4
+    witness_type: "paired_slice"
+    witness_value: "rows.iter().all(|x| *x > 0)"
+    files:
+      every.rs: |
+        #[test]
+        fn every() {
+            let rows = fetch();
+            assert!(rows.iter().all(|x| *x > 0));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      every.rs: |
+        #[test]
+        fn every() {
+            let rows = fetch();
+            assert_ne!(rows.len(), 0);
+            assert!(rows.iter().all(|x| *x > 0));
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: every.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.js: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      every.test.js: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: every.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.ts: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      every.test.ts: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: every.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.tsx: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      every.test.tsx: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
 - id: T636
   title: Ambient switch skips every check
   scope: test

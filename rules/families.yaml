@@ -3688,6 +3688,168 @@ rules:
         @pytest.mark.parametrize("arg,expected", [(2, 3), (3, 4)])
         def test_table(arg, expected):
             assert bump(arg) == expected
+  - name: go_match
+    surface: go
+    expect: match
+    span: rows_test.go:5
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      rows_test.go: |
+        package demo
+        import "testing"
+        func TestRows(t *testing.T) {
+            for _, r := range []struct{ name string; input int }{{name: "first", input: 2}, {name: "second", input: 3}} {
+                t.Run(r.name, func(t *testing.T) {
+                    if bump(r.input) <= 0 { t.Fatal() }
+                })
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      rows_test.go: |
+        package demo
+        import "testing"
+        func TestRows(t *testing.T) {
+            for _, r := range []struct{ name string; input int }{{name: "first", input: 2}, {name: "second", input: 2}} {
+                t.Run(r.name, func(t *testing.T) {
+                    if bump(r.input) <= 0 { t.Fatal() }
+                })
+            }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      rows_test.go: |
+        package demo
+        import "testing"
+        func TestRows(t *testing.T) {
+            for _, r := range []struct{ name string; input int; want int }{{name: "first", input: 2, want: 3}, {name: "second", input: 3, want: 4}} {
+                t.Run(r.name, func(t *testing.T) {
+                    if bump(r.input) != r.want { t.Fatal() }
+                })
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: rows.test.js:2
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      rows.test.js: |
+        import { bump } from "./prod.js";
+        it.each([2, 3])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      rows.test.js: |
+        import { bump } from "./prod.js";
+        it.each([2, 2])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      rows.test.js: |
+        import { bump } from "./prod.js";
+        it.each([[2, 3], [3, 4]])("row", (n, want) => {
+          expect(bump(n)).toBe(want);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: rows.test.ts:2
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.ts: |
+        import { bump } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.ts: |
+        import { bump } from "./prod";
+        it.each([2, 2])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.ts: |
+        import { bump } from "./prod";
+        it.each([[2, 3], [3, 4]])("row", (n, want) => {
+          expect(bump(n)).toBe(want);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: rows.test.tsx:2
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.tsx: |
+        import { bump } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.tsx: |
+        import { bump } from "./prod";
+        it.each([2, 2])("row", n => {
+          expect(bump(n)).toBeGreaterThan(0);
+        });
+  - name: tsx_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      rows.test.tsx: |
+        import { bump } from "./prod";
+        it.each([[2, 3], [3, 4]])("row", (n, want) => {
+          expect(bump(n)).toBe(want);
+        });
 - id: T309
   title: One answer across iterations
   scope: test
@@ -3720,7 +3882,8 @@ rules:
     files:
       test_answer.py: |
         def test_a():
-            assert pick("red") == "red"
+            assert pick("a") == "A"
+            assert pick("b") == "B"
   - name: py_unknown
     surface: py
     expect: unknown
@@ -3758,7 +3921,8 @@ rules:
         package demo
         import "testing"
         func TestAnswer(t *testing.T) {
-            if pick("red") != "red" { t.Fatal() }
+            if pick("a") != "A" { t.Fatal() }
+            if pick("b") != "B" { t.Fatal() }
         }
   - name: go_unknown
     surface: go
@@ -3797,7 +3961,8 @@ rules:
     files:
       answer.test.js: |
         test("answer", () => {
-          expect(pick("red")).toBe("red");
+          expect(pick("a")).toBe("A");
+          expect(pick("b")).toBe("B");
         });
   - name: js_unknown
     surface: js
@@ -3831,7 +3996,8 @@ rules:
     files:
       answer.test.ts: |
         test("answer", () => {
-          expect(pick("red")).toBe("red");
+          expect(pick("a")).toBe("A");
+          expect(pick("b")).toBe("B");
         });
   - name: ts_unknown
     surface: ts
@@ -3865,7 +4031,8 @@ rules:
     files:
       answer.test.tsx: |
         test("answer", () => {
-          expect(pick("red")).toBe("red");
+          expect(pick("a")).toBe("A");
+          expect(pick("b")).toBe("B");
         });
   - name: tsx_unknown
     surface: tsx
@@ -3902,7 +4069,8 @@ rules:
       answer_spec.rb: |
         RSpec.describe 'answer' do
           it 'checks' do
-            expect(pick('red')).to eq('red')
+            expect(pick('a')).to eq('A')
+            expect(pick('b')).to eq('B')
           end
         end
   - name: rb_unknown
