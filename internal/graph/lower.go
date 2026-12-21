@@ -1080,7 +1080,7 @@ func isClosureScope(n *node) bool {
 	return false
 }
 
-func (b *builder) collectParamNames(n *node, dst map[string]bool) {
+func (b *builder) walkClosureParams(n *node, inner map[string]bool, add func(event)) {
 	if n == nil {
 		return
 	}
@@ -1091,67 +1091,63 @@ func (b *builder) collectParamNames(n *node, dst map[string]bool) {
 		switch kind(id) {
 		case "identifier", "simple_identifier", "variable_name":
 			if name := b.text(id); name != "" {
-				dst[name] = true
+				inner[name] = true
 			}
 		}
 	}
-	var walkParams func(*node)
-	walkParams = func(p *node) {
+	var walkParam func(*node)
+	walkParam = func(p *node) {
 		if p == nil {
 			return
 		}
 		switch kind(p) {
 		case "identifier", "simple_identifier", "variable_name":
 			addIdent(p)
+		case "assignment_pattern":
+			if def := field(p, "right"); def != nil {
+				b.walkCapturedWrites(def, inner, add)
+			}
+			walkParam(field(p, "left"))
 		case "parameter", "required_parameter", "optional_parameter", "typed_parameter", "default_parameter", "simple_parameter", "parameter_declaration", "implicit_parameter":
+			if def := field(p, "value"); def != nil {
+				b.walkCapturedWrites(def, inner, add)
+			} else if def := field(p, "default_value"); def != nil {
+				b.walkCapturedWrites(def, inner, add)
+			}
 			if name := field(p, "name"); name != nil {
 				addIdent(name)
-				return
+			} else if pat := field(p, "pattern"); pat != nil {
+				walkParam(pat)
 			}
-			if pat := field(p, "pattern"); pat != nil {
-				walkParams(pat)
-				return
-			}
-			// Fallback for typed parameter nodes without a named "name" field:
-			// the declared identifier is the last identifier child.
-			var last *node
-			for _, ch := range children(p) {
-				switch kind(ch) {
-				case "identifier", "simple_identifier", "variable_name":
-					last = ch
-				}
-			}
-			addIdent(last)
 		case "pattern":
 			if id := field(p, "bound_identifier"); id != nil {
 				addIdent(id)
 				return
 			}
 			for _, ch := range children(p) {
-				walkParams(ch)
+				walkParam(ch)
 			}
-		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "tuple_pattern", "array_pattern", "object_pattern", "shorthand_property_identifier_pattern", "pair_pattern":
-			if kind(p) == "shorthand_property_identifier_pattern" {
-				if name := b.text(p); name != "" {
-					dst[name] = true
-				}
-				return
+		case "shorthand_property_identifier_pattern":
+			if name := b.text(p); name != "" {
+				inner[name] = true
 			}
+		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "tuple_pattern", "array_pattern", "object_pattern", "pair_pattern":
 			for _, ch := range children(p) {
-				walkParams(ch)
+				walkParam(ch)
 			}
 		}
 	}
 	if p := field(n, "parameter"); p != nil {
-		walkParams(p)
+		walkParam(p)
 	}
 	if p := field(n, "parameters"); p != nil {
-		walkParams(p)
+		walkParam(p)
+		return
 	}
 	for _, ch := range children(n) {
 		switch kind(ch) {
 		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
-			walkParams(ch)
+			walkParam(ch)
 		}
 	}
 }
@@ -1203,7 +1199,7 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func
 		if inner == nil {
 			inner = map[string]bool{}
 		}
-		b.collectParamNames(n, inner)
+		b.walkClosureParams(n, inner, add)
 		if body := field(n, "body"); body != nil {
 			b.walkCapturedWrites(body, inner, add)
 			return

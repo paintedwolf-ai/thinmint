@@ -819,6 +819,20 @@ test('captured_callback_write_withholds_outer_pair', () => {
   expect(count).toBe(0);
   expect(count).toBe(0);
 });
+
+test('default_param_write_withholds_outer_pair', () => {
+  let count = 0;
+  register((x = count++) => x);
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
+
+test('default_param_read_keeps_outer_stable', () => {
+  let count = 0;
+  register((x = count) => x);
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
 `
 	initFactTestRepo(t, map[string]string{
 		"CapturedStateTests.cs": csSrc,
@@ -833,8 +847,8 @@ test('captured_callback_write_withholds_outer_pair', () => {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests < 9 {
-		t.Fatalf("expected all 9 test declarations to be discovered, got %d", rep.Run.Tests)
+	if rep.Run.Tests < 11 {
+		t.Fatalf("expected all 11 test declarations to be discovered, got %d", rep.Run.Tests)
 	}
 	hasRule := func(testSubstr, ruleID string) bool {
 		for _, g := range rep.Groups {
@@ -876,5 +890,11 @@ test('captured_callback_write_withholds_outer_pair', () => {
 	}
 	if hasRule("captured_callback_write_withholds_outer_pair", "T631") {
 		t.Fatalf("T631 must be withheld when callback mutates captured outer count")
+	}
+	if hasRule("default_param_write_withholds_outer_pair", "T631") {
+		t.Fatalf("T631 must be withheld when callback default initializer mutates captured outer count")
+	}
+	if !hasRule("default_param_read_keeps_outer_stable", "T631") {
+		t.Fatalf("expected T631 when callback default initializer only reads outer count; groups=%+v", rep.Groups)
 	}
 }
