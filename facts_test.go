@@ -1711,6 +1711,42 @@ rules:
 			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
 		}
 
+		// 3b. Backslash relative paths in files, target, and span must normalize identically on all hosts.
+		backslashPathYAML := `schema: thinmint.rules/v1
+rules:
+  - id: BackslashPath
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: backslash_target_and_span
+        surface: py
+        expect: match
+        target: 'sub\test_c.py::test_c'
+        span: 'sub\test_c.py:2'
+        witness_type: source_span
+        witness_value: literal boolean constant always passes
+        files:
+          'sub\test_c.py': |
+            def test_c():
+                assert True
+          'sub\test_other.py': |
+            def test_other():
+                assert compute() == 1
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, backslashPathYAML), engine.Options{}); err != nil || rep.Passed != 1 || len(rep.Failures) != 0 {
+			t.Fatalf("expected backslash relative path in files, target, and span to resolve and pass, got rep=%+v err=%v", rep, err)
+		}
+
 		// 4. Production selection parity past TraceRule's 64-binding cap:
 		// a matching check at position 65 MUST be detected (so expect: clear fails
 		// and expect: match at that exact span passes), and skipping every target

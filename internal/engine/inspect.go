@@ -1674,7 +1674,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					fail("invalid_target", fmt.Sprintf("expected PATH::TEST, got %q", ex.Target))
 					continue
 				}
-				tPath = filepath.ToSlash(filepath.Clean(tPath))
+				tPath = query.NormalizeExamplePath(tPath)
 				match := findTestByName(testsByFile[tPath], tName)
 				if match == nil {
 					fail("missing_target", fmt.Sprintf("test %q not found in %s", tName, tPath))
@@ -1857,9 +1857,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 			needWitness := ex.WitnessType != "" || ex.WitnessValue != nil
 			if got == "match" && (ex.Span != "" || needWitness) {
+				wantSpan := ex.Span
+				if i := strings.LastIndexByte(wantSpan, ':'); i > 0 {
+					wantSpan = query.NormalizeExamplePath(wantSpan[:i]) + wantSpan[i:]
+				}
 				matchedEvidence := false
 				for _, f := range findings {
-					spanOK := ex.Span == "" || fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line) == ex.Span
+					spanOK := wantSpan == "" || fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line) == wantSpan
 					witnessOK := true
 					if needWitness {
 						if f.Witness == nil {
