@@ -361,3 +361,84 @@ rules:
             got = normalize(["A", "B"])
             assert len(got) == 2
             assert set(got) == {"a", "b"}
+  - name: js_match
+    surface: js
+    expect: match
+    span: norm.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(new Set(normalize([\"A\", \"B\"]))).toEqual(new Set([\"a\", \"b\"]))"
+    files:
+      norm.js: |
+        export function normalize(xs) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.js: |
+        import { normalize } from "./norm.js";
+        test("set", () => {
+          expect(new Set(normalize(["A", "B"]))).toEqual(new Set(["a", "b"]));
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      norm.js: |
+        export function normalize(xs) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.js: |
+        import { normalize } from "./norm.js";
+        test("set len", () => {
+          const got = normalize(["A", "B"]);
+          expect(got).toHaveLength(2);
+          expect(new Set(got)).toEqual(new Set(["a", "b"]));
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: norm.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(new Set(normalize([\"A\", \"B\"]))).toEqual(new Set([\"a\", \"b\"]))"
+    files:
+      norm.ts: |
+        export function normalize(xs: string[]) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.ts: |
+        import { normalize } from "./norm";
+        test("set", () => {
+          expect(new Set(normalize(["A", "B"]))).toEqual(new Set(["a", "b"]));
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      norm.ts: |
+        export function normalize(xs: string[]) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.ts: |
+        import { normalize } from "./norm";
+        test("set len", () => {
+          const got = normalize(["A", "B"]);
+          expect(got).toHaveLength(2);
+          expect(new Set(got)).toEqual(new Set(["a", "b"]));
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: norm.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(new Set(normalize([\"A\", \"B\"]))).toEqual(new Set([\"a\", \"b\"]))"
+    files:
+      norm.ts: |
+        export function normalize(xs: string[]) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.tsx: |
+        import { normalize } from "./norm";
+        test("set", () => {
+          expect(new Set(normalize(["A", "B"]))).toEqual(new Set(["a", "b"]));
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      norm.ts: |
+        export function normalize(xs: string[]) { return xs.map((x) => x.toLowerCase()); }
+      norm.test.tsx: |
+        import { normalize } from "./norm";
+        test("set len", () => {
+          const got = normalize(["A", "B"]);
+          expect(got).toHaveLength(2);
+          expect(new Set(got)).toEqual(new Set(["a", "b"]));
+        });

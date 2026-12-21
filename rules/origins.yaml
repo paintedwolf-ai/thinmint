@@ -237,6 +237,25 @@ rules:
                 t.Fatal()
             }
         }
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_id.py:3
+    witness_type: "paired_slice"
+    witness_value: "x == x.encode().decode()"
+    files:
+      test_id.py: |
+        def test_id():
+            x = "x"
+            assert x == x.encode().decode()
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_id.py: |
+        def test_id():
+            x = "x"
+            assert x == "y".encode().decode()
 - id: T605
   title: Copied oracle
   scope: test
@@ -2843,7 +2862,7 @@ rules:
             with pytest.raises(ValueError):
                 work(cfg)
 - id: T628
-  title: Checks run only when a failure is caught
+  title: A non-handler path skips every check while a failure handler runs a check
   scope: test
   severity: medium
   claim: admits
@@ -2868,8 +2887,8 @@ rules:
                 where:
                   fact: [contains, test.checks, c]
   witness: feasible_path
-  risk: Every check sits inside a failure handler, so if the guarded block completes without throwing, the test passes without running any check.
-  advice: Fail explicitly after the guarded call, or use the framework's expected-failure assertion.
+  risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
+  advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
   examples:
   - name: ts_match
     surface: ts
@@ -2920,6 +2939,35 @@ rules:
       test_ef.py: |
         def test_flag_after():
             caught = False
+            try:
+                parse("{")
+            except Exception:
+                caught = True
+            assert caught == True
+  - name: py_mixed_match
+    surface: py
+    expect: match
+    span: test_ef.py:2
+    witness_type: "feasible_path"
+    witness_value: "branch flag = false, 0 checks executed, assuming parse at line 5 returns"
+    files:
+      test_ef.py: |
+        def test_mixed_handler(flag):
+            if flag:
+                assert check_outer() == 1
+            try:
+                parse("{")
+            except Exception as e:
+                assert e is not None
+  - name: py_mixed_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        def test_mixed_handler_checked(flag):
+            caught = False
+            if flag:
+                assert check_outer() == 1
             try:
                 parse("{")
             except Exception:

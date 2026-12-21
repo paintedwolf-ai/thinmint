@@ -196,6 +196,48 @@ rules:
         def test_other():
             for key in OTHERS:
                 assert selected(key)
+  - name: go_match
+    surface: go
+    expect: match
+    span: own_test.go:10
+    witness_type: "paired_slice"
+    witness_value: "!selected(key)"
+    files:
+      own_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        var ids = []int{2, 3}
+        func selected(n int) bool { return slices.Contains(ids, n) }
+        func TestOwn(t *testing.T) {
+            for _, key := range ids {
+                if !selected(key) {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      own_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        var ids = []int{2, 3}
+        var others = []int{2, 3}
+        func selected(n int) bool { return slices.Contains(ids, n) }
+        func TestOther(t *testing.T) {
+            for _, key := range others {
+                if !selected(key) {
+                    t.Fatal()
+                }
+            }
+        }
 - id: T661
   title: Membership in the iterated collection
   scope: test
