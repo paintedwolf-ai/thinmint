@@ -347,7 +347,7 @@ rules:
 		},
 		{
 			name:    "rs proven vec xs.len() is size",
-			files:   map[string]string{"size_test.rs": "#[test]\nfn test_s() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n"},
+			files:   map[string]string{"size_test.rs": "#[test]\nfn test_s() {\n    let xs: Vec<i32> = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n"},
 			wantPos: true,
 			wantNeg: false,
 		},

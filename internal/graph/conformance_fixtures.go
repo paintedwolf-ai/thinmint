@@ -1223,8 +1223,8 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	}
 	cells[ConformanceKey{"size_projections", "rs"}] = ConformanceCell{
 		Path:     "size_test.rs",
-		Positive: "#[test]\nfn test_p() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n",
-		Control:  "#[test]\nfn test_p() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.custom(), 2);\n}\n",
+		Positive: "#[test]\nfn test_p() {\n    let xs: Vec<i32> = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n",
+		Control:  "#[test]\nfn test_p() {\n    let xs: Vec<i32> = vec![1, 2];\n    assert_eq!(xs.custom(), 2);\n}\n",
 	}
 	cells[ConformanceKey{"message_projections", "rs"}] = ConformanceCell{
 		Path:     "msg_test.rs",
