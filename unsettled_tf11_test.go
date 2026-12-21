@@ -158,6 +158,20 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "go preloaded buffered channel does not settle goroutine",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoPreloadedChan(t *testing.T) {\n\tdone := make(chan struct{}, 1)\n\tdone <- struct{}{}\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tdone <- struct{}{}\n\t}()\n\t<-done\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go checkless sender goroutine competes with checked goroutine on shared channel",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoChecklessSender(t *testing.T) {\n\tdone := make(chan struct{}, 2)\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tdone <- struct{}{}\n\t}()\n\tgo func() {\n\t\tdone <- struct{}{}\n\t}()\n\t<-done\n}\n",
+			},
+			want: true,
+		},
+		{
 			name: "ts earlier sync thenable is not detached by later Promise.resolve rebind",
 			files: map[string]string{
 				"u.test.ts": "test('sync then rebind', () => {\n  let p: any = { then(cb: (v: number) => void) { cb(1); } };\n  p.then((x: number) => { expect(x).toBe(1); });\n  p = Promise.resolve(2);\n});\n",

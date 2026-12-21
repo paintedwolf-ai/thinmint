@@ -384,9 +384,101 @@ func (b *builder) goReceiveSettleKeys(n *node) []string {
 		return nil
 	}
 	if bind, ok := b.goSyncScope[b.text(operand)]; ok && bind.kind == "chan" {
+		if b.goChanSignals != nil && b.goChanSignals[bind.id] != 1 {
+			return nil
+		}
 		return []string{fmt.Sprintf("chan:%d", bind.id)}
 	}
 	return nil
+}
+
+func (b *builder) goRecordChanSend(n *node) {
+	if b.goChanSignals == nil || b.goSyncScope == nil || kind(n) != "send_statement" {
+		return
+	}
+	ch := field(n, "channel")
+	if kind(ch) == "identifier" {
+		if bind, ok := b.goSyncScope[b.text(ch)]; ok && bind.kind == "chan" {
+			b.goChanSignals[bind.id]++
+		}
+	}
+}
+
+func (b *builder) goRecordChanCallSignal(n *node) {
+	if b.goChanSignals == nil || b.goSyncScope == nil || kind(n) != "call_expression" {
+		return
+	}
+	fn := field(n, "function")
+	args := children(field(n, "arguments"))
+	if kind(fn) == "identifier" && b.text(fn) == "close" && len(args) == 1 && kind(args[0]) == "identifier" {
+		if bind, ok := b.goSyncScope[b.text(args[0])]; ok && bind.kind == "chan" {
+			b.goChanSignals[bind.id]++
+		}
+		return
+	}
+	// If a bound channel escapes to another call, competing sends are unknown.
+	for _, arg := range args {
+		if kind(arg) == "identifier" {
+			if bind, ok := b.goSyncScope[b.text(arg)]; ok && bind.kind == "chan" {
+				b.goChanSignals[bind.id] += 2
+			}
+		}
+	}
+}
+
+func (b *builder) goRecordGoroutineChanSignals(fnNode, body *node) {
+	if b.goChanSignals == nil || b.goSyncScope == nil || body == nil {
+		return
+	}
+	shadowed := map[string]bool{}
+	for _, p := range b.params(fnNode) {
+		shadowed[p] = true
+	}
+	var walk func(n *node)
+	walk = func(n *node) {
+		if n == nil {
+			return
+		}
+		switch kind(n) {
+		case "short_var_declaration":
+			for _, l := range children(field(n, "left")) {
+				if kind(l) == "identifier" {
+					shadowed[b.text(l)] = true
+				}
+			}
+		case "var_spec":
+			for _, c := range children(n) {
+				if kind(c) == "identifier" {
+					shadowed[b.text(c)] = true
+				}
+			}
+		case "send_statement":
+			ch := field(n, "channel")
+			if kind(ch) == "identifier" {
+				name := b.text(ch)
+				if !shadowed[name] {
+					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
+						b.goChanSignals[bind.id]++
+					}
+				}
+			}
+		case "call_expression":
+			fn := field(n, "function")
+			args := children(field(n, "arguments"))
+			if kind(fn) == "identifier" && b.text(fn) == "close" && !shadowed["close"] && len(args) == 1 && kind(args[0]) == "identifier" {
+				name := b.text(args[0])
+				if !shadowed[name] {
+					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
+						b.goChanSignals[bind.id]++
+					}
+				}
+			}
+		}
+		for _, c := range children(n) {
+			walk(c)
+		}
+	}
+	walk(body)
 }
 
 func (b *builder) goSettleKeysFromDecl(n *node) []string {
@@ -476,6 +568,9 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	if body == nil {
 		return nil, false
 	}
+	// Count all channel signals in every goroutine (including checkless senders)
+	// before checking whether this goroutine contains assertions.
+	b.goRecordGoroutineChanSignals(fn, body)
 	stmts := children(body)
 	if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
 		stmts = children(stmts[0])
@@ -518,15 +613,20 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	}
 
 	// Lower top-level statements in an isolated Go sync scope so goroutine-local
-	// declarations cannot overwrite outer bindings, splitting segments at direct
-	// signals so an earlier signal never settles a later check.
+	// declarations cannot overwrite outer bindings, and disable channel signal
+	// recounting while lowering statements already counted above.
 	savedGoSync := map[string]goSyncBinding(nil)
 	if b.goSyncScope != nil {
 		savedGoSync = make(map[string]goSyncBinding, len(b.goSyncScope))
 		for k, v := range b.goSyncScope {
 			savedGoSync[k] = v
 		}
-		defer func() { b.goSyncScope = savedGoSync }()
+		savedChanSig := b.goChanSignals
+		b.goChanSignals = nil
+		defer func() {
+			b.goSyncScope = savedGoSync
+			b.goChanSignals = savedChanSig
+		}()
 	}
 	type segment struct {
 		events []event

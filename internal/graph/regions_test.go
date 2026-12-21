@@ -285,6 +285,32 @@ func TestBlockLocalChannelDoesNotJoinOuter(t *testing.T) {
 		<-done
 	}
 }
+
+func TestPreloadedBufferedChannelDoesNotSettle(t *testing.T) {
+	done := make(chan struct{}, 1)
+	done <- struct{}{}
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("preloaded")
+		}
+		done <- struct{}{}
+	}()
+	<-done
+}
+
+func TestChecklessSenderGoroutineCompetes(t *testing.T) {
+	done := make(chan struct{}, 2)
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("checked")
+		}
+		done <- struct{}{}
+	}()
+	go func() {
+		done <- struct{}{}
+	}()
+	<-done
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -313,6 +339,8 @@ func TestBlockLocalChannelDoesNotJoinOuter(t *testing.T) {
 		"TestEarlyDoneBeforeCheckStaysUnsettled",
 		"TestDeferDoneWithoutAddBeforeLaunchStaysUnsettled",
 		"TestBlockLocalChannelDoesNotJoinOuter",
+		"TestPreloadedBufferedChannelDoesNotSettle",
+		"TestChecklessSenderGoroutineCompetes",
 	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
