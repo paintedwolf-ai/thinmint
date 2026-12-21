@@ -1,6 +1,7 @@
 # The standard library test handle. Names are methods on the handle a test
 # or testing helper receives as *testing.T, *testing.B or testing.TB.
 framework: go-testing
+failure_mode: record
 surfaces: [go]
 bind:
   - handle: testing

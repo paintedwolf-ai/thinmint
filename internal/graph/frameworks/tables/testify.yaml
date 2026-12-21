@@ -1,6 +1,7 @@
 # Testify assertion packages. The first argument is the bound test handle and
 # is not an operand. require stops the test on failure.
 framework: testify
+failure_mode: record
 surfaces: [go]
 bind:
   - import: github.com/stretchr/testify/assert

@@ -140,3 +140,52 @@ names:
 		t.Fatalf("expected auto_members error, got %v", err)
 	}
 }
+
+func TestFailureModeContractAndValidation(t *testing.T) {
+	b := Builtin()
+	// Grounded recording-only vs throwing checks across built-in tables.
+	if _, _, e, ok := b.Name("cpp", Global, "", "EXPECT_EQ"); !ok || e.FailureMode != FailureRecord {
+		t.Fatalf("gtest EXPECT_EQ: got ok=%v mode=%q, want %q", ok, e.FailureMode, FailureRecord)
+	}
+	if _, _, e, ok := b.Name("cpp", Global, "", "ASSERT_EQ"); !ok || e.FailureMode != FailureRecord {
+		t.Fatalf("gtest ASSERT_EQ: got ok=%v mode=%q, want %q", ok, e.FailureMode, FailureRecord)
+	}
+	if tab, _, ok := b.Bound("swift", Import, "XCTest"); !ok {
+		t.Fatal("xctest table not bound")
+	} else {
+		if e := tab.Names["XCTAssertEqual"]; e.FailureMode != FailureRecord {
+			t.Fatalf("XCTAssertEqual mode=%q, want %q", e.FailureMode, FailureRecord)
+		}
+		if e := tab.Names["XCTUnwrap"]; e.FailureMode != FailureThrow {
+			t.Fatalf("XCTUnwrap mode=%q, want %q", e.FailureMode, FailureThrow)
+		}
+	}
+	if tab, _, ok := b.Bound("swift", Import, "Testing"); !ok {
+		t.Fatal("swift-testing table not bound")
+	} else {
+		if e := tab.Names["expect"]; e.FailureMode != FailureRecord {
+			t.Fatalf("swift-testing expect mode=%q, want %q", e.FailureMode, FailureRecord)
+		}
+		if e := tab.Names["require"]; e.FailureMode != FailureThrow {
+			t.Fatalf("swift-testing require mode=%q, want %q", e.FailureMode, FailureThrow)
+		}
+	}
+	if tab, _, ok := b.Bound("py", Import, "unittest"); !ok {
+		t.Fatal("unittest table not bound")
+	} else if e := tab.Names["assertEqual"]; e.FailureMode != FailureThrow {
+		t.Fatalf("unittest assertEqual mode=%q, want %q", e.FailureMode, FailureThrow)
+	}
+
+	// Reject unknown failure_mode values with source locations.
+	badTable := `framework: bad-mode
+failure_mode: panic
+surfaces: [py]
+bind:
+  - import: bad_mode
+names:
+  check_it: {effect: check, kind: predicate, operands: {actual: 0}}
+`
+	if _, err := load(t, "bad-mode.yaml", badTable); err == nil || !strings.Contains(err.Error(), "unknown failure_mode") {
+		t.Fatalf("expected unknown failure_mode error, got %v", err)
+	}
+}

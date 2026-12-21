@@ -1,6 +1,7 @@
 # Mockito interaction verification (org.mockito.Mockito).
 # Interactions are checks of kind interaction, never findings by themselves.
 framework: mockito
+failure_mode: throw
 surfaces: [java, kt]
 bind:
   - import: org.mockito.Mockito

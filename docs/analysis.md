@@ -84,6 +84,8 @@ Rust reparses assertion operands without invoking the compiler. thinmint recogni
 
 See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
 
+**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python/Java `assert`). Recording-only checks under default framework behavior—such as GoogleTest `EXPECT_*`/`ASSERT_*` (`throw_on_failure` defaults to `false`), XCTest `XCTAssert*`, Swift Testing `#expect`, Catch2/doctest `CHECK*`, Go `testing`/Testify, and `tape`—never synthesize a caught throw; throwing assertions in mixed frameworks (`XCTUnwrap`, Swift Testing `#require`) and explicit `throw`/`raise` statements do. Catch2/doctest `REQUIRE*` throw an internal non-`std::exception` type and remain ungrounded rather than assuming `catch (const std::exception&)` catches them. A `try`/`do` handler intercepts a throw only when the handler is conservatively proven compatible (broad or assertion-matching); narrow handlers such as Python `except ValueError:` record a `narrow exception handler` construct unknown and never claim a caught assertion.
+
 ## Local evidence after opaque setup
 
 Each construct thinmint cannot type is recorded as an unknown with a reason, a site and an extent. The diagnostics report lists them as causes.

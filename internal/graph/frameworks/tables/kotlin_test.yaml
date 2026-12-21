@@ -1,6 +1,7 @@
 # kotlin.test annotations and top-level assertions.
 # Assertions take expected before actual, with an optional trailing message.
 framework: kotlin-test
+failure_mode: throw
 surfaces: [kt]
 bind:
   - import: kotlin.test

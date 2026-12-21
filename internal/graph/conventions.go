@@ -8,7 +8,12 @@ import (
 
 // apply lowers a bound check over call arguments. Operands are ordered
 // actual, then expected, whatever positions the framework uses.
-func (s source) apply(e fw.Entry, args []*node) event {
+func (s source) apply(e fw.Entry, args []*node) (out event) {
+	defer func() {
+		if out.op == "check" && e.FailureMode == fw.FailureThrow {
+			out.throws = true
+		}
+	}()
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
 		return x

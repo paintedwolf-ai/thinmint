@@ -1,6 +1,7 @@
 # Pest closure-based tests, hooks, and expect() chains.
 # Actual is passed to expect(); expected follows in the matcher method.
 framework: pest
+failure_mode: throw
 surfaces: [php]
 bind:
   - global: test

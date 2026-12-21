@@ -1,6 +1,7 @@
 # The assert function and its methods. Names that are not listed are checks
 # this table does not model.
 framework: node-assert
+failure_mode: throw
 surfaces: [js, ts, tsx]
 bind:
   - import: assert

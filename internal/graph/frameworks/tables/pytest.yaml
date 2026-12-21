@@ -1,4 +1,5 @@
 framework: pytest
+failure_mode: throw
 surfaces: [py]
 bind:
   - import: pytest

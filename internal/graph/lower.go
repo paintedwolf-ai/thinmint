@@ -619,11 +619,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			return nil
 		}
 	case "assert_statement":
+		addThrow := func(ev event) {
+			if ev.op == "check" {
+				ev.throws = true
+			}
+			add(ev)
+		}
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
-			add(chain)
+			addThrow(chain)
 			return events
 		}
-		b.predicates(n.NamedChild(0), false, add)
+		b.predicates(n.NamedChild(0), false, addThrow)
 		return events
 	case "macro_invocation":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {

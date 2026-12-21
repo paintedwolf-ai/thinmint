@@ -1,5 +1,6 @@
 # Minitest::Test assertion methods (expected before actual, optional trailing message).
 framework: minitest
+failure_mode: throw
 surfaces: [rb]
 bind:
   - import: minitest/autorun

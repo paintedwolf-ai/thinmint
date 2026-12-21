@@ -171,6 +171,81 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_caught.py: |
+        def test_swallowed_assert():
+            try:
+                assert False
+            except AssertionError:
+                pass
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_caught.py: |
+        def test_rethrown_assert():
+            try:
+                assert False
+            except AssertionError:
+                raise
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    files:
+      caught_test.cpp: |
+        #include <gtest/gtest.h>
+        #include <stdexcept>
+        TEST(Caught, SwallowedThrow) {
+            try {
+                throw std::runtime_error("boom");
+            } catch (...) {
+            }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      caught_test.cpp: |
+        #include <gtest/gtest.h>
+        TEST(Caught, RecordingOnlyExpect) {
+            try {
+                EXPECT_EQ(1, 2);
+            } catch (...) {
+            }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        enum SampleError: Error { case boom }
+        final class CaughtTests: XCTestCase {
+            func testSwallowedThrow() {
+                do {
+                    throw SampleError.boom
+                } catch {
+                }
+            }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        final class CaughtTests: XCTestCase {
+            func testRecordingOnlyAssert() {
+                do {
+                    XCTAssertEqual(1, 2)
+                } catch {
+                }
+            }
+        }
 - id: T409
   title: Check runs on no successful path
   scope: test

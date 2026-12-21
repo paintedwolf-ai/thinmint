@@ -1,6 +1,7 @@
 # PHPUnit test case, attributes, and assertions (PHPUnit\Framework).
 # Assertions take expected before actual, with an optional trailing message.
 framework: phpunit
+failure_mode: throw
 surfaces: [php]
 bind:
   - import: PHPUnit\Framework\TestCase

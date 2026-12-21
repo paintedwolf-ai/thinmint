@@ -640,7 +640,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c, throws: e.throws})
 }
 
 func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {

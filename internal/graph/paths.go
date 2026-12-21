@@ -10,20 +10,20 @@ import (
 // enumeration records a concrete path for each modeled transfer. A symbolic
 // iteration represents the first iteration only.
 type instruction struct {
-	at                   Span
-	op                   string
-	expr                 string
-	guard                *Value
-	check                *Check
-	operation            *Operation
-	loop                 *Loop
-	region               *Region
-	otherRegion          *Region
-	cleanupRegion        *Region
-	exitObj              *Exit
-	body, other, cleanup []instruction
-	catches, unknown     bool
-	settled              bool
+	at                       Span
+	op                       string
+	expr                     string
+	guard                    *Value
+	check                    *Check
+	operation                *Operation
+	loop                     *Loop
+	region                   *Region
+	otherRegion              *Region
+	cleanupRegion            *Region
+	exitObj                  *Exit
+	body, other, cleanup     []instruction
+	catches, unknown, throws bool
+	settled                  bool
 }
 type route struct {
 	failed bool
@@ -111,16 +111,18 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if !r.Construct {
 					r.Checks = append(r.Checks, i.check)
 				}
-				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
-					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
-						r.exit = "throw"
-						r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
-					}
-				} else if catch {
-					if failed, ok := w.fork(r); ok {
-						failed.exit = "throw"
-						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
-						next = append(next, failed)
+				if i.throws {
+					if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
+						if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
+							r.exit = "throw"
+							r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
+						}
+					} else if catch {
+						if failed, ok := w.fork(r); ok {
+							failed.exit = "throw"
+							failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
+							next = append(next, failed)
+						}
 					}
 				}
 			case "return", "fail", "skip", "throw", "break", "continue":
@@ -213,9 +215,10 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
-				for _, branch := range w.execute(i.body, []route{r}, i.catches || catch) {
+				compatCatch := i.catches && !i.unknown
+				for _, branch := range w.execute(i.body, []route{r}, compatCatch || catch) {
 					branches := []route{branch}
-					if i.catches && branch.exit == "throw" {
+					if compatCatch && branch.exit == "throw" {
 						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 						markCaughtThrow(&branch, i.at)
 						if i.otherRegion != nil {

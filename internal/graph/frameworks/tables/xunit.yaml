@@ -1,6 +1,7 @@
 # xUnit.net attributes and assertions (Xunit).
 # Assertions take expected before actual.
 framework: xunit
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: Xunit
