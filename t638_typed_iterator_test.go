@@ -182,27 +182,27 @@ rules:
     title: Truncating loop is true
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.loops
       as: loop
       where:
         fact: [truncating_loop, loop]
-    witness: paired_slice
+    witness: source_span
     risk: Loop truncates.
     advice: Use strict=True.
   - id: E638_NEG
     title: Truncating loop is false
     scope: test
     severity: low
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.loops
       as: loop
       where:
         not:
           fact: [truncating_loop, loop]
-    witness: paired_slice
+    witness: source_span
     risk: Loop does not truncate.
     advice: None.
 `), 0o644); err != nil {
