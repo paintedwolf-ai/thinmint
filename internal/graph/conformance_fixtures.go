@@ -484,8 +484,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 			for _, c := range x.Checks {
 				if c.Kind == "equal" && len(c.Operands) == 2 {
 					v := c.Operands[0]
-					if v.Kind == "call" && !v.MemberCall && len(v.Args) == 1 && v.StdKind == StdCollection &&
-						(v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") {
+					if len(v.Args) == 1 && (v.NormalizerKind == NormalizerSet || v.NormalizerKind == NormalizerOrder) {
 						return true
 					}
 				}

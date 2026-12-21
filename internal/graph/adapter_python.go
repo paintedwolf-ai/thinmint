@@ -408,13 +408,28 @@ func pythonAdapter() *adapter {
 			if v.Kind != "call" {
 				return
 			}
-			if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") && !f.isShadowedIdent(v.Name) {
+			if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
 				switch v.Name {
 				case "dict":
-					v.StdKind = StdMapping
+					if !f.isShadowedIdent("dict") {
+						v.StdKind = StdMapping
+					}
 					return
-				case "set", "frozenset", "sorted":
-					v.StdKind = StdCollection
+				case "set", "frozenset":
+					if f.isShadowedIdent(v.Name) {
+						v.NormalizerKind = NormalizerUnknown
+					} else {
+						v.StdKind = StdCollection
+						v.NormalizerKind = NormalizerSet
+					}
+					return
+				case "sorted":
+					if f.isShadowedIdent(v.Name) {
+						v.NormalizerKind = NormalizerUnknown
+					} else {
+						v.StdKind = StdCollection
+						v.NormalizerKind = NormalizerOrder
+					}
 					return
 				}
 			}

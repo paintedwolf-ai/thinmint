@@ -311,6 +311,18 @@ const (
 	ApproxUnknown
 )
 
+// NormalizerKind classifies a bound collection-normalizing wrapper call
+// (such as Python's builtin set, frozenset, or sorted). Emitted by adapters
+// from parsed syntax and binding certainty.
+type NormalizerKind uint8
+
+const (
+	NormalizerNone NormalizerKind = iota
+	NormalizerSet
+	NormalizerOrder
+	NormalizerUnknown
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
@@ -341,6 +353,7 @@ type Value struct {
 	SizeKind       SizeKind
 	StdKind        StdKind
 	ApproxKind     ApproxKind
+	NormalizerKind NormalizerKind
 	MemberCall     bool
 	textView       bool
 	epoch          int

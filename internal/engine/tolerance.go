@@ -122,20 +122,11 @@ func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
 	return query.False
 }
 
-func normalizedInner(v *graph.Value) (*graph.Value, string) {
-	if v == nil || v.Kind != "call" || v.MemberCall || len(v.Args) != 1 || v.StdKind != graph.StdCollection {
-		return nil, ""
+func normalizedInner(v *graph.Value) (*graph.Value, graph.NormalizerKind) {
+	if v == nil || len(v.Args) != 1 || v.NormalizerKind == graph.NormalizerNone {
+		return nil, graph.NormalizerNone
 	}
-	if v.Origin != nil && v.Origin.Target != "" {
-		return nil, ""
-	}
-	switch v.Name {
-	case "set", "frozenset":
-		return v.Args[0], "set"
-	case "sorted":
-		return v.Args[0], "sorted"
-	}
-	return nil, ""
+	return v.Args[0], v.NormalizerKind
 }
 
 func structurallyEqualValue(a, b *graph.Value) query.Truth {
@@ -188,20 +179,23 @@ func equivalentOperations(a, b *graph.Operation) query.Truth {
 	return query.True
 }
 
-func normalizedEquality(t *graph.Test, c *graph.Check) bool {
+func normalizedEquality(t *graph.Test, c *graph.Check) query.Truth {
 	if c == nil || t.IsIdle(c) || c.Kind == "inert" || c.Kind != "equal" || len(c.Operands) != 2 {
-		return false
+		return query.False
 	}
 	inner, normKind := normalizedInner(c.Operands[0])
 	if inner == nil {
-		return false
+		return query.False
+	}
+	if normKind == graph.NormalizerUnknown {
+		return query.Unknown
 	}
 	if inner.Origin == nil || !inner.Origin.Production || inner.Unknown {
-		return false
+		return query.False
 	}
 	// Withhold when the production function's resolved return is itself a set or unordered map.
 	if inner.Origin.ReturnsSet {
-		return false
+		return query.False
 	}
 	// Withhold when another check constrains size (for set), element order, or
 	// checks an equivalent call directly without normalization.
@@ -212,21 +206,21 @@ func normalizedEquality(t *graph.Test, c *graph.Check) bool {
 		if other.Kind == "equal" && len(other.Operands) >= 2 {
 			for _, op := range other.Operands[:2] {
 				if op != nil && op.Origin != nil && equivalentOperations(inner.Origin, op.Origin) == query.True {
-					return false
+					return query.False
 				}
 			}
 		}
-		if normKind == "set" && other.Kind == "length" && len(other.Operands) > 0 && other.Operands[0] == inner {
-			return false
+		if normKind == graph.NormalizerSet && other.Kind == "length" && len(other.Operands) > 0 && other.Operands[0] == inner {
+			return query.False
 		}
 		for _, op := range other.Operands {
-			if normKind == "set" && graph.SizeOf(op) == inner {
-				return false
+			if normKind == graph.NormalizerSet && graph.SizeOf(op) == inner {
+				return query.False
 			}
 			if op != nil && (op.Kind == "index" || op.Kind == "subscript") && len(op.Args) > 0 && op.Args[0] == inner {
-				return false
+				return query.False
 			}
 		}
 	}
-	return true
+	return query.True
 }

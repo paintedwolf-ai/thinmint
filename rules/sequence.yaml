@@ -375,3 +375,16 @@ rules:
         def test_shadowed():
             got = normalize(["A", "B"])
             assert set(got) == ["a", "b"]
+  - name: py_imported_shadow_unknown
+    surface: py
+    expect: unknown
+    files:
+      norm.py: |
+        def normalize(xs):
+            return [x.lower() for x in xs]
+      test_norm.py: |
+        from ext import set
+        from norm import normalize
+        def test_imported_shadow():
+            got = normalize(["A", "B"])
+            assert set(got) == ["a", "b"]
