@@ -217,6 +217,430 @@ rules:
             x = bump(1)
             assert x == 2
             x = 2
+  - name: go_match
+    surface: go
+    expect: match
+    span: case_test.go:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestOver(t *testing.T) {
+            x := compute(1)
+            x = 2
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestObs(t *testing.T) {
+            x := compute(1)
+            if x != 11 {
+                t.Fatal()
+            }
+            x = 2
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: case.test.js:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: case.test.ts:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: case.test.tsx:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: case.rs:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn over() {
+            let mut x = compute(1);
+            x = 2;
+            assert_eq!(x, 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn obs() {
+            let mut x = compute(1);
+            assert_eq!(x, 11);
+            x = 2;
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CaseTest.java:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void over() {
+            int x = Prod.compute(1);
+            x = 2;
+            assertEquals(2, x);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void obs() {
+            int x = Prod.compute(1);
+            assertEquals(11, x);
+            x = 2;
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CaseTest.kt:7
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun over() {
+            var x = Prod.compute(1)
+            x = 2
+            assertEquals(2, x)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun obs() {
+            var x = Prod.compute(1)
+            assertEquals(11, x)
+            x = 2
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CaseTests.cs:4
+    witness_type: "effect_trace"
+    witness_value: "Prod.Compute(1)"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Over() {
+            int x = Prod.Compute(1);
+            x = 2;
+            Assert.Equal(2, x);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Obs() {
+            int x = Prod.Compute(1);
+            Assert.Equal(11, x);
+            x = 2;
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: case_spec.rb:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'over' do
+            x = compute(1)
+            x = 2
+            expect(x).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'obs' do
+            x = compute(1)
+            expect(x).to eq(11)
+            x = 2
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/CaseTest.php:6
+    witness_type: "effect_trace"
+    witness_value: "Prod::compute(1)"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testOver(): void {
+            $x = Prod::compute(1);
+            $x = 2;
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testObs(): void {
+            $x = Prod::compute(1);
+            $this->assertEquals(11, $x);
+            $x = 2;
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CaseTests.swift:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testOver() {
+            var x = Prod.compute(1)
+            x = 2
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testObs() {
+            var x = Prod.compute(1)
+            XCTAssertEqual(x, 11)
+            x = 2
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: case_test.cc:4
+    witness_type: "effect_trace"
+    witness_value: "Prod::compute(1)"
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Over) {
+          int x = Prod::compute(1);
+          x = 2;
+          EXPECT_EQ(x, 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Obs) {
+          int x = Prod::compute(1);
+          EXPECT_EQ(x, 11);
+          x = 2;
+        }
 - id: T613
   title: Unchecked write
   scope: test
