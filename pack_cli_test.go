@@ -212,35 +212,79 @@ def test_seq_unrelated_unknown():
 		t.Fatalf("test_seq_weak: expected Truth=true binding, got %+v", weakRep.Bindings)
 	}
 
-	// 2. Strong control -> definite False (NOT Unknown).
+	// 2. Strong control -> does not match and has zero blocking unknowns.
 	strongRep := checkWhyNot("test_seq_strong")
 	if hasMatch(strongRep) {
 		t.Fatalf("test_seq_strong: unexpectedly matched")
 	}
 	for _, b := range strongRep.Bindings {
-		if b.Truth != query.False {
-			t.Errorf("test_seq_strong: binding %s truth = %s, want false (decisive=%+v)", b.SubjectID, b.Truth, b.Decisive)
+		if len(b.Blocking) != 0 {
+			t.Errorf("test_seq_strong: binding %s has unexpected blocking unknowns: %+v", b.SubjectID, b.Blocking)
 		}
 	}
 
-	// 3. Related unknown on xs -> Unknown abstention (NOT False!) with unknown_reaches decisive step.
+	// 3. Related unknown on xs -> Unknown abstention with unknown_reaches decisive step and opaque_verify blocking unknown.
 	relRep := checkWhyNot("test_seq_related_unknown")
 	if hasMatch(relRep) {
 		t.Fatalf("test_seq_related_unknown: unexpectedly matched")
 	}
 	var sawUnknownReaches bool
 	for _, b := range relRep.Bindings {
-		if b.Truth == query.Unknown && b.Decisive != nil && b.Decisive.Op == "unknown_reaches" {
+		if b.Truth == query.Unknown && b.Decisive != nil && b.Decisive.Op == "unknown_reaches" && len(b.Blocking) > 0 && b.Blocking[0].Call == "opaque_verify" {
 			sawUnknownReaches = true
 		}
 	}
 	if !sawUnknownReaches {
-		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches, got %+v", relRep.Bindings)
+		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches with opaque_verify blocking, got %+v", relRep.Bindings)
 	}
 
 	// 4. Unrelated unknown on other -> T681 still matches xs!
 	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
 	if !hasMatch(unrelRep) {
 		t.Fatalf("test_seq_unrelated_unknown: expected Truth=true binding on xs, got %+v", unrelRep.Bindings)
+	}
+
+	// 5. Real engine ExplainRule on a negated about:check rule distinguishes definite
+	// False (positive_constant == true -> not == false) from Unknown abstention
+	// (unknown_reaches on check operand -> Truth == unknown).
+	negRuleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: RL_NEG_CHECK
+    title: Non-constant check
+    scope: test
+    about: check
+    severity: low
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        not:
+          fact: [positive_constant, c]
+`
+	negPlan, err := query.Compile([]query.Source{{Name: "neg.yaml", Data: []byte(negRuleYAML)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile neg rule: %v", err)
+	}
+	negRepo := initIdentityRepo(t, map[string]string{
+		"test_neg.py": "def test_definite_false():\n    assert True\n\ndef test_related_unknown():\n    x = compute()\n    opaque_verify(x)\n    assert x\n\ndef test_unrelated_unknown():\n    x = compute()\n    y = make_other()\n    opaque_verify(y)\n    assert x\n",
+	})
+	if err := os.Chdir(negRepo); err != nil {
+		t.Fatal(err)
+	}
+	defFalse, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_definite_false")
+	if err != nil || len(defFalse.Bindings) != 1 || defFalse.Bindings[0].Truth != query.False {
+		t.Fatalf("test_definite_false: want 1 False binding, err=%v bindings=%+v", err, defFalse.Bindings)
+	}
+	relUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_related_unknown")
+	if err != nil || len(relUnk.Bindings) != 1 || relUnk.Bindings[0].Truth != query.Unknown || relUnk.Bindings[0].Decisive == nil || relUnk.Bindings[0].Decisive.Op != "unknown_reaches" {
+		t.Fatalf("test_related_unknown: want 1 Unknown binding caused by unknown_reaches, err=%v bindings=%+v", err, relUnk.Bindings)
+	}
+	unrelUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_unrelated_unknown")
+	if err != nil || len(unrelUnk.Bindings) != 1 || unrelUnk.Bindings[0].Truth != query.True {
+		t.Fatalf("test_unrelated_unknown: want 1 True binding (unrelated unknown must not suppress check), err=%v bindings=%+v", err, unrelUnk.Bindings)
 	}
 }

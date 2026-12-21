@@ -153,7 +153,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 			}
 			if r.About != "" {
 				if guard := buildAboutGuard(&b, s.object["about"], r, sel, typ); guard != nil {
-					sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], guard}}
+					sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{guard, sel.args[1]}}
 				}
 			}
 			p.rules[r.ID] = sel
