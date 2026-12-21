@@ -427,6 +427,16 @@ rules:
 	})
 }
 
+func lowerSingleFixture(t *testing.T, path, src string) []*graph.Test {
+	t.Helper()
+	idx := &graph.Index{Frameworks: fw.Builtin()}
+	if err := idx.Add(path, []byte(src)); err != nil {
+		t.Fatalf("index %s: %v", path, err)
+	}
+	lower := idx.Lowerer(map[string]bool{path: true})
+	return lower(path)
+}
+
 func TestUnsupportedConstructsPreserveUnknownUnderNegation(t *testing.T) {
 	// Unresolved expected-failure argument (pkg.Exception / CustomError) must yield
 	// Unknown for BOTH root_failure and not root_failure.
@@ -463,9 +473,12 @@ rules:
   advice: Probe only.
 `
 	t.Run("unresolved exception type preserves Unknown under negation", func(t *testing.T) {
-		rep := scanProbe(t, rootProbe, map[string]string{
-			"test_unk_root.py": "import pytest\nimport pkg\ndef test_u():\n    with pytest.raises(pkg.Exception):\n        f(1)\n",
-		})
+		const src = "import pytest\nimport pkg\ndef test_u():\n    with pytest.raises(pkg.Exception):\n        f(1)\n"
+		tests := lowerSingleFixture(t, "test_unk_root.py", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 || tests[0].Checks[0].Kind != "throws" {
+			t.Fatalf("expected 1 test with 1 throws check so absence cannot be vacuous, got tests=%d", len(tests))
+		}
+		rep := scanProbe(t, rootProbe, map[string]string{"test_unk_root.py": src})
 		if hasProbeRule(rep, "P_ROOT") || hasProbeRule(rep, "P_NOT_ROOT") {
 			t.Errorf("unresolved pkg.Exception must preserve Unknown under both positive and negated probes, got pos=%v neg=%v",
 				hasProbeRule(rep, "P_ROOT"), hasProbeRule(rep, "P_NOT_ROOT"))
@@ -504,9 +517,12 @@ rules:
   advice: Probe only.
 `
 	t.Run("unmodeled condition check preserves Unknown under negation", func(t *testing.T) {
-		rep := scanProbe(t, condProbe, map[string]string{
-			"test_cond.py": "import unittest\nclass T(unittest.TestCase):\n    def test_c(self):\n        self.assertCustomDomainInvariant(f(1))\n",
-		})
+		const src = "import unittest\nclass T(unittest.TestCase):\n    def test_c(self):\n        self.assertCustomDomainInvariant(f(1))\n"
+		tests := lowerSingleFixture(t, "test_cond.py", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 || tests[0].Checks[0].Kind != "condition" {
+			t.Fatalf("expected 1 test with 1 condition check so absence cannot be vacuous, got tests=%d", len(tests))
+		}
+		rep := scanProbe(t, condProbe, map[string]string{"test_cond.py": src})
 		if hasProbeRule(rep, "P_EQ") || hasProbeRule(rep, "P_NOT_EQ") {
 			t.Errorf("unmodeled condition check must preserve Unknown under both positive and negated check_kind, got pos=%v neg=%v",
 				hasProbeRule(rep, "P_EQ"), hasProbeRule(rep, "P_NOT_EQ"))

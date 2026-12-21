@@ -165,8 +165,12 @@ func TestConformanceDetectsDroppedRegionOrFlowEdge(t *testing.T) {
 
 	t.Run("unrelated unknown fails checks control verifier", func(t *testing.T) {
 		cell := cells[ConformanceKey{"checks", "py"}]
+		verifyCtrl := cell.VerifyControl
+		if verifyCtrl == nil {
+			verifyCtrl = defaultConformanceControlVerifier["checks"]
+		}
 		ctrl := runMatrixFixture(t, cell.Path, cell.Control, cell.Support)
-		if !defaultConformanceControlVerifier["checks"](ctrl) {
+		if !verifyCtrl(ctrl) {
 			t.Fatal("baseline checks control must pass")
 		}
 		for _, u := range ctrl[0].Unknowns {
@@ -174,7 +178,7 @@ func TestConformanceDetectsDroppedRegionOrFlowEdge(t *testing.T) {
 				u.Call = &Operation{Name: "unrelated_helper"}
 			}
 		}
-		if defaultConformanceControlVerifier["checks"](ctrl) {
+		if verifyCtrl(ctrl) {
 			t.Fatal("unrelated unknown call must fail checks control verifier")
 		}
 	})

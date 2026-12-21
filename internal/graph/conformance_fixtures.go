@@ -49,11 +49,14 @@ func hasEqualLiterals(tests []*Test, a, b string) bool {
 	return false
 }
 
-func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
+func hasCheckCallLiteral(tests []*Test, checkKind, callName, literal string) bool {
 	for _, x := range tests {
 		for _, c := range x.Checks {
-			if c.Kind == "equal" && len(c.Operands) >= 2 &&
-				c.Operands[0].Name == callName && c.Operands[1].Raw == literal {
+			if c.Kind != checkKind || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if (a.Name == callName && b.Raw == literal) || (b.Name == callName && a.Raw == literal) {
 				return true
 			}
 		}
@@ -61,22 +64,8 @@ func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
 	return false
 }
 
-func hasEqualCallSuffixLiteral(tests []*Test, suffixLower, literal string) bool {
-	for _, x := range tests {
-		for _, c := range x.Checks {
-			if (c.Kind != "equal" && c.Kind != "identity") || len(c.Operands) < 2 {
-				continue
-			}
-			a, b := c.Operands[0], c.Operands[1]
-			if strings.HasSuffix(strings.ToLower(a.Name), suffixLower) && b.Raw == literal {
-				return true
-			}
-			if strings.HasSuffix(strings.ToLower(b.Name), suffixLower) && a.Raw == literal {
-				return true
-			}
-		}
-	}
-	return false
+func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
+	return hasCheckCallLiteral(tests, "equal", callName, literal)
 }
 
 func hasEqualAwaitedCallLiteral(tests []*Test, callName, literal string) bool {
@@ -89,27 +78,52 @@ func hasEqualAwaitedCallLiteral(tests []*Test, callName, literal string) bool {
 			if a.Name == "await" && len(a.Args) == 1 && a.Args[0].Name == callName && b.Raw == literal {
 				return true
 			}
-			if a.Name == callName && b.Raw == literal {
-				return true
-			}
 		}
 	}
 	return false
 }
 
-func isReceiverTotalMethod(name string) bool {
-	return strings.HasSuffix(name, ".total") || strings.HasSuffix(name, ".Total") || strings.HasSuffix(name, "->total")
-}
-
-func hasUnknownCall(tests []*Test, wantLower string) bool {
+func hasExactUnknownCall(tests []*Test, callName string) bool {
 	for _, x := range tests {
 		for _, u := range x.Unknowns {
-			if u.Call != nil && strings.Contains(strings.ToLower(u.Call.Name), wantLower) {
+			if u.Call != nil && u.Call.Name == callName {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func verifyReceiverMethod(callName, checkKind string, wantProduction bool) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		if len(tests) != 1 || !hasCheckCallLiteral(tests, checkKind, callName, "2") {
+			return false
+		}
+		for _, op := range tests[0].Operations {
+			if op.Name != callName {
+				continue
+			}
+			if wantProduction && op.Target != "" && op.Production {
+				return true
+			}
+			if !wantProduction && op.Target == "" && !op.Production {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func verifyCheckControl(callName string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) == 0 && hasExactUnknownCall(tests, callName)
+	}
+}
+
+func verifyProjectionControl(callName string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, "2")
+	}
 }
 
 func hasDetachedRegion(tests []*Test) bool {
@@ -196,17 +210,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	"interactions": func(tests []*Test) bool {
 		return len(tests) == 1 && hasInteractionCheck(tests)
 	},
-	"receiver_methods": func(tests []*Test) bool {
-		if len(tests) != 1 {
-			return false
-		}
-		for _, op := range tests[0].Operations {
-			if op.Target != "" && op.Production && isReceiverTotalMethod(op.Name) {
-				return true
-			}
-		}
-		return false
-	},
+	"receiver_methods": verifyReceiverMethod("c.total", "equal", true),
 	"expected_failures": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
@@ -281,7 +285,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		return hasNonBodyRegion && hasExit
 	},
 	"unknowns": func(tests []*Test) bool {
-		return len(tests) == 1 && hasUnknownCall(tests, "mystery")
+		return len(tests) == 1 && hasExactUnknownCall(tests, "mystery")
 	},
 	"projections": func(tests []*Test) bool {
 		for _, x := range tests {
@@ -302,9 +306,7 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"declarations": func(tests []*Test) bool {
 		return len(tests) == 1 && tests[0].Skipped
 	},
-	"checks": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Checks) == 0 && hasUnknownCall(tests, "check")
-	},
+	"checks": verifyCheckControl("checkEqual"),
 	"fatality": func(tests []*Test) bool {
 		return len(tests) == 1 && hasPathWithEqualCheck(tests)
 	},
@@ -323,29 +325,18 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"interactions": func(tests []*Test) bool {
 		return len(tests) == 1 && (len(tests[0].Checks) >= 1 || len(tests[0].Operations) >= 1) && !hasInteractionCheck(tests)
 	},
-	"receiver_methods": func(tests []*Test) bool {
-		if len(tests) != 1 || !hasEqualCallSuffixLiteral(tests, "total", "2") {
-			return false
-		}
-		for _, op := range tests[0].Operations {
-			if isReceiverTotalMethod(op.Name) && op.Target == "" && !op.Production {
-				return true
-			}
-		}
-		return false
-	},
+	"receiver_methods": verifyReceiverMethod("c.total", "equal", false),
 	"expected_failures": func(tests []*Test) bool {
 		return len(tests) == 1 && hasAnyCheckOfKind(tests, "throws")
 	},
 	"settlement": func(tests []*Test) bool {
-		return len(tests) == 1 && !hasDetachedRegion(tests) &&
-			(hasEqualCallLiteral(tests, "f", "3") || hasEqualAwaitedCallLiteral(tests, "fetch", "3"))
+		return len(tests) == 1 && !hasDetachedRegion(tests) && hasEqualAwaitedCallLiteral(tests, "fetch", "3")
 	},
 	"snapshots": func(tests []*Test) bool {
 		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
 	},
 	"tolerances": func(tests []*Test) bool {
-		return len(tests) == 1 && (hasEqualCallLiteral(tests, "f", "3") || hasEqualCallLiteral(tests, "f", "3.0"))
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
 	},
 	"lenient_marks": func(tests []*Test) bool {
 		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3") && !tests[0].LenientMark
@@ -359,9 +350,7 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"unknowns": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Unknowns) == 0 && hasEqualLiterals(tests, "1", "1")
 	},
-	"projections": func(tests []*Test) bool {
-		return len(tests) == 1 && hasEqualCallSuffixLiteral(tests, "custom", "2")
-	},
+	"projections": verifyProjectionControl("xs.custom"),
 }
 
 func webCapabilityCells(surface, ext string) map[ConformanceKey]ConformanceCell {
@@ -494,9 +483,10 @@ func TestRows(t *testing.T) {
 			Control:  "import pytest\n\n@pytest.mark.skip\ndef test_works():\n    assert f(1) == 3\n",
 		},
 		{"checks", "py"}: {
-			Path:     "test_check.py",
-			Positive: "def test_check(self):\n    self.assertEqual(f(1), 3)\n",
-			Control:  "def test_check(self):\n    check_equal(f(1), 3)\n",
+			Path:          "test_check.py",
+			Positive:      "def test_check(self):\n    self.assertEqual(f(1), 3)\n",
+			Control:       "def test_check(self):\n    check_equal(f(1), 3)\n",
+			VerifyControl: verifyCheckControl("check_equal"),
 		},
 		{"fatality", "py"}: {
 			Path:     "test_fatal.py",
@@ -552,9 +542,10 @@ class MyTest(unittest.TestCase):
 			Control:  "#[test]\n#[ignore]\nfn works() { assert_eq!(f(1), 3); }\n",
 		},
 		{"checks", "rs"}: {
-			Path:     "check.rs",
-			Positive: "#[test]\nfn check() { assert_eq!(f(1), 3); }\n",
-			Control:  "#[test]\nfn check() { check_equal(f(1), 3); }\n",
+			Path:          "check.rs",
+			Positive:      "#[test]\nfn check() { assert_eq!(f(1), 3); }\n",
+			Control:       "#[test]\nfn check() { check_equal(f(1), 3); }\n",
+			VerifyControl: verifyCheckControl("check_equal"),
 		},
 		{"fatality", "rs"}: {
 			Path:     "fatal.rs",
@@ -668,9 +659,10 @@ class MyTest(unittest.TestCase):
 			Control:  "using Xunit;\npublic class DeclTests {\n  [Fact(Skip = \"wip\")] public void Works() { Assert.Equal(3, f(1)); }\n}\n",
 		},
 		{"checks", "cs"}: {
-			Path:     "CheckTests.cs",
-			Positive: "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { Assert.Equal(3, f(1)); }\n}\n",
-			Control:  "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { CheckEqual(3, f(1)); }\n}\n",
+			Path:          "CheckTests.cs",
+			Positive:      "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { Assert.Equal(3, f(1)); }\n}\n",
+			Control:       "using Xunit;\npublic class CheckTests {\n  [Fact] public void Check() { CheckEqual(3, f(1)); }\n}\n",
+			VerifyControl: verifyCheckControl("CheckEqual"),
 		},
 		{"fatality", "cs"}: {
 			Path:     "FatalTests.cs",
@@ -708,9 +700,10 @@ class MyTest(unittest.TestCase):
 			Control:  "RSpec.describe 'decl' do\n  xit 'works' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
 		},
 		{"checks", "rb"}: {
-			Path:     "check_spec.rb",
-			Positive: "RSpec.describe 'check' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
-			Control:  "RSpec.describe 'check' do\n  it 'checks' do\n    check_equal(f(1), 3)\n  end\nend\n",
+			Path:          "check_spec.rb",
+			Positive:      "RSpec.describe 'check' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			Control:       "RSpec.describe 'check' do\n  it 'checks' do\n    check_equal(f(1), 3)\n  end\nend\n",
+			VerifyControl: verifyCheckControl("check_equal"),
 		},
 		{"fatality", "rb"}: {
 			Path:     "fatal_test.rb",
@@ -828,9 +821,10 @@ class MyTest(unittest.TestCase):
 			Control:  "#include <gtest/gtest.h>\nTEST(DeclSuite, DISABLED_Works) { EXPECT_EQ(f(1), 3); }\n",
 		},
 		{"checks", "cpp"}: {
-			Path:     "check_test.cc",
-			Positive: "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { EXPECT_EQ(f(1), 3); }\n",
-			Control:  "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { check_equal(f(1), 3); }\n",
+			Path:          "check_test.cc",
+			Positive:      "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { EXPECT_EQ(f(1), 3); }\n",
+			Control:       "#include <gtest/gtest.h>\nTEST(CheckSuite, Basic) { check_equal(f(1), 3); }\n",
+			VerifyControl: verifyCheckControl("check_equal"),
 		},
 		{"fatality", "cpp"}: {
 			Path:     "fatal_test.cc",
@@ -929,10 +923,12 @@ TEST(RowTest, Single) {
 
 	// Paired fixtures for receiver_methods across all non-web surfaces.
 	cells[ConformanceKey{"receiver_methods", "go"}] = ConformanceCell{
-		Support:  map[string]string{"cart.go": "package shop\ntype Cart struct{}\nfunc (c *Cart) Total() int { return 2 }\n"},
-		Path:     "cart_test.go",
-		Positive: "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { var c Cart; if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
-		Control:  "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { c := unknownCart(); if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
+		Support:       map[string]string{"cart.go": "package shop\ntype Cart struct{}\nfunc (c *Cart) Total() int { return 2 }\n"},
+		Path:          "cart_test.go",
+		Positive:      "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { var c Cart; if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
+		Control:       "package shop\nimport \"testing\"\nfunc TestCart(t *testing.T) { c := unknownCart(); if c.Total() != 2 { t.Fatal(\"bad\") } }\n",
+		Verify:        verifyReceiverMethod("c.Total", "equal", true),
+		VerifyControl: verifyReceiverMethod("c.Total", "equal", false),
 	}
 	cells[ConformanceKey{"receiver_methods", "py"}] = ConformanceCell{
 		Support:  map[string]string{"cart.py": "class Cart:\n    def total(self):\n        return 2\n"},
@@ -958,10 +954,12 @@ TEST(RowTest, Single) {
 		Control:  "package shop\nimport kotlin.test.*\nclass CartTest { @Test fun total() { val c = unknownCart(); assertEquals(2, c.total()) } }\n",
 	}
 	cells[ConformanceKey{"receiver_methods", "cs"}] = ConformanceCell{
-		Support:  map[string]string{"Shop/Cart.cs": "namespace Shop { public class Cart { public int Total() => 2; } }\n"},
-		Path:     "Shop.Tests/CartTests.cs",
-		Positive: "using Xunit;\nusing Shop;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = new Cart(); Assert.Equal(2, c.Total()); } } }\n",
-		Control:  "using Xunit;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = UnknownCart(); Assert.Equal(2, c.Total()); } } }\n",
+		Support:       map[string]string{"Shop/Cart.cs": "namespace Shop { public class Cart { public int Total() => 2; } }\n"},
+		Path:          "Shop.Tests/CartTests.cs",
+		Positive:      "using Xunit;\nusing Shop;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = new Cart(); Assert.Equal(2, c.Total()); } } }\n",
+		Control:       "using Xunit;\nnamespace Shop.Tests { public class CartTests { [Fact] public void Total() { var c = UnknownCart(); Assert.Equal(2, c.Total()); } } }\n",
+		Verify:        verifyReceiverMethod("c.Total", "equal", true),
+		VerifyControl: verifyReceiverMethod("c.Total", "equal", false),
 	}
 	cells[ConformanceKey{"receiver_methods", "rb"}] = ConformanceCell{
 		Support:  map[string]string{"lib/cart.rb": "class Cart\n  def total; 2; end\nend\n"},
@@ -970,10 +968,12 @@ TEST(RowTest, Single) {
 		Control:  "RSpec.describe 'Cart' do\n  it 'total' do\n    c = unknown_cart\n    expect(c.total).to eq 2\n  end\nend\n",
 	}
 	cells[ConformanceKey{"receiver_methods", "php"}] = ConformanceCell{
-		Support:  map[string]string{"src/Cart.php": "<?php\nnamespace Shop;\nclass Cart { public function total(): int { return 2; } }\n"},
-		Path:     "tests/CartTest.php",
-		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse Shop\\Cart;\nclass CartTest extends TestCase { public function testTotal(): void { $c = new Cart(); $this->assertSame(2, $c->total()); } }\n",
-		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CartTest extends TestCase { public function testTotal(): void { $c = unknownCart(); $this->assertSame(2, $c->total()); } }\n",
+		Support:       map[string]string{"src/Cart.php": "<?php\nnamespace Shop;\nclass Cart { public function total(): int { return 2; } }\n"},
+		Path:          "tests/CartTest.php",
+		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse Shop\\Cart;\nclass CartTest extends TestCase { public function testTotal(): void { $c = new Cart(); $this->assertSame(2, $c->total()); } }\n",
+		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CartTest extends TestCase { public function testTotal(): void { $c = unknownCart(); $this->assertSame(2, $c->total()); } }\n",
+		Verify:        verifyReceiverMethod("$c->total", "identity", true),
+		VerifyControl: verifyReceiverMethod("$c->total", "identity", false),
 	}
 	cells[ConformanceKey{"receiver_methods", "swift"}] = ConformanceCell{
 		Support:  map[string]string{"Sources/Shop/Cart.swift": "public final class Cart { public init() {} public func total() -> Int { return 2 } }\n"},
@@ -1003,16 +1003,25 @@ TEST(RowTest, Single) {
 		Path:     "settle_test.go",
 		Positive: "package p\nimport \"testing\"\nfunc TestUnsettled(t *testing.T) {\n\tgo func() {\n\t\tif f(1) != 3 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n}\n",
 		Control:  "package p\nimport \"testing\"\nfunc TestSettled(t *testing.T) {\n\tif f(1) != 3 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		VerifyControl: func(tests []*Test) bool {
+			return len(tests) == 1 && !hasDetachedRegion(tests) && hasEqualCallLiteral(tests, "f", "3")
+		},
 	}
 	cells[ConformanceKey{"tolerances", "py"}] = ConformanceCell{
 		Path:     "test_tol.py",
 		Positive: "from numpy.testing import assert_allclose\ndef test_near():\n    assert_allclose(f(1), 3.0)\n",
 		Control:  "def test_exact():\n    assert f(1) == 3.0\n",
+		VerifyControl: func(tests []*Test) bool {
+			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
+		},
 	}
 	cells[ConformanceKey{"tolerances", "php"}] = ConformanceCell{
 		Path:     "TolTest.php",
 		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TolTest extends TestCase {\n  public function testNear() {\n    $this->assertEqualsWithDelta(3.0, f(1), 0.1);\n  }\n}\n",
 		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TolTest extends TestCase {\n  public function testExact() {\n    $this->assertEquals(3.0, f(1));\n  }\n}\n",
+		VerifyControl: func(tests []*Test) bool {
+			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
+		},
 	}
 	cells[ConformanceKey{"tolerances", "cpp"}] = ConformanceCell{
 		Path:     "tol_test.cc",
@@ -1023,6 +1032,9 @@ TEST(RowTest, Single) {
 		Path:     "tol_test.go",
 		Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.1)\n}\n",
 		Control:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3.0, f(1))\n}\n",
+		VerifyControl: func(tests []*Test) bool {
+			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
+		},
 	}
 	cells[ConformanceKey{"lenient_marks", "py"}] = ConformanceCell{
 		Path:     "test_mark.py",
@@ -1072,9 +1084,10 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:  "package p\nimport \"testing\"\nfunc TestU(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
 	}
 	cells[ConformanceKey{"projections", "go"}] = ConformanceCell{
-		Path:     "proj_test.go",
-		Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
-		Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		Path:          "proj_test.go",
+		Positive:      "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		Control:       "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		VerifyControl: verifyProjectionControl("custom"),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "py"}] = ConformanceCell{
@@ -1088,9 +1101,10 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:  "def test_u():\n    assert 1 == 1\n",
 	}
 	cells[ConformanceKey{"projections", "py"}] = ConformanceCell{
-		Path:     "test_proj.py",
-		Positive: "def test_p():\n    xs = f(1)\n    assert len(xs) == 2\n",
-		Control:  "def test_p():\n    xs = f(1)\n    assert custom(xs) == 2\n",
+		Path:          "test_proj.py",
+		Positive:      "def test_p():\n    xs = f(1)\n    assert len(xs) == 2\n",
+		Control:       "def test_p():\n    xs = f(1)\n    assert custom(xs) == 2\n",
+		VerifyControl: verifyProjectionControl("custom"),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "rs"}] = ConformanceCell{
@@ -1152,9 +1166,10 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:  "using Xunit;\npublic class UnkTests {\n  [Fact] public void T() { Assert.Equal(1, 1); }\n}\n",
 	}
 	cells[ConformanceKey{"projections", "cs"}] = ConformanceCell{
-		Path:     "ProjTests.cs",
-		Positive: "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Count); }\n}\n",
-		Control:  "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Custom()); }\n}\n",
+		Path:          "ProjTests.cs",
+		Positive:      "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Count); }\n}\n",
+		Control:       "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Custom()); }\n}\n",
+		VerifyControl: verifyProjectionControl("xs.Custom"),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "rb"}] = ConformanceCell{
@@ -1184,9 +1199,10 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass UnkTest extends TestCase {\n  public function testU(): void { $this->assertEquals(1, 1); }\n}\n",
 	}
 	cells[ConformanceKey{"projections", "php"}] = ConformanceCell{
-		Path:     "ProjTest.php",
-		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, count($xs)); }\n}\n",
-		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, custom($xs)); }\n}\n",
+		Path:          "ProjTest.php",
+		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, count($xs)); }\n}\n",
+		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, custom($xs)); }\n}\n",
+		VerifyControl: verifyProjectionControl("custom"),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "swift"}] = ConformanceCell{
