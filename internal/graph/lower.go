@@ -8,15 +8,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
-func hasAnyCheckEvent(events []event) bool {
-	for _, e := range events {
-		if e.op == "check" || hasAnyCheckEvent(e.body) || hasAnyCheckEvent(e.other) || hasAnyCheckEvent(e.cleanup) {
-			return true
-		}
-	}
-	return false
-}
-
 func unpack(n *node) []*node {
 	if n == nil {
 		return nil
@@ -83,14 +74,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
-		var savedGoSync settlement.GoSyncBlockScope
-		if b.goSync != nil && kind(n) == "block" && depth > 0 {
-			savedGoSync = b.goSync.EnterBlock()
-		}
-		var savedWebProm settlement.WebPromiseScope
-		if b.webPromises != nil && kind(n) == "statement_block" && depth > 0 {
-			savedWebProm = b.webPromises.EnterBlock()
-		}
+		leaveScopes := enterSettlementScopes(b, n, depth)
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -117,12 +101,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			events = append(events, sub(c)...)
 		}
-		if savedGoSync.Active {
-			b.goSync.LeaveBlock(savedGoSync)
-		}
-		if savedWebProm.Active {
-			b.webPromises.LeaveBlock(savedWebProm)
-		}
+		leaveScopes()
 		return events
 	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
@@ -740,24 +719,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
-			if b.webPromises != nil {
-				if cbs := b.webPromises.UnsettledThenCallbacks(u.test, u.params, b.shadow, n); len(cbs) > 0 {
-					var out []event
-					for _, cb := range cbs {
-						if lowered := sub(cb.Body); len(lowered) > 0 {
-							out = append(out, event{
-								op:      "region",
-								expr:    "detached",
-								variant: "promise_callback",
-								at:      b.span(cb.Arg),
-								body:    lowered,
-							})
-						}
-					}
-					if len(out) > 0 {
-						return out
-					}
-				}
+			if out, ok := lowerWebUnsettledThen(b, u, n, sub); ok {
+				return out
 			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
@@ -911,23 +874,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "go_statement":
-		if b.goSync != nil {
-			if ev, ok := settlement.LowerGoStatement(b.goSync, n, func(stmt *node) ([]event, bool) {
-				lowered := sub(stmt)
-				return lowered, hasAnyCheckEvent(lowered)
-			}, func(body []event, keys []string, unknown bool) event {
-				return event{
-					op:             "region",
-					expr:           "detached",
-					variant:        "goroutine",
-					at:             b.span(n),
-					body:           body,
-					settleKeys:     keys,
-					settledUnknown: unknown,
-				}
-			}); ok {
-				return ev
-			}
+		if ev, ok := lowerGoStatement(b, n, sub); ok {
+			return ev
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)

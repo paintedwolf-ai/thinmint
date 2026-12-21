@@ -58,14 +58,14 @@ func rustAdapter() *adapter {
 		},
 		moduleHooks: moduleHooks{
 			indexModule: func(_ *Index, s source, root *node, m *module) {
-				s.rustScopes(root, m)
+				rustScopes(s, root, m)
 				m.rustMacros = s.rustWrappers(root)
 			},
 			initBuilder: func(b *builder, root *node) {
 				b.wrappers = b.rustWrappers(root)
 			},
 			enrichUnit: func(b *builder, u *unit, n, _ *node) {
-				u.testOnly = b.source.rustInCfgTest(n)
+				u.testOnly = rustInCfgTest(b.source, n)
 			},
 			declHead: func(_ source, n *node) int {
 				head := int(n.StartByte())
@@ -332,7 +332,7 @@ func rustAdapter() *adapter {
 	}
 }
 
-func (s source) rustInCfgTest(n *node) bool {
+func rustInCfgTest(s source, n *node) bool {
 	for cur := n; cur != nil; cur = cur.Parent() {
 		for p := cur.PrevNamedSibling(); p != nil; p = p.PrevNamedSibling() {
 			switch kind(p) {

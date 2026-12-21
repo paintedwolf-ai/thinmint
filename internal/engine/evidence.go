@@ -170,7 +170,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
-			alt, ok := a.replayConstraintObservation(v)
+			alt, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
 					r.Run.Unknown++

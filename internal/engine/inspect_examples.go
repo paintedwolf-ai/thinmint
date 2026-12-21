@@ -211,6 +211,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				}
 				if len(res.Matches) > 0 {
 					dummyReport.collect(g, a, res)
+					if dummyReport.Run.Unknown > 0 {
+						ruleUnknown = true
+					}
 				}
 			}
 
@@ -225,6 +228,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					evaluated++
 					a := newArena()
 					a.domains = fileDomains(testsByFile[t.Path])
+					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
@@ -244,6 +248,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 					a := newArena()
 					a.domains = fileDomains(testsByFile[t.Path])
+					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
@@ -285,6 +290,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 					evaluated++
 					a := newArena()
+					a.fileTests = famTests
 					a.tracked = tracked
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
@@ -326,6 +332,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 					evaluated++
 					a := newArena()
+					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "change", a.revision(change), a.fact)

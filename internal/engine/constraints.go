@@ -719,7 +719,7 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // v.result in the owning test. Withholds (false) when the result type is
 // unresolved, when any check or control-flow guard depending on v.result is
 // unmodeled, or when no bounded candidate passes all constraints.
-func (a *arena) replayConstraintObservation(v *constraintObservation) (answer, bool) {
+func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
 		return answer{}, false
 	}

@@ -246,7 +246,7 @@ func pythonAdapter() *adapter {
 					return
 				}
 				if kind(fn) == "identifier" {
-					s.pythonClassifyIteratorCall(n, s.text(fn), t)
+					pythonClassifyIteratorCall(s, n, s.text(fn), t)
 					return
 				}
 				if kind(fn) != "attribute" {

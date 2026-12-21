@@ -351,3 +351,26 @@ func (b *builder) webObjectPattern(pattern, init *node, add func(event)) {
 		add(e)
 	}
 }
+
+func lowerWebUnsettledThen(b *builder, u *unit, n *node, sub func(*node) []event) ([]event, bool) {
+	if b.webPromises == nil {
+		return nil, false
+	}
+	cbs := b.webPromises.UnsettledThenCallbacks(u.test, u.params, b.shadow, n)
+	if len(cbs) == 0 {
+		return nil, false
+	}
+	var out []event
+	for _, cb := range cbs {
+		if lowered := sub(cb.Body); len(lowered) > 0 {
+			out = append(out, event{
+				op:      "region",
+				expr:    "detached",
+				variant: "promise_callback",
+				at:      b.span(cb.Arg),
+				body:    lowered,
+			})
+		}
+	}
+	return out, len(out) > 0
+}

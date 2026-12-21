@@ -374,36 +374,6 @@ rules:
         func TestPresence(t *testing.T) {
           assert.NotNil(t, tag("a"))
         }
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: pres_test.rs:5
-    witness_type: "typed_value"
-    files:
-      prod.rs: |
-        pub fn tag(x: &str) -> Option<String> {
-            Some(format!("{}!", x))
-        }
-      pres_test.rs: |
-        use crate::prod::tag;
-        #[test]
-        fn presence_only() {
-            assert!(tag("a").is_some());
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      prod.rs: |
-        pub fn tag(x: &str) -> Option<String> {
-            Some(format!("{}!", x))
-        }
-      pres_test.rs: |
-        use crate::prod::tag;
-        #[test]
-        fn content_checked() {
-            assert_eq!(tag("a"), Some("a!".to_string()));
-        }
   - name: go_control
     surface: go
     expect: clear

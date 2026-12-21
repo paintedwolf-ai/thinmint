@@ -120,6 +120,12 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.IsPathSuccessful(t.Paths[0]) && !t.Paths[0].Unknown
 	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
 	a.indexed[t] = b.index
+	b.collect(t)
+	return b.index
+}
+
+func (b *observer) collect(t *graph.Test) {
+	a := b.arena
 	for _, op := range t.Operations {
 		info := &operationInsight{complete: true}
 		b.index[op] = info
@@ -198,7 +204,6 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 			delete(n.Incomplete, "observations")
 		}
 	}
-	return b.index
 }
 
 // An opaque consumer can constrain the result through an alias, a
