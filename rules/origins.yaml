@@ -261,7 +261,6 @@ rules:
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
-  about: check
   severity: medium
   claim: admits
   select:
