@@ -418,7 +418,7 @@ func TestProvenAnswerWitnessOrderingAndLimits(t *testing.T) {
 	if !ok1 || !ok2 || w1 == nil || w2 == nil {
 		t.Fatalf("expected valid witnesses, got (%+v,%v) (%+v,%v)", w1, ok1, w2, ok2)
 	}
-	if w1.Type != "number" || w1.Value != "0" || *w1 != *w2 {
+	if w1.Type != "number" || w1.Value != "0" || w1.Type != w2.Type || w1.Value != w2.Value || w1.Assumptions != w2.Assumptions {
 		t.Fatalf("expected order-independent {number 0} witness, got w1=%+v w2=%+v", w1, w2)
 	}
 
