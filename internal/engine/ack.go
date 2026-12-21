@@ -194,10 +194,7 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 }
 
 func unpairedChange(g *Group) bool {
-	if g == nil {
-		return false
-	}
-	return g.Change == "ambiguous" || slices.Contains(g.Reasons, "unpaired declaration")
+	return g != nil && g.AmbiguousBase
 }
 
 // IsNewFinding reports whether a finding ID was newly introduced relative to

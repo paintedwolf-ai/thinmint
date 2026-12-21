@@ -232,7 +232,7 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 	for _, want := range []string{
 		"Gate: **failed**",
 		"### Gate failures",
-		"### Findings",
+		"### New findings",
 		"2 more finding group(s) omitted by `--limit`",
 		"### Resolved findings",
 		"### Newly unresolved tests",
@@ -1470,7 +1470,7 @@ rules:
     as: c
     where:
       fact: [positive_constant, c]
-  message: Constant check cannot fail.
+  risk: Constant check cannot fail.
   advice: Replace with a real assertion.
 `
 	rulesPath := filepath.Join(rulesDir, "g405.yaml")
@@ -1546,7 +1546,8 @@ def test_becomes_unresolved():
 		t.Fatalf("expected --gate exit 0 for unresolved declarations, got %v", err)
 	}
 
-	// (2) Resolved positive: add a complete test with assert True -> --gate MUST fail (exit 1)!
+	// (2) Resolved positive in existing file (both with and without --direct):
+	// add a complete test with assert True -> --gate MUST fail (exit 1, count=1)!
 	pyResolved := pyUnresolved + `
 def test_resolved_positive():
     assert True
@@ -1555,11 +1556,72 @@ def test_resolved_positive():
 		t.Fatal(err)
 	}
 	runGit(t, repo, "add", "test_si08.py")
-	runGit(t, repo, "commit", "-q", "-m", "add resolved positive")
+	runGit(t, repo, "commit", "-q", "-m", "add resolved positive in existing file")
 
-	err = run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--gate", "--format", "sarif", "."})
-	var ge gateError
-	if !errors.As(err, &ge) || ge.count != 1 {
-		t.Fatalf("expected --gate exit 1 with count=1 for resolved positive only, got %v", err)
+	for _, directFlag := range []bool{false, true} {
+		args := []string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--gate", "--format", "markdown"}
+		if directFlag {
+			args = append(args, "--direct")
+		}
+		args = append(args, ".")
+		err = run(args)
+		var ge gateError
+		if !errors.As(err, &ge) || ge.count != 1 {
+			t.Fatalf("existing-file direct=%v: expected --gate exit 1 with count=1 for resolved positive only, got %v", directFlag, err)
+		}
+	}
+
+	// (3) Resolved positive in a brand-new file (both with and without --direct):
+	// adds a second gated finding -> count=2!
+	if err := os.WriteFile(filepath.Join(repo, "test_new_file.py"), []byte("def test_brand_new():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "test_new_file.py")
+	runGit(t, repo, "commit", "-q", "-m", "add resolved positive in new file")
+
+	for _, directFlag := range []bool{false, true} {
+		args := []string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--gate", "--format", "sarif"}
+		if directFlag {
+			args = append(args, "--direct")
+		}
+		args = append(args, ".")
+		err = run(args)
+		var ge gateError
+		if !errors.As(err, &ge) || ge.count != 2 {
+			t.Fatalf("new-file direct=%v: expected --gate exit 1 with count=2, got %v", directFlag, err)
+		}
+	}
+
+	// (4) Ambiguous pairing control: duplicate test names in a file -> AmbiguousBase=true -> NOT gated!
+	ambigRepo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert 1 == 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, ambigRepo, "init", "-q")
+	runGit(t, ambigRepo, "add", "test_dup.py")
+	runGit(t, ambigRepo, "commit", "-q", "-m", "base")
+	ambigBase := strings.TrimSpace(runGit(t, ambigRepo, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert True\ndef test_dup():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, ambigRepo, "add", "test_dup.py")
+	runGit(t, ambigRepo, "commit", "-q", "-m", "dup names")
+	if err := os.Chdir(ambigRepo); err != nil {
+		t.Fatal(err)
+	}
+	ambigRep, err := engine.Scan(plan, engine.Options{Base: ambigBase, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ambigRep.Groups) == 0 {
+		t.Fatalf("expected findings in ambiguous-pairing control")
+	}
+	for _, g := range ambigRep.Groups {
+		if !g.AmbiguousBase {
+			t.Fatalf("expected AmbiguousBase=true for duplicate test name %s, got %+v", g.Test, g)
+		}
+	}
+	if got := ambigRep.GateFindings(true); len(got) != 0 {
+		t.Fatalf("ambiguous base pairing must NOT gate, got %+v", got)
 	}
 }
