@@ -3,10 +3,10 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -113,25 +113,30 @@ fn unmodeled_escape_expected() {
 	}
 
 	// Verify structured expected_failure attribute Region on every declaration.
-	for _, sel := range wantTests {
-		frep, err := engine.InspectFacts(engine.Options{}, sel, "", "")
-		if err != nil {
-			t.Fatalf("InspectFacts(%q): %v", sel, err)
-		}
+	idx := &graph.Index{}
+	if err := idx.Add("lib.rs", []byte(rustSrc)); err != nil {
+		t.Fatal(err)
+	}
+	lowered := idx.Lowerer(nil)("lib.rs")
+	if len(lowered) != len(wantTests) {
+		t.Fatalf("expected %d lowered Rust declarations, got %d", len(wantTests), len(lowered))
+	}
+	for _, lt := range lowered {
 		var sawRegion bool
-		for _, e := range frep.Entities {
-			if e.Kind == "Region" && strings.Contains(e.Label, "expected_failure") {
+		for _, r := range lt.Regions {
+			if r.Kind == "expected_failure" && r.Variant == "attribute" {
 				sawRegion = true
 				break
 			}
 		}
 		if !sawRegion {
-			t.Fatalf("%q: expected Region(expected_failure) in InspectFacts, got %+v", sel, frep.Entities)
+			t.Fatalf("%q: expected Region{Kind:expected_failure, Variant:attribute}, got %+v", lt.Name, lt.Regions)
 		}
 	}
 
 	// Verify three-valued root_failure truth under both positive and negated probes.
-	probeYAML := `rules:
+	probeYAML := `schema: 1
+rules:
   - id: P_POS
     title: Positive root_failure probe
     scope: test
@@ -309,7 +314,8 @@ def test_pytest_raises_specific():
 		}
 	}
 
-	probeYAML := `rules:
+	probeYAML := `schema: 1
+rules:
   - id: P_ROOT
     title: Root failure probe
     scope: test
