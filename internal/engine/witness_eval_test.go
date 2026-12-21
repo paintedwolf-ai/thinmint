@@ -146,14 +146,14 @@ rules:
   title: Observation rejects empty
   scope: test
   severity: low
-  claim: structural
+  claim: cannot_fail
   select:
     from: test.observations
     as: group
     where:
       not:
         fact: [admits, group, empty]
-  witness: source_span
+  witness: typed_value
   risk: probe
   advice: probe
 `
@@ -161,9 +161,12 @@ rules:
 	if err != nil {
 		t.Fatalf("compile probe rules: %v", err)
 	}
-	rep, err := Scan(Options{Root: dir, Plan: plan, Workers: 1})
+	rep, err := Scan(plan, Options{Paths: []string{dir}, Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatalf("scan: %v", err)
+	}
+	if rep.Run.Tests != 5 {
+		t.Fatalf("expected 5 discovered tests, got %d", rep.Run.Tests)
 	}
 
 	byTest := map[string]map[string]Finding{}
@@ -181,8 +184,8 @@ rules:
 	if !ok {
 		t.Fatalf("expected WE_POS on test_known_list_presence, got %+v", byTest["test_known_list_presence"])
 	}
-	if fList.Witness == nil || fList.Witness.Type != "collection" || fList.Witness.Value != "[]" {
-		t.Fatalf("expected collection [] witness on known list, got %+v", fList.Witness)
+	if fList.Witness == nil || fList.Witness.Type != "collection" || fList.Witness.Value != "[]" || fList.Evidence == "" || fList.Span.Line == 0 {
+		t.Fatalf("expected collection [] witness and evidence on known list, got witness=%+v evidence=%q span=%+v", fList.Witness, fList.Evidence, fList.Span)
 	}
 
 	// Known text -> WE_POS fires with typed text witness "".
@@ -190,8 +193,8 @@ rules:
 	if !ok {
 		t.Fatalf("expected WE_POS on test_known_text_presence, got %+v", byTest["test_known_text_presence"])
 	}
-	if fText.Witness == nil || fText.Witness.Type != "text" || fText.Witness.Value != "" {
-		t.Fatalf("expected text \"\" witness on known text, got %+v", fText.Witness)
+	if fText.Witness == nil || fText.Witness.Type != "text" || fText.Witness.Value != "" || fText.Evidence == "" || fText.Span.Line == 0 {
+		t.Fatalf("expected text \"\" witness and evidence on known text, got witness=%+v evidence=%q span=%+v", fText.Witness, fText.Evidence, fText.Span)
 	}
 
 	// Rejected by exact equality -> WE_POS clears, WE_NEG fires (definite False).
