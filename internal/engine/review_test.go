@@ -61,10 +61,14 @@ rules:
   severity: low
   claim: cannot_fail
   select:
-    from: test.regions
-    as: r
+    from: test.checks
+    as: c
     where:
-      fact: [settled, r]
+      exists:
+        from: test.regions
+        as: r
+        where:
+          fact: [settled, r]
   witness: source_span
   risk: probe
   advice: probe
@@ -74,11 +78,15 @@ rules:
   severity: low
   claim: cannot_fail
   select:
-    from: test.regions
-    as: r
+    from: test.checks
+    as: c
     where:
-      not:
-        fact: [settled, r]
+      exists:
+        from: test.regions
+        as: r
+        where:
+          not:
+            fact: [settled, r]
   witness: source_span
   risk: probe
   advice: probe
@@ -88,7 +96,8 @@ rules:
 		t.Fatal(err)
 	}
 	evalOne := func(r *graph.Region) (pos, neg bool) {
-		gt := &graph.Test{Regions: []*graph.Region{r}}
+		chk := &graph.Check{Kind: "truthy"}
+		gt := &graph.Test{Checks: []*graph.Check{chk}, Regions: []*graph.Region{r}}
 		ar := newArena()
 		res := plan.Eval("test", map[string]any{"test": ar.wrap(gt)}, ar.fact)
 		for _, m := range res.Matches {
