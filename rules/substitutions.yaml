@@ -1178,6 +1178,365 @@ rules:
         @pytest.mark.parametrize("a", [2, 3])
         def test_ignored(a):
             assert choose(a, 1) == a
+  - name: go_match
+    surface: go
+    expect: match
+    span: ignored_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.go: |
+        package demo
+        func choose(a, b int) int { return a }
+      ignored_test.go: |
+        package demo
+        import "testing"
+        func TestIgnored(t *testing.T) {
+            for _, r := range []struct{ name string; input int }{{name: "first", input: 2}, {name: "second", input: 3}} {
+                t.Run(r.name, func(t *testing.T) {
+                    if choose(1, r.input) != 1 { t.Fatal() }
+                })
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func choose(a, b int) int { return a }
+      ignored_test.go: |
+        package demo
+        import "testing"
+        func TestIgnored(t *testing.T) {
+            for _, r := range []struct{ name string; input int }{{name: "first", input: 2}, {name: "second", input: 3}} {
+                t.Run(r.name, func(t *testing.T) {
+                    if choose(r.input, 1) != r.input { t.Fatal() }
+                })
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: ignored.test.js:2
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.js: |
+        export function choose(a, b) { return a; }
+      ignored.test.js: |
+        import { choose } from "./prod.js";
+        it.each([2, 3])("row", n => {
+          expect(choose(1, n)).toBe(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function choose(a, b) { return a; }
+      ignored.test.js: |
+        import { choose } from "./prod.js";
+        it.each([2, 3])("row", n => {
+          expect(choose(n, 1)).toBe(n);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: ignored.test.ts:2
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.ts: |
+        export function choose(a: number, b: number): number { return a; }
+      ignored.test.ts: |
+        import { choose } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(choose(1, n)).toBe(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function choose(a: number, b: number): number { return a; }
+      ignored.test.ts: |
+        import { choose } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(choose(n, 1)).toBe(n);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ignored.test.tsx:2
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.ts: |
+        export function choose(a: number, b: number): number { return a; }
+      ignored.test.tsx: |
+        import { choose } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(choose(1, n)).toBe(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function choose(a: number, b: number): number { return a; }
+      ignored.test.tsx: |
+        import { choose } from "./prod";
+        it.each([2, 3])("row", n => {
+          expect(choose(n, 1)).toBe(n);
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: IgnoredTest.java:5
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      Prod.java: |
+        class Prod {
+          static int choose(int a, int b) { return a; }
+        }
+      IgnoredTest.java: |
+        import org.junit.jupiter.params.ParameterizedTest;
+        import org.junit.jupiter.params.provider.CsvSource;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IgnoredTest {
+          @ParameterizedTest
+          @CsvSource({"2", "3"})
+          void rows(int n) { assertEquals(1, Prod.choose(1, n)); }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int choose(int a, int b) { return a; }
+        }
+      IgnoredTest.java: |
+        import org.junit.jupiter.params.ParameterizedTest;
+        import org.junit.jupiter.params.provider.CsvSource;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IgnoredTest {
+          @ParameterizedTest
+          @CsvSource({"2", "3"})
+          void rows(int n) { assertEquals(n, Prod.choose(n, 1)); }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/IgnoredTest.kt:6
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun choose(a: Int, b: Int): Int { return a }
+        }
+      src/test/kotlin/IgnoredTest.kt: |
+        package shop
+        import org.junit.jupiter.params.ParameterizedTest
+        import org.junit.jupiter.params.provider.CsvSource
+        import org.junit.jupiter.api.Assertions.*
+        class IgnoredTest {
+          @ParameterizedTest
+          @CsvSource("2", "3")
+          fun rows(n: Int) { assertEquals(1, Calc.choose(1, n)) }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun choose(a: Int, b: Int): Int { return a }
+        }
+      src/test/kotlin/IgnoredTest.kt: |
+        package shop
+        import org.junit.jupiter.params.ParameterizedTest
+        import org.junit.jupiter.params.provider.CsvSource
+        import org.junit.jupiter.api.Assertions.*
+        class IgnoredTest {
+          @ParameterizedTest
+          @CsvSource("2", "3")
+          fun rows(n: Int) { assertEquals(n, Calc.choose(n, 1)) }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: IgnoredTests.cs:3
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Choose(int a, int b) { return a; }
+        }
+      IgnoredTests.cs: |
+        using Xunit;
+        public class IgnoredTests {
+          [Theory]
+          [InlineData(2)]
+          [InlineData(3)]
+          public void Row(int n) { Assert.Equal(1, Prod.Choose(1, n)); }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Choose(int a, int b) { return a; }
+        }
+      IgnoredTests.cs: |
+        using Xunit;
+        public class IgnoredTests {
+          [Theory]
+          [InlineData(2)]
+          [InlineData(3)]
+          public void Row(int n) { Assert.Equal(n, Prod.Choose(n, 1)); }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: ignored_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.rb: |
+        def choose(a, b)
+          a
+        end
+      ignored_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'rows' do
+          [2, 3].each do |n|
+            it 'checks row' do
+              expect(choose(1, n)).to eq(1)
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def choose(a, b)
+          a
+        end
+      ignored_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'rows' do
+          [2, 3].each do |n|
+            it 'checks row' do
+              expect(choose(n, 1)).to eq(n)
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: IgnoredTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function choose(int $a, int $b): int { return $a; }
+        }
+      IgnoredTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use PHPUnit\Framework\Attributes\TestWith;
+        class IgnoredTest extends TestCase {
+          #[TestWith([2])]
+          #[TestWith([3])]
+          public function testRows(int $n): void { $this->assertEquals(1, Prod::choose(1, $n)); }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function choose(int $a, int $b): int { return $a; }
+        }
+      IgnoredTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use PHPUnit\Framework\Attributes\TestWith;
+        class IgnoredTest extends TestCase {
+          #[TestWith([2])]
+          #[TestWith([3])]
+          public function testRows(int $n): void { $this->assertEquals($n, Prod::choose($n, 1)); }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: IgnoredTests.swift:2
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func choose(_ a: Int, _ b: Int) -> Int { return a }
+        }
+      IgnoredTests.swift: |
+        import Testing
+        @Test(arguments: [2, 3])
+        func rows(n: Int) { #expect(Prod.choose(1, n) == 1) }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func choose(_ a: Int, _ b: Int) -> Int { return a }
+        }
+      IgnoredTests.swift: |
+        import Testing
+        @Test(arguments: [2, 3])
+        func rows(n: Int) { #expect(Prod.choose(n, 1) == n) }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: ignored_test.cc:4
+    witness_type: "paired_slice"
+    witness_value: "2"
+    files:
+      prod.h: |
+        inline int choose(int a, int b) { return a; }
+      ignored_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        class RowTest : public ::testing::TestWithParam<int> {};
+        TEST_P(RowTest, Checks) {
+          EXPECT_EQ(choose(1, GetParam()), 1);
+        }
+        INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 3));
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int choose(int a, int b) { return a; }
+      ignored_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        class RowTest : public ::testing::TestWithParam<int> {};
+        TEST_P(RowTest, Checks) {
+          EXPECT_EQ(choose(GetParam(), 1), GetParam());
+        }
+        INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 3));
 - id: T650
   title: Two absent lookups compare equal
   scope: test
