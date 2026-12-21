@@ -360,6 +360,14 @@ func decisiveCause(n *traceNode) *Step {
 			}
 		}
 		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
+	case "require_complete":
+		if n.truth == Unknown && len(n.children) > 0 {
+			if s := completenessCause(n.children[0]); s != nil {
+				s.Truth = Unknown
+				return s
+			}
+		}
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 	default:
 		for _, c := range n.children {
 			if c.truth == n.truth {
@@ -370,6 +378,25 @@ func decisiveCause(n *traceNode) *Step {
 		}
 	}
 	return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
+}
+
+// completenessCause finds the offending unknown_reaches / unknown_extent leaf
+// inside a failed or uncertain require_complete guard.
+func completenessCause(n *traceNode) *Step {
+	if n == nil {
+		return nil
+	}
+	for _, c := range n.children {
+		if c.truth == Unknown || (n.op == "none" && c.truth == True) || (n.op != "none" && c.truth == n.truth) {
+			if s := completenessCause(c); s != nil {
+				return s
+			}
+		}
+	}
+	if n.op != "none" && n.op != "any" && n.op != "exists" && n.op != "all" {
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: Unknown}
+	}
+	return nil
 }
 
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
@@ -489,6 +516,23 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			e.trace = parent
 		}
 		return e.record("not", x.span, nil, t)
+	case "require_complete":
+		if cur != nil {
+			cur.op = "require_complete"
+			if x.name != "" {
+				cur.args = []string{x.name}
+			}
+		}
+		v := e.test(x.args[0], f)
+		t := True
+		if v != True {
+			t = Unknown
+		}
+		if cur != nil {
+			cur.truth = t
+			e.trace = parent
+		}
+		return e.record("require_complete", x.span, []any{x.name}, t)
 	case "fact", "call":
 		if cur != nil {
 			cur.op = x.name

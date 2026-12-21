@@ -3,16 +3,14 @@ rules:
 - id: T681
   title: Repeating one element satisfies the checks
   scope: test
+  about: result
   severity: low
   claim: admits
   select:
     from: test.results
     as: item
     where:
-      all:
-      - not:
-          call: [test.reached, test, item]
-      - fact: [accepts_sequence, test, item]
+      fact: [accepts_sequence, test, item]
   witness: typed_value
   risk: Repeating one element can preserve the checked count while losing distinct values.
   advice: Check that each required element is represented.

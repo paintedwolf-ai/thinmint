@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 func aboutCompletenessRegistry() Registry {
@@ -15,7 +17,7 @@ func aboutCompletenessRegistry() Registry {
 		Fields: map[string]map[string]string{
 			"Test":    {"values": "[]Value", "checks": "[]Check", "unknowns": "[]Unknown"},
 			"Value":   {},
-			"Check":   {},
+			"Check":   {"operands": "[]Value"},
 			"Unknown": {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
@@ -26,7 +28,6 @@ func aboutCompletenessRegistry() Registry {
 			"weak":            {"Check"},
 			"unknown_reaches": {"Unknown", "Value"},
 			"unknown_extent":  {"Unknown", "UnknownExtent"},
-			"testing_handle":  {"Value"},
 		},
 		Witnesses: map[string][]string{
 			"source_span": {"Value", "Check"},
@@ -34,9 +35,9 @@ func aboutCompletenessRegistry() Registry {
 	}
 }
 
-func TestAboutResultCompilerOwnedCompletenessUnderNegation(t *testing.T) {
-	// Same rule and subject using negation (`not: checked`) with NO manual
-	// completeness guard in `where` — the compiler supplies the guard from `about: result`.
+func TestAboutResultTraceRulePreservesUnknownVsFalseUnderNegationAndUniversal(t *testing.T) {
+	// Rule uses BOTH negation (`not: checked`) and a universal (`every:`) with NO
+	// manual completeness guard — the compiler derives it from `about: result`.
 	src := `schema: thinmint.rules/v1
 rules:
   - id: RL_ABOUT_RESULT
@@ -52,8 +53,14 @@ rules:
       from: test.values
       as: v
       where:
-        not:
-          fact: [checked, v]
+        all:
+          - not:
+              fact: [checked, v]
+          - every:
+              from: test.checks
+              as: c
+              where:
+                fact: [weak, c]
 `
 	plan, err := Compile([]Source{{Name: "about.yaml", Data: []byte(src)}}, aboutCompletenessRegistry())
 	if err != nil {
@@ -64,59 +71,95 @@ rules:
 	}
 
 	target := &Node{ID: "v1", Type: "Value", Fields: map[string]any{}}
+	chk := &Node{ID: "c1", Type: "Check", Fields: map[string]any{"operands": []*Node{target}}}
 	u := &Node{ID: "u1", Type: "Unknown", Fields: map[string]any{}}
 
-	// 1. Complete input (no unknowns) -> matches under negation.
-	completeTest := &Node{ID: "t_complete", Type: "Test", Fields: map[string]any{
+	rootWithUnknown := &Node{ID: "t1", Type: "Test", Fields: map[string]any{
 		"values":   []*Node{target},
-		"unknowns": []*Node{},
-	}}
-	resComplete := plan.Eval("test", map[string]any{"test": completeTest}, func(name string, args []any) Truth {
-		if name == "checked" {
-			return False
-		}
-		return False
-	})
-	if len(resComplete.Matches) != 1 || resComplete.Matches[0].Subject != target {
-		t.Fatalf("complete input: expected 1 match on target, got %+v", resComplete)
-	}
-
-	// 2. Independent unknown (unknown_reaches is False for target) -> still matches.
-	indepTest := &Node{ID: "t_indep", Type: "Test", Fields: map[string]any{
-		"values":   []*Node{target},
+		"checks":   []*Node{chk},
 		"unknowns": []*Node{u},
 	}}
-	resIndep := plan.Eval("test", map[string]any{"test": indepTest}, func(name string, args []any) Truth {
-		return False
+	rootComplete := &Node{ID: "t_clean", Type: "Test", Fields: map[string]any{
+		"values":   []*Node{target},
+		"checks":   []*Node{chk},
+		"unknowns": []*Node{},
+	}}
+
+	// 1. Definite False control (checked == True) -> Truth == False (NOT Unknown).
+	trFalse, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
+		switch name {
+		case "checked":
+			return True
+		case "weak":
+			return True
+		default:
+			return False
+		}
 	})
-	if len(resIndep.Matches) != 1 || resIndep.Matches[0].Subject != target {
-		t.Fatalf("independent unknown: expected 1 match on target, got %+v", resIndep)
+	if err != nil || len(trFalse.Bindings) != 1 || trFalse.Bindings[0].Truth != False {
+		t.Fatalf("definite false control: err=%v bindings=%+v", err, trFalse.Bindings)
 	}
 
-	// 3. Relevant unresolved dependency (unknown_reaches is True) -> compiler prevents match under negation.
-	resRelevant := plan.Eval("test", map[string]any{"test": indepTest}, func(name string, args []any) Truth {
-		if name == "unknown_reaches" {
+	// 2. Complete input -> Truth == True.
+	trComplete, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootComplete}, func(name string, args []any) Truth {
+		if name == "weak" {
 			return True
 		}
 		return False
 	})
-	if len(resRelevant.Matches) != 0 {
-		t.Fatalf("relevant unknown: expected 0 matches, got %+v", resRelevant.Matches)
+	if err != nil || len(trComplete.Bindings) != 1 || trComplete.Bindings[0].Truth != True {
+		t.Fatalf("complete input: err=%v bindings=%+v", err, trComplete.Bindings)
 	}
 
-	// 4. Uncertain reach (unknown_reaches is Unknown) -> preserves Unknown and prevents match.
-	resUncertain := plan.Eval("test", map[string]any{"test": indepTest}, func(name string, args []any) Truth {
-		if name == "unknown_reaches" {
-			return Unknown
+	// 3. Independent unknown (unknown_reaches == False) -> Truth == True.
+	trIndep, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
+		if name == "weak" {
+			return True
 		}
 		return False
 	})
-	if len(resUncertain.Matches) != 0 || resUncertain.Unknown == 0 {
-		t.Fatalf("uncertain reach: expected 0 matches and Unknown>0, got %+v", resUncertain)
+	if err != nil || len(trIndep.Bindings) != 1 || trIndep.Bindings[0].Truth != True {
+		t.Fatalf("independent unknown: err=%v bindings=%+v", err, trIndep.Bindings)
+	}
+
+	// 4. Relevant unknown (unknown_reaches == True) -> Truth == Unknown (NOT False!) with unknown_reaches cause.
+	trRel, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
+		switch name {
+		case "weak", "unknown_reaches":
+			return True
+		default:
+			return False
+		}
+	})
+	if err != nil || len(trRel.Bindings) != 1 {
+		t.Fatalf("relevant unknown trace failed: err=%v bindings=%+v", err, trRel.Bindings)
+	}
+	bRel := trRel.Bindings[0]
+	if bRel.Truth != Unknown || bRel.Decisive == nil || bRel.Decisive.Op != "unknown_reaches" || bRel.Decisive.Truth != Unknown {
+		t.Fatalf("relevant unknown: want Truth=Unknown Decisive=unknown_reaches(Unknown), got %+v", bRel)
+	}
+
+	// 5. Uncertain reach (unknown_reaches == Unknown) -> Truth == Unknown with unknown_reaches decisive step.
+	trUnc, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
+		switch name {
+		case "weak":
+			return True
+		case "unknown_reaches":
+			return Unknown
+		default:
+			return False
+		}
+	})
+	if err != nil || len(trUnc.Bindings) != 1 {
+		t.Fatalf("uncertain reach trace failed: err=%v bindings=%+v", err, trUnc.Bindings)
+	}
+	bUnc := trUnc.Bindings[0]
+	if bUnc.Truth != Unknown || bUnc.Decisive == nil || bUnc.Decisive.Op != "unknown_reaches" {
+		t.Fatalf("uncertain reach: want Truth=Unknown Decisive=unknown_reaches, got %+v", bUnc)
 	}
 }
 
-func TestAboutCheckAndDeclarationCompleteness(t *testing.T) {
+func TestAboutCheckConsultsSelectedCheckOperands(t *testing.T) {
 	src := `schema: thinmint.rules/v1
 rules:
   - id: RL_ABOUT_CHECK
@@ -138,52 +181,68 @@ rules:
 	if err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	chk := &Node{ID: "c1", Type: "Check", Fields: map[string]any{}}
-	handle := &Node{ID: "h1", Type: "Value", Fields: map[string]any{}}
-	other := &Node{ID: "v2", Type: "Value", Fields: map[string]any{}}
-
-	// Unknown reaching only a testing handle -> check rule still matches.
-	uHandle := &Node{ID: "u_h", Type: "Unknown", Fields: map[string]any{"reach": []*Node{handle}}}
-	rootHandle := &Node{ID: "t1", Type: "Test", Fields: map[string]any{
-		"checks":   []*Node{chk},
-		"unknowns": []*Node{uHandle},
+	x := &Node{ID: "x", Type: "Value", Fields: map[string]any{}}
+	y := &Node{ID: "y", Type: "Value", Fields: map[string]any{}}
+	chkX := &Node{ID: "cx", Type: "Check", Fields: map[string]any{"operands": []*Node{x}}}
+	u := &Node{ID: "u1", Type: "Unknown", Fields: map[string]any{"reach": []*Node{y}}}
+	root := &Node{ID: "t1", Type: "Test", Fields: map[string]any{
+		"checks":   []*Node{chkX},
+		"unknowns": []*Node{u},
 	}}
-	resHandle := plan.Eval("test", map[string]any{"test": rootHandle}, func(name string, args []any) Truth {
+
+	// 1. Unrelated unknown reaching non-handle y (not operand x) -> chkX STILL matches!
+	trUnrelated, err := plan.TraceRule("RL_ABOUT_CHECK", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		switch name {
 		case "weak":
 			return True
-		case "testing_handle":
-			return Truth(boolStr(args[0].(*Node) == handle))
+		case "unknown_reaches":
+			if args[1].(*Node) == y {
+				return True
+			}
+			return False
 		default:
 			return False
 		}
 	})
-	if len(resHandle.Matches) != 1 {
-		t.Fatalf("testing-handle-only unknown: expected 1 match, got %+v", resHandle)
+	if err != nil || len(trUnrelated.Bindings) != 1 || trUnrelated.Bindings[0].Truth != True {
+		t.Fatalf("unrelated non-handle unknown must not suppress chkX: err=%v bindings=%+v", err, trUnrelated.Bindings)
 	}
 
-	// Unknown reaching a non-handle value -> check rule abstains.
-	uOther := &Node{ID: "u_o", Type: "Unknown", Fields: map[string]any{"reach": []*Node{other}}}
-	rootOther := &Node{ID: "t2", Type: "Test", Fields: map[string]any{
-		"checks":   []*Node{chk},
-		"unknowns": []*Node{uOther},
-	}}
-	resOther := plan.Eval("test", map[string]any{"test": rootOther}, func(name string, args []any) Truth {
-		if name == "weak" {
+	// 2. Unknown reaching chkX's operand x -> abstains with Truth == Unknown and unknown_reaches cause.
+	trRelated, err := plan.TraceRule("RL_ABOUT_CHECK", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
+		switch name {
+		case "weak":
 			return True
+		case "unknown_reaches":
+			if args[1].(*Node) == x {
+				return True
+			}
+			return False
+		default:
+			return False
 		}
-		return False
 	})
-	if len(resOther.Matches) != 0 {
-		t.Fatalf("non-handle unknown: expected 0 matches, got %+v", resOther.Matches)
+	if err != nil || len(trRelated.Bindings) != 1 || trRelated.Bindings[0].Truth != Unknown || trRelated.Bindings[0].Decisive == nil || trRelated.Bindings[0].Decisive.Op != "unknown_reaches" {
+		t.Fatalf("operand-reaching unknown must abstain Unknown: err=%v bindings=%+v", err, trRelated.Bindings)
 	}
-}
 
-func boolStr(b bool) string {
-	if b {
-		return string(True)
+	// 3. Construct-wide unknown -> abstains with Truth == Unknown and unknown_extent decisive step.
+	trConstruct, err := plan.TraceRule("RL_ABOUT_CHECK", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
+		switch name {
+		case "weak":
+			return True
+		case "unknown_extent":
+			if args[1].(string) == "construct" {
+				return True
+			}
+			return False
+		default:
+			return False
+		}
+	})
+	if err != nil || len(trConstruct.Bindings) != 1 || trConstruct.Bindings[0].Truth != Unknown || trConstruct.Bindings[0].Decisive == nil || trConstruct.Bindings[0].Decisive.Op != "unknown_extent" {
+		t.Fatalf("construct unknown must abstain Unknown: err=%v bindings=%+v", err, trConstruct.Bindings)
 	}
-	return string(False)
 }
 
 func TestCompilerRejectsUnsupportedDeclarationsAndNoFuzzySuggestions(t *testing.T) {
@@ -246,6 +305,22 @@ rules:
 `,
 			wantSub: `unknown expression operator "exactly"`,
 		},
+		"rejects inert about family": {
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_INERT_FAMILY
+    title: t
+    scope: test
+    about: family
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select: { from: test.checks, as: c, where: { fact: [weak, c] } }
+`,
+			wantSub: `invalid about scope "family"`,
+		},
 		"rejects mismatched about subject": {
 			src: `schema: thinmint.rules/v1
 rules:
@@ -298,8 +373,12 @@ rules:
 	}
 }
 
-func TestLoadPackMixedYAMLJSONAndDeclaredModulesOnly(t *testing.T) {
+func TestLoadPackNestedPathsSymlinksDuplicatesAndAggregateLimits(t *testing.T) {
 	dir := t.TempDir()
+	subDir := filepath.Join(dir, "nested")
+	if err := os.MkdirAll(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	yamlMod := `schema: thinmint.rules/v1
 predicates:
   - name: local.is_weak
@@ -328,19 +407,18 @@ predicates:
   ]
 }
 `
-	// Undeclared invalid sibling file must NOT be loaded.
-	undeclared := "this is not valid: [yaml\n"
 	for rel, body := range map[string]string{
-		"preds.yaml":      yamlMod,
-		"rules.json":      jsonMod,
-		"undeclared.yaml": undeclared,
-		"pack.yaml":       "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - preds.yaml\n  - rules.json\n",
+		"preds.yaml":        yamlMod,
+		"nested/rules.json": jsonMod,
+		"undeclared.yaml":   "this is not valid: [yaml\n",
+		"pack.yaml":         "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - preds.yaml\n  - nested/rules.json\n",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
+	// 1. Valid nested path + mixed YAML/JSON + undeclared sibling ignored.
 	if !IsPackDir(dir) {
 		t.Fatal("expected IsPackDir to be true")
 	}
@@ -359,8 +437,46 @@ predicates:
 		t.Fatalf("unexpected compiled pack rules: %+v", plan.Rules)
 	}
 
-	// Mismatched vocabulary version must fail clearly naming both versions.
-	badManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: thinmint.vocab/v0\nmodules:\n  - rules.json\n"
+	// 2. Aggregate bundle size bound enforced across declared modules during loading.
+	tightLim := docload.DefaultLimits()
+	tightLim.MaxFile = 4096
+	tightLim.MaxBundle = len(yamlMod) + 10 // fits preds.yaml alone, fails when nested/rules.json is added
+	if _, _, err := LoadPackWithLimits(dir, tightLim); err == nil {
+		t.Fatal("expected aggregate bundle size limit failure")
+	}
+	tightMods := docload.DefaultLimits()
+	tightMods.MaxModules = 1
+	if _, _, err := LoadPackWithLimits(dir, tightMods); err == nil {
+		t.Fatal("expected MaxModules limit failure")
+	}
+
+	// 3. Intermediate directory symlink refusal.
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "ext.yaml"), []byte(yamlMod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "linkdir")); err != nil {
+		t.Fatal(err)
+	}
+	symManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - linkdir/ext.yaml\n"
+	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(symManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadPack(dir); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected intermediate symlink refusal, got %v", err)
+	}
+
+	// 4. Noncanonical duplicate module path refusal.
+	dupManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - preds.yaml\n  - ./preds.yaml\n"
+	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(dupManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadPack(dir); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("expected duplicate module refusal, got %v", err)
+	}
+
+	// 5. Mismatched vocabulary version must fail clearly naming both versions.
+	badManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: thinmint.vocab/v0\nmodules:\n  - nested/rules.json\n"
 	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(badManifest), 0o600); err != nil {
 		t.Fatal(err)
 	}

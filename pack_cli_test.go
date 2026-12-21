@@ -136,3 +136,170 @@ predicates:
 		}
 	}
 }
+
+func TestBundledT681AboutResultWhyNotDistinguishesUnknownFromFalse(t *testing.T) {
+	src := `def test_seq_weak():
+    xs = process([1, 2])
+    assert len(xs) == 2
+
+def test_seq_strong():
+    xs = process([1, 2])
+    assert len(xs) == 2
+    assert 1 in xs
+    assert 2 in xs
+
+def test_seq_related_unknown():
+    xs = process([1, 2])
+    opaque_verify(xs)
+    assert len(xs) == 2
+
+def test_seq_unrelated_unknown():
+    xs = process([1, 2])
+    other = make_other()
+    opaque_verify(other)
+    assert len(xs) == 2
+`
+	repo := initIdentityRepo(t, map[string]string{
+		"test_seq.py": src,
+	})
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile bundled catalog: %v", err)
+	}
+
+	// Verify T681 uses compiler-owned `about: result`.
+	var foundT681 bool
+	for _, r := range plan.Rules {
+		if r.ID == "T681" {
+			foundT681 = true
+			if r.About != "result" {
+				t.Fatalf("T681 About = %q, want result", r.About)
+			}
+		}
+	}
+	if !foundT681 {
+		t.Fatal("T681 missing from bundled catalog")
+	}
+
+	checkWhyNot := func(testName string) *engine.WhyNotReport {
+		t.Helper()
+		rep, err := engine.ExplainRule(plan, engine.Options{}, "T681", "test_seq.py::"+testName)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s): %v", testName, err)
+		}
+		if len(rep.Bindings) == 0 {
+			t.Fatalf("ExplainRule(%s): expected at least 1 binding, got 0", testName)
+		}
+		return rep
+	}
+	hasMatch := func(rep *engine.WhyNotReport) bool {
+		for _, b := range rep.Bindings {
+			if b.Truth == query.True {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 1. Weak test -> True match.
+	weakRep := checkWhyNot("test_seq_weak")
+	if !hasMatch(weakRep) {
+		t.Fatalf("test_seq_weak: expected Truth=true binding, got %+v", weakRep.Bindings)
+	}
+
+	// 2. Strong control -> does not match and has zero blocking unknowns.
+	strongRep := checkWhyNot("test_seq_strong")
+	if hasMatch(strongRep) {
+		t.Fatalf("test_seq_strong: unexpectedly matched")
+	}
+	for _, b := range strongRep.Bindings {
+		if len(b.Blocking) != 0 {
+			t.Errorf("test_seq_strong: binding %s has unexpected blocking unknowns: %+v", b.SubjectID, b.Blocking)
+		}
+	}
+
+	// 3. Related unknown on xs -> Unknown abstention with unknown_reaches decisive step and opaque_verify blocking unknown.
+	relRep := checkWhyNot("test_seq_related_unknown")
+	if hasMatch(relRep) {
+		t.Fatalf("test_seq_related_unknown: unexpectedly matched")
+	}
+	var sawUnknownReaches bool
+	for _, b := range relRep.Bindings {
+		if b.Truth == query.Unknown && b.Decisive != nil && b.Decisive.Op == "unknown_reaches" && len(b.Blocking) > 0 && b.Blocking[0].Call == "opaque_verify" {
+			sawUnknownReaches = true
+		}
+	}
+	if !sawUnknownReaches {
+		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches with opaque_verify blocking, got %+v", relRep.Bindings)
+	}
+
+	// 4. Unrelated unknown on other -> compiler completeness guard passes (require_complete == true)
+	// and decisive cause is accepts_sequence (sequence.go rejects extra operations), NOT unknown_reaches.
+	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
+	var sawCompletePassAndReplayCause bool
+	for _, b := range unrelRep.Bindings {
+		if b.Label != "process([1, 2])" {
+			continue
+		}
+		if b.Decisive != nil && b.Decisive.Op == "accepts_sequence" {
+			for _, st := range b.Steps {
+				if st.Op == "require_complete" && st.Truth == query.True {
+					sawCompletePassAndReplayCause = true
+				}
+			}
+		}
+	}
+	if !sawCompletePassAndReplayCause {
+		t.Fatalf("test_seq_unrelated_unknown: expected require_complete=true and Decisive=accepts_sequence on process([1, 2]), got %+v", unrelRep.Bindings)
+	}
+
+	// 5. Real engine ExplainRule on a negated about:check rule distinguishes definite
+	// False (positive_constant == true -> not == false) from Unknown abstention
+	// (unknown_reaches on check operand -> Truth == unknown).
+	negRuleYAML := `schema: thinmint.rules/v1
+rules:
+  - id: RL_NEG_CHECK
+    title: Non-constant check
+    scope: test
+    about: check
+    severity: low
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        not:
+          fact: [positive_constant, c]
+`
+	negPlan, err := query.Compile([]query.Source{{Name: "neg.yaml", Data: []byte(negRuleYAML)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile neg rule: %v", err)
+	}
+	negRepo := initIdentityRepo(t, map[string]string{
+		"test_neg.py": "def test_definite_false():\n    assert True\n\ndef test_related_unknown():\n    x = compute()\n    opaque_verify(x)\n    assert x\n\ndef test_unrelated_unknown():\n    x = compute()\n    y = make_other()\n    opaque_verify(y)\n    assert x\n",
+	})
+	if err := os.Chdir(negRepo); err != nil {
+		t.Fatal(err)
+	}
+	defFalse, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_definite_false")
+	if err != nil || len(defFalse.Bindings) != 1 || defFalse.Bindings[0].Truth != query.False {
+		t.Fatalf("test_definite_false: want 1 False binding, err=%v bindings=%+v", err, defFalse.Bindings)
+	}
+	relUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_related_unknown")
+	if err != nil || len(relUnk.Bindings) != 1 || relUnk.Bindings[0].Truth != query.Unknown || relUnk.Bindings[0].Decisive == nil || relUnk.Bindings[0].Decisive.Op != "unknown_reaches" {
+		t.Fatalf("test_related_unknown: want 1 Unknown binding caused by unknown_reaches, err=%v bindings=%+v", err, relUnk.Bindings)
+	}
+	unrelUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_unrelated_unknown")
+	if err != nil || len(unrelUnk.Bindings) != 1 || unrelUnk.Bindings[0].Truth != query.True {
+		t.Fatalf("test_unrelated_unknown: want 1 True binding (unrelated unknown must not suppress check), err=%v bindings=%+v", err, unrelUnk.Bindings)
+	}
+}

@@ -2198,10 +2198,7 @@
             "check",
             "result",
             "effect",
-            "expected_failure",
-            "declaration",
-            "family",
-            "change"
+            "declaration"
           ]
         },
         "advice": {
