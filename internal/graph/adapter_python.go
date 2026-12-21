@@ -533,110 +533,61 @@ func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
 	if !pa.isBoundPytestApprox(fn) {
 		return false
 	}
-	var expNode, relNode, absNode, nanOkNode *node
-	var seenExp, seenRel, seenAbs, seenNanOk bool
+	var slots [4]*node
+	var seen [4]bool
 	posIdx := 0
-	invalid := false
 	for _, a := range children(field(n, "arguments")) {
+		var slot int
+		var val *node
 		switch kind(a) {
 		case "list_splat", "dictionary_splat":
-			invalid = true
+			t.approxKind = ApproxUnknown
+			return true
 		case "keyword_argument":
-			k := s.text(field(a, "name"))
-			val := field(a, "value")
-			switch k {
+			switch s.text(field(a, "name")) {
 			case "expected":
-				if seenExp {
-					invalid = true
-				} else {
-					seenExp = true
-					expNode = val
-				}
+				slot = 0
 			case "rel":
-				if seenRel {
-					invalid = true
-				} else {
-					seenRel = true
-					if kind(val) != "none" {
-						relNode = val
-					}
-				}
+				slot = 1
 			case "abs":
-				if seenAbs {
-					invalid = true
-				} else {
-					seenAbs = true
-					if kind(val) != "none" {
-						absNode = val
-					}
-				}
+				slot = 2
 			case "nan_ok":
-				if seenNanOk {
-					invalid = true
-				} else {
-					seenNanOk = true
-					nanOkNode = val
-				}
+				slot = 3
 			default:
-				invalid = true
+				t.approxKind = ApproxUnknown
+				return true
 			}
+			val = field(a, "value")
 		default:
-			switch posIdx {
-			case 0:
-				if seenExp {
-					invalid = true
-				} else {
-					seenExp = true
-					expNode = a
-				}
-			case 1:
-				if seenRel {
-					invalid = true
-				} else {
-					seenRel = true
-					if kind(a) != "none" {
-						relNode = a
-					}
-				}
-			case 2:
-				if seenAbs {
-					invalid = true
-				} else {
-					seenAbs = true
-					if kind(a) != "none" {
-						absNode = a
-					}
-				}
-			case 3:
-				if seenNanOk {
-					invalid = true
-				} else {
-					seenNanOk = true
-					nanOkNode = a
-				}
-			default:
-				invalid = true
+			if posIdx >= len(slots) {
+				t.approxKind = ApproxUnknown
+				return true
 			}
+			slot = posIdx
+			val = a
 			posIdx++
 		}
+		if seen[slot] {
+			t.approxKind = ApproxUnknown
+			return true
+		}
+		seen[slot] = true
+		slots[slot] = val
 	}
-	if nanOkNode != nil && kind(nanOkNode) != "false" {
-		invalid = true
-	}
-	if invalid || expNode == nil {
+	if !seen[0] || slots[0] == nil || (slots[3] != nil && kind(slots[3]) != "false") {
 		// Leave t.args intact so unmodeled argument dependencies are preserved.
 		t.approxKind = ApproxUnknown
 		return true
 	}
 	relTerm := term{kind: "null", at: t.at}
-	if relNode != nil {
-		relTerm = s.term(relNode, d+1)
+	if slots[1] != nil && kind(slots[1]) != "none" {
+		relTerm = s.term(slots[1], d+1)
 	}
 	absTerm := term{kind: "null", at: t.at}
-	if absNode != nil {
-		absTerm = s.term(absNode, d+1)
+	if slots[2] != nil && kind(slots[2]) != "none" {
+		absTerm = s.term(slots[2], d+1)
 	}
 	t.approxKind = ApproxPytest
-	t.args = []term{s.term(expNode, d+1), relTerm, absTerm}
+	t.args = []term{s.term(slots[0], d+1), relTerm, absTerm}
 	return true
 }

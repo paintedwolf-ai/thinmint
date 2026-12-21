@@ -386,6 +386,9 @@ def test_valid_nan_ok_false_fires():
 def test_duplicate_rel_binding_abstains():
     assert price(100, 0.2) == approx(120, 0.01, rel=1000)
 
+def test_duplicate_rel_with_none_abstains():
+    assert price(100, 0.2) == approx(120, None, rel=1000)
+
 def test_unknown_keyword_abstains():
     assert price(100, 0.2) == approx(120, rel=1000, extra=1)
 
@@ -435,6 +438,7 @@ def test_local_shadowed_pytest_clears():
 			"test_omitted_explicit_tol_abstains":              false,
 			"test_valid_nan_ok_false_fires":                   true,
 			"test_duplicate_rel_binding_abstains":             false,
+			"test_duplicate_rel_with_none_abstains":           false,
 			"test_unknown_keyword_abstains":                   false,
 			"test_extra_positional_arg_abstains":              false,
 			"test_unmodeled_nan_ok_abstains":                  false,
@@ -480,6 +484,7 @@ def test_local_shadowed_pytest_clears():
 		}
 		for _, name := range []string{
 			"test_duplicate_rel_binding_abstains",
+			"test_duplicate_rel_with_none_abstains",
 			"test_unknown_keyword_abstains",
 			"test_extra_positional_arg_abstains",
 			"test_unmodeled_nan_ok_abstains",
