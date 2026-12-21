@@ -363,7 +363,16 @@ exceptions:
 	}
 
 	// 5. Silent policy weakening alongside growth is rejected.
-	weakenedPolicy := strings.Replace(smallPolicy, "source_files: {warn: 8, limit: 15}", "source_files: {warn: 8, limit: 30}", 1)
+	weakenedPolicy := `limits:
+  source_files: {warn: 8, limit: 30}
+  test_files: {warn: 8}
+  source_directories: {warn: 2, limit: 4}
+  test_directories: {warn: 2, limit: 4}
+  go_struct_fields: {warn: 2, limit: 4}
+  go_receiver_methods: {warn: 2, limit: 4}
+  go_receiver_lines: {warn: 8, limit: 15}
+exceptions: {}
+`
 	writeFixture(t, dir, map[string]string{
 		policyPath:      weakenedPolicy,
 		"pkg/legacy.go": generateGoFile("pkg", "Legacy", 20), // grew from 22 to 24
