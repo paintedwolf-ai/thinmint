@@ -119,7 +119,9 @@ func (s source) webExpect(n *node) (event, bool) {
 	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
 		matcherArgs := children(field(n, "arguments"))
 		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
-			check.variant = "root_failure"
+			if check.variant == "" {
+				check.variant = "root_failure"
+			}
 			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
 				body := field(actual, "body")
 				if body != nil {
