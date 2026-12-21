@@ -34,11 +34,12 @@ def test_splat_only_tuple():
     items = compute()
     assert (*items,)
 `
-	jsSrc := `import { expect, test } from 'vitest';
+	jsSrc := `import assert from 'node:assert';
+import { test } from 'vitest';
 
 test('js spread array is always truthy', () => {
   const items = compute();
-  expect([...items]).toBeTruthy();
+  assert.ok([...items]);
 });
 `
 	rbSrc := `require "minitest/autorun"
