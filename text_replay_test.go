@@ -142,7 +142,7 @@ def test_member_receiver_unknown():
 		{"test_second_check_rejects", query.False, "admits"},
 		{"test_dynamic_arg_unknown", query.Unknown, "admits"},
 		{"test_mixed_dynamic_rejected_unknown", query.Unknown, "admits"},
-		{"test_unresolved_helper_unknown", query.Unknown, "incomplete_ref"},
+		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
 		{"test_member_receiver_unknown", query.Unknown, "admits"},
 	}
 	for _, tc := range wantTruth {
