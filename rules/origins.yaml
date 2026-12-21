@@ -1684,12 +1684,17 @@ rules:
     as: item
     where:
       all:
-      - fact: [conditional, item]
+      - none:
+          from: item.checks
+          as: c
+          where:
+            fact: [same, c, c]
       - none:
           from: item.visits
           as: visit
           where:
             fact: [same, visit, visit]
+      - call: [path.conditional, item]
       - none:
           from: test.checks
           as: c
@@ -1700,7 +1705,7 @@ rules:
               where:
                 fact: [complementary, c, guard]
       - not:
-          fact: [early_return, item]
+          call: [path.early_return, item]
       - call: [path.unchecked_success, test, item]
       - call: [path.checked_success, test]
   witness: feasible_path
@@ -2092,8 +2097,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [caught_failure, item]
-      - fact: [successful, item]
+      - call: [path.caught_failure, item]
+      - call: [path.successful, test, item]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
@@ -2426,13 +2431,12 @@ rules:
       all:
       - not:
           fact: [inert, item]
-      - not:
-          fact: [reachable, item]
+      - call: [check.idle, test, item]
       - exists:
           from: test.paths
           as: p
           where:
-            fact: [successful, p]
+            call: [path.successful, test, p]
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.
@@ -2788,10 +2792,10 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - not:
           fact: [interaction, item]
       - fact: [double_derived, item.subject]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
@@ -3199,9 +3203,9 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
-      - fact: [broad_failure, item]
-      - fact: [competing_failure, item]
+      - call: [check.broad_failure, test, item]
+      - call: [check.competing_failure, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
@@ -3294,8 +3298,8 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
-      - fact: [ambiguous_failure, item]
+      - call: [check.ambiguous_failure, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.
@@ -3333,16 +3337,16 @@ rules:
     as: route
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
-          fact: [handler_path, route]
+          call: [path.handler_path, route]
       - exists:
           from: test.paths
           as: other
           where:
             all:
-            - fact: [handler_path, other]
+            - call: [path.handler_path, other]
             - exists:
                 from: other.checks
                 as: c

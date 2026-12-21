@@ -55,10 +55,10 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 	empty := answer{Kind: "collection", Raw: "[]"}
 	hasVacuousCheck := false
 	for _, c := range t.Checks {
-		if c.Idle {
+		if t.IsIdle(c) {
 			continue
 		}
-		if c.Kind == "condition" || c.Inert {
+		if c.Kind == "condition" || c.Kind == "inert" {
 			dep := a.checkDepends(c, v)
 			if dep != query.False {
 				return answer{}, query.Unknown

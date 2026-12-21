@@ -172,7 +172,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			a.answers[x[1].(*node).ID+"file_constant"] = ans
 			return query.True
 		case "alternatives":
-			return alternatives(v, other.(*graph.Value))
+			_, second, ok := alternativesWitness(v, other.(*graph.Value))
+			if ok == query.True {
+				a.answers[name+":"+x[1].(*node).ID] = second
+			}
+			return ok
 		case "consistent":
 			ans, ok := literal(x[2].(*node).Data.(*graph.Value))
 			if !ok {
@@ -208,11 +212,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return query.Unknown
 		case "accepts_sequence":
-			if ans, ok := sequenceReplacement(v, other.(*graph.Value)); ok {
+			ans, tr := sequenceReplacement(v, other.(*graph.Value))
+			if tr == query.True {
 				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
-				return query.True
 			}
-			return query.Unknown
+			return tr
+		case "accepts_empty_collection":
+			ans, res := a.acceptsEmptyCollection(v, other.(*graph.Value))
+			if res == query.True {
+				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
+			}
+			return res
 		case "accepts":
 			mode := x[2].(string)
 			ans, tr := replacementTruth(v, other.(*graph.Value), mode)

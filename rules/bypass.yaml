@@ -22,7 +22,7 @@ rules:
               - 0
             - call: [loop.checks_element, visit.loop]
             - not:
-                fact: [reached, test, visit.loop.element]
+                call: [test.reached, test, visit.loop.element]
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
@@ -424,7 +424,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [check.vacuous, item]
       - every:
           from: test.checks
@@ -593,9 +593,9 @@ rules:
     as: route
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
-      - fact: [early_return, route]
+      - call: [path.early_return, route]
       - fact: [ambient, route.guard]
   witness: feasible_path
   risk: Returning early on an environment or platform switch reports a pass instead of a skip.
@@ -980,7 +980,7 @@ rules:
     where:
       all:
       - fact: [lenient_mark, test]
-      - fact: [reachable, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: This test carries a lenient expected-failure mark without strict=True (project configuration such as xfail_strict is not read), so it passes whether or not it fails.
   advice: Set strict=True on the mark or remove it once the defect is fixed.
@@ -1016,7 +1016,6 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - exists:
           from: test.loops
           as: loop
@@ -1024,6 +1023,7 @@ rules:
             all:
             - fact: [truncating_loop, loop]
             - fact: [contains, loop.checks, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
