@@ -717,6 +717,16 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 			Positive: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.any\nimport org.mockito.Mockito.mock\nimport org.mockito.Mockito.verify\nclass WildTest {\n  @Test fun w() { val s = mock(Store::class.java); verify(s).put(any()) }\n}\n",
 			Control:  "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.mock\nimport org.mockito.Mockito.verify\nclass WildTest {\n  @Test fun w() { val s = mock(Store::class.java); verify(s).put(\"a\") }\n}\n",
 		},
+		"rb": {
+			Path:     "wild_spec.rb",
+			Positive: "RSpec.describe 'wild' do\n  it 'mixed' do\n    s = double('s')\n    expect(s).to have_received(:put).with('a', anything)\n  end\nend\n",
+			Control:  "RSpec.describe 'wild' do\n  it 'concrete' do\n    s = double('s')\n    expect(s).to have_received(:put).with('a', 1)\n  end\nend\n",
+		},
+		"php": {
+			Path:     "WildTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testMixed(): void {\n    $s = $this->createMock(Store::class);\n    $s->expects($this->once())->method('put')->with('a', $this->anything());\n  }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testConcrete(): void {\n    $s = $this->createMock(Store::class);\n    $s->expects($this->once())->method('put')->with('a', 1);\n  }\n}\n",
+		},
 	}
 	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
 		out["wildcard_interactions"][spec.surface] = ConformanceCell{
@@ -733,8 +743,6 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 		},
 	}
 	wildReasons := map[string]string{
-		"rb":  "RSpec have_received(:method).with(...) includes the method symbol in interaction operands alongside wildcard matchers",
-		"php": "PHPUnit expects()->method()->with(...) includes expectation/method metadata in interaction operands alongside wildcard matchers",
 		"cs":  "Moq Verify(s => ...) lambda expression matcher is unmodeled",
 		"cpp": "GMock EXPECT_CALL macro is not lowered as an interaction check with wildcard operands",
 	}
@@ -748,7 +756,7 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 		if _, ok := out["wildcard_interactions"][a.name]; !ok {
 			reason := wildReasons[a.name]
 			if reason == "" {
-				reason = "wildcard interaction argument lowering currently covers py, js, ts, tsx, java, kt only"
+				reason = "wildcard interaction argument lowering currently covers py, js, ts, tsx, java, kt, rb, php only"
 			}
 			out["wildcard_interactions"][a.name] = ConformanceCell{Unsupported: reason}
 		}
