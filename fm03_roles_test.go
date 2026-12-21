@@ -928,6 +928,55 @@ def test_known_narrow():
 	})
 }
 
+func TestT626AboutCheckIndependentVsUnresolvedOperand(t *testing.T) {
+	// 1. Resolved competing operations independent of an unrelated unknown return value -> T626 fires.
+	resolved := lossScan(t, nil, map[string]string{
+		"competing.test.ts": `import { expect, test } from "vitest";
+
+function stepA(x: number) {
+  if (x < 0) throw new Error("a");
+  return x;
+}
+function stepB(x: number) {
+  if (x < 0) throw new Error("b");
+  return x;
+}
+
+test("resolved competitors survive unrelated unknown", () => {
+  const unrelated = opaqueHelper();
+  expect(() => {
+    stepA(1);
+    stepB(2);
+  }).toThrow();
+});
+`,
+	})
+	if !hasRule(resolved, "T626") {
+		t.Fatalf("expected T626 on resolved competing operations despite unrelated unknown, got groups=%+v", resolved.Groups)
+	}
+
+	// 2. Paired control: unresolved competitor inside the closure operand reaches the check -> T626 abstains under about:check.
+	unresolved := lossScan(t, nil, map[string]string{
+		"competing.test.ts": `import { expect, test } from "vitest";
+
+function stepB(x: number) {
+  if (x < 0) throw new Error("b");
+  return x;
+}
+
+test("unresolved competitor reaching operand abstains", () => {
+  expect(() => {
+    opaqueHelper();
+    stepB(2);
+  }).toThrow();
+});
+`,
+	})
+	if hasRule(unresolved, "T626") {
+		t.Fatalf("expected T626 to abstain when unresolved competitor reaches check operand under about:check, got groups=%+v", unresolved.Groups)
+	}
+}
+
 func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
 	for _, g := range rep.Groups {
 		for i := range g.Findings {

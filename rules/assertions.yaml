@@ -42,7 +42,7 @@ rules:
 - id: T201
   title: Literal membership
   scope: test
-  about: checks
+  about: declaration
   severity: low
   claim: cannot_fail
   select:
@@ -51,13 +51,8 @@ rules:
     where:
       all:
       - call: [check.search, item]
-      - any:
-        - not:
-            call: [check.has_message_guard, item]
-        - all:
-          - complete: [declaration, test]
-          - not:
-              call: [check.guarded_message, test, item]
+      - not:
+          call: [check.guarded_message, test, item]
       - not:
           call: [slice.fragment_only, test, item.subject]
       - every:
