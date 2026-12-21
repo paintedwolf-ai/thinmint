@@ -2857,3 +2857,326 @@ rules:
             expect(e).toBeInstanceOf(SyntaxError);
           }
         });
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_ef.py:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      test_ef.py: |
+        def test_catch_only():
+            try:
+                parse("{")
+            except ValueError as e:
+                assert e is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        def test_fail_after():
+            try:
+                parse("{")
+                assert False
+            except ValueError as e:
+                assert e is not None
+  - name: js_match
+    surface: js
+    expect: match
+    span: ef.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      ef.test.js: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ef.test.js: |
+        test("fail after", () => {
+          try {
+            parse("{");
+            throw new Error("expected failure");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ef.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      ef.test.tsx: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ef.test.tsx: |
+        test("fail after", () => {
+          try {
+            parse("{");
+            throw new Error("expected failure");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: EfTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EfTest {
+          @Test void catchOnly() {
+            try {
+              parse("{");
+            } catch (Exception e) {
+              assertNotNull(e);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      EfTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EfTest {
+          @Test void failAfter() {
+            try {
+              parse("{");
+              fail("expected failure");
+            } catch (Exception e) {
+              assertNotNull(e);
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: EfTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class EfTest {
+          @Test fun catchOnly() {
+            try {
+              parse("{")
+            } catch (e: Exception) {
+              assertNotNull(e)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      EfTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        import kotlin.test.fail
+        class EfTest {
+          @Test fun failAfter() {
+            try {
+              parse("{")
+              fail("expected failure")
+            } catch (e: Exception) {
+              assertNotNull(e)
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EfTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTests.cs: |
+        using System;
+        using Xunit;
+        public class EfTests {
+          [Fact] public void CatchOnly() {
+            try {
+              parse("{");
+            } catch (Exception e) {
+              Assert.NotNull(e);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      EfTests.cs: |
+        using System;
+        using Xunit;
+        public class EfTests {
+          [Fact] public void FailAfter() {
+            try {
+              parse("{");
+              Assert.Fail("expected failure");
+            } catch (Exception e) {
+              Assert.NotNull(e);
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: ef_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 4 returns"
+    files:
+      ef_spec.rb: |
+        RSpec.describe 'ef' do
+          it 'catch only' do
+            begin
+              parse('{')
+            rescue StandardError => e
+              expect(e).not_to be_nil
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      ef_spec.rb: |
+        RSpec.describe 'ef' do
+          it 'fail after' do
+            begin
+              parse('{')
+              raise 'expected failure'
+            rescue StandardError => e
+              expect(e).not_to be_nil
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: EfTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EfTest extends TestCase {
+          public function testCatchOnly(): void {
+            try {
+              parse('{');
+            } catch (\Exception $e) {
+              $this->assertNotNull($e);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      EfTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EfTest extends TestCase {
+          public function testFailAfter(): void {
+            try {
+              parse('{');
+              $this->fail('expected failure');
+            } catch (\Exception $e) {
+              $this->assertNotNull($e);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: EfTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 5 returns"
+    files:
+      EfTests.swift: |
+        import XCTest
+        final class EfTests: XCTestCase {
+          func testCatchOnly() {
+            do {
+              try parse("{")
+            } catch {
+              XCTAssertNotNil(error)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      EfTests.swift: |
+        import XCTest
+        final class EfTests: XCTestCase {
+          func testFailAfter() {
+            do {
+              try parse("{")
+              XCTFail("expected failure")
+            } catch {
+              XCTAssertNotNil(error)
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: ef_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 5 returns"
+    files:
+      ef_test.cc: |
+        #include <stdexcept>
+        #include <gtest/gtest.h>
+        TEST(EfSuite, CatchOnly) {
+          try {
+            parse("{");
+          } catch (const std::exception& e) {
+            EXPECT_NE(e.what(), nullptr);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      ef_test.cc: |
+        #include <stdexcept>
+        #include <gtest/gtest.h>
+        TEST(EfSuite, FailAfter) {
+          try {
+            parse("{");
+            FAIL();
+          } catch (const std::exception& e) {
+            EXPECT_NE(e.what(), nullptr);
+          }
+        }

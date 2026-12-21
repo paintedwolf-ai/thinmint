@@ -580,3 +580,504 @@ rules:
             rows = fetch()
             verify(rows)
             assert len(rows) < 4
+  - name: go_match
+    surface: go
+    expect: match
+    span: bound_test.go:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      prod.go: |
+        package demo
+        func fetch() []int { return []int{1, 2} }
+      bound_test.go: |
+        package demo
+        import "testing"
+        func TestBound(t *testing.T) {
+            rows := fetch()
+            if len(rows) >= 4 { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func fetch() []int { return []int{1, 2} }
+      bound_test.go: |
+        package demo
+        import "testing"
+        func TestExact(t *testing.T) {
+            rows := fetch()
+            if rows[0] != 1 { t.Fatal() }
+        }
+  - name: go_order_unknown
+    surface: go
+    expect: unknown
+    files:
+      prod.go: |
+        package demo
+        func fetch() []int { return []int{1, 2} }
+      bound_test.go: |
+        package demo
+        import "testing"
+        func TestPositive(t *testing.T) {
+            rows := fetch()
+            if len(rows) >= 4 { t.Fatal() }
+            if len(rows) <= 0 { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: bound.test.js:4
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      prod.js: |
+        export function fetch() { return [1, 2]; }
+      bound.test.js: |
+        import { fetch } from "./prod.js";
+        test("bound", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function fetch() { return [1, 2]; }
+      bound.test.js: |
+        import { fetch } from "./prod.js";
+        test("exact", () => {
+          const rows = fetch();
+          expect(rows).toEqual([1, 2]);
+        });
+  - name: js_order_unknown
+    surface: js
+    expect: unknown
+    files:
+      prod.js: |
+        export function fetch() { return [1, 2]; }
+      bound.test.js: |
+        import { fetch } from "./prod.js";
+        test("positive", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+          expect(rows.length).toBeGreaterThan(0);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: bound.test.ts:4
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.ts: |
+        import { fetch } from "./prod";
+        test("bound", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.ts: |
+        import { fetch } from "./prod";
+        test("exact", () => {
+          const rows = fetch();
+          expect(rows).toEqual([1, 2]);
+        });
+  - name: ts_order_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.ts: |
+        import { fetch } from "./prod";
+        test("positive", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+          expect(rows.length).toBeGreaterThan(0);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: bound.test.tsx:4
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.tsx: |
+        import { fetch } from "./prod";
+        test("bound", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.tsx: |
+        import { fetch } from "./prod";
+        test("exact", () => {
+          const rows = fetch();
+          expect(rows).toEqual([1, 2]);
+        });
+  - name: tsx_order_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      prod.ts: |
+        export function fetch(): number[] { return [1, 2]; }
+      bound.test.tsx: |
+        import { fetch } from "./prod";
+        test("positive", () => {
+          const rows = fetch();
+          expect(rows.length).toBeLessThan(4);
+          expect(rows.length).toBeGreaterThan(0);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: bound.rs:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      bound.rs: |
+        fn fetch() -> [i32; 2] { [1, 2] }
+        #[test]
+        fn bound() {
+            let rows = fetch();
+            assert!(rows.len() < 4);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      bound.rs: |
+        fn fetch() -> [i32; 2] { [1, 2] }
+        #[test]
+        fn exact() {
+            let rows = fetch();
+            assert_eq!(rows, [1, 2]);
+        }
+  - name: rs_order_unknown
+    surface: rs
+    expect: unknown
+    files:
+      bound.rs: |
+        fn fetch() -> [i32; 2] { [1, 2] }
+        #[test]
+        fn positive() {
+            let rows = fetch();
+            assert!(rows.len() < 4);
+            assert!(rows.len() > 0);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: BoundTest.java:6
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      BoundTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class BoundTest {
+          @Test void bound() {
+            String rows = fetch();
+            assertTrue(rows.length() < 4);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      BoundTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class BoundTest {
+          @Test void exact() {
+            String rows = fetch();
+            assertEquals("ab", rows);
+          }
+        }
+  - name: java_order_unknown
+    surface: java
+    expect: unknown
+    files:
+      BoundTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class BoundTest {
+          @Test void positive() {
+            String rows = fetch();
+            assertTrue(rows.length() < 4);
+            assertTrue(rows.length() > 0);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: BoundTest.kt:6
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      BoundTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class BoundTest {
+          @Test fun bound() {
+            val rows: String = fetch()
+            assertTrue(rows.length < 4)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      BoundTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class BoundTest {
+          @Test fun exact() {
+            val rows: String = fetch()
+            assertEquals("ab", rows)
+          }
+        }
+  - name: kt_order_unknown
+    surface: kt
+    expect: unknown
+    files:
+      BoundTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class BoundTest {
+          @Test fun positive() {
+            val rows: String = fetch()
+            assertTrue(rows.length < 4)
+            assertTrue(rows.length > 0)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: BoundTests.cs:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      BoundTests.cs: |
+        using Xunit;
+        public class BoundTests {
+          [Fact] public void Bound() {
+            string rows = fetch();
+            Assert.True(rows.Length < 4);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      BoundTests.cs: |
+        using Xunit;
+        public class BoundTests {
+          [Fact] public void Exact() {
+            string rows = fetch();
+            Assert.Equal("ab", rows);
+          }
+        }
+  - name: cs_order_unknown
+    surface: cs
+    expect: unknown
+    files:
+      BoundTests.cs: |
+        using Xunit;
+        public class BoundTests {
+          [Fact] public void Positive() {
+            string rows = fetch();
+            Assert.True(rows.Length < 4);
+            Assert.True(rows.Length > 0);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: bound_spec.rb:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      prod.rb: |
+        def fetch
+          [1, 2]
+        end
+      bound_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'bound' do
+          it 'checks' do
+            rows = fetch()
+            expect(rows.length).to be < 4
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def fetch
+          [1, 2]
+        end
+      bound_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'bound' do
+          it 'exact' do
+            rows = fetch()
+            expect(rows).to eq([1, 2])
+          end
+        end
+  - name: rb_order_unknown
+    surface: rb
+    expect: unknown
+    files:
+      prod.rb: |
+        def fetch
+          [1, 2]
+        end
+      bound_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'bound' do
+          it 'positive' do
+            rows = fetch()
+            expect(rows.length).to be < 4
+            expect(rows.length).to be > 0
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: BoundTest.php:6
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      BoundTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class BoundTest extends TestCase {
+          public function testBound(): void {
+            $rows = fetch();
+            $this->assertLessThan(4, count($rows));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      BoundTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class BoundTest extends TestCase {
+          public function testExact(): void {
+            $rows = fetch();
+            $this->assertEquals([1, 2], $rows);
+          }
+        }
+  - name: php_order_unknown
+    surface: php
+    expect: unknown
+    files:
+      BoundTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class BoundTest extends TestCase {
+          public function testPositive(): void {
+            $rows = fetch();
+            $this->assertLessThan(4, count($rows));
+            $this->assertGreaterThan(0, count($rows));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: BoundTests.swift:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      BoundTests.swift: |
+        import XCTest
+        final class BoundTests: XCTestCase {
+          func testBound() {
+            let rows: String = fetch()
+            XCTAssertLessThan(rows.count, 4)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      BoundTests.swift: |
+        import XCTest
+        final class BoundTests: XCTestCase {
+          func testExact() {
+            let rows: String = fetch()
+            XCTAssertEqual(rows, "ab")
+          }
+        }
+  - name: swift_order_unknown
+    surface: swift
+    expect: unknown
+    files:
+      BoundTests.swift: |
+        import XCTest
+        final class BoundTests: XCTestCase {
+          func testPositive() {
+            let rows: String = fetch()
+            XCTAssertLessThan(rows.count, 4)
+            XCTAssertGreaterThan(rows.count, 0)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: bound_test.cc:5
+    witness_type: "number"
+    witness_value: "0"
+    files:
+      bound_test.cc: |
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(BoundSuite, Bound) {
+          std::string rows = fetch();
+          EXPECT_LT(rows.size(), 4);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      bound_test.cc: |
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(BoundSuite, Exact) {
+          std::string rows = fetch();
+          EXPECT_EQ(rows, "ab");
+        }
+  - name: cpp_order_unknown
+    surface: cpp
+    expect: unknown
+    files:
+      bound_test.cc: |
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(BoundSuite, Positive) {
+          std::string rows = fetch();
+          EXPECT_LT(rows.size(), 4);
+          EXPECT_GT(rows.size(), 0);
+        }

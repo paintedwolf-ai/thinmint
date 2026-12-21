@@ -472,6 +472,117 @@ rules:
         def test_computed_member():
             xs = [1, 2]
             assert bump(1) in xs
+  - name: js_match
+    surface: js
+    expect: match
+    span: mem.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.js: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      mem.test.js: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: mem.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.ts: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      mem.test.ts: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: mem.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.tsx: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      mem.test.tsx: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: mem.rs:4
+    witness_type: "paired_slice"
+    witness_value: "assert!(xs.contains(&1))"
+    files:
+      mem.rs: |
+        #[test]
+        fn fixture() {
+            let xs = [1, 2];
+            assert!(xs.contains(&1));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      mem.rs: |
+        #[test]
+        fn fetched() {
+            let xs = fetch();
+            assert!(xs.contains(&1));
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: mem_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).to include(1)"
+    files:
+      mem_spec.rb: |
+        RSpec.describe 'mem' do
+          it 'fixture' do
+            xs = [1, 2]
+            expect(xs).to include(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      mem_spec.rb: |
+        RSpec.describe 'mem' do
+          it 'fetched' do
+            xs = fetch()
+            expect(xs).to include(1)
+          end
+        end
 - id: T614
   title: Only the input is asserted
   scope: test
