@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,33 +22,40 @@ type PackInfo struct {
 
 var packManifestNames = []string{"pack.yaml", "pack.yml", "pack.json"}
 
-// IsPackDir reports whether path is a directory containing a pack manifest
+// IsPackDir reports whether p is a directory containing a pack manifest
 // (including a symlinked manifest, so LoadPack fails closed rather than falling
 // back to directory glob loading).
-func IsPackDir(path string) bool {
-	info, err := os.Lstat(path)
+func IsPackDir(p string) bool {
+	info, err := os.Lstat(p)
 	if err != nil || !info.IsDir() {
 		return false
 	}
 	for _, name := range packManifestNames {
-		if _, err := os.Lstat(filepath.Join(path, name)); err == nil {
+		if _, err := os.Lstat(filepath.Join(p, name)); err == nil {
 			return true
 		}
 	}
 	return false
 }
 
-// LoadPack loads a rule pack directory containing a pack.yaml (or pack.yml /
-// pack.json) manifest and only its declared rule/predicate modules. Packs are
-// loaded only from explicit operator-supplied paths, never auto-loaded from a
-// scanned checkout.
+// LoadPack loads a rule pack directory using docload.DefaultLimits.
+// Packs are loaded only from explicit operator-supplied paths, never
+// auto-loaded from a scanned checkout.
 func LoadPack(dir string) (PackInfo, []Source, error) {
+	return LoadPackWithLimits(dir, docload.DefaultLimits())
+}
+
+// LoadPackWithLimits loads a rule pack directory containing a pack.yaml
+// (or pack.yml / pack.json) manifest and only its declared rule/predicate
+// modules, enforcing docload.Limits cumulatively across the entire pack and
+// rejecting symlinks on every path component.
+func LoadPackWithLimits(dir string, lim docload.Limits) (PackInfo, []Source, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
-	if !info.IsDir() {
-		return PackInfo{}, nil, fmt.Errorf("%s: rule pack must be a directory", dir)
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return PackInfo{}, nil, fmt.Errorf("%s: rule pack must be a non-symlink directory", dir)
 	}
 	manifestPath := ""
 	for _, name := range packManifestNames {
@@ -65,11 +73,11 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 	if manifestPath == "" {
 		return PackInfo{}, nil, fmt.Errorf("%s: missing pack.yaml manifest", dir)
 	}
-	manifestSources, err := docload.Load(manifestPath)
+	manifestSources, err := docload.LoadWithLimits(manifestPath, lim)
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
-	doc, err := Decode(Source{Name: manifestSources[0].Name, Data: manifestSources[0].Data})
+	doc, err := docload.DecodeWithLimits(manifestSources[0], lim)
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
@@ -104,6 +112,9 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 	if !ok || !modsDoc.IsList() || len(modsDoc.Items()) == 0 {
 		return PackInfo{}, nil, doc.Errorf("missing non-empty modules list")
 	}
+	if len(modsDoc.Items()) > lim.MaxModules {
+		return PackInfo{}, nil, modsDoc.Errorf("pack declares %d modules, exceeding limit of %d", len(modsDoc.Items()), lim.MaxModules)
+	}
 	for _, k := range doc.Keys() {
 		if !slices.Contains([]string{"schema", "name", "vocabulary", "modules"}, k) {
 			v, _ := doc.Field(k)
@@ -115,33 +126,47 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 	var sources []Source
 	var modNames []string
 	seen := map[string]bool{}
+	totalBytes := 0
 	for _, item := range modsDoc.Items() {
-		rel, ok := item.Text()
-		if !ok || rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, "..") {
-			return PackInfo{}, nil, item.Errorf("module path must be a relative path inside the pack")
+		rawRel, ok := item.Text()
+		if !ok || rawRel == "" || strings.Contains(rawRel, "\\") || filepath.IsAbs(rawRel) || strings.HasPrefix(rawRel, "/") {
+			return PackInfo{}, nil, item.Errorf("module path must be a relative slash-separated path inside the pack")
 		}
-		if seen[rel] {
-			return PackInfo{}, nil, item.Errorf("duplicate module %q", rel)
+		canon := path.Clean(rawRel)
+		if canon == "." || canon == ".." || strings.HasPrefix(canon, "../") || strings.Contains(rawRel, "..") {
+			return PackInfo{}, nil, item.Errorf("module path %q escapes pack directory", rawRel)
 		}
-		seen[rel] = true
-		modPath := filepath.Join(dir, filepath.FromSlash(rel))
-		st, err := os.Lstat(modPath)
-		if err != nil {
-			return PackInfo{}, nil, err
+		if seen[canon] {
+			return PackInfo{}, nil, item.Errorf("duplicate module %q", canon)
 		}
-		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
-			return PackInfo{}, nil, item.Errorf("module %q must be a regular file inside the pack", rel)
+		seen[canon] = true
+		if err := rejectSymlinkComponents(dir, canon); err != nil {
+			return PackInfo{}, nil, item.Errorf("%v", err)
 		}
-		loaded, err := docload.Load(modPath)
+		remaining := lim.MaxBundle - totalBytes
+		if remaining <= 0 {
+			return PackInfo{}, nil, item.Errorf("pack exceeds bundle size limit of %d bytes", lim.MaxBundle)
+		}
+		modLim := lim
+		modLim.MaxBundle = remaining
+		if modLim.MaxFile > remaining {
+			modLim.MaxFile = remaining
+		}
+		modPath := filepath.Join(dir, filepath.FromSlash(canon))
+		loaded, err := docload.LoadWithLimits(modPath, modLim)
 		if err != nil {
 			return PackInfo{}, nil, err
 		}
 		for _, s := range loaded {
-			src := Source{Name: packName + "/" + rel, Data: s.Data}
+			totalBytes += len(s.Data)
+			if totalBytes > lim.MaxBundle {
+				return PackInfo{}, nil, item.Errorf("pack exceeds bundle size limit of %d bytes", lim.MaxBundle)
+			}
+			src := Source{Name: packName + "/" + canon, Data: s.Data}
 			fmt.Fprintf(h, "%d:%s%d:%s", len(src.Name), src.Name, len(src.Data), src.Data)
 			sources = append(sources, src)
 		}
-		modNames = append(modNames, rel)
+		modNames = append(modNames, canon)
 	}
 	return PackInfo{
 		Name:       packName,
@@ -149,4 +174,28 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 		Digest:     fmt.Sprintf("%x", h.Sum(nil))[:24],
 		Modules:    modNames,
 	}, sources, nil
+}
+
+// rejectSymlinkComponents verifies that every directory component and the final
+// regular file of canon under root is non-symlink.
+func rejectSymlinkComponents(root, canon string) error {
+	parts := strings.Split(canon, "/")
+	cur := root
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		st, err := os.Lstat(cur)
+		if err != nil {
+			return err
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("symlink component in rule pack path: %s", canon)
+		}
+		if i < len(parts)-1 && !st.IsDir() {
+			return fmt.Errorf("non-directory component in rule pack path: %s", canon)
+		}
+		if i == len(parts)-1 && !st.Mode().IsRegular() {
+			return fmt.Errorf("module %q must be a regular file inside the pack", canon)
+		}
+	}
+	return nil
 }

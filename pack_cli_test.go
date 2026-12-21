@@ -136,3 +136,103 @@ predicates:
 		}
 	}
 }
+
+func TestBundledT681AboutResultWhyNotDistinguishesUnknownFromFalse(t *testing.T) {
+	src := `def test_seq_weak():
+    xs = process([1, 2])
+    assert len(xs) == 2
+
+def test_seq_strong():
+    xs = process([1, 2])
+    assert len(xs) == 2
+    assert 2 in xs
+
+def test_seq_related_unknown():
+    xs = process([1, 2])
+    opaque_verify(xs)
+    assert len(xs) == 2
+
+def test_seq_unrelated_unknown():
+    xs = process([1, 2])
+    other = make_other()
+    opaque_verify(other)
+    assert len(xs) == 2
+`
+	repo := initIdentityRepo(t, map[string]string{
+		"test_seq.py": src,
+	})
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile bundled catalog: %v", err)
+	}
+
+	// Verify T681 uses compiler-owned `about: result`.
+	var foundT681 bool
+	for _, r := range plan.Rules {
+		if r.ID == "T681" {
+			foundT681 = true
+			if r.About != "result" {
+				t.Fatalf("T681 About = %q, want result", r.About)
+			}
+		}
+	}
+	if !foundT681 {
+		t.Fatal("T681 missing from bundled catalog")
+	}
+
+	checkWhyNot := func(testName string) engine.WhyNotReport {
+		t.Helper()
+		rep, err := engine.ExplainWhyNot(plan, engine.Options{}, "T681", "test_seq.py::"+testName)
+		if err != nil {
+			t.Fatalf("ExplainWhyNot(%s): %v", testName, err)
+		}
+		if len(rep.Bindings) == 0 {
+			t.Fatalf("ExplainWhyNot(%s): expected at least 1 binding, got 0", testName)
+		}
+		return rep
+	}
+
+	// 1. Weak test -> True match.
+	weakRep := checkWhyNot("test_seq_weak")
+	if !weakRep.Matched {
+		t.Fatalf("test_seq_weak: expected Matched=true, got %+v", weakRep)
+	}
+
+	// 2. Strong control -> definite False (NOT Unknown).
+	strongRep := checkWhyNot("test_seq_strong")
+	if strongRep.Matched {
+		t.Fatalf("test_seq_strong: unexpectedly matched")
+	}
+	for _, b := range strongRep.Bindings {
+		if b.Truth != query.False {
+			t.Errorf("test_seq_strong: binding %s truth = %s, want false (cause=%+v)", b.Subject, b.Truth, b.Cause)
+		}
+	}
+
+	// 3. Related unknown on xs -> Unknown abstention (NOT False!) with unknown_reaches cause.
+	relRep := checkWhyNot("test_seq_related_unknown")
+	if relRep.Matched {
+		t.Fatalf("test_seq_related_unknown: unexpectedly matched")
+	}
+	var sawUnknownReaches bool
+	for _, b := range relRep.Bindings {
+		if b.Truth == query.Unknown && b.Cause != nil && b.Cause.Op == "unknown_reaches" {
+			sawUnknownReaches = true
+		}
+	}
+	if !sawUnknownReaches {
+		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches, got %+v", relRep.Bindings)
+	}
+
+	// 4. Unrelated unknown on other -> T681 still matches xs!
+	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
+	if !unrelRep.Matched {
+		t.Fatalf("test_seq_unrelated_unknown: expected Matched=true, got %+v", unrelRep)
+	}
+}

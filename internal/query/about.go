@@ -2,31 +2,22 @@ package query
 
 import "slices"
 
-var validAboutScopes = []string{"check", "result", "effect", "expected_failure", "declaration", "family", "change"}
+var validAboutScopes = []string{"check", "result", "effect", "declaration"}
 
 // buildAboutGuard compiles a rule's declared `about` scope into a compiler-owned
 // completeness guard over the registry's existing unknown primitives.
+// The returned guard is wrapped in require_complete so incomplete evidence
+// yields Unknown abstention rather than definite False.
 func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
 	reg := b.c.reg
 	sp := aboutNode.Span
-	switch r.About {
-	case "family":
-		if r.Scope != "family" && r.Scope != "table" {
-			aboutNode.fail("about %q requires family or table scope, got %q", r.About, r.Scope)
-		}
-		return nil
-	case "change":
-		if r.Scope != "change" {
-			aboutNode.fail("about %q requires change scope, got %q", r.About, r.Scope)
-		}
-		return nil
-	}
 
 	if b.root["test"] != "Test" || reg.Fields["Test"]["unknowns"] != "[]Unknown" {
 		aboutNode.fail("about %q requires a scope with test: Test and Test.unknowns", r.About)
 	}
 	unknownsRef := &expression{op: "ref", span: sp, name: "test", fields: []string{"unknowns"}, slot: -1}
 
+	var guard *expression
 	switch r.About {
 	case "declaration":
 		if _, ok := reg.Facts["unknown_extent"]; !ok {
@@ -45,7 +36,7 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 				})
 			}
 		}
-		return &expression{
+		guard = &expression{
 			op:   "none",
 			name: "$u",
 			span: sp,
@@ -71,7 +62,7 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 		}
 		uSlot := allocGuardSlot(b, aboutNode)
 		uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-		return &expression{
+		guard = &expression{
 			op:   "none",
 			name: "$u",
 			span: sp,
@@ -92,7 +83,7 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 		target := &expression{op: "ref", span: sp, name: sel.name, fields: []string{"subject"}, slot: sel.slot}
 		uSlot := allocGuardSlot(b, aboutNode)
 		uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-		return &expression{
+		guard = &expression{
 			op:   "none",
 			name: "$u",
 			span: sp,
@@ -103,37 +94,35 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 			},
 		}
 
-	case "check", "expected_failure":
-		if r.About == "check" && typ != "Check" {
+	case "check":
+		if typ != "Check" {
 			aboutNode.fail("about %q requires Check subject, got %s", r.About, typ)
+		}
+		if reg.Fields["Check"]["operands"] != "[]Value" {
+			aboutNode.fail("about %q requires Check.operands: []Value", r.About)
 		}
 		if _, ok := reg.Facts["unknown_extent"]; !ok {
 			aboutNode.fail("about %q requires unknown_extent in registry", r.About)
 		}
-		if _, ok := reg.Facts["testing_handle"]; !ok {
-			aboutNode.fail("about %q requires testing_handle in registry", r.About)
-		}
-		if reg.Fields["Unknown"]["reach"] != "[]Value" {
-			aboutNode.fail("about %q requires Unknown.reach: []Value", r.About)
+		if _, ok := reg.Facts["unknown_reaches"]; !ok {
+			aboutNode.fail("about %q requires unknown_reaches in registry", r.About)
 		}
 		uSlot := allocGuardSlot(b, aboutNode)
-		vSlot := allocGuardSlot(b, aboutNode)
+		opSlot := allocGuardSlot(b, aboutNode)
 		uRef := &expression{op: "ref", span: sp, name: "$u", slot: uSlot}
-		vRef := &expression{op: "ref", span: sp, name: "$v", slot: vSlot}
-		reachRef := &expression{op: "ref", span: sp, name: "$u", fields: []string{"reach"}, slot: uSlot}
-		nonHandle := &expression{
+		opRef := &expression{op: "ref", span: sp, name: "$op", slot: opSlot}
+		operandsRef := &expression{op: "ref", span: sp, name: sel.name, fields: []string{"operands"}, slot: sel.slot}
+		reachesOperand := &expression{
 			op:   "exists",
-			name: "$v",
+			name: "$op",
 			span: sp,
-			slot: vSlot,
+			slot: opSlot,
 			args: []*expression{
-				reachRef,
-				{op: "not", span: sp, args: []*expression{
-					{op: "fact", name: "testing_handle", span: sp, args: []*expression{vRef}},
-				}},
+				operandsRef,
+				{op: "fact", name: "unknown_reaches", span: sp, args: []*expression{uRef, opRef}},
 			},
 		}
-		return &expression{
+		guard = &expression{
 			op:   "none",
 			name: "$u",
 			span: sp,
@@ -143,13 +132,22 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 				{op: "any", span: sp, args: []*expression{
 					{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "construct", span: sp}}},
 					{op: "fact", name: "unknown_extent", span: sp, args: []*expression{uRef, {op: "substitute", name: "declaration", span: sp}}},
-					nonHandle,
+					reachesOperand,
 				}},
 			},
 		}
+
+	default:
+		aboutNode.fail("unsupported about scope %q", r.About)
+		return nil
 	}
-	aboutNode.fail("unsupported about scope %q", r.About)
-	return nil
+
+	return &expression{
+		op:   "require_complete",
+		name: r.About,
+		span: sp,
+		args: []*expression{guard},
+	}
 }
 
 func allocGuardSlot(b *binder, s *syntax) int {

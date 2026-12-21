@@ -19,6 +19,32 @@ Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-f
 
 Run `thinmint rules validate PATH` before scanning. The [JSON Schema](thinmint.rules.schema.json) describes structural syntax. The [compiler](../internal/query/compile.go) additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thinmint rules reference` and `thinmint rules schema`.
 
+### Compiler-owned completeness (`about`)
+
+A rule may declare `about` (`result`, `check`, `effect`, or `declaration`) so the compiler attaches the required completeness guard automatically over the existing `unknowns`, `unknown_reaches`, and `unknown_extent` primitives:
+
+- `about: result` (subject `Value` or `Observation`): abstains (`unknown`) if any unknown in `test.unknowns` reaches the selected result.
+- `about: check` (subject `Check`): abstains (`unknown`) if any construct/declaration unknown exists or any unknown reaches an operand of the selected check; unrelated unknowns elsewhere in the test leave an independent proven check intact.
+- `about: effect` (subject `Effect`): abstains (`unknown`) if any unknown reaches `effect.subject`.
+- `about: declaration`: abstains (`unknown`) if any unknown of any extent exists in `test.unknowns`.
+
+Incomplete evidence produces `unknown` abstention (visible in `thinmint explain --rule ID PATH::TEST` with the offending `unknown_reaches` or `unknown_extent` step), distinct from a definite `false` control. Incompatible `about` declarations are rejected at compile time with source locations.
+
+### Explicit rule packs (`thinmint.pack/v1`)
+
+Group custom rules and predicates in a local directory with a `pack.yaml` (or `pack.yml` / `pack.json`) manifest declaring `schema: thinmint.pack/v1`, `name`, `vocabulary: thinmint.vocab/v1`, and relative `modules` paths (YAML and JSON may be mixed):
+
+```yaml
+schema: thinmint.pack/v1
+name: project-rules
+vocabulary: thinmint.vocab/v1
+modules:
+  - predicates.yaml
+  - rules.json
+```
+
+Validate with `thinmint rules validate PATH` and scan with `thinmint scan --rules-file PATH`. Only manifest-declared modules are loaded; symlinks on any path component and non-canonical duplicate paths are rejected; aggregate module and byte limits apply across the declared pack; manifests inside a scanned checkout are never auto-loaded.
+
 ### Combining counterevidence
 
 Use `complete(test)` only when a claim needs a declaration with no unknown of any extent. `closed_checks(test)` holds when no unknown can hold a check on a value under test, for claims about every check in the test. `reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not reached(test, item.subject)` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
