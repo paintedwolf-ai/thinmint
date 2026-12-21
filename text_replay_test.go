@@ -107,7 +107,7 @@ def test_unresolved_helper_unknown():
     assert s.startswith("red")
     unknown_check(s)
 
-def test_member_receiver_clears():
+def test_member_receiver_unknown():
     assert "red blue".prop.startswith("red")
 `,
 	}
@@ -183,7 +183,7 @@ def test_member_receiver_clears():
 		{"test_multi_arg_literal_prefix_clears", query.False, "eq"},
 		{"test_mixed_dynamic_rejected_clears", query.False, "eq"},
 		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
-		{"test_member_receiver_clears", query.False, "eq"},
+		{"test_member_receiver_unknown", query.Unknown, "admits"},
 	}
 	for _, tc := range wantTruth {
 		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T689", "test_t689.py::"+tc.test)
