@@ -3,6 +3,7 @@
 # matcher's arguments. Names that are not listed are unmodeled checks. equal
 # and throws are the chai-style aliases Vitest's expect also exposes.
 framework: expect
+failure_mode: throw
 surfaces: [js, ts, tsx]
 bind:
   - import: "@jest/globals"

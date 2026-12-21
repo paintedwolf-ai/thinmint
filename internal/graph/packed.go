@@ -117,6 +117,7 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.text(&x.variant, write)
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
+		b.flag(&x.throws, write)
 		b.flag(&x.hasMsg, write)
 		b.flag(&x.settledUnknown, write)
 		if x.hasMsg {

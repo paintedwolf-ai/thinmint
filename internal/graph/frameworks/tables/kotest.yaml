@@ -1,6 +1,7 @@
 # Kotest spec styles, lifecycle hooks, and matchers (io.kotest).
 # Infix and extension matchers place actual as the receiver (position 0) and expected at position 1.
 framework: kotest
+failure_mode: throw
 surfaces: [kt]
 bind:
   - import: io.kotest.core.spec.style

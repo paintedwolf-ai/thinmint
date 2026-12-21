@@ -1,5 +1,6 @@
 # Moq interaction verification (Moq).
 framework: moq
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: Moq

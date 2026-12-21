@@ -646,7 +646,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c, throws: e.throws})
 }
 
 func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
@@ -857,6 +857,12 @@ func (f *frame) run(events []event) {
 				f.ret = append(f.ret, f.resolve(x))
 			}
 		case "throw":
+			switch e.variant {
+			case "exception":
+				inst.throwKind = throwException
+			case "rethrow":
+				inst.throwKind = throwRethrow
+			}
 			if len(e.args) > 0 {
 				inst.guard = f.resolve(e.args[0])
 			}
@@ -897,10 +903,19 @@ func (f *frame) run(events []event) {
 			}
 			inst.other = f.branch(e.other, nil, e.expr, caught).steps
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
-			inst.catches = e.name == "catch"
-			inst.unknown = e.variant != ""
-			if inst.unknown {
-				f.test.constructUnknown("narrow exception handler", e.at)
+			if e.name == "catch" {
+				switch e.variant {
+				case "all":
+					inst.catchScope = catchAll
+				case "exception":
+					inst.catchScope = catchException
+				case "assertion":
+					inst.catchScope = catchAssertion
+				default:
+					inst.catchScope = catchNarrow
+					inst.unknown = true
+					f.test.constructUnknown("narrow exception handler", e.at)
+				}
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)

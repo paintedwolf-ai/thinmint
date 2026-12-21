@@ -23,16 +23,21 @@ type instruction struct {
 	exitObj                 *Exit
 	body, other, cleanup    []instruction
 	settleKeys              []string
-	catches, unknown        bool
+	catchScope              catchScope
+	throwKind               throwKind
+	unknown, throws         bool
 	settled, settledUnknown bool
 }
 type route struct {
 	failed bool
 	Path
-	exit   string
-	thrown *Value
-	guards map[*Value]bool
-	defers [][]instruction
+	exit            string
+	thrownKind      throwKind
+	thrown          *Value
+	activeThrowKind throwKind
+	activeThrown    *Value
+	guards          map[*Value]bool
+	defers          [][]instruction
 }
 
 func (r route) fork() route {
@@ -114,13 +119,23 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
 					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
-						r.exit = "throw"
-						r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
+						if i.throws {
+							r.exit = "throw"
+							r.thrownKind = throwAssertion
+							r.Exits = append(r.Exits, &Exit{Kind: "throw", Region: i.region, Span: i.at})
+						} else {
+							r.failed = true
+							r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
+							if i.check.Fatal {
+								r.exit = "fail"
+							}
+						}
 					}
-				} else if catch {
+				} else if catch && i.throws {
 					if failed, ok := w.fork(r); ok {
 						failed.exit = "throw"
-						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
+						failed.thrownKind = throwAssertion
+						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Region: i.region, Span: i.at})
 						next = append(next, failed)
 					}
 				}
@@ -130,7 +145,13 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					r.Exits = append(r.Exits, i.exitObj)
 				}
 				if i.op == "throw" {
-					r.thrown = i.guard
+					if i.throwKind == throwRethrow {
+						r.thrownKind = r.activeThrowKind
+						r.thrown = r.activeThrown
+					} else {
+						r.thrownKind = i.throwKind
+						r.thrown = i.guard
+					}
 				}
 			case "defer":
 				r.defers = append(r.defers, i.body)
@@ -214,18 +235,48 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
-				for _, branch := range w.execute(i.body, []route{r}, i.catches || catch) {
+				canCatchAssertion := i.catchScope >= catchAssertion
+				for _, branch := range w.execute(i.body, []route{r}, canCatchAssertion || catch) {
 					branches := []route{branch}
-					if i.catches && branch.exit == "throw" {
+					caught := false
+					if branch.exit == "throw" {
+						switch i.catchScope {
+						case catchAll:
+							caught = true
+						case catchException:
+							if branch.thrownKind == throwAssertion || branch.thrownKind == throwException {
+								caught = true
+							} else {
+								branch.Unknown = true
+								branch.Construct = true
+							}
+						case catchAssertion:
+							if branch.thrownKind == throwAssertion {
+								caught = true
+							} else {
+								branch.Unknown = true
+								branch.Construct = true
+							}
+						}
+					}
+					if caught {
 						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 						markCaughtThrow(&branch, i.at)
 						if i.otherRegion != nil {
 							branch.Regions = append(branch.Regions, i.otherRegion)
 						}
+						prevKind, prevThrown := branch.activeThrowKind, branch.activeThrown
+						branch.activeThrowKind = branch.thrownKind
+						branch.activeThrown = branch.thrown
 						branch.exit = ""
+						branch.thrownKind = throwUnknown
 						branch.thrown = nil
 						before := len(branch.Checks)
 						branches = w.execute(i.other, []route{branch}, catch)
+						for k := range branches {
+							branches[k].activeThrowKind = prevKind
+							branches[k].activeThrown = prevThrown
+						}
 						if isSentinel && i.guard != nil {
 							for k := range branches {
 								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
@@ -295,6 +346,7 @@ func (t *Test) buildRegions(block []instruction) {
 			}
 			switch i.op {
 			case "check":
+				i.region = reg
 				if i.check != nil {
 					t.checkOrder[i.check] = order
 					order++
@@ -339,7 +391,7 @@ func (t *Test) buildRegions(block []instruction) {
 				i.region = tr
 				t.Regions = append(t.Regions, tr)
 				walk(tr, i.body, unconditional)
-				if i.catches || len(i.other) > 0 {
+				if i.catchScope != catchNarrow || i.unknown || len(i.other) > 0 {
 					h := &Region{Kind: "handler", Parent: reg, Span: i.at, Order: order}
 					order++
 					i.otherRegion = h

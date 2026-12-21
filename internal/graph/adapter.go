@@ -94,7 +94,7 @@ type adapter struct {
 	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
 	closureCapture             func(b *builder, fn *node, outer captureScope) captureScope
 	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
-	catchClause                func(s source, n *node) (param string, broad bool)
+	catchClause                func(b *builder, n *node) (param string, scope catchScope)
 	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
 	mockCall                   func(b *builder, n, fn *node) (event, bool)
 	isPatternLiteral           func(n *node) bool

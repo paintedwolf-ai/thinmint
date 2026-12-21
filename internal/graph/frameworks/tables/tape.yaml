@@ -1,5 +1,6 @@
 # Tape assertions are methods on the handle a tape test callback receives.
 framework: tape
+failure_mode: record
 surfaces: [js, ts, tsx]
 bind:
   - import: tape

@@ -159,7 +159,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "csharp broad Exception",
 			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
+			src:  "using System;\nusing Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
 			want: true,
 		},
 		{
@@ -177,7 +177,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "ruby broad Exception",
 			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue Exception\n    end\n  end\nend\n",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ::Exception\n    end\n  end\nend\n",
 			want: true,
 		},
 		{
@@ -219,13 +219,13 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "cpp broad catch ellipsis",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (...) {} }\n",
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
 			want: true,
 		},
 		{
 			name: "cpp narrow runtime_error",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (const std::runtime_error& e) {} }\n",
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (const std::runtime_error& e) {} }\n",
 			want: false,
 		},
 		{

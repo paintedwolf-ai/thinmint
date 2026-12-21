@@ -2,6 +2,7 @@
 # expect(actual).to / not_to binds actual at position 0 followed by matcher args.
 # Unlisted matchers stay unresolved (custom matcher stop boundary).
 framework: rspec
+failure_mode: throw
 surfaces: [rb]
 bind:
   - import: rspec

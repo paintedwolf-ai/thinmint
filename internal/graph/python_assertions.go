@@ -282,7 +282,12 @@ func leadingPositional(args []*node) int {
 
 // applyReexport lowers a re-exported Python check entry using the deferred
 // eval event's pre-lowered terms.
-func applyReexport(e fw.Entry, ev event) event {
+func applyReexport(e fw.Entry, ev event) (out event) {
+	defer func() {
+		if out.op == "check" && e.FailureMode == fw.FailureThrow {
+			out.throws = true
+		}
+	}()
 	x := event{op: "check", at: ev.at, name: "condition", expr: ev.expr}
 	if len(ev.args) == 0 {
 		return x
