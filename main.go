@@ -175,10 +175,18 @@ func run(args []string) error {
 		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
-		testPath := *path
-		if len(rest) == 2 {
-			testPath = rest[1]
-		} else if len(rest) > 2 {
+		sub := flag.NewFlagSet("rules test", flag.ContinueOnError)
+		subFormat := sub.String("format", *format, "text or json")
+		subRules := sub.String("rules", *path, "rule file or directory")
+		if err := sub.Parse(rest[1:]); err != nil {
+			return err
+		}
+		*format = *subFormat
+		testPath := *subRules
+		subRest := sub.Args()
+		if len(subRest) == 1 {
+			testPath = subRest[0]
+		} else if len(subRest) > 1 {
 			return errors.New("rules test takes at most one path")
 		}
 		plan, err := compile(testPath, false)
