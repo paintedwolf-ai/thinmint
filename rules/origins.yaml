@@ -236,6 +236,390 @@ rules:
         from lib import bump, other
         def test_expected():
             assert bump(1) == other(1)
+  - name: go_match
+    surface: go
+    expect: match
+    span: copied_test.go:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1) != bump(1)"
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      copied_test.go: |
+        package demo
+        import "testing"
+        func TestCopied(t *testing.T) {
+            if bump(1) != bump(1) { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+        func other(n int) int { return n + 2 }
+      copied_test.go: |
+        package demo
+        import "testing"
+        func TestDistinct(t *testing.T) {
+            if bump(1) != other(1) { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: copied.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      copied.test.js: |
+        import { bump } from "./prod.js";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+        export function other(n) { return n + 2; }
+      copied.test.js: |
+        import { bump, other } from "./prod.js";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: copied.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      copied.test.ts: |
+        import { bump } from "./prod";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+        export function other(n: number): number { return n + 2; }
+      copied.test.ts: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: copied.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      copied.test.tsx: |
+        import { bump } from "./prod";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+        export function other(n: number): number { return n + 2; }
+      copied.test.tsx: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: copied.rs:4
+    witness_type: "paired_slice"
+    witness_value: "assert_eq!(bump(1), bump(1))"
+    files:
+      copied.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn copied() {
+            assert_eq!(bump(1), bump(1));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      copied.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        fn other(n: i32) -> i32 { n + 2 }
+        #[test]
+        fn distinct() {
+            assert_eq!(bump(1), other(1));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CopiedTest.java:5
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(Prod.bump(1), Prod.bump(1))"
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+        }
+      CopiedTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CopiedTest {
+          @Test void copied() {
+            assertEquals(Prod.bump(1), Prod.bump(1));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+          static int other(int n) { return n + 2; }
+        }
+      CopiedTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CopiedTest {
+          @Test void distinct() {
+            assertEquals(Prod.other(1), Prod.bump(1));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CopiedTest.kt:6
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(Calc.bump(1), Calc.bump(1))"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CopiedTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CopiedTest {
+          @Test fun copied() {
+            assertEquals(Calc.bump(1), Calc.bump(1))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+          fun other(n: Int): Int { return n + 2 }
+        }
+      src/test/kotlin/CopiedTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CopiedTest {
+          @Test fun distinct() {
+            assertEquals(Calc.other(1), Calc.bump(1))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CopiedTests.cs:4
+    witness_type: "paired_slice"
+    witness_value: "Assert.Equal(Prod.Bump(1), Prod.Bump(1))"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CopiedTests.cs: |
+        using Xunit;
+        public class CopiedTests {
+          [Fact] public void Copied() {
+            Assert.Equal(Prod.Bump(1), Prod.Bump(1));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+          public static int Other(int n) { return n + 2; }
+        }
+      CopiedTests.cs: |
+        using Xunit;
+        public class CopiedTests {
+          [Fact] public void Distinct() {
+            Assert.Equal(Prod.Other(1), Prod.Bump(1));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: copied_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).to eq(bump(1))"
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      copied_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'copied' do
+          it 'same' do
+            expect(bump(1)).to eq(bump(1))
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+        def other(n)
+          n + 2
+        end
+      copied_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'copied' do
+          it 'distinct' do
+            expect(bump(1)).to eq(other(1))
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/CopiedTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$this->assertEquals(Calc::bump(1), Calc::bump(1))"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CopiedTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CopiedTest extends TestCase {
+          public function testCopied(): void {
+            $this->assertEquals(Calc::bump(1), Calc::bump(1));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+          public static function other(int $n): int { return $n + 2; }
+        }
+      tests/CopiedTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CopiedTest extends TestCase {
+          public function testDistinct(): void {
+            $this->assertEquals(Calc::other(1), Calc::bump(1));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CopiedTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "XCTAssertEqual(Calc.bump(1), Calc.bump(1))"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+        }
+      Tests/ShopTests/CopiedTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CopiedTests: XCTestCase {
+          func testCopied() {
+            XCTAssertEqual(Calc.bump(1), Calc.bump(1))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+          public static func other(_ n: Int) -> Int { return n + 2 }
+        }
+      Tests/ShopTests/CopiedTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CopiedTests: XCTestCase {
+          func testDistinct() {
+            XCTAssertEqual(Calc.bump(1), Calc.other(1))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: copied_test.cc:4
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_EQ(bump(1), bump(1))"
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+      copied_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(CopiedSuite, Copied) {
+          EXPECT_EQ(bump(1), bump(1));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+        inline int other(int n) { return n + 2; }
+      copied_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(CopiedSuite, Distinct) {
+          EXPECT_EQ(bump(1), other(1));
+        }
 - id: T612
   title: Overwritten result
   scope: test
