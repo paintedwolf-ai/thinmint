@@ -23,7 +23,6 @@ rules:
     expect: match
     span: test_parse.py:3
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       lib.py: |
         def parse(x):
@@ -68,7 +67,6 @@ rules:
     expect: match
     span: test.test.js:3
     witness_type: "observation_trace"
-    witness_value: "type, independent expectation = true; no concrete alternative validated"
     files:
       test.test.js: |
         test("types", () => {
@@ -92,7 +90,6 @@ rules:
     expect: match
     span: test.test.ts:3
     witness_type: "observation_trace"
-    witness_value: "type, independent expectation = true; no concrete alternative validated"
     files:
       test.test.ts: |
         test("types", () => {
@@ -116,7 +113,6 @@ rules:
     expect: match
     span: test.test.tsx:3
     witness_type: "observation_trace"
-    witness_value: "type, independent expectation = true; no concrete alternative validated"
     files:
       test.test.tsx: |
         test("types", () => {
@@ -593,11 +589,10 @@ rules:
     expect: match
     span: test_shape.py:4
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_only_presence():
@@ -609,19 +604,19 @@ rules:
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_checks_exact():
             val = compute(1)
-            assert val == 2
+            assert val == "ok"
   - name: py_unknown
     surface: py
     expect: unknown
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_unknown_helper():
@@ -633,18 +628,17 @@ rules:
     expect: match
     span: shape_test.go:5
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.go: |
         package p
-        func compute(x int) *int { return &x }
+        func compute(x int) string { return "ok" }
       shape_test.go: |
         package p
         import "testing"
-        func TestPresenceOnly(t *testing.T) {
+        func TestSizeOnly(t *testing.T) {
             got := compute(1)
-            if got == nil {
-                t.Fatal("nil")
+            if len(got) != 2 {
+                t.Fatal("bad len")
             }
         }
   - name: go_control
@@ -653,13 +647,13 @@ rules:
     files:
       prod.go: |
         package p
-        func compute(x int) int { return x + 1 }
+        func compute(x int) string { return "ok" }
       shape_test.go: |
         package p
         import "testing"
         func TestValue(t *testing.T) {
             got := compute(1)
-            if got != 2 {
+            if got != "ok" {
                 t.Fatal("bad")
             }
         }
@@ -669,14 +663,14 @@ rules:
     files:
       prod.go: |
         package p
-        func compute(x int) *int { return &x }
+        func compute(x int) string { return "ok" }
       shape_test.go: |
         package p
         import "testing"
         func TestUnresolvedHelper(t *testing.T) {
             got := compute(1)
-            if got == nil {
-                t.Fatal("nil")
+            if len(got) != 2 {
+                t.Fatal("bad len")
             }
             verifyHelper(t, got)
         }
@@ -685,10 +679,9 @@ rules:
     expect: match
     span: shape.test.js:4
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.js: |
-        export function compute(x) { return x + 1; }
+        export function compute(x) { return "ok"; }
       shape.test.js: |
         import { compute } from "./prod.js";
         test("presence", () => {
@@ -700,19 +693,19 @@ rules:
     expect: clear
     files:
       prod.js: |
-        export function compute(x) { return x + 1; }
+        export function compute(x) { return "ok"; }
       shape.test.js: |
         import { compute } from "./prod.js";
         test("value", () => {
           const got = compute(1);
-          expect(got).toBe(2);
+          expect(got).toBe("ok");
         });
   - name: js_unknown
     surface: js
     expect: unknown
     files:
       prod.js: |
-        export function compute(x) { return x + 1; }
+        export function compute(x) { return "ok"; }
       shape.test.js: |
         import { compute } from "./prod.js";
         test("unresolved helper", () => {
@@ -725,10 +718,9 @@ rules:
     expect: match
     span: shape.test.ts:4
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.ts: |
-        export function compute(x: number): number { return x + 1; }
+        export function compute(x: number): string { return "ok"; }
       shape.test.ts: |
         import { compute } from "./prod";
         test("presence", () => {
@@ -740,19 +732,19 @@ rules:
     expect: clear
     files:
       prod.ts: |
-        export function compute(x: number): number { return x + 1; }
+        export function compute(x: number): string { return "ok"; }
       shape.test.ts: |
         import { compute } from "./prod";
         test("value", () => {
           const got = compute(1);
-          expect(got).toBe(2);
+          expect(got).toBe("ok");
         });
   - name: ts_unknown
     surface: ts
     expect: unknown
     files:
       prod.ts: |
-        export function compute(x: number): number { return x + 1; }
+        export function compute(x: number): string { return "ok"; }
       shape.test.ts: |
         import { compute } from "./prod";
         test("unresolved helper", () => {
@@ -765,10 +757,9 @@ rules:
     expect: match
     span: shape.test.tsx:4
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.ts: |
-        export function compute(x: number): number { return x + 1; }
+        export function compute(x: number): string { return "ok"; }
       shape.test.tsx: |
         import { compute } from "./prod";
         test("presence", () => {
@@ -780,48 +771,47 @@ rules:
     expect: clear
     files:
       prod.ts: |
-        export function compute(x: number): number { return x + 1; }
+        export function compute(x: number): string { return "ok"; }
       shape.test.tsx: |
         import { compute } from "./prod";
         test("value", () => {
           const got = compute(1);
-          expect(got).toBe(2);
+          expect(got).toBe("ok");
         });
   - name: rs_match
     surface: rs
     expect: match
     span: shape.rs:5
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       shape.rs: |
-        fn compute(x: i32) -> Option<i32> { Some(x + 1) }
+        fn compute(x: i32) -> &'static str { "ok" }
         #[test]
-        fn presence() {
+        fn size_only() {
             let got = compute(1);
-            assert!(got.is_some());
+            assert_eq!(got.len(), 2);
         }
   - name: rs_control
     surface: rs
     expect: clear
     files:
       shape.rs: |
-        fn compute(x: i32) -> i32 { x + 1 }
+        fn compute(x: i32) -> &'static str { "ok" }
         #[test]
         fn value() {
             let got = compute(1);
-            assert_eq!(got, 2);
+            assert_eq!(got, "ok");
         }
   - name: rs_unknown
     surface: rs
     expect: unknown
     files:
       shape.rs: |
-        fn compute(x: i32) -> Option<i32> { Some(x + 1) }
+        fn compute(x: i32) -> &'static str { "ok" }
         #[test]
         fn unresolved_helper() {
             let got = compute(1);
-            assert!(got.is_some());
+            assert_eq!(got.len(), 2);
             verify_helper(got);
         }
   - name: java_match
@@ -829,7 +819,6 @@ rules:
     expect: match
     span: ShapeTest.java:6
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       Prod.java: |
         public class Prod {
@@ -882,13 +871,12 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
-    span: src/test/kotlin/ShapeTest.kt:8
+    span: src/test/kotlin/ShapeTest.kt:7
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       src/main/kotlin/Calc.kt: |
         package shop
-        class Calc {
+        object Calc {
           fun compute(x: Int): String { return "ok" }
         }
       src/test/kotlin/ShapeTest.kt: |
@@ -897,8 +885,7 @@ rules:
         import kotlin.test.assertNotNull
         class ShapeTest {
           @Test fun presence() {
-            val c = Calc()
-            val got = c.compute(1)
+            val got = Calc.compute(1)
             assertNotNull(got)
           }
         }
@@ -926,7 +913,6 @@ rules:
     expect: match
     span: ShapeTests.cs:5
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       Prod.cs: |
         public class Prod {
@@ -961,7 +947,6 @@ rules:
     expect: match
     span: shape_spec.rb:5
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       prod.rb: |
         def compute(x)
@@ -994,15 +979,14 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: tests/ShapeTest.php:8
+    span: tests/ShapeTest.php:7
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       src/Calc.php: |
         <?php
         namespace Shop;
         class Calc {
-          public function compute(int $x): string { return 'ok'; }
+          public static function compute(int $x): string { return 'ok'; }
         }
       tests/ShapeTest.php: |
         <?php
@@ -1010,8 +994,7 @@ rules:
         use Shop\Calc;
         class ShapeTest extends TestCase {
           public function testPresence(): void {
-            $c = new Calc();
-            $got = $c->compute(1);
+            $got = Calc::compute(1);
             $this->assertNotNull($got);
           }
         }
@@ -1038,22 +1021,19 @@ rules:
   - name: swift_match
     surface: swift
     expect: match
-    span: Tests/ShopTests/ShapeTests.swift:7
+    span: Tests/ShopTests/ShapeTests.swift:6
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> String { return "ok" }
+        public enum Calc {
+          public static func compute(_ x: Int) -> String { return "ok" }
         }
       Tests/ShopTests/ShapeTests.swift: |
         import XCTest
         @testable import Shop
         final class ShapeTests: XCTestCase {
           func testPresence() {
-            let c = Calc()
-            let got = c.compute(1)
+            let got = Calc.compute(1)
             XCTAssertNotNil(got)
           }
         }
@@ -1077,31 +1057,30 @@ rules:
   - name: cpp_match
     surface: cpp
     expect: match
-    span: shape_test.cc:6
+    span: shape_test.cc:5
     witness_type: "observation_trace"
-    witness_value: "presence, independent expectation = true; alternative \"\""
     files:
       calc.h: |
-        struct Calc { int* compute(int x) const { return nullptr; } };
+        #include <string>
+        struct Calc { static std::string compute(int x) { return "ok"; } };
       shape_test.cc: |
         #include <gtest/gtest.h>
         #include "calc.h"
-        TEST(ShapeSuite, Presence) {
-          Calc c;
-          auto got = c.compute(1);
-          EXPECT_NE(got, nullptr);
+        TEST(ShapeSuite, SizeOnly) {
+          auto got = Calc::compute(1);
+          EXPECT_EQ(got.size(), 2);
         }
   - name: cpp_control
     surface: cpp
     expect: clear
     files:
       calc.h: |
-        struct Calc { int compute(int x) const { return x + 1; } };
+        #include <string>
+        struct Calc { static std::string compute(int x) { return "ok"; } };
       shape_test.cc: |
         #include <gtest/gtest.h>
         #include "calc.h"
         TEST(ShapeSuite, Value) {
-          Calc c;
-          auto got = c.compute(1);
-          EXPECT_EQ(got, 2);
+          auto got = Calc::compute(1);
+          EXPECT_EQ(got, "ok");
         }
