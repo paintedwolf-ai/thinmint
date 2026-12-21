@@ -30,7 +30,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: feasible_path
+    span: test_loop.py:2
+    witness_type: "feasible_path"
+    witness_value: "loop at line 2 modeled with 0 iterations, 0 checks executed"
     files:
       test_loop.py: |
         def test_items():
@@ -48,7 +50,9 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    witness_type: feasible_path
+    span: rows_test.go:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
     files:
       rows_test.go: |
         package p
@@ -82,7 +86,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    witness_type: feasible_path
+    span: rows_loop.test.ts:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
     files:
       rows_loop.test.ts: |
         test("rows", () => {
@@ -106,7 +112,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    witness_type: feasible_path
+    span: lib.rs:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
       lib.rs: |
         #[test]
@@ -128,6 +136,283 @@ rules:
             for row in rows {
                 assert!(row.valid());
             }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: rows_loop.test.js:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    files:
+      rows_loop.test.js: |
+        test("rows", () => {
+          const rows = fetch();
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      rows_loop.test.js: |
+        test("rows", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: rows_loop.test.tsx:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    files:
+      rows_loop.test.tsx: |
+        test("rows", () => {
+          const rows = fetch();
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      rows_loop.test.tsx: |
+        test("rows", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: LoopTest.java:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class LoopTest {
+          @Test void rows() {
+            var rows = fetch();
+            for (var row : rows) {
+              assertNotNull(row);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      LoopTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class LoopTest {
+          @Test void rows() {
+            var rows = fetch();
+            assertTrue(rows.size() > 0);
+            for (var row : rows) {
+              assertNotNull(row);
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: LoopTest.kt:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class LoopTest {
+          @Test fun rows() {
+            val rows = fetch()
+            for (row in rows) {
+              assertNotNull(row)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      LoopTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        import kotlin.test.assertTrue
+        class LoopTest {
+          @Test fun rows() {
+            val rows = fetch()
+            assertTrue(rows.size > 0)
+            for (row in rows) {
+              assertNotNull(row)
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: LoopTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTests.cs: |
+        using Xunit;
+        public class LoopTests {
+          [Fact] public void Loop() {
+            var rows = fetch();
+            foreach (var row in rows) {
+              Assert.NotNull(row);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      LoopTests.cs: |
+        using Xunit;
+        public class LoopTests {
+          [Fact] public void Loop() {
+            var rows = fetch();
+            Assert.True(rows.Length > 0);
+            foreach (var row in rows) {
+              Assert.NotNull(row);
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: loop_spec.rb:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    files:
+      loop_spec.rb: |
+        RSpec.describe 'loop' do
+          it 'iterates' do
+            rows = fetch()
+            rows.each do |row|
+              expect(row).to be_truthy
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      loop_spec.rb: |
+        RSpec.describe 'loop' do
+          it 'iterates' do
+            rows = fetch()
+            expect(rows.length).to be > 0
+            rows.each do |row|
+              expect(row).to be_truthy
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: LoopTest.php:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class LoopTest extends TestCase {
+          public function testRows(): void {
+            $rows = fetch();
+            foreach ($rows as $row) {
+              $this->assertNotNull($row);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      LoopTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class LoopTest extends TestCase {
+          public function testRows(): void {
+            $rows = fetch();
+            $this->assertTrue(count($rows) > 0);
+            foreach ($rows as $row) {
+              $this->assertNotNull($row);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: LoopTests.swift:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTests.swift: |
+        import XCTest
+        final class LoopTests: XCTestCase {
+          func testRows() {
+            let rows = fetch()
+            for row in rows {
+              XCTAssertNotNil(row)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      LoopTests.swift: |
+        import XCTest
+        final class LoopTests: XCTestCase {
+          func testRows() {
+            let rows = fetch()
+            XCTAssertTrue(rows.count > 0)
+            for row in rows {
+              XCTAssertNotNil(row)
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: loop_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    files:
+      loop_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(LoopSuite, Rows) {
+          auto rows = fetch();
+          for (auto& row : rows) {
+            EXPECT_NE(row, nullptr);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      loop_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(LoopSuite, Rows) {
+          auto rows = fetch();
+          EXPECT_GT(rows.size(), 0);
+          for (auto& row : rows) {
+            EXPECT_NE(row, nullptr);
+          }
         }
 - id: T625
   title: Universal predicates accept an empty input
@@ -154,7 +439,7 @@ rules:
     surface: py
     expect: match
     span: test_univ.py:3
-    witness_type: paired_slice
+    witness_type: "paired_slice"
     witness_value: "not any(row < 1 for row in rows)"
     files:
       test_univ.py: |
@@ -191,7 +476,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: feasible_path
+    span: test_env.py:3
+    witness_type: "feasible_path"
+    witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
     files:
       test_env.py: |
         import os
@@ -229,7 +516,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_xfail.py:4
+    witness_type: "paired_slice"
+    witness_value: "compute() == 1"
     files:
       test_xfail.py: |
         import pytest
@@ -270,7 +559,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_zip.py:5
+    witness_type: "paired_slice"
+    witness_value: "got == want"
     files:
       prod.py: |
         def collect(x):

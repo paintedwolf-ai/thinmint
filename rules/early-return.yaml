@@ -29,7 +29,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: feasible_path
+    span: test_early.py:4
+    witness_type: "feasible_path"
+    witness_value: "branch val == 0 = true, early return, 0 checks executed"
     files:
       prod.py: |
         def compute(x):

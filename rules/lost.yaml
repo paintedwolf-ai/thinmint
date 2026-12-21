@@ -21,6 +21,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_render.py:3
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
     before:
       test_render.py: |
         def test_render():
@@ -60,6 +63,9 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    span: render_test.go:5
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
     before:
       render_test.go: |
         package demo
@@ -129,6 +135,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
+    span: render.rs:4
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
     before:
       render.rs: |
         #[test]
@@ -180,6 +189,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    span: render.test.ts:3
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
     before:
       render.test.ts: |
         it("render", () => {

@@ -19,7 +19,8 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: text
+    span: test_empty_out.py:3
+    witness_type: "text"
     witness_value: ""
     files:
       prod.py: |

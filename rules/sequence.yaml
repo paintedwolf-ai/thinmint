@@ -20,6 +20,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_repeat.py:2
+    witness_type: "sequence"
+    witness_value: "[1,1]"
     files:
       test_repeat.py: |
         def test_example():
@@ -46,6 +49,9 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    span: list_test.go:4
+    witness_type: "sequence"
+    witness_value: "[1,1]"
     files:
       list_test.go: |
         package p
@@ -89,6 +95,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
+    span: list.rs:3
+    witness_type: "sequence"
+    witness_value: "[1,1]"
     files:
       list.rs: |
         #[test]
@@ -137,7 +146,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_norm.py:3
+    witness_type: "paired_slice"
+    witness_value: "set(normalize([\"A\", \"B\"])) == {\"a\", \"b\"}"
     files:
       norm.py: |
         def normalize(xs):

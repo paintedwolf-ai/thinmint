@@ -23,7 +23,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: effect_trace
+    span: test_disc.py:3
+    witness_type: "effect_trace"
+    witness_value: "step_a(1)"
     files:
       prod.py: |
         def step_a(x):

@@ -19,6 +19,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t203.py:3
+    witness_type: "text"
+    witness_value: "a"
     files:
       prod.py: |
         def tag(text):
@@ -69,7 +72,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_t607.py:3
+    witness_type: "paired_slice"
+    witness_value: "1 in xs"
     files:
       test_t607.py: |
         def test_fixture_member():
@@ -118,7 +123,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: effect_trace
+    span: test_t614.py:4
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
     files:
       prod.py: |
         def bump(n):

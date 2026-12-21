@@ -33,7 +33,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_oracle.py:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
     files:
       prod.py: |
         def bump(x):

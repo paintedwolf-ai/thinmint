@@ -26,6 +26,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t308.py:2
+    witness_type: "number"
+    witness_value: "2"
     files:
       lib.py: |
         def bump(n):
@@ -81,6 +84,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t402.py:4
+    witness_type: "case_matrix"
+    witness_value: "test_a \u2192 test_b"
     files:
       lib.py: |
         def bump(n):
@@ -124,6 +130,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t403.py:4
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
     files:
       lib.py: |
         def bump(n):
@@ -164,6 +173,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t642.py:4
+    witness_type: "case_matrix"
+    witness_value: "test_a \u2192 test_b"
     files:
       lib.py: |
         def bump(n):
@@ -206,6 +218,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t643.py:4
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
     files:
       lib.py: |
         def bump(n):
@@ -248,6 +263,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t644.py:4
+    witness_type: "interchangeable number"
+    witness_value: "0 \u2194 1"
     files:
       lib.py: |
         def bump(n):
@@ -301,6 +319,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t645.py:4
+    witness_type: "number"
+    witness_value: "1"
     files:
       lib.py: |
         def bump(n):
@@ -341,6 +362,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t646.py:4
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
     files:
       lib.py: |
         def bump(n):
@@ -394,6 +418,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_answer.py:2
+    witness_type: "text"
+    witness_value: "red"
     files:
       test_answer.py: |
         def test_a():

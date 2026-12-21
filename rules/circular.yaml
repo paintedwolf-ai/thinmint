@@ -30,7 +30,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    witness_type: paired_slice
+    span: items.rs:6
+    witness_type: "paired_slice"
+    witness_value: "selected(key)"
     files:
       items.rs: |
         const IDS: [i32; 2] = [2, 3];
@@ -71,7 +73,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    witness_type: paired_slice
+    span: example.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(member(x)).toBe(true)"
     files:
       registry.ts: |
         export const ids = ["x", "y"];
@@ -130,7 +134,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_items.py:4
+    witness_type: "paired_slice"
+    witness_value: "key in source"
     files:
       test_items.py: |
         def test_items():

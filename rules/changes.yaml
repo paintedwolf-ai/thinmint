@@ -26,6 +26,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t501.py:2
+    witness_type: "number"
+    witness_value: "1"
     before:
       prod.py: |
         def bump(n):
@@ -94,6 +97,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t502.py:2
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case. Removed bump(1) == 2"
     before:
       prod.py: |
         def bump(n):
@@ -156,6 +162,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t503.py:3
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case"
     before:
       prod.py: |
         def bump(n):
@@ -240,6 +249,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t504.py:2
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case. Removed bump(2) == 3"
     before:
       prod.py: |
         def bump(n):
@@ -309,6 +321,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t651.py:2
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case. Removed x == 2. Added x == x"
     before:
       prod.py: |
         def bump(n):
@@ -383,6 +398,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t652.py:2
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case"
     before:
       prod.py: |
         def bump(n):
@@ -449,6 +467,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t653.py:2
+    witness_type: "number"
+    witness_value: "1"
     before:
       prod.py: |
         def bump(n):

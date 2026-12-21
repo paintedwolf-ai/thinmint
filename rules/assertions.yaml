@@ -25,6 +25,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t103.py:3
+    witness_type: "text"
+    witness_value: "a"
     files:
       prod.py: |
         def tag(x):
@@ -47,6 +50,9 @@ rules:
   - name: js_match
     surface: js
     expect: match
+    span: test_t103.test.js:3
+    witness_type: "text"
+    witness_value: "a"
     files:
       prod.js: |
         export function tag(x) {
@@ -106,6 +112,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t301.py:3
+    witness_type: "text"
+    witness_value: "red"
     files:
       prod.py: |
         def tag(x):
@@ -147,8 +156,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: source_span
     span: test_reflexive.py:4
+    witness_type: "source_span"
+    witness_value: "val == val"
     files:
       prod.py: |
         def compute_text():
@@ -174,7 +184,8 @@ rules:
     surface: go
     expect: match
     span: reflexive_test.go:5
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "val != val"
     files:
       prod.go: |
         package p
@@ -204,6 +215,317 @@ rules:
                 t.Fatal("mismatch")
             }
         }
+  - name: js_match
+    surface: js
+    expect: match
+    span: reflexive.test.js:4
+    witness_type: "source_span"
+    witness_value: "expect(val).toBe(val)"
+    files:
+      reflexive.test.js: |
+        function compute() { return "ok"; }
+        test("same", () => {
+          const val = compute();
+          expect(val).toBe(val);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      reflexive.test.js: |
+        function compute() { return "ok"; }
+        test("distinct", () => {
+          const val = compute();
+          expect(val).toBe("ok");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: reflexive.test.ts:4
+    witness_type: "source_span"
+    witness_value: "expect(val).toBe(val)"
+    files:
+      reflexive.test.ts: |
+        function compute(): string { return "ok"; }
+        test("same", () => {
+          const val = compute();
+          expect(val).toBe(val);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      reflexive.test.ts: |
+        function compute(): string { return "ok"; }
+        test("distinct", () => {
+          const val = compute();
+          expect(val).toBe("ok");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: reflexive.test.tsx:4
+    witness_type: "source_span"
+    witness_value: "expect(val).toBe(val)"
+    files:
+      reflexive.test.tsx: |
+        function compute(): string { return "ok"; }
+        test("same", () => {
+          const val = compute();
+          expect(val).toBe(val);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      reflexive.test.tsx: |
+        function compute(): string { return "ok"; }
+        test("distinct", () => {
+          const val = compute();
+          expect(val).toBe("ok");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: reflexive.rs:5
+    witness_type: "source_span"
+    witness_value: "assert_eq!(val, val)"
+    files:
+      reflexive.rs: |
+        fn compute() -> &'static str { "ok" }
+        #[test]
+        fn same() {
+            let val = compute();
+            assert_eq!(val, val);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      reflexive.rs: |
+        fn compute() -> &'static str { "ok" }
+        #[test]
+        fn distinct() {
+            let val = compute();
+            assert_eq!(val, "ok");
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: ReflexiveTest.java:7
+    witness_type: "source_span"
+    witness_value: "assertEquals(val, val)"
+    files:
+      ReflexiveTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ReflexiveTest {
+          static String compute() { return "ok"; }
+          @Test void same() {
+            String val = compute();
+            assertEquals(val, val);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      ReflexiveTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ReflexiveTest {
+          static String compute() { return "ok"; }
+          @Test void distinct() {
+            String val = compute();
+            assertEquals("ok", val);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: ReflexiveTest.kt:9
+    witness_type: "source_span"
+    witness_value: "assertEquals(val1, val1)"
+    files:
+      ReflexiveTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ReflexiveTest {
+          private fun compute(): String {
+            return "ok"
+          }
+          @Test fun same() {
+            val val1 = compute()
+            assertEquals(val1, val1)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      ReflexiveTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ReflexiveTest {
+          private fun compute(): String {
+            return "ok"
+          }
+          @Test fun distinct() {
+            val val1 = compute()
+            assertEquals("ok", val1)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ReflexiveTests.cs:8
+    witness_type: "source_span"
+    witness_value: "Assert.Equal(val, val)"
+    files:
+      ReflexiveTests.cs: |
+        using Xunit;
+        public class ReflexiveTests {
+          static string Compute() {
+            return "ok";
+          }
+          [Fact] public void Same() {
+            string val = Compute();
+            Assert.Equal(val, val);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      ReflexiveTests.cs: |
+        using Xunit;
+        public class ReflexiveTests {
+          static string Compute() {
+            return "ok";
+          }
+          [Fact] public void Distinct() {
+            string val = Compute();
+            Assert.Equal("ok", val);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: reflexive_spec.rb:5
+    witness_type: "source_span"
+    witness_value: "expect(val).to eq(val)"
+    files:
+      reflexive_spec.rb: |
+        def compute; "ok"; end
+        RSpec.describe 'reflexive' do
+          it 'same' do
+            val = compute()
+            expect(val).to eq(val)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      reflexive_spec.rb: |
+        def compute; "ok"; end
+        RSpec.describe 'reflexive' do
+          it 'distinct' do
+            val = compute()
+            expect(val).to eq("ok")
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: ReflexiveTest.php:9
+    witness_type: "source_span"
+    witness_value: "$this->assertEquals($val, $val)"
+    files:
+      ReflexiveTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ok';
+        }
+        class ReflexiveTest extends TestCase {
+          public function testSame(): void {
+            $val = compute();
+            $this->assertEquals($val, $val);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      ReflexiveTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        function compute(): string {
+          return 'ok';
+        }
+        class ReflexiveTest extends TestCase {
+          public function testDistinct(): void {
+            $val = compute();
+            $this->assertEquals('ok', $val);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: ReflexiveTests.swift:6
+    witness_type: "source_span"
+    witness_value: "XCTAssertEqual(val, val)"
+    files:
+      ReflexiveTests.swift: |
+        import XCTest
+        final class ReflexiveTests: XCTestCase {
+          func compute() -> String { return "ok" }
+          func testSame() {
+            let val = compute()
+            XCTAssertEqual(val, val)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      ReflexiveTests.swift: |
+        import XCTest
+        final class ReflexiveTests: XCTestCase {
+          func compute() -> String { return "ok" }
+          func testDistinct() {
+            let val = compute()
+            XCTAssertEqual(val, "ok")
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: reflexive_test.cc:6
+    witness_type: "source_span"
+    witness_value: "EXPECT_EQ(val, val)"
+    files:
+      reflexive_test.cc: |
+        #include <gtest/gtest.h>
+        #include <string>
+        std::string compute() { return "ok"; }
+        TEST(ReflexiveSuite, Same) {
+          std::string val = compute();
+          EXPECT_EQ(val, val);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      reflexive_test.cc: |
+        #include <gtest/gtest.h>
+        #include <string>
+        std::string compute() { return "ok"; }
+        TEST(ReflexiveSuite, Distinct) {
+          std::string val = compute();
+          EXPECT_EQ(val, "ok");
+        }
 - id: T405
   title: True constant
   scope: test
@@ -224,8 +546,8 @@ rules:
     surface: py
     expect: match
     span: test_const.py:2
-    witness_type: source_span
-    witness_value: literal boolean constant always passes
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       test_const.py: |
         def test_always_true():
@@ -241,7 +563,8 @@ rules:
     surface: go
     expect: match
     span: const_test.go:4
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "1 != 1"
     files:
       const_test.go: |
         package p
@@ -267,7 +590,8 @@ rules:
     surface: java
     expect: match
     span: ConstTest.java:5
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       ConstTest.java: |
         import org.junit.jupiter.api.Test;
@@ -293,7 +617,8 @@ rules:
     surface: kt
     expect: match
     span: ConstTest.kt:5
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       ConstTest.kt: |
         import kotlin.test.Test
@@ -319,7 +644,8 @@ rules:
     surface: cs
     expect: match
     span: ConstTests.cs:4
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       ConstTests.cs: |
         using Xunit;
@@ -343,7 +669,8 @@ rules:
     surface: rb
     expect: match
     span: const_spec.rb:3
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "expect(1).to eq(1)"
     files:
       const_spec.rb: |
         RSpec.describe 'const' do
@@ -365,7 +692,8 @@ rules:
     surface: php
     expect: match
     span: ConstTest.php:5
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       ConstTest.php: |
         <?php
@@ -391,7 +719,8 @@ rules:
     surface: swift
     expect: match
     span: ConstTests.swift:4
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       ConstTests.swift: |
         import XCTest
@@ -415,7 +744,8 @@ rules:
     surface: cpp
     expect: match
     span: const_test.cc:3
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "literal boolean constant always passes"
     files:
       const_test.cc: |
         #include <gtest/gtest.h>
@@ -435,7 +765,8 @@ rules:
     surface: js
     expect: match
     span: const.test.js:2
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "expect(1).toBe(1)"
     files:
       const.test.js: |
         test("always true", () => {
@@ -453,7 +784,8 @@ rules:
     surface: ts
     expect: match
     span: const.test.ts:2
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "expect(1).toBe(1)"
     files:
       const.test.ts: |
         test("always true", () => {
@@ -471,7 +803,8 @@ rules:
     surface: tsx
     expect: match
     span: const.test.tsx:2
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "expect(1).toBe(1)"
     files:
       const.test.tsx: |
         test("always true", () => {
@@ -489,7 +822,8 @@ rules:
     surface: rs
     expect: match
     span: const.rs:3
-    witness_type: source_span
+    witness_type: "source_span"
+    witness_value: "assert_eq!(1, 1)"
     files:
       const.rs: |
         #[test]
@@ -527,8 +861,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: source_span
     span: test_alias.py:5
+    witness_type: "source_span"
+    witness_value: "a == b"
     files:
       prod.py: |
         def compute():
@@ -573,8 +908,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: source_span
     span: test_empty.py:3
+    witness_type: "source_span"
+    witness_value: "\"\" in out"
     files:
       test_empty.py: |
         def test_empty_in():
@@ -605,8 +941,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: source_span
     span: test_inert.py:2
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
     files:
       test_inert.py: |
         def test_bare_cmp():
@@ -638,8 +975,8 @@ rules:
     surface: py
     expect: match
     span: test_t310.py:4
-    witness_type: text
-    witness_value: red
+    witness_type: "text"
+    witness_value: "red"
     files:
       prod.py: |
         def bump(n):
@@ -685,7 +1022,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    witness_type: paired_slice
+    span: ui.test.ts:2
+    witness_type: "paired_slice"
+    witness_value: "expect(render()).toMatchSnapshot()"
     files:
       ui.test.ts: |
         test('snap', () => {
@@ -705,7 +1044,8 @@ rules:
     surface: js
     expect: match
     span: ui.test.js:2
-    witness_type: paired_slice
+    witness_type: "paired_slice"
+    witness_value: "expect(render()).toMatchSnapshot()"
     files:
       ui.test.js: |
         test('snap', () => {
@@ -725,7 +1065,8 @@ rules:
     surface: tsx
     expect: match
     span: ui.test.tsx:2
-    witness_type: paired_slice
+    witness_type: "paired_slice"
+    witness_value: "expect(render()).toMatchSnapshot()"
     files:
       ui.test.tsx: |
         test('snap', () => {

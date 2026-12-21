@@ -23,7 +23,7 @@ rules:
     surface: py
     expect: match
     span: test_dilute.py:5
-    witness_type: number
+    witness_type: "number"
     witness_value: "12"
     files:
       prod.py: |

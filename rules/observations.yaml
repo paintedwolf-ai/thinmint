@@ -31,6 +31,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_mixed.py:3
+    witness_type: "membership"
+    witness_value: "text \"alpha\" or sequence [\"alpha\"]"
     files:
       test_mixed.py: |
         def test_case():
@@ -75,6 +78,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_bound.py:3
+    witness_type: "number"
+    witness_value: "0"
     files:
       test_bound.py: |
         def test_case():

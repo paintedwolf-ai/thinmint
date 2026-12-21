@@ -29,6 +29,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t307.py:3
+    witness_type: "text"
+    witness_value: "red"
     files:
       prod.py: |
         def tag(text):
@@ -68,7 +71,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: implication
+    span: test_t631.py:5
+    witness_type: "implication"
+    witness_value: "x > 1 \u2192 x >= 2"
     files:
       prod.py: |
         def bump(n):
@@ -116,7 +121,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: implication
+    span: test_t632.py:5
+    witness_type: "implication"
+    witness_value: "x > 1 \u2192 x >= 1"
     files:
       prod.py: |
         def bump(n):
@@ -167,6 +174,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t633.py:3
+    witness_type: "number"
+    witness_value: "2"
     files:
       prod.py: |
         def bump(n):
@@ -208,7 +218,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_calc.py:4
+    witness_type: "paired_slice"
+    witness_value: "price(100, 0.2) == pytest.approx(100, abs=1000)"
     files:
       calc.py: |
         def price(amount, rate):

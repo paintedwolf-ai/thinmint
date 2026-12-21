@@ -19,6 +19,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_edge.py:2
+    witness_type: "text"
+    witness_value: "old a"
     files:
       test_edge.py: |
         def test_x():
@@ -59,6 +62,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_order.py:3
+    witness_type: "alternatives"
+    witness_value: "reversed (membership) \"text \\\"blue\\\\nred\\\" or sequence [\\\"blue\\\",\\\"red\\\"]\"\nduplicate (membership) \"text \\\"red\\\\nblue\\\\nred\\\\nblue\\\" or sequence [\\\"red\\\",\\\"blue\\\",\\\"red\\\",\\\"blue\\\"]\""
     files:
       test_order.py: |
         def test_x():

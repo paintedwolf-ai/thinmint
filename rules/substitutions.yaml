@@ -19,6 +19,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t647.py:2
+    witness_type: "bool"
+    witness_value: "true"
     files:
       lib.py: |
         def allowed(n):
@@ -74,6 +77,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t648.py:2
+    witness_type: "argument"
+    witness_value: "return argument 1"
     files:
       lib.py: |
         def bump(n):
@@ -141,7 +147,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_ignored.py:3
+    witness_type: "paired_slice"
+    witness_value: "2"
     files:
       lib.py: |
         def choose(a, b):
@@ -186,6 +194,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    span: lookup.test.ts:3
+    witness_type: "missing pair"
+    witness_value: "null = null"
     files:
       lookup.test.ts: |
         test("same", () => {
@@ -215,7 +226,7 @@ rules:
     surface: py
     expect: match
     span: test_lookup.py:3
-    witness_type: missing pair
+    witness_type: "missing pair"
     witness_value: "null = null"
     files:
       test_lookup.py: |
@@ -234,7 +245,7 @@ rules:
     surface: js
     expect: match
     span: lookup.test.js:3
-    witness_type: missing pair
+    witness_type: "missing pair"
     witness_value: "null = null"
     files:
       lookup.test.js: |
@@ -255,7 +266,7 @@ rules:
     surface: tsx
     expect: match
     span: lookup.test.tsx:3
-    witness_type: missing pair
+    witness_type: "missing pair"
     witness_value: "null = null"
     files:
       lookup.test.tsx: |
