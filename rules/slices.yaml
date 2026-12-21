@@ -637,6 +637,62 @@ rules:
           let xs = fetch()
           #expect(xs.contains(1))
         }
+  - name: java_match
+    surface: java
+    expect: match
+    span: MemTest.java:6
+    witness_type: "paired_slice"
+    witness_value: "assertThat(xs).contains(1)"
+    files:
+      MemTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class MemTest {
+          @Test void fixture() {
+            int[] xs = {1, 2};
+            assertThat(xs).contains(1);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      MemTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class MemTest {
+          @Test void fetched() {
+            int[] xs = fetch();
+            assertThat(xs).contains(1);
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: MemTests.cs:5
+    witness_type: "paired_slice"
+    witness_value: "Assert.Contains(1, xs)"
+    files:
+      MemTests.cs: |
+        using Xunit;
+        public class MemTests {
+          [Fact] public void Fixture() {
+            int[] xs = { 1, 2 };
+            Assert.Contains(1, xs);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      MemTests.cs: |
+        using Xunit;
+        public class MemTests {
+          [Fact] public void Fetched() {
+            int[] xs = fetch();
+            Assert.Contains(1, xs);
+          }
+        }
 - id: T614
   title: Only the input is asserted
   scope: test

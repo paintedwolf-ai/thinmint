@@ -408,9 +408,15 @@ func pythonAdapter() *adapter {
 			if v.Kind != "call" {
 				return
 			}
-			if v.Name == "dict" && (v.Origin == nil || v.Origin.Target == "") && !f.isShadowedIdent("dict") {
-				v.StdKind = StdMapping
-				return
+			if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") && !f.isShadowedIdent(v.Name) {
+				switch v.Name {
+				case "dict":
+					v.StdKind = StdMapping
+					return
+				case "set", "frozenset", "sorted":
+					v.StdKind = StdCollection
+					return
+				}
 			}
 			if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
 				return

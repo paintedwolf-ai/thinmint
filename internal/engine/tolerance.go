@@ -123,11 +123,14 @@ func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
 }
 
 func normalizedInner(v *graph.Value) (*graph.Value, string) {
-	if v == nil || v.Kind != "call" || len(v.Args) != 1 {
+	if v == nil || v.Kind != "call" || v.MemberCall || len(v.Args) != 1 || v.StdKind != graph.StdCollection {
+		return nil, ""
+	}
+	if v.Origin != nil && v.Origin.Target != "" {
 		return nil, ""
 	}
 	switch v.Name {
-	case "set", "frozenset", "new Set":
+	case "set", "frozenset":
 		return v.Args[0], "set"
 	case "sorted":
 		return v.Args[0], "sorted"

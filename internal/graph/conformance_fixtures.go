@@ -482,10 +482,12 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	"normalized_equality": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if c.Kind == "equal" && len(c.Operands) == 2 &&
-					c.Operands[0].Kind == "call" && c.Operands[0].Name == "set" &&
-					c.Operands[1].Kind == "call" && c.Operands[1].Name == "set" {
-					return true
+				if c.Kind == "equal" && len(c.Operands) == 2 {
+					v := c.Operands[0]
+					if v.Kind == "call" && !v.MemberCall && len(v.Args) == 1 && v.StdKind == StdCollection &&
+						(v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") {
+						return true
+					}
 				}
 			}
 		}
@@ -1840,8 +1842,8 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 		"normalized_equality": {
 			"py": {
 				Path:     "test_norm.py",
-				Positive: "def test_n():\n    assert set(f()) == set([1, 2])\n",
-				Control:  "def test_n():\n    assert f() == [1, 2]\n",
+				Positive: "def test_n():\n    assert set(f()) == {1, 2}\n",
+				Control:  "def set(x):\n    return x\ndef test_n():\n    assert set(f()) == {1, 2}\n",
 			},
 		},
 		"typed_observations": {
@@ -1904,7 +1906,7 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 			out["sequence_literals"][a.name] = ConformanceCell{Unsupported: "sequence literal lowering in sequence.go currently covers py, go, rs, js, ts, tsx, rb only"}
 		}
 		if _, ok := out["normalized_equality"][a.name]; !ok {
-			out["normalized_equality"][a.name] = ConformanceCell{Unsupported: "set/sort normalization in tolerance.go currently lowers on py only"}
+			out["normalized_equality"][a.name] = ConformanceCell{Unsupported: "builtin set/frozenset/sorted normalization is registered on py only (JS/TS/TSX new Set lowers as Kind=new without StdCollection)"}
 		}
 		if _, ok := out["typed_observations"][a.name]; !ok {
 			out["typed_observations"][a.name] = ConformanceCell{Unsupported: "typed assertion lowering currently covers js, ts, tsx, php only"}

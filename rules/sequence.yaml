@@ -361,3 +361,17 @@ rules:
             got = normalize(["A", "B"])
             assert len(got) == 2
             assert set(got) == {"a", "b"}
+  - name: py_shadowed_control
+    surface: py
+    expect: clear
+    files:
+      norm.py: |
+        def normalize(xs):
+            return [x.lower() for x in xs]
+      test_norm.py: |
+        from norm import normalize
+        def set(xs):
+            return xs
+        def test_shadowed():
+            got = normalize(["A", "B"])
+            assert set(got) == ["a", "b"]
