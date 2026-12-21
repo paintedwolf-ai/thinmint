@@ -807,13 +807,13 @@ rules:
 	facts := func(name string, args ...any) Truth {
 		switch name {
 		case "weak":
-			return truthBool(args[0].(*Node) == chkWeak)
+			return Bool(args[0].(*Node) == chkWeak)
 		case "checked":
 			return False
 		case "testing_handle":
 			return False
 		case "unknown_extent":
-			return truthBool(args[1].(string) == "call")
+			return Bool(args[1].(string) == "call")
 		}
 		return False
 	}
