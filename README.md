@@ -3,11 +3,16 @@
 **What could go wrong and still pass your tests?** thinmint finds weak checks and shows how a change can weaken an existing test.
 
 ```python
-def test_last_word():
-    assert last_word("red blue").endswith("blue")
+def test_mask_card_number():
+    masked = mask_card_number("4111111111111111")
+    assert masked.endswith("1111")
 ```
 
-This test passes even if `last_word` returns its input unchanged. The string `"red blue"` already ends in `"blue"`. If you want the last word alone, check `last_word("red blue") == "blue"`.
+This test checks that the last four digits survive masking. It would also pass if the application exposed the entire card number. thinmint shows why by trying the original input as the result. To check that the other digits are hidden too, assert the full expected value.
+
+```python
+assert masked == "************1111"
+```
 
 thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
