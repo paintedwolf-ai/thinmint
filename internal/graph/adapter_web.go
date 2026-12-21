@@ -48,7 +48,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					target = field(target, "function")
 				}
 				fn := s.text(target)
-				if !jsTest.MatchString(fn) && s.webRole(target, 0) != "tape" {
+				if !jsTest.MatchString(fn) && (webBindingIndex{s}).role(target, 0) != "tape" {
 					return "", nil, false
 				}
 				a := field(n, "arguments")
@@ -186,7 +186,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 						}
 					}
 				}
-				if b.webRole(field(n, "function"), 0) == "tape" {
+				if (webBindingIndex{b.source}).role(field(n, "function"), 0) == "tape" {
 					bodyEvents = tapeCompletion(bodyEvents, u.Span)
 				}
 				return bodyEvents

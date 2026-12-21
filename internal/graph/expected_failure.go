@@ -197,7 +197,7 @@ func (w webExpectedFailure) webRootFailureArg(entry fw.Entry, arg *node) rootFai
 	case "identifier":
 		name := s.text(arg)
 		if s.bindings != nil && s.bindings.web != nil {
-			if _, binding, bound := s.webLookup(arg); bound {
+			if _, binding, bound := (webBindingIndex{s}).lookup(arg); bound {
 				if binding.isClass {
 					return rootFailureFalse
 				}
@@ -217,7 +217,7 @@ func (w webExpectedFailure) webRootFailureArg(entry fw.Entry, arg *node) rootFai
 		if kind(obj) == "identifier" && s.text(obj) == "globalThis" {
 			shadowed := false
 			if s.bindings != nil && s.bindings.web != nil {
-				_, _, shadowed = s.webLookup(obj)
+				_, _, shadowed = (webBindingIndex{s}).lookup(obj)
 			}
 			if !shadowed {
 				if slices.Contains(entry.RootTypes, prop) {
