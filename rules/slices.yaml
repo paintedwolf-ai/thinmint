@@ -102,7 +102,7 @@ rules:
           as: c
           where:
             all:
-            - fact: [equality, c]
+            - fact: [check_operator, c, equal]
             - call: [slice.literals, c.slice]
             - fact: [same_value, c.subject, c.expected]
             - exists:

@@ -10,7 +10,7 @@ rules:
     as: producer
     where:
       all:
-      - fact: [equality, assertion]
+      - fact: [check_operator, assertion, equal]
       - any:
         - all:
           - call: [oracle.shared_transform, producer, actual, expected]

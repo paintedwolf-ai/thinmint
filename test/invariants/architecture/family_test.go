@@ -42,7 +42,7 @@ predicates:
   - name: sample.is_check
     params: [{item: Check}]
     where:
-      fact: [equality, item]
+      fact: [check_operator, item, equal]
 `,
 	"rules/r.yaml": `schema: thinmint.rules/v1
 rules:

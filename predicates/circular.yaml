@@ -4,9 +4,9 @@ predicates:
   params: [{c: Check}]
   where:
     any:
-    - fact: [truthiness, c]
+    - fact: [check_operator, c, truthy]
     - all:
-      - fact: [equality, c]
+      - fact: [check_operator, c, equal]
       - fact: [true_literal, c.expected]
 - name: loop.own_lookup
   params: [{cycle: Loop}, {c: Check}]
@@ -23,8 +23,8 @@ predicates:
     all:
     - fact: [contains, cycle.checks, c]
     - fact: [item_iteration, cycle]
-    - fact: [membership, c]
+    - call: [check.membership, c]
     - not:
-        fact: [excludes, c]
+        fact: [check_operator, c, excludes]
     - fact: [same, c.expected, cycle.element]
     - fact: [contains, cycle.element.dependencies, c.subject]

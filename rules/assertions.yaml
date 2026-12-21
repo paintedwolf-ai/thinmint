@@ -11,8 +11,8 @@ rules:
     where:
       all:
       - any:
-        - fact: [membership, item]
-        - fact: [pattern, item]
+        - call: [check.membership, item]
+        - fact: [check_operator, item, pattern]
       - fact: [tracked_read, item.subject]
   witness: source_span
   risk: A comment or unrelated occurrence can satisfy this search.
@@ -142,7 +142,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
       - fact: [immutable, item.subject]
       - not:
@@ -275,7 +275,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - call: [value.same_origin, item.subject, item.expected]
       - fact: [immutable, item.subject]
       - not:
@@ -355,7 +355,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [inert, item]
+      fact: [check_operator, item, inert]
   witness: source_span
   risk: The comparison is evaluated or named without failing the test on mismatch.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
@@ -385,7 +385,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [truthiness, item]
+      - fact: [check_operator, item, truthy]
       - any:
         - fact: [number, item.message]
         - fact: [production, item.message.origin]

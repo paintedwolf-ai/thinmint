@@ -123,14 +123,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.True
 		}
 		return query.Unknown
-	case *projection:
-		if len(n.Fields["operations"].([]*node)) > 0 {
-			return query.False
-		}
-		if n.Incomplete["operations"] {
-			return query.Unknown
-		}
-		return query.True
 	case *graph.Test:
 		switch name {
 		case "nonexact":
@@ -272,29 +264,24 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
+		case "check_operator":
+			want := x[1].(string)
+			if want == "inert" {
+				return truth(v.Kind == "inert")
+			}
+			if v.Kind == "condition" {
+				return query.Unknown
+			}
+			return truth(v.Kind == want)
 		case "modeled_check":
 			if v.Kind == "condition" || v.Kind == "inert" {
 				return query.Unknown
 			}
 			return query.True
-		case "presence":
-			return truth(v.Kind == "present" || v.Kind == "variant")
 		case "pattern_message":
 			return truth(v.Variant == "pattern_message")
-		case "boundary":
-			return truth(v.Kind == "prefix" || v.Kind == "suffix")
-		case "ordering":
-			return truth(v.Kind == "gt" || v.Kind == "ge" || v.Kind == "lt" || v.Kind == "le")
-		case "truthiness":
-			return truth(v.Kind == "truthy")
-		case "membership":
-			return truth(v.Kind == "contains" || v.Kind == "excludes")
-		case "equality":
-			return truth(v.Kind == "equal")
-		case "interaction", "excludes", "pattern", "throws":
-			return truth(v.Kind == name)
-		case "inert":
-			return truth(v.Kind == "inert")
+		case "throws":
+			return truth(v.Kind == "throws")
 		case "root_failure":
 			if v.Kind == "throws" && v.Variant == "unknown_failure" {
 				return query.Unknown
@@ -319,16 +306,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return implies(v, other.(*graph.Check))
 		case "lost_oracle":
 			return lostOracle(v, other.(*graph.Check))
-		case "paired":
-			return truth(checkKey(v, false) == checkKey(other.(*graph.Check), false))
-		case "independently_constrains", "observes_effect", "verifies_invocation":
+		case "independently_constrains", "observes_effect":
 			return a.relation(v, other.(*graph.Operation), name)
 		}
 	case *graph.Effect:
 		if name == "escapes" {
 			return truth(v.Escapes)
 		}
-		return truth(v.Subject != nil || v.Escapes)
+		if name == "has_subject" {
+			return truth(v.Subject != nil)
+		}
+		return query.Unknown
 	case *graph.Operation:
 		switch name {
 		case "observations_complete":
@@ -340,6 +328,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return iteratedMembership(v, other.(*graph.Loop))
 		case "mock_setup":
 			return truth(v.MockSetup)
+		case "configured":
+			return truth(v.Configuration != nil)
 		case "fallible":
 			return truth(!v.Total && !v.MockSetup)
 		case "multi_failure_exit":
@@ -350,8 +340,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return returnedExpression(v, other.(*graph.Value))
 		case "production":
 			return truth(v.Production)
-		case "overwrites":
-			return truth(other.(*graph.Value).Killed && slices.Contains(v.Results, other.(*graph.Value)))
 		case "same_target":
 			w := other.(*graph.Operation)
 			if v.Target == "" || w.Target == "" {
@@ -548,8 +536,12 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "wildcard":
 		return truth(v.Wildcard)
-	case "double_derived":
-		return truth(v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil))
+	case "double_auto_member":
+		return truth(v.Double && v.DoubleAutoMembers)
+	case "double_configured":
+		return truth(v.DoubleConfigured)
+	case "has_origin":
+		return truth(v.Origin != nil)
 	case "ambient":
 		return truth(v.Ambient)
 	case "null_literal":
@@ -560,14 +552,14 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "collection")
 	case "member":
 		return truth(v.Kind == "member")
+	case "call_value":
+		return truth(v.Kind == "call")
 	case "used":
 		return truth(v.Used)
 	case "identity_projection":
 		return truth(v.Reversible && len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0] == other.(*graph.Value))
 	case "killed":
 		return truth(v.Killed)
-	case "projects_from":
-		return truth((v.Kind == "member" || v.Kind == "call" && len(v.Args) == 0) && slices.Contains(deps(v), other.(*graph.Value)))
 	case "same_value":
 		w := other.(*graph.Value)
 		y, ok := literal(w)
@@ -591,11 +583,6 @@ func (a *arena) relation(c *graph.Check, op *graph.Operation, name string) query
 			}
 			sources = append(sources, e.Subject)
 		}
-	case "verifies_invocation":
-		if c.Kind != "interaction" {
-			return query.False
-		}
-		sources = op.Arguments
 	default:
 		sources = op.Results
 	}

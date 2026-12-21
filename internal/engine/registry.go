@@ -34,6 +34,7 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
+			"OperatorKind":          {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -105,13 +106,14 @@ func Registry() query.Registry {
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
+	add(FactClassPrimitive, "check_operator", "Check", "OperatorKind")
 	add(FactClassPrimitive, "direct_operands same_spelling throws root_failure binds_caught", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
-	add(FactClassDerivable, "boundary pattern_message ordering excludes equality presence membership pattern truthiness interaction inert tracked_expectation", "Check")
+	add(FactClassDerivable, "pattern_message tracked_expectation", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
-	add(FactClassDerivable, "implies paired lost_oracle", "Check", "Check")
-	add(FactClassDerivable, "independently_constrains observes_effect verifies_invocation", "Check", "Operation")
+	add(FactClassDerivable, "implies lost_oracle", "Check", "Check")
+	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 	add(FactClassDerivable, "wide_tolerance normalized_equality", "Test", "Check")
 
 	// ConstraintObservation & Observation facts.
@@ -120,24 +122,22 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "isolated_result", "Observation")
 
 	// Value & Slice facts.
-	add(FactClassPrimitive, "true_literal member_call size member used collection null_literal nullable_lookup", "Value")
+	add(FactClassPrimitive, "true_literal member_call size member call_value used collection null_literal nullable_lookup", "Value")
 	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient testing_handle", "Value")
-	add(FactClassDerivable, "double_derived", "Value")
+	add(FactClassPrimitive, "double_auto_member double_configured has_origin", "Value")
 	add(FactClassPrimitive, "same_value same_view message_of", "Value", "Value")
-	add(FactClassDerivable, "projects_from identity_projection", "Value", "Value")
-	add(FactClassDerivable, "call_free", "Slice")
+	add(FactClassDerivable, "identity_projection", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
-	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup fallible multi_failure_exit", "Operation")
+	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup configured fallible multi_failure_exit", "Operation")
 	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
 	add(FactClassDerivable, "equivalent replaces", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
-	add(FactClassDerivable, "overwrites scalar_projection", "Operation", "Value")
+	add(FactClassDerivable, "scalar_projection", "Operation", "Value")
 	add(FactClassDerivable, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "summarized", "Summary")
 	add(FactClassPrimitive, "resolved_output", "Output")
-	add(FactClassPrimitive, "escapes", "Effect")
-	add(FactClassDerivable, "observable", "Effect")
+	add(FactClassPrimitive, "escapes has_subject", "Effect")
 	add(FactClassPrimitive, "equality_branch", "Path")
 	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
 
@@ -244,20 +244,12 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
+	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
 	doc("establishes", qCheck, "checks", "Constraint observation establishes the named observation kind on its target operation.", "never")
-	doc("equality", qCheck, "checks", "Check asserts equality between two operands.", "never")
-	doc("presence", qCheck, "checks", "Check asserts only presence or non-nullness of its subject.", "never")
-	doc("membership", qCheck, "checks", "Check asserts substring or element membership in its subject.", "never")
-	doc("pattern", qCheck, "checks", "Check matches its subject against a regular expression pattern.", "never")
-	doc("truthiness", qCheck, "checks", "Check asserts boolean truthiness of its subject.", "never")
-	doc("ordering", qCheck, "checks", "Check asserts a relational inequality (<, <=, >, >=) between operands.", "never")
-	doc("boundary", qCheck, "checks", "Check asserts a prefix or suffix boundary on text.", "never")
-	doc("excludes", qCheck, "checks", "Check asserts negative membership (does not contain).", "never")
 	doc("pattern_message", qCheck, "expected_failures", "Expected-failure check constrains the failure message with a pattern.", "never")
 	doc("direct_operands", qCheck, "checks", "Check compares its subject and expected operands directly without wrapper projections.", "never")
 	doc("same_spelling", qCheck, "checks", "Both operands of a binary check have identical source spelling.", "never")
 	doc("positive_constant", qCheck, "checks", "Check evaluates a constant truthy or always-passing literal condition.", "never")
-	doc("inert", qCheck, "checks", "Comparison expression is evaluated without failing the test on mismatch.", "never")
 	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
 	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
 	doc("throws", qCheck, "expected_failures", "Check asserts that an expression or region raises, throws, or panics.", "never")
@@ -270,7 +262,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("wide_tolerance", qCheck, "tolerances", "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("normalized_equality", qCheck, "checks", "Equality check compares values normalized by the same transformation.", "check operands or normalization cannot be lowered")
 	doc("implies", qCheck, "checks", "First check logically implies the second check over all modeled values.", "either check cannot be lowered to a comparable constraint domain")
-	doc("paired", qCheck, "checks", "Two checks constrain the same subject value on the same execution path.", "never")
 	doc("lost_oracle", qCheck, "checks", "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
 	doc("independently_constrains", qCheck, "checks", "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
 	doc("consistent", qCheck, "checks", "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
@@ -279,9 +270,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
 	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "target backward slice hits an unknown value or the 4096-node bound")
 	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
-	doc("projects_from", qValue, "value_flow", "First value projects a field, index, or slice from the second value.", "never")
 	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
-	doc("message_of", qValue, "checks", "First value is the failure message operand associated with the second value's check.", "never")
+	doc("message_of", qValue, "message_projections", "First value is the failure message operand associated with the second value's check.", "never")
 	doc("identity_projection", qValue, "value_flow", "Projection returns its input value unchanged.", "never")
 	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
 	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
@@ -293,17 +283,19 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
-	doc("double_derived", qValue, "interactions", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
+	doc("double_auto_member", qValue, "interactions", "Value originates from an auto-member test double or mock.", "value is unknown")
+	doc("double_configured", qValue, "interactions", "Test double value carries an explicit return-value or behavior configuration.", "value is unknown")
+	doc("has_origin", qValue, "value_flow", "Value was produced by a modeled operation.", "value is unknown")
 	doc("ambient", qValue, "value_flow", "Value reads an ambient environment variable or platform flag.", "never")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
-	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
+	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "value is unknown")
+	doc("call_value", qValue, "value_flow", "Value is the result of a call expression.", "value is unknown")
 	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
 	doc("collection", qValue, "value_flow", "Value has statically established collection/list/array type.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
 	doc("member_call", qValue, "value_flow", "Value is produced by calling a method on an object receiver.", "never")
-	doc("size", qValue, "value_flow", "Value is the length or size projection of a collection or string.", "never")
+	doc("size", qValue, "size_projections", "Value is the length or size projection of a collection or string.", "never")
 	doc("true_literal", qValue, "value_flow", "Value is the boolean literal true.", "never")
-	doc("call_free", qValue, "value_flow", "Value slice contains no function or method calls.", "never")
 	doc("returned_expression", qValue, "value_flow", "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
 	doc("configured_value", qValue, "interactions", "Value is the return value configured on a test double setup call.", "never")
 	doc("direct_observation", qValue, "checks", "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
@@ -311,7 +303,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("isolated_result", qValue, "value_flow", "Observed result does not escape to any other operation or unknown call.", "test has unresolved calls reaching the result")
 	doc("resolved_output", qValue, "value_flow", "Summary output resolves cleanly to a modeled return expression.", "never")
 	doc("scalar_projection", qValue, "value_flow", "Value is a scalar projection of the operation's result.", "never")
-	doc("nullable_lookup", qValue, "value_flow", "Value comes from a nullable lookup (e.g., querySelector or map get) that may return null.", "never")
+	doc("nullable_lookup", qValue, "nullable_lookups", "Value comes from a nullable lookup (e.g., querySelector or map get) that may return null.", "never")
 
 	// What effects or mocks do
 	doc("production", qEffect, "value_flow", "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
@@ -319,23 +311,21 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("total", qEffect, "value_flow", "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
 	doc("transforms", qEffect, "value_flow", "Operation transforms its inputs rather than returning a constant or identity.", "callee summary is unresolved")
 	doc("mock_setup", qEffect, "interactions", "Operation configures a test double, stub, or mock.", "never")
+	doc("configured", qEffect, "interactions", "Operation is a double invocation with an attached configuration call.", "never")
 	doc("fallible", qEffect, "expected_failures", "Operation is not known total or mock setup, so it may raise or panic.", "never")
 	doc("multi_failure_exit", qEffect, "expected_failures", "Resolved callee of the operation contains at least two distinct failure exit sites.", "never")
-	doc("interaction", qEffect, "interactions", "Check verifies a mock/spy invocation rather than a return value.", "never")
 	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("equivalent", qEffect, "value_flow", "Two operations are pure calls to the same target with equivalent inputs and state.", "target, inputs, or state equivalence is unknown")
 	doc("replaces", qEffect, "interactions", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
-	doc("overwrites", qEffect, "value_flow", "Operation overwrites or mutates the given value binding.", "never")
 	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
-	doc("observable", qEffect, "value_flow", "Side effect writes to state that could be observed by a check.", "never")
+	doc("has_subject", qEffect, "value_flow", "Side effect targets a modeled subject value.", "never")
 	doc("summarized", qEffect, "value_flow", "Operation has a complete structural summary of its body.", "never")
 	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
 	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
 	doc("iterated_membership", qEffect, "branches_and_loops", "Loop checks membership of each iterated element against the operation's result.", "never")
 	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
-	doc("verifies_invocation", qEffect, "interactions", "Interaction check verifies that the given operation or mock was called.", "never")
 
 	// What is not known
 	doc("observations_complete", qUnknown, "value_flow", "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")

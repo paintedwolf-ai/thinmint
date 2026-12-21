@@ -155,7 +155,7 @@ rules:
           where:
             all:
             - fact: [same, c.subject, item]
-            - fact: [ordering, c]
+            - call: [check.ordering, c]
       - fact: [alternatives, test, item]
       - fact: [file_constant, test, item]
   witness: typed_value

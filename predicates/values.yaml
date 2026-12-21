@@ -43,7 +43,7 @@ predicates:
         as: check
         where:
           all:
-            - fact: [excludes, check]
+            - fact: [check_operator, check, excludes]
             - fact: [same, check.subject, value]
             - call: [value.observes, check, value]
 
@@ -86,3 +86,45 @@ predicates:
             as: edge
             where:
               fact: [same, edge.from, value]
+
+  # value.projects_from(v, target)
+  # Inputs: v (Value), target (Value).
+  # Meaning: v is a 1-hop field/member access or zero-argument accessor call
+  # directly projecting from target.
+  # Incomplete evidence: returns Unknown when v is unknown or its dependencies/arguments
+  # are incomplete. Applicable surfaces: all 13 registered surfaces.
+  - name: value.projects_from
+    params: [{v: Value}, {target: Value}]
+    where:
+      all:
+        - any:
+            - fact: [member, v]
+            - all:
+                - fact: [call_value, v]
+                - none:
+                    from: v.arguments
+                    as: arg
+                    where:
+                      fact: [same, arg, arg]
+        - any:
+            - fact: [contains, v.dependencies, target]
+            - fact: [contains, v.arguments, target]
+
+  # value.double_derived(v)
+  # Inputs: v (Value).
+  # Meaning: v originates from an auto-member test double that has neither
+  # value-level configuration nor an attached operation configuration.
+  # Incomplete evidence: returns Unknown when v is unknown.
+  # Applicable surfaces: mock-table surfaces with auto-members (py, js, ts, tsx).
+  - name: value.double_derived
+    params: [{v: Value}]
+    where:
+      all:
+        - fact: [double_auto_member, v]
+        - not:
+            fact: [double_configured, v]
+        - any:
+            - not:
+                fact: [has_origin, v]
+            - not:
+                fact: [configured, v.origin]

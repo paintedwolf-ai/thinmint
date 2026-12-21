@@ -17,7 +17,7 @@ rules:
             from: change.removed
             as: r
             where:
-              fact: [equality, r]
+              fact: [check_operator, r, equal]
         - call: [revision.admitted, change, item]
   witness: revision_pair
   risk: A result rejected before is accepted now.
@@ -440,7 +440,7 @@ rules:
               from: change.removed
               as: r
               where:
-                fact: [equality, r]
+                fact: [check_operator, r, equal]
         - call: [revision.admitted, change, item]
   witness: revision_pair
   risk: The changed predicates admit a previously excluded result.

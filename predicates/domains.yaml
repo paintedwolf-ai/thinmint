@@ -22,7 +22,7 @@ predicates:
               all:
               - call: [check.reachable, t, other]
               - not:
-                  fact: [inert, other]
+                  fact: [check_operator, other, inert]
               - fact: [inspects_caught, other, c]
 - name: check.ambiguous_failure
   params: [{t: Test}, {c: Check}]
