@@ -3,13 +3,18 @@
 **What could go wrong and still pass your tests?** thinmint finds weak checks and shows how a change can weaken an existing test.
 
 ```python
-def test_last_word():
-    assert last_word("red blue").endswith("blue")
+def test_guest_cannot_delete_project(guest_client):
+    response = guest_client.delete("/projects/42")
+    assert (response.status_code == 403, "Expected forbidden")
 ```
 
-This test passes even if `last_word` returns its input unchanged. The string `"red blue"` already ends in `"blue"`. If you want the last word alone, check `last_word("red blue") == "blue"`.
+Even a `200 OK` response passes this test. Python sees a nonempty tuple, which is always truthy, even when its first element is `False`. thinmint flags this as a high-severity finding (T405). Remove the parentheses so Python checks the status code and uses the message on failure.
 
-thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+```python
+assert response.status_code == 403, "Expected forbidden"
+```
+
+thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
 Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
@@ -41,7 +46,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Set parser concurrency with `--workers` (1–6, zero for automatic).
-- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
+- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present (and 0 otherwise). Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation, and see [docs/ci.md](docs/ci.md) for the pipeline contract, `--acknowledged` suppression, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 

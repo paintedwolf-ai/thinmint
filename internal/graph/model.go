@@ -57,6 +57,37 @@ type Check struct {
 	Original            []string
 }
 
+// LookupKind classifies whether a call has proven nullable-lookup semantics.
+type LookupKind uint8
+
+const (
+	LookupNone LookupKind = iota
+	LookupNullable
+	LookupUnknown
+)
+
+// SizeKind classifies whether an expression has proven standard size semantics.
+type SizeKind uint8
+
+const (
+	SizeNone SizeKind = iota
+	SizeStandard
+	SizeUnknown
+)
+
+// StdKind classifies positive standard-library receiver identity established
+// by language syntax or adapter-level binding evidence.
+type StdKind uint8
+
+const (
+	StdNone StdKind = iota
+	StdArray
+	StdCollection
+	StdText
+	StdMapping
+	StdDOM
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
@@ -83,6 +114,9 @@ type Value struct {
 	addressed      *Value
 	testingHandle  bool
 	ShapeKind      ShapeKind
+	LookupKind     LookupKind
+	SizeKind       SizeKind
+	StdKind        StdKind
 	MemberCall     bool
 	textView       bool
 	epoch          int
@@ -129,7 +163,7 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target, PatchTarget                                           string
+	Name, Target, StableTarget, PatchTarget                             string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool

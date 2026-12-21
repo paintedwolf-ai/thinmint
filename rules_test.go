@@ -43,7 +43,7 @@ func rulePairs() []rulePair {
 		family("T647", "assert allowed(2)==True", "assert allowed(3)==True", "assert allowed(0)==False"),
 		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
 		{"T649", "test_ignored.py", "", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
-		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=root.querySelector("a");expect(root.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=root.querySelector("a");expect(a).not.toBeNull();expect(root.querySelector("a")).toBe(a)})`},
+		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=document.querySelector("a");expect(document.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=document.querySelector("a");expect(a).not.toBeNull();expect(document.querySelector("a")).toBe(a)})`},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T103", "assert tag('a')", "assert tag('a') == 'a!'"),
 		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),

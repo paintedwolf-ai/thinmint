@@ -98,6 +98,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if name == "isolated_result" {
 			return a.isolatedResult(v)
 		}
+		if name == "rejecting_kind" {
+			want := x[1].(string)
+			kind, status := a.rejectingKindForObservation(v)
+			if status == query.Unknown {
+				return query.Unknown
+			}
+			if status == query.False || kind == "" {
+				return query.False
+			}
+			return truth(kind == want)
+		}
 		mode := x[1].(string)
 		if ans, ok := a.observe(v, mode); ok {
 			a.answers[name+":"+n.ID+mode] = ans
@@ -470,6 +481,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "member_call":
 		return truth(v.MemberCall)
 	case "size":
+		if v.SizeKind == graph.SizeUnknown {
+			return query.Unknown
+		}
 		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == "bool")
@@ -484,6 +498,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":
+		if v.LookupKind == graph.LookupUnknown {
+			return query.Unknown
+		}
 		return truth(graph.NullableLookup(v))
 	case "collection":
 		return truth(v.Kind == "collection")
