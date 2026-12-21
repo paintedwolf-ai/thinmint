@@ -29,10 +29,10 @@ func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		file := "render.test." + ext
 		if ext == "js" {
-			base[file] = `it("render",()=>{const old=String(1); expect(old).toEqual("ab")})
-it("changed",()=>{const old=String(1); expect(old).toEqual("ab")})`
-			now[file] = `it("render",()=>{const value=String(1); expect(value.length).toBe(2)})
-it("changed",()=>{const value=String(2); expect(value.length).toBe(2)})`
+			base[file] = `it("render",()=>{const old=String("ab"); expect(old).toEqual("ab")})
+it("changed",()=>{const old=String("ab"); expect(old).toEqual("ab")})`
+			now[file] = `it("render",()=>{const value=String("ab"); expect(value.length).toBe(2)})
+it("changed",()=>{const value=String("cd"); expect(value.length).toBe(2)})`
 		} else {
 			base[file] = `it("render",()=>{const old=render(1); expect(old).toEqual("ab")})
 it("changed",()=>{const old=render(1); expect(old).toEqual("ab")})`

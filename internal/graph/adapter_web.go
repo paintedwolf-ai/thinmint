@@ -305,10 +305,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if !s.webIsBound(n, "String") {
 					return StdText
 				}
-			case "Map", "Set":
-				if !s.webIsBound(n, base) {
-					return StdMapping
-				}
 			case "Array", "ReadonlyArray",
 				"Int8Array", "Uint8Array", "Uint8ClampedArray",
 				"Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
@@ -496,23 +492,17 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		},
 
 		validSizeReceiver: func(v, target *Value) bool {
-			if target == nil || target.Unknown || v.Kind != "member" {
+			if target == nil || target.Unknown || v.Kind != "member" || v.Name != "length" {
 				return false
 			}
-			switch v.Name {
-			case "length":
-				return target.Kind == "text" ||
-					target.Type == "text" || target.Type == "array" ||
-					target.ShapeKind == SequenceLiteral ||
-					target.StdKind == StdCollection || target.StdKind == StdText
-			case "size":
-				return target.StdKind == StdMapping
-			}
-			return false
+			return target.Kind == "text" ||
+				target.Type == "text" || target.Type == "array" ||
+				target.ShapeKind == SequenceLiteral ||
+				target.StdKind == StdCollection || target.StdKind == StdText
 		},
 
 		sizeOf: func(v *Value) *Value {
-			if v.Kind == "member" && (v.Name == "length" || v.Name == "size") && len(v.Args) == 1 {
+			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil

@@ -643,24 +643,14 @@ public class WildcardShadowTest {
   expect(arr.length).toBe(2);
 });
 
-test("array size abstains", () => {
-  const arr = [1, 2];
-  expect((arr as any).size).toBe(2);
-});
-
-test("map size matches", () => {
-  const m = new Map<string, number>();
-  expect(m.size).toBe(2);
+test("string length matches", () => {
+  const s = "ab";
+  expect(s.length).toBe(2);
 });
 
 test("map length abstains", () => {
   const m = new Map<string, number>();
   expect((m as any).length).toBe(2);
-});
-
-test("set size matches", () => {
-  const s = new Set<string>();
-  expect(s.size).toBe(2);
 });
 
 test("set length abstains", () => {
@@ -689,7 +679,7 @@ test("plain object length abstains", () => {
 			}
 		}
 
-		for _, name := range []string{"array length matches", "map size matches", "set size matches"} {
+		for _, name := range []string{"array length matches", "string length matches"} {
 			if !discovered[name] {
 				t.Fatalf("test %s not discovered", name)
 			}
@@ -697,13 +687,40 @@ test("plain object length abstains", () => {
 				t.Errorf("%s expected POS=true NEG=false, got %v", name, fired[name])
 			}
 		}
-		for _, name := range []string{"array size abstains", "map length abstains", "set length abstains", "plain object length abstains"} {
+		for _, name := range []string{"map length abstains", "set length abstains", "plain object length abstains"} {
 			if !discovered[name] {
 				t.Fatalf("test %s not discovered", name)
 			}
 			if fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
 				t.Errorf("%s expected Unknown (both withheld), got %v", name, fired[name])
 			}
+		}
+	})
+
+	t.Run("js_toHaveLength_vs_unresolved_dot_length_revision", func(t *testing.T) {
+		base := map[string]string{
+			"matcher.test.js": `it("toHaveLength",()=>{const old=render(1); expect(old).toEqual("ab")})
+it("unresolvedLength",()=>{const old=render(1); expect(old).toEqual("ab")})`,
+		}
+		now := map[string]string{
+			"matcher.test.js": `it("toHaveLength",()=>{const value=render(1); expect(value).toHaveLength(2)})
+it("unresolvedLength",()=>{const value=render(1); expect(value.length).toBe(2)})`,
+		}
+		rep := scanRevisions(t, base, now, "T653", "T654")
+		fired := map[string]map[string]bool{}
+		for _, g := range rep.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+		if !fired["toHaveLength"]["T653"] {
+			t.Errorf("toHaveLength expected T653 to fire, got %v", fired["toHaveLength"])
+		}
+		if fired["unresolvedLength"]["T653"] || fired["unresolvedLength"]["T654"] {
+			t.Errorf("unresolvedLength expected abstention, got %v", fired["unresolvedLength"])
 		}
 	})
 
