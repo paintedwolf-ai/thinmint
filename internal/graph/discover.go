@@ -79,7 +79,7 @@ type builder struct {
 	usedLocals         map[string]bool
 	goSyncScope        map[string]goSyncBinding
 	goSyncReassigned   map[string]bool
-	goChanSignals      map[int]int
+	goChanInfo         map[uintptr]*goChanUseInfo
 	goSyncNextID       int
 	webAsyncFuncs      map[string]bool
 	webShadowedGlobals map[string]bool
@@ -175,18 +175,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanSig, prevWebProm, prevWebReassigned, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanSignals, b.webPromiseVars, b.webReassigned, b.count
+	prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevWebProm, prevWebReassigned, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.webPromiseVars, b.webReassigned, b.count
 	b.count = 0
 	if test {
 		b.usedLocals = b.usedLocalNames(body)
 		if b.lang == "go" {
 			b.goSyncScope = map[string]goSyncBinding{}
 			b.goSyncReassigned = map[string]bool{}
-			b.goChanSignals = map[int]int{}
+			b.goChanInfo = b.goAuditChanUses(body)
 		} else {
 			b.goSyncScope = nil
 			b.goSyncReassigned = nil
-			b.goChanSignals = nil
+			b.goChanInfo = nil
 		}
 		if b.bindings != nil && b.bindings.web != nil {
 			b.webPromiseVars = map[string]bool{}
@@ -199,7 +199,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.usedLocals = nil
 		b.goSyncScope = nil
 		b.goSyncReassigned = nil
-		b.goChanSignals = nil
+		b.goChanInfo = nil
 		b.webPromiseVars = nil
 		b.webReassigned = nil
 	}
@@ -329,7 +329,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanSignals, b.webPromiseVars, b.webReassigned, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanSig, prevWebProm, prevWebReassigned, count
+	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.webPromiseVars, b.webReassigned, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevWebProm, prevWebReassigned, count
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

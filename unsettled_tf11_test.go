@@ -172,6 +172,13 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "go aliased channel preloaded via alias does not settle goroutine",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoAliasedChan(t *testing.T) {\n\tch := make(chan int, 1)\n\talias := ch\n\talias <- 1\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tch <- 2\n\t}()\n\t<-ch\n}\n",
+			},
+			want: true,
+		},
+		{
 			name: "ts earlier sync thenable is not detached by later Promise.resolve rebind",
 			files: map[string]string{
 				"u.test.ts": "test('sync then rebind', () => {\n  let p: any = { then(cb: (v: number) => void) { cb(1); } };\n  p.then((x: number) => { expect(x).toBe(1); });\n  p = Promise.resolve(2);\n});\n",

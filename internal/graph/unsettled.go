@@ -8,9 +8,193 @@ import (
 )
 
 type goSyncBinding struct {
-	kind  string // "waitgroup" or "chan"
-	id    int
-	added bool // for waitgroup: wg.Add(k>0) observed before goroutine launch
+	kind   string // "waitgroup" or "chan"
+	id     int
+	declID uintptr // AST node ID of declaring identifier for chan use audit
+	added  bool    // for waitgroup: wg.Add(k>0) observed before goroutine launch
+}
+
+type goChanUseInfo struct {
+	signals int
+	unknown bool
+}
+
+const goChanAuditNodeLimit = 4096
+
+// goAuditChanUses performs one bounded lexical pass over a Go test body to
+// verify that each channel binding appears only in the closed set of supported
+// uses (its own declaration, direct send, direct close, direct receive). Any
+// other reference (aliasing, call argument, composite element, etc.) or budget
+// exhaustion marks that channel binding explicitly unknown.
+func (b *builder) goAuditChanUses(body *node) map[uintptr]*goChanUseInfo {
+	if body == nil {
+		return nil
+	}
+	infos := map[uintptr]*goChanUseInfo{}
+	visited := 0
+	exceeded := false
+
+	cloneScope := func(in map[string]uintptr) map[string]uintptr {
+		out := make(map[string]uintptr, len(in))
+		for k, v := range in {
+			out[k] = v
+		}
+		return out
+	}
+
+	var walk func(n *node, scope map[string]uintptr, closeShadowed bool)
+	walk = func(n *node, scope map[string]uintptr, closeShadowed bool) {
+		if n == nil || exceeded {
+			return
+		}
+		visited++
+		if visited > goChanAuditNodeLimit {
+			exceeded = true
+			return
+		}
+		switch kind(n) {
+		case "block":
+			inner := cloneScope(scope)
+			for _, c := range children(n) {
+				walk(c, inner, closeShadowed)
+			}
+			return
+		case "func_literal":
+			inner := cloneScope(scope)
+			innerClose := closeShadowed
+			for _, p := range b.params(n) {
+				delete(inner, p)
+				if p == "close" {
+					innerClose = true
+				}
+			}
+			walk(field(n, "body"), inner, innerClose)
+			return
+		case "var_spec":
+			syncKind := b.goQualifiedSyncKind(field(n, "type"))
+			valList := field(n, "value")
+			if syncKind == "" && valList != nil && valList.NamedChildCount() == 1 {
+				syncKind = b.goExprSyncKind(valList.NamedChild(0))
+			}
+			if valList != nil {
+				walk(valList, scope, closeShadowed)
+			}
+			for _, c := range children(n) {
+				if kind(c) != "identifier" {
+					continue
+				}
+				name := b.text(c)
+				if name == "close" {
+					closeShadowed = true
+				}
+				if syncKind == "chan" {
+					id := c.Id()
+					infos[id] = &goChanUseInfo{}
+					scope[name] = id
+				} else {
+					delete(scope, name)
+				}
+			}
+			return
+		case "short_var_declaration":
+			lhs := children(field(n, "left"))
+			rhs := children(field(n, "right"))
+			for _, r := range rhs {
+				walk(r, scope, closeShadowed)
+			}
+			for i, l := range lhs {
+				if kind(l) != "identifier" {
+					continue
+				}
+				name := b.text(l)
+				if name == "close" {
+					closeShadowed = true
+				}
+				if i < len(rhs) && b.goExprSyncKind(rhs[i]) == "chan" {
+					id := l.Id()
+					infos[id] = &goChanUseInfo{}
+					scope[name] = id
+				} else {
+					delete(scope, name)
+				}
+			}
+			return
+		case "assignment_statement":
+			lhs := children(field(n, "left"))
+			rhs := children(field(n, "right"))
+			for _, r := range rhs {
+				walk(r, scope, closeShadowed)
+			}
+			for _, l := range lhs {
+				if kind(l) == "identifier" {
+					name := b.text(l)
+					if id, ok := scope[name]; ok {
+						infos[id].unknown = true
+						delete(scope, name)
+					}
+				} else {
+					walk(l, scope, closeShadowed)
+				}
+			}
+			return
+		case "send_statement":
+			ch := field(n, "channel")
+			if kind(ch) == "identifier" {
+				if id, ok := scope[b.text(ch)]; ok {
+					infos[id].signals++
+				}
+			} else {
+				walk(ch, scope, closeShadowed)
+			}
+			walk(field(n, "value"), scope, closeShadowed)
+			return
+		case "unary_expression":
+			if goIsReceiveExpr(b.source, n) {
+				operand := field(n, "operand")
+				if operand == nil && n.NamedChildCount() == 1 {
+					operand = n.NamedChild(0)
+				}
+				if kind(operand) == "identifier" {
+					if _, ok := scope[b.text(operand)]; ok {
+						return
+					}
+				}
+				walk(operand, scope, closeShadowed)
+				return
+			}
+		case "call_expression":
+			fn := field(n, "function")
+			args := children(field(n, "arguments"))
+			if kind(fn) == "identifier" && b.text(fn) == "close" && !closeShadowed && len(args) == 1 && kind(args[0]) == "identifier" {
+				if id, ok := scope[b.text(args[0])]; ok {
+					infos[id].signals++
+					return
+				}
+			}
+		case "selector_expression":
+			// Only walk the operand; the field name is not a variable reference.
+			walk(field(n, "operand"), scope, closeShadowed)
+			return
+		case "identifier":
+			if id, ok := scope[b.text(n)]; ok {
+				// Any identifier reference reaching here is outside the closed set
+				// of supported channel uses (e.g., aliasing, call argument, composite).
+				infos[id].unknown = true
+			}
+			return
+		}
+		for _, c := range children(n) {
+			walk(c, scope, closeShadowed)
+		}
+	}
+
+	walk(body, map[string]uintptr{}, false)
+	if exceeded {
+		for _, info := range infos {
+			info.unknown = true
+		}
+	}
+	return infos
 }
 
 // indexWebPromises records only direct top-level async function declarations
@@ -268,9 +452,9 @@ func (b *builder) goExprSyncKind(expr *node) string {
 	return ""
 }
 
-func (b *builder) goNewSyncBinding(syncKind string) goSyncBinding {
+func (b *builder) goNewSyncBinding(syncKind string, declID uintptr) goSyncBinding {
 	b.goSyncNextID++
-	return goSyncBinding{kind: syncKind, id: b.goSyncNextID}
+	return goSyncBinding{kind: syncKind, id: b.goSyncNextID, declID: declID}
 }
 
 func (b *builder) goTrackSyncDecl(n *node) {
@@ -287,7 +471,7 @@ func (b *builder) goTrackSyncDecl(n *node) {
 			}
 			name := b.text(c)
 			if syncKind != "" {
-				b.goSyncScope[name] = b.goNewSyncBinding(syncKind)
+				b.goSyncScope[name] = b.goNewSyncBinding(syncKind, c.Id())
 			} else {
 				delete(b.goSyncScope, name)
 			}
@@ -302,7 +486,7 @@ func (b *builder) goTrackSyncDecl(n *node) {
 			name := b.text(l)
 			if i < len(rhs) {
 				if sk := b.goExprSyncKind(rhs[i]); sk != "" {
-					b.goSyncScope[name] = b.goNewSyncBinding(sk)
+					b.goSyncScope[name] = b.goNewSyncBinding(sk, l.Id())
 					continue
 				}
 			}
@@ -321,7 +505,7 @@ func (b *builder) goTrackSyncDecl(n *node) {
 			}
 			if i < len(rhs) {
 				if sk := b.goExprSyncKind(rhs[i]); sk != "" {
-					b.goSyncScope[name] = b.goNewSyncBinding(sk)
+					b.goSyncScope[name] = b.goNewSyncBinding(sk, l.Id())
 					continue
 				}
 			}
@@ -384,101 +568,13 @@ func (b *builder) goReceiveSettleKeys(n *node) []string {
 		return nil
 	}
 	if bind, ok := b.goSyncScope[b.text(operand)]; ok && bind.kind == "chan" {
-		if b.goChanSignals != nil && b.goChanSignals[bind.id] != 1 {
+		info := b.goChanInfo[bind.declID]
+		if info == nil || info.unknown || info.signals != 1 {
 			return nil
 		}
 		return []string{fmt.Sprintf("chan:%d", bind.id)}
 	}
 	return nil
-}
-
-func (b *builder) goRecordChanSend(n *node) {
-	if b.goChanSignals == nil || b.goSyncScope == nil || kind(n) != "send_statement" {
-		return
-	}
-	ch := field(n, "channel")
-	if kind(ch) == "identifier" {
-		if bind, ok := b.goSyncScope[b.text(ch)]; ok && bind.kind == "chan" {
-			b.goChanSignals[bind.id]++
-		}
-	}
-}
-
-func (b *builder) goRecordChanCallSignal(n *node) {
-	if b.goChanSignals == nil || b.goSyncScope == nil || kind(n) != "call_expression" {
-		return
-	}
-	fn := field(n, "function")
-	args := children(field(n, "arguments"))
-	if kind(fn) == "identifier" && b.text(fn) == "close" && len(args) == 1 && kind(args[0]) == "identifier" {
-		if bind, ok := b.goSyncScope[b.text(args[0])]; ok && bind.kind == "chan" {
-			b.goChanSignals[bind.id]++
-		}
-		return
-	}
-	// If a bound channel escapes to another call, competing sends are unknown.
-	for _, arg := range args {
-		if kind(arg) == "identifier" {
-			if bind, ok := b.goSyncScope[b.text(arg)]; ok && bind.kind == "chan" {
-				b.goChanSignals[bind.id] += 2
-			}
-		}
-	}
-}
-
-func (b *builder) goRecordGoroutineChanSignals(fnNode, body *node) {
-	if b.goChanSignals == nil || b.goSyncScope == nil || body == nil {
-		return
-	}
-	shadowed := map[string]bool{}
-	for _, p := range b.params(fnNode) {
-		shadowed[p] = true
-	}
-	var walk func(n *node)
-	walk = func(n *node) {
-		if n == nil {
-			return
-		}
-		switch kind(n) {
-		case "short_var_declaration":
-			for _, l := range children(field(n, "left")) {
-				if kind(l) == "identifier" {
-					shadowed[b.text(l)] = true
-				}
-			}
-		case "var_spec":
-			for _, c := range children(n) {
-				if kind(c) == "identifier" {
-					shadowed[b.text(c)] = true
-				}
-			}
-		case "send_statement":
-			ch := field(n, "channel")
-			if kind(ch) == "identifier" {
-				name := b.text(ch)
-				if !shadowed[name] {
-					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
-						b.goChanSignals[bind.id]++
-					}
-				}
-			}
-		case "call_expression":
-			fn := field(n, "function")
-			args := children(field(n, "arguments"))
-			if kind(fn) == "identifier" && b.text(fn) == "close" && !shadowed["close"] && len(args) == 1 && kind(args[0]) == "identifier" {
-				name := b.text(args[0])
-				if !shadowed[name] {
-					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
-						b.goChanSignals[bind.id]++
-					}
-				}
-			}
-		}
-		for _, c := range children(n) {
-			walk(c)
-		}
-	}
-	walk(body)
 }
 
 func (b *builder) goSettleKeysFromDecl(n *node) []string {
@@ -568,9 +664,6 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	if body == nil {
 		return nil, false
 	}
-	// Count all channel signals in every goroutine (including checkless senders)
-	// before checking whether this goroutine contains assertions.
-	b.goRecordGoroutineChanSignals(fn, body)
 	stmts := children(body)
 	if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
 		stmts = children(stmts[0])
@@ -613,19 +706,15 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	}
 
 	// Lower top-level statements in an isolated Go sync scope so goroutine-local
-	// declarations cannot overwrite outer bindings, and disable channel signal
-	// recounting while lowering statements already counted above.
+	// declarations cannot overwrite outer bindings.
 	savedGoSync := map[string]goSyncBinding(nil)
 	if b.goSyncScope != nil {
 		savedGoSync = make(map[string]goSyncBinding, len(b.goSyncScope))
 		for k, v := range b.goSyncScope {
 			savedGoSync[k] = v
 		}
-		savedChanSig := b.goChanSignals
-		b.goChanSignals = nil
 		defer func() {
 			b.goSyncScope = savedGoSync
-			b.goChanSignals = savedChanSig
 		}()
 	}
 	type segment struct {

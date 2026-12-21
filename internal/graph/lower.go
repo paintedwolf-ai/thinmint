@@ -760,7 +760,6 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 
 		if b.lang == "go" && b.goSyncScope != nil {
 			b.goTrackWaitGroupAdd(n)
-			b.goRecordChanCallSignal(n)
 			if keys := b.goWaitSettleKeys(n); len(keys) > 0 {
 				e.settleKeys = keys
 			}
@@ -901,11 +900,6 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "switch_statement", "switch_expression", "type_switch_statement", "when_expression", "select_statement", "case", "case_match":
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
-	case "send_statement":
-		if b.lang == "go" && b.goSyncScope != nil {
-			b.goRecordChanSend(n)
-		}
-		return nil
 	case "unary_expression":
 		if b.lang == "go" && goIsReceiveExpr(b.source, n) {
 			ev := event{op: "eval", at: at, args: []term{b.term(n, 0)}}

@@ -311,6 +311,19 @@ func TestChecklessSenderGoroutineCompetes(t *testing.T) {
 	}()
 	<-done
 }
+
+func TestAliasedChannelDoesNotSettle(t *testing.T) {
+	ch := make(chan int, 1)
+	alias := ch
+	alias <- 1
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("aliased")
+		}
+		ch <- 2
+	}()
+	<-ch
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -341,6 +354,7 @@ func TestChecklessSenderGoroutineCompetes(t *testing.T) {
 		"TestBlockLocalChannelDoesNotJoinOuter",
 		"TestPreloadedBufferedChannelDoesNotSettle",
 		"TestChecklessSenderGoroutineCompetes",
+		"TestAliasedChannelDoesNotSettle",
 	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
