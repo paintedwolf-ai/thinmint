@@ -507,6 +507,150 @@ def test_multi_alongside_other():
 		if !hasRelatedSpan(fMulti, "helpers.py", 4) {
 			t.Fatalf("expected multi-exit Related to contain helpers.py:4, got %+v", fMulti.Related)
 		}
+
+		// Proof-scope control 1: predicate proves an extra outside fallible call BEFORE the
+		// expected-failure region; witness must still select the inside op, not outer_prep.
+		outsideProofYAML := `schema: thinmint.rules/v1
+rules:
+- id: T626
+  title: Proof with extra outside fallible call
+  scope: test
+  severity: medium
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - exists:
+          from: test.operations
+          as: pre
+          where:
+            fact: [fallible, pre]
+      - fact: [root_failure, item]
+      - fact: [throws, item]
+      - exists:
+          from: test.regions
+          as: r
+          where:
+            all:
+            - fact: [region_kind, r, expected_failure]
+            - fact: [contains, r.checks, item]
+            - exists:
+                from: r.operations
+                as: op1
+                where:
+                  all:
+                  - fact: [fallible, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
+  witness: paired_slice
+  risk: Outside op proof-scope risk.
+  advice: Outside op proof-scope advice.
+`
+		outsideRuleFile := filepath.Join(t.TempDir(), "outside_proof.yaml")
+		if err := os.WriteFile(outsideRuleFile, []byte(outsideProofYAML), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, outsideRep := scanWithProbe(t, outsideRuleFile, map[string]string{
+			"test_outside_proof.py": `import pytest
+
+def test_outside_in_proof():
+    outer_prep()
+    with pytest.raises(Exception):
+        inner_a()
+        inner_b()
+`,
+		})
+		fOut := findRuleFinding(outsideRep, "T626")
+		if fOut == nil || fOut.Witness == nil || fOut.Witness.Value != "inner_a" {
+			t.Fatalf("proof with extra outside fallible op must select inside 'inner_a', got %+v", fOut)
+		}
+		if !hasRelatedSpan(fOut, "test_outside_proof.py", 6) {
+			t.Fatalf("expected Related to contain test_outside_proof.py:6, got %+v", fOut.Related)
+		}
+
+		// Proof-scope control 2: predicate proves a different expected_failure region earlier in
+		// the proof; witness must come only from the matched check's own region.
+		otherRegionProofYAML := `schema: thinmint.rules/v1
+rules:
+- id: T626
+  title: Proof with unrelated expected_failure region
+  scope: test
+  severity: medium
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - exists:
+          from: test.regions
+          as: other_r
+          where:
+            all:
+            - fact: [region_kind, other_r, expected_failure]
+            - exists:
+                from: other_r.operations
+                as: other_op
+                where:
+                  fact: [fallible, other_op]
+      - fact: [root_failure, item]
+      - fact: [throws, item]
+      - exists:
+          from: test.regions
+          as: r
+          where:
+            all:
+            - fact: [region_kind, r, expected_failure]
+            - fact: [contains, r.checks, item]
+            - exists:
+                from: r.operations
+                as: op1
+                where:
+                  all:
+                  - fact: [fallible, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
+  witness: paired_slice
+  risk: Other region proof-scope risk.
+  advice: Other region proof-scope advice.
+`
+		otherRegionFile := filepath.Join(t.TempDir(), "other_region_proof.yaml")
+		if err := os.WriteFile(otherRegionFile, []byte(otherRegionProofYAML), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, otherRegionRep := scanWithProbe(t, otherRegionFile, map[string]string{
+			"test_two_regions_proof.py": `import pytest
+
+def test_two_regions_in_proof():
+    with pytest.raises(ValueError):
+        first_a()
+        first_b()
+    with pytest.raises(Exception):
+        second_a()
+        second_b()
+`,
+		})
+		fOther := findRuleFinding(otherRegionRep, "T626")
+		if fOther == nil || fOther.Witness == nil || fOther.Witness.Value != "second_a" {
+			t.Fatalf("proof with earlier unrelated expected_failure region must select matched region's 'second_a', got %+v", fOther)
+		}
+		if !hasRelatedSpan(fOther, "test_two_regions_proof.py", 8) {
+			t.Fatalf("expected Related to contain test_two_regions_proof.py:8, got %+v", fOther.Related)
+		}
 	})
 }
 
