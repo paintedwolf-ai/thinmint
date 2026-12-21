@@ -189,12 +189,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return a.consistent(v, other.(*graph.Value), ans)
-		case "accepts_comparison":
-			if a.bothMissing(v, other.(*graph.Check)) {
-				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}
-				return query.True
-			}
-			return query.Unknown
 		case "wide_tolerance":
 			return truth(wideTolerance(v, other.(*graph.Check)))
 		case "normalized_equality":
@@ -232,6 +226,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "admits":
+			mode := x[1].(string)
+			ans, tr := evalAdmitsComparison(a.depends, a.checkOwner[v], v, mode)
+			if tr == query.True {
+				a.answers[name+":"+n.ID+mode] = ans
+			}
+			return tr
 		case "check_kind":
 			if v.Kind == "condition" {
 				return query.Unknown

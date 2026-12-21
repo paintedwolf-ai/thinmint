@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestJointReplacementScope(t *testing.T) {
@@ -53,5 +54,131 @@ func TestWrite(t *testing.T){
 	}
 	if counts["T647"] != 1 || counts["T203"] != 1 {
 		t.Fatalf("joint replacements: %v", counts)
+	}
+}
+
+func TestT650AdmitsComparisonPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"test_t650.py": `def test_both_missing_pos(before, after):
+    a = before.get("k")
+    b = after.get("k")
+    assert a == b
+
+def test_both_missing_with_unrelated_assertion(before, after):
+    a = before.get("k")
+    b = after.get("k")
+    assert 1 + 1 == 2
+    assert a == b
+
+def test_presence_control(before, after):
+    a = before.get("k")
+    b = after.get("k")
+    assert a is not None
+    assert a == b
+
+def test_unresolved_helper_unknown(before, after):
+    a = before.get("k")
+    b = after.get("k")
+    unknown_check(a)
+    assert a == b
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T650"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 4 {
+		t.Fatalf("expected 4 discovered tests, got %d", r.Run.Tests)
+	}
+	wantLines := map[string]int{
+		"test_both_missing_pos":                      4,
+		"test_both_missing_with_unrelated_assertion": 10,
+	}
+	seen := map[string]int{}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T650" {
+				continue
+			}
+			wantLine, ok := wantLines[g.Test]
+			if !ok {
+				t.Fatalf("unexpected T650 on %s: %+v", g.Test, f)
+			}
+			if f.Witness == nil || f.Witness.Type != "missing pair" || f.Witness.Value != "null = null" {
+				t.Fatalf("%s: got witness %+v, want {missing pair \"null = null\"}", g.Test, f.Witness)
+			}
+			if f.Span.Path != "test_t650.py" || f.Span.Line != wantLine {
+				t.Fatalf("%s: got span %s:%d, want test_t650.py:%d", g.Test, f.Span.Path, f.Span.Line, wantLine)
+			}
+			seen[g.Test]++
+		}
+	}
+	for name := range wantLines {
+		if seen[name] != 1 {
+			t.Fatalf("expected 1 T650 finding on %s, got %d", name, seen[name])
+		}
+	}
+
+	// Verify positive and negated polarity preserve Unknown on presence control and unresolved helper.
+	const negProbe = `schema: thinmint.rules/v1
+rules:
+- id: NEG_BOTH_MISSING
+  title: Negated both_missing
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [equality, item]
+      - fact: [nullable_lookup, item.subject]
+      - fact: [nullable_lookup, item.expected]
+      - not:
+          fact: [admits, item, both_missing]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`
+	negPlan, err := query.Compile([]query.Source{{Name: "neg_t650.yaml", Data: []byte(negProbe)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile neg probe: %v", err)
+	}
+	for _, tc := range []struct {
+		plan *query.Plan
+		rule string
+		test string
+		want query.Truth
+	}{
+		{p, "T650", "test_both_missing_pos", query.True},
+		{p, "T650", "test_both_missing_with_unrelated_assertion", query.True},
+		{p, "T650", "test_presence_control", query.Unknown},
+		{p, "T650", "test_unresolved_helper_unknown", query.Unknown},
+		{negPlan, "NEG_BOTH_MISSING", "test_both_missing_pos", query.False},
+		{negPlan, "NEG_BOTH_MISSING", "test_presence_control", query.Unknown},
+		{negPlan, "NEG_BOTH_MISSING", "test_unresolved_helper_unknown", query.Unknown},
+	} {
+		why, err := engine.ExplainRule(tc.plan, engine.Options{Workers: 1}, tc.rule, "test_t650.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.rule, tc.test, err)
+		}
+		if len(why.Bindings) == 0 {
+			t.Fatalf("%s/%s: no bindings", tc.rule, tc.test)
+		}
+		got := why.Bindings[0].Truth
+		for _, b := range why.Bindings[1:] {
+			if b.Truth == query.True || (got == query.False && b.Truth == query.Unknown) {
+				got = b.Truth
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s/%s: got truth=%s (bindings=%+v), want %s", tc.rule, tc.test, got, why.Bindings, tc.want)
+		}
 	}
 }

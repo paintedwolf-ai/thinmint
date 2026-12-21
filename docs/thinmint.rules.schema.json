@@ -157,27 +157,6 @@
               "minItems": 4,
               "prefixItems": [
                 {
-                  "const": "accepts_comparison"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "both_missing"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 4,
-              "prefixItems": [
-                {
                   "const": "accepts_effect"
                 },
                 {
@@ -284,7 +263,8 @@
                     "membership",
                     "duplicate",
                     "reversed",
-                    "swapped"
+                    "swapped",
+                    "both_missing"
                   ]
                 }
               ],

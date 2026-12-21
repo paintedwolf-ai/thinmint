@@ -544,6 +544,44 @@ rules:
   advice: probe
 `,
 		},
+		{
+			name: "observation_with_both_missing",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_OBS_MISSING
+  title: Invalid observation mode
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, both_missing]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`,
+		},
+		{
+			name: "check_with_empty",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_CHECK_EMPTY
+  title: Invalid check mode
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [admits, item, empty]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`,
+		},
 	}
 	for _, tc := range invalidRules {
 		if _, err := query.Compile([]query.Source{{Name: tc.name + ".yaml", Data: []byte(tc.yaml)}}, reg); err == nil {

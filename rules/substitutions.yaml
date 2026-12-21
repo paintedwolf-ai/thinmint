@@ -71,7 +71,7 @@ rules:
       - fact: [equality, item]
       - fact: [nullable_lookup, item.subject]
       - fact: [nullable_lookup, item.expected]
-      - fact: [accepts_comparison, test, item, both_missing]
+      - fact: [admits, item, both_missing]
   witness: typed_value
   risk: If neither lookup finds an object, equality still holds.
   advice: Check presence independently when the same object must survive a change.

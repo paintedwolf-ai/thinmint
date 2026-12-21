@@ -8,12 +8,11 @@ The [shared rules](../rules/substitutions.yaml) select a strategy for each fact.
 
 | Fact | Strategies | Question |
 | --- | --- | --- |
-| `admits(subject, …)` | empty, zero, one, false, argument_echo, constant, membership, duplicate, reversed, swapped | Does a typed candidate from the named generator pass every modeled check on [one output](observations.md) or a case pair? |
+| `admits(subject, …)` | empty, zero, one, false, argument_echo, constant, membership, duplicate, reversed, swapped, both_missing | Does a typed candidate from the named generator pass every modeled check on [one output](observations.md), a case pair, or a comparison check? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 | `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
 | `accepts_family(group, …)` | constant, argument, success, empty | Does one strategy work for every modeled invocation of the resolved function? |
 | `accepts_effect(test, op, …)` | omit_write | Does the checked return survive omission of a summarized write? |
-| `accepts_comparison(test, check, …)` | both_missing | Does equality hold when two standard nullable lookups both miss? |
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection. Argument uses one fixed argument position across a family. Nullable lookups assume standard DOM methods or Python mapping behavior. Custom methods may have stronger contracts. Error projections model the displayed representation and cannot establish the runtime type of a failure.
 

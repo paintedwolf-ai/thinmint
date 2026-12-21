@@ -38,8 +38,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
-- `CandidateKind(empty, zero, one, false, argument_echo, constant, membership, duplicate, reversed, swapped)`
-- `ComparisonSubstitute(both_missing)`
+- `CandidateKind(empty, zero, one, false, argument_echo, constant, membership, duplicate, reversed, swapped, both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `FamilySubstitute(argument, constant, empty, success)`
@@ -52,13 +51,12 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 - `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `accepts_comparison(Test, Check, ComparisonSubstitute)` — Comparison check still passes when both operands are missing/null. (unknown when: comparison operands cannot be replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_effect(Test, Operation, EffectSubstitute)` — Modeled checks still pass when the operation's side effect is omitted. (unknown when: effect observability or checks are incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_family(Family, FamilySubstitute)` — All cases in a test family still pass under one shared substitute. (unknown when: family constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `admits(T, CandidateKind)` — All modeled checks on the isolated observation or case pair accept a typed candidate from the named generator. (unknown when: subject is not isolated or supported, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `admits(T, CandidateKind)` — All modeled checks on the isolated observation, case pair, or comparison check accept a typed candidate from the named generator. (unknown when: subject is not isolated or supported, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, or any path is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `ambient(Value)` — Value reads an ambient environment variable or platform flag. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

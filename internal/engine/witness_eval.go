@@ -257,6 +257,49 @@ func evalAdmitsPair(p *casePair, mode string) (answer, query.Truth) {
 	return answer{}, query.Unknown
 }
 
+// evalAdmitsComparison replays a Check comparison candidate mode. For
+// both_missing, equality of two distinct standard nullable lookups survives
+// unless another check reads either lookup or an unresolved call reaches it.
+func evalAdmitsComparison(dep func(*graph.Value, *graph.Value) query.Truth, t *graph.Test, c *graph.Check, mode string) (answer, query.Truth) {
+	if t == nil || c == nil || mode != "both_missing" {
+		return answer{}, query.Unknown
+	}
+	if c.Kind != "equal" || len(c.Operands) != 2 || c.Operands[0] == c.Operands[1] || len(c.Controls) > 0 {
+		return answer{}, query.Unknown
+	}
+	for _, operand := range c.Operands {
+		if !graph.NullableLookup(operand) || !t.Supports(operand) {
+			return answer{}, query.Unknown
+		}
+		for _, other := range t.Checks {
+			if other == c {
+				continue
+			}
+			if other.Kind == "condition" {
+				return answer{}, query.Unknown
+			}
+			for _, arg := range other.Operands {
+				if graph.NullableLookup(arg) && arg.Name == operand.Name {
+					x, _ := arg.Args[0].StringValue()
+					y, _ := operand.Args[0].StringValue()
+					if x == y {
+						return answer{}, query.Unknown
+					}
+				}
+				if dep(arg, operand) != query.False {
+					return answer{}, query.Unknown
+				}
+			}
+			for _, arg := range other.Controls {
+				if dep(arg, operand) != query.False {
+					return answer{}, query.Unknown
+				}
+			}
+		}
+	}
+	return answer{"missing pair", "null = null"}, query.True
+}
+
 type provenAnswer struct {
 	op         string
 	obsID      string
