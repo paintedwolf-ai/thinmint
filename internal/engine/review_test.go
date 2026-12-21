@@ -53,7 +53,8 @@ func TestSettledFactThreeValued(t *testing.T) {
 
 	plan, err := query.Compile([]query.Source{{
 		Name: "settled_probe.yaml",
-		Data: []byte(`rules:
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
 - id: P_POS
   title: settled positive
   scope: test
