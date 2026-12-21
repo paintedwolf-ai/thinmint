@@ -5,13 +5,13 @@
 ```python
 def test_mask_card_number():
     masked = mask_card_number("4111111111111111")
-    assert masked.endswith("1111")
+    assert (masked == "************1111", "Card number exposed")
 ```
 
-This test checks that the last four digits survive masking. It would also pass if the application exposed the entire card number. thinmint shows why by trying the original input as the result. To check that the other digits are hidden too, assert the full expected value.
+Even if the full card number comes back, this assertion passes. The parentheses and comma create a nonempty tuple, which Python treats as true even when the comparison is false. thinmint flags the assertion as high severity (T405). Remove the parentheses so Python checks the comparison and uses the message on failure.
 
 ```python
-assert masked == "************1111"
+assert masked == "************1111", "Card number exposed"
 ```
 
 thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
