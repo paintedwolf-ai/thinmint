@@ -156,12 +156,8 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
 		if o.OrderByClaim {
 			if o.Base != "" {
-				na, nb := r.groupHasNewFinding(a), r.groupHasNewFinding(b)
-				if na != nb {
-					if na {
-						return -1
-					}
-					return 1
+				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
+					return ta - tb
 				}
 			}
 			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {

@@ -1389,8 +1389,8 @@ public class BoxTest {
 	if strings.Contains(md, "### New findings") {
 		t.Fatalf("shifted pre-existing finding must NOT appear under ### New findings:\n%s", md)
 	}
-	if !strings.Contains(md, "No new findings.") || !strings.Contains(md, "pre-existing finding(s) in unchanged context omitted") {
-		t.Fatalf("expected focused change summary omitting unchanged context rows:\n%s", md)
+	if !strings.Contains(md, "No new findings.") || !strings.Contains(md, "pre-existing finding(s) in untouched context omitted") {
+		t.Fatalf("expected focused change summary omitting untouched context rows:\n%s", md)
 	}
 
 	// Scan WITH --direct: unchanged testSharedHash is excluded completely.
@@ -1624,5 +1624,162 @@ def test_resolved_positive():
 	}
 	if got := ambigRep.GateFindings(true); len(got) != 0 {
 		t.Fatalf("ambiguous base pairing must NOT gate, got %+v", got)
+	}
+}
+
+// TestMarkdownChangeAttributionAndLimit verifies 093-cli-summary.md:
+// (a) an edited test retaining an old finding alongside a new one separates
+//
+//	"### New findings" from "### Existing findings on edited declarations"
+//	while --gate fails only on the new finding,
+//
+// (b) an ambiguous base pairing (AmbiguousBase) appears under
+//
+//	"### Findings with ambiguous base comparison" (never misattributed as
+//	new or untouched context), and
+//
+// (c) an untouched sibling in the same file is counted as untouched context
+//
+//	and cannot consume --limit ahead of an edited declaration.
+func TestMarkdownChangeAttributionAndLimit(t *testing.T) {
+	rulesDir := t.TempDir()
+	gatingRule := `schema: thinmint.rules/v1
+rules:
+- id: G405
+  title: True constant
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [positive_constant, c]
+  risk: Constant check cannot fail.
+  advice: Replace with a real assertion.
+  witness: source_span
+`
+	rulesPath := filepath.Join(rulesDir, "g405.yaml")
+	if err := os.WriteFile(rulesPath, []byte(gatingRule), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compile(rulesPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repo := t.TempDir()
+	pyBase := `def test_untouched():
+    assert True
+
+def test_edited():
+    assert True
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_attr.py"), []byte(pyBase), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "test_attr.py")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+
+	// (a) + (c): test_untouched stays unchanged (file-only); test_edited retains
+	// its old assert True AND adds a new constant tuple assertion.
+	pyEdited := `def test_untouched():
+    assert True
+
+def test_edited():
+    assert True
+    assert (1 == 2, "new constant")
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_attr.py"), []byte(pyEdited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "test_attr.py")
+	runGit(t, repo, "commit", "-q", "-m", "edit test_edited")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(plan, engine.Options{Base: baseSHA, Severity: "low", OrderByClaim: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gatedList := rep.GateFindings(true)
+	if len(gatedList) != 1 {
+		t.Fatalf("expected exactly 1 newly introduced gated finding, got %d: %+v", len(gatedList), gatedList)
+	}
+	gatedMap := map[string]bool{gatedList[0].ID: true}
+	var mdBuf bytes.Buffer
+	if err := writeMarkdown(&mdBuf, rep, gatedMap, gatedList, true); err != nil {
+		t.Fatal(err)
+	}
+	md := mdBuf.String()
+	for _, want := range []string{
+		"### Gate failures",
+		"### New findings",
+		"### Existing findings on edited declarations",
+		"1 pre-existing finding(s) in untouched context omitted from change table",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("expected markdown to contain %q, got:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "test_untouched") {
+		t.Fatalf("untouched sibling must not appear in change tables:\n%s", md)
+	}
+
+	// --limit 1 must retain test_edited (new finding) rather than test_untouched,
+	// and gate verdict remains invariant (1 gated finding).
+	limRep, err := engine.Scan(plan, engine.Options{Base: baseSHA, Severity: "low", OrderByClaim: true, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(limRep.Groups) != 1 || limRep.Groups[0].Test != "test_edited" {
+		t.Fatalf("expected --limit 1 to prioritize edited test_edited, got %+v", limRep.Groups)
+	}
+	if got := limRep.GateFindings(true); len(got) != 1 {
+		t.Fatalf("expected gate verdict invariant under --limit 1, got %+v", got)
+	}
+
+	// (b) Ambiguous pairing: duplicate test_dup must appear under
+	// "### Findings with ambiguous base comparison", NOT new or untouched context.
+	ambigRepo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert 1 == 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, ambigRepo, "init", "-q")
+	runGit(t, ambigRepo, "add", "test_dup.py")
+	runGit(t, ambigRepo, "commit", "-q", "-m", "base")
+	ambigBase := strings.TrimSpace(runGit(t, ambigRepo, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert True\ndef test_dup():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, ambigRepo, "add", "test_dup.py")
+	runGit(t, ambigRepo, "commit", "-q", "-m", "dup")
+	if err := os.Chdir(ambigRepo); err != nil {
+		t.Fatal(err)
+	}
+	ambigRep, err := engine.Scan(plan, engine.Options{Base: ambigBase, Severity: "low", OrderByClaim: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ambigMD bytes.Buffer
+	if err := writeMarkdown(&ambigMD, ambigRep, nil, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	amd := ambigMD.String()
+	if !strings.Contains(amd, "### Findings with ambiguous base comparison") {
+		t.Fatalf("expected ambiguous base section in markdown, got:\n%s", amd)
+	}
+	if strings.Contains(amd, "### New findings") || strings.Contains(amd, "untouched context") {
+		t.Fatalf("ambiguous pairing must NOT be labeled new or untouched context:\n%s", amd)
 	}
 }

@@ -197,6 +197,19 @@ func unpairedChange(g *Group) bool {
 	return g != nil && g.AmbiguousBase
 }
 
+// IsEditedDeclaration reports whether g was directly added, modified, moved,
+// or had its snapshot expectation rewritten relative to the base revision.
+func IsEditedDeclaration(g *Group) bool {
+	if g == nil {
+		return false
+	}
+	switch g.Change {
+	case "added", "modified", "moved", "expectation rewritten":
+		return true
+	}
+	return false
+}
+
 // IsNewFinding reports whether a finding ID was newly introduced relative to
 // the base revision in --changed mode (absent from baseFindingIDs and not on
 // an unpaired/ambiguous declaration). Returns false for full (non-change)
@@ -208,16 +221,19 @@ func (r *Report) IsNewFinding(g *Group, id string) bool {
 	return !r.baseFindingIDs[id]
 }
 
-func (r *Report) groupHasNewFinding(g *Group) bool {
+func (r *Report) groupChangeTier(g *Group) int {
 	if g == nil {
-		return false
+		return 2
 	}
 	for _, f := range g.Findings {
 		if r.IsNewFinding(g, f.ID) {
-			return true
+			return 0
 		}
 	}
-	return false
+	if IsEditedDeclaration(g) || g.AmbiguousBase {
+		return 1
+	}
+	return 2
 }
 
 // FormatAckSummary formats a short summary line when acknowledgements are active.

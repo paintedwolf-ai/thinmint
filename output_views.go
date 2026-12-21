@@ -272,30 +272,39 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			}
 		}
 		if r.Run.Base != "" {
-			var newRows []struct {
-				g *engine.Group
-				f engine.Finding
-			}
-			preExisting := 0
+			newCount := 0
+			editedExistingCount := 0
+			ambiguousCount := 0
+			untouchedPreExisting := 0
 			for _, g := range ordered {
 				for _, f := range g.Findings {
-					if r.IsNewFinding(g, f.ID) {
-						newRows = append(newRows, struct {
-							g *engine.Group
-							f engine.Finding
-						}{g, f})
-					} else {
-						preExisting++
+					switch {
+					case g.AmbiguousBase:
+						ambiguousCount++
+					case r.IsNewFinding(g, f.ID):
+						newCount++
+					case engine.IsEditedDeclaration(g):
+						editedExistingCount++
+					default:
+						untouchedPreExisting++
 					}
 				}
 			}
-			if len(newRows) == 0 {
+			if newCount == 0 && editedExistingCount == 0 && ambiguousCount == 0 {
 				fmt.Fprintln(w, "\nNo new findings.")
 			} else {
-				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool { return r.IsNewFinding(g, f.ID) })
+				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool {
+					return !g.AmbiguousBase && r.IsNewFinding(g, f.ID)
+				})
+				writeTable("Existing findings on edited declarations", func(g *engine.Group, f engine.Finding) bool {
+					return !g.AmbiguousBase && !r.IsNewFinding(g, f.ID) && engine.IsEditedDeclaration(g)
+				})
+				writeTable("Findings with ambiguous base comparison", func(g *engine.Group, f engine.Finding) bool {
+					return g.AmbiguousBase
+				})
 			}
-			if preExisting > 0 {
-				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in unchanged context omitted from change table._\n", preExisting)
+			if untouchedPreExisting > 0 {
+				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in untouched context omitted from change table._\n", untouchedPreExisting)
 			}
 		} else {
 			writeTable("Findings", func(*engine.Group, engine.Finding) bool { return true })
