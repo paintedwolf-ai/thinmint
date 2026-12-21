@@ -242,8 +242,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "constant" && v.Variant == "always_true" {
 				return query.True
 			}
-			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
-				return query.True
+			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0] != nil && !v.Operands[0].Unknown {
+				op := v.Operands[0]
+				if op.AlwaysTruthy {
+					return query.True
+				}
+				if op.Kind == "bool" && strings.EqualFold(op.Raw, "true") && len(v.Original) >= 1 && v.Original[0] == op.Raw {
+					return query.True
+				}
+			}
+			if v.Kind == "falsy" && len(v.Operands) >= 1 && v.Operands[0] != nil && !v.Operands[0].Unknown {
+				op := v.Operands[0]
+				if op.Kind == "bool" && strings.EqualFold(op.Raw, "false") && len(v.Original) >= 1 && v.Original[0] == op.Raw {
+					return query.True
+				}
 			}
 			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
 				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {

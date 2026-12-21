@@ -93,3 +93,177 @@ def test_control_nonempty_affix():
 		}
 	}
 }
+
+func TestBooleanLiteralTruthiness(t *testing.T) {
+	rubySrc := `def flag
+  false
+end
+
+RSpec.describe "truthiness" do
+  it "true be_truthy" do
+    expect(true).to be_truthy
+  end
+
+  it "false be_falsy" do
+    expect(false).to be_falsy
+  end
+
+  it "false be_falsey" do
+    expect(false).to be_falsey
+  end
+
+  it "false not_to be_truthy" do
+    expect(false).not_to be_truthy
+  end
+
+  it "true not_to be_falsy" do
+    expect(true).not_to be_falsy
+  end
+
+  it "true bare be" do
+    expect(true).to be
+  end
+
+  it "control false be_truthy" do
+    expect(false).to be_truthy
+  end
+
+  it "control dynamic be_truthy" do
+    actual = compute()
+    expect(actual).to be_truthy
+  end
+
+  it "control true be_falsy" do
+    expect(true).to be_falsy
+  end
+
+  it "control true not_to be_truthy" do
+    expect(true).not_to be_truthy
+  end
+
+  it "control false not_to be_falsy" do
+    expect(false).not_to be_falsy
+  end
+
+  it "control nil be_truthy" do
+    expect(nil).to be_truthy
+  end
+
+  it "control indirect variable" do
+    ok = true
+    run { ok = false }
+    expect(ok).to be_truthy
+  end
+
+  it "control bare zero-arg method" do
+    expect(flag).to be_truthy
+  end
+
+  it "control called zero-arg method" do
+    expect(flag()).to be_truthy
+  end
+end
+`
+	jsSrc := `test("js true toBeTruthy", () => {
+  expect(true).toBeTruthy();
+});
+
+test("js false toBeFalsy", () => {
+  expect(false).toBeFalsy();
+});
+
+test("js control false toBeTruthy", () => {
+  expect(false).toBeTruthy();
+});
+
+test("js control true toBeFalsy", () => {
+  expect(true).toBeFalsy();
+});
+
+test("js control dynamic toBeTruthy", () => {
+  const actual = compute();
+  expect(actual).toBeTruthy();
+});
+`
+	pySrc := `def test_py_true():
+    assert True
+
+def test_py_not_false():
+    assert not False
+
+def test_py_control_false():
+    assert False
+
+def test_py_control_dynamic():
+    actual = compute()
+    assert actual
+`
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{
+		Severity: "low",
+		Rules:    []string{"T405"},
+		Files: map[string]string{
+			"spec/truthy_spec.rb": rubySrc,
+			"truthy.test.js":      jsSrc,
+			"test_truthy.py":      pySrc,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Run.Tests != 24 {
+		t.Fatalf("discovered %d tests, want 24", rep.Run.Tests)
+	}
+	got := map[string]string{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T405" && f.Witness != nil {
+				got[g.Test] = f.Witness.Value
+			}
+		}
+	}
+
+	positives := []string{
+		"truthiness::true be_truthy",
+		"truthiness::false be_falsy",
+		"truthiness::false be_falsey",
+		"truthiness::false not_to be_truthy",
+		"truthiness::true not_to be_falsy",
+		"truthiness::true bare be",
+		"js true toBeTruthy",
+		"js false toBeFalsy",
+		"test_py_true",
+		"test_py_not_false",
+	}
+	for _, name := range positives {
+		w, ok := got[name]
+		if !ok || w == "" {
+			t.Errorf("positive %q did not report T405 with witness (got=%v)", name, got)
+		}
+	}
+
+	controls := []string{
+		"truthiness::control false be_truthy",
+		"truthiness::control dynamic be_truthy",
+		"truthiness::control true be_falsy",
+		"truthiness::control true not_to be_truthy",
+		"truthiness::control false not_to be_falsy",
+		"truthiness::control nil be_truthy",
+		"truthiness::control indirect variable",
+		"truthiness::control bare zero-arg method",
+		"truthiness::control called zero-arg method",
+		"js control false toBeTruthy",
+		"js control true toBeFalsy",
+		"js control dynamic toBeTruthy",
+		"test_py_control_false",
+		"test_py_control_dynamic",
+	}
+	for _, name := range controls {
+		if w, ok := got[name]; ok {
+			t.Errorf("control %q unexpectedly reported T405 (%q)", name, w)
+		}
+	}
+}
