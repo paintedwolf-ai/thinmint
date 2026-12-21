@@ -883,6 +883,24 @@ final class PhpClosureCaptureTest extends TestCase {
         $this->assertSame(0, $x);
         $this->assertSame(0, $x);
     }
+
+    public function testByValueObjectMemberWriteWithholdsOuterPair(): void {
+        $box = makeBox();
+        $fn = function () use ($box) {
+            $box->count++;
+        };
+        $this->assertSame(0, $box->count);
+        $this->assertSame(0, $box->count);
+    }
+
+    public function testByValueObjectMemberReadKeepsOuterStable(): void {
+        $box = makeBox();
+        $fn = function () use ($box) {
+            return $box->count;
+        };
+        $this->assertSame(0, $box->count);
+        $this->assertSame(0, $box->count);
+    }
 }
 `
 	initFactTestRepo(t, map[string]string{
@@ -916,6 +934,8 @@ final class PhpClosureCaptureTest extends TestCase {
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testLocalClosureVarKeepsOuterStable",
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueUseKeepsOuterStable",
 		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByRefUseWithholdsOuterPair",
+		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueObjectMemberWriteWithholdsOuterPair",
+		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueObjectMemberReadKeepsOuterStable",
 	}
 	if rep.Run.Tests != len(wantTests) {
 		t.Fatalf("expected exactly %d test declarations discovered, got %d", len(wantTests), rep.Run.Tests)
@@ -990,5 +1010,11 @@ final class PhpClosureCaptureTest extends TestCase {
 	}
 	if hasRule("testByRefUseWithholdsOuterPair", "T631") {
 		t.Fatalf("T631 must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
+	}
+	if hasRule("testByValueObjectMemberWriteWithholdsOuterPair", "T631") {
+		t.Fatalf("T631 must be withheld when PHP anonymous_function mutates a property on a by-value captured object handle")
+	}
+	if !hasRule("testByValueObjectMemberReadKeepsOuterStable", "T631") {
+		t.Fatalf("expected T631 when PHP anonymous_function only reads a property on a by-value captured object handle; groups=%+v", rep.Groups)
 	}
 }
