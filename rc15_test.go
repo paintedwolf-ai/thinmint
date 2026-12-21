@@ -713,10 +713,10 @@ public class LabelsTest {
 			if f.Rule.Claim != "admits" || f.Witness == nil {
 				continue
 			}
-			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
+			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && f.Witness.Validated && f.Witness.ValidatedValue == "" {
 				notNullAdmittedEmpty = true
 			}
-			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]") {
+			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]" || (f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]"))) {
 				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
 			}
 		}
