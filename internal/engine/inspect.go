@@ -1,0 +1,1236 @@
+package engine
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+// TruthAbsent marks a fact key that was not evaluated or whose target entity
+// was absent/unmatched on one side of a FactDiff, distinguishing absence from
+// an evaluated false.
+const TruthAbsent query.Truth = "absent"
+
+// maxFactCombinations bounds relational and ternary fact enumeration per
+// (entity, fact) pair so large declarations finish promptly with explicit
+// truncation markers while keeping --entity/--fact filtering invariant.
+const maxFactCombinations = 256
+
+// FactEntry is one evaluated fact on an entity.
+type FactEntry struct {
+	Name  string      `json:"name"`
+	Arg   string      `json:"arg,omitempty"`
+	Truth query.Truth `json:"truth"`
+}
+
+// UnknownEntry records a limitation observed while lowering the test.
+type UnknownEntry struct {
+	Reason string     `json:"reason"`
+	Extent string     `json:"extent,omitempty"`
+	Span   graph.Span `json:"span"`
+}
+
+// EntityFacts holds all evaluated facts and attributed unknowns for one lowered entity in a test.
+type EntityFacts struct {
+	Kind           string         `json:"kind"`
+	Index          int            `json:"index"`
+	Label          string         `json:"label"`
+	Role           string         `json:"role,omitempty"`
+	Signature      string         `json:"signature,omitempty"`
+	Operands       []string       `json:"operands,omitempty"`
+	Span           graph.Span     `json:"span"`
+	Facts          []FactEntry    `json:"facts"`
+	Unknowns       []UnknownEntry `json:"unknowns,omitempty"`
+	Truncated      bool           `json:"truncated,omitempty"`
+	TruncatedFacts []string       `json:"truncated_facts,omitempty"`
+}
+
+// FactReport is the complete fact view of one test declaration.
+type FactReport struct {
+	Path      string         `json:"path"`
+	Test      string         `json:"test"`
+	Language  string         `json:"language"`
+	Span      graph.Span     `json:"span"`
+	Entities  []EntityFacts  `json:"entities"`
+	Unknowns  []UnknownEntry `json:"unknowns,omitempty"`
+	Truncated bool           `json:"truncated,omitempty"`
+	Warnings  []string       `json:"warnings,omitempty"`
+}
+
+// EntityAlignment records how one entity in the left report was paired with the right report.
+type EntityAlignment struct {
+	Kind       string `json:"kind"`
+	LeftIndex  int    `json:"left_index"`
+	RightIndex int    `json:"right_index"`
+	LeftLabel  string `json:"left_label,omitempty"`
+	RightLabel string `json:"right_label,omitempty"`
+	Shifted    bool   `json:"shifted,omitempty"`
+}
+
+// UnmatchedEntity records an entity present in only one side or not structurally alignable.
+type UnmatchedEntity struct {
+	Side  string `json:"side"`
+	Kind  string `json:"kind"`
+	Index int    `json:"index"`
+	Label string `json:"label,omitempty"`
+}
+
+// FactDiffRow records a single fact whose truth value differs between two aligned entities.
+type FactDiffRow struct {
+	EntityKind  string      `json:"entity_kind"`
+	EntityIndex int         `json:"entity_index"`
+	RightIndex  int         `json:"right_index,omitempty"`
+	Shifted     bool        `json:"shifted,omitempty"`
+	Fact        string      `json:"fact"`
+	Arg         string      `json:"arg,omitempty"`
+	Left        query.Truth `json:"left"`
+	Right       query.Truth `json:"right"`
+}
+
+// FactDiff compares two FactReports aligned structurally by entity kind, role, and shape.
+type FactDiff struct {
+	Left       string            `json:"left"`
+	Right      string            `json:"right"`
+	Alignments []EntityAlignment `json:"alignments,omitempty"`
+	Unmatched  []UnmatchedEntity `json:"unmatched,omitempty"`
+	Warnings   []string          `json:"warnings,omitempty"`
+	Diffs      []FactDiffRow     `json:"diffs"`
+}
+
+type inspectItem struct {
+	kind  string
+	index int
+	ref   string
+	label string
+	role  string
+	sig   string
+	span  graph.Span
+	node  *query.Node
+	raw   any
+	owner *graph.Operation
+}
+
+// InspectFacts evaluates registered facts on one declaration identified as PATH::TEST
+// using the production evaluator and full repository snapshot (including support files).
+func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactReport, error) {
+	filePath, testName, ok := strings.Cut(target, "::")
+	if !ok || filePath == "" || testName == "" {
+		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
+	}
+	filePath = filepath.ToSlash(filepath.Clean(filePath))
+
+	conventions := o.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := snap.finish(); err != nil {
+		return nil, err
+	}
+	if _, exists := snap.files[filePath]; !exists {
+		return nil, fmt.Errorf("file %q not found in tracked sources", filePath)
+	}
+
+	tests := snap.lower(filePath)
+	match := findTestByName(tests, testName)
+	if match == nil {
+		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)
+	}
+
+	reg := Registry()
+	a := newArena()
+	a.domains = fileDomains(tests)
+	a.tracked = snap.tracked
+	testNode := a.wrap(match)
+
+	rep := &FactReport{
+		Path:     filePath,
+		Test:     match.Name,
+		Language: match.Lang,
+		Span:     match.Span,
+	}
+	for _, u := range match.Unknowns {
+		rep.Unknowns = append(rep.Unknowns, UnknownEntry{
+			Reason: u.Reason,
+			Extent: u.Extent.String(),
+			Span:   u.Site,
+		})
+	}
+
+	// Collect all primary entities before evaluating facts so relational facts
+	// can evaluate against all target entities regardless of entityFilter.
+	var allItems []inspectItem
+	byKind := map[string][]inspectItem{}
+	register := func(item inspectItem) {
+		item.ref = fmt.Sprintf("%s#%d", item.kind, item.index)
+		allItems = append(allItems, item)
+		byKind[item.kind] = append(byKind[item.kind], item)
+	}
+
+	register(inspectItem{
+		kind:  "Test",
+		index: 0,
+		label: match.Name,
+		role:  "test",
+		sig:   match.Name,
+		span:  match.Span,
+		node:  testNode,
+		raw:   match,
+	})
+	for i, c := range match.Checks {
+		register(inspectItem{
+			kind:  "Check",
+			index: i,
+			label: clip(c.Expr),
+			role:  checkRole(c),
+			sig:   checkSignature(c),
+			span:  c.Span,
+			node:  a.wrap(c),
+			raw:   c,
+		})
+	}
+	for i, op := range match.Operations {
+		register(inspectItem{
+			kind:  "Operation",
+			index: i,
+			label: clip(op.Name),
+			role:  operationRole(op),
+			sig:   operationSignature(op),
+			span:  op.Span,
+			node:  a.wrap(op),
+			raw:   op,
+		})
+	}
+	for i, v := range match.Values {
+		register(inspectItem{
+			kind:  "Value",
+			index: i,
+			label: valueLabel(v),
+			role:  valueRole(match, v),
+			sig:   valueSignature(v),
+			span:  v.Span,
+			node:  a.wrap(v),
+			raw:   v,
+		})
+	}
+	for i, p := range modeledPaths(match) {
+		register(inspectItem{
+			kind:  "Path",
+			index: i,
+			label: pathLabel(i, p),
+			role:  pathRole(p),
+			sig:   pathSignature(p),
+			span:  pathSpan(match, p),
+			node:  a.wrap(p),
+			raw:   p,
+		})
+	}
+	for i, l := range match.Loops {
+		register(inspectItem{
+			kind:  "Loop",
+			index: i,
+			label: loopLabel(i, l),
+			role:  loopRole(l),
+			sig:   loopSignature(l),
+			span:  l.Span,
+			node:  a.wrap(l),
+			raw:   l,
+		})
+	}
+	seenEffects := map[*graph.Effect]bool{}
+	effectIdx := 0
+	addEffect := func(e *graph.Effect, owner *graph.Operation) {
+		if e == nil || seenEffects[e] {
+			return
+		}
+		seenEffects[e] = true
+		sp := e.Span
+		if sp.Line == 0 && owner != nil {
+			sp = owner.Span
+		}
+		register(inspectItem{
+			kind:  "Effect",
+			index: effectIdx,
+			label: effectLabel(e),
+			role:  e.Kind,
+			sig:   effectSignature(e, owner),
+			span:  sp,
+			node:  a.wrap(e),
+			raw:   e,
+			owner: owner,
+		})
+		effectIdx++
+	}
+	for _, op := range match.Operations {
+		for _, e := range op.Effects {
+			addEffect(e, op)
+		}
+		if op.Summary != nil {
+			for _, e := range op.Summary.Effects {
+				addEffect(e, op)
+			}
+		}
+	}
+	if coNodes, ok := testNode.Fields["constraints"].([]*node); ok {
+		for i, coNode := range coNodes {
+			co, ok := coNode.Data.(*constraintObservation)
+			if !ok || co == nil {
+				continue
+			}
+			sp := match.Span
+			if co.check != nil && co.check.Span.Line > 0 {
+				sp = co.check.Span
+			} else if co.operation != nil && co.operation.Span.Line > 0 {
+				sp = co.operation.Span
+			}
+			register(inspectItem{
+				kind:  "ConstraintObservation",
+				index: i,
+				label: constraintObservationLabel(co),
+				role:  co.kind,
+				sig:   constraintObservationSignature(co),
+				span:  sp,
+				node:  coNode,
+				raw:   co,
+				owner: co.operation,
+			})
+		}
+	}
+
+	valueRefByPtr := map[*graph.Value]string{}
+	for i, v := range match.Values {
+		valueRefByPtr[v] = fmt.Sprintf("Value#%d", i)
+	}
+
+	factNames := slices.Sorted(mapsKeys(reg.Facts))
+	for _, item := range allItems {
+		if entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
+			continue
+		}
+		var operands []string
+		if c, ok := item.raw.(*graph.Check); ok {
+			for _, opnd := range c.Operands {
+				if ref, exists := valueRefByPtr[opnd]; exists {
+					operands = append(operands, ref)
+				} else {
+					operands = append(operands, "")
+				}
+			}
+		}
+		ef := EntityFacts{
+			Kind:      item.kind,
+			Index:     item.index,
+			Label:     item.label,
+			Role:      item.role,
+			Signature: item.sig,
+			Operands:  operands,
+			Span:      item.span,
+			Unknowns:  attributeEntityUnknowns(a, match, item),
+		}
+		for _, fname := range factNames {
+			if factFilter != "" && fname != factFilter {
+				continue
+			}
+			sig := reg.Facts[fname]
+			if len(sig) == 0 || sig[0] != item.kind {
+				continue
+			}
+			switch len(sig) {
+			case 1:
+				tr := a.fact(fname, []any{item.node})
+				ef.Facts = append(ef.Facts, FactEntry{Name: fname, Truth: tr})
+			case 2:
+				if choices, ok := reg.Choices[sig[1]]; ok {
+					for _, ch := range choices {
+						tr := a.fact(fname, []any{item.node, ch})
+						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: ch, Truth: tr})
+					}
+				} else if targets, ok := byKind[sig[1]]; ok {
+					evaluated := 0
+					for _, tgt := range targets {
+						if evaluated >= maxFactCombinations {
+							ef.Truncated = true
+							ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+							rep.Truncated = true
+							rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, len(targets)))
+							break
+						}
+						tr := a.fact(fname, []any{item.node, tgt.node})
+						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref, Truth: tr})
+						evaluated++
+					}
+				}
+			case 3:
+				targets, ok1 := byKind[sig[1]]
+				if !ok1 {
+					continue
+				}
+				if choices, ok2 := reg.Choices[sig[2]]; ok2 {
+					evaluated := 0
+					total := len(targets) * len(choices)
+				choiceLoop:
+					for _, tgt := range targets {
+						for _, ch := range choices {
+							if evaluated >= maxFactCombinations {
+								ef.Truncated = true
+								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+								rep.Truncated = true
+								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
+								break choiceLoop
+							}
+							tr := a.fact(fname, []any{item.node, tgt.node, ch})
+							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref + ", " + ch, Truth: tr})
+							evaluated++
+						}
+					}
+				} else if targets2, ok2 := byKind[sig[2]]; ok2 {
+					evaluated := 0
+					total := len(targets) * len(targets2)
+				pairLoop:
+					for _, tgt1 := range targets {
+						for _, tgt2 := range targets2 {
+							if evaluated >= maxFactCombinations {
+								ef.Truncated = true
+								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+								rep.Truncated = true
+								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
+								break pairLoop
+							}
+							tr := a.fact(fname, []any{item.node, tgt1.node, tgt2.node})
+							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt1.ref + ", " + tgt2.ref, Truth: tr})
+							evaluated++
+						}
+					}
+				}
+			}
+		}
+		rep.Entities = append(rep.Entities, ef)
+	}
+	return rep, nil
+}
+
+func findTestByName(tests []*graph.Test, want string) *graph.Test {
+	counts := map[string]int{}
+	for _, t := range tests {
+		label := t.Name
+		if label == "" {
+			label = "anonymous"
+		}
+		counts[label]++
+		qualified := label
+		if counts[label] > 1 {
+			qualified = fmt.Sprintf("%s #%d", label, counts[label])
+		}
+		if t.Name == want || qualified == want {
+			return t
+		}
+	}
+	return nil
+}
+
+func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {
+	if len(match.Unknowns) == 0 {
+		return nil
+	}
+	var out []UnknownEntry
+	seen := map[UnknownEntry]bool{}
+	add := func(u *graph.Unknown) {
+		e := UnknownEntry{Reason: u.Reason, Extent: u.Extent.String(), Span: u.Site}
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	for _, u := range match.Unknowns {
+		switch v := item.raw.(type) {
+		case *graph.Test:
+			if u.Extent >= graph.ConstructExtent {
+				add(u)
+			}
+		case *graph.Operation:
+			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
+				add(u)
+			}
+		case *graph.Value:
+			if valueAffectedByUnknown(a, v, u) {
+				add(u)
+			}
+		case *graph.Check:
+			affected := u.Extent >= graph.ConstructExtent || (v.Kind == "condition" && u.Site == v.Span)
+			if !affected {
+				for _, opnd := range v.Operands {
+					if valueAffectedByUnknown(a, opnd, u) {
+						affected = true
+						break
+					}
+				}
+			}
+			if !affected {
+				for _, ctrl := range v.Controls {
+					if valueAffectedByUnknown(a, ctrl, u) {
+						affected = true
+						break
+					}
+				}
+			}
+			if affected {
+				add(u)
+			}
+		case *graph.Path:
+			if (u.Call != nil && slices.Contains(v.Assumptions, u.Call)) || (v.Unknown && u.Extent >= graph.ConstructExtent) {
+				add(u)
+			}
+		case *graph.Loop:
+			affected := u.Extent >= graph.ConstructExtent || valueAffectedByUnknown(a, v.Element, u) || valueAffectedByUnknown(a, v.Guard, u)
+			if !affected {
+				for _, c := range v.Checks {
+					for _, opnd := range c.Operands {
+						if valueAffectedByUnknown(a, opnd, u) {
+							affected = true
+							break
+						}
+					}
+				}
+			}
+			if affected {
+				add(u)
+			}
+		case *graph.Effect:
+			if (item.owner != nil && u.Call == item.owner) || valueAffectedByUnknown(a, v.Subject, u) || u.Extent == graph.DeclarationExtent {
+				add(u)
+			}
+		case *constraintObservation:
+			if (v.operation != nil && u.Call == v.operation) || valueAffectedByUnknown(a, v.result, u) || valueAffectedByUnknown(a, v.expected, u) || u.Extent >= graph.ConstructExtent {
+				add(u)
+			}
+		}
+	}
+	return out
+}
+
+func valueAffectedByUnknown(a *arena, v *graph.Value, u *graph.Unknown) bool {
+	if v == nil || u == nil {
+		return false
+	}
+	if slices.Contains(u.Reach, v) {
+		return true
+	}
+	if v.Origin != nil && u.Call != nil && v.Origin == u.Call {
+		return true
+	}
+	for _, r := range u.Reach {
+		if a.depends(v, r) == query.True {
+			return true
+		}
+	}
+	if u.Extent >= graph.ConstructExtent && v.Unknown {
+		return true
+	}
+	return false
+}
+
+func checkRole(c *graph.Check) string {
+	if c.Kind == "condition" {
+		return "condition"
+	}
+	return observationKind(c)
+}
+
+func checkSignature(c *graph.Check) string {
+	if len(c.Operands) == 0 {
+		return ""
+	}
+	return valueRootKey(c.Operands[0], 0)
+}
+
+func valueRootKey(v *graph.Value, depth int) string {
+	if v == nil || depth > 8 {
+		return ""
+	}
+	if v.Name != "" {
+		return "var:" + v.Name
+	}
+	if v.Origin != nil {
+		if s := operationSignature(v.Origin); s != "" {
+			return "origin:" + s
+		}
+	}
+	for _, d := range deps(v) {
+		if k := valueRootKey(d, depth+1); k != "" {
+			return k
+		}
+	}
+	return ""
+}
+
+func operationRole(op *graph.Operation) string {
+	if op.MockSetup {
+		return "mock_setup"
+	}
+	if op.Production {
+		return "production"
+	}
+	return "call"
+}
+
+func operationSignature(op *graph.Operation) string {
+	if op.Target != "" {
+		return op.Target
+	}
+	return op.Name
+}
+
+func valueLabel(v *graph.Value) string {
+	if v.Raw != "" {
+		return clip(v.Raw)
+	}
+	if v.Name != "" {
+		return clip(v.Name)
+	}
+	return v.Kind
+}
+
+func valueRole(t *graph.Test, v *graph.Value) string {
+	if slices.Contains(t.Parameters, v) {
+		return "parameter"
+	}
+	if v.Origin != nil {
+		return "result"
+	}
+	for _, c := range t.Checks {
+		if len(c.Operands) > 0 && c.Operands[0] == v {
+			return "subject"
+		}
+		if len(c.Operands) > 1 && c.Operands[1] == v {
+			return "expected"
+		}
+	}
+	for _, op := range t.Operations {
+		if slices.Contains(op.Arguments, v) {
+			return "argument"
+		}
+	}
+	if _, ok := literal(v); ok {
+		return "literal"
+	}
+	return v.Kind
+}
+
+func valueSignature(v *graph.Value) string {
+	var parts []string
+	if v.Name != "" {
+		parts = append(parts, "name="+v.Name)
+	}
+	if v.Origin != nil {
+		if s := operationSignature(v.Origin); s != "" {
+			parts = append(parts, "origin="+s)
+		}
+	}
+	if len(parts) == 0 && v.Kind != "" {
+		parts = append(parts, "kind="+v.Kind)
+	}
+	return strings.Join(parts, ";")
+}
+
+func pathLabel(i int, p *graph.Path) string {
+	if p.Guard != nil && p.Guard.Raw != "" {
+		return fmt.Sprintf("path#%d(%s)", i, clip(p.Guard.Raw))
+	}
+	return fmt.Sprintf("path#%d", i)
+}
+
+func pathRole(p *graph.Path) string {
+	switch {
+	case p.CaughtFailure:
+		return "caught_failure"
+	case p.HandlerPath:
+		return "handler_path"
+	case p.EarlyReturn:
+		return "early_return"
+	case p.Conditional:
+		return "conditional"
+	case p.Successful:
+		return "successful"
+	default:
+		return "path"
+	}
+}
+
+func pathSignature(p *graph.Path) string {
+	if p.Guard != nil && p.Guard.Raw != "" {
+		return pathRole(p) + ":" + clip(p.Guard.Raw)
+	}
+	return pathRole(p)
+}
+
+func pathSpan(t *graph.Test, p *graph.Path) graph.Span {
+	if len(p.Steps) > 0 {
+		return p.Steps[0]
+	}
+	return t.Span
+}
+
+func loopLabel(i int, l *graph.Loop) string {
+	if l.Element != nil && l.Element.Name != "" {
+		return fmt.Sprintf("loop#%d(%s)", i, clip(l.Element.Name))
+	}
+	return fmt.Sprintf("loop#%d", i)
+}
+
+func loopRole(l *graph.Loop) string {
+	if l.Items {
+		return "items"
+	}
+	return "loop"
+}
+
+func loopSignature(l *graph.Loop) string {
+	if l.Element != nil {
+		return valueRootKey(l.Element, 0)
+	}
+	return ""
+}
+
+func effectLabel(e *graph.Effect) string {
+	if e.Subject != nil && valueLabel(e.Subject) != "" {
+		return fmt.Sprintf("%s(%s)", e.Kind, valueLabel(e.Subject))
+	}
+	return e.Kind
+}
+
+func effectSignature(e *graph.Effect, owner *graph.Operation) string {
+	var parts []string
+	if e.Kind != "" {
+		parts = append(parts, "kind="+e.Kind)
+	}
+	if e.Subject != nil {
+		if k := valueRootKey(e.Subject, 0); k != "" {
+			parts = append(parts, "subject="+k)
+		}
+	}
+	if owner != nil {
+		if s := operationSignature(owner); s != "" {
+			parts = append(parts, "op="+s)
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
+func constraintObservationLabel(co *constraintObservation) string {
+	if co.check != nil && co.check.Expr != "" {
+		return clip(co.check.Expr)
+	}
+	if co.result != nil {
+		return fmt.Sprintf("%s(%s)", co.kind, valueLabel(co.result))
+	}
+	return co.kind
+}
+
+func constraintObservationSignature(co *constraintObservation) string {
+	var parts []string
+	if co.operation != nil {
+		if s := operationSignature(co.operation); s != "" {
+			parts = append(parts, "op="+s)
+		}
+	}
+	if co.result != nil {
+		if k := valueRootKey(co.result, 0); k != "" {
+			parts = append(parts, "res="+k)
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
+// DiffFacts aligns entities of two FactReports structurally by kind, role, and
+// operand/origin shape, reporting unmatched entities, shifted roles, and every
+// fact whose truth value differs (with unknown counted as a value).
+func DiffFacts(left, right *FactReport) *FactDiff {
+	out := &FactDiff{
+		Left:  left.Path + "::" + left.Test,
+		Right: right.Path + "::" + right.Test,
+	}
+
+	groupByKind := func(rep *FactReport) map[string][]EntityFacts {
+		m := map[string][]EntityFacts{}
+		for _, e := range rep.Entities {
+			m[e.Kind] = append(m[e.Kind], e)
+		}
+		return m
+	}
+	lg := groupByKind(left)
+	rg := groupByKind(right)
+
+	type alignedPair struct {
+		left  EntityFacts
+		right EntityFacts
+	}
+	var pairs []alignedPair
+	alignedLeftOfRight := map[string]string{} // rightRef -> leftRef
+	alignedRightOfLeft := map[string]string{} // leftRef -> rightRef
+	alignedOpSigs := map[string]bool{}
+	alignedValSigs := map[string]bool{}
+
+	recordPair := func(l, r EntityFacts) {
+		lref := fmt.Sprintf("%s#%d", l.Kind, l.Index)
+		rref := fmt.Sprintf("%s#%d", r.Kind, r.Index)
+		alignedLeftOfRight[rref] = lref
+		alignedRightOfLeft[lref] = rref
+		pairs = append(pairs, alignedPair{left: l, right: r})
+		shifted := l.Index != r.Index
+		out.Alignments = append(out.Alignments, EntityAlignment{
+			Kind:       l.Kind,
+			LeftIndex:  l.Index,
+			RightIndex: r.Index,
+			LeftLabel:  l.Label,
+			RightLabel: r.Label,
+			Shifted:    shifted,
+		})
+		if shifted {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+		}
+		if l.Kind == "Operation" && l.Signature != "" {
+			alignedOpSigs[l.Signature] = true
+		}
+		if l.Kind == "Value" && l.Signature != "" {
+			alignedValSigs[l.Signature] = true
+		}
+	}
+
+	type matchCandidate struct {
+		li, ri int
+		score  int
+		dist   int
+	}
+	matchKind := func(kind string, minScore int, scoreFn func(l, r EntityFacts) int) (unmatchedL, unmatchedR []EntityFacts) {
+		ls := lg[kind]
+		rs := rg[kind]
+		var cands []matchCandidate
+		for li, l := range ls {
+			for ri, r := range rs {
+				sc := scoreFn(l, r)
+				if sc >= minScore {
+					d := l.Index - r.Index
+					if d < 0 {
+						d = -d
+					}
+					cands = append(cands, matchCandidate{li: li, ri: ri, score: sc, dist: d})
+				}
+			}
+		}
+		slices.SortFunc(cands, func(a, b matchCandidate) int {
+			if a.score != b.score {
+				return b.score - a.score
+			}
+			if a.dist != b.dist {
+				return a.dist - b.dist
+			}
+			if a.li != b.li {
+				return a.li - b.li
+			}
+			return a.ri - b.ri
+		})
+		usedL := make([]bool, len(ls))
+		usedR := make([]bool, len(rs))
+		for _, c := range cands {
+			if usedL[c.li] || usedR[c.ri] {
+				continue
+			}
+			usedL[c.li] = true
+			usedR[c.ri] = true
+			recordPair(ls[c.li], rs[c.ri])
+		}
+		for i, l := range ls {
+			if !usedL[i] {
+				unmatchedL = append(unmatchedL, l)
+			}
+		}
+		for i, r := range rs {
+			if !usedR[i] {
+				unmatchedR = append(unmatchedR, r)
+			}
+		}
+		return unmatchedL, unmatchedR
+	}
+
+	recordUnmatched := func(kind string, ul, ur []EntityFacts) {
+		for _, l := range ul {
+			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "left", Kind: kind, Index: l.Index, Label: l.Label})
+		}
+		for _, r := range ur {
+			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "right", Kind: kind, Index: r.Index, Label: r.Label})
+		}
+		if len(ul) > 0 || len(ur) > 0 {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment warning: unmatched %s entities (%d left, %d right)", kind, len(ul), len(ur)))
+		}
+	}
+
+	// 1. Test (always align singleton Test#0 <-> Test#0).
+	if len(lg["Test"]) > 0 && len(rg["Test"]) > 0 {
+		recordPair(lg["Test"][0], rg["Test"][0])
+	}
+
+	// 2. Operation: align by target/name signature and label.
+	uOpL, uOpR := matchKind("Operation", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Operation", uOpL, uOpR)
+
+	// 3. Value (Pass 1): align by variable name, aligned origin, or exact label.
+	uValL, uValR := matchKind("Value", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature && !strings.HasPrefix(l.Signature, "kind=") {
+			sc += 8
+		}
+		ln, lo := sigToken(l.Signature, "name="), sigToken(l.Signature, "origin=")
+		rn, ro := sigToken(r.Signature, "name="), sigToken(r.Signature, "origin=")
+		if ln != "" && ln == rn {
+			sc += 5
+		}
+		if lo != "" && lo == ro {
+			sc += 5
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role && l.Role != "literal" {
+			sc += 2
+		}
+		return sc
+	})
+
+	sharedContext := len(alignedOpSigs) > 0 || len(alignedValSigs) > 0 || (len(lg["Operation"]) == 0 && len(rg["Operation"]) == 0 && len(lg["Value"]) > 0 && len(rg["Value"]) > 0 && len(pairs) > 1)
+
+	// 4. Check: align by exact expression, aligned subject/operation relation, or subject root.
+	uChkL, uChkR := matchKind("Check", 5, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Label != "" && l.Label == r.Label {
+			sc += 10
+		}
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 6
+		}
+		if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
+			sc += 5
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	// Fallback: if both tests share aligned setup (operations/values) and have a
+	// single remaining check on each side (e.g., assert True vs assert x == 1),
+	// align them so the diff surfaces the weak-vs-strong check contrast.
+	if sharedContext && len(uChkL) == 1 && len(uChkR) == 1 {
+		recordPair(uChkL[0], uChkR[0])
+		uChkL, uChkR = nil, nil
+	}
+	recordUnmatched("Check", uChkL, uChkR)
+
+	// 4b. Value (Pass 2): align unmatched operand Values only when aligned Checks
+	// induce a strictly unique 1-to-1 correspondence across all aligned slots.
+	if len(uValL) > 0 && len(uValR) > 0 {
+		uValLByRef := make(map[string]EntityFacts, len(uValL))
+		for _, v := range uValL {
+			uValLByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		uValRByRef := make(map[string]EntityFacts, len(uValR))
+		for _, v := range uValR {
+			uValRByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		rightCands := map[string]map[string]bool{}
+		leftCands := map[string]map[string]bool{}
+		for _, p := range pairs {
+			if p.left.Kind != "Check" || len(p.left.Operands) == 0 || len(p.left.Operands) != len(p.right.Operands) {
+				continue
+			}
+			for slot := range p.left.Operands {
+				lref := p.left.Operands[slot]
+				rref := p.right.Operands[slot]
+				if lref == "" || rref == "" {
+					continue
+				}
+				if _, alreadyL := alignedRightOfLeft[lref]; alreadyL {
+					continue
+				}
+				if _, alreadyR := alignedLeftOfRight[rref]; alreadyR {
+					continue
+				}
+				if _, okL := uValLByRef[lref]; !okL {
+					continue
+				}
+				if _, okR := uValRByRef[rref]; !okR {
+					continue
+				}
+				if rightCands[lref] == nil {
+					rightCands[lref] = map[string]bool{}
+				}
+				rightCands[lref][rref] = true
+				if leftCands[rref] == nil {
+					leftCands[rref] = map[string]bool{}
+				}
+				leftCands[rref][lref] = true
+			}
+		}
+		ambiguousSlots := false
+		for _, v := range uValL {
+			lref := fmt.Sprintf("Value#%d", v.Index)
+			rc := rightCands[lref]
+			if len(rc) == 0 {
+				continue
+			}
+			if len(rc) > 1 {
+				ambiguousSlots = true
+				continue
+			}
+			var rref string
+			for k := range rc {
+				rref = k
+			}
+			if len(leftCands[rref]) != 1 {
+				ambiguousSlots = true
+				continue
+			}
+			recordPair(uValLByRef[lref], uValRByRef[rref])
+			delete(uValLByRef, lref)
+			delete(uValRByRef, rref)
+		}
+		if ambiguousSlots {
+			out.Warnings = append(out.Warnings, "alignment warning: ambiguous operand-slot correspondence left unmatched")
+		}
+		var remL, remR []EntityFacts
+		for _, v := range uValL {
+			if _, still := uValLByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remL = append(remL, v)
+			}
+		}
+		for _, v := range uValR {
+			if _, still := uValRByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remR = append(remR, v)
+			}
+		}
+		uValL, uValR = remL, remR
+	}
+	recordUnmatched("Value", uValL, uValR)
+
+	nonTestAligned := 0
+	for _, a := range out.Alignments {
+		if a.Kind != "Test" {
+			nonTestAligned++
+		}
+	}
+
+	// 5. ConstraintObservation, Effect, Loop, Path.
+	uCoL, uCoR := matchKind("ConstraintObservation", 6, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("ConstraintObservation", uCoL, uCoR)
+
+	uEffL, uEffR := matchKind("Effect", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Effect", uEffL, uEffR)
+
+	uLoopL, uLoopR := matchKind("Loop", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 6
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	if nonTestAligned > 0 && len(uLoopL) == 1 && len(uLoopR) == 1 {
+		recordPair(uLoopL[0], uLoopR[0])
+		uLoopL, uLoopR = nil, nil
+	}
+	recordUnmatched("Loop", uLoopL, uLoopR)
+
+	// Only align paths if the two tests share at least one aligned non-Test entity
+	// (or neither test has any operations/values/checks at all).
+	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(rg["Operation"])+len(rg["Value"])+len(rg["Check"]) > 0
+	if !hasBody || nonTestAligned > 0 {
+		uPathL, uPathR := matchKind("Path", 4, func(l, r EntityFacts) int {
+			sc := 0
+			if l.Signature != "" && l.Signature == r.Signature {
+				sc += 4
+			}
+			if l.Role != "" && l.Role == r.Role {
+				sc += 2
+			}
+			return sc
+		})
+		recordUnmatched("Path", uPathL, uPathR)
+	} else {
+		recordUnmatched("Path", lg["Path"], rg["Path"])
+	}
+
+	if hasBody && nonTestAligned == 0 {
+		out.Warnings = append(out.Warnings, "alignment warning: tests appear structurally unrelated (0 aligned entities)")
+	}
+
+	if left.Truncated || right.Truncated {
+		out.Warnings = append(out.Warnings, "alignment warning: fact comparison is incomplete because one or both reports were truncated")
+	}
+
+	// Sort alignments deterministically for stable diff output.
+	slices.SortFunc(pairs, func(a, b alignedPair) int {
+		if a.left.Kind != b.left.Kind {
+			return strings.Compare(a.left.Kind, b.left.Kind)
+		}
+		if a.left.Index != b.left.Index {
+			return a.left.Index - b.left.Index
+		}
+		return a.right.Index - b.right.Index
+	})
+
+	for _, p := range pairs {
+		le, re := p.left, p.right
+		lf := indexFactEntries(le.Facts, nil)
+		rf := indexFactEntries(re.Facts, alignedLeftOfRight)
+		fkeys := map[string]bool{}
+		for fk := range lf {
+			fkeys[fk] = true
+		}
+		for fk := range rf {
+			fkeys[fk] = true
+		}
+		for _, fk := range slices.Sorted(mapsKeys(fkeys)) {
+			lt, lok := lf[fk]
+			if !lok {
+				lt = TruthAbsent
+			}
+			rt, rok := rf[fk]
+			if !rok {
+				rt = TruthAbsent
+			}
+			if lt != rt {
+				fname, farg, _ := strings.Cut(fk, "\x00")
+				row := FactDiffRow{
+					EntityKind:  le.Kind,
+					EntityIndex: le.Index,
+					Fact:        fname,
+					Arg:         farg,
+					Left:        lt,
+					Right:       rt,
+				}
+				if le.Index != re.Index {
+					row.RightIndex = re.Index
+					row.Shifted = true
+				}
+				out.Diffs = append(out.Diffs, row)
+			}
+		}
+	}
+	return out
+}
+
+func sigToken(sig, prefix string) string {
+	for _, part := range strings.Split(sig, ";") {
+		if v, ok := strings.CutPrefix(part, prefix); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
+	lTargets := map[string]bool{}
+	for _, f := range l.Facts {
+		if f.Truth != query.True || f.Arg == "" {
+			continue
+		}
+		if mapped, ok := alignedRightOfLeft[f.Arg]; ok {
+			lTargets[mapped] = true
+		}
+	}
+	for _, f := range r.Facts {
+		if f.Truth == query.True && lTargets[f.Arg] {
+			return true
+		}
+	}
+	return false
+}
+
+func indexFactEntries(entries []FactEntry, remap map[string]string) map[string]query.Truth {
+	m := make(map[string]query.Truth, len(entries))
+	for _, e := range entries {
+		arg := canonicalizeArg(e.Arg, remap)
+		m[e.Name+"\x00"+arg] = e.Truth
+	}
+	return m
+}
+
+func canonicalizeArg(arg string, remap map[string]string) string {
+	if arg == "" || len(remap) == 0 {
+		return arg
+	}
+	if mapped, ok := remap[arg]; ok {
+		return mapped
+	}
+	if strings.Contains(arg, ", ") {
+		parts := strings.Split(arg, ", ")
+		changed := false
+		for i, p := range parts {
+			if mapped, ok := remap[p]; ok {
+				parts[i] = mapped
+				changed = true
+			}
+		}
+		if changed {
+			return strings.Join(parts, ", ")
+		}
+	}
+	return arg
+}
+
+func mapsKeys[V any](m map[string]V) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
