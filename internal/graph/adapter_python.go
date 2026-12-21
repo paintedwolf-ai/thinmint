@@ -425,9 +425,5 @@ func pythonAdapter() *adapter {
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == source
 		},
-
-		nullableLookup: func(v *Value) bool {
-			return strings.HasSuffix(v.Name, ".get")
-		},
 	}
 }

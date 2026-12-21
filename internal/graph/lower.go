@@ -276,8 +276,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.args[0].ctorType = typ
 			}
 		}
-		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
-			e.args[0].typ = "text"
+		if len(e.args) == 1 {
+			if isStandardTextType(u.lang, typ) {
+				e.args[0].typ = "text"
+			} else if isStandardCollectionType(u.lang, typ) {
+				e.args[0].typ = "collection"
+			}
 		}
 	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")

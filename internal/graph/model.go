@@ -57,6 +57,24 @@ type Check struct {
 	Original            []string
 }
 
+// LookupKind classifies whether a call has proven nullable-lookup semantics.
+type LookupKind uint8
+
+const (
+	LookupNone LookupKind = iota
+	LookupNullable
+	LookupUnknown
+)
+
+// SizeKind classifies whether an expression has proven standard size semantics.
+type SizeKind uint8
+
+const (
+	SizeNone SizeKind = iota
+	SizeStandard
+	SizeUnknown
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
@@ -69,6 +87,8 @@ type Value struct {
 	addressed      *Value
 	testingHandle  bool
 	ShapeKind      ShapeKind
+	LookupKind     LookupKind
+	SizeKind       SizeKind
 	MemberCall     bool
 	textView       bool
 	epoch          int

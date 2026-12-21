@@ -216,6 +216,7 @@ func (f *frame) resolve(x term) *Value {
 			}
 		}
 	}
+	f.classifyValueSemantics(v, x)
 	propagateReads(v)
 	return f.add(v)
 }
