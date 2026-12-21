@@ -3310,7 +3310,7 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: ef_test.rs:2
+    span: ef_test.rs:3
     witness_type: "source_span"
     witness_value: "make_item"
     files:

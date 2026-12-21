@@ -346,12 +346,34 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	subjMixed := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	elem0 := &graph.Value{Kind: "index", Raw: "items[0]", Deps: []*graph.Value{subjMixed}}
 	strA := &graph.Value{Kind: "text", Raw: `"a"`, Type: "text"}
-	testMixed := &graph.Test{Checks: []*graph.Check{
-		makeSizeCheck(subjMixed, "equal", "2"),
-		{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testMixed, subjMixed); ok {
+	testMixed := &graph.Test{
+		Values: []*graph.Value{subjMixed, elem0, strA},
+		Flows:  []*graph.FlowEdge{{From: subjMixed, To: elem0, Kind: "def_use"}},
+		Checks: []*graph.Check{
+			makeSizeCheck(subjMixed, "equal", "2"),
+			{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
+		},
+	}
+	aMixed := newArena()
+	aMixed.wrap(testMixed)
+	if got, ok := replayAlternativeForSubject(aMixed, testMixed, subjMixed); ok {
 		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
+	}
+
+	// Paired flow control: an ignored argument (present in Args, absent from
+	// Test.Flows) must NOT establish a return dependency in flowClosure.depends.
+	ignoredArg := &graph.Value{Kind: "call", Name: "secret", Type: "text"}
+	constRet := &graph.Value{Kind: "call", Name: "constant_fn", Type: "number", Args: []*graph.Value{ignoredArg}}
+	otherSrc := &graph.Value{Kind: "number", Raw: "1", Type: "number"}
+	otherDst := &graph.Value{Kind: "number", Raw: "2", Type: "number"}
+	testIgnored := &graph.Test{
+		Values: []*graph.Value{ignoredArg, constRet, otherSrc, otherDst},
+		Flows:  []*graph.FlowEdge{{From: otherSrc, To: otherDst, Kind: "def_use"}},
+	}
+	aIgnored := newArena()
+	aIgnored.wrap(testIgnored)
+	if got := aIgnored.depends(constRet, ignoredArg); got != query.False {
+		t.Fatalf("ignored argument in Args without FlowEdge must not establish dependency, got %v", got)
 	}
 
 	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.

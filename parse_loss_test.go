@@ -4,10 +4,29 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
+
+var (
+	testBundledOnce sync.Once
+	testBundledPlan *query.Plan
+	testBundledErr  error
+)
+
+func bundledPlanForTests(t *testing.T) *query.Plan {
+	t.Helper()
+	testBundledOnce.Do(func() {
+		testBundledPlan, testBundledErr = compile("", false)
+	})
+	if testBundledErr != nil {
+		t.Fatal(testBundledErr)
+	}
+	return testBundledPlan
+}
 
 // lossScan scans the working files (against base when given) and returns the
 // report with per-declaration diagnostics. One and six workers must agree.
@@ -17,10 +36,7 @@ func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 		base = map[string]string{"README": "fixture\n"}
 	}
 	scanRevisions(t, base, working)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	var reports []*engine.Report
 	for _, workers := range []int{1, 6} {
 		o := engine.Options{Diagnostics: true, Severity: "low", Workers: workers}
