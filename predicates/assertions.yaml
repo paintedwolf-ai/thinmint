@@ -120,6 +120,8 @@ predicates:
     - all:
       - fact: [check_operator, c, constant]
       - fact: [single_operand, c]
+      - fact: [boolean, c.subject]
+      - fact: [literal, c.subject]
       - not:
           fact: [true_literal, c.subject]
       - fact: [check_variant, c, negated]

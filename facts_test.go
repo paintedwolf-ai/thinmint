@@ -1153,7 +1153,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Constant check always passes.
     advice: Assert a computed result.
@@ -1310,7 +1310,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1361,7 +1361,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1474,7 +1474,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1530,7 +1530,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.

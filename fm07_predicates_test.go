@@ -141,32 +141,47 @@ class T(unittest.TestCase):
 		}
 	})
 
-	t.Run("check.positive_constant witness preserved without derivable-op dispatch", func(t *testing.T) {
+	t.Run("check.positive_constant witness preserved and negated branch requires boolean literal", func(t *testing.T) {
 		files := map[string]string{
 			"test_const.py": `def test_always_true():
     assert True
+
+def test_negated_false():
+    assert not False
+
+def test_negated_non_boolean():
+    assert not 1
+
+def test_negated_unresolved():
+    assert not unknown_flag()
 
 def test_real_check():
     assert compute(1) == 2
 `,
 		}
 		rep := scanTempFiles(t, files, "T405")
-		var sawPositive, sawReal bool
+		fired := map[string]bool{}
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
-				if f.Rule.ID == "T405" && g.Test == "test_always_true" {
-					sawPositive = true
-					if f.Witness == nil || f.Witness.Value == "" {
+				if f.Rule.ID == "T405" {
+					fired[g.Test] = true
+					if g.Test == "test_always_true" && (f.Witness == nil || f.Witness.Value == "") {
 						t.Errorf("expected non-empty T405 witness from primitive proof steps, got %+v", f.Witness)
 					}
 				}
-				if f.Rule.ID == "T405" && g.Test == "test_real_check" {
-					sawReal = true
-				}
 			}
 		}
-		if !sawPositive || sawReal {
-			t.Errorf("T405 positive=%v real=%v, want true/false", sawPositive, sawReal)
+		if !fired["test_always_true"] {
+			t.Errorf("expected T405 on assert True, got %v", fired)
+		}
+		if fired["test_negated_non_boolean"] {
+			t.Errorf("negated non-boolean literal (assert not 1) must NOT fire T405, got %v", fired)
+		}
+		if fired["test_negated_unresolved"] {
+			t.Errorf("negated unresolved call must abstain and NOT fire T405, got %v", fired)
+		}
+		if fired["test_real_check"] {
+			t.Errorf("real check must NOT fire T405, got %v", fired)
 		}
 	})
 
