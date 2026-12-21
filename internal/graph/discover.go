@@ -69,14 +69,18 @@ type builder struct {
 	goPackages           map[string]string
 	wrappers             map[string]rustForward
 	source
-	tests             bool
-	scope             string
-	result            []unit
-	shadow            map[string]bool
-	count             int
-	inKnownSetupHook  bool
-	inExpectedFailure bool
-	usedLocals        map[string]bool
+	tests              bool
+	scope              string
+	result             []unit
+	shadow             map[string]bool
+	count              int
+	inKnownSetupHook   bool
+	inExpectedFailure  bool
+	usedLocals         map[string]bool
+	goSyncVars         map[string]string
+	webAsyncFuncs      map[string]bool
+	webShadowedGlobals map[string]bool
+	webPromiseVars     map[string]bool
 }
 
 func (s source) discover(root *node) []unit {
@@ -167,12 +171,24 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, prevAssigned, prevUsed, count := b.shadow, b.pyAssigned, b.usedLocals, b.count
+	prev, prevAssigned, prevUsed, prevGoSync, prevWebProm, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncVars, b.webPromiseVars, b.count
 	b.count = 0
 	if test {
 		b.usedLocals = b.usedLocalNames(body)
+		if b.lang == "go" {
+			b.goSyncVars = b.collectGoSyncVars(body)
+		} else {
+			b.goSyncVars = nil
+		}
+		if b.bindings != nil && b.bindings.web != nil {
+			b.webPromiseVars = b.collectWebPromiseVars(&u, body)
+		} else {
+			b.webPromiseVars = nil
+		}
 	} else {
 		b.usedLocals = nil
+		b.goSyncVars = nil
+		b.webPromiseVars = nil
 	}
 	if test {
 		fn := field(n, "function")
@@ -266,6 +282,9 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 			bodyEvents = b.block(&u, body, 0)
 		}
 		b.receiver, b.targetReceiver = prevRecv, prevTarget
+		if test && b.lang == "go" && len(b.goSyncVars) > 0 {
+			tagGoSettleEvents(bodyEvents, b.goSyncVars)
+		}
 		if test && b.adapter.postLowerTest != nil {
 			bodyEvents = b.adapter.postLowerTest(b, &u, n, &setup, bodyEvents)
 		}
@@ -300,7 +319,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.pyAssigned, b.usedLocals, b.count = prev, prevAssigned, prevUsed, count
+	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncVars, b.webPromiseVars, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevWebProm, count
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

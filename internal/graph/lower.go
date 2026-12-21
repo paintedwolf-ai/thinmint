@@ -711,6 +711,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
+		if b.lang == "go" {
+			if ev, ok := b.goErrgroupGo(n, sub); ok {
+				return ev
+			}
+		}
 		if b.adapter.importedCall != nil {
 			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
 				for _, ev := range evs {
@@ -848,7 +853,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "unary_expression":
-		if b.lang == "go" && strings.HasPrefix(strings.TrimSpace(b.text(n)), "<-") {
+		if b.lang == "go" && goIsReceiveExpr(b.source, n) {
 			return []event{{op: "eval", at: at, args: []term{b.term(n, 0)}}}
 		}
 		return nil

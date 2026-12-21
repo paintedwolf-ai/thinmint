@@ -138,6 +138,10 @@ import (
 	"testing"
 )
 
+type customWaiter struct{}
+func (c *customWaiter) Done() {}
+func (c *customWaiter) Wait() {}
+
 func TestUnsettledGoroutine(t *testing.T) {
 	go func() {
 		if f(1) != 3 {
@@ -157,6 +161,64 @@ func TestSettledGoroutine(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestTwoGoroutinesOneJoined(t *testing.T) {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if f(1) != 3 {
+			t.Errorf("joined")
+		}
+	}()
+	go func() {
+		if f(2) != 4 {
+			t.Errorf("unjoined")
+		}
+	}()
+	wg.Wait()
+}
+
+func TestUnrelatedWaitGroupDoesNotSettle(t *testing.T) {
+	var wg1, wg2 sync.WaitGroup
+	wg1.Add(1)
+	go func() {
+		defer wg1.Done()
+		if f(1) != 3 {
+			t.Errorf("bad")
+		}
+	}()
+	wg2.Wait()
+}
+
+func TestCustomWaitDoesNotSettle(t *testing.T) {
+	var wg customWaiter
+	go func() {
+		defer wg.Done()
+		if f(1) != 3 {
+			t.Errorf("bad")
+		}
+	}()
+	wg.Wait()
+}
+
+func TestMatchedAndUnrelatedChannel(t *testing.T) {
+	done := make(chan struct{})
+	other := make(chan struct{})
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("matched")
+		}
+		close(done)
+	}()
+	go func() {
+		if f(2) != 4 {
+			t.Errorf("unmatched")
+		}
+		close(other)
+	}()
+	<-done
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -171,11 +233,46 @@ func TestSettledGoroutine(t *testing.T) {
 	if settled == nil || len(settled.Checks) != 1 || settled.IsUnsettled(settled.Checks[0]) {
 		t.Fatalf("expected settled goroutine check after wg.Wait(), got %+v", settled)
 	}
+	two := goByName["TestTwoGoroutinesOneJoined"]
+	if two == nil || len(two.Checks) != 2 {
+		t.Fatalf("expected 2 checks in TestTwoGoroutinesOneJoined, got %+v", two)
+	}
+	if two.IsUnsettled(two.Checks[0]) || !two.IsUnsettled(two.Checks[1]) {
+		t.Fatalf("expected first goroutine settled and second unsettled, got [0]=%v [1]=%v", two.IsUnsettled(two.Checks[0]), two.IsUnsettled(two.Checks[1]))
+	}
+	for _, name := range []string{"TestUnrelatedWaitGroupDoesNotSettle", "TestCustomWaitDoesNotSettle"} {
+		u := goByName[name]
+		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
+			t.Fatalf("%s: expected check to remain unsettled, got %+v", name, u)
+		}
+	}
+	chTest := goByName["TestMatchedAndUnrelatedChannel"]
+	if chTest == nil || len(chTest.Checks) != 2 {
+		t.Fatalf("expected 2 checks in TestMatchedAndUnrelatedChannel, got %+v", chTest)
+	}
+	if chTest.IsUnsettled(chTest.Checks[0]) || !chTest.IsUnsettled(chTest.Checks[1]) {
+		t.Fatalf("expected matched channel goroutine settled and other unsettled, got [0]=%v [1]=%v", chTest.IsUnsettled(chTest.Checks[0]), chTest.IsUnsettled(chTest.Checks[1]))
+	}
 
 	webTests := withTables(t, fw.Builtin(), map[string]string{
 		"detached.test.js": `
+async function loadAsync(x) { return x; }
+
 test("unawaited then", () => {
   fetch(1).then((x) => { expect(x).toBe(3); });
+});
+
+test("unawaited promise resolve", () => {
+  Promise.resolve(1).then((x) => { expect(x).toBe(3); });
+});
+
+test("unawaited async fn", () => {
+  loadAsync(1).then((x) => { expect(x).toBe(3); });
+});
+
+test("sync custom thenable", () => {
+  const obj = { then(cb) { cb(3); } };
+  obj.then((x) => { expect(x).toBe(3); });
 });
 
 test("unawaited resolves", () => {
@@ -191,10 +288,19 @@ test("awaited resolves", async () => {
 	for _, u := range webTests {
 		webByName[u.Name] = u
 	}
-	for _, name := range []string{"unawaited then", "unawaited resolves"} {
+	for _, name := range []string{"unawaited then", "unawaited promise resolve", "unawaited async fn", "unawaited resolves"} {
 		u := webByName[name]
 		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
 			t.Fatalf("%s: expected unsettled check via detached region, got %+v", name, u)
+		}
+	}
+	syncThen := webByName["sync custom thenable"]
+	if syncThen == nil {
+		t.Fatal("missing sync custom thenable test")
+	}
+	for _, c := range syncThen.Checks {
+		if syncThen.IsUnsettled(c) {
+			t.Fatalf("sync custom thenable unexpectedly marked check unsettled: %+v", c)
 		}
 	}
 	awaited := webByName["awaited resolves"]

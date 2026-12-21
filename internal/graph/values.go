@@ -703,8 +703,8 @@ func (f *frame) run(events []event) {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
 		}
-		if isGoSettleEvent(e) {
-			settleDetachedSteps(f.steps, "goroutine")
+		if e.op != "region" && len(e.settleKeys) > 0 {
+			settleDetachedSteps(f.steps, "goroutine", e.settleKeys)
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -890,7 +890,7 @@ func (f *frame) run(events []event) {
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
-			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys})
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)
@@ -966,21 +966,30 @@ func (f *frame) recordIdleChecks(events []event) {
 	}
 }
 
-func settleDetachedSteps(steps []instruction, variant string) {
+func settleDetachedSteps(steps []instruction, variant string, keys []string) {
 	for i := range steps {
-		if steps[i].op == "detached" && steps[i].expr == variant {
+		if steps[i].op == "detached" && steps[i].expr == variant && sharesSettleKey(steps[i].settleKeys, keys) {
 			steps[i].settled = true
 		}
 		if len(steps[i].body) > 0 {
-			settleDetachedSteps(steps[i].body, variant)
+			settleDetachedSteps(steps[i].body, variant, keys)
 		}
 		if len(steps[i].other) > 0 {
-			settleDetachedSteps(steps[i].other, variant)
+			settleDetachedSteps(steps[i].other, variant, keys)
 		}
 		if len(steps[i].cleanup) > 0 {
-			settleDetachedSteps(steps[i].cleanup, variant)
+			settleDetachedSteps(steps[i].cleanup, variant, keys)
 		}
 	}
+}
+
+func sharesSettleKey(a, b []string) bool {
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *frame) callShape(v *Value, x term, discarded bool) *CallShape {

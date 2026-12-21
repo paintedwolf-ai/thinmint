@@ -7,6 +7,7 @@ type event struct {
 	op, name, expr, variant string
 	args                    []term
 	names                   []string
+	settleKeys              []string
 	body, other, cleanup    []event
 	declare, fatal, hasMsg  bool
 	msg                     term

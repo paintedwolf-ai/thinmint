@@ -22,6 +22,7 @@ type instruction struct {
 	cleanupRegion        *Region
 	exitObj              *Exit
 	body, other, cleanup []instruction
+	settleKeys           []string
 	catches, unknown     bool
 	settled              bool
 }
