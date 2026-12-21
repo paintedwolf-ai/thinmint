@@ -1196,7 +1196,7 @@ public class SetupTests {
 }
 
 func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
-	plan, err := bundledPlan()
+	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
