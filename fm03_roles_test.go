@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
@@ -929,7 +930,8 @@ def test_known_narrow():
 }
 
 func TestT626AboutCheckIndependentVsUnresolvedOperand(t *testing.T) {
-	// 1. Resolved competing operations independent of an unrelated unknown return value -> T626 fires.
+	// 1. Resolved competing operations that can genuinely throw, independent of
+	// an unrelated unknown return value -> T626 fires.
 	resolved := lossScan(t, nil, map[string]string{
 		"competing.test.ts": `import { expect, test } from "vitest";
 
@@ -944,10 +946,7 @@ function stepB(x: number) {
 
 test("resolved competitors survive unrelated unknown", () => {
   const unrelated = opaqueHelper();
-  expect(() => {
-    stepA(1);
-    stepB(2);
-  }).toThrow();
+  expect(() => stepB(stepA(-1))).toThrow();
 });
 `,
 	})
@@ -955,25 +954,43 @@ test("resolved competitors survive unrelated unknown", () => {
 		t.Fatalf("expected T626 on resolved competing operations despite unrelated unknown, got groups=%+v", resolved.Groups)
 	}
 
-	// 2. Paired control: unresolved competitor inside the closure operand reaches the check -> T626 abstains under about:check.
-	unresolved := lossScan(t, nil, map[string]string{
-		"competing.test.ts": `import { expect, test } from "vitest";
+	// 2. Paired control: the same calls with the modeled unknown flowing directly
+	// into the closure operand -> T626 abstains as Unknown caused by unknown_reaches.
+	const unresolvedSrc = `import { expect, test } from "vitest";
 
+function stepA(x: number) {
+  if (x < 0) throw new Error("a");
+  return x;
+}
 function stepB(x: number) {
   if (x < 0) throw new Error("b");
   return x;
 }
 
-test("unresolved competitor reaching operand abstains", () => {
-  expect(() => {
-    opaqueHelper();
-    stepB(2);
-  }).toThrow();
+test("unknown flowing into operand abstains", () => {
+  expect(() => stepB(stepA(opaqueHelper()))).toThrow();
 });
-`,
+`
+	unresolved := lossScan(t, nil, map[string]string{
+		"competing.test.ts": unresolvedSrc,
 	})
 	if hasRule(unresolved, "T626") {
-		t.Fatalf("expected T626 to abstain when unresolved competitor reaches check operand under about:check, got groups=%+v", unresolved.Groups)
+		t.Fatalf("expected T626 to abstain when unknown flows into check operand under about:check, got groups=%+v", unresolved.Groups)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "competing.test.ts"), []byte(unresolvedSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := loadPlan("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	why, err := engine.ExplainRule(plan, engine.Options{Root: dir}, "T626", "competing.test.ts::unknown flowing into operand abstains")
+	if err != nil {
+		t.Fatalf("ExplainRule(T626): %v", err)
+	}
+	if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Decisive == nil || why.Bindings[0].Decisive.Op != "unknown_reaches" {
+		t.Fatalf("expected single Unknown binding caused by unknown_reaches, got %+v", why.Bindings)
 	}
 }
 
