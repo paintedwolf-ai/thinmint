@@ -179,3 +179,61 @@ func TestReportsDoNotBranchOnRuleID(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
 }
+
+func TestSingleSourceOfTruthOwners(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-source-of-truth-owners"))
+
+	t.Run("clean ownership passes including docload and graph subpackage", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/docload/load.go":             "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
+			"internal/graph/settlement/tracker.go": "package settlement\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/query/compile.go":            "package query\n\nfunc Compile() *Plan { return nil }\n",
+			"internal/engine/registry.go":          "package engine\n\nfunc Registry() int { return 0 }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("competing YAML decoder in engine fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/alt_yaml.go": "package engine\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("competing tree-sitter import in engine fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/alt_parse.go": "package engine\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("competing Compile or Plan outside query fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/alt_compile.go": "package engine\n\ntype Plan struct{}\nfunc Compile() *Plan { return nil }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+
+	t.Run("competing Registry outside engine fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/alt_registry.go": "package graph\n\nfunc Registry() int { return 0 }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+}

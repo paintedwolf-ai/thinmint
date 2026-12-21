@@ -206,5 +206,69 @@ var Family = invariants.Family{
 				}
 			},
 		},
+		{
+			Name: "single-source-of-truth-owners",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/graph"),
+				invariants.Package("internal/query"),
+				invariants.Package("internal/engine"),
+			},
+			Check: func(r *invariants.Run) {
+				checked := 0
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					checked++
+					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
+					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
+					inQuery := strings.HasPrefix(f.Rel, "internal/query/")
+					inEngine := strings.HasPrefix(f.Rel, "internal/engine/")
+
+					for _, imp := range f.Syntax().Imports {
+						path := strings.Trim(imp.Path.Value, `"`)
+						if isYAMLImport(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
+							r.ReportAt(imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+						}
+						if isTreeSitterImport(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
+							r.ReportAt(imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+						}
+					}
+
+					for _, decl := range f.Syntax().Decls {
+						switch d := decl.(type) {
+						case *ast.FuncDecl:
+							if d.Recv != nil {
+								continue
+							}
+							if d.Name.Name == "Compile" && !inQuery && !r.Exempt(f.Rel+":func:Compile") {
+								r.ReportAt(d.Pos(), "%s: competing top-level Compile outside internal/query", f.Rel)
+							}
+							if d.Name.Name == "Registry" && !inEngine && !r.Exempt(f.Rel+":func:Registry") {
+								r.ReportAt(d.Pos(), "%s: competing top-level Registry outside internal/engine", f.Rel)
+							}
+						case *ast.GenDecl:
+							for _, spec := range d.Specs {
+								ts, ok := spec.(*ast.TypeSpec)
+								if !ok {
+									continue
+								}
+								if ts.Name.Name == "Plan" && !inQuery && !r.Exempt(f.Rel+":type:Plan") {
+									r.ReportAt(ts.Pos(), "%s: competing Plan type outside internal/query", f.Rel)
+								}
+							}
+						}
+					}
+				}
+				r.Expect(checked, "production Go files checked for single-source-of-truth ownership")
+			},
+		},
 	},
+}
+
+func isYAMLImport(path string) bool {
+	return strings.HasPrefix(path, "go.yaml.in/yaml/") || strings.HasPrefix(path, "gopkg.in/yaml.")
+}
+
+func isTreeSitterImport(path string) bool {
+	return strings.HasPrefix(path, "github.com/tree-sitter/") ||
+		strings.HasPrefix(path, "github.com/tree-sitter-grammars/") ||
+		strings.Contains(path, "/tree-sitter-")
 }
