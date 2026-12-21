@@ -206,7 +206,7 @@ rules:
     witness: source_span
     select: { from: test.checks, as: c, where: { fact: [weak, c] } }
 `,
-			wantSub: "unknown key",
+			wantSub: `unknown field "assume"`,
 		},
 		"rejects let binding": {
 			src: `schema: thinmint.rules/v1

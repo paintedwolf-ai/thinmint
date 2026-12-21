@@ -55,8 +55,8 @@ predicates:
 	}
 
 	// 1. Validate explicit pack through the real CLI path.
-	if err := run([]string{"rules", "validate", "--rules-file", packDir}); err != nil {
-		t.Fatalf("rules validate --rules-file pack failed: %v", err)
+	if err := run([]string{"rules", "validate", packDir}); err != nil {
+		t.Fatalf("rules validate pack failed: %v", err)
 	}
 
 	// 2. Scan a repo using the explicit pack, and confirm a pack.yaml inside the
