@@ -127,12 +127,17 @@ rules:
     as: item
     where:
       all:
-      - call: [path.conditional, item]
+      - none:
+          from: item.checks
+          as: c
+          where:
+            fact: [same, c, c]
       - none:
           from: item.visits
           as: visit
           where:
             fact: [same, visit, visit]
+      - call: [path.conditional, item]
       - none:
           from: test.checks
           as: c

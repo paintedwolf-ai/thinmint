@@ -10,13 +10,13 @@ rules:
     as: route
     where:
       all:
-      - call: [path.early_return, route]
-      - call: [path.unchecked_success, test, route]
       - fact: [equality_branch, route]
       - fact: [production, route.compared.origin]
       - fact: [pure, route.compared.origin]
       - not:
           fact: [killed, route.compared]
+      - call: [path.early_return, route]
+      - call: [path.unchecked_success, test, route]
       - exists:
           from: test.paths
           as: other
