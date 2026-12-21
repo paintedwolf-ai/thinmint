@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -116,13 +114,10 @@ test("throws", () => {
 		{"toBeDefined accepts sentinel", `expect(e).toBeDefined();`, true},
 	} {
 		src := fmt.Sprintf(tmpl, tc.catchBody)
-		gt, err := graph.Analyze(map[string][]byte{"sentinel.test.ts": []byte(src)}, frameworks.Builtin())
-		if err != nil || len(gt) != 1 {
-			t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
-		}
+		gt := lowerSingleTest(t, "sentinel.test.ts", src)
 		saw := false
-		for _, p := range gt[0].Paths {
-			if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
 				saw = true
 			}
 		}

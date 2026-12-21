@@ -9,6 +9,19 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
+func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
+	t.Helper()
+	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	if err := idx.Add(path, []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	tests := idx.Lowerer(map[string]bool{path: true})(path)
+	if len(tests) != 1 {
+		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
+	}
+	return tests[0]
+}
+
 func scanBundledForCaught(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
@@ -159,13 +172,10 @@ final class SwiftThrowTests: XCTestCase {
 			if hasRule(rep, "T624") {
 				t.Errorf("%s: explicit throw alone must not trigger T624, groups=%+v", tc.name, rep.Groups)
 			}
-			gt, err := graph.Analyze(map[string][]byte{tc.path: []byte(tc.src)}, frameworks.Builtin())
-			if err != nil || len(gt) != 1 {
-				t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
-			}
+			gt := lowerSingleTest(t, tc.path, tc.src)
 			saw := false
-			for _, p := range gt[0].Paths {
-				if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+			for _, p := range gt.Paths {
+				if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
 					saw = true
 				}
 			}
@@ -284,13 +294,10 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("explicit raise alone must not trigger T624, groups=%+v", rep.Groups)
 		}
-		gt, err := graph.Analyze(map[string][]byte{"test_py_explicit_raise.py": []byte(src)}, frameworks.Builtin())
-		if err != nil || len(gt) != 1 {
-			t.Fatalf("Analyze failed: tests=%d err=%v", len(gt), err)
-		}
+		gt := lowerSingleTest(t, "test_py_explicit_raise.py", src)
 		saw := false
-		for _, p := range gt[0].Paths {
-			if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
 				saw = true
 			}
 		}
@@ -1161,13 +1168,10 @@ public class SetupTests {
 			if got := hasRule(rep, "T624"); got != tc.wantT624 {
 				t.Errorf("%s: T624=%v, want %v (groups=%+v)", tc.name, got, tc.wantT624, rep.Groups)
 			}
-			gt, err := graph.Analyze(map[string][]byte{"SetupTests.cs": []byte(tc.src)}, frameworks.Builtin())
-			if err != nil || len(gt) != 1 {
-				t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
-			}
+			gt := lowerSingleTest(t, "SetupTests.cs", tc.src)
 			saw := false
-			for _, p := range gt[0].Paths {
-				if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+			for _, p := range gt.Paths {
+				if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
 					saw = true
 				}
 			}
