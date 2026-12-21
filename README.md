@@ -1,12 +1,25 @@
 # thinmint
 
-*No relation to the cookie*
+**What could go wrong and still pass your tests?** thinmint finds weak checks and shows how a change can weaken an existing test.
 
-thinmint finds thin tests, whether run by a person or in a pipeline. It parses tracked source with Tree-sitter, follows values into checks and looks for specific ways a defect could escape detection. It can also compare the working tree with a Git revision. It never runs the project, installs its dependencies or asks a model for a verdict.
+```python
+def test_last_word():
+    assert last_word("red blue").endswith("blue")
+```
 
-A test that checks every search hit can pass when the search returns nothing. thinmint looks for a successful path with zero iterations and a check that depends on the loop element. If a match is required, check for the expected record. If no match is expected, check that the result is empty.
+This test passes even if `last_word` returns its input unchanged. The string `"red blue"` already ends in `"blue"`. If you want the last word alone, check `last_word("red blue") == "blue"`.
 
-Even when the loop runs, a size check alone can accept the same one-item result for every input. [Loop replay](docs/substitutions.md#one-answer-across-iterations) looks for a common answer and reports when other tests require different answers.
+thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+
+Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
+
+## How it works
+
+- **Semantic analysis** — Identifies what assertions and operations mean.
+- **Data-flow analysis** — Tracks values, dependencies and aliases.
+- **Control-flow analysis** — Determines which execution paths can bypass checks.
+- **Constraint analysis** — Determines what conditions a result must satisfy.
+- **Counterexample generation** — Constructs alternative results and verifies them against modeled constraints.
 
 ## Install
 
@@ -27,13 +40,14 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Put paths after flags to restrict reported declarations. thinmint still reads support definitions. By default it reads tracked working files, including staged additions, subject to [directory and file exclusions](internal/engine/repository.go). Use a stable checkout.
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
+- Set parser concurrency with `--workers` (1–6, zero for automatic).
 - Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 
 A rule selects a graph object and states the claim, risk and suggested improvement. Named predicates compose typed relationships and can call other predicates. Adapters only translate language and framework semantics. All rules and predicates use the same language in YAML or JSON.
 
-Inspect the catalog with `thinmint rules` and `thinmint predicates`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
+Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity` or `--fact`) or compare two declarations with `thinmint facts --diff PATH::TEST_A PATH::TEST_B`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 

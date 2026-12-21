@@ -31,16 +31,6 @@ func phpAdapter() *adapter {
 			"value_flow":         supportedCapability(),
 			"interactions":       supportedCapability(),
 		},
-		unwrapCast:         true,
-		skipDirectCall:     true,
-		functionScopedBind: true,
-		receiverMethods:    true,
-
-		indexModule: func(_ *Index, s source, root *node, m *module) {
-			imp := s.buildPHPImports(root)
-			m.pkg = imp.ns
-			m.typeImports = imp.types
-		},
 
 		params: func(s source, n *node) []string {
 			target := n
@@ -99,62 +89,6 @@ func phpAdapter() *adapter {
 			return out
 		},
 
-		frameworkLabels: phpFrameworkLabels,
-
-		initBuilder: func(b *builder, root *node) {
-			b.phpImports = b.buildPHPImports(root)
-			if b.tests {
-				b.phpClasses = b.phpClassSetupIndex(root)
-			}
-		},
-
-		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-			b.phpPrepareTest(u, n)
-		},
-
-		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
-			return b.phpDeclaredRows(u, n)
-		},
-
-		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
-			return b.phpSetupScope(u, n)
-		},
-
-		postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
-			return b.phpPostLowerTest(u, n, setup, bodyEvents)
-		},
-
-		loopParts: func(_ *builder, n *node) (*node, *node) {
-			if kind(n) != "foreach_statement" {
-				return nil, nil
-			}
-			body := field(n, "body")
-			var parts []*node
-			for _, c := range children(n) {
-				if body != nil && c.Id() == body.Id() {
-					continue
-				}
-				parts = append(parts, c)
-			}
-			if len(parts) < 2 {
-				return nil, nil
-			}
-			iterable, target := parts[0], parts[1]
-			if kind(target) == "pair" && target.NamedChildCount() >= 2 {
-				target = target.NamedChild(1)
-			}
-			return target, iterable
-		},
-
-		loopIteratesItems: func(_ source, n *node) bool {
-			return kind(n) == "foreach_statement"
-		},
-
-		catchClause: phpCatchClause,
-		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-			return b.phpLowerCall(u, n, add)
-		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -185,6 +119,78 @@ func phpAdapter() *adapter {
 
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, "->getMessage") || strings.HasSuffix(v.Name, "->__toString")) && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+		adapterFlags: adapterFlags{
+			unwrapCast:         true,
+			skipDirectCall:     true,
+			functionScopedBind: true,
+			receiverMethods:    true,
+		},
+		moduleHooks: moduleHooks{
+
+			indexModule: func(_ *Index, s source, root *node, m *module) {
+				imp := s.buildPHPImports(root)
+				m.pkg = imp.ns
+				m.typeImports = imp.types
+			},
+
+			frameworkLabels: phpFrameworkLabels,
+
+			initBuilder: func(b *builder, root *node) {
+				b.phpImports = b.buildPHPImports(root)
+				if b.tests {
+					b.phpClasses = b.phpClassSetupIndex(root)
+				}
+			},
+
+			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+				b.phpPrepareTest(u, n)
+			},
+
+			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+				return b.phpDeclaredRows(u, n)
+			},
+
+			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+				return b.phpSetupScope(u, n)
+			},
+
+			postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
+				return (phpAssertionLowerer{b}).phpPostLowerTest(u, n, setup, bodyEvents)
+			},
+		},
+		loweringHooks: loweringHooks{
+
+			loopParts: func(_ *builder, n *node) (*node, *node) {
+				if kind(n) != "foreach_statement" {
+					return nil, nil
+				}
+				body := field(n, "body")
+				var parts []*node
+				for _, c := range children(n) {
+					if body != nil && c.Id() == body.Id() {
+						continue
+					}
+					parts = append(parts, c)
+				}
+				if len(parts) < 2 {
+					return nil, nil
+				}
+				iterable, target := parts[0], parts[1]
+				if kind(target) == "pair" && target.NamedChildCount() >= 2 {
+					target = target.NamedChild(1)
+				}
+				return target, iterable
+			},
+
+			loopIteratesItems: func(_ source, n *node) bool {
+				return kind(n) == "foreach_statement"
+			},
+
+			catchClause: phpCatchClause,
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				return (phpAssertionLowerer{b}).phpLowerCall(u, n, add)
+			},
 		},
 	}
 }

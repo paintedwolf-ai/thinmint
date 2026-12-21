@@ -21,29 +21,8 @@ type SurfaceInfo struct {
 	Capabilities     map[string]CapabilityStatus
 }
 
-// adapter encapsulates all language-specific structure for one surface:
-// grammar, file rules, node vocabulary, import resolution, declaration shapes,
-// and binding evidence for framework tables. Adapters never assign severity,
-// name rules, or emit findings.
-type adapter struct {
-	// Required identity and parsing capabilities.
-	name             string
-	displayName      string
-	extensions       []string
-	testFile         func(path, stem string) bool
-	grammar          func() unsafe.Pointer
-	defaultFramework string
-	capabilities     map[string]CapabilityStatus
-
-	// Required structural hooks.
-	params     func(s source, n *node) []string
-	function   func(s source, n *node) (name string, body *node, test bool)
-	imports    func(s source, root *node) map[string]string
-	resolveDef func(p *program, caller *unit, name string) *unit
-	sizeOf     func(v *Value) *Value
-	messageOf  func(v, source *Value) bool
-
-	// Semantic properties with safe zero defaults.
+// adapterFlags groups boolean semantic properties of a language surface.
+type adapterFlags struct {
 	packageScoped       bool // top-level loss reaches sibling files in the same package
 	localImportsOnly    bool // imports are package paths rather than file-relative bindings
 	inlineTests         bool // test declarations live in production files
@@ -60,8 +39,11 @@ type adapter struct {
 	receiverMethods     bool // resolves methods on locally constructed project receivers
 	expectedFailures    bool // lowers root failure types into broad expected-failure checks
 	settlement          bool // models detached execution and unsettled checks
+	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
+}
 
-	// Optional module and discovery hooks.
+// moduleHooks groups optional module indexing, discovery, and test-scoping hooks.
+type moduleHooks struct {
 	frameworkLabels func(s source, root *node, add func(string))
 	ignoreLoss      func(n *node) bool
 	indexModule     func(idx *Index, s source, root *node, m *module)
@@ -77,8 +59,10 @@ type adapter struct {
 	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
 	implicitReturn  func(b *builder, n, body *node) *node
 	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
+}
 
-	// Optional statement and expression lowering hooks.
+// loweringHooks groups optional statement and expression lowering hooks.
+type loweringHooks struct {
 	tableLoop                  func(b *builder, n *node, u *unit, setup []event) bool
 	capturedFailure            func(b *builder, n *node) (event, bool)
 	lowerIfGuard               func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool
@@ -107,8 +91,10 @@ type adapter struct {
 	shadowedQuantifier         func(f *frame, name string) bool
 	membershipProbe            func(s source, body *node, arg string) *probe
 	conditionalExpr            func(s source, body *node) (cond, yes, no, expr *node)
+}
 
-	// Optional frame and value resolution hooks.
+// valueSemanticsHooks groups optional frame and value-resolution hooks.
+type valueSemanticsHooks struct {
 	callTarget            func(f *frame, v *Value) *unit
 	globalKey             func(p *program, u *unit, name string) string
 	isReversible          func(v *Value) bool
@@ -119,6 +105,34 @@ type adapter struct {
 	collectionCardinality func(v *Value) (cardinality, bool)
 	callCardinality       func(v *Value) (cardinality, bool)
 	nullableLookup        func(v *Value) bool
+}
+
+// adapter encapsulates all language-specific structure for one surface:
+// grammar, file rules, node vocabulary, import resolution, declaration shapes,
+// and binding evidence for framework tables. Adapters never assign severity,
+// name rules, or emit findings.
+type adapter struct {
+	// Required identity and parsing capabilities.
+	name             string
+	displayName      string
+	extensions       []string
+	testFile         func(path, stem string) bool
+	grammar          func() unsafe.Pointer
+	defaultFramework string
+	capabilities     map[string]CapabilityStatus
+
+	// Required structural hooks.
+	params     func(s source, n *node) []string
+	function   func(s source, n *node) (name string, body *node, test bool)
+	imports    func(s source, root *node) map[string]string
+	resolveDef func(p *program, caller *unit, name string) *unit
+	sizeOf     func(v *Value) *Value
+	messageOf  func(v, source *Value) bool
+
+	adapterFlags
+	moduleHooks
+	loweringHooks
+	valueSemanticsHooks
 }
 
 var (
