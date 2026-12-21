@@ -23,6 +23,7 @@ type arena struct {
 	byID             map[string]*node
 	checkOwner       map[*graph.Check]*graph.Test
 	answers          map[string]answer
+	answerSpans      map[string]graph.Span
 	n                int
 	limited          bool
 }

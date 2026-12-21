@@ -119,9 +119,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		if name == "admits" {
 			mode := x[1].(string)
-			ans, t := evalAdmits(a.isolatedResult(v), v, mode)
+			ans, srcSpan, t := evalAdmits(a.isolatedResult(v), v, mode)
 			if t == query.True {
-				a.answers[name+":"+n.ID+mode] = ans
+				key := name + ":" + n.ID + mode
+				a.answers[key] = ans
+				if srcSpan.Path != "" {
+					if a.answerSpans == nil {
+						a.answerSpans = map[string]graph.Span{}
+					}
+					a.answerSpans[key] = srcSpan
+				}
 			}
 			return t
 		}

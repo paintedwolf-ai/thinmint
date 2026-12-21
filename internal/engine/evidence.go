@@ -292,23 +292,14 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				a.membershipSites(step.Args, related)
 			}
 			if step.Op == "admits" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
+				key := step.Op + ":" + step.Args[0] + step.Args[1]
+				if x, ok := a.answers[key]; ok {
 					assump := "Replayed only the modeled checks on this result with a validated typed candidate."
-					if step.Args[1] == "argument_echo" {
-						if x.Kind == "text" {
-							assump += " Assume standard string operations on a text result."
-						}
-						if n := a.byID[step.Args[0]]; n != nil {
-							if obs, ok := n.Data.(*observation); ok && obs.result != nil {
-								for _, arg := range obs.result.Args {
-									if ax, ok := literal(arg); ok && ax == x {
-										related(arg.Span)
-									} else if s, okText := graph.TextArgument(arg); okText && x.Kind == "text" && x.Raw == s {
-										related(arg.Span)
-									}
-								}
-							}
-						}
+					if step.Args[1] == "argument_echo" && x.Kind == "text" {
+						assump += " Assume standard string operations on a text result."
+					}
+					if sp, ok := a.answerSpans[key]; ok {
+						related(sp)
 					}
 					proven = append(proven, provenAnswer{
 						op:         step.Op,
