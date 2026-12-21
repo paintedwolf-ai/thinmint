@@ -169,7 +169,8 @@ rules:
 	if err != nil {
 		t.Fatalf("compile probe rules: %v", err)
 	}
-	rep, err := Scan(plan, Options{Paths: []string{dir}, Severity: "low", Workers: 1})
+	t.Chdir(dir)
+	rep, err := Scan(plan, Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
