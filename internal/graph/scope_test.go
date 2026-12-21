@@ -150,7 +150,7 @@ func TestWiderExtents(t *testing.T) {
 				t.Fatalf("%s: the later read is not reached", c.name)
 			}
 		case ConstructExtent:
-			if len(x.Paths) == 0 || !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !p.Successful }) {
+			if len(x.Paths) == 0 || !slices.ContainsFunc(x.Paths, func(p *Path) bool { return p.Construct && !x.IsPathSuccessful(p) }) {
 				t.Fatalf("%s: paths %v", c.name, x.Paths)
 			}
 		case DeclarationExtent:

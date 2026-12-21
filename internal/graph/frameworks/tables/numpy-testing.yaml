@@ -6,9 +6,9 @@ bind:
   - import: numpy.testing
 names:
   assert_: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
-  assert_raises: {effect: check, kind: throws, rest: true, context: expected_failure}
-  assert_raises_regex: {effect: check, kind: throws, rest: true, context: expected_failure}
-  assert_warns: {effect: check, kind: throws, rest: true, context: expected_failure}
+  assert_raises: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
+  assert_raises_regex: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
+  assert_warns: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
   assert_equal: {effect: check, kind: numpy_equal, operands: {actual: 0, expected: 1}, positional: true}
   assert_almost_equal: {effect: check, kind: allclose, operands: {actual: 0, expected: 1}, positional: true}
   assert_approx_equal: {effect: check, kind: allclose, operands: {actual: 0, expected: 1}, positional: true}

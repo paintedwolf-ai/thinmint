@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,26 +9,13 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestFactsBrowserAndDiff(t *testing.T) {
-	src := `def compute():
-    return [1, 2]
-
-def test_type_only():
-    x = compute()
-    assert isinstance(x, list)
-
-def test_exact_eq():
-    x = compute()
-    assert x == [1, 2]
-
-def test_unresolved():
-    x = compute()
-    missing_helper(x)
-    assert len(x) == 2
-`
+func initFactTestRepo(t *testing.T, files map[string]string) {
+	t.Helper()
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -43,124 +31,1120 @@ def test_unresolved():
 		}
 	}
 	runGit("init", "-q")
-	if err := os.WriteFile(filepath.Join(dir, "test_facts.py"), []byte(src), 0o644); err != nil {
-		t.Fatal(err)
+	for rel, content := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
 
-	orig, _ := os.Getwd()
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+}
 
-	// WB02 positive: type-only test has check_kind(type) = true and closed_checks = true.
+func findEntityFact(rep *engine.FactReport, kind, factName, arg string) (query.Truth, bool) {
+	for _, e := range rep.Entities {
+		if e.Kind != kind {
+			continue
+		}
+		for _, f := range e.Facts {
+			if f.Name == factName && (arg == "" || f.Arg == arg) {
+				return f.Truth, true
+			}
+		}
+	}
+	return "", false
+}
+
+func hasDiff(diff *engine.FactDiff, kind, factName, arg string, left, right query.Truth) bool {
+	for _, row := range diff.Diffs {
+		if kind != "" && row.EntityKind != kind {
+			continue
+		}
+		if row.Fact != factName {
+			continue
+		}
+		if arg != "" && row.Arg != arg {
+			continue
+		}
+		if row.Left == left && row.Right == right {
+			return true
+		}
+	}
+	return false
+}
+
+func TestFactsBrowserCompleteCoverage(t *testing.T) {
+	supportSrc := `def compute():
+    return [1, 2]
+
+def mutate_box(box):
+    box.value = 42
+`
+	testSrc := `from helper import compute, mutate_box
+
+class Box:
+    def __init__(self):
+        self.value = 0
+
+def test_type_only():
+    x = compute()
+    assert isinstance(x, list)
+
+def test_effect_and_relations():
+    b = Box()
+    mutate_box(b)
+    y = b
+    assert y.value == 42
+
+def test_unresolved():
+    x = compute()
+    missing_helper(x)
+    assert len(x) == 2
+`
+	initFactTestRepo(t, map[string]string{
+		"helper.py":     supportSrc,
+		"test_facts.py": testSrc,
+	})
+
+	// 1. Cross-file support parity + full choice facts (false choices NOT suppressed).
 	typeRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_type_only", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sawType, sawClosed bool
+	if len(typeRep.Unknowns) != 0 {
+		t.Fatalf("expected cross-file helper.compute to resolve cleanly with 0 unknowns, got %+v", typeRep.Unknowns)
+	}
+	if tr, ok := findEntityFact(typeRep, "Test", "closed_checks", ""); !ok || tr != query.True {
+		t.Fatalf("expected closed_checks=true, got %q (%v)", tr, ok)
+	}
+	if tr, ok := findEntityFact(typeRep, "Test", "complete", ""); !ok || tr != query.True {
+		t.Fatalf("expected complete=true, got %q (%v)", tr, ok)
+	}
+	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "type"); !ok || tr != query.True {
+		t.Fatalf("expected check_kind(type)=true, got %q (%v)", tr, ok)
+	}
+	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "equality"); !ok || tr != query.False {
+		t.Fatalf("expected false choice check_kind(equality)=false to be reported, got %q (%v)", tr, ok)
+	}
+	if tr, ok := findEntityFact(typeRep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
+		t.Fatalf("expected false choice check_kind(cardinality)=false to be reported, got %q (%v)", tr, ok)
+	}
+	if tr, ok := findEntityFact(typeRep, "Check", "independently_constrains", "Operation#0"); !ok || tr != query.True {
+		t.Fatalf("expected relational fact independently_constrains(Operation#0)=true, got %q (%v)", tr, ok)
+	}
+	// Verify same-node binary combinations (e.g. depends_on(Value#0) on Value#0) and
+	// nonliteral ternary combinations (consistent(Value#i, Value#j)) are NOT omitted.
+	var sawSelfDepends, sawNonLiteralConsistent bool
 	for _, e := range typeRep.Entities {
-		for _, f := range e.Facts {
-			if e.Kind == "Check" && f.Name == "check_kind" && f.Arg == "type" && f.Truth == query.True {
-				sawType = true
+		if e.Kind == "Value" && e.Index == 0 {
+			for _, f := range e.Facts {
+				if f.Name == "depends_on" && f.Arg == "Value#0" && f.Truth == query.True {
+					sawSelfDepends = true
+				}
 			}
-			if e.Kind == "Test" && f.Name == "closed_checks" && f.Truth == query.True {
-				sawClosed = true
+		}
+		if e.Kind == "Test" {
+			for _, f := range e.Facts {
+				if f.Name == "consistent" && f.Truth == query.Unknown {
+					sawNonLiteralConsistent = true
+				}
 			}
 		}
 	}
-	if !sawType || !sawClosed {
-		t.Fatalf("expected check_kind(type)=true (%v) and closed_checks=true (%v)", sawType, sawClosed)
+	if !sawSelfDepends || !sawNonLiteralConsistent {
+		t.Fatalf("expected same-node depends_on (%v) and nonliteral ternary consistent (%v)", sawSelfDepends, sawNonLiteralConsistent)
 	}
 
-	// WB02 countercase: nonexistent test fails.
-	if _, err := engine.InspectFacts(engine.Options{}, "test_facts.py::does_not_exist", "", ""); err == nil {
-		t.Fatal("expected error for missing test")
+	// 2. Effect entities enumerated and relational value facts.
+	effRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_effect_and_relations", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawEffect, sawObservable, sawDependsOn bool
+	for _, e := range effRep.Entities {
+		if e.Kind == "Effect" {
+			sawEffect = true
+			for _, f := range e.Facts {
+				if f.Name == "observable" {
+					sawObservable = true
+				}
+			}
+		}
+		if e.Kind == "Value" {
+			for _, f := range e.Facts {
+				if f.Name == "depends_on" && f.Truth == query.True {
+					sawDependsOn = true
+				}
+			}
+		}
+	}
+	if !sawEffect || !sawObservable {
+		t.Fatalf("expected Effect entity with observable fact, sawEffect=%v sawObservable=%v", sawEffect, sawObservable)
+	}
+	if !sawDependsOn {
+		t.Fatalf("expected Value depends_on relational fact")
 	}
 
-	// WB02 countercase: unresolved helper records unknown.
+	// 3. Unknowns attributed directly to affected Operation and Value entities.
 	unresRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_unresolved", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(unresRep.Unknowns) == 0 {
-		t.Fatal("expected unknowns on test_unresolved")
+		t.Fatal("expected test-level unknowns on test_unresolved")
+	}
+	var opAttributed, valAttributed bool
+	for _, e := range unresRep.Entities {
+		if e.Kind == "Operation" && strings.Contains(e.Label, "missing_helper") && len(e.Unknowns) > 0 {
+			opAttributed = true
+			if e.Unknowns[0].Span.Line == 0 || e.Unknowns[0].Reason == "" {
+				t.Fatalf("expected reason and source site on attributed unknown, got %+v", e.Unknowns[0])
+			}
+		}
+		if e.Kind == "Value" && len(e.Unknowns) > 0 {
+			valAttributed = true
+		}
+	}
+	if !opAttributed || !valAttributed {
+		t.Fatalf("expected unknowns attributed to Operation (%v) and Value (%v)", opAttributed, valAttributed)
 	}
 
-	// WB03: diff between type-only and exact-equality shows check_kind type vs equality.
-	eqRep, err := engine.InspectFacts(engine.Options{}, "test_facts.py::test_exact_eq", "", "")
+	// 4. Nonexistent test returns an error.
+	if _, err := engine.InspectFacts(engine.Options{}, "test_facts.py::does_not_exist", "", ""); err == nil {
+		t.Fatal("expected error for missing test")
+	}
+}
+
+func TestFactsFilterInvariance(t *testing.T) {
+	src := `def compute():
+    return [1, 2]
+
+def test_filter_check():
+    x = compute()
+    assert len(x) == 2
+`
+	initFactTestRepo(t, map[string]string{"test_filter.py": src})
+
+	full, err := engine.InspectFacts(engine.Options{}, "test_filter.py::test_filter_check", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := engine.DiffFacts(typeRep, eqRep)
-	var sawTypeDiff, sawEqDiff bool
-	for _, row := range diff.Diffs {
-		if row.EntityKind == "Check" && row.Fact == "check_kind" && row.Arg == "type" && row.Left == query.True && row.Right == query.False {
-			sawTypeDiff = true
-		}
-		if row.EntityKind == "Check" && row.Fact == "check_kind" && row.Arg == "equality" && row.Left == query.False && row.Right == query.True {
-			sawEqDiff = true
-		}
-	}
-	if !sawTypeDiff || !sawEqDiff {
-		t.Fatalf("expected type and equality check_kind diffs, got %+v", diff.Diffs)
+
+	cases := []struct {
+		entity string
+		fact   string
+	}{
+		{"Check", ""},
+		{"Value", "depends_on"},
+		{"Test", "consistent"},
+		{"Check", "check_kind"},
+		{"ConstraintObservation", "establishes"},
 	}
 
-	// WB04: why-not trace explains silence on unresolved helper and clean control.
+	for _, tc := range cases {
+		t.Run(tc.entity+"_"+tc.fact, func(t *testing.T) {
+			narrow, err := engine.InspectFacts(engine.Options{}, "test_filter.py::test_filter_check", tc.entity, tc.fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Build expected map from full report filtered by (tc.entity, tc.fact).
+			expected := map[string]query.Truth{}
+			for _, e := range full.Entities {
+				if tc.entity != "" && !strings.EqualFold(e.Kind, tc.entity) {
+					continue
+				}
+				for _, f := range e.Facts {
+					if tc.fact != "" && f.Name != tc.fact {
+						continue
+					}
+					key := fmt.Sprintf("%s#%d|%s|%s", e.Kind, e.Index, f.Name, f.Arg)
+					expected[key] = f.Truth
+				}
+			}
+			got := map[string]query.Truth{}
+			for _, e := range narrow.Entities {
+				for _, f := range e.Facts {
+					key := fmt.Sprintf("%s#%d|%s|%s", e.Kind, e.Index, f.Name, f.Arg)
+					got[key] = f.Truth
+				}
+			}
+			if len(got) == 0 {
+				t.Fatalf("expected at least one fact for filter (%q, %q)", tc.entity, tc.fact)
+			}
+			if len(got) != len(expected) {
+				t.Fatalf("filter (%q, %q) count mismatch: got %d, want %d", tc.entity, tc.fact, len(got), len(expected))
+			}
+			for k, wantTruth := range expected {
+				if gotTruth, ok := got[k]; !ok || gotTruth != wantTruth {
+					t.Fatalf("filter (%q, %q) mismatch on %s: got %q (%v), want %q", tc.entity, tc.fact, k, gotTruth, ok, wantTruth)
+				}
+			}
+		})
+	}
+}
+
+func TestFactsAllRegisteredSurfaces(t *testing.T) {
+	surfaces := []struct {
+		lang string
+		path string
+		test string
+		src  string
+	}{
+		{
+			lang: "go",
+			path: "sample_test.go",
+			test: "TestSample",
+			src: `package sample
+
+import "testing"
+
+func compute() int { return 3 }
+
+func TestSample(t *testing.T) {
+	got := compute()
+	if got != 3 {
+		t.Fatalf("got %d", got)
+	}
+}
+`,
+		},
+		{
+			lang: "py",
+			path: "test_sample.py",
+			test: "test_sample",
+			src: `def compute():
+    return 3
+
+def test_sample():
+    got = compute()
+    assert got == 3
+`,
+		},
+		{
+			lang: "js",
+			path: "sample.test.js",
+			test: "sample",
+			src: `function compute() { return 3 }
+test("sample", () => {
+  const got = compute()
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "ts",
+			path: "sample.test.ts",
+			test: "sample",
+			src: `function compute(): number { return 3 }
+test("sample", () => {
+  const got: number = compute()
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "tsx",
+			path: "sample.test.tsx",
+			test: "sample",
+			src: `function compute(el: any): number { return 3 }
+test("sample", () => {
+  const el = <div />
+  const got = compute(el)
+  expect(got).toBe(3)
+})
+`,
+		},
+		{
+			lang: "rs",
+			path: "sample_test.rs",
+			test: "sample",
+			src: `fn compute() -> i32 { 3 }
+
+#[test]
+fn sample() {
+    let got = compute();
+    assert_eq!(got, 3);
+}
+`,
+		},
+		{
+			lang: "java",
+			path: "SampleTest.java",
+			test: "SampleTest.sample",
+			src: `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class SampleTest {
+    int compute() { return 3; }
+
+    @Test
+    void sample() {
+        int got = compute();
+        assertEquals(3, got);
+    }
+}
+`,
+		},
+		{
+			lang: "kt",
+			path: "SampleTest.kt",
+			test: "SampleTest.sample",
+			src: `import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+
+class SampleTest {
+    fun compute(): Int = 3
+
+    @Test
+    fun sample() {
+        val got = compute()
+        assertEquals(3, got)
+    }
+}
+`,
+		},
+		{
+			lang: "cs",
+			path: "SampleTests.cs",
+			test: "SampleTests.Sample",
+			src: `using Xunit;
+
+public class SampleTests {
+    int Compute() => 3;
+
+    [Fact]
+    public void Sample() {
+        var got = Compute();
+        Assert.Equal(3, got);
+    }
+}
+`,
+		},
+		{
+			lang: "rb",
+			path: "sample_test.rb",
+			test: "SampleTest::test_sample",
+			src: `def compute
+  3
+end
+
+class SampleTest < Minitest::Test
+  def test_sample
+    got = compute()
+    assert_equal 3, got
+  end
+end
+`,
+		},
+		{
+			lang: "php",
+			path: "SampleTest.php",
+			test: "SampleTest::testSample",
+			src: `<?php
+use PHPUnit\Framework\TestCase;
+
+final class SampleTest extends TestCase {
+    private function compute(): int { return 3; }
+
+    public function testSample(): void {
+        $got = $this->compute();
+        $this->assertEquals(3, $got);
+    }
+}
+`,
+		},
+		{
+			lang: "swift",
+			path: "SampleTests.swift",
+			test: "SampleTests.testSample",
+			src: `import XCTest
+
+final class SampleTests: XCTestCase {
+    func compute() -> Int { return 3 }
+
+    func testSample() {
+        let got = compute()
+        XCTAssertEqual(got, 3)
+    }
+}
+`,
+		},
+		{
+			lang: "cpp",
+			path: "sample_test.cpp",
+			test: "SampleSuite.Basic",
+			src: `#include <gtest/gtest.h>
+
+int compute() { return 3; }
+
+TEST(SampleSuite, Basic) {
+    int got = compute();
+    EXPECT_EQ(got, 3);
+}
+`,
+		},
+	}
+
+	// Verify our test covers every registered surface in graph.Surfaces().
+	wantSurfaces := map[string]bool{}
+	for _, surf := range graph.Surfaces() {
+		wantSurfaces[surf.Name] = true
+	}
+	files := map[string]string{
+		"go.mod": "module example.com/sample\n\ngo 1.24\n",
+	}
+	for _, s := range surfaces {
+		files[s.path] = s.src
+		delete(wantSurfaces, s.lang)
+	}
+	if len(wantSurfaces) > 0 {
+		t.Fatalf("missing registered surfaces in TestFactsAllRegisteredSurfaces: %v", wantSurfaces)
+	}
+
+	initFactTestRepo(t, files)
+
+	for _, s := range surfaces {
+		t.Run(s.lang, func(t *testing.T) {
+			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
+			if err != nil {
+				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
+			}
+			if rep.Language != s.lang {
+				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
+			}
+			if tr, ok := findEntityFact(rep, "Test", "closed_checks", ""); !ok || tr != query.True {
+				t.Fatalf("%s: expected closed_checks=true, got %q (%v)", s.lang, tr, ok)
+			}
+			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
+				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
+			}
+			if tr, ok := findEntityFact(rep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
+				t.Fatalf("%s: expected false choice check_kind(cardinality)=false, got %q (%v)", s.lang, tr, ok)
+			}
+		})
+	}
+}
+
+func TestFactsBoundedLargeDeclaration(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("def compute(n):\n    return n + 1\n\ndef test_large():\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "    v%d = compute(%d)\n", i, i)
+	}
+	b.WriteString("    assert v0 == 1\n\n")
+	b.WriteString("def test_small():\n    v0 = compute(0)\n    assert v0 == 1\n")
+
+	initFactTestRepo(t, map[string]string{"test_large.py": b.String()})
+
+	largeRep, err := engine.InspectFacts(engine.Options{}, "test_large.py::test_large", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !largeRep.Truncated || len(largeRep.Warnings) == 0 {
+		t.Fatalf("expected explicit truncation marker and warnings on large declaration, got truncated=%v warnings=%v", largeRep.Truncated, largeRep.Warnings)
+	}
+	var sawTruncatedEntity bool
+	for _, e := range largeRep.Entities {
+		if e.Truncated && len(e.TruncatedFacts) > 0 {
+			sawTruncatedEntity = true
+			break
+		}
+	}
+	if !sawTruncatedEntity {
+		t.Fatalf("expected at least one entity marked Truncated with TruncatedFacts")
+	}
+
+	smallRep, err := engine.InspectFacts(engine.Options{}, "test_large.py::test_small", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := engine.DiffFacts(largeRep, smallRep)
+	var sawTruncWarn, sawAbsent bool
+	for _, w := range diff.Warnings {
+		if strings.Contains(w, "truncated") {
+			sawTruncWarn = true
+		}
+	}
+	for _, row := range diff.Diffs {
+		if row.Left == engine.TruthAbsent || row.Right == engine.TruthAbsent {
+			sawAbsent = true
+			break
+		}
+	}
+	if !sawTruncWarn {
+		t.Fatalf("expected truncation warning in DiffFacts, got warnings=%v", diff.Warnings)
+	}
+	if !sawAbsent {
+		t.Fatalf("expected DiffFacts to report TruthAbsent (%q) for absent/unmatched keys rather than false", engine.TruthAbsent)
+	}
+}
+
+func TestFactsDiffAlignmentAndControls(t *testing.T) {
+	src := `def compute():
+    return [1]
+
+def load_cfg():
+    return {"mode": "fast"}
+
+def fetch_user():
+    return "alice"
+
+def calc_tax():
+    return 10
+
+def test_size():
+    x = compute()
+    assert len(x) == 1
+
+def test_eq():
+    x = compute()
+    assert x == [1]
+
+def test_eq_with_extra_setup():
+    cfg = load_cfg()
+    x = compute()
+    assert x == [1]
+
+def test_reordered_a():
+    x = compute()
+    assert isinstance(x, list)
+    assert len(x) == 1
+
+def test_reordered_b():
+    x = compute()
+    assert len(x) == 1
+    assert x == [1]
+
+def test_unrelated_alpha():
+    a = fetch_user()
+    assert a == "alice"
+
+def test_unrelated_beta():
+    b = calc_tax()
+    assert b > 0
+`
+	initFactTestRepo(t, map[string]string{"test_diff.py": src})
+
+	inspect := func(name string) *engine.FactReport {
+		t.Helper()
+		rep, err := engine.InspectFacts(engine.Options{}, "test_diff.py::"+name, "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(%s): %v", name, err)
+		}
+		return rep
+	}
+
+	// 1. Legitimate cardinality vs equality diff (assert len(x) == 1 vs assert x == [1]).
+	sizeRep := inspect("test_size")
+	eqRep := inspect("test_eq")
+	cardDiff := engine.DiffFacts(sizeRep, eqRep)
+	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "cardinality", query.True, query.False) {
+		t.Fatalf("expected establishes(cardinality) true->false, got %+v", cardDiff.Diffs)
+	}
+	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
+		t.Fatalf("expected establishes(equality) false->true, got %+v", cardDiff.Diffs)
+	}
+	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent, not query.False.
+	if !hasDiff(cardDiff, "Check", "independently_constrains", "Operation#1", query.True, engine.TruthAbsent) {
+		t.Fatalf("expected unmatched Operation#1 to diff as true->absent, got %+v", cardDiff.Diffs)
+	}
+
+	// 2. Shifted roles: extra setup value before subject must NOT misalign x with cfg.
+	setupRep := inspect("test_eq_with_extra_setup")
+	shiftDiff := engine.DiffFacts(sizeRep, setupRep)
+	var sawShiftedOp, sawShiftedVal, sawUnmatchedCfg bool
+	for _, a := range shiftDiff.Alignments {
+		if a.Kind == "Operation" && a.Shifted && strings.Contains(a.LeftLabel, "compute") && strings.Contains(a.RightLabel, "compute") {
+			sawShiftedOp = true
+		}
+		if a.Kind == "Value" && a.Shifted && strings.Contains(a.LeftLabel, "compute") && strings.Contains(a.RightLabel, "compute") {
+			sawShiftedVal = true
+		}
+	}
+	for _, u := range shiftDiff.Unmatched {
+		if u.Side == "right" && u.Kind == "Operation" && strings.Contains(u.Label, "load_cfg") {
+			sawUnmatchedCfg = true
+		}
+	}
+	if !sawShiftedOp || !sawShiftedVal || !sawUnmatchedCfg {
+		t.Fatalf("expected shifted compute (%v), shifted x (%v), unmatched load_cfg (%v); alignments=%+v unmatched=%+v",
+			sawShiftedOp, sawShiftedVal, sawUnmatchedCfg, shiftDiff.Alignments, shiftDiff.Unmatched)
+	}
+	if !hasDiff(shiftDiff, "ConstraintObservation", "establishes", "cardinality", query.True, query.False) ||
+		!hasDiff(shiftDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
+		t.Fatalf("expected cardinality->equality diff despite extra setup, got %+v", shiftDiff.Diffs)
+	}
+
+	// 3. Shifted roles: reordered checks align structurally rather than by ordinal.
+	reordA := inspect("test_reordered_a")
+	reordB := inspect("test_reordered_b")
+	reordDiff := engine.DiffFacts(reordA, reordB)
+	var alignedLenCheck, alignedTypeToEq bool
+	for _, a := range reordDiff.Alignments {
+		if a.Kind == "Check" && a.LeftIndex == 1 && a.RightIndex == 0 && a.Shifted {
+			alignedLenCheck = true
+		}
+		if a.Kind == "Check" && a.LeftIndex == 0 && a.RightIndex == 1 && a.Shifted {
+			alignedTypeToEq = true
+		}
+	}
+	if !alignedLenCheck || !alignedTypeToEq {
+		t.Fatalf("expected reordered checks to align structurally (1->0 and 0->1), got alignments=%+v", reordDiff.Alignments)
+	}
+	if !hasDiff(reordDiff, "Check", "check_kind", "type", query.True, query.False) ||
+		!hasDiff(reordDiff, "Check", "check_kind", "equality", query.False, query.True) {
+		t.Fatalf("expected type->equality diff on shifted check, got %+v", reordDiff.Diffs)
+	}
+
+	// 4. Unrelated equal-count inputs must NOT align unrelated entities and MUST warn.
+	alphaRep := inspect("test_unrelated_alpha")
+	betaRep := inspect("test_unrelated_beta")
+	unrelDiff := engine.DiffFacts(alphaRep, betaRep)
+	for _, a := range unrelDiff.Alignments {
+		if a.Kind != "Test" {
+			t.Fatalf("unrelated equal-count tests must not align %s entities, got %+v", a.Kind, unrelDiff.Alignments)
+		}
+	}
+	var sawUnrelatedWarn bool
+	for _, w := range unrelDiff.Warnings {
+		if strings.Contains(w, "structurally unrelated") {
+			sawUnrelatedWarn = true
+		}
+	}
+	if !sawUnrelatedWarn {
+		t.Fatalf("expected structurally unrelated alignment warning, got warnings=%+v", unrelDiff.Warnings)
+	}
+	if len(unrelDiff.Unmatched) == 0 {
+		t.Fatalf("expected unmatched entities for unrelated tests")
+	}
+}
+
+func TestFactsDiffAmbiguousOperandSlot(t *testing.T) {
+	src := `def first_text():
+    return "alpha"
+
+def second_text():
+    return "beta"
+
+def test_ambig_left():
+    x = first_text()
+    y = second_text()
+    shared = ""
+    assert shared in x
+    assert shared in y
+
+def test_ambig_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+
+def test_unique_left():
+    x = first_text()
+    y = second_text()
+    assert "" in x
+    assert "z" in y
+
+def test_unique_right():
+    x = first_text()
+    y = second_text()
+    assert "a" in x
+    assert "b" in y
+`
+	initFactTestRepo(t, map[string]string{"test_ambig.py": src})
+
+	inspect := func(name string) *engine.FactReport {
+		t.Helper()
+		rep, err := engine.InspectFacts(engine.Options{}, "test_ambig.py::"+name, "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(%s): %v", name, err)
+		}
+		return rep
+	}
+
+	// 1. Ambiguous reuse: one shared Value ("") corresponds to both "a" and "b"
+	// across aligned Checks; all three must remain unmatched with an ambiguity warning.
+	ambigDiff := engine.DiffFacts(inspect("test_ambig_left"), inspect("test_ambig_right"))
+	for _, a := range ambigDiff.Alignments {
+		if a.Kind == "Value" && (a.LeftLabel == `""` || a.RightLabel == `"a"` || a.RightLabel == `"b"`) {
+			t.Fatalf("ambiguous operand slot must NOT align %+v", a)
+		}
+	}
+	var sawAmbigWarn bool
+	for _, w := range ambigDiff.Warnings {
+		if strings.Contains(w, "ambiguous operand-slot") {
+			sawAmbigWarn = true
+		}
+	}
+	if !sawAmbigWarn {
+		t.Fatalf("expected ambiguous operand-slot warning, got warnings=%+v", ambigDiff.Warnings)
+	}
+	var sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB bool
+	for _, u := range ambigDiff.Unmatched {
+		if u.Side == "left" && u.Kind == "Value" && u.Label == `""` {
+			sawUnmatchedEmpty = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"a"` {
+			sawUnmatchedA = true
+		}
+		if u.Side == "right" && u.Kind == "Value" && u.Label == `"b"` {
+			sawUnmatchedB = true
+		}
+	}
+	if !sawUnmatchedEmpty || !sawUnmatchedA || !sawUnmatchedB {
+		t.Fatalf("expected all three ambiguous operand values unmatched (empty=%v a=%v b=%v), unmatched=%+v",
+			sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB, ambigDiff.Unmatched)
+	}
+
+	// 2. Paired control: unique 1-to-1 operand slots ("" <-> "a" and "z" <-> "b")
+	// still align cleanly and surface Value.empty_value true->false.
+	uniqueDiff := engine.DiffFacts(inspect("test_unique_left"), inspect("test_unique_right"))
+	if !hasDiff(uniqueDiff, "Value", "empty_value", "", query.True, query.False) {
+		t.Fatalf("expected unique 1-to-1 slot alignment to surface Value.empty_value true->false, got diffs=%+v warnings=%+v",
+			uniqueDiff.Diffs, uniqueDiff.Warnings)
+	}
+}
+
+func TestFactsTenMarkedPairs(t *testing.T) {
+	prodSrc := `def compute_list(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+
+def compute_text():
+    return "ok"
+
+def compute_num():
+    return 42
+
+def parse_text(s):
+    if s == "ok":
+        return "ok"
+    return "other"
+
+def format_msg(s):
+    if s == "ok":
+        return "status: ok"
+    return "status: err"
+`
+	src := `import pytest
+from prod import compute_list, compute_text, compute_num, parse_text, format_msg
+
+# Pair 1 (T703): cardinality vs equality on production call
+def test_t703_pos():
+    x = compute_list(1)
+    assert len(x) == 2
+
+def test_t703_ctrl():
+    x = compute_list(1)
+    assert x == [1, 2]
+
+# Pair 2 (T639): universal predicate holds for empty result vs exact equality
+def test_t639_pos():
+    x = compute_list(1)
+    assert all(v > 0 for v in x)
+
+def test_t639_ctrl():
+    x = compute_list(1)
+    assert x == [1, 2]
+
+# Pair 3 (T103): presence on literal input with alternatives vs equality
+def test_t103_pos():
+    x = parse_text("ok")
+    assert x is not None
+
+def test_t103_ctrl():
+    x = parse_text("ok")
+    assert x == "ok"
+
+# Pair 4 (T203): text membership vs exact equality
+def test_t203_pos():
+    x = format_msg("ok")
+    assert "ok" in x
+
+def test_t203_ctrl():
+    x = format_msg("ok")
+    assert x == "status: ok"
+
+# Pair 5 (T638): truncating zip loop vs strict=True zip loop
+def test_t638_pos():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2]):
+        assert a == b
+
+def test_t638_ctrl():
+    x = compute_list(1)
+    for a, b in zip(x, [1, 2], strict=True):
+        assert a == b
+
+# Pair 6 (T405): true constant vs result check
+def test_t405_pos():
+    x = compute_num()
+    assert True
+
+def test_t405_ctrl():
+    x = compute_num()
+    assert x == 42
+
+# Pair 7 (T306): exclusion-only check (accepts empty output) vs exact equality
+def test_t306_pos():
+    x = format_msg("ok")
+    assert "err" not in x
+
+def test_t306_ctrl():
+    x = format_msg("ok")
+    assert x == "status: ok"
+
+# Pair 8 (T407): empty substring expected value vs non-empty substring expected value
+def test_t407_pos():
+    x = compute_text()
+    needle = ""
+    assert needle in x
+
+def test_t407_ctrl():
+    x = compute_text()
+    needle = "ok"
+    assert needle in x
+
+# Pair 9 (T408): inert bare comparison vs asserted comparison
+def test_t408_pos():
+    x = compute_num()
+    x == 42
+
+def test_t408_ctrl():
+    x = compute_num()
+    assert x == 42
+
+# Pair 10 (T637): lenient xfail mark vs normal test
+@pytest.mark.xfail
+def test_t637_pos():
+    x = compute_num()
+    assert x == 42
+
+def test_t637_ctrl():
+    x = compute_num()
+    assert x == 42
+`
+	initFactTestRepo(t, map[string]string{
+		"prod.py":       prodSrc,
+		"test_pairs.py": src,
+	})
+
+	// Run production engine.Scan with the bundled catalog to prove every named rule
+	// actually fires on its positive test and clears on its control test.
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile bundled rules: %v", err)
+	}
+	scanRep, err := engine.Scan(plan, engine.Options{
+		Severity:   "low",
+		Frameworks: frameworks.Builtin(),
+		Paths:      []string{"test_pairs.py"},
+	})
+	if err != nil {
+		t.Fatalf("engine.Scan: %v", err)
+	}
+	fired := map[string]map[string]bool{}
+	for _, g := range scanRep.Groups {
+		if fired[g.Test] == nil {
+			fired[g.Test] = map[string]bool{}
+		}
+		for _, f := range g.Findings {
+			fired[g.Test][f.Rule.ID] = true
+		}
+	}
+
+	pairs := []struct {
+		rule   string
+		pos    string
+		ctrl   string
+		kind   string
+		fact   string
+		arg    string
+		expect [2]query.Truth
+	}{
+		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
+		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
+		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
+		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
+		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
+		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
+		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "excludes", "", [2]query.Truth{query.True, query.False}},
+		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
+		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "inert", "", [2]query.Truth{query.True, query.False}},
+		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
+	}
+
+	for _, tc := range pairs {
+		t.Run(tc.rule, func(t *testing.T) {
+			if !fired[tc.pos][tc.rule] {
+				t.Fatalf("%s did NOT fire on positive %s under production engine.Scan (fired=%v)", tc.rule, tc.pos, fired[tc.pos])
+			}
+			if fired[tc.ctrl][tc.rule] {
+				t.Fatalf("%s unexpectedly fired on control %s under production engine.Scan (fired=%v)", tc.rule, tc.ctrl, fired[tc.ctrl])
+			}
+			posRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::"+tc.pos, "", "")
+			if err != nil {
+				t.Fatalf("InspectFacts(%s): %v", tc.pos, err)
+			}
+			ctrlRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::"+tc.ctrl, "", "")
+			if err != nil {
+				t.Fatalf("InspectFacts(%s): %v", tc.ctrl, err)
+			}
+			diff := engine.DiffFacts(posRep, ctrlRep)
+			if !hasDiff(diff, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1]) {
+				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
+					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
+			}
+		})
+	}
+}
+
+func TestExplainRuleWhyNot(t *testing.T) {
+	initFactTestRepo(t, map[string]string{
+		"helpers.py": `def check_exact(val):
+    assert val == 42
+`,
+		"test_explain.py": `from helpers import check_exact
+
+def compute(x):
+    return x + 1
+
+def test_exact_eq():
+    assert compute(1) == 2
+
+def test_unresolved():
+    val = compute(1)
+    unknown_helper(val)
+
+def test_cross_file_helper():
+    val = compute(41)
+    check_exact(val)
+`,
+	})
+
 	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	whyUnres, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_facts.py::test_unresolved")
+
+	// Unresolved helper: why-not explains silence on T703 and lists declaration unknowns.
+	whyUnres, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_unresolved")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(whyUnres.Unknowns) == 0 {
 		t.Fatal("expected declaration unknowns in why-not report for test_unresolved")
 	}
-	whyClean, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_facts.py::test_exact_eq")
+
+	// Clean control: T405 has non-matching binding with structural decisive cause
+	// (not a false inside a successful negation).
+	whyClean, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_explain.py::test_exact_eq")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(whyClean.Bindings) == 0 || whyClean.Bindings[0].Truth == query.True || whyClean.Bindings[0].Decisive == nil {
 		t.Fatalf("expected non-matching binding with decisive clause for T405 on clean test, got %+v", whyClean.Bindings)
 	}
+
+	// Assertion-scope rule (T601): works cleanly under ExplainRule.
+	whyAssertion, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_explain.py::test_exact_eq")
+	if err != nil {
+		t.Fatalf("ExplainRule(T601 assertion scope): %v", err)
+	}
+	if len(whyAssertion.Bindings) == 0 {
+		t.Fatalf("expected candidate bindings for assertion-scope T601, got %+v", whyAssertion)
+	}
+
+	// Cross-file support parity: helpers.py is loaded via snapshotOf so check_exact resolves
+	// identically to Scan (no unresolved-helper unknown).
+	whyCross, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_cross_file_helper")
+	if err != nil {
+		t.Fatalf("ExplainRule(cross-file): %v", err)
+	}
+	for _, u := range whyCross.Unknowns {
+		if strings.Contains(u.Reason, "check_exact") || strings.Contains(u.Reason, "unresolved") {
+			t.Fatalf("expected cross-file helper check_exact to resolve via snapshotOf, got unknown: %+v", u)
+		}
+	}
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// WB06 + FM01: every registered fact has a description, question, and class.
+	// WB06: every registered fact has a distinct description, actual unknown condition,
+	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
+	seenDesc := map[string]string{}
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
-		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" {
-			t.Errorf("fact %s missing FactDocs description or question", name)
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" || meta.Capability == "" || len(meta.Surfaces) == 0 {
+			t.Errorf("fact %s missing distinct FactDocs fields: %+v", name, meta)
+			continue
 		}
-		if meta.Class != "primitive" && meta.Class != "derivable" && meta.Class != "replay" {
-			t.Errorf("fact %s has invalid class %q", name, meta.Class)
+		if prev, dup := seenDesc[meta.Description]; dup {
+			t.Errorf("facts %s and %s share generic description %q", prev, name, meta.Description)
 		}
+		seenDesc[meta.Description] = name
 	}
-	if reg.FactDocs["inert"].Class != "derivable" {
-		t.Errorf("inert class = %q, want derivable", reg.FactDocs["inert"].Class)
+	if reg.FactDocs["closed_checks"].UnknownWhen != "never" {
+		t.Errorf("two-valued closed_checks must report unknown_when='never', got %q", reg.FactDocs["closed_checks"].UnknownWhen)
 	}
-	if reg.FactDocs["accepts_family"].Class != "replay" {
-		t.Errorf("accepts_family class = %q, want replay", reg.FactDocs["accepts_family"].Class)
-	}
+	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`reachable(", "`early_return(", "`caught_failure("} {
+	for _, want := range []string{"## What can stop a test early", "`reachable(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
 	}
+	for _, want := range []string{"[surfaces:", "(unknown when: never)"} {
+		if !strings.Contains(byEntity, want) {
+			t.Errorf("Reference() missing %q", want)
+		}
+	}
 
-	// WB05: inline rule examples compile and run in memory.
-	ruleYAML := `schema: thinmint.rules/v1
+	// WB05: bundled rules carry inline examples across test, assertion, and change scopes that all pass.
+	bundled, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundledRep.Total < 70 || bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+		t.Fatalf("expected all bundled inline examples to pass (>=70), got %+v", bundledRep)
+	}
+
+	compileOne := func(t *testing.T, yamlText string) *query.Plan {
+		t.Helper()
+		p, err := query.Compile([]query.Source{{Name: "ex.yaml", Data: []byte(yamlText)}}, reg)
+		if err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		return p
+	}
+
+	// Non-circularity: flipping ONLY expect (clear <-> unknown <-> match) must change pass/fail deterministically.
+	t.Run("flip_only_expect_clear_match_unknown", func(t *testing.T) {
+		mkConstRule := func(expect, body string) string {
+			return `schema: thinmint.rules/v1
 rules:
   - id: Ex01
     title: Constant check
     scope: test
     severity: medium
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
@@ -170,30 +1154,567 @@ rules:
     risk: Constant check always passes.
     advice: Assert a computed result.
     examples:
-      - name: positive_py
+      - name: case1
+        surface: py
+        expect: ` + expect + `
+        files:
+          test_case.py: |
+` + body
+		}
+		// Match input: only expect=match passes.
+		matchBody := "            def test_c():\n                assert True\n"
+		for _, exp := range []string{"match", "clear", "unknown"} {
+			rep, err := engine.TestRuleExamples(compileOne(t, mkConstRule(exp, matchBody)), engine.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPass := exp == "match"
+			if (rep.Passed == 1) != wantPass {
+				t.Fatalf("match input with expect=%s: got %+v", exp, rep)
+			}
+			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "match") {
+				t.Fatalf("match input with expect=%s: expected got=match failure, got %+v", exp, rep)
+			}
+		}
+		// Clear input: only expect=clear passes.
+		clearBody := "            def test_c():\n                assert compute() == 1\n"
+		for _, exp := range []string{"match", "clear", "unknown"} {
+			rep, err := engine.TestRuleExamples(compileOne(t, mkConstRule(exp, clearBody)), engine.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPass := exp == "clear"
+			if (rep.Passed == 1) != wantPass {
+				t.Fatalf("clear input with expect=%s: got %+v", exp, rep)
+			}
+			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "clear") {
+				t.Fatalf("clear input with expect=%s: expected got=clear failure, got %+v", exp, rep)
+			}
+		}
+		// Unknown input: isolate the uncertain predicate (observations_complete) on the selected
+		// producer so the conjunction evaluates to true && unknown == unknown.
+		// Flipping ONLY expect to clear or match MUST fail!
+		mkUnknownRule := func(expect string) string {
+			return `schema: thinmint.rules/v1
+rules:
+  - id: Ex02
+    title: Producer with uncertain observation completeness
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - fact: [observations_complete, op]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: unk_case
+        surface: py
+        expect: ` + expect + `
+        files:
+          prod.py: |
+            def compute(x):
+                return x + 1
+          test_unk.py: |
+            from prod import compute
+            def test_u():
+                val = compute(1)
+                unknown_helper(val)
+`
+		}
+		for _, exp := range []string{"match", "clear", "unknown"} {
+			rep, err := engine.TestRuleExamples(compileOne(t, mkUnknownRule(exp)), engine.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPass := exp == "unknown"
+			if (rep.Passed == 1) != wantPass {
+				t.Fatalf("unknown input with expect=%s: got %+v", exp, rep)
+			}
+			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "unknown") {
+				t.Fatalf("unknown input with expect=%s: expected got=unknown failure, got %+v", exp, rep)
+			}
+		}
+
+		// Separate false-and-unknown control: closed_checks returns definite false on
+		// unknown_helper(val), so all(true, unknown, false) settles to false (clear),
+		// proving declarations with unknowns are NOT blindly forced to unknown.
+		mkFalseAndUnknownRule := func(expect string) string {
+			return `schema: thinmint.rules/v1
+rules:
+  - id: Ex02Settled
+    title: Conjunction settled by definite false despite unknown sibling
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - fact: [observations_complete, op]
+          - fact: [closed_checks, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: settled_clear
+        surface: py
+        expect: ` + expect + `
+        files:
+          prod.py: |
+            def compute(x):
+                return x + 1
+          test_unk.py: |
+            from prod import compute
+            def test_u():
+                val = compute(1)
+                unknown_helper(val)
+`
+		}
+		for _, exp := range []string{"clear", "unknown"} {
+			rep, err := engine.TestRuleExamples(compileOne(t, mkFalseAndUnknownRule(exp)), engine.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPass := exp == "clear"
+			if (rep.Passed == 1) != wantPass {
+				t.Fatalf("false-and-unknown input with expect=%s: got %+v", exp, rep)
+			}
+			if !wantPass && (len(rep.Failures) != 1 || rep.Failures[0].Got != "clear") {
+				t.Fatalf("false-and-unknown input with expect=%s: expected got=clear failure, got %+v", exp, rep)
+			}
+		}
+	})
+
+	// Unrelated unknowns on another declaration or another rule must NOT pollute selected rule's outcome.
+	t.Run("unrelated_unknowns_isolated", func(t *testing.T) {
+		yamlText := `schema: thinmint.rules/v1
+rules:
+  - id: ExClear
+    title: Constant check
+    scope: test
+    severity: medium
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: isolated_clear
+        surface: py
+        target: test_iso.py::test_clean
+        expect: clear
+        files:
+          test_iso.py: |
+            def test_clean():
+                assert compute() == 1
+            def test_unrelated_unknown():
+                unknown_helper(compute())
+  - id: ExOtherUnknown
+    title: Other rule that produces unknown
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        fact: [observations_complete, op]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+`
+		rep, err := engine.TestRuleExamples(compileOne(t, yamlText), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Total != 1 || rep.Passed != 1 || len(rep.Failures) != 0 {
+			t.Fatalf("expected isolated clear example to pass despite unrelated unknown rule/test, got %+v", rep)
+		}
+	})
+
+	// Surface mismatch, wrong span/witness, and parse error among otherwise valid files must fail and never count as passed.
+	t.Run("negative_setup_and_evidence_checks", func(t *testing.T) {
+		yamlText := `schema: thinmint.rules/v1
+rules:
+  - id: ExNeg
+    title: Constant check
+    scope: test
+    severity: medium
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: wrong_surface
+        surface: go
+        expect: match
+        files:
+          test_py.py: |
+            def test_c():
+                assert True
+      - name: wrong_span
+        surface: py
+        expect: match
+        span: test_py.py:99
+        files:
+          test_py.py: |
+            def test_c():
+                assert True
+      - name: wrong_witness
+        surface: py
+        expect: match
+        witness_value: nonexistent_witness_value
+        files:
+          test_py.py: |
+            def test_c():
+                assert True
+      - name: parse_error_among_valid_files
         surface: py
         expect: match
         files:
-          test_pos.py: |
-            def test_const():
+          test_valid.py: |
+            def test_c():
                 assert True
-      - name: control_py
-        surface: py
-        expect: clear
-        files:
-          test_ctrl.py: |
-            def test_real():
-                assert compute() == 1
+          broken.py: |
+            def broken(:
+                pass
 `
-	plan, err := query.Compile([]query.Source{{Name: "ex.yaml", Data: []byte(ruleYAML)}}, reg)
+		rep, err := engine.TestRuleExamples(compileOne(t, yamlText), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Total != 4 || rep.Passed != 0 || len(rep.Failures) != 4 {
+			t.Fatalf("expected 0/4 passed and 4 failures, got %+v", rep)
+		}
+		wantGot := map[string]string{
+			"wrong_surface":                 "surface_mismatch",
+			"wrong_span":                    "evidence_mismatch",
+			"wrong_witness":                 "evidence_mismatch",
+			"parse_error_among_valid_files": "parse_error",
+		}
+		for _, f := range rep.Failures {
+			if wantGot[f.Example] != f.Got {
+				t.Errorf("example %s: want got=%q, have got=%q (%s)", f.Example, wantGot[f.Example], f.Got, f.Detail)
+			}
+		}
+	})
+
+	// Semantic mutation test: mutating a bundled rule's predicate must fail its migrated inline example.
+	t.Run("migrated_example_catches_semantic_mutation", func(t *testing.T) {
+		data, err := os.ReadFile("rules/assertions.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		orig := string(data)
+		// Mutate T405: replace positive_constant with equality so control (assert compute() == 1) now matches!
+		mutated := strings.Replace(orig, "- fact: [positive_constant, item]", "- fact: [equality, item]", 1)
+		if mutated == orig {
+			t.Fatal("failed to locate T405 positive_constant clause for mutation test")
+		}
+		// Compile bundled predicates + mutated assertions.yaml.
+		predFiles, err := filepath.Glob("predicates/*.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sources []query.Source
+		for _, pf := range predFiles {
+			b, err := os.ReadFile(pf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sources = append(sources, query.Source{Name: pf, Data: b})
+		}
+		sources = append(sources, query.Source{Name: "rules/assertions.yaml", Data: []byte(mutated)})
+		mutPlan, err := query.Compile(sources, reg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := engine.TestRuleExamples(mutPlan, engine.Options{Rules: []string{"T405"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Failures) == 0 {
+			t.Fatalf("expected semantic mutation of T405 to fail migrated inline examples, got %+v", rep)
+		}
+	})
+
+	// Zero-example qualification, capability-matrix surface rejection, and structured witness rejection
+	// when ONLY f.Evidence prose contains the requested string.
+	t.Run("qualification_surface_and_structured_witness_checks", func(t *testing.T) {
+		// 1. Zero-example rule fails when RequireExamples is true, while normal loading/running stays separate.
+		zeroYAML := `schema: thinmint.rules/v1
+rules:
+  - id: ZeroEx
+    title: No examples rule
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+`
+		zeroPlan := compileOne(t, zeroYAML)
+		if rep, err := engine.TestRuleExamples(zeroPlan, engine.Options{RequireExamples: true}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "no_examples" {
+			t.Fatalf("expected no_examples failure under RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+
+		// 2. Capability-matrix surface rejection: lenient_mark requires lenient_marks, which go lacks.
+		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
+rules:
+  - id: UnsupSurf
+    title: Lenient mark on unsupported surface
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: go_unsupported
+        surface: go
+        expect: match
+        files:
+          a_test.go: |
+            package p
+            import "testing"
+            func TestX(t *testing.T) {
+                if 1 != 1 { t.Fatal() }
+            }
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
+			t.Fatalf("expected unsupported_surface failure for lenient_mark on go, got rep=%+v err=%v", rep, err)
+		}
+
+		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string
+		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes")
+		// AND MUST fail when witness_value is only a substring of the real f.Witness.Value.
+		proseOnlyYAML := `schema: thinmint.rules/v1
+rules:
+  - id: ProseWitness
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [positive_constant, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: prose_only_must_fail
+        surface: py
+        expect: match
+        witness_value: "True"
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+      - name: substring_must_fail
+        surface: py
+        expect: match
+        witness_type: source_span
+        witness_value: literal boolean
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+      - name: structured_witness_passes
+        surface: py
+        expect: match
+        witness_type: source_span
+        witness_value: literal boolean constant always passes
+        files:
+          test_c.py: |
+            def test_c():
+                assert True
+`
+		rep, err := engine.TestRuleExamples(compileOne(t, proseOnlyYAML), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Total != 3 || rep.Passed != 1 || len(rep.Failures) != 2 ||
+			rep.Failures[0].Example != "prose_only_must_fail" || rep.Failures[0].Got != "evidence_mismatch" ||
+			rep.Failures[1].Example != "substring_must_fail" || rep.Failures[1].Got != "evidence_mismatch" {
+			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
+		}
+	})
+}
+
+func TestExplainRuleBlockingAttributionProofAndAggregateCap(t *testing.T) {
+	var manyAssertions strings.Builder
+	manyAssertions.WriteString("from prod import compute\ndef test_many_assertions():\n    x = compute(1)\n")
+	for i := range 70 {
+		fmt.Fprintf(&manyAssertions, "    assert x + %d == %d\n", i, i+2)
+	}
+
+	initFactTestRepo(t, map[string]string{
+		"prod.py": `def compute(x):
+    return x + 1
+`,
+		"test_attr.py": `from prod import compute
+
+def test_t703_blocked_with_unrelated():
+    got = compute(1)
+    assert got is not None
+    unrelated_log()
+    verify(got)
+
+def test_missing_ref_with_unrelated():
+    unrelated_log()
+    assert compute(1) == 2
+
+def test_t405_match():
+    assert True
+`,
+		"test_many.py": manyAssertions.String(),
+	})
+
+	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.TestRuleExamples(plan, engine.Options{})
+
+	// 1. Per-binding blocking helper attribution: verify(got) is attributed to the
+	// affected T703 binding, while unrelated_log() stays ONLY in declaration unknowns.
+	repBlocked, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_attr.py::test_t703_blocked_with_unrelated")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != 2 || rep.Passed != 2 || len(rep.Failures) != 0 {
-		t.Fatalf("expected 2/2 inline examples to pass, got %+v", rep)
+	if len(repBlocked.Unknowns) < 2 {
+		t.Fatalf("expected both unrelated_log and verify in declaration unknowns, got %+v", repBlocked.Unknowns)
+	}
+	foundBlocked := false
+	for _, b := range repBlocked.Bindings {
+		if b.Truth != query.Unknown {
+			continue
+		}
+		foundBlocked = true
+		if len(b.Blocking) == 0 {
+			t.Fatalf("expected per-binding blocking helper on unknown T703 binding, got %+v", b)
+		}
+		sawVerify := false
+		for _, u := range b.Blocking {
+			if u.Call == "unrelated_log" {
+				t.Fatalf("unrelated_log must NOT be attributed as blocking cause of got: %+v", b.Blocking)
+			}
+			if u.Call == "verify" {
+				sawVerify = true
+			}
+		}
+		if !sawVerify {
+			t.Fatalf("expected verify in binding.Blocking, got %+v", b.Blocking)
+		}
+	}
+	if !foundBlocked {
+		t.Fatalf("expected an unknown T703 binding for test_t703_blocked_with_unrelated, got %+v", repBlocked.Bindings)
+	}
+	var textBuf strings.Builder
+	writeWhyNot(&textBuf, repBlocked)
+	outBlocked := textBuf.String()
+	if !strings.Contains(outBlocked, "blocked by: verify") || strings.Contains(outBlocked, "blocked by: unrelated_log") {
+		t.Fatalf("unexpected text attribution output:\n%s", outBlocked)
+	}
+
+	// 2. Missing reference must say so explicitly WITHOUT blaming unrelated_log().
+	reg := engine.Registry()
+	missingRefYAML := `schema: thinmint.rules/v1
+rules:
+  - id: MissingRef01
+    title: Check message origin
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [production, item.message.origin]
+    witness: source_span
+    risk: Test risk.
+    advice: Test advice.
+`
+	missingPlan, err := query.Compile([]query.Source{{Name: "missing.yaml", Data: []byte(missingRefYAML)}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repMissing, err := engine.ExplainRule(missingPlan, engine.Options{}, "MissingRef01", "test_attr.py::test_missing_ref_with_unrelated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMissing.Bindings) != 1 || repMissing.Bindings[0].Truth != query.Unknown || repMissing.Bindings[0].Decisive == nil || repMissing.Bindings[0].Decisive.Op != "ref" {
+		t.Fatalf("expected decisive missing ref=unknown, got %+v", repMissing.Bindings)
+	}
+	if len(repMissing.Bindings[0].Blocking) != 0 {
+		t.Fatalf("missing reference must NOT blame unrelated calls: %+v", repMissing.Bindings[0].Blocking)
+	}
+	textBuf.Reset()
+	writeWhyNot(&textBuf, repMissing)
+	if !strings.Contains(textBuf.String(), "missing reference") || strings.Contains(textBuf.String(), "blocked by:") {
+		t.Fatalf("expected explicit missing reference without blocked-by call:\n%s", textBuf.String())
+	}
+
+	// 3. Matching rule prints its successful proof steps in text (and keeps them in JSON).
+	repMatch, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_attr.py::test_t405_match")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMatch.Bindings) != 1 || repMatch.Bindings[0].Truth != query.True || len(repMatch.Bindings[0].Steps) == 0 {
+		t.Fatalf("expected matching T405 binding with proof steps, got %+v", repMatch.Bindings)
+	}
+	textBuf.Reset()
+	writeWhyNot(&textBuf, repMatch)
+	if !strings.Contains(textBuf.String(), "= true") || !strings.Contains(textBuf.String(), "positive_constant") {
+		t.Fatalf("expected matching proof steps in writeWhyNot text output:\n%s", textBuf.String())
+	}
+
+	// 4. Aggregate binding cap across assertion scope (70 assertions -> capped at 64 displayed,
+	// BindingsTruncated=true, BudgetExhausted=false, evaluation truth preserved).
+	repMany, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_many.py::test_many_assertions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repMany.Bindings) != 64 {
+		t.Fatalf("expected aggregate binding display cap of 64 across assertion scope, got %d", len(repMany.Bindings))
+	}
+	if !repMany.BindingsTruncated {
+		t.Fatalf("expected BindingsTruncated=true across 70 assertion bindings")
+	}
+	if repMany.BudgetExhausted {
+		t.Fatalf("expected BudgetExhausted=false when only display cap was hit")
+	}
+	for i, b := range repMany.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("unexpected match on clean assertion binding %d: %+v", i, b)
+		}
 	}
 }

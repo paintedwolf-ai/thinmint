@@ -69,18 +69,53 @@ func rustAdapter() *adapter {
 		},
 
 		prepareTest: func(b *builder, u *unit, n, _ *node, setup *[]event) {
-			attrs := b.preceding(n)
-			u.skipped = strings.Contains(attrs, "#[ignore")
-			if strings.Contains(attrs, "#[should_panic") {
+			var ignored, shouldPanic, hasExpected, quickcheck bool
+			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
+				attr := p.NamedChild(0)
+				if attr == nil {
+					continue
+				}
+				nameNode := attr.NamedChild(0)
+				if nameNode == nil {
+					continue
+				}
+				attrName := b.text(nameNode)
+				if i := strings.LastIndex(attrName, "::"); i >= 0 {
+					attrName = attrName[i+2:]
+				}
+				switch attrName {
+				case "ignore":
+					ignored = true
+				case "should_panic":
+					shouldPanic = true
+					for i := uint(1); i < attr.NamedChildCount(); i++ {
+						traverse(attr.NamedChild(i), func(c *node) bool {
+							if kind(c) == "identifier" && b.text(c) == "expected" {
+								hasExpected = true
+								return false
+							}
+							return true
+						})
+					}
+				case "quickcheck":
+					quickcheck = true
+				}
+			}
+			u.skipped = ignored
+			if shouldPanic {
+				variant := ""
+				if !hasExpected {
+					variant = "root_failure"
+				}
 				*setup = append(*setup, event{
-					op:           "check",
-					name:         "throws",
-					at:           u.Span,
-					expr:         "should_panic",
-					broadFailure: !strings.Contains(attrs, "expected"),
+					op:      "check",
+					name:    "throws",
+					variant: variant,
+					at:      u.Span,
+					expr:    "should_panic",
 				})
 			}
-			if strings.Contains(attrs, "quickcheck") && field(n, "return_type") != nil {
+			if quickcheck && field(n, "return_type") != nil {
 				*setup = append(*setup, event{op: "check", name: "predicate", variant: "property_verdict", at: u.Span, expr: "quickcheck"})
 			}
 		},

@@ -4,7 +4,7 @@ rules:
   title: Distinct inputs checked only for type or presence
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.constraints
     as: link
@@ -21,7 +21,7 @@ rules:
   title: Result and fields checked only by type
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.constraints
     as: root
@@ -36,7 +36,7 @@ rules:
   title: Only execution is checked
   scope: test
   severity: low
-  observation: true
+  claim: cannot_fail
   select:
     from: test.operations
     as: op
@@ -47,11 +47,46 @@ rules:
   witness: source_span
   risk: Every modeled check in this test is absent, inert or unreachable, so the test passes whenever its calls return without throwing.
   advice: Check the returned value or observable effect of the production call.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_checks_value():
+            assert compute(1) == 2
+  - name: py_control_unresolved_helper
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_unresolved_helper():
+            val = compute(1)
+            unknown_check(val)
 - id: T703
   title: Strongest check is presence, type or size
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.constraints
     as: link
@@ -64,3 +99,43 @@ rules:
   witness: observation_trace
   risk: Every modeled check on this result establishes only presence, type or size, so another value of the same shape still passes.
   advice: If the contract includes content, check a value or element property of the result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_shape.py:4
+    witness_type: observation_trace
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_shape.py: |
+        from prod import compute
+        def test_only_presence():
+            val = compute(1)
+            assert val is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_shape.py: |
+        from prod import compute
+        def test_checks_exact():
+            val = compute(1)
+            assert val == 2
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_shape.py: |
+        from prod import compute
+        def test_unknown_helper():
+            val = compute(1)
+            assert val is not None
+            unknown_check(val)

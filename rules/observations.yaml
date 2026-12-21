@@ -4,7 +4,7 @@ rules:
   title: Only fragments checked on one output
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.observations
     as: group
@@ -31,7 +31,7 @@ rules:
   title: Size bounds admit an empty result
   scope: test
   severity: low
-  observation: true
+  claim: admits
   select:
     from: test.observations
     as: group

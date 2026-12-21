@@ -27,6 +27,7 @@ type frame struct {
 	invalid           map[string]bool
 	reassigned        map[string]bool
 	configuredDoubles map[string]bool
+	configuredMockOps map[string]*Operation
 	controls          []*Value
 	caller            *Operation
 	ret               []*Value
@@ -44,7 +45,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
-	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}}
+	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}}
 	for i, arg := range row {
 		v := f.resolve(arg)
 		t.Parameters = append(t.Parameters, v)
@@ -63,18 +64,24 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
+	for _, c := range t.Checks {
+		if c.Kind == "throws" && c.Expr == "should_panic" {
+			f.steps = []instruction{{op: "expected_failure", expr: "attribute", at: c.Span, body: f.steps}}
+			break
+		}
+	}
 	t.markTruncatingLoops()
-	t.resolveCompetingFailures(p, u)
+	t.routes(f.steps)
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
-			for _, other := range t.Checks {
-				t.MarkSettled(other)
+			for _, r := range t.Regions {
+				if r.Kind == "detached" {
+					r.Settled = true
+				}
 			}
 			break
 		}
 	}
-	t.clearCheckedCaughtFailures()
-	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -334,6 +341,7 @@ func (f *frame) call(v *Value) {
 	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
+	o.FailureExits = target.failureExits
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -351,7 +359,7 @@ func (f *frame) call(v *Value) {
 	o.Summary = &Summary{Span: target.Span}
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, caller: o, controls: f.controls}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}, caller: o, controls: f.controls}
 	if target.variadic {
 		fixed := len(target.params) - 1
 		for i := 0; i < fixed; i++ {
@@ -540,6 +548,15 @@ func (f *frame) write(e event) {
 	if x.kind == "member" && (x.name == "return_value" || x.name == "side_effect") {
 		if recv, ok := strings.CutSuffix(x.raw, "."+x.name); ok {
 			f.configuredDoubles[recv] = true
+			if len(e.args) >= 2 {
+				rhs := f.resolve(e.args[1])
+				sv := &Value{Span: e.at, Kind: "call", Name: recv, Raw: recv, Args: []*Value{rhs}, Deps: []*Value{rhs}}
+				so := &Operation{Span: e.at, Name: recv, MockSetup: true, Arguments: []*Value{rhs}, Results: []*Value{sv}}
+				sv.Origin = so
+				f.add(sv)
+				f.test.Operations = append(f.test.Operations, so)
+				f.configuredMockOps[recv] = so
+			}
 		}
 	}
 	v := f.resolve(x)
@@ -592,18 +609,6 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 		}
 	}
 	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, Operands: ops}
-	if e.broadFailure {
-		f.test.SetBroadFailure(c, true)
-	}
-	if e.ambiguousFailure {
-		f.test.SetAmbiguousFailure(c, true)
-	}
-	if e.unsettled {
-		f.test.MarkUnsettled(c)
-	}
-	if e.competingFailure.Path != "" {
-		f.test.SetCompetingFailure(c, e.competingFailure, e.competingFailureLabel)
-	}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}
@@ -637,11 +642,7 @@ func (f *frame) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	if e.idle {
-		f.test.MarkIdle(c)
-	} else {
-		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
-	}
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
 }
 
 func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
@@ -651,6 +652,7 @@ func (f *frame) branch(body []event, guard *Value, binding string, element *Valu
 	b.mocks = maps.Clone(f.mocks)
 	b.reassigned = maps.Clone(f.reassigned)
 	b.configuredDoubles = maps.Clone(f.configuredDoubles)
+	b.configuredMockOps = maps.Clone(f.configuredMockOps)
 	if guard != nil {
 		b.controls = append(slices.Clone(f.controls), guard)
 	}
@@ -704,11 +706,7 @@ func (f *frame) run(events []event) {
 			return
 		}
 		if isGoSettleEvent(e) {
-			for _, c := range f.test.Checks {
-				if f.test.IsUnsettled(c) && c.Variant == "goroutine" {
-					f.test.MarkSettled(c)
-				}
-			}
+			settleDetachedSteps(f.steps, "goroutine")
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -808,6 +806,10 @@ func (f *frame) run(events []event) {
 				if !v.Origin.Pure {
 					f.writeState++
 				}
+				if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && strings.Contains(v.Name, ".") && f.caller == nil {
+					f.recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})
+					continue
+				}
 			}
 			if f.confineReceiverStateChange(e, v) {
 				continue
@@ -882,30 +884,16 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+		case "region":
+			child := f.branch(e.body, nil, "", nil)
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
+			continue
 		case "with_expected":
-			checkIdx := len(f.test.Checks)
-			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
-			opStart := len(f.test.Operations)
+			stepStart := len(f.steps)
+			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
 			f.run(e.body)
-			var mayFail []*Operation
-			for _, op := range f.test.Operations[opStart:] {
-				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail = append(mayFail, op)
-				}
-			}
-			if len(mayFail) >= 2 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				f.test.SetAmbiguousFailure(c, true)
-				f.test.SetCompetingFailure(c, mayFail[1].Span, mayFail[1].Name)
-			} else if len(mayFail) == 1 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				comp, _ := f.test.CompetingFailure(c)
-				if f.test.IsBroadFailure(c) && comp == nil {
-					if sp, label, ok := findCompetingInOperation(f.p, f.u, mayFail[0]); ok {
-						f.test.SetCompetingFailure(c, sp, label)
-					}
-				}
-			}
+			bodySteps := slices.Clone(f.steps[stepStart:])
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})
 			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0
@@ -963,7 +951,6 @@ func (f *frame) run(events []event) {
 func (f *frame) recordIdleChecks(events []event) {
 	for _, e := range events {
 		if e.op == "check" && e.name != "inert" {
-			e.idle = true
 			f.check(e)
 		}
 		if len(e.body) > 0 {
@@ -971,6 +958,23 @@ func (f *frame) recordIdleChecks(events []event) {
 		}
 		if len(e.other) > 0 {
 			f.recordIdleChecks(e.other)
+		}
+	}
+}
+
+func settleDetachedSteps(steps []instruction, variant string) {
+	for i := range steps {
+		if steps[i].op == "detached" && steps[i].expr == variant {
+			steps[i].settled = true
+		}
+		if len(steps[i].body) > 0 {
+			settleDetachedSteps(steps[i].body, variant)
+		}
+		if len(steps[i].other) > 0 {
+			settleDetachedSteps(steps[i].other, variant)
+		}
+		if len(steps[i].cleanup) > 0 {
+			settleDetachedSteps(steps[i].cleanup, variant)
 		}
 	}
 }

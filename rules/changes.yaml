@@ -4,7 +4,7 @@ rules:
   title: A weaker assertion
   scope: change
   severity: high
-  observation: true
+  claim: admits
   select:
     from: change.values
     as: item
@@ -22,11 +22,50 @@ rules:
   witness: revision_pair
   risk: A result rejected before is accepted now.
   advice: Check for a lost behavioral distinction.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 0
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
 - id: T502
   title: Checks disappeared
   scope: change
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: change.pairs
     as: item
@@ -51,11 +90,51 @@ rules:
   witness: revision_pair
   risk: All recognized checks disappeared.
   advice: Check for verification in a helper.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x == 2
 - id: T503
   title: New skip
   scope: change
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: change.pairs
     as: item
@@ -73,11 +152,55 @@ rules:
   witness: revision_pair
   risk: The revised test can skip the operation.
   advice: Review the reason for skipping.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        import pytest
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        import pytest
+        from prod import bump
+        def test_case():
+            pytest.skip()
+            assert bump(1) == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        import pytest
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        import pytest
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
 - id: T504
   title: Some checks disappeared
   scope: change
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: change.pairs
     as: item
@@ -113,11 +236,53 @@ rules:
   witness: revision_pair
   risk: Checks were removed without replacements.
   advice: Review the removed property.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+            assert bump(2) == 3
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+            assert bump(2) == 3
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+            assert bump(3) == 4
 - id: T651
   title: Expected result loses independence
   scope: change
   severity: medium
-  observation: true
+  claim: admits
   select:
     from: change.pairs
     as: item
@@ -140,11 +305,54 @@ rules:
   witness: revision_pair
   risk: The two operands now share a source.
   advice: Restore an independent comparison.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t651.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t651.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x == x
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t651.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t651.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x == 2
 - id: T652
   title: New successful bypass
   scope: change
   severity: high
-  observation: true
+  claim: admits
   select:
     from: change.pairs
     as: item
@@ -156,7 +364,7 @@ rules:
           from: before.paths
           as: route
           where:
-            fact: [successful, route]
+            call: [path.successful, before, route]
       - exists:
           from: before.checks
           as: prior
@@ -171,11 +379,54 @@ rules:
   witness: revision_pair
   risk: An unchecked path to success appeared.
   advice: Check the new control flow.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if muted:
+                return
+            assert bump(1) == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if False:
+                return
+            assert bump(1) == 2
 - id: T653
   title: Lost distinction
   scope: change
   severity: high
-  observation: true
+  claim: admits
   select:
     from: change.values
     as: item
@@ -194,3 +445,42 @@ rules:
   witness: revision_pair
   risk: The changed predicates admit a previously excluded result.
   advice: Review the counterexample.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) >= 1
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1

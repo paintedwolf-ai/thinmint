@@ -37,24 +37,14 @@ type Test struct {
 	Exits                             []*Exit
 	Flows                             []*FlowEdge
 	Parameters                        []*Value
-	idleChecks                        map[*Check]bool
-	unsettledChecks                   map[*Check]bool
-	failureScopes                     map[*Check]*FailureScope
 	checkOrder                        map[*Check]int
-}
-
-// FailureScope records primitive expected-failure scope metadata for a check
-// without storing detector flags on Check.
-type FailureScope struct {
-	Broad          bool
-	Ambiguous      bool
-	CompetingSpan  *Span
-	CompetingLabel string
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind       string // body, branch, loop, handler, cleanup, helper, uninvoked
+	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant    string
+	Settled    bool
 	Parent     *Region
 	Span       Span
 	Order      int
@@ -70,6 +60,7 @@ type Exit struct {
 	Span          Span
 	Order         int
 	Unconditional bool
+	Caught        bool
 }
 
 // FlowEdge is a direct value-flow edge between two tracked values.
@@ -78,27 +69,109 @@ type FlowEdge struct {
 	Kind     string // def_use, arg_param, receiver_member, result_consumer
 }
 
-// MarkIdle records c inside an uninvoked region so it is excluded from active
-// control paths without storing detector state on Check.
-func (t *Test) MarkIdle(c *Check) {
+// CheckReachability derives whether c is reachable from typed Regions, Exits,
+// and modeled path membership:
+//   - A check inside an uninvoked region is definitely unreachable (false, true).
+//   - A check executed on any modeled path is definitely reachable (true, true).
+//   - If declaration analysis is incomplete or any modeled path is Unknown and
+//     no modeled path executes c, reachability is unknown (false, false).
+//   - Otherwise, if an exit precedes c in its region (or an enclosing active
+//     region without crossing a handler/cleanup boundary), or every modeled
+//     path exits via return/fail/skip/uncaught throw before c, c is definitely
+//     unreachable (false, true).
+func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if t == nil || c == nil {
-		return
+		return true, true
 	}
-	if t.idleChecks == nil {
-		t.idleChecks = map[*Check]bool{}
+	ord, hasOrd := t.checkOrder[c]
+	for _, r := range t.Regions {
+		if !slices.Contains(r.Checks, c) {
+			continue
+		}
+		for cur := r; cur != nil; cur = cur.Parent {
+			if cur.Kind == "uninvoked" {
+				return false, true
+			}
+			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				break
+			}
+		}
 	}
-	t.idleChecks[c] = true
-	t.Regions = append(t.Regions, &Region{
-		Kind:   "uninvoked",
-		Span:   c.Span,
-		Order:  len(t.Regions),
-		Checks: []*Check{c},
-	})
+	if len(t.Paths) > 0 {
+		anyUnknown := false
+		for _, p := range t.Paths {
+			if slices.Contains(p.Checks, c) {
+				return true, true
+			}
+			if p.Unknown || p.Construct {
+				anyUnknown = true
+			}
+		}
+		if t.Widest() == DeclarationExtent || anyUnknown {
+			return false, false
+		}
+		if hasOrd {
+			allExitedBefore := true
+			for _, p := range t.Paths {
+				exitedBefore := false
+				for _, ex := range p.Exits {
+					if ex == nil {
+						continue
+					}
+					if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+						exitedBefore = true
+						break
+					}
+				}
+				if !exitedBefore {
+					allExitedBefore = false
+					break
+				}
+			}
+			if allExitedBefore {
+				return false, true
+			}
+		}
+	} else if t.Widest() == DeclarationExtent {
+		return false, false
+	}
+	if hasOrd {
+		for _, r := range t.Regions {
+			if !slices.Contains(r.Checks, c) {
+				continue
+			}
+			for cur := r; cur != nil; cur = cur.Parent {
+				for _, ex := range cur.Exits {
+					if (cur == r || ex.Unconditional) && ex.Order < ord {
+						return false, true
+					}
+				}
+				if cur.Kind == "cleanup" || cur.Kind == "handler" {
+					break
+				}
+			}
+		}
+	}
+	return true, true
 }
 
-// IsIdle reports whether c belongs to an uninvoked or post-exit idle region.
+// IsIdle reports whether c is definitely unreachable.
 func (t *Test) IsIdle(c *Check) bool {
-	return t != nil && t.idleChecks[c]
+	reachable, known := t.CheckReachability(c)
+	return known && !reachable
+}
+
+// IsUnsettled reports whether c lies inside an unsettled detached region.
+func (t *Test) IsUnsettled(c *Check) bool {
+	if t == nil || c == nil {
+		return false
+	}
+	for _, r := range t.Regions {
+		if r.Kind == "detached" && !r.Settled && slices.Contains(r.Checks, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckOrder returns the pre-order sequence position of c inside its region, or -1.
@@ -110,85 +183,6 @@ func (t *Test) CheckOrder(c *Check) int {
 		return pos
 	}
 	return -1
-}
-
-func (t *Test) MarkUnsettled(c *Check) {
-	if t == nil || c == nil {
-		return
-	}
-	if t.unsettledChecks == nil {
-		t.unsettledChecks = map[*Check]bool{}
-	}
-	t.unsettledChecks[c] = true
-}
-
-func (t *Test) MarkSettled(c *Check) {
-	if t == nil || t.unsettledChecks == nil {
-		return
-	}
-	delete(t.unsettledChecks, c)
-}
-
-func (t *Test) IsUnsettled(c *Check) bool {
-	return t != nil && t.unsettledChecks[c]
-}
-
-func (t *Test) failureScope(c *Check) *FailureScope {
-	if t.failureScopes == nil {
-		t.failureScopes = map[*Check]*FailureScope{}
-	}
-	fs := t.failureScopes[c]
-	if fs == nil {
-		fs = &FailureScope{}
-		t.failureScopes[c] = fs
-	}
-	return fs
-}
-
-func (t *Test) SetBroadFailure(c *Check, broad bool) {
-	if t == nil || c == nil {
-		return
-	}
-	if !broad && (t.failureScopes == nil || t.failureScopes[c] == nil) {
-		return
-	}
-	t.failureScope(c).Broad = broad
-}
-
-func (t *Test) IsBroadFailure(c *Check) bool {
-	return t != nil && t.failureScopes != nil && t.failureScopes[c] != nil && t.failureScopes[c].Broad
-}
-
-func (t *Test) SetAmbiguousFailure(c *Check, amb bool) {
-	if t == nil || c == nil {
-		return
-	}
-	if !amb && (t.failureScopes == nil || t.failureScopes[c] == nil) {
-		return
-	}
-	t.failureScope(c).Ambiguous = amb
-}
-
-func (t *Test) IsAmbiguousFailure(c *Check) bool {
-	return t != nil && t.failureScopes != nil && t.failureScopes[c] != nil && t.failureScopes[c].Ambiguous
-}
-
-func (t *Test) SetCompetingFailure(c *Check, sp Span, label string) {
-	if t == nil || c == nil {
-		return
-	}
-	fs := t.failureScope(c)
-	copySpan := sp
-	fs.CompetingSpan = &copySpan
-	fs.CompetingLabel = label
-}
-
-func (t *Test) CompetingFailure(c *Check) (*Span, string) {
-	if t == nil || t.failureScopes == nil || t.failureScopes[c] == nil {
-		return nil, ""
-	}
-	fs := t.failureScopes[c]
-	return fs.CompetingSpan, fs.CompetingLabel
 }
 
 type Check struct {
@@ -203,9 +197,6 @@ type Check struct {
 	Message             *Value
 	Original            []string
 }
-
-// IsInert reports whether c is a discarded comparison or auto-member call.
-func (c *Check) IsInert() bool { return c != nil && c.Kind == "inert" }
 
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
@@ -266,6 +257,7 @@ type Operation struct {
 	Name, Target, PatchTarget                                           string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
+	FailureExits                                                        []Span
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
 }
 
@@ -283,14 +275,79 @@ type Path struct {
 	Assumptions []*Operation
 	// Construct marks a path that passes a construct unknown. It is unknown
 	// from that construct onward.
-	Construct                                                                 bool
-	TookThen                                                                  bool
-	Checks                                                                    []*Check
-	Visits                                                                    []*Visit
-	Operations                                                                []*Operation
-	Successful, EarlyReturn, CaughtFailure, HandlerPath, Conditional, Unknown bool
-	Steps                                                                     []Span
+	Construct  bool
+	TookThen   bool
+	Checks     []*Check
+	Visits     []*Visit
+	Operations []*Operation
+	Regions    []*Region
+	Exits      []*Exit
+	Unknown    bool
+	Steps      []Span
 }
+
+// HasCaughtFailure reports whether the path executed a throw exit that was
+// caught by a handler region.
+func (p *Path) HasCaughtFailure() bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == "throw" && ex.Caught {
+			return true
+		}
+	}
+	return false
+}
+
+// IsSuccessful reports whether the path completes without an unknown construct,
+// failure, skip, or uncaught throw exit.
+func (p *Path) IsSuccessful() bool {
+	if p == nil || p.Unknown {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex == nil {
+			continue
+		}
+		if ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsPathSuccessful reports whether p is a successful execution path of t.
+func (t *Test) IsPathSuccessful(p *Path) bool {
+	return t != nil && !t.Skipped && p.IsSuccessful()
+}
+
+// HasExit reports whether the path executed an exit of the given kind.
+func (p *Path) HasExit(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, ex := range p.Exits {
+		if ex != nil && ex.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// InRegion reports whether the path entered a region of the given kind.
+func (p *Path) InRegion(kind string) bool {
+	if p == nil {
+		return false
+	}
+	for _, r := range p.Regions {
+		if r != nil && r.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 type Visit struct {
 	Loop       *Loop
 	Iterations int

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 const SchemaVersion = "thinmint.rules/v1"
@@ -88,8 +90,9 @@ func (c *compiler) attempt(path string, fn func()) {
 }
 
 func Compile(src []Source, reg Registry) (*Plan, error) {
-	if len(src) == 0 || len(src) > maxModules {
-		return nil, errors.New("expected 1 to 128 modules")
+	lim := docload.DefaultLimits()
+	if len(src) == 0 || len(src) > lim.MaxModules {
+		return nil, fmt.Errorf("expected 1 to %d modules", lim.MaxModules)
 	}
 	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
 	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
@@ -98,7 +101,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	sort.Slice(src, func(i, j int) bool { return src[i].Name < src[j].Name })
 	for _, f := range src {
 		total += len(f.Data)
-		if total > maxBundle {
+		if total > lim.MaxBundle {
 			return nil, errors.New("bundle exceeds 8 MiB")
 		}
 		if _, exists := p.SourceDigests[f.Name]; exists {
@@ -170,7 +173,6 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 		}
 		return nil, errors.Join(errs...)
 	}
-	p.orderClauses()
 	var data bytes.Buffer
 	enc := json.NewEncoder(&data)
 	enc.SetEscapeHTML(false)
@@ -185,7 +187,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity risk advice select witness observation examples")
+		s.keys("id title scope severity claim risk advice select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -193,21 +195,22 @@ func (c *compiler) define(s *syntax, kind string) {
 		if len(p.Rules) >= 512 {
 			s.fail("too many rules")
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: s.get("witness").str()}
-		if o := s.object["observation"]; o != nil {
-			var ok bool
-			r.Observation, ok = o.scalar.(bool)
-			if !ok {
-				o.fail("observation must be boolean")
-			}
+		claim := s.get("claim").str()
+		if claim != "cannot_fail" && claim != "admits" {
+			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
 		}
+		witness := s.get("witness").str()
+		if claim == "admits" && witness == "source_span" {
+			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
+		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect files witness")
+				item.keys("name surface expect before files target span witness_type witness_value")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -221,6 +224,15 @@ func (c *compiler) define(s *syntax, kind string) {
 				if !slices.Contains([]string{"match", "clear", "unknown"}, ex.Expect) {
 					item.get("expect").fail("example expect must be match, clear, or unknown")
 				}
+				if beforeNode := item.object["before"]; beforeNode != nil {
+					if len(beforeNode.object) == 0 {
+						beforeNode.fail("example before must be a non-empty map")
+					}
+					ex.Before = map[string]string{}
+					for fpath, bodyNode := range beforeNode.object {
+						ex.Before[fpath] = bodyNode.str()
+					}
+				}
 				filesNode := item.get("files")
 				if len(filesNode.object) == 0 {
 					filesNode.fail("example files must be a non-empty map")
@@ -228,8 +240,21 @@ func (c *compiler) define(s *syntax, kind string) {
 				for fpath, bodyNode := range filesNode.object {
 					ex.Files[fpath] = bodyNode.str()
 				}
-				if w := item.object["witness"]; w != nil {
-					ex.Witness = w.str()
+				if tgt := item.object["target"]; tgt != nil {
+					ex.Target = tgt.str()
+				}
+				if sp := item.object["span"]; sp != nil {
+					ex.Span = sp.str()
+				}
+				if wt := item.object["witness_type"]; wt != nil {
+					ex.WitnessType = wt.str()
+				}
+				if wv := item.object["witness_value"]; wv != nil {
+					v, ok := wv.scalar.(string)
+					if !ok {
+						wv.fail("example witness_value must be a string")
+					}
+					ex.WitnessValue = &v
 				}
 				r.Examples = append(r.Examples, ex)
 			}
@@ -239,7 +264,6 @@ func (c *compiler) define(s *syntax, kind string) {
 		}
 		p.Rules = append(p.Rules, r)
 		raw := s.plain().(map[string]any)
-		raw["observation"] = r.Observation
 		p.raw[name] = raw
 	} else {
 		s.keys("name params where")
@@ -458,82 +482,5 @@ func (c *compiler) checkDAG() {
 	}
 	for _, r := range c.plan.Rules {
 		c.attempt(r.ID, func() { measure(c.plan.rules[r.ID]) })
-	}
-}
-
-// orderClauses sorts commutative logical conjunctions and disjunctions in
-// ascending estimated evaluation cost so cheap local facts short-circuit
-// before expensive quantifiers and predicate joins.
-func (p *Plan) orderClauses() {
-	predCost := make(map[string]int, len(p.predicates))
-	var cost func(*expression) int
-	cost = func(e *expression) int {
-		if e == nil {
-			return 0
-		}
-		switch e.op {
-		case "fact":
-			if strings.HasPrefix(e.name, "accepts_") || strings.HasPrefix(e.name, "tolerates_") {
-				return 4
-			}
-			return 1
-		case "compare":
-			total := 1
-			for _, a := range e.args {
-				total += cost(a)
-			}
-			return total
-		case "not":
-			return 1 + cost(e.args[0])
-		case "call":
-			if c, ok := predCost[e.name]; ok {
-				return c + 1
-			}
-			c := cost(p.predicates[e.name])
-			predCost[e.name] = c
-			return c + 1
-		case "all", "any":
-			costs := make([]int, len(e.args))
-			total := 0
-			for i, a := range e.args {
-				costs[i] = cost(a)
-				total += costs[i]
-			}
-			type indexed struct {
-				expr *expression
-				cost int
-			}
-			items := make([]indexed, len(e.args))
-			for i := range e.args {
-				items[i] = indexed{e.args[i], costs[i]}
-			}
-			sort.SliceStable(items, func(i, j int) bool {
-				return items[i].cost < items[j].cost
-			})
-			for i := range items {
-				e.args[i] = items[i].expr
-			}
-			return total
-		case "exists", "none", "every", "count":
-			if len(e.args) < 2 {
-				return 10
-			}
-			return 10 * (1 + cost(e.args[1]))
-		case "select":
-			if len(e.args) >= 2 {
-				cost(e.args[1])
-			}
-			return 10
-		default:
-			return 1
-		}
-	}
-	for _, pred := range p.Predicates {
-		if _, ok := predCost[pred.Name]; !ok {
-			predCost[pred.Name] = cost(p.predicates[pred.Name])
-		}
-	}
-	for _, r := range p.Rules {
-		cost(p.rules[r.ID])
 	}
 }

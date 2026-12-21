@@ -34,44 +34,7 @@ func callKey(body *expression, args []any) (key, bool) {
 	return k, true
 }
 
-type factKey struct {
-	name   string
-	args   [8]*Node
-	counts [8]int32
-	strs   [2]string
-	n      uint8
-}
-
-func makeFactKey(name string, args []any) (factKey, bool) {
-	if len(args) > 8 {
-		return factKey{}, false
-	}
-	k := factKey{name: name, n: uint8(len(args))}
-	strIdx := 0
-	for i, arg := range args {
-		switch x := arg.(type) {
-		case *Node:
-			k.args[i] = x
-		case int:
-			if x < 0 || x > 2147483647 {
-				return k, false
-			}
-			k.counts[i] = int32(x)
-		case string:
-			if strIdx >= len(k.strs) {
-				return k, false
-			}
-			k.strs[strIdx] = x
-			strIdx++
-		default:
-			return k, false
-		}
-	}
-	return k, true
-}
-
 var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
-var factCachePool = sync.Pool{New: func() any { return make(map[factKey]Truth) }}
 
 type memo struct {
 	truth Truth
@@ -83,12 +46,28 @@ type evaluation struct {
 	roots     map[string]any
 	fact      func(string, []any) Truth
 	cache     map[key]memo
-	factCache map[factKey]Truth
 	proof     []Step
 	budget    int
 	tracing   bool
 	truncated bool
+	trace     *traceNode
 	scratch   *frame
+}
+
+func (e *evaluation) release() {
+	if e.cache != nil {
+		clear(e.cache) // drop all references to this graph before returning storage
+		memoPool.Put(e.cache)
+		e.cache = nil
+	}
+}
+
+type traceNode struct {
+	op       string
+	span     Span
+	args     []string
+	truth    Truth
+	children []*traceNode
 }
 
 const maxVisits = 10000
@@ -100,100 +79,139 @@ const maxSteps = 256
 // Graph IDs must be unique per type and each identity has one canonical pointer.
 func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any) Truth) Result {
 	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
 	var res Result
 	for i := range p.Rules {
 		r := &p.Rules[i]
 		if r.Scope != scope {
 			continue
 		}
-		sel := p.rules[r.ID]
-		e.budget = maxVisits
-		var f frame
-		values, missing := e.ref(sel.args[0], &f)
-		set, ok := values.([]*Node)
-		if missing || !ok {
-			res.Unknown++
-		}
-		hits := 0
-		var seen map[*Node]bool
-		for _, v := range set {
-			if !e.visit() {
-				break
-			}
-			if v == nil {
-				res.Unknown++
-				continue
-			}
-			e.proof = e.proof[:0]
-			f[sel.slot] = v
-			t := e.test(sel.args[1], &f)
-			if e.budget < 0 {
-				break
-			}
-			if t == Unknown {
-				res.Unknown++
-				continue
-			}
-			if t != True || seen[v] {
-				continue
-			}
-			if seen == nil {
-				seen = map[*Node]bool{}
-			}
-			seen[v] = true
-			hits++
-			if hits <= 32 {
-				// Only replay reportable matches to materialize evidence. Keep the
-				// original tuple budget independent of proof construction.
-				trace := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, scratch: e.scratch}
-				if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
-					res.Unknown++
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
-					continue
-				}
-				if trace.truncated {
-					res.Bounded = true
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
-				}
-				res.Matches = append(res.Matches, Match{*r, v, trace.proof})
-			}
-		}
-		if hits > 32 {
-			res.Bounded = true
-			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
-		}
-		if e.budget < 0 {
-			res.Unknown++
-			res.Bounded = true
-			res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
-		}
-	}
-	if e.cache != nil {
-		clear(e.cache) // drop all references to this graph before returning storage
-		memoPool.Put(e.cache)
-	}
-	if e.factCache != nil {
-		clear(e.factCache)
-		factCachePool.Put(e.factCache)
+		p.evalRule(&e, r, &res)
 	}
 	return res
+}
+
+// EvalRule runs a single rule from an immutable plan on a single root using
+// the exact production evaluation path, 32-match cap, visit budget, and bounded
+// diagnostics shared with Eval.
+func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth) (Result, error) {
+	var target *Rule
+	for i := range p.Rules {
+		if p.Rules[i].ID == id {
+			target = &p.Rules[i]
+			break
+		}
+	}
+	if target == nil {
+		return Result{}, fmt.Errorf("unknown rule %q", id)
+	}
+	if target.Scope != scope {
+		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
+	}
+	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
+	var res Result
+	p.evalRule(&e, target, &res)
+	return res, nil
+}
+
+func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
+	sel := p.rules[r.ID]
+	e.budget = maxVisits
+	var f frame
+	values, missing := e.ref(sel.args[0], &f)
+	set, ok := values.([]*Node)
+	if missing || !ok {
+		res.Unknown++
+	}
+	hits := 0
+	var seen map[*Node]bool
+	for _, v := range set {
+		if !e.visit() {
+			break
+		}
+		if v == nil {
+			res.Unknown++
+			continue
+		}
+		e.proof = e.proof[:0]
+		f[sel.slot] = v
+		t := e.test(sel.args[1], &f)
+		if e.budget < 0 {
+			break
+		}
+		if t == Unknown {
+			res.Unknown++
+			continue
+		}
+		if t != True || seen[v] {
+			continue
+		}
+		if seen == nil {
+			seen = map[*Node]bool{}
+		}
+		seen[v] = true
+		hits++
+		if hits <= 32 {
+			// Only replay reportable matches to materialize evidence. Keep the
+			// original tuple budget independent of proof construction.
+			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
+			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
+				res.Unknown++
+				res.Bounded = true
+				if trace.budget < 0 {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
+				} else {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+				}
+				continue
+			}
+			if trace.truncated {
+				res.Bounded = true
+				res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
+			}
+			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
+		}
+	}
+	if hits > 32 {
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
+	}
+	if e.budget < 0 {
+		res.Unknown++
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
+	}
 }
 
 // TraceBinding records the bounded evaluation trace for one candidate subject
 // tried by a rule selector, whether it matched, failed, or stayed unknown.
 type TraceBinding struct {
-	Subject   *Node
-	Truth     Truth
-	Steps     []Step
-	Truncated bool
+	Subject         *Node
+	Truth           Truth
+	Decisive        *Step
+	Steps           []Step
+	ProofTruncated  bool // proof display step limit (maxSteps) reached
+	BudgetExhausted bool // evaluation visit budget (maxVisits) exhausted
 }
 
-// TraceRule replays one rule's selector against roots and returns a bounded
-// trace for every candidate binding tried (up to 64 bindings).
-func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(string, []any) Truth) ([]TraceBinding, bool, error) {
+// TraceResult summarizes replaying one rule selector against a scope's roots.
+type TraceResult struct {
+	Bindings          []TraceBinding
+	Incomplete        bool // selector reference was missing or incomplete
+	BindingsTruncated bool // candidate binding display cap reached
+	BudgetExhausted   bool // shared rule visit budget (maxVisits) exhausted
+}
+
+const maxTraceBindings = 64
+
+// TraceRule replays one rule's selector against roots using the same shared
+// maxVisits rule budget and memoization as Eval, and materializes a bounded
+// structural trace and decisive cause for each candidate binding tried.
+func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(string, []any) Truth) (TraceResult, error) {
 	sel, ok := p.rules[ruleID]
 	if !ok {
-		return nil, false, fmt.Errorf("unknown rule %q", ruleID)
+		return TraceResult{}, fmt.Errorf("unknown rule %q", ruleID)
 	}
 	var ruleScope string
 	for _, r := range p.Rules {
@@ -203,34 +221,155 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		}
 	}
 	if ruleScope != scope {
-		return nil, false, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
+		return TraceResult{}, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
 	}
 	e := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits}
+	defer e.release()
+	var res TraceResult
 	var f frame
 	values, missing := e.ref(sel.args[0], &f)
 	set, ok := values.([]*Node)
-	if !ok {
-		return nil, missing, nil
+	if missing || !ok {
+		res.Incomplete = true
 	}
-	var out []TraceBinding
-	for i, v := range set {
-		if i >= 64 {
-			return out, true, nil
+	if !ok {
+		return res, nil
+	}
+	for _, v := range set {
+		if !e.visit() {
+			res.BudgetExhausted = true
+			break
 		}
 		if v == nil {
+			res.Incomplete = true
 			continue
 		}
 		f[sel.slot] = v
-		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true}
-		truth := tr.test(sel.args[1], &f)
-		out = append(out, TraceBinding{
-			Subject:   v,
-			Truth:     truth,
-			Steps:     tr.proof,
-			Truncated: tr.truncated || tr.budget < 0,
-		})
+		truth := e.test(sel.args[1], &f)
+		if e.budget < 0 {
+			res.BudgetExhausted = true
+			if len(res.Bindings) < maxTraceBindings {
+				res.Bindings = append(res.Bindings, TraceBinding{
+					Subject:         v,
+					Truth:           Unknown,
+					Decisive:        &Step{Op: "budget", Span: sel.span, Truth: Unknown},
+					BudgetExhausted: true,
+				})
+			} else {
+				res.BindingsTruncated = true
+			}
+			break
+		}
+		if len(res.Bindings) >= maxTraceBindings {
+			res.BindingsTruncated = true
+			continue
+		}
+		root := &traceNode{}
+		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, trace: root, scratch: e.scratch}
+		trTruth := tr.test(sel.args[1], &f)
+		b := TraceBinding{
+			Subject:         v,
+			Truth:           truth,
+			Steps:           tr.proof,
+			ProofTruncated:  tr.truncated,
+			BudgetExhausted: tr.budget < 0,
+		}
+		if tr.budget < 0 {
+			b.Truth = Unknown
+			res.BudgetExhausted = true
+			b.Decisive = &Step{Op: "budget", Span: sel.span, Truth: Unknown}
+		} else if truth == True && trTruth != True {
+			b.Truth = Unknown
+			if len(root.children) > 0 {
+				b.Decisive = decisiveCause(root.children[0])
+			}
+		} else if truth != True && len(root.children) > 0 {
+			b.Decisive = decisiveCause(root.children[0])
+		}
+		res.Bindings = append(res.Bindings, b)
 	}
-	return out, missing, nil
+	return res, nil
+}
+
+func refName(x *expression) string {
+	if x == nil {
+		return "?"
+	}
+	name := x.name
+	if name == "" {
+		name = "$"
+	}
+	if len(x.fields) == 0 {
+		return name
+	}
+	out := name
+	for _, field := range x.fields {
+		out += "." + field
+	}
+	return out
+}
+
+func describeArgs(args []any) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	ids := make([]string, len(args))
+	for i, v := range args {
+		ids[i] = describeArg(v)
+	}
+	return ids
+}
+
+func decisiveCause(n *traceNode) *Step {
+	if n == nil || n.truth == True {
+		return nil
+	}
+	switch n.op {
+	case "all", "any":
+		for _, c := range n.children {
+			if c.truth == n.truth {
+				if s := decisiveCause(c); s != nil {
+					return s
+				}
+			}
+		}
+	case "not":
+		if n.truth == Unknown && len(n.children) > 0 {
+			if s := decisiveCause(n.children[0]); s != nil {
+				return s
+			}
+		}
+		return &Step{Op: "not", Span: n.span, Args: n.args, Truth: n.truth}
+	case "exists", "none", "every", "count":
+		if n.truth == Unknown {
+			for _, c := range n.children {
+				if c.truth == Unknown {
+					if s := decisiveCause(c); s != nil {
+						return s
+					}
+				}
+			}
+		}
+		if n.op == "every" && n.truth == False {
+			for _, c := range n.children {
+				if c.truth == False {
+					if s := decisiveCause(c); s != nil {
+						return s
+					}
+				}
+			}
+		}
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
+	default:
+		for _, c := range n.children {
+			if c.truth == n.truth {
+				if s := decisiveCause(c); s != nil {
+					return s
+				}
+			}
+		}
+	}
+	return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 }
 
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
@@ -295,7 +434,21 @@ func negate(v Truth) Truth {
 }
 func (e *evaluation) test(x *expression, f *frame) Truth {
 	if e.budget < 0 {
+		if e.trace != nil {
+			e.trace.children = append(e.trace.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
+		}
 		return Unknown
+	}
+	if x.op == "exists" || x.op == "none" || x.op == "every" {
+		t, _ := e.quantify(x, f)
+		return t
+	}
+	var parent, cur *traceNode
+	if e.trace != nil {
+		parent = e.trace
+		cur = &traceNode{op: x.op, span: x.span}
+		parent.children = append(parent.children, cur)
+		e.trace = cur
 	}
 	switch x.op {
 	case "all", "any":
@@ -311,20 +464,35 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			if v == decisive {
 				// A decisive branch alone proves the result.
 				e.proof = e.proof[:start+copy(e.proof[start:], e.proof[at:])]
+				if cur != nil {
+					if len(cur.children) > 0 {
+						cur.children = cur.children[len(cur.children)-1:]
+					}
+					cur.truth = v
+					e.trace = parent
+				}
 				return v
 			}
 			if v == Unknown {
 				t = Unknown
 			}
 		}
+		if cur != nil {
+			cur.truth = t
+			e.trace = parent
+		}
 		return t
 	case "not":
 		t := negate(e.test(x.args[0], f))
+		if cur != nil {
+			cur.truth = t
+			e.trace = parent
+		}
 		return e.record("not", x.span, nil, t)
-	case "exists", "none", "every":
-		t, _ := e.quantify(x, f)
-		return t
 	case "fact", "call":
+		if cur != nil {
+			cur.op = x.name
+		}
 		var child frame
 		args := child[:len(x.args)]
 		incomplete := false
@@ -335,83 +503,97 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			}
 			v, partial := e.ref(a, f)
 			if v == nil {
+				if cur != nil {
+					cur.children = append(cur.children, &traceNode{op: "ref", span: a.span, args: []string{refName(a)}, truth: Unknown})
+					cur.truth = Unknown
+					e.trace = parent
+				}
 				return Unknown
 			}
 			if partial {
 				if _, ok := v.([]*Node); !ok {
+					if cur != nil {
+						cur.children = append(cur.children, &traceNode{op: "ref", span: a.span, args: []string{refName(a)}, truth: Unknown})
+						cur.truth = Unknown
+						e.trace = parent
+					}
 					return Unknown
 				}
 				incomplete = true
 			}
 			args[i] = v
 		}
+		if cur != nil {
+			cur.args = describeArgs(args)
+		}
 		if x.op == "call" {
 			body := e.plan.predicates[x.name]
 			if e.tracing {
 				t := e.test(body, &child)
+				if cur != nil {
+					cur.truth = t
+					e.trace = parent
+				}
 				return e.record(x.name, x.span, args, t)
 			}
 			k, ok := callKey(body, args)
 			if !ok {
+				if cur != nil {
+					cur.truth = Unknown
+					e.trace = parent
+				}
 				return Unknown
 			}
 			if m, ok := e.cache[k]; ok {
 				e.budget -= m.cost
 				if e.budget < 0 {
+					if cur != nil {
+						cur.children = append(cur.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
+						cur.truth = Unknown
+						e.trace = parent
+					}
 					return Unknown
+				}
+				if cur != nil {
+					cur.truth = m.truth
+					e.trace = parent
 				}
 				return m.truth
 			}
 			b := e.budget
 			t := e.test(body, &child)
-			if e.budget >= 0 && len(e.cache) < 4096 {
+			if e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
 				e.cache[k] = memo{t, b - e.budget}
 			}
+			if cur != nil {
+				cur.truth = t
+				e.trace = parent
+			}
 			return e.record(x.name, x.span, args, t)
 		}
-		var t Truth
-		var fk factKey
-		cacheable := false
-		if !e.tracing {
-			fk, cacheable = makeFactKey(x.name, args)
+		if e.scratch == nil {
+			e.scratch = new(frame)
 		}
-		if cacheable {
-			if cached, ok := e.factCache[fk]; ok {
-				t = cached
-			} else {
-				if e.scratch == nil {
-					e.scratch = new(frame)
-				}
-				copy(e.scratch[:], args)
-				t = e.fact(x.name, e.scratch[:len(args):len(args)])
-				if t != True && t != False {
-					t = Unknown
-				}
-				if len(e.factCache) < 8192 {
-					if e.factCache == nil {
-						e.factCache = factCachePool.Get().(map[factKey]Truth)
-					}
-					e.factCache[fk] = t
-				}
-			}
-		} else {
-			if e.scratch == nil {
-				e.scratch = new(frame)
-			}
-			copy(e.scratch[:], args)
-			t = e.fact(x.name, e.scratch[:len(args):len(args)])
-			if t != True && t != False {
-				t = Unknown
-			}
+		copy(e.scratch[:], args)
+		t := e.fact(x.name, e.scratch[:len(args):len(args)])
+		if t != True && t != False {
+			t = Unknown
 		}
 		if incomplete && (x.name != "contains" || t != True) {
 			t = Unknown
 		}
+		if cur != nil {
+			cur.truth = t
+			e.trace = parent
+		}
 		return e.record(x.name, x.span, args, t)
 	case "compare":
+		if cur != nil {
+			cur.op = x.name
+		}
 		var n [2]int
 		for i, a := range x.args {
 			switch a.op {
@@ -420,6 +602,10 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			case "count":
 				t, count := e.quantify(a, f)
 				if t == Unknown {
+					if cur != nil {
+						cur.truth = Unknown
+						e.trace = parent
+					}
 					return Unknown
 				}
 				n[i] = count
@@ -427,6 +613,11 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 				v, missing := e.ref(a, f)
 				num, ok := v.(int)
 				if missing || !ok || num < 0 {
+					if cur != nil {
+						cur.children = append(cur.children, &traceNode{op: "ref", span: a.span, args: []string{refName(a)}, truth: Unknown})
+						cur.truth = Unknown
+						e.trace = parent
+					}
 					return Unknown
 				}
 				n[i] = num
@@ -437,15 +628,36 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		if x.name == "eq" && a == b || x.name == "ne" && a != b || x.name == "lt" && a < b || x.name == "le" && a <= b || x.name == "gt" && a > b || x.name == "ge" && a >= b {
 			t = True
 		}
+		if cur != nil {
+			cur.args = []string{strconv.Itoa(a), strconv.Itoa(b)}
+			cur.truth = t
+			e.trace = parent
+		}
 		return e.record(x.name, x.span, []any{a, b}, t)
+	}
+	if cur != nil {
+		cur.truth = Unknown
+		e.trace = parent
 	}
 	return Unknown
 }
 
 func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
+	var parent, cur *traceNode
+	if e.trace != nil {
+		parent = e.trace
+		cur = &traceNode{op: x.op, span: x.span}
+		parent.children = append(parent.children, cur)
+		e.trace = cur
+	}
 	v, partial := e.ref(x.args[0], f)
 	items, ok := v.([]*Node)
 	if !ok {
+		if cur != nil {
+			cur.children = append(cur.children, &traceNode{op: "ref", span: x.args[0].span, args: []string{refName(x.args[0])}, truth: Unknown})
+			cur.truth = Unknown
+			e.trace = parent
+		}
 		return Unknown, 0
 	}
 	start := len(e.proof)
@@ -454,12 +666,22 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 		matches = map[*Node]bool{}
 	}
 	cut := e.truncated
+	hasUnknownChild := false
 	for _, item := range items {
 		if !e.visit() {
+			if cur != nil {
+				cur.children = append(cur.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
+				cur.truth = Unknown
+				e.trace = parent
+			}
 			return Unknown, 0
 		}
 		if item == nil {
 			partial = true
+			if cur != nil && !hasUnknownChild {
+				cur.children = append(cur.children, &traceNode{op: "ref", span: x.args[0].span, args: []string{refName(x.args[0]) + "[nil]"}, truth: Unknown})
+				hasUnknownChild = true
+			}
 			continue
 		}
 		f[x.slot] = item
@@ -470,12 +692,26 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			e.truncated = true
 		}
 		pos := len(e.proof)
+		childStart := 0
+		if cur != nil {
+			childStart = len(cur.children)
+		}
 		t := e.test(x.args[1], f)
 		if t == Unknown {
 			partial = true
+			if cur != nil {
+				if hasUnknownChild {
+					cur.children = cur.children[:childStart]
+				} else {
+					hasUnknownChild = true
+				}
+			}
 			continue
 		}
 		if x.op == "count" {
+			if cur != nil {
+				cur.children = cur.children[:childStart]
+			}
 			if t == True {
 				matches[item] = true
 			}
@@ -487,18 +723,43 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			if x.op == "none" {
 				t = False
 			}
+			if cur != nil {
+				cur.children = cur.children[childStart:]
+				cur.args = []string{item.ID}
+				cur.truth = t
+				e.trace = parent
+			}
 			return e.record(x.op, x.span, []any{item}, t), 0
+		}
+		if cur != nil {
+			cur.children = cur.children[:childStart]
 		}
 	}
 	if partial {
+		if cur != nil {
+			if !hasUnknownChild {
+				cur.children = append(cur.children, &traceNode{op: "incomplete_ref", span: x.args[0].span, args: []string{refName(x.args[0])}, truth: Unknown})
+			}
+			cur.truth = Unknown
+			e.trace = parent
+		}
 		return Unknown, 0
 	}
 	if x.op == "count" {
+		if cur != nil {
+			cur.truth = True
+			e.trace = parent
+		}
 		return True, len(matches)
 	}
 	t := True
 	if x.op == "exists" || x.op == "every" && len(items) == 0 {
 		t = False
+	}
+	if cur != nil {
+		cur.args = []string{describeArg(items)}
+		cur.truth = t
+		e.trace = parent
 	}
 	return e.record(x.op, x.span, []any{items}, t), 0
 }
