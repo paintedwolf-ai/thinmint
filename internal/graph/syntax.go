@@ -17,6 +17,7 @@ type term struct {
 	shape                                    ShapeKind
 	stdKind                                  StdKind
 	lookupKind                               LookupKind
+	approxKind                               ApproxKind
 	memberCall, awaited                      bool
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string

@@ -302,6 +302,15 @@ const (
 	StdDOM
 )
 
+// ApproxKind classifies a bound approximate-equality wrapper call.
+type ApproxKind uint8
+
+const (
+	ApproxNone ApproxKind = iota
+	ApproxPytest
+	ApproxUnknown
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
@@ -317,6 +326,7 @@ type Value struct {
 	LookupKind     LookupKind
 	SizeKind       SizeKind
 	StdKind        StdKind
+	ApproxKind     ApproxKind
 	MemberCall     bool
 	textView       bool
 	epoch          int

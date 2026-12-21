@@ -178,7 +178,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return query.Unknown
 		case "wide_tolerance":
-			return truth(wideTolerance(v, other.(*graph.Check)))
+			return wideTolerance(v, other.(*graph.Check))
 		case "normalized_equality":
 			return normalizedEquality(v, other.(*graph.Check))
 		case "accepts_effect":

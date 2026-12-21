@@ -238,7 +238,10 @@ func pythonAdapter() *adapter {
 			}, true
 		},
 
-		normalizeCall: func(s source, _, fn *node, t *term, d int) {
+		normalizeCall: func(s source, n, fn *node, t *term, d int) {
+			if s.pythonNormalizeApprox(n, fn, t, d) {
+				return
+			}
 			if kind(fn) != "attribute" {
 				return
 			}
@@ -480,4 +483,83 @@ func pythonAdapter() *adapter {
 			return v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == source
 		},
 	}
+}
+
+func (s source) pythonIsBoundPytestApprox(fn *node) bool {
+	if fn == nil || s.pyImports == nil {
+		return false
+	}
+	switch kind(fn) {
+	case "attribute":
+		obj := fn.NamedChild(0)
+		method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+		if kind(obj) != "identifier" || method != "approx" {
+			return false
+		}
+		mod := s.text(obj)
+		return !s.pyShadow[mod] && s.pyImports[mod] == "pytest"
+	case "identifier":
+		name := s.text(fn)
+		return !s.pyShadow[name] && s.pyImports[name] == "pytest.approx"
+	}
+	return false
+}
+
+func (s source) pythonNormalizeApprox(n, fn *node, t *term, d int) bool {
+	if !s.pythonIsBoundPytestApprox(fn) {
+		return false
+	}
+	var expNode, relNode, absNode *node
+	posIdx := 0
+	splat := false
+	for _, a := range children(field(n, "arguments")) {
+		switch kind(a) {
+		case "list_splat", "dictionary_splat":
+			splat = true
+		case "keyword_argument":
+			k := s.text(field(a, "name"))
+			val := field(a, "value")
+			switch k {
+			case "expected":
+				expNode = val
+			case "rel":
+				if kind(val) != "none" {
+					relNode = val
+				}
+			case "abs":
+				if kind(val) != "none" {
+					absNode = val
+				}
+			}
+		default:
+			switch posIdx {
+			case 0:
+				expNode = a
+			case 1:
+				if kind(a) != "none" {
+					relNode = a
+				}
+			case 2:
+				if kind(a) != "none" {
+					absNode = a
+				}
+			}
+			posIdx++
+		}
+	}
+	if splat || expNode == nil {
+		t.approxKind = ApproxUnknown
+		return true
+	}
+	relTerm := term{kind: "null", at: t.at}
+	if relNode != nil {
+		relTerm = s.term(relNode, d+1)
+	}
+	absTerm := term{kind: "null", at: t.at}
+	if absNode != nil {
+		absTerm = s.term(absNode, d+1)
+	}
+	t.approxKind = ApproxPytest
+	t.args = []term{s.term(expNode, d+1), relTerm, absTerm}
+	return true
 }
