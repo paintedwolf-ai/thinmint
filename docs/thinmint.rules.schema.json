@@ -96,6 +96,22 @@
           ],
           "type": "array"
         },
+        "complete": {
+          "items": false,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "checks",
+                "declaration"
+              ]
+            },
+            {
+              "$ref": "#/$defs/path"
+            }
+          ],
+          "type": "array"
+        },
         "every": {
           "$ref": "#/$defs/selector"
         },

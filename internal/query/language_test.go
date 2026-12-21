@@ -717,3 +717,189 @@ predicates:
 		t.Fatalf("expected vocabulary mismatch error naming both versions, got %v", err)
 	}
 }
+
+func TestCompletenessGuardIgnoresAuthorPredicatesAndValidatesRegistry(t *testing.T) {
+	// Standalone compile defines always-true predicates named `test.closed_checks`
+	// and `test.complete`. Compiler-owned `about:` guards must ignore them and
+	// still abstain on incomplete evidence while preserving definite False under negation.
+	src := `schema: thinmint.rules/v1
+predicates:
+  - name: test.closed_checks
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.values
+        as: v
+        where:
+          all:
+            - fact: [checked, v]
+            - not: { fact: [checked, v] }
+  - name: test.complete
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.values
+        as: v
+        where:
+          all:
+            - fact: [checked, v]
+            - not: { fact: [checked, v] }
+rules:
+  - id: RL_SPOOF_CHECKS
+    title: Checks scope immune to spoofed predicate
+    scope: test
+    about: checks
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - not: { fact: [weak, c] }
+          - none:
+              from: test.checks
+              as: other
+              where: { fact: [weak, other] }
+  - id: RL_SPOOF_DECL
+    title: Declaration scope immune to spoofed predicate
+    scope: test
+    about: declaration
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - not: { fact: [weak, c] }
+          - none:
+              from: test.operations
+              as: op
+              where: { fact: [checked, op] }
+`
+	plan, err := Compile([]Source{{Name: "spoof.yaml", Data: []byte(src)}}, aboutCompletenessRegistry())
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+
+	val := &Node{Type: "Value", ID: "val1"}
+	chkNonWeak := &Node{Type: "Check", ID: "chk_ok", Fields: map[string]any{"operands": []*Node{val}}}
+	chkWeak := &Node{Type: "Check", ID: "chk_weak", Fields: map[string]any{"operands": []*Node{val}}}
+	uCall := &Node{Type: "Unknown", ID: "u_call", Fields: map[string]any{"reach": []*Node{val}}}
+
+	testNode := &Node{
+		Type: "Test",
+		ID:   "t1",
+		Fields: map[string]any{
+			"values":     []*Node{val},
+			"checks":     []*Node{chkNonWeak},
+			"operations": []*Node{val},
+			"unknowns":   []*Node{uCall},
+		},
+	}
+	facts := func(name string, args ...any) Truth {
+		switch name {
+		case "weak":
+			return truthBool(args[0].(*Node) == chkWeak)
+		case "checked":
+			return False
+		case "testing_handle":
+			return False
+		case "unknown_extent":
+			return truthBool(args[1].(string) == "call")
+		}
+		return False
+	}
+
+	// 1. Both rules must abstain (Unknown) despite always-true same-named predicates.
+	for _, ruleID := range []string{"RL_SPOOF_CHECKS", "RL_SPOOF_DECL"} {
+		res := plan.EvalRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		if len(res.Matches) != 0 {
+			t.Fatalf("%s matched despite blocking unknown: %+v", ruleID, res.Matches)
+		}
+		tr, err := plan.TraceRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		if err != nil {
+			t.Fatalf("TraceRule(%s): %v", ruleID, err)
+		}
+		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != Unknown {
+			t.Fatalf("%s trace = %+v, want single Unknown binding", ruleID, tr.Bindings)
+		}
+		if tr.Bindings[0].Decisive == nil {
+			t.Fatalf("%s expected decisive completeness cause, got nil", ruleID)
+		}
+	}
+
+	// 2. Definite False under negation (`not: weak(chkWeak)`) must remain False even with the unknown.
+	testFalse := &Node{
+		Type: "Test",
+		ID:   "t2",
+		Fields: map[string]any{
+			"values":     []*Node{val},
+			"checks":     []*Node{chkWeak},
+			"operations": []*Node{val},
+			"unknowns":   []*Node{uCall},
+		},
+	}
+	for _, ruleID := range []string{"RL_SPOOF_CHECKS", "RL_SPOOF_DECL"} {
+		tr, err := plan.TraceRule(ruleID, "test", map[string]any{"test": testFalse}, facts)
+		if err != nil {
+			t.Fatalf("TraceRule(%s false): %v", ruleID, err)
+		}
+		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != False {
+			t.Fatalf("%s false-negation trace = %+v, want single False binding", ruleID, tr.Bindings)
+		}
+	}
+
+	// 3. Missing required registry support must fail at compile time for both `about:` and `complete:`.
+	noHandleReg := aboutCompletenessRegistry()
+	delete(noHandleReg.Facts, "testing_handle")
+	for _, bad := range []struct {
+		name    string
+		reg     Registry
+		src     string
+		wantSub string
+	}{
+		{
+			name: "about checks missing testing_handle",
+			reg:  noHandleReg,
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_NO_HANDLE
+    title: t
+    scope: test
+    about: checks
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select: { from: test.checks, as: c, where: { fact: [weak, c] } }
+`,
+			wantSub: "requires testing_handle",
+		},
+		{
+			name: "complete checks missing testing_handle",
+			reg:  noHandleReg,
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.checks
+    params: [{suite_case: Test}]
+    where: { complete: [checks, suite_case] }
+`,
+			wantSub: "requires testing_handle",
+		},
+	} {
+		t.Run(bad.name, func(t *testing.T) {
+			if _, err := Compile([]Source{{Name: "missing.yaml", Data: []byte(bad.src)}}, bad.reg); err == nil || !strings.Contains(err.Error(), bad.wantSub) {
+				t.Fatalf("Compile(%s) err = %v, want substring %q", bad.name, err, bad.wantSub)
+			}
+		})
+	}
+}

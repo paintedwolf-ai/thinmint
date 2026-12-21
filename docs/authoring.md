@@ -25,9 +25,9 @@ A rule may declare `about` (`result`, `check`, `checks`, `effect`, or `declarati
 
 - `about: result` (subject `Value` or `Observation`): abstains (`unknown`) if any unknown in `test.unknowns` reaches the selected result.
 - `about: check` (subject `Check`): abstains (`unknown`) if any construct/declaration unknown exists or any unknown reaches an operand of the selected check; unrelated unknowns elsewhere in the test leave an independent proven check intact.
-- `about: checks`: abstains (`unknown`) via `test.closed_checks` if any construct/declaration unknown exists or any unknown reaches a non-testing-handle value; required for declaration-wide universals over `test.checks`.
+- `about: checks`: abstains (`unknown`) if any construct/declaration unknown exists or any unknown reaches a non-testing-handle value (same compiler-owned check as `complete: [checks, test]`); required for declaration-wide universals over `test.checks`.
 - `about: effect` (subject `Effect`): abstains (`unknown`) if any unknown reaches `effect.subject`.
-- `about: declaration`: abstains (`unknown`) via `test.complete` if any unknown of any extent exists in `test.unknowns`; required for declaration-wide universals over any other `test.*` collection (such as `test.operations`, `test.paths`, `test.loops`, or `test.flows`).
+- `about: declaration`: abstains (`unknown`) if any unknown of any extent exists in `test.unknowns` (same compiler-owned check as `complete: [declaration, test]`); required for declaration-wide universals over any other `test.*` collection (such as `test.operations`, `test.paths`, `test.loops`, or `test.flows`).
 
 Incomplete evidence produces `unknown` abstention (visible in `thinmint explain --rule ID PATH::TEST` with the offending `unknown_reaches` or `unknown_extent` step), distinct from a definite `false` control. Incompatible `about` declarations are rejected at compile time with source locations.
 

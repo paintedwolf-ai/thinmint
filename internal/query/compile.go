@@ -408,6 +408,20 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			}
 			e.args = append(e.args, a)
 		}
+	case "complete":
+		a := v.items()
+		if len(a) != 2 {
+			v.fail("complete requires scope and test target")
+		}
+		scope := a[0].str()
+		if scope != "checks" && scope != "declaration" {
+			a[0].fail("invalid complete scope %q (want checks or declaration)", scope)
+		}
+		target, typ := b.ref(a[1])
+		if typ != "Test" {
+			a[1].fail("complete requires Test, got %s", typ)
+		}
+		return buildTestCompletenessGuard(b, s, scope, target)
 	case "fact", "call":
 		a := v.items()
 		e.name = a[0].str()
