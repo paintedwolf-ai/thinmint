@@ -258,17 +258,22 @@ def test_py_control_dynamic():
 		t.Fatal(err)
 	}
 
-	positives := []string{
-		"true be_truthy",
-		"false be_falsy",
-		"false be_falsey",
-		"false not_to be_truthy",
-		"true not_to be_falsy",
-		"true bare be",
-		"js true toBeTruthy",
-		"js false toBeFalsy",
-		"test_py_true",
-		"test_py_not_false",
+	type wantPositive struct {
+		name string
+		path string
+		line int
+	}
+	positives := []wantPositive{
+		{"true be_truthy", "spec/truthy_spec.rb", 7},
+		{"false be_falsy", "spec/truthy_spec.rb", 11},
+		{"false be_falsey", "spec/truthy_spec.rb", 15},
+		{"false not_to be_truthy", "spec/truthy_spec.rb", 19},
+		{"true not_to be_falsy", "spec/truthy_spec.rb", 23},
+		{"true bare be", "spec/truthy_spec.rb", 27},
+		{"js true toBeTruthy", "truthy.test.js", 2},
+		{"js false toBeFalsy", "truthy.test.js", 6},
+		{"test_py_true", "test_truthy.py", 2},
+		{"test_py_not_false", "test_truthy.py", 5},
 	}
 	controls := []string{
 		"control false be_truthy",
@@ -290,40 +295,52 @@ def test_py_control_dynamic():
 	if rep.Run.Tests != wantTotal {
 		t.Fatalf("discovered %d tests, want %d", rep.Run.Tests, wantTotal)
 	}
-	for _, name := range append(append([]string{}, positives...), controls...) {
+	for _, p := range positives {
+		if !discovered[p.name] {
+			t.Fatalf("expected positive test %q not discovered (discovered=%v)", p.name, discovered)
+		}
+	}
+	for _, name := range controls {
 		if !discovered[name] {
-			t.Fatalf("expected test %q not discovered (discovered=%v)", name, discovered)
+			t.Fatalf("expected control test %q not discovered (discovered=%v)", name, discovered)
 		}
 	}
 
-	found := map[string]bool{}
-	witnesses := map[string]string{}
+	findingsByTest := map[string][]engine.Finding{}
+	totalFindings := 0
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
 			if f.Rule.ID == "T405" {
-				found[g.Test] = true
-				if f.Witness != nil {
-					witnesses[g.Test] = f.Witness.Value
-				}
+				findingsByTest[g.Test] = append(findingsByTest[g.Test], f)
+				totalFindings++
 			}
 		}
 	}
 
-	for _, name := range positives {
-		if !found[name] {
-			t.Errorf("positive %q did not report T405 (found=%v)", name, found)
+	if totalFindings != len(positives) {
+		t.Errorf("total T405 findings = %d, want %d (byTest=%v)", totalFindings, len(positives), findingsByTest)
+	}
+	for _, p := range positives {
+		fs := findingsByTest[p.name]
+		if len(fs) != 1 {
+			t.Errorf("positive %q reported %d T405 findings, want 1", p.name, len(fs))
 			continue
 		}
-		if w := witnesses[name]; !strings.Contains(w, "literal boolean constant") {
-			t.Errorf("positive %q T405 witness = %q, want literal boolean constant explanation", name, w)
+		f := fs[0]
+		if f.Span.Path != p.path || f.Span.Start != p.line {
+			t.Errorf("positive %q span = %s:%d, want %s:%d", p.name, f.Span.Path, f.Span.Start, p.path, p.line)
+		}
+		if f.Witness == nil {
+			t.Errorf("positive %q missing witness", p.name)
+			continue
+		}
+		if f.Witness.Type != "source_span" || f.Witness.Value == "" {
+			t.Errorf("positive %q witness = %+v, want type=source_span with non-empty value", p.name, f.Witness)
 		}
 	}
 	for _, name := range controls {
-		if found[name] {
-			t.Errorf("control %q unexpectedly reported T405 (witness=%q)", name, witnesses[name])
+		if fs := findingsByTest[name]; len(fs) != 0 {
+			t.Errorf("control %q unexpectedly reported %d T405 finding(s)", name, len(fs))
 		}
-	}
-	if len(found) != len(positives) {
-		t.Errorf("T405 findings count = %d, want %d (found=%v)", len(found), len(positives), found)
 	}
 }
