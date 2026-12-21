@@ -1119,7 +1119,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{})
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1129,27 +1129,19 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
-	// Rules scheduled for retirement or unbundling do not require inline examples here.
-	retiredRules := map[string]bool{
-		"T101": true, "T201": true, "T202": true, "T302": true,
-		"T410": true, "T629": true, "T639": true, "T641": true, "T691": true,
-	}
 	coveredSurfaces := map[string]bool{}
 	migratedRules, unknownRules := 0, 0
 	for _, cov := range bundledRep.Coverage {
 		if len(cov.SupportedSurfaces) == 0 {
 			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
 		}
-		if retiredRules[cov.RuleID] {
-			continue
-		}
 		if cov.Examples == 0 {
-			t.Errorf("surviving bundled rule %s has no inline examples", cov.RuleID)
+			t.Errorf("bundled rule %s has no inline examples", cov.RuleID)
 			continue
 		}
 		migratedRules++
 		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
-			t.Errorf("migrated rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
+			t.Errorf("bundled rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
 		}
 		if cov.HasUnknown {
 			unknownRules++

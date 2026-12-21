@@ -11,4 +11,3 @@ For a custom rule, choose the binding first. Use `test.arguments` for inputs, `t
 - T689 tries the unchanged literal argument of a unary call against prefix or suffix checks. Supported forms include Go strings.HasPrefix and HasSuffix, Python startswith and endswith, JavaScript startsWith and endsWith, and Rust starts_with and ends_with.
 - T690 joins required fragments with newlines, then tries reversing their order and repeating the sequence. Both substitutions must satisfy the constraints, including exclusions. For untyped membership thinmint additionally checks sequence interpretations. Order and multiplicity may be immaterial to the contract.
 - Individual text candidates are limited to 4096 bytes.
-- T691 identifies a regex literal passed as the diagnostic argument of a JavaScript-style truth assertion. Any truthy subject passes regardless of the pattern. thinmint examines the argument roles without executing the regex.

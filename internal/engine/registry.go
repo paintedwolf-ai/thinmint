@@ -265,6 +265,7 @@ func defaultFactDocs(facts map[string][]string) map[string]query.FactMeta {
 	doc("accepts_observation", qAlt, "checks", "All checks in the observation group still pass under the named substitute.", "observation checks cannot be lowered or replayed")
 	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
 	doc("accepts_sequence", qAlt, "checks", "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
+	doc("accepts_empty_collection", qAlt, "checks", "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
 	doc("accepts_pair", qAlt, "declared_rows", "Pair of test cases still passes when outputs are constant or swapped.", "pair constraints cannot be lowered or replayed")
 	doc("accepts_family", qAlt, "declared_rows", "All cases in a test family still pass under one shared substitute.", "family constraints cannot be lowered or replayed")
 	doc("accepts_effect", qAlt, "value_flow", "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")

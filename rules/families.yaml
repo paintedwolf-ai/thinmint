@@ -284,31 +284,6 @@ rules:
             assert bump(1) >= 0
         def test_b():
             assert bump(2) == 3
-- id: T641
-  title: Unused parameter
-  scope: test
-  severity: medium
-  claim: cannot_fail
-  select:
-    from: test.parameters
-    as: item
-    where:
-      all:
-      - call: [value.unobserved, test, item]
-      - none:
-          from: test.operations
-          as: op
-          where:
-            exists:
-              from: op.arguments
-              as: arg
-              where:
-                fact: [depends_on, arg, item]
-      - not:
-          fact: [used, item]
-  witness: source_span
-  risk: The row varies an unused input.
-  advice: Exercise the parameter in the behavior.
 - id: T645
   title: A stronger case subsumes this result contract
   scope: family

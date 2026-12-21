@@ -85,16 +85,3 @@ rules:
             verify(out)
             assert "red" in out
             assert "blue" in out
-- id: T691
-  title: Pattern used as a failure message
-  scope: test
-  severity: medium
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      fact: [pattern_message, item]
-  witness: source_span
-  risk: The assertion receives a regular expression as its message. A truthy subject passes without matching the pattern.
-  advice: Apply the pattern to the subject and check the match result.

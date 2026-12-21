@@ -38,8 +38,8 @@ def test_optional():
         assert actual == expected
 `,
 	}
-	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T201", "T621", "T622")
-	want := map[string][]string{"TestOptional": {"T622"}, "TestOptionalMessage": {"T201", "T622"}, "test_rows": {"T621"}, "test_optional": {"T622"}}
+	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T621", "T622")
+	want := map[string][]string{"TestOptional": {"T622"}, "TestOptionalMessage": {"T622"}, "test_rows": {"T621"}, "test_optional": {"T622"}}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			ids := want[g.Test]

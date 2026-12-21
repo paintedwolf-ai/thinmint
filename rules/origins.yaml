@@ -323,7 +323,7 @@ rules:
   title: Caught failure
   scope: test
   severity: high
-  claim: cannot_fail
+  claim: admits
   select:
     from: test.paths
     as: item
@@ -659,7 +659,7 @@ rules:
   title: Checks run only when a failure is caught
   scope: test
   severity: medium
-  claim: cannot_fail
+  claim: admits
   select:
     from: test.paths
     as: route
@@ -710,18 +710,3 @@ rules:
             expect(e).toBeInstanceOf(SyntaxError);
           }
         });
-- id: T629
-  title: Check is not settled before the test returns
-  scope: test
-  severity: medium
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [reachable, item]
-      - fact: [unsettled, item]
-  witness: source_span
-  risk: This check runs asynchronously or in a background goroutine without being awaited, returned or joined, so the test can return and pass before the check executes.
-  advice: Await or return the promise assertion, or join the background goroutine before the test returns.
