@@ -3894,6 +3894,14 @@ rules:
                 y = pick(x)
                 assert y in ["red", "blue"]
                 assert y == x
+  - name: py_distinct_inputs_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_answer.py: |
+        def test_a():
+            for inp, want in [("a", "A"), ("b", "B")]:
+                assert pick(inp) == want
   - name: go_match
     surface: go
     expect: match
@@ -3941,6 +3949,18 @@ rules:
                 if y != x { t.Fatal() }
             }
         }
+  - name: go_distinct_inputs_unknown
+    surface: go
+    expect: unknown
+    files:
+      answer_test.go: |
+        package demo
+        import "testing"
+        func TestAnswer(t *testing.T) {
+            for _, tc := range []struct{ inp, want string }{{"a", "A"}, {"b", "B"}} {
+                if pick(tc.inp) != tc.want { t.Fatal() }
+            }
+        }
   - name: js_match
     surface: js
     expect: match
@@ -3974,6 +3994,16 @@ rules:
             const y = pick(x);
             expect(["red", "blue"]).toContain(y);
             expect(y).toBe(x);
+          }
+        });
+  - name: js_distinct_inputs_unknown
+    surface: js
+    expect: unknown
+    files:
+      answer.test.js: |
+        test("answer", () => {
+          for (const [inp, want] of [["a", "A"], ["b", "B"]]) {
+            expect(pick(inp)).toBe(want);
           }
         });
   - name: ts_match
@@ -4011,6 +4041,16 @@ rules:
             expect(y).toBe(x);
           }
         });
+  - name: ts_distinct_inputs_unknown
+    surface: ts
+    expect: unknown
+    files:
+      answer.test.ts: |
+        test("answer", () => {
+          for (const [inp, want] of [["a", "A"], ["b", "B"]]) {
+            expect(pick(inp)).toBe(want);
+          }
+        });
   - name: tsx_match
     surface: tsx
     expect: match
@@ -4044,6 +4084,16 @@ rules:
             const y = pick(x);
             expect(["red", "blue"]).toContain(y);
             expect(y).toBe(x);
+          }
+        });
+  - name: tsx_distinct_inputs_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      answer.test.tsx: |
+        test("answer", () => {
+          for (const [inp, want] of [["a", "A"], ["b", "B"]]) {
+            expect(pick(inp)).toBe(want);
           }
         });
   - name: rb_match
@@ -4084,6 +4134,18 @@ rules:
               y = pick(x)
               expect(['red', 'blue']).to include(y)
               expect(y).to eq(x)
+            end
+          end
+        end
+  - name: rb_distinct_inputs_unknown
+    surface: rb
+    expect: unknown
+    files:
+      answer_spec.rb: |
+        RSpec.describe 'answer' do
+          it 'checks' do
+            for inp, want in [['a', 'A'], ['b', 'B']]
+              expect(pick(inp)).to eq(want)
             end
           end
         end
