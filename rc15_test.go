@@ -596,7 +596,10 @@ func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
 	files := map[string]string{
 		"src/main/java/Labels.java": `public class Labels {
   public static String format(String x) {
-    return x.trim();
+    if (x == null) {
+      return "none";
+    }
+    return "ok";
   }
 }
 `,
@@ -659,10 +662,10 @@ public class LabelsTest {
 			if f.Rule.Claim != "admits" || f.Witness == nil {
 				continue
 			}
-			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
+			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && ((f.Witness.Validated && f.Witness.ValidatedValue == "") || f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
 				notNullAdmittedEmpty = true
 			}
-			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]") {
+			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && ((f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]")) || f.Witness.Value == "" || f.Witness.Value == "[]") {
 				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
 			}
 		}
