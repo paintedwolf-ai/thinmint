@@ -35,7 +35,7 @@ func (b *builder) attachDeclaredRows(u *unit, decl, root *node, record string, d
 		u.params = d.Params
 	}
 	if d.Unknown || len(d.Rows) == 0 || len(d.Rows) > maxDeclaredRows {
-		u.unknown = true
+		u.dynamicRows = true
 		u.rows = nil
 		return
 	}

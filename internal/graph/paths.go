@@ -392,10 +392,10 @@ func (t *Test) buildRegions(block []instruction) {
 	walk(root, block, true)
 }
 
-// routes builds paths for every declaration without a declaration unknown.
+// routes builds paths for every declaration whose body control flow is modeled.
 func (t *Test) routes(block []instruction) {
 	t.buildRegions(block)
-	if t.Skipped || t.Widest() == DeclarationExtent {
+	if t.Skipped || t.bodyControlIncomplete() {
 		return
 	}
 	w := walker{slots: 255, assumed: map[*Operation]bool{}}
