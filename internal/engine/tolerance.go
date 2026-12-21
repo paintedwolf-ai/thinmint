@@ -83,6 +83,9 @@ func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol f
 			return act, exp, f, relTol, query.False
 		}
 		absTol = f
+	} else if hasRel {
+		// pytest.approx retains its default abs=1e-12 when rel is supplied and abs is omitted.
+		absTol = 1e-12
 	}
 	return act, exp, absTol, relTol, query.True
 }

@@ -355,9 +355,12 @@ def test_unrelated(pytest):
 		files := map[string]string{
 			"calc.py": `def price(amount, rate):
     return amount * (1.0 + rate)
+
+def measure():
+    return 5e-13
 `,
 			"test_from_import.py": `from pytest import approx
-from calc import price
+from calc import measure, price
 
 def test_bound_from_import_approx_fires():
     assert price(100, 0.2) == approx(120, abs=1000)
@@ -370,6 +373,12 @@ def test_abs_without_rel_does_not_admit_default_rel():
 
 def test_explicit_rel_and_abs_admits_candidate():
     assert price(1000001, 0) == approx(1000000, rel=1e-6, abs=0.01)
+
+def test_rel_without_abs_retains_default_abs():
+    assert measure() == approx(5e-13, rel=0.01)
+
+def test_rel_with_zero_abs_clears():
+    assert measure() == approx(5e-13, rel=0.01, abs=0)
 `,
 			"test_local_approx.py": `from calc import price
 
@@ -405,6 +414,8 @@ def test_local_shadowed_pytest_clears():
 		wantT635 := map[string]bool{
 			"test_bound_from_import_approx_fires":             true,
 			"test_explicit_rel_and_abs_admits_candidate":      true,
+			"test_rel_without_abs_retains_default_abs":        true,
+			"test_rel_with_zero_abs_clears":                   false,
 			"test_abs_without_rel_does_not_admit_default_rel": false,
 			"test_omitted_explicit_tol_abstains":              false,
 			"test_local_same_name_approx_clears":              false,
@@ -434,6 +445,12 @@ def test_local_shadowed_pytest_clears():
 		}
 		if !fired["test_explicit_rel_and_abs_admits_candidate"]["ETOL_POS"] || fired["test_explicit_rel_and_abs_admits_candidate"]["ETOL_NEG"] {
 			t.Errorf("explicit rel+abs expected POS=true NEG=false, got %v", fired["test_explicit_rel_and_abs_admits_candidate"])
+		}
+		if !fired["test_rel_without_abs_retains_default_abs"]["ETOL_POS"] || fired["test_rel_without_abs_retains_default_abs"]["ETOL_NEG"] {
+			t.Errorf("rel-without-abs expected POS=true NEG=false, got %v", fired["test_rel_without_abs_retains_default_abs"])
+		}
+		if fired["test_rel_with_zero_abs_clears"]["ETOL_POS"] || !fired["test_rel_with_zero_abs_clears"]["ETOL_NEG"] {
+			t.Errorf("rel-with-zero-abs expected POS=false NEG=true, got %v", fired["test_rel_with_zero_abs_clears"])
 		}
 		if fired["test_omitted_explicit_tol_abstains"]["ETOL_POS"] || fired["test_omitted_explicit_tol_abstains"]["ETOL_NEG"] {
 			t.Errorf("omitted explicit tol expected Unknown (both withheld), got %v", fired["test_omitted_explicit_tol_abstains"])
