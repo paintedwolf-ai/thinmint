@@ -7,8 +7,16 @@ type catchScope uint8
 const (
 	catchNarrow    catchScope = iota // narrow, framework-specific, or unresolved handler -> unknown
 	catchAssertion                   // proven language-standard assertion handler (Python builtin AssertionError, unshadowed JVM Error/AssertionError)
-	catchException                   // proven Python builtin Exception (catches assertions and proven Exception subclasses, not SystemExit or unresolved raises)
+	catchException                   // proven standard Exception handler (catches assertions and proven Exception throws, not non-Exception roots or unresolved throws)
 	catchAll                         // guaranteed language root catch-all (catches every throwable value)
+)
+
+type throwKind uint8
+
+const (
+	throwUnknown   throwKind = iota // explicit throw whose compatibility with non-root handlers is unproven
+	throwException                  // explicit throw proven to be a standard Exception subclass
+	throwAssertion                  // assertion-synthesized throw
 )
 
 func catchScopeVariant(s catchScope) string {

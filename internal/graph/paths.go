@@ -23,18 +23,18 @@ type instruction struct {
 	exitObj              *Exit
 	body, other, cleanup []instruction
 	catchScope           catchScope
+	throwKind            throwKind
 	unknown, throws      bool
 	settled              bool
 }
 type route struct {
 	failed bool
 	Path
-	exit             string
-	assertionThrow   bool
-	pyExceptionThrow bool
-	thrown           *Value
-	guards           map[*Value]bool
-	defers           [][]instruction
+	exit       string
+	thrownKind throwKind
+	thrown     *Value
+	guards     map[*Value]bool
+	defers     [][]instruction
 }
 
 func (r route) fork() route {
@@ -118,8 +118,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
 						if i.throws {
 							r.exit = "throw"
-							r.assertionThrow = true
-							r.pyExceptionThrow = false
+							r.thrownKind = throwAssertion
 							r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
 						} else {
 							r.failed = true
@@ -132,8 +131,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				} else if catch && i.throws {
 					if failed, ok := w.fork(r); ok {
 						failed.exit = "throw"
-						failed.assertionThrow = true
-						failed.pyExceptionThrow = false
+						failed.thrownKind = throwAssertion
 						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
 						next = append(next, failed)
 					}
@@ -144,8 +142,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					r.Exits = append(r.Exits, i.exitObj)
 				}
 				if i.op == "throw" {
-					r.assertionThrow = false
-					r.pyExceptionThrow = i.expr == "py_exception"
+					r.thrownKind = i.throwKind
 					r.thrown = i.guard
 				}
 			case "defer":
@@ -239,14 +236,14 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 						case catchAll:
 							caught = true
 						case catchException:
-							if branch.assertionThrow || branch.pyExceptionThrow {
+							if branch.thrownKind == throwAssertion || branch.thrownKind == throwException {
 								caught = true
 							} else {
 								branch.Unknown = true
 								branch.Construct = true
 							}
 						case catchAssertion:
-							if branch.assertionThrow {
+							if branch.thrownKind == throwAssertion {
 								caught = true
 							} else {
 								branch.Unknown = true
@@ -261,8 +258,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 							branch.Regions = append(branch.Regions, i.otherRegion)
 						}
 						branch.exit = ""
-						branch.assertionThrow = false
-						branch.pyExceptionThrow = false
+						branch.thrownKind = throwUnknown
 						branch.thrown = nil
 						before := len(branch.Checks)
 						branches = w.execute(i.other, []route{branch}, catch)

@@ -602,7 +602,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.args = b.terms(children(n), 0)
 		if b.lang == "py" && n.NamedChildCount() >= 1 {
 			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
-				e.variant = "py_exception"
+				e.variant = "exception"
 			}
 		}
 	case "control_transfer_statement":
