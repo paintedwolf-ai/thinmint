@@ -318,27 +318,112 @@ func rustAdapter() *adapter {
 }
 
 func rustShadowsPrelude(s source, n *node, name string) bool {
-	if n == nil {
+	if n == nil || name == "" {
 		return false
 	}
-	root := n
-	for root.Parent() != nil {
-		root = root.Parent()
-	}
-	for _, stmt := range children(root) {
-		switch kind(stmt) {
-		case "struct_item", "enum_item", "type_item", "trait_item":
-			if s.text(field(stmt, "name")) == name {
-				return true
-			}
-		case "use_declaration":
-			txt := s.text(stmt)
-			if strings.Contains(txt, "::"+name) || strings.Contains(txt, "as "+name) {
-				if !strings.Contains(txt, "std::string::String") && !strings.Contains(txt, "std::vec::Vec") && !strings.Contains(txt, "alloc::string::String") && !strings.Contains(txt, "alloc::vec::Vec") {
-					return true
+	for scope := n.Parent(); scope != nil; scope = scope.Parent() {
+		switch kind(scope) {
+		case "block", "declaration_list", "source_file":
+			for _, stmt := range children(scope) {
+				switch kind(stmt) {
+				case "struct_item", "enum_item", "type_item", "trait_item", "union_item":
+					if s.text(field(stmt, "name")) == name {
+						return true
+					}
+				case "use_declaration":
+					if arg := field(stmt, "argument"); arg != nil && rustUseShadows(s, arg, "", name) {
+						return true
+					}
 				}
 			}
 		}
+	}
+	return false
+}
+
+func rustJoinPath(prefix, part string) string {
+	part = strings.TrimSpace(strings.TrimPrefix(part, "::"))
+	if prefix == "" {
+		return part
+	}
+	if part == "" || part == "self" {
+		return prefix
+	}
+	return prefix + "::" + part
+}
+
+func rustIsStdPreludePath(full, name string) bool {
+	full = strings.TrimPrefix(strings.TrimSpace(full), "::")
+	switch name {
+	case "Vec":
+		return full == "std::vec::Vec" || full == "alloc::vec::Vec" || full == "std::prelude::v1::Vec"
+	case "String":
+		return full == "std::string::String" || full == "alloc::string::String" || full == "std::prelude::v1::String"
+	}
+	return false
+}
+
+func rustIsStdPreludeWildcard(prefix string) bool {
+	p := strings.TrimPrefix(strings.TrimSpace(prefix), "::")
+	return p == "std::prelude::v1" || p == "std::prelude::rust_2015" || p == "std::prelude::rust_2018" || p == "std::prelude::rust_2021" || p == "std::prelude::rust_2024"
+}
+
+func rustUseShadows(s source, arg *node, prefix, name string) bool {
+	if arg == nil {
+		return false
+	}
+	switch kind(arg) {
+	case "scoped_identifier":
+		bound := s.text(field(arg, "name"))
+		if bound != name {
+			return false
+		}
+		full := rustJoinPath(prefix, s.text(arg))
+		return !rustIsStdPreludePath(full, name)
+	case "identifier":
+		bound := s.text(arg)
+		if bound != name {
+			return false
+		}
+		full := rustJoinPath(prefix, bound)
+		return !rustIsStdPreludePath(full, name)
+	case "self":
+		if prefix == "" {
+			return false
+		}
+		bound := prefix
+		if idx := strings.LastIndex(bound, "::"); idx >= 0 {
+			bound = bound[idx+2:]
+		}
+		if bound != name {
+			return false
+		}
+		return !rustIsStdPreludePath(prefix, name)
+	case "use_as_clause":
+		alias := s.text(field(arg, "alias"))
+		if alias != name {
+			return false
+		}
+		full := rustJoinPath(prefix, s.text(field(arg, "path")))
+		return !rustIsStdPreludePath(full, name)
+	case "scoped_use_list":
+		next := rustJoinPath(prefix, s.text(field(arg, "path")))
+		return rustUseShadows(s, field(arg, "list"), next, name)
+	case "use_list":
+		for _, item := range children(arg) {
+			if rustUseShadows(s, item, prefix, name) {
+				return true
+			}
+		}
+		return false
+	case "use_wildcard":
+		// A wildcard import from a non-prelude module may bring a same-named
+		// type into scope; abstain rather than assuming the prelude binding.
+		base := prefix
+		if pathNode := arg.NamedChild(0); pathNode != nil {
+			base = rustJoinPath(prefix, s.text(pathNode))
+		}
+		return !rustIsStdPreludeWildcard(base)
 	}
 	return false
 }

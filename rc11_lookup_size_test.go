@@ -886,4 +886,136 @@ fn typed_vec_size_without_cardinality() {
 			t.Errorf("typed_vec_size_without_cardinality expected POS=true NEG=false, got %v", firedSize["typed_vec_size_without_cardinality"])
 		}
 	})
+
+	t.Run("rust_prelude_shadowing_and_import_controls", func(t *testing.T) {
+		rep := scanRC11Fixture(t, policyPath, map[string]string{
+			"direct_shadow.rs": `use custom::Vec;
+
+#[test]
+fn direct_user_vec_import_abstains() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+
+#[test]
+fn explicit_std_vec_still_matches() {
+    let xs: std::vec::Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+
+#[test]
+fn fixed_array_type_still_matches() {
+    let xs: [i32; 2] = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+			"grouped_shadow.rs": `use custom::{Vec};
+
+#[test]
+fn grouped_user_vec_import_abstains() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+			"grouped_mixed_shadow.rs": `use {std::string::String, custom::Vec};
+
+#[test]
+fn grouped_with_std_string_does_not_mask_custom_vec() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+
+#[test]
+fn grouped_std_string_still_matches() {
+    let s: String = load();
+    assert_eq!(s.len(), 2);
+}
+`,
+			"aliased_shadow.rs": `use custom::MyVec as Vec;
+
+#[test]
+fn aliased_user_vec_import_abstains() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+			"wildcard_shadow.rs": `use custom::*;
+
+#[test]
+fn wildcard_import_abstains() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+			"nested_mod_shadow.rs": `mod inner {
+    struct Vec<T>(T);
+
+    #[test]
+    fn nested_mod_struct_vec_abstains() {
+        let xs: Vec<i32> = load();
+        assert_eq!(xs.len(), 2);
+    }
+}
+
+#[test]
+fn outer_vec_unaffected_by_nested_mod() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+			"harmless_import.rs": `use custom::MyVec;
+
+#[test]
+fn harmless_similar_name_import_still_matches() {
+    let xs: Vec<i32> = load();
+    assert_eq!(xs.len(), 2);
+}
+`,
+		})
+
+		discovered := map[string]bool{}
+		for _, d := range rep.Diagnostics {
+			discovered[d.Test] = true
+		}
+		fired := map[string]map[string]bool{}
+		for _, g := range rep.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+
+		for _, name := range []string{
+			"explicit_std_vec_still_matches",
+			"fixed_array_type_still_matches",
+			"grouped_std_string_still_matches",
+			"outer_vec_unaffected_by_nested_mod",
+			"harmless_similar_name_import_still_matches",
+		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if !fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected POS=true NEG=false, got %v", name, fired[name])
+			}
+		}
+
+		for _, name := range []string{
+			"direct_user_vec_import_abstains",
+			"grouped_user_vec_import_abstains",
+			"grouped_with_std_string_does_not_mask_custom_vec",
+			"aliased_user_vec_import_abstains",
+			"wildcard_import_abstains",
+			"nested_mod_struct_vec_abstains",
+		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected Unknown (both withheld), got %v", name, fired[name])
+			}
+		}
+	})
 }
