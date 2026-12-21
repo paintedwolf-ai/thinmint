@@ -20,8 +20,8 @@ def div_one(x):
     return 1 / x
 `
 		cases := []struct {
-			name     string
-			body     string
+			name      string
+			body      string
 			wantT627  bool
 			wantT626  bool
 			wantLabel string
