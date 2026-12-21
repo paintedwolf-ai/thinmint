@@ -327,8 +327,8 @@ def test_py_control_dynamic():
 			continue
 		}
 		f := fs[0]
-		if f.Span.Path != p.path || f.Span.Start != p.line {
-			t.Errorf("positive %q span = %s:%d, want %s:%d", p.name, f.Span.Path, f.Span.Start, p.path, p.line)
+		if f.Span.Path != p.path || f.Span.Line != p.line || f.Span.Start >= f.Span.End {
+			t.Errorf("positive %q span = %s:%d [%d,%d), want %s:%d with non-empty byte range", p.name, f.Span.Path, f.Span.Line, f.Span.Start, f.Span.End, p.path, p.line)
 		}
 		if f.Witness == nil {
 			t.Errorf("positive %q missing witness", p.name)
