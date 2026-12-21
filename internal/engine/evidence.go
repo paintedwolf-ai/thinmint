@@ -283,9 +283,20 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "positive_constant" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
-					f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(c), Assumptions: "This check passes unconditionally from its operand structure."}
+			if subjectCheck != nil && f.Witness == nil {
+				switch step.Op {
+				case "check_operator":
+					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
+				case "always_truthy":
+					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
+				case "empty_value":
+					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
 				}
 			}
 			if step.Op == "iterated_membership" {

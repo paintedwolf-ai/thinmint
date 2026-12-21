@@ -378,7 +378,7 @@ predicates:
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [throws, c]
+    - fact: [check_operator, c, throws]
     - exists:
         from: t.regions
         as: r
@@ -430,7 +430,7 @@ rules:
     where:
       all:
       - fact: [root_failure, item]
-      - fact: [throws, item]
+      - fact: [check_operator, item, throws]
       - exists:
           from: test.regions
           as: r
@@ -528,7 +528,7 @@ rules:
           where:
             fact: [fallible, pre]
       - fact: [root_failure, item]
-      - fact: [throws, item]
+      - fact: [check_operator, item, throws]
       - exists:
           from: test.regions
           as: r
@@ -602,7 +602,7 @@ rules:
                 where:
                   fact: [fallible, other_op]
       - fact: [root_failure, item]
-      - fact: [throws, item]
+      - fact: [check_operator, item, throws]
       - exists:
           from: test.regions
           as: r
@@ -679,7 +679,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [throws, item]
+      - fact: [check_operator, item, throws]
       - not:
           fact: [root_failure, item]
   witness: paired_slice

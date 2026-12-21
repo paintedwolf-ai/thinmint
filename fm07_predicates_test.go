@@ -69,6 +69,33 @@ rules:
   witness: paired_slice
   risk: Probe only.
   advice: Probe only.
+- id: P_THROWS
+  title: Positive check_operator throws
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, throws]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
+- id: P_NOT_THROWS
+  title: Negated check_operator throws
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [check_operator, c, throws]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
 - id: P_NOT_INERT
   title: Real condition check is known non-inert
   scope: test
@@ -106,11 +133,64 @@ class T(unittest.TestCase):
 				seen[f.Rule.ID] = true
 			}
 		}
-		if seen["P_EQ"] || seen["P_NOT_EQ"] {
-			t.Errorf("unmodeled condition must preserve Unknown under check_operator(equal) and not check_operator(equal), got %v", seen)
+		if seen["P_EQ"] || seen["P_NOT_EQ"] || seen["P_THROWS"] || seen["P_NOT_THROWS"] {
+			t.Errorf("unmodeled condition must preserve Unknown under check_operator(equal/throws) and their negations, got %v", seen)
 		}
 		if !seen["P_NOT_INERT"] {
 			t.Errorf("real unmodeled condition check must still satisfy not check_operator(inert), got %v", seen)
+		}
+	})
+
+	t.Run("check.positive_constant witness preserved without derivable-op dispatch", func(t *testing.T) {
+		files := map[string]string{
+			"test_const.py": `def test_always_true():
+    assert True
+
+def test_real_check():
+    assert compute(1) == 2
+`,
+		}
+		rep := scanTempFiles(t, files, "T405")
+		var sawPositive, sawReal bool
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T405" && g.Test == "test_always_true" {
+					sawPositive = true
+					if f.Witness == nil || f.Witness.Value == "" {
+						t.Errorf("expected non-empty T405 witness from primitive proof steps, got %+v", f.Witness)
+					}
+				}
+				if f.Rule.ID == "T405" && g.Test == "test_real_check" {
+					sawReal = true
+				}
+			}
+		}
+		if !sawPositive || sawReal {
+			t.Errorf("T405 positive=%v real=%v, want true/false", sawPositive, sawReal)
+		}
+	})
+
+	t.Run("normalized_equality rejects locally shadowed set() definition", func(t *testing.T) {
+		files := map[string]string{
+			"prod.py": `def compute(x):
+    return [x, x + 1]
+`,
+			"test_norm.py": `from prod import compute
+
+def set(xs):
+    return xs
+
+def test_shadowed_set():
+    assert set(compute(1)) == [1, 2]
+`,
+		}
+		rep := scanTempFiles(t, files, "T641")
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T641" && g.Test == "test_shadowed_set" {
+					t.Errorf("locally shadowed def set(xs) must not trigger T641 normalized_equality")
+				}
+			}
 		}
 	})
 }

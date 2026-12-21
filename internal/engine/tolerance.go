@@ -106,6 +106,11 @@ func normalizedInner(v *graph.Value) (*graph.Value, string) {
 	if v == nil || v.Kind != "call" || len(v.Args) != 1 {
 		return nil, ""
 	}
+	// Do not treat a locally defined or imported project function with the same
+	// spelling (for example def set(x) or def sorted(x)) as a builtin normalizer.
+	if v.Origin != nil && v.Origin.Target != "" {
+		return nil, ""
+	}
 	switch v.Name {
 	case "set", "frozenset", "new Set":
 		return v.Args[0], "set"

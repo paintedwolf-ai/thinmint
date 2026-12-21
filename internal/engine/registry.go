@@ -34,7 +34,9 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
-			"OperatorKind":          {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
+			"OperatorKind":          {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
+			"CheckVariant":          {"always_true", "negated", "pattern_message", "snapshot"},
+			"QuantifierKind":        {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -48,7 +50,7 @@ func Registry() query.Registry {
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
-			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value"},
+			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Summary":               {"outputs": "[]Output", "guards": "[]Value", "checks": "[]Check", "effects": "[]Effect"},
 			"Output":                {"inputs": "[]Value", "identity": "Value", "result": "Value"},
@@ -101,16 +103,15 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
-	add(FactClassPrimitive, "skipped has_subtests", "Test")
-	add(FactClassDerivable, "joint_path lenient_mark", "Test")
+	add(FactClassPrimitive, "skipped has_subtests lenient_mark", "Test")
+	add(FactClassDerivable, "joint_path", "Test")
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
 	add(FactClassPrimitive, "check_operator", "Check", "OperatorKind")
-	add(FactClassPrimitive, "direct_operands same_spelling throws root_failure binds_caught", "Check")
+	add(FactClassPrimitive, "check_variant", "Check", "CheckVariant")
+	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught single_operand binary_operands has_controls tracked_expectation", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
-	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
-	add(FactClassDerivable, "pattern_message tracked_expectation", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
 	add(FactClassDerivable, "implies lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
@@ -118,23 +119,25 @@ func Registry() query.Registry {
 
 	// ConstraintObservation & Observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
-	add(FactClassDerivable, "direct_observation independent_expectation", "ConstraintObservation")
+	add(FactClassPrimitive, "direct_observation", "ConstraintObservation")
+	add(FactClassDerivable, "independent_expectation", "ConstraintObservation")
 	add(FactClassDerivable, "isolated_result", "Observation")
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal member_call size member call_value used collection null_literal nullable_lookup", "Value")
-	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_auto_member double_configured has_origin", "Value")
+	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value same_view message_of", "Value", "Value")
 	add(FactClassDerivable, "identity_projection", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
 	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup configured fallible multi_failure_exit", "Operation")
-	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
-	add(FactClassDerivable, "equivalent replaces", "Operation", "Operation")
+	add(FactClassPrimitive, "same_target same_inputs same_state replaces", "Operation", "Operation")
+	add(FactClassDerivable, "equivalent", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
 	add(FactClassDerivable, "scalar_projection", "Operation", "Value")
-	add(FactClassDerivable, "iterated_membership", "Operation", "Loop")
+	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "summarized", "Summary")
 	add(FactClassPrimitive, "resolved_output", "Output")
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
@@ -244,15 +247,14 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
+	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
+	doc("check_variant", qCheck, "checks", "Check carries the named static variant (always_true, negated, pattern_message, snapshot).", "never")
+	doc("single_operand", qCheck, "checks", "Check has exactly one modeled operand.", "never")
+	doc("binary_operands", qCheck, "checks", "Check has exactly two modeled operands.", "never")
+	doc("has_controls", qCheck, "checks", "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "checks", "Constraint observation establishes the named observation kind on its target operation.", "never")
-	doc("pattern_message", qCheck, "expected_failures", "Expected-failure check constrains the failure message with a pattern.", "never")
 	doc("direct_operands", qCheck, "checks", "Check compares its subject and expected operands directly without wrapper projections.", "never")
 	doc("same_spelling", qCheck, "checks", "Both operands of a binary check have identical source spelling.", "never")
-	doc("positive_constant", qCheck, "checks", "Check evaluates a constant truthy or always-passing literal condition.", "never")
-	doc("universal", qCheck, "checks", "Check quantifies universally (all/every/not any) over an iterable.", "never")
-	doc("empty_input", qCheck, "checks", "Universal check is applied to an explicitly empty input collection.", "never")
-	doc("throws", qCheck, "expected_failures", "Check asserts that an expression or region raises, throws, or panics.", "never")
 	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
@@ -280,6 +282,9 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
 	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "never")
 	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")
+	doc("always_truthy", qValue, "value_flow", "Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine).", "value is unknown")
+	doc("possibly_empty_iterable", qValue, "branches_and_loops", "Iterable value can be empty at runtime according to static iteration bounds.", "iterable cardinality is unmodeled")
+	doc("quantifier_kind", qValue, "checks", "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")

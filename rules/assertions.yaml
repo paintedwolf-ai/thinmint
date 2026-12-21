@@ -219,7 +219,7 @@ rules:
     where:
       any:
       - call: [check.equal_constant, item]
-      - fact: [positive_constant, item]
+      - call: [check.positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Check the computed result.

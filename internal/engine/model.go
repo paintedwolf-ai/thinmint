@@ -81,6 +81,9 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["arguments"] = many(a, v.Args)
 		n.Fields["dependencies"] = many(a, v.Deps)
 		a.field(n, "origin", v.Origin)
+		if v.Kind == "quantifier" && len(v.Args) == 2 {
+			a.field(n, "iterable", v.Args[0])
+		}
 		if v.Unknown {
 			incomplete(n, "dependencies", "arguments")
 		}

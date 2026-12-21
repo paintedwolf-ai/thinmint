@@ -4,7 +4,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 > **Status boundary (proposed model vs. current implementation)**
 >
-> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Region`, `Exit`, `FlowEdge`, `Unknown`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, `Summary`, `Output`, and `Effect` (plus engine-constructed `Slice`, `Observation`, `ConstraintObservation`, `CheckPair`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses` and the `every-fact-explicitly-classified` catalog invariant. Direct value-flow (`FlowEdge`, `flow_kind`, `flows_to`), testing-handle role (`testing_handle`), and first-class `Unknown` entities (`unknown_extent`, `unknown_reaches`) back the YAML predicates `value.depends_on`, `value.same_origin`, `value.used`, `test.reached`, `test.complete`, and `test.closed_checks`. (`double_derived`, `configured_value`, and `projects_from` remain explicitly deferred to `FM07`.)
+> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Region`, `Exit`, `FlowEdge`, `Unknown`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, `Summary`, `Output`, and `Effect` (plus engine-constructed `Slice`, `Observation`, `ConstraintObservation`, `CheckPair`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses` and the `every-fact-explicitly-classified` catalog invariant. Direct value-flow (`FlowEdge`, `flow_kind`, `flows_to`), testing-handle role (`testing_handle`), first-class `Unknown` entities (`unknown_extent`, `unknown_reaches`), check operators/variants (`check_operator`, `check_variant`), and atomic value/mock/quantifier primitives back the YAML predicates `value.depends_on`, `value.same_origin`, `value.used`, `value.projects_from`, `value.double_derived`, `check.presence`, `check.boundary`, `check.ordering`, `check.membership`, `check.positive_constant`, `check.universal`, `check.empty_input`, `test.reached`, `test.complete`, and `test.closed_checks`.
 > - **Proposed target model (FM02–FM07)**: Consolidates adapter output onto the 8 target entities below (`Declaration`, `Region`, `Exit`, `Call`, `Value`, `Effect`, `Role`, `Unknown`) and migrates `derivable` facts out of Go into YAML predicates once the missing primitives listed in [Missing Primitives Required Before FM07](#missing-primitives-required-before-fm07) land. This specification (FM01) changes zero runtime behavior.
 
 ## Target Entities
@@ -47,11 +47,11 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses` and `test/invariants/catalog`):
 
-- **`primitive`** (57 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
-- **`derivable`** (54 facts): detector-oriented or composite facts currently computed in Go that are definable as YAML predicates over primitives (migration target: FM07).
-- **`replay`** (14 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`; upcoming witness-replay extensions in `#105`/`#100` for typed empty witnesses and claim-class replay remain in the `replay` class without expanding `primitive`).
+- **`primitive`** (87 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`derivable`** (23 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (domain-entailment solver facts `implies`/`nonexact`/`strict_subset`/`equivalent_domain`, structural case-key comparisons, recursive `scalar_projection`, `wide_tolerance`, `normalized_equality`, `joint_path`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `independent_expectation`, `isolated_result`, `identity_projection`, and `equivalent`).
+- **`replay`** (14 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **125** (`57` primitive + `54` derivable + `14` replay).
+Total live registered facts: **124** (`87` primitive + `23` derivable + `14` replay).
 
 ### Complete Live Registry Inventory
 

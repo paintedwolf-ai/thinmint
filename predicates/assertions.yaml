@@ -9,7 +9,9 @@ predicates:
     - fact: [check_operator, c, present]
     - fact: [check_operator, c, variant]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
-# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+# Returns Unknown on unmodeled condition checks.
+# Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on
+# java, kt, cs, rb, php, swift, cpp).
 - name: check.boundary
   params: [{c: Check}]
   where:
@@ -87,6 +89,40 @@ predicates:
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
+# check.positive_constant(c): Check passes unconditionally from its operand
+# structure (always_true constant, always-truthy subject, empty text affix,
+# or boolean constant matching polarity). Returns Unknown when an operand is
+# unknown or check is an unmodeled condition. Applicable surfaces: all 13.
+- name: check.positive_constant
+  params: [{c: Check}]
+  where:
+    any:
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [check_variant, c, always_true]
+    - all:
+      - fact: [check_operator, c, truthy]
+      - fact: [always_truthy, c.subject]
+    - all:
+      - any:
+        - fact: [check_operator, c, prefix]
+        - fact: [check_operator, c, suffix]
+        - fact: [check_operator, c, contains]
+      - fact: [binary_operands, c]
+      - fact: [text, c.expected]
+      - fact: [empty_value, c.expected]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - fact: [true_literal, c.subject]
+      - not:
+          fact: [check_variant, c, negated]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - not:
+          fact: [true_literal, c.subject]
+      - fact: [check_variant, c, negated]
 - name: check.positive
   params: [{c: Check}]
   where:

@@ -218,6 +218,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
+		if other == nil && len(x) > 1 {
+			return a.valueFact(name, v, x[1])
+		}
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
@@ -235,10 +238,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return predicate.eval(candidate)
 		case "complementary":
 			return truth(complementary(v, other.(*graph.Value)))
-		case "universal":
-			return universal(v)
-		case "empty_input":
-			return emptyInput(v)
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -251,19 +250,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.True
 		case "same_spelling":
 			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
-		case "positive_constant":
-			if v.Kind == "constant" && v.Variant == "always_true" {
-				return query.True
-			}
-			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
-				return query.True
-			}
-			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
-				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
-					return query.True
-				}
-			}
-			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
 		case "check_operator":
 			want := x[1].(string)
 			if want == "inert" {
@@ -273,15 +259,19 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Kind == want)
+		case "check_variant":
+			return truth(v.Variant == x[1].(string))
+		case "single_operand":
+			return truth(len(v.Operands) == 1)
+		case "binary_operands":
+			return truth(len(v.Operands) == 2)
+		case "has_controls":
+			return truth(len(v.Controls) > 0)
 		case "modeled_check":
 			if v.Kind == "condition" || v.Kind == "inert" {
 				return query.Unknown
 			}
 			return query.True
-		case "pattern_message":
-			return truth(v.Variant == "pattern_message")
-		case "throws":
-			return truth(v.Kind == "throws")
 		case "root_failure":
 			if v.Kind == "throws" && v.Variant == "unknown_failure" {
 				return query.Unknown
@@ -524,6 +514,16 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Type == "text" || v.Kind == "text")
 	case "empty_value":
 		return truth(lit && x.empty())
+	case "always_truthy":
+		return truth(v.AlwaysTruthy)
+	case "possibly_empty_iterable":
+		possible, known := graph.EmptyIteration(v)
+		if !known {
+			return query.Unknown
+		}
+		return truth(possible)
+	case "quantifier_kind":
+		return truth(v.Kind == "quantifier" && v.Name == other.(string))
 	case "true_literal":
 		return truth(lit && x.Kind == "bool" && x.Raw == "true")
 	case "member_call":

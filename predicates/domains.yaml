@@ -1,11 +1,58 @@
 schema: thinmint.rules/v1
 predicates:
+# check.universal(c): Uncontrolled check quantifies universally (all/not any)
+# over an iterable. Returns Unknown when the quantifier subject is unknown or
+# the check is an unmodeled condition. Applicable surfaces: all 13.
+- name: check.universal
+  params: [{c: Check}]
+  where:
+    all:
+    - not:
+        fact: [has_controls, c]
+    - any:
+      - all:
+        - fact: [quantifier_kind, c.subject, all]
+        - any:
+          - fact: [check_operator, c, truthy]
+          - all:
+            - fact: [check_operator, c, equal]
+            - fact: [binary_operands, c]
+            - fact: [true_literal, c.expected]
+          - all:
+            - fact: [check_operator, c, not_equal]
+            - fact: [binary_operands, c]
+            - fact: [boolean, c.expected]
+            - fact: [literal, c.expected]
+            - not:
+                fact: [true_literal, c.expected]
+      - all:
+        - fact: [quantifier_kind, c.subject, any]
+        - any:
+          - fact: [check_operator, c, falsy]
+          - all:
+            - fact: [check_operator, c, equal]
+            - fact: [binary_operands, c]
+            - fact: [boolean, c.expected]
+            - fact: [literal, c.expected]
+            - not:
+                fact: [true_literal, c.expected]
+          - all:
+            - fact: [check_operator, c, not_equal]
+            - fact: [binary_operands, c]
+            - fact: [true_literal, c.expected]
+# check.empty_input(c): Quantifier check's iterable can be empty at runtime.
+# Returns Unknown when c is not a quantifier or iterable bounds are unmodeled.
+# Applicable surfaces: all 13.
+- name: check.empty_input
+  params: [{c: Check}]
+  where:
+    fact: [possibly_empty_iterable, c.subject.iterable]
 - name: check.vacuous
   params: [{c: Check}]
   where:
     all:
-    - fact: [universal, c]
-    - fact: [empty_input, c]
+    - call: [check.universal, c]
+    - call: [check.empty_input, c]
 - name: check.broad_failure
   params: [{t: Test}, {c: Check}]
   where:
@@ -28,7 +75,7 @@ predicates:
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [throws, c]
+    - fact: [check_operator, c, throws]
     - exists:
         from: c.regions
         as: r
@@ -55,7 +102,7 @@ predicates:
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [throws, c]
+    - fact: [check_operator, c, throws]
     - exists:
         from: c.regions
         as: r

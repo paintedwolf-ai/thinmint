@@ -34,10 +34,11 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
 - `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
-- `Value`  arguments []Value, dependencies []Value, origin Operation
+- `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
 
 ## Operand choices
 
+- `CheckVariant(always_true, negated, pattern_message, snapshot)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
@@ -45,8 +46,9 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `FlowKind(def_use, arg_param, receiver_member, result_consumer)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `ObservationSubstitute(membership, zero_size, identity, duplicate, reversed, constant, argument, empty, success)`
-- `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, contains, excludes, pattern, interaction, throws, constant, inert)`
+- `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
 - `PairSubstitute(constant, swapped)`
+- `QuantifierKind(all, any)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked)`
 - `ScalarSubstitute(argument, constant, empty, success)`
 - `UnknownExtent(call, variable, construct, declaration)`
@@ -66,13 +68,16 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, or any path is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `ambient(Value)` — Value reads an ambient environment variable or platform flag. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `call_value(Value)` — Value is the result of a call expression. (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks)) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks)) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value has statically established collection/list/array type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `complementary(Check, Value)` — Check asserts the logical complement of another check on the same value. (unknown when: either check cannot be lowered to a scalar constraint) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `configured(Operation)` — Operation is a double invocation with an attached configuration call. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
@@ -84,7 +89,6 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `double_auto_member(Value)` — Value originates from an auto-member test double or mock. (unknown when: value is unknown) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
 - `double_configured(Value)` — Test double value carries an explicit return-value or behavior configuration. (unknown when: value is unknown) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
-- `empty_input(Check)` — Universal check is applied to an explicitly empty input collection. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `equivalent(Operation, Operation)` — Two operations are pure calls to the same target with equivalent inputs and state. (unknown when: target, inputs, or state equivalence is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -98,6 +102,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: target backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_origin(Value)` — Value was produced by a modeled operation. (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -129,11 +134,11 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or an unknown path precedes the check) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `pattern_message(Check)` — Expected-failure check constrains the failure message with a pattern. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
-- `positive_constant(Check)` — Check evaluates a constant truthy or always-passing literal condition. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
@@ -154,13 +159,13 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `same_view(Value, Value)` — Both values represent the same projection or view of an underlying value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `scalar_projection(Operation, Value)` — Value is a scalar projection of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `settled(Region)` — Detached region is explicitly awaited, joined, or settled before the test exits. (unknown when: never) [surfaces: go, js, ts, tsx]
+- `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `strict_subset(Case, Case)` — First case's accepted answer set is a strict subset of the second case's. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `summarized(Summary)` — Operation has a complete structural summary of its body. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `text(Value)` — Value has statically established text/string type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `throws(Check)` — Check asserts that an expression or region raises, throws, or panics. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `tracked_expectation(Check)` — Snapshot check has a tracked snapshot expectation file in the repository. (unknown when: never) [surfaces: js, ts, tsx]
 - `tracked_read(Value)` — Value is read directly from a tracked source file in the repository. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -168,7 +173,6 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `truncating_loop(Loop)` — Loop zips a dynamic iterable with another sequence without strict length enforcement. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unconditional_exit(Exit)` — Control-flow exit executes unconditionally within its enclosing region. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `universal(Check)` — Check quantifies universally (all/every/not any) over an iterable. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `used(Value)` — Value is referenced by at least one downstream operation or check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

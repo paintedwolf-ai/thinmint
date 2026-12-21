@@ -310,7 +310,7 @@ rules:
                   all:
                   - any:
                     - all:
-                      - fact: [universal, item]
+                      - call: [check.universal, item]
                       - fact: [contains, item.slice.values, res]
                     - exists:
                         from: test.loops
@@ -330,7 +330,7 @@ rules:
                         fact: [contains, item.slice.values, res]
                     - not:
                         call: [value.depends_on, item.subject, res]
-                  - fact: [universal, item]
+                  - call: [check.universal, item]
                   - exists:
                       from: test.loops
                       as: loop

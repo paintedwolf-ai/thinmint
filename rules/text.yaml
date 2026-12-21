@@ -42,7 +42,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [pattern_message, item]
+      fact: [check_variant, item, pattern_message]
   witness: source_span
   risk: The assertion receives a regular expression as its message. A truthy subject passes without matching the pattern.
   advice: Apply the pattern to the subject and check the match result.

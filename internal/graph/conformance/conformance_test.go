@@ -546,7 +546,7 @@ rules:
     as: c
     where:
       all:
-      - fact: [throws, c]
+      - fact: [check_operator, c, throws]
       - not:
           fact: [root_failure, c]
   witness: paired_slice

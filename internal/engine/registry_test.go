@@ -18,17 +18,17 @@ func TestRegistryFactClassification(t *testing.T) {
 
 	// Positive cases required by FM01/FM07.
 	checks := map[string]string{
-		"check_operator":    FactClassPrimitive,
-		"positive_constant": FactClassDerivable,
-		"accepts_family":    FactClassReplay,
-		"accepts_before":    FactClassReplay,
-		"accepts_after":     FactClassReplay,
-		"consistent":        FactClassReplay,
-		"flows_to":          FactClassPrimitive,
-		"flow_kind":         FactClassPrimitive,
-		"unknown_extent":    FactClassPrimitive,
-		"unknown_reaches":   FactClassPrimitive,
-		"testing_handle":    FactClassPrimitive,
+		"check_operator":  FactClassPrimitive,
+		"complementary":   FactClassDerivable,
+		"accepts_family":  FactClassReplay,
+		"accepts_before":  FactClassReplay,
+		"accepts_after":   FactClassReplay,
+		"consistent":      FactClassReplay,
+		"flows_to":        FactClassPrimitive,
+		"flow_kind":       FactClassPrimitive,
+		"unknown_extent":  FactClassPrimitive,
+		"unknown_reaches": FactClassPrimitive,
+		"testing_handle":  FactClassPrimitive,
 	}
 	for name, want := range checks {
 		got := reg.FactDocs[name].Class
