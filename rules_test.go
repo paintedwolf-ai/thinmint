@@ -305,7 +305,7 @@ def test_t306_pos():
 def test_t306_ctrl_same_val_second_check():
     out = tag("a")
     assert "bad" not in out
-    assert "a" in out
+    assert "a!" in out
 
 def test_t306_ctrl_unrelated_assertion():
     out = tag("a")
