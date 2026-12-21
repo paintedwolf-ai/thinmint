@@ -140,7 +140,7 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 		switch kind(n) {
 		case "block":
 			inner := maps.Clone(scope)
-			for _, c := range children(n) {
+			for _, c := range NamedChildren(n) {
 				walk(c, inner, closeShadowed)
 			}
 			return
@@ -164,7 +164,7 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 			if valList != nil {
 				walk(valList, scope, closeShadowed)
 			}
-			for _, c := range children(n) {
+			for _, c := range NamedChildren(n) {
 				if kind(c) != "identifier" {
 					continue
 				}
@@ -182,8 +182,8 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 			}
 			return
 		case "short_var_declaration":
-			lhs := children(field(n, "left"))
-			rhs := children(field(n, "right"))
+			lhs := NamedChildren(field(n, "left"))
+			rhs := NamedChildren(field(n, "right"))
 			for _, r := range rhs {
 				walk(r, scope, closeShadowed)
 			}
@@ -207,8 +207,8 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 			}
 			return
 		case "assignment_statement":
-			lhs := children(field(n, "left"))
-			rhs := children(field(n, "right"))
+			lhs := NamedChildren(field(n, "left"))
+			rhs := NamedChildren(field(n, "right"))
 			for _, r := range rhs {
 				walk(r, scope, closeShadowed)
 			}
@@ -257,7 +257,7 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 		case "call_expression":
 			fn := field(n, "function")
 			argsNode := field(n, "arguments")
-			args := children(argsNode)
+			args := NamedChildren(argsNode)
 			if kind(fn) == "identifier" && nodeText(t.data, fn) == "close" && !closeShadowed && len(args) == 1 && kind(args[0]) == "identifier" {
 				if id, ok := scope[nodeText(t.data, args[0])]; ok && infos[id].kind == "chan" {
 					infos[id].signals++
@@ -286,7 +286,7 @@ func (t *GoSyncTracker) auditUses(body *sitter.Node) (map[uintptr]*goSyncUseInfo
 			}
 			return
 		}
-		for _, c := range children(n) {
+		for _, c := range NamedChildren(n) {
 			walk(c, scope, closeShadowed)
 		}
 	}
@@ -345,7 +345,7 @@ func (t *GoSyncTracker) exprKind(expr *sitter.Node) string {
 		return t.qualifiedKind(field(expr, "type"))
 	case "call_expression":
 		fn := field(expr, "function")
-		args := children(field(expr, "arguments"))
+		args := NamedChildren(field(expr, "arguments"))
 		if kind(fn) == "identifier" {
 			switch nodeText(t.data, fn) {
 			case "make":
@@ -375,7 +375,7 @@ func (t *GoSyncTracker) TrackDecl(n *sitter.Node) {
 		if syncKind == "" && valList != nil && valList.NamedChildCount() == 1 {
 			syncKind = t.exprKind(valList.NamedChild(0))
 		}
-		for _, c := range children(n) {
+		for _, c := range NamedChildren(n) {
 			if kind(c) != "identifier" {
 				continue
 			}
@@ -387,8 +387,8 @@ func (t *GoSyncTracker) TrackDecl(n *sitter.Node) {
 			}
 		}
 	case "short_var_declaration":
-		lhs := children(field(n, "left"))
-		rhs := children(field(n, "right"))
+		lhs := NamedChildren(field(n, "left"))
+		rhs := NamedChildren(field(n, "right"))
 		for i, l := range lhs {
 			if kind(l) != "identifier" {
 				continue
@@ -403,8 +403,8 @@ func (t *GoSyncTracker) TrackDecl(n *sitter.Node) {
 			delete(t.scope, name)
 		}
 	case "assignment_statement":
-		lhs := children(field(n, "left"))
-		rhs := children(field(n, "right"))
+		lhs := NamedChildren(field(n, "left"))
+		rhs := NamedChildren(field(n, "right"))
 		for i, l := range lhs {
 			if kind(l) != "identifier" {
 				continue
@@ -438,7 +438,7 @@ func (t *GoSyncTracker) TrackWaitGroupAdd(n *sitter.Node) {
 	if !ok || bind.kind != "waitgroup" {
 		return
 	}
-	args := children(field(n, "arguments"))
+	args := NamedChildren(field(n, "arguments"))
 	if len(args) == 1 && kind(args[0]) == "int_literal" {
 		if v, err := strconv.Atoi(strings.ReplaceAll(nodeText(t.data, args[0]), "_", "")); err == nil {
 			if v > 0 {
@@ -473,17 +473,19 @@ func kind(n *sitter.Node) string {
 	return n.Kind()
 }
 
-func children(n *sitter.Node) []*sitter.Node {
-	if n == nil {
-		return nil
-	}
-	count := n.NamedChildCount()
-	if count == 0 {
-		return nil
-	}
-	out := make([]*sitter.Node, 0, count)
-	for i := uint(0); i < count; i++ {
-		out = append(out, n.NamedChild(i))
+// NamedChildren returns the named non-comment children of n, matching
+// tree-sitter comment node kinds filtered by the graph builder.
+func NamedChildren(n *sitter.Node) []*sitter.Node {
+	var out []*sitter.Node
+	if n != nil {
+		for i := uint(0); i < n.NamedChildCount(); i++ {
+			c := n.NamedChild(i)
+			switch kind(c) {
+			case "comment", "line_comment", "block_comment":
+				continue
+			}
+			out = append(out, c)
+		}
 	}
 	return out
 }
@@ -496,17 +498,4 @@ func traverse(n *sitter.Node, visit func(*sitter.Node) bool) {
 	for i := uint(0); i < c; i++ {
 		traverse(n.NamedChild(i), visit)
 	}
-}
-
-func isAsyncNode(data []byte, n *sitter.Node) bool {
-	if n == nil {
-		return false
-	}
-	for i := uint(0); i < n.ChildCount(); i++ {
-		c := n.Child(i)
-		if !c.IsNamed() && nodeText(data, c) == "async" {
-			return true
-		}
-	}
-	return false
 }

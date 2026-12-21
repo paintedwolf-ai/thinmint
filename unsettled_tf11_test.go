@@ -227,6 +227,48 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "go joined WaitGroup with inline comments clears T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport (\"sync\"; \"testing\")\nfunc TestGoWaitComments(t *testing.T) {\n\tvar wg sync.WaitGroup\n\twg.Add(/* one */ 1)\n\tgo func() {\n\t\t// signal on exit\n\t\tdefer wg.Done(/* done */)\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n\twg.Wait(/* joined */)\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "go detached WaitGroup with inline comments still reports T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport (\"sync\"; \"testing\")\nfunc TestGoUnrelatedWaitComments(t *testing.T) {\n\tvar wg1, wg2 sync.WaitGroup\n\twg1.Add(/* one */ 1)\n\tgo func() {\n\t\tdefer wg1.Done(/* done */)\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n\twg2.Wait(/* unrelated */)\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "go joined close channel with inline comments clears T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoCloseComments(t *testing.T) {\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tclose(/* signal */ done)\n\t}()\n\t<-done\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "go detached close channel with inline comments still reports T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport \"testing\"\nfunc TestGoWrongCloseComments(t *testing.T) {\n\tdone := make(chan struct{})\n\tother := make(chan struct{})\n\tgo func() {\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t\tclose(/* signal */ done)\n\t}()\n\t<-other\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "ts stable const async with inline comments reports T629",
+			files: map[string]string{
+				"u.test.ts": "/* helper */\nconst /* async */ load = async () => 1;\ntest('async comment', () => {\n  load(/* arg */).then(/* cb */ (x: number) => { expect(x).toBe(1); });\n});\n",
+			},
+			want: true,
+		},
+		{
+			name: "ts sync thenable with inline comments does not report T629",
+			files: map[string]string{
+				"u.test.ts": "test('sync comment', () => {\n  const obj = { then(cb: (v: number) => void) { cb(1); } };\n  obj.then(/* cb */ (x: number) => { expect(x).toBe(1); });\n});\n",
+			},
+			want: false,
+		},
 	}
 
 	for _, tc := range cases {

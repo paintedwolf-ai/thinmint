@@ -17,7 +17,7 @@ func (t *GoSyncTracker) WaitSettleKeys(n *sitter.Node) []string {
 	if kind(op) != "identifier" || nodeText(t.data, field(fn, "field")) != "Wait" {
 		return nil
 	}
-	if len(children(field(n, "arguments"))) != 0 {
+	if len(NamedChildren(field(n, "arguments"))) != 0 {
 		return nil
 	}
 	if bind, ok := t.scope[nodeText(t.data, op)]; ok && bind.kind == "waitgroup" {
@@ -55,10 +55,10 @@ func (t *GoSyncTracker) SettleKeysFromDecl(n *sitter.Node) []string {
 	var rhs []*sitter.Node
 	switch kind(n) {
 	case "short_var_declaration", "assignment_statement":
-		rhs = children(field(n, "right"))
+		rhs = NamedChildren(field(n, "right"))
 	case "var_spec":
 		if valList := field(n, "value"); valList != nil {
-			rhs = children(valList)
+			rhs = NamedChildren(valList)
 		}
 	default:
 		return nil
@@ -105,7 +105,7 @@ func (t *GoSyncTracker) statementSignal(stmt *sitter.Node, shadowed map[string]b
 		}
 	case "call_expression":
 		fn := field(stmt, "function")
-		args := children(field(stmt, "arguments"))
+		args := NamedChildren(field(stmt, "arguments"))
 		switch kind(fn) {
 		case "selector_expression":
 			op := field(fn, "operand")
@@ -156,9 +156,9 @@ func LowerGoStatement[E any](
 	if body == nil {
 		return nil, false
 	}
-	stmts := children(body)
+	stmts := NamedChildren(body)
 	if len(stmts) == 1 && kind(stmts[0]) == "statement_list" {
-		stmts = children(stmts[0])
+		stmts = NamedChildren(stmts[0])
 	}
 
 	shadowed := map[string]bool{}
@@ -173,15 +173,15 @@ func LowerGoStatement[E any](
 	for i, stmt := range stmts {
 		switch kind(stmt) {
 		case "short_var_declaration":
-			for _, l := range children(field(stmt, "left")) {
+			for _, l := range NamedChildren(field(stmt, "left")) {
 				if kind(l) == "identifier" {
 					shadowed[nodeText(t.data, l)] = true
 				}
 			}
 		case "var_declaration":
-			for _, spec := range children(stmt) {
+			for _, spec := range NamedChildren(stmt) {
 				if kind(spec) == "var_spec" {
-					for _, c := range children(spec) {
+					for _, c := range NamedChildren(spec) {
 						if kind(c) == "identifier" {
 							shadowed[nodeText(t.data, c)] = true
 						}

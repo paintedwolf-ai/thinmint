@@ -82,7 +82,7 @@ func NewWebPromiseTracker(data []byte, root *sitter.Node) *WebPromiseTracker {
 					isConst = nodeText(data, n.Child(0)) == "const"
 				}
 			}
-			for _, c := range children(n) {
+			for _, c := range NamedChildren(n) {
 				if kind(c) != "variable_declarator" {
 					continue
 				}
@@ -105,7 +105,7 @@ func NewWebPromiseTracker(data []byte, root *sitter.Node) *WebPromiseTracker {
 						recordDecl(nodeText(data, field(c, "name")), false)
 					}
 				case "namespace_import", "import_clause":
-					for _, id := range children(c) {
+					for _, id := range NamedChildren(c) {
 						if kind(id) == "identifier" {
 							recordDecl(nodeText(data, id), false)
 						}
@@ -115,7 +115,7 @@ func NewWebPromiseTracker(data []byte, root *sitter.Node) *WebPromiseTracker {
 			})
 		}
 	}
-	for _, stmt := range children(root) {
+	for _, stmt := range NamedChildren(root) {
 		if kind(stmt) == "export_statement" {
 			if decl := field(stmt, "declaration"); decl != nil {
 				inspectDecl(decl)
@@ -285,7 +285,7 @@ func (t *WebPromiseTracker) UnsettledThenCallbacks(isTest bool, unitParams []str
 		return nil
 	}
 	var out []ThenCallback
-	for _, arg := range children(field(n, "arguments")) {
+	for _, arg := range NamedChildren(field(n, "arguments")) {
 		if kind(arg) == "arrow_function" || kind(arg) == "function_expression" || kind(arg) == "function" {
 			if body := field(arg, "body"); body != nil {
 				out = append(out, ThenCallback{Arg: arg, Body: body})
@@ -293,4 +293,17 @@ func (t *WebPromiseTracker) UnsettledThenCallbacks(isTest bool, unitParams []str
 		}
 	}
 	return out
+}
+
+func isAsyncNode(data []byte, n *sitter.Node) bool {
+	if n == nil {
+		return false
+	}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		c := n.Child(i)
+		if !c.IsNamed() && nodeText(data, c) == "async" {
+			return true
+		}
+	}
+	return false
 }

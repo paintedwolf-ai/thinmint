@@ -3,23 +3,12 @@ package graph
 import (
 	"strconv"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
-func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
-func children(n *node) []*node {
-	var out []*node
-	if n != nil {
-		for i := uint(0); i < n.NamedChildCount(); i++ {
-			c := n.NamedChild(i)
-			switch kind(c) {
-			case "comment", "line_comment", "block_comment":
-				continue
-			}
-			out = append(out, c)
-		}
-	}
-	return out
-}
+func trim(v string) string     { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
+func children(n *node) []*node { return settlement.NamedChildren(n) }
 func (s source) terms(nodes []*node, d int) []term {
 	var out []term
 	for _, n := range nodes {
