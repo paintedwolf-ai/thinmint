@@ -23,6 +23,7 @@ func rubyAdapter() *adapter {
 		grammar:          ruby.Language,
 		defaultFramework: "ruby-test",
 		skipDirectCall:   true,
+		bareZeroArgCalls: true,
 
 		params: rubyMethodParams,
 
