@@ -207,7 +207,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 		for _, i := range site.args {
 			operands = append(operands, vals[i])
 		}
-		f.recordCheck(site.event, operands)
+		(checkRecorder{f}).recordCheck(site.event, operands)
 	}
 	for _, i := range t.returns {
 		f.ret = append(f.ret, vals[i])

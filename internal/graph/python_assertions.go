@@ -469,7 +469,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	var aliasName string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			broad = b.pythonBroadExpectedFailure(info.mgr)
+			broad = (pythonExpectedFailure{b}).pythonBroadExpectedFailure(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -529,7 +529,7 @@ func (f *frame) chainedChecks(e event) {
 		pair := e
 		pair.args = e.args[i : i+2]
 		pair.name = name
-		f.recordCheck(pair, []*Value{left, right})
+		(checkRecorder{f}).recordCheck(pair, []*Value{left, right})
 		left = right
 	}
 }

@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"fmt"
 	"go/token"
 	"path"
 	"slices"
@@ -286,4 +287,96 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 		check.names = []string{"panic"}
 	}
 	return check, true
+}
+
+// goSwitchLowerer lowers a Go expression switch without fallthrough or
+// switch-level break into chained if/else events, placing default last.
+type goSwitchLowerer struct {
+	b *builder
+}
+
+func (gl goSwitchLowerer) lower(u *unit, n *node, depth int) []event {
+	b := gl.b
+	unsupported := false
+	for _, c := range children(n) {
+		if kind(c) != "expression_case" && kind(c) != "default_case" {
+			continue
+		}
+		traverse(c, func(x *node) bool {
+			switch kind(x) {
+			case "fallthrough_statement", "break_statement":
+				unsupported = true
+				return false
+			case "for_statement", "expression_switch_statement", "type_switch_statement", "select_statement", "func_literal":
+				return false
+			}
+			return !unsupported
+		})
+		if unsupported {
+			return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
+		}
+	}
+	sub := func(x *node) []event { return b.block(u, x, depth+1) }
+	var events []event
+	if init := field(n, "initializer"); init != nil {
+		events = append(events, sub(init)...)
+	}
+	val := field(n, "value")
+	var scrutinee term
+	if val != nil {
+		if kind(val) == "identifier" {
+			scrutinee = b.term(val, 0)
+		} else {
+			tmp := fmt.Sprintf("\x00switch%d", depth)
+			events = append(events, event{at: b.span(val), op: "bind", declare: true, names: []string{tmp}, args: []term{b.term(val, 0)}})
+			scrutinee = term{at: b.span(val), kind: "id", raw: tmp}
+		}
+	}
+	type switchArm struct {
+		at    Span
+		guard term
+		body  []event
+	}
+	var arms []switchArm
+	var defaultBody []event
+	caseBody := func(c *node) []event {
+		for _, ch := range children(c) {
+			if kind(ch) == "statement_list" {
+				return sub(ch)
+			}
+		}
+		return nil
+	}
+	for _, c := range children(n) {
+		switch kind(c) {
+		case "default_case":
+			defaultBody = caseBody(c)
+		case "expression_case":
+			vals := unpack(field(c, "value"))
+			if len(vals) == 0 {
+				return []event{{at: b.span(n), op: "unknown", name: "unsupported control: expression_switch_statement"}}
+			}
+			var guard term
+			for i, cv := range vals {
+				var cond term
+				if val == nil {
+					cond = b.term(cv, 0)
+				} else {
+					rhs := b.term(cv, 0)
+					cond = term{at: b.span(cv), kind: "expression", name: "==", args: []term{scrutinee, rhs}, raw: scrutinee.raw + " == " + rhs.raw}
+				}
+				if i == 0 {
+					guard = cond
+				} else {
+					guard = term{at: b.span(c), kind: "expression", name: "||", args: []term{guard, cond}, raw: guard.raw + " || " + cond.raw}
+				}
+			}
+			arms = append(arms, switchArm{at: b.span(c), guard: guard, body: caseBody(c)})
+		}
+	}
+	tail := defaultBody
+	for i := len(arms) - 1; i >= 0; i-- {
+		tail = []event{{at: arms[i].at, op: "if", args: []term{arms[i].guard}, body: arms[i].body, other: tail}}
+	}
+	return append(events, tail...)
 }
