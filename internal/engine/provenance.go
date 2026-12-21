@@ -77,6 +77,9 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 	if v.Unknown || v.Kind != "call" {
 		return query.Unknown
 	}
+	if t.Widest() > graph.VariableExtent || t.Reached(v) {
+		return query.Unknown
+	}
 	for _, c := range t.Checks {
 		for _, arg := range slices.Concat(c.Operands, c.Controls) {
 			switch a.depends(arg, v) {
@@ -103,10 +106,10 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 }
 
 // A unique integer satisfying several bounds is already pinned down.
-func alternatives(t *graph.Test, v *graph.Value) query.Truth {
+func alternativesWitness(t *graph.Test, v *graph.Value) (answer, answer, query.Truth) {
 	d, ok := requirements(t)
 	if !ok || d.subject != v {
-		return query.Unknown
+		return answer{}, answer{}, query.Unknown
 	}
 	var first answer
 	for _, x := range candidates(d) {
@@ -116,10 +119,10 @@ func alternatives(t *graph.Test, v *graph.Value) query.Truth {
 		if first.Kind == "" {
 			first = x
 		} else if x != first {
-			return query.True
+			return first, x, query.True
 		}
 	}
-	return query.Unknown
+	return answer{}, answer{}, query.Unknown
 }
 
 // Index supported constraints by resolved production definition, independently

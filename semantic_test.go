@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Keep the expected distinctions in the source fixture. Each file is an
@@ -61,7 +62,7 @@ def test_duplicate():
     assert changed(1)==changed(1)
 def test_other():
     assert changed(1)==changed(1)
-`, nil, []string{"T302", "T605", "T402", "T642"}},
+`, nil, []string{"T605", "T402", "T642"}},
 		{"different_setup", `def test_left():
     init(1)
     assert scale(3)==6
@@ -84,7 +85,7 @@ def test_right():
     x=scale(3)
     assert x==scale(3)
     assert x==6
-`, nil, []string{"T302", "T605"}},
+`, nil, []string{"T605"}},
 		{"mutated", `def test_effect():
     x=scale(3)
     assert x==6
@@ -213,11 +214,30 @@ func TestParsed(t *testing.T){ raw,_:=os.ReadFile("data.txt"); if !strings.Conta
 it("parsed",()=>{const raw=readFileSync("data.txt","utf8"); expect(parse(raw)).toMatch(/name/)})`
 	}
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
+	p, err := query.Compile([]query.Source{{Name: "tracked-read.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: XTrackedRead
+  title: Tracked read check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - any:
+        - fact: [membership, item]
+        - fact: [pattern, item]
+      - fact: [tracked_read, item.subject]
+  witness: source_span
+  risk: Tracked read probe
+  advice: Probe only
+`)}}, engine.Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true, Rules: []string{"T101"}})
+	r, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true, Rules: []string{"XTrackedRead"}})
 	if err != nil {
 		t.Fatal(err)
 	}

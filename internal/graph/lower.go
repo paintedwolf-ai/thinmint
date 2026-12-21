@@ -62,8 +62,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		return nil
 	case "block", "statement_block", "statement_list", "statements", "compound_statement", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "declaration", "local_declaration_statement", "arrow_expression_clause", "using_statement", "lock_statement", "checked_statement", "fixed_statement", "unsafe_statement", "function_body", "lambda_literal", "else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block", "await_expression", "parenthesized_expression", "body_statement", "block_body", "then", "do", "else", "ensure", "parenthesized_statements":
 		if kind(n) == "expression_statement" && n.NamedChildCount() == 1 {
-			if ev, ok := (inertLowerer{b}).inertExpression(u, n.NamedChild(0)); ok {
-				add(ev)
+			if evs, ok := (inertLowerer{b}).inertStatementEvents(u, n.NamedChild(0), depth); ok {
+				events = append(events, evs...)
 				return events
 			}
 		}

@@ -12,7 +12,7 @@ import (
 
 func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	files := map[string]string{
-		"test_first.py": "def test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_search():\n    assert \"ok\" in fetch()\n",
+		"test_first.py": "def test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
 	}
 	scanRevisions(t, files, files)
 	plan, err := compile("", false)
