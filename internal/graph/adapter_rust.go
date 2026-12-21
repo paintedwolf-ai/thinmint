@@ -73,7 +73,7 @@ func rustAdapter() *adapter {
 		moduleHooks: moduleHooks{
 
 			indexModule: func(_ *Index, s source, root *node, m *module) {
-				s.rustScopes(root, m)
+				rustScopes(s, root, m)
 				m.rustMacros = s.rustWrappers(root)
 			},
 
