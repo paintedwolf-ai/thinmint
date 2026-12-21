@@ -302,7 +302,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("collection", qValue, "value_flow", "Value has statically established collection/list/array type.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
 	doc("member_call", qValue, "value_flow", "Value is produced by calling a method on an object receiver.", "never")
-	doc("size", qValue, "size_projections", "Value is the length or size projection of a collection or string.", "never")
+	doc("size", qValue, "size_projections", "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "value_flow", "Value is the boolean literal true.", "never")
 	doc("call_free", qValue, "value_flow", "Value slice contains no function or method calls.", "never")
 	doc("returned_expression", qValue, "value_flow", "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
@@ -312,7 +312,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("isolated_result", qValue, "value_flow", "Observed result does not escape to any other operation or unknown call.", "test has unresolved calls reaching the result")
 	doc("resolved_output", qValue, "value_flow", "Summary output resolves cleanly to a modeled return expression.", "never")
 	doc("scalar_projection", qValue, "value_flow", "Value is a scalar projection of the operation's result.", "never")
-	doc("nullable_lookup", qValue, "value_flow", "Value comes from a nullable lookup (e.g., querySelector or map get) that may return null.", "never")
+	doc("nullable_lookup", qValue, "nullable_lookups", "Value comes from a nullable lookup (e.g., querySelector or map get) that may return null.", "lookup receiver or nullable-lookup contract cannot be established")
 
 	// What effects or mocks do
 	doc("production", qEffect, "value_flow", "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
