@@ -3,6 +3,7 @@ package query
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -26,29 +27,46 @@ var checkClosureFields = map[string]bool{
 // compiler-owned `require_complete` guard when `about` is declared.
 func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
 	reg := b.c.reg
-	var universals []declUniversal
-	if b.root["test"] == "Test" && reg.Fields["Test"]["unknowns"] == "[]Unknown" {
+	hasTestRoot := false
+	for _, rt := range b.root {
+		if rt == "Test" {
+			hasTestRoot = true
+			break
+		}
+	}
+	if hasTestRoot && reg.Fields["Test"]["unknowns"] == "[]Unknown" {
 		slotTypes := make([]string, 8)
 		if sel.slot >= 0 && sel.slot < len(slotTypes) {
 			slotTypes[sel.slot] = typ
 		}
-		universals = findDeclarationUniversals(b.c, b.root, slotTypes, sel.args[1], false, map[string]bool{})
+		universals := findDeclarationUniversals(b.c, b.root, slotTypes, sel.args[1], false, map[string]bool{})
 		for _, u := range universals {
 			needsDecl := !checkClosureFields[u.field]
-			ok := r.About == "declaration" || (!needsDecl && r.About == "checks")
+			ok := u.owner == "test" && (r.About == "declaration" || (!needsDecl && r.About == "checks"))
 			if !ok {
 				desc := u.op
 				if u.negated {
 					desc = "negated " + u.op
 				}
-				want := "about: declaration"
+				if b.root["test"] == "Test" && u.owner == "test" {
+					want := "about: declaration"
+					if !needsDecl {
+						want = "about: checks or about: declaration"
+					}
+					if r.About != "" {
+						panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " cannot be guarded by about: " + r.About + "; use " + want + " or a local collection"})
+					}
+					panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " requires " + want})
+				}
+				owner := u.owner
+				if owner == "" {
+					owner = "Test"
+				}
+				want := "complete: [declaration, " + owner + "]"
 				if !needsDecl {
-					want = "about: checks or about: declaration"
+					want = "complete: [checks, " + owner + "] or " + want
 				}
-				if r.About != "" {
-					panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " cannot be guarded by about: " + r.About + "; use " + want + " or a local collection"})
-				}
-				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " requires " + want})
+				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " (" + owner + ") requires " + want})
 			}
 		}
 	}
@@ -147,14 +165,31 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		}
 		sub := findDeclarationUniversals(c, nil, childSlots, predBody, neg, seen)
 		delete(seen, e.name)
-		// Attribute nested predicate universals to the call site so diagnostics
-		// point directly at the offending rule clause.
+		// Remap each child parameter slot owner (e.g. "#0") back to the caller's
+		// actual argument owner key so caller-side guards bind to the right Test
+		// and distinct calls never collide on "#0".
 		for _, u := range sub {
 			u.span = e.span
+			if idx, ok := slotIndexFromKey(u.owner); ok && idx < len(e.args) {
+				u.owner = refOwnerKey(e.args[idx])
+			} else {
+				u.owner = ""
+			}
 			out = append(out, u)
 		}
 	}
 	return out
+}
+
+func slotIndexFromKey(k string) (int, bool) {
+	if !strings.HasPrefix(k, "#") {
+		return 0, false
+	}
+	n, err := strconv.Atoi(k[1:])
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
 }
 
 func refOwnerKey(e *expression) string {

@@ -165,8 +165,10 @@ predicates:
   params: [{old: Test}, {new: Test}]
   where:
     all:
+    - complete: [declaration, old]
     - not:
         call: [path.any_bypass, old]
+    - complete: [checks, new]
     - call: [path.any_bypass, new]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]

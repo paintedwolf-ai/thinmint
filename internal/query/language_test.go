@@ -21,7 +21,8 @@ func aboutCompletenessRegistry() Registry {
 			"Unknown": {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
-			"test": {"test": "Test"},
+			"test":   {"test": "Test"},
+			"change": {"before": "Test", "after": "Test"},
 		},
 		Facts: map[string][]string{
 			"checked":         {"Value"},
@@ -1058,6 +1059,122 @@ rules:
       from: test.checks
       as: c
       where: { call: [p.branch_local, test, c] }
+`,
+		},
+		{
+			name: "wrapped predicate p(test) remaps slot back to caller test",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_WRAPPED_OK
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, test]
+          - call: [p.no_weak, test]
+`,
+		},
+		{
+			name: "change scope: guarding before cannot discharge after.checks directly",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_CHANGE_CROSS_DIRECT
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, before]
+          - not:
+              exists:
+                from: after.checks
+                as: other
+                where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide negated exists over Test.checks (after) requires complete: [checks, after]",
+		},
+		{
+			name: "change scope: guarding before cannot discharge wrapped call p(after)",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_CHANGE_CROSS_CALL
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, before]
+          - call: [p.no_weak, before]
+          - call: [p.no_weak, after]
+`,
+			wantErr: "declaration-wide none over Test.checks (after) requires complete: [checks, after]",
+		},
+		{
+			name: "change scope: guarding after discharges after.checks directly and via p(after)",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_CHANGE_AFTER_OK
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, after]
+          - call: [p.no_weak, after]
 `,
 		},
 	} {
