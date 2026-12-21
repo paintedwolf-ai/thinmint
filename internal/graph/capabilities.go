@@ -49,7 +49,7 @@ var sharedCapabilities = []CapabilityInfo{
 	{ID: "tolerances", Name: "Tolerances", Description: "Numeric tolerance and delta assertion conventions"},
 	{ID: "lenient_marks", Name: "Lenient marks", Description: "Non-strict expected-failure mark conventions"},
 	{ID: "ambient_reads", Name: "Ambient reads", Description: "Table-bound environment and platform ambient read conventions"},
-	{ID: "size_projections", Name: "Size projections", Description: "Collection and text size projections (SizeOf)"},
+	{ID: "size_projections", Name: "Size projections", Description: "Demonstrated standard size projection (SizeOf) on a proven receiver (does not certify unmodeled collection constructors or opaque producers)"},
 	{ID: "message_projections", Name: "Message projections", Description: "Error and value message projections (MessageOf)"},
 	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Standard nullable lookup contracts (NullableLookup)"},
 }

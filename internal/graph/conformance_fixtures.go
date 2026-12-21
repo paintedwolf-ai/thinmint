@@ -1374,8 +1374,8 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	}
 	cells[ConformanceKey{"size_projections", "cpp"}] = ConformanceCell{
 		Path:     "size_test.cc",
-		Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::vector<int> xs = {1, 2}; EXPECT_EQ(xs.size(), 2); }\n",
-		Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::vector<int> xs = {1, 2}; EXPECT_EQ(xs.custom(), 2); }\n",
+		Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::string xs = \"ab\"; EXPECT_EQ(xs.size(), 2); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::string xs = \"ab\"; EXPECT_EQ(xs.custom(), 2); }\n",
 	}
 	cells[ConformanceKey{"message_projections", "cpp"}] = ConformanceCell{
 		Path:     "msg_test.cc",
