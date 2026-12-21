@@ -94,11 +94,14 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 				if ev.name != "inert" {
 					kept = append(kept, ev)
 				}
-			case "branch":
+			case "if":
 				bBody := harvest(ev.body)
 				bOther := harvest(ev.other)
 				if len(bBody) > 0 || len(bOther) > 0 {
-					kept = append(kept, event{op: "branch", at: ev.at, body: bBody, other: bOther})
+					cp := ev
+					cp.body = bBody
+					cp.other = bOther
+					kept = append(kept, cp)
 				}
 			default:
 				if len(ev.body) > 0 {
