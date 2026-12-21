@@ -854,8 +854,8 @@ def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
-# Branched-return abstention control: under #100's replay contract, a multi-branch
-# list return with unresolved Value.Type intentionally abstains from T703.
+# Branched-return abstention control: a multi-branch list return with unresolved
+# Value.Type intentionally abstains from T703 under replay-validated admits.
 def test_t703_branched_abstains():
     x = compute_branched_list(1)
     assert len(x) == 2
@@ -1024,8 +1024,7 @@ def test_t637_ctrl():
 		})
 	}
 
-	// Explicit T639 control: RC15 retired T639 from the default bundled catalog
-	// (while preserving explicit T639 replay controls in rc15_test.go).
+	// Explicit retired-rule control: T639 is absent from the default bundled catalog.
 	t.Run("T639_retired_default_control", func(t *testing.T) {
 		if fired["test_t625_pos"]["T639"] || fired["test_t625_ctrl"]["T639"] {
 			t.Fatalf("retired rule T639 unexpectedly fired under default bundled catalog: pos=%v ctrl=%v",
@@ -1033,12 +1032,30 @@ def test_t637_ctrl():
 		}
 	})
 
-	// Representative branched-return abstention control: under #100's replay-validated
-	// admits contract, a branched list return without a concrete Value.Type intentionally
-	// abstains from T703 rather than emitting an unvalidated counterexample.
+	// Representative branched-return abstention control: verify the test is discovered
+	// with a modeled cardinality observation, yet abstains from T703 because the
+	// multi-branch list return has no concrete Value.Type for replay validation.
 	t.Run("T703_branched_return_abstains_control", func(t *testing.T) {
+		branchedRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::test_t703_branched_abstains", "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(test_t703_branched_abstains): %v", err)
+		}
+		foundCardinality := false
+		for _, ent := range branchedRep.Entities {
+			if ent.Kind != "ConstraintObservation" {
+				continue
+			}
+			for _, f := range ent.Facts {
+				if f.Name == "establishes" && f.Arg == "cardinality" && f.Truth == query.True {
+					foundCardinality = true
+				}
+			}
+		}
+		if !foundCardinality {
+			t.Fatalf("expected modeled cardinality observation on test_t703_branched_abstains, got entities=%+v", branchedRep.Entities)
+		}
 		if fired["test_t703_branched_abstains"]["T703"] {
-			t.Fatalf("branched list return unexpectedly fired T703 under #100 replay abstention contract: %v",
+			t.Fatalf("branched list return unexpectedly fired T703 under replay-validated admits: %v",
 				fired["test_t703_branched_abstains"])
 		}
 	})
