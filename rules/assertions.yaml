@@ -89,6 +89,272 @@ rules:
         test("presence", () => {
           expect(tag("a")).toBeDefined();
         });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: test_t103.test.ts:3
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      test_t103.test.ts: |
+        import { tag } from "./prod";
+        test("presence", () => {
+          expect(tag("a")).toBeDefined();
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      test_t103.test.ts: |
+        import { tag } from "./prod";
+        test("value", () => {
+          expect(tag("a")).toBe("a!");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: test_t103.test.tsx:3
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      test_t103.test.tsx: |
+        import { tag } from "./prod";
+        test("presence", () => {
+          expect(tag("a")).toBeDefined();
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      test_t103.test.tsx: |
+        import { tag } from "./prod";
+        test("value", () => {
+          expect(tag("a")).toBe("a!");
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: PresTest.java:5
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      PresTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class PresTest {
+          @Test void presence() {
+            assertNotNull(Prod.tag("a"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      PresTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class PresTest {
+          @Test void value() {
+            assertEquals("a!", Prod.tag("a"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/PresTest.kt:6
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/PresTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class PresTest {
+          @Test fun presence() {
+            assertNotNull(Prod.tag("a"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/PresTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class PresTest {
+          @Test fun value() {
+            assertEquals("a!", Prod.tag("a"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: PresTests.cs:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      PresTests.cs: |
+        using Xunit;
+        public class PresTests {
+          [Fact] public void Presence() {
+            Assert.NotNull(Prod.Tag("a"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      PresTests.cs: |
+        using Xunit;
+        public class PresTests {
+          [Fact] public void Value() {
+            Assert.Equal("a!", Prod.Tag("a"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: pres_spec.rb:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      pres_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'pres' do
+          it 'presence' do
+            expect(tag('a')).not_to be_nil
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      pres_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'pres' do
+          it 'value' do
+            expect(tag('a')).to eq('a!')
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/PresTest.php:6
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/PresTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class PresTest extends TestCase {
+          public function testPresence(): void {
+            $this->assertNotNull(Prod::tag('a'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/PresTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class PresTest extends TestCase {
+          public function testValue(): void {
+            $this->assertEquals('a!', Prod::tag('a'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/PresTests.swift:5
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/PresTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class PresTests: XCTestCase {
+          func testPresence() {
+            XCTAssertNotNil(Prod.tag("a"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/PresTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class PresTests: XCTestCase {
+          func testValue() {
+            XCTAssertEqual(Prod.tag("a"), "a!")
+          }
+        }
 - id: T301
   title: Input echo
   scope: test
@@ -134,6 +400,390 @@ rules:
         from prod import tag
         def test_transformed():
             assert "red!" in tag("red")
+  - name: go_match
+    surface: go
+    expect: match
+    span: echo_test.go:7
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return x + "!" }
+      echo_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEcho(t *testing.T) {
+            if !strings.Contains(tag("red"), "red") {
+                t.Fatal("missing")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return x + "!" }
+      echo_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestTransformed(t *testing.T) {
+            if !strings.Contains(tag("red"), "red!") {
+                t.Fatal("missing")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: echo.test.js:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.js: |
+        export function tag(x) { return String(x + "!"); }
+      echo.test.js: |
+        import { tag } from "./prod.js";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function tag(x) { return String(x + "!"); }
+      echo.test.js: |
+        import { tag } from "./prod.js";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: echo.test.ts:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.ts: |
+        import { tag } from "./prod";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.ts: |
+        import { tag } from "./prod";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: echo.test.tsx:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.tsx: |
+        import { tag } from "./prod";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.tsx: |
+        import { tag } from "./prod";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: echo.rs:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      echo.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn echo() {
+            assert!(tag("red").contains("red"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      echo.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn transformed() {
+            assert!(tag("red").contains("red!"));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EchoTest.java:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      EchoTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EchoTest {
+          @Test void echo() {
+            assertTrue(Prod.tag("red").contains("red"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      EchoTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EchoTest {
+          @Test void transformed() {
+            assertTrue(Prod.tag("red").contains("red!"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/EchoTest.kt:6
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/EchoTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EchoTest {
+          @Test fun echo() {
+            assertTrue(Prod.tag("red").contains("red"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/EchoTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EchoTest {
+          @Test fun transformed() {
+            assertTrue(Prod.tag("red").contains("red!"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EchoTests.cs:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      EchoTests.cs: |
+        using Xunit;
+        public class EchoTests {
+          [Fact] public void Echo() {
+            Assert.Contains("red", Prod.Tag("red"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      EchoTests.cs: |
+        using Xunit;
+        public class EchoTests {
+          [Fact] public void Transformed() {
+            Assert.Contains("red!", Prod.Tag("red"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: echo_spec.rb:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      echo_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'echo' do
+          it 'echoes' do
+            expect(tag('red')).to include('red')
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      echo_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'echo' do
+          it 'transforms' do
+            expect(tag('red')).to include('red!')
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/EchoTest.php:6
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/EchoTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class EchoTest extends TestCase {
+          public function testEcho(): void {
+            $this->assertStringContainsString('red', Prod::tag('red'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/EchoTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class EchoTest extends TestCase {
+          public function testTransformed(): void {
+            $this->assertStringContainsString('red!', Prod::tag('red'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/EchoTests.swift:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/EchoTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EchoTests: XCTestCase {
+          func testEcho() {
+            XCTAssertTrue(Prod.tag("red").contains("red"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/EchoTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EchoTests: XCTestCase {
+          func testTransformed() {
+            XCTAssertTrue(Prod.tag("red").contains("red!"))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: echo_test.cc:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      echo_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(EchoSuite, Echo) {
+          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("red"));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      echo_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(EchoSuite, Transformed) {
+          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("red!"));
+        }
 - id: T404
   title: Reflexive equality
   scope: test
@@ -1955,6 +2605,390 @@ rules:
         def test_transformed_alongside_independent():
             assert bump(1) == 2
             assert "red!" in tag("red")
+  - name: go_match
+    surface: go
+    expect: match
+    span: echo_test.go:7
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return x + "!" }
+      echo_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEcho(t *testing.T) {
+            if !strings.Contains(tag("red"), "red") {
+                t.Fatal("missing")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return x + "!" }
+      echo_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestTransformed(t *testing.T) {
+            if !strings.Contains(tag("red"), "red!") {
+                t.Fatal("missing")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: echo.test.js:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.js: |
+        export function tag(x) { return String(x + "!"); }
+      echo.test.js: |
+        import { tag } from "./prod.js";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function tag(x) { return String(x + "!"); }
+      echo.test.js: |
+        import { tag } from "./prod.js";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: echo.test.ts:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.ts: |
+        import { tag } from "./prod";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.ts: |
+        import { tag } from "./prod";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: echo.test.tsx:3
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.tsx: |
+        import { tag } from "./prod";
+        test("echo", () => {
+          expect(tag("red")).toContain("red");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return String(x + "!"); }
+      echo.test.tsx: |
+        import { tag } from "./prod";
+        test("transformed", () => {
+          expect(tag("red")).toContain("red!");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: echo.rs:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      echo.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn echo() {
+            assert!(tag("red").contains("red"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      echo.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn transformed() {
+            assert!(tag("red").contains("red!"));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EchoTest.java:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      EchoTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EchoTest {
+          @Test void echo() {
+            assertTrue(Prod.tag("red").contains("red"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      EchoTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EchoTest {
+          @Test void transformed() {
+            assertTrue(Prod.tag("red").contains("red!"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/EchoTest.kt:6
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/EchoTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EchoTest {
+          @Test fun echo() {
+            assertTrue(Prod.tag("red").contains("red"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/EchoTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EchoTest {
+          @Test fun transformed() {
+            assertTrue(Prod.tag("red").contains("red!"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EchoTests.cs:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      EchoTests.cs: |
+        using Xunit;
+        public class EchoTests {
+          [Fact] public void Echo() {
+            Assert.Contains("red", Prod.Tag("red"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      EchoTests.cs: |
+        using Xunit;
+        public class EchoTests {
+          [Fact] public void Transformed() {
+            Assert.Contains("red!", Prod.Tag("red"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: echo_spec.rb:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      echo_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'echo' do
+          it 'echoes' do
+            expect(tag('red')).to include('red')
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def tag(x)
+          "#{x}!"
+        end
+      echo_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'echo' do
+          it 'transforms' do
+            expect(tag('red')).to include('red!')
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/EchoTest.php:6
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/EchoTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class EchoTest extends TestCase {
+          public function testEcho(): void {
+            $this->assertStringContainsString('red', Prod::tag('red'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/EchoTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class EchoTest extends TestCase {
+          public function testTransformed(): void {
+            $this->assertStringContainsString('red!', Prod::tag('red'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/EchoTests.swift:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/EchoTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EchoTests: XCTestCase {
+          func testEcho() {
+            XCTAssertTrue(Prod.tag("red").contains("red"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/EchoTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class EchoTests: XCTestCase {
+          func testTransformed() {
+            XCTAssertTrue(Prod.tag("red").contains("red!"))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: echo_test.cc:5
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      echo_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(EchoSuite, Echo) {
+          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("red"));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      echo_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(EchoSuite, Transformed) {
+          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("red!"));
+        }
 - id: T655
   title: Snapshot has no tracked expectation
   scope: test
