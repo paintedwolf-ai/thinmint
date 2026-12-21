@@ -135,7 +135,7 @@ def test_untyped_presence():
 		}
 	}
 
-	const probeRules = `schema: thinmint.rules/v1
+	const posRule = `schema: thinmint.rules/v1
 rules:
 - id: WE_POS
   title: Observation admits empty
@@ -150,11 +150,12 @@ rules:
   witness: typed_value
   risk: empty passes
   advice: strengthen check
-- id: WE_NEG
+`
+	const bothRules = posRule + `- id: WE_NEG
   title: Observation rejects empty
   scope: test
   severity: low
-  claim: cannot_fail
+  claim: admits
   select:
     from: test.observations
     as: group
@@ -165,9 +166,13 @@ rules:
   risk: probe
   advice: probe
 `
-	plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(probeRules)}}, Registry())
+	posPlan, err := query.Compile([]query.Source{{Name: "pos.yaml", Data: []byte(posRule)}}, Registry())
 	if err != nil {
-		t.Fatalf("compile probe rules: %v", err)
+		t.Fatalf("compile pos rule: %v", err)
+	}
+	bothPlan, err := query.Compile([]query.Source{{Name: "both.yaml", Data: []byte(bothRules)}}, Registry())
+	if err != nil {
+		t.Fatalf("compile both rules: %v", err)
 	}
 	wd, err := os.Getwd()
 	if err != nil {
@@ -177,7 +182,9 @@ rules:
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(wd) })
-	rep, err := Scan(plan, Options{Severity: "low", Workers: 1})
+
+	// 1. Positive scan: verify validated typed witnesses without fabricating any witness for rejections.
+	rep, err := Scan(posPlan, Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
@@ -213,18 +220,40 @@ rules:
 		t.Fatalf("expected text \"\" witness and evidence on known text, got witness=%+v evidence=%q span=%+v", fText.Witness, fText.Evidence, fText.Span)
 	}
 
-	// Rejected by exact equality -> WE_POS clears, WE_NEG fires (definite False).
-	if _, ok := byTest["test_known_text_rejected"]["WE_POS"]; ok {
-		t.Fatalf("expected WE_POS clear on test_known_text_rejected")
-	}
-	if _, ok := byTest["test_known_text_rejected"]["WE_NEG"]; !ok {
-		t.Fatalf("expected WE_NEG on test_known_text_rejected (definite False), got %+v", byTest["test_known_text_rejected"])
+	// Rejected, unresolved, and untyped cases emit no positive scan finding.
+	for _, name := range []string{"test_known_text_rejected", "test_unresolved_helper", "test_untyped_presence"} {
+		if len(byTest[name]) != 0 {
+			t.Fatalf("expected no positive scan finding for %s, got %+v", name, byTest[name])
+		}
 	}
 
-	// Unresolved helper and untyped presence -> Unknown under BOTH polarities!
-	for _, name := range []string{"test_unresolved_helper", "test_untyped_presence"} {
-		if len(byTest[name]) != 0 {
-			t.Fatalf("expected Unknown abstention under both polarities for %s, got %+v", name, byTest[name])
+	// 2. ExplainRule under both polarities: verify exact three-valued truth (True / False / Unknown).
+	wantPolarity := []struct {
+		test string
+		pos  query.Truth
+		neg  query.Truth
+	}{
+		{"test_known_list_presence", query.True, query.False},
+		{"test_known_text_presence", query.True, query.False},
+		{"test_known_text_rejected", query.False, query.True},
+		{"test_unresolved_helper", query.Unknown, query.Unknown},
+		{"test_untyped_presence", query.Unknown, query.Unknown},
+	}
+	for _, tc := range wantPolarity {
+		target := "test_admits.py::" + tc.test
+		posWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, "WE_POS", target)
+		if err != nil {
+			t.Fatalf("ExplainRule(WE_POS, %s): %v", target, err)
+		}
+		if len(posWhy.Bindings) == 0 || posWhy.Bindings[0].Truth != tc.pos {
+			t.Fatalf("%s WE_POS: got bindings=%+v, want truth=%s", tc.test, posWhy.Bindings, tc.pos)
+		}
+		negWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, "WE_NEG", target)
+		if err != nil {
+			t.Fatalf("ExplainRule(WE_NEG, %s): %v", target, err)
+		}
+		if len(negWhy.Bindings) == 0 || negWhy.Bindings[0].Truth != tc.neg {
+			t.Fatalf("%s WE_NEG: got bindings=%+v, want truth=%s", tc.test, negWhy.Bindings, tc.neg)
 		}
 	}
 }
