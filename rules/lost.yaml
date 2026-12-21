@@ -189,17 +189,23 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    span: render.test.ts:3
+    span: render.test.ts:4
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const old = render(1);
           expect(old).toEqual("ab");
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const value = render(1);
           expect(value.length).toBe(2);
@@ -208,13 +214,19 @@ rules:
     surface: ts
     expect: clear
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const old = render(1);
           expect(old.length).toBe(2);
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const value = render(1);
           expect(value).toEqual("ab");
@@ -223,13 +235,19 @@ rules:
     surface: ts
     expect: unknown
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const old = render(1);
           expect(old).toEqual("ab");
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.ts: |
+        import { render } from "./prod";
         it("render", () => {
           const value = render(2);
           expect(value.length).toBe(2);
@@ -237,17 +255,23 @@ rules:
   - name: js_match
     surface: js
     expect: match
-    span: render.test.js:3
+    span: render.test.js:4
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
         });
     files:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const value = render(1);
           expect(value.length).toBe(2);
@@ -256,13 +280,19 @@ rules:
     surface: js
     expect: clear
     before:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const value = render(1);
           expect(value.length).toBe(2);
         });
     files:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
@@ -271,13 +301,19 @@ rules:
     surface: js
     expect: unknown
     before:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
         });
     files:
+      prod.js: |
+        export function render(x) { return "ab"; }
       render.test.js: |
+        import { render } from "./prod.js";
         test("render", () => {
           const value = render(2);
           expect(value.length).toBe(2);
@@ -285,17 +321,23 @@ rules:
   - name: tsx_match
     surface: tsx
     expect: match
-    span: render.test.tsx:3
+    span: render.test.tsx:4
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const value = render(1);
           expect(value.length).toBe(2);
@@ -304,13 +346,19 @@ rules:
     surface: tsx
     expect: clear
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const value = render(1);
           expect(value.length).toBe(2);
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
@@ -319,13 +367,19 @@ rules:
     surface: tsx
     expect: unknown
     before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const old = render(1);
           expect(old).toBe("ab");
         });
     files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
       render.test.tsx: |
+        import { render } from "./prod";
         test("render", () => {
           const value = render(2);
           expect(value.length).toBe(2);

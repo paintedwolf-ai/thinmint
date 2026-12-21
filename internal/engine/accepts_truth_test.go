@@ -341,3 +341,117 @@ class ItemsTest {
 		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
 	}
 }
+
+func TestAcceptsSequenceNegationAndOpaqueProducer(t *testing.T) {
+	reg := Registry()
+	negRuleYAML := `schema: thinmint.rules/v1
+rules:
+- id: NegSeq01
+  title: Negated accepts_sequence test
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.results
+    as: item
+    where:
+      not:
+        fact: [accepts_sequence, test, item]
+  witness: source_span
+  risk: test
+  advice: test
+`
+	plan, err := query.Compile([]query.Source{{Name: "negseq.yaml", Data: []byte(negRuleYAML)}}, reg)
+	if err != nil {
+		t.Fatalf("compile negated rule: %v", err)
+	}
+
+	evalCase := func(t *testing.T, files map[string]string) (query.Truth, int, int) {
+		t.Helper()
+		idx := &graph.Index{}
+		tracked := map[string]bool{}
+		var testPath string
+		for p, body := range files {
+			tracked[p] = true
+			if err := idx.Add(p, []byte(body)); err != nil {
+				t.Fatalf("idx.Add(%s): %v", p, err)
+			}
+			if graph.TestFile(p) {
+				testPath = p
+			}
+		}
+		tests := idx.Lowerer(tracked)(testPath)
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		a := newArena()
+		a.domains = fileDomains(tests)
+		a.tracked = tracked
+		root := a.wrap(tests[0])
+		res, err := plan.EvalRule("NegSeq01", "test", fields{"test": root}, a.fact)
+		if err != nil {
+			t.Fatalf("EvalRule: %v", err)
+		}
+		var target *graph.Value
+		for _, v := range tests[0].Results {
+			if v.Kind == "call" && (v.Name == "process" || v.Name == "opaque" || v.Name == "count") {
+				target = v
+				break
+			}
+		}
+		if target == nil {
+			t.Fatalf("target call result not found in %+v", tests[0].Results)
+		}
+		_, tr := sequenceReplacement(tests[0], target)
+		return tr, len(res.Matches), res.Unknown
+	}
+
+	t.Run("accepted_repeated_sequence_is_true_negated_false", func(t *testing.T) {
+		tr, matches, _ := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_len():\n    r = process([1, 2])\n    assert len(r) == 2\n",
+		})
+		if tr != query.True || matches != 0 {
+			t.Fatalf("want accepts_sequence=true negated_matches=0, got tr=%s matches=%d", tr, matches)
+		}
+	})
+
+	t.Run("rejected_repeated_sequence_is_false_negated_true", func(t *testing.T) {
+		tr, matches, _ := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_member():\n    r = process([1, 2])\n    assert 2 in r\n",
+		})
+		if tr != query.False || matches != 1 {
+			t.Fatalf("want accepts_sequence=false negated_matches=1, got tr=%s matches=%d", tr, matches)
+		}
+	})
+
+	t.Run("unlowered_sequence_check_stays_unknown_under_negation", func(t *testing.T) {
+		tr, matches, unk := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_eq():\n    r = process([1, 2])\n    assert r == [1, 2]\n",
+		})
+		if tr != query.Unknown || matches != 0 || unk == 0 {
+			t.Fatalf("want accepts_sequence=unknown negated_matches=0 unknown>0, got tr=%s matches=%d unknown=%d", tr, matches, unk)
+		}
+	})
+
+	t.Run("opaque_producer_taking_list_is_not_presumed_sequence", func(t *testing.T) {
+		tr, matches, unk := evalCase(t, map[string]string{
+			"test_case.py": "def test_opaque():\n    r = opaque([1, 2])\n    assert r is not None\n",
+		})
+		if tr != query.Unknown || matches != 0 || unk == 0 {
+			t.Fatalf("opaque producer taking list must stay unknown, got tr=%s matches=%d unknown=%d", tr, matches, unk)
+		}
+	})
+
+	t.Run("scalar_producer_taking_list_is_not_presumed_sequence", func(t *testing.T) {
+		tr, matches, unk := evalCase(t, map[string]string{
+			"prod.py":      "def count(xs):\n    return 2\n",
+			"test_case.py": "from prod import count\ndef test_scalar():\n    r = count([1, 2])\n    assert r == 2\n",
+		})
+		if tr != query.Unknown || matches != 0 || unk == 0 {
+			t.Fatalf("scalar producer taking list must stay unknown, got tr=%s matches=%d unknown=%d", tr, matches, unk)
+		}
+	})
+}
