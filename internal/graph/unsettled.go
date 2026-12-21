@@ -218,28 +218,49 @@ func (b *builder) goAuditSyncUses(body *node) (map[uintptr]*goSyncUseInfo, bool)
 	return infos, exceeded
 }
 
-// indexWebPromises records only direct top-level async function declarations
-// and top-level bindings that shadow Promise or fetch. Nested declarations are
+// indexWebPromises records only stable direct top-level async function
+// declarations (const arrow/function expressions or top-level async function
+// declarations that are never reassigned or redeclared in the file) and
+// top-level bindings that shadow Promise or fetch. Nested declarations are
 // never treated as file-wide.
 func (b *builder) indexWebPromises(root *node) {
 	b.webAsyncFuncs = map[string]bool{}
 	b.webShadowedGlobals = map[string]bool{}
+	seen := map[string]int{}
+	unstable := map[string]bool{}
 	markShadow := func(name string) {
 		if name == "Promise" || name == "fetch" {
 			b.webShadowedGlobals[name] = true
 		}
 	}
+	recordDecl := func(name string, asyncStable bool) {
+		if name == "" {
+			return
+		}
+		markShadow(name)
+		seen[name]++
+		if seen[name] > 1 || !asyncStable {
+			unstable[name] = true
+			return
+		}
+		b.webAsyncFuncs[name] = true
+	}
 	inspectDecl := func(n *node) {
 		switch kind(n) {
 		case "function_declaration":
 			name := b.text(field(n, "name"))
-			markShadow(name)
-			if name != "" && isAsyncNode(b.source, n) {
-				b.webAsyncFuncs[name] = true
-			}
+			recordDecl(name, isAsyncNode(b.source, n))
 		case "class_declaration":
-			markShadow(b.text(field(n, "name")))
+			recordDecl(b.text(field(n, "name")), false)
 		case "lexical_declaration", "variable_declaration":
+			isConst := false
+			if kind(n) == "lexical_declaration" {
+				if kw := field(n, "kind"); kw != nil {
+					isConst = b.text(kw) == "const"
+				} else if n.ChildCount() > 0 {
+					isConst = b.text(n.Child(0)) == "const"
+				}
+			}
 			for _, c := range children(n) {
 				if kind(c) != "variable_declarator" {
 					continue
@@ -249,25 +270,23 @@ func (b *builder) indexWebPromises(root *node) {
 					continue
 				}
 				name := b.text(nameNode)
-				markShadow(name)
 				val := field(c, "value")
-				if (kind(val) == "arrow_function" || kind(val) == "function_expression") && isAsyncNode(b.source, val) {
-					b.webAsyncFuncs[name] = true
-				}
+				asyncExpr := (kind(val) == "arrow_function" || kind(val) == "function_expression") && isAsyncNode(b.source, val)
+				recordDecl(name, isConst && asyncExpr)
 			}
 		case "import_statement":
 			traverse(n, func(c *node) bool {
 				switch kind(c) {
 				case "import_specifier":
 					if alias := field(c, "alias"); alias != nil {
-						markShadow(b.text(alias))
+						recordDecl(b.text(alias), false)
 					} else {
-						markShadow(b.text(field(c, "name")))
+						recordDecl(b.text(field(c, "name")), false)
 					}
 				case "namespace_import", "import_clause":
 					for _, id := range children(c) {
 						if kind(id) == "identifier" {
-							markShadow(b.text(id))
+							recordDecl(b.text(id), false)
 						}
 					}
 				}
@@ -283,6 +302,20 @@ func (b *builder) indexWebPromises(root *node) {
 			continue
 		}
 		inspectDecl(stmt)
+	}
+	if len(b.webAsyncFuncs) > 0 {
+		traverse(root, func(n *node) bool {
+			switch kind(n) {
+			case "assignment_expression", "augmented_assignment_expression":
+				if left := field(n, "left"); kind(left) == "identifier" {
+					unstable[b.text(left)] = true
+				}
+			}
+			return true
+		})
+	}
+	for name := range unstable {
+		delete(b.webAsyncFuncs, name)
 	}
 }
 

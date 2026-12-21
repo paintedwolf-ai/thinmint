@@ -206,6 +206,27 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "ts reassigned top-level let async binding does not report T629",
+			files: map[string]string{
+				"u.test.ts": "let load: any = async () => 1;\nload = () => ({ then(cb: (v: number) => void) { cb(1); } });\ntest('sync', () => {\n  load().then((x: number) => { expect(x).toBe(1); });\n});\n",
+			},
+			want: false,
+		},
+		{
+			name: "ts stable top-level const async binding reports T629",
+			files: map[string]string{
+				"u.test.ts": "const load = async () => 1;\ntest('async const', () => {\n  load().then((x: number) => { expect(x).toBe(1); });\n});\n",
+			},
+			want: true,
+		},
+		{
+			name: "ts reassigned top-level async function declaration does not report T629",
+			files: map[string]string{
+				"u.test.js": "async function load() { return 1; }\nload = () => ({ then(cb) { cb(1); } });\ntest('sync fn', () => {\n  load().then(x => { expect(x).toBe(1); });\n});\n",
+			},
+			want: false,
+		},
 	}
 
 	for _, tc := range cases {
