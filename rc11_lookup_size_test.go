@@ -800,15 +800,17 @@ fn typed_vec_size_without_cardinality() {
 
 		// Verify actual loop and shape facts directly in the lowered graph.
 		idx := &graph.Index{}
+		tracked := map[string]bool{}
 		for path, body := range files {
+			tracked[path] = true
 			if err := idx.Add(path, []byte(body)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		tests := map[string]*graph.Test{}
-		for _, gt := range idx.Tests() {
+		idx.Tests(tracked, func(gt *graph.Test) {
 			tests[gt.Name] = gt
-		}
+		})
 		for _, name := range []string{
 			"opaque_nonempty_vec_loop_abstains",
 			"modeled_empty_array_loop_fires",
