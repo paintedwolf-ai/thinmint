@@ -36,6 +36,22 @@ fn empty_raw_expected() {
 }
 
 #[test]
+#[should_panic(expected = "\
+   ")]
+fn continuation_empty_expected() {
+    prep();
+    work(-1);
+}
+
+#[test]
+#[should_panic(expected = "\
+   boom")]
+fn continuation_nonempty_expected() {
+    prep();
+    work(-1);
+}
+
+#[test]
 #[should_panic(expected = "boom")]
 fn nonempty_expected() {
     prep();
@@ -62,6 +78,13 @@ fn unmodeled_macro_expected() {
     prep();
     work(-1);
 }
+
+#[test]
+#[should_panic(expected = "\q")]
+fn unmodeled_escape_expected() {
+    prep();
+    work(-1);
+}
 `
 	initFactTestRepo(t, map[string]string{"lib.rs": rustSrc})
 
@@ -77,10 +100,13 @@ fn unmodeled_macro_expected() {
 		"lib.rs::absent_expected",
 		"lib.rs::empty_expected",
 		"lib.rs::empty_raw_expected",
+		"lib.rs::continuation_empty_expected",
+		"lib.rs::continuation_nonempty_expected",
 		"lib.rs::nonempty_expected",
 		"lib.rs::nonempty_raw_expected",
 		"lib.rs::unmodeled_const_expected",
 		"lib.rs::unmodeled_macro_expected",
+		"lib.rs::unmodeled_escape_expected",
 	}
 	if rep.Run.Tests != len(wantTests) {
 		t.Fatalf("expected %d Rust declarations discovered, got %d", len(wantTests), rep.Run.Tests)
@@ -166,10 +192,13 @@ fn unmodeled_macro_expected() {
 		{"absent_expected", query.True, query.False, true},
 		{"empty_expected", query.True, query.False, true},
 		{"empty_raw_expected", query.True, query.False, true},
+		{"continuation_empty_expected", query.True, query.False, true},
+		{"continuation_nonempty_expected", query.False, query.True, false},
 		{"nonempty_expected", query.False, query.True, false},
 		{"nonempty_raw_expected", query.False, query.True, false},
 		{"unmodeled_const_expected", query.Unknown, query.Unknown, false},
 		{"unmodeled_macro_expected", query.Unknown, query.Unknown, false},
+		{"unmodeled_escape_expected", query.Unknown, query.Unknown, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -182,11 +211,11 @@ fn unmodeled_macro_expected() {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(pos.Items) != 1 || pos.Items[0].Truth != tc.wantPos {
-				t.Fatalf("%s: P_POS = %+v, want %s", tc.name, pos.Items, tc.wantPos)
+			if len(pos.Bindings) != 1 || pos.Bindings[0].Truth != tc.wantPos {
+				t.Fatalf("%s: P_POS = %+v, want %s", tc.name, pos.Bindings, tc.wantPos)
 			}
-			if len(neg.Items) != 1 || neg.Items[0].Truth != tc.wantNeg {
-				t.Fatalf("%s: P_NEG = %+v, want %s", tc.name, neg.Items, tc.wantNeg)
+			if len(neg.Bindings) != 1 || neg.Bindings[0].Truth != tc.wantNeg {
+				t.Fatalf("%s: P_NEG = %+v, want %s", tc.name, neg.Bindings, tc.wantNeg)
 			}
 			if got := hasT626(tc.name); got != tc.wantT626 {
 				t.Fatalf("%s: hasT626 = %v, want %v", tc.name, got, tc.wantT626)
@@ -324,8 +353,8 @@ def test_pytest_raises_specific():
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(why.Items) == 0 || why.Items[0].Truth != tc.wantRoot {
-				t.Fatalf("%s: root_failure = %+v, want %s", tc.sel, why.Items, tc.wantRoot)
+			if len(why.Bindings) == 0 || why.Bindings[0].Truth != tc.wantRoot {
+				t.Fatalf("%s: root_failure = %+v, want %s", tc.sel, why.Bindings, tc.wantRoot)
 			}
 		})
 	}

@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	rs "github.com/tree-sitter/tree-sitter-rust/bindings/go"
@@ -424,11 +426,11 @@ func rustShouldPanicVariant(b *builder, attr *node) string {
 	val := inner[2]
 	switch kind(val) {
 	case "string_literal":
-		raw := b.text(val)
-		if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		decoded, ok := rustDecodeStringLiteral(b.text(val))
+		if !ok {
 			return "unknown_failure"
 		}
-		if len(raw) == 2 {
+		if decoded == "" {
 			return "root_failure"
 		}
 		return ""
@@ -457,4 +459,94 @@ func rustShouldPanicVariant(b *builder, attr *node) string {
 	default:
 		return "unknown_failure"
 	}
+}
+
+// rustDecodeStringLiteral decodes a Rust normal string literal, including line
+// continuations (\ followed by newline and ASCII whitespace), standard escapes,
+// \xHH ASCII escapes, and \u{...} Unicode scalar escapes. Any unsupported or
+// malformed escape returns ok=false so callers preserve Unknown.
+func rustDecodeStringLiteral(raw string) (string, bool) {
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return "", false
+	}
+	s := raw[1 : len(raw)-1]
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
+			out.WriteByte(s[i])
+			i++
+			continue
+		}
+		if i+1 >= len(s) {
+			return "", false
+		}
+		switch s[i+1] {
+		case '\n':
+			i += 2
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+				i++
+			}
+		case '\r':
+			if i+2 >= len(s) || s[i+2] != '\n' {
+				return "", false
+			}
+			i += 3
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+				i++
+			}
+		case 'n':
+			out.WriteByte('\n')
+			i += 2
+		case 'r':
+			out.WriteByte('\r')
+			i += 2
+		case 't':
+			out.WriteByte('\t')
+			i += 2
+		case '\\':
+			out.WriteByte('\\')
+			i += 2
+		case '0':
+			out.WriteByte(0)
+			i += 2
+		case '\'':
+			out.WriteByte('\'')
+			i += 2
+		case '"':
+			out.WriteByte('"')
+			i += 2
+		case 'x':
+			if i+4 > len(s) {
+				return "", false
+			}
+			v, err := strconv.ParseUint(s[i+2:i+4], 16, 8)
+			if err != nil || v > 0x7f {
+				return "", false
+			}
+			out.WriteByte(byte(v))
+			i += 4
+		case 'u':
+			if i+3 >= len(s) || s[i+2] != '{' {
+				return "", false
+			}
+			end := strings.IndexByte(s[i+3:], '}')
+			if end < 1 {
+				return "", false
+			}
+			hexStr := strings.ReplaceAll(s[i+3:i+3+end], "_", "")
+			if len(hexStr) == 0 || len(hexStr) > 6 {
+				return "", false
+			}
+			v, err := strconv.ParseUint(hexStr, 16, 32)
+			r := rune(v)
+			if err != nil || !utf8.ValidRune(r) {
+				return "", false
+			}
+			out.WriteRune(r)
+			i += 3 + end + 1
+		default:
+			return "", false
+		}
+	}
+	return out.String(), true
 }
