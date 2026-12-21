@@ -228,7 +228,7 @@ rules:
       all:
       - any:
         - fact: [check_operator, item, contains]
-        - fact: [pattern, item]
+        - fact: [check_operator, item, pattern]
       - fact: [tracked_read, item.subject]
   witness: source_span
   risk: Tracked read probe

@@ -1533,7 +1533,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1723,7 +1723,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1777,7 +1777,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1904,7 +1904,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1990,7 +1990,7 @@ rules:
     "scope": "test",
     "severity": "low",
     "claim": "cannot_fail",
-    "select": {"from": "test.checks", "as": "item", "where": {"fact": ["positive_constant", "item"]}},
+    "select": {"from": "test.checks", "as": "item", "where": {"fact": ["check_operator", "item", "constant"]}},
     "witness": "source_span",
     "risk": "Risk.",
     "advice": "Advice.",
