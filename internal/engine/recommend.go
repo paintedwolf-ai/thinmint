@@ -321,7 +321,7 @@ func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, 
 			continue
 		}
 		for _, c := range s.Checks {
-			if c == nil || c.Inert || c.Idle || c.Kind != "equal" || len(c.Operands) < 2 {
+			if c == nil || c.Kind == "inert" || s.IsIdle(c) || c.Kind != "equal" || len(c.Operands) < 2 {
 				continue
 			}
 			subj := c.Operands[0]

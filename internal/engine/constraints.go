@@ -764,7 +764,7 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 	}
 	d := domain{subject: subject, kind: subjectType(subject)}
 	for _, c := range owner.Checks {
-		if c == nil || c.Inert || c.Idle {
+		if c == nil || c.Kind == "inert" || owner.IsIdle(c) {
 			continue
 		}
 		// Any control-dependent check whose control depends on subject cannot be

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -433,5 +434,59 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	testNumNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjNum}}}}
 	if got, ok := replayAlternativeForSubject(newArena(), testNumNonEmpty, subjNum); ok {
 		t.Fatalf("nonempty on ambiguous number kind must abstain, got %+v", got)
+	}
+}
+
+func TestIdleSiblingEqualityNeverGroundsAdvice(t *testing.T) {
+	lowerFile := func(src string) []*graph.Test {
+		t.Helper()
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		if err := idx.Add("prod.py", []byte("def calc(x):\n    return x\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := idx.Add("test_ground.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		return idx.Lowerer(map[string]bool{"test_ground.py": true})("test_ground.py")
+	}
+	findTest := func(tests []*graph.Test, name string) *graph.Test {
+		for _, gt := range tests {
+			if gt.Name == name {
+				return gt
+			}
+		}
+		t.Fatalf("missing test %q", name)
+		return nil
+	}
+
+	// Idle sibling equality after unconditional return must NOT ground advice.
+	idleTests := lowerFile(`from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_idle():
+    return
+    assert calc("ok") == "ok"
+`)
+	weakIdle := findTest(idleTests, "test_weak")
+	if len(weakIdle.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakIdle.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(idleTests, weakIdle, weakIdle.Operations[0]); ok {
+		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
+	}
+
+	// Paired reachable sibling equality DOES ground advice.
+	liveTests := lowerFile(`from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_live():
+    assert calc("ok") == "ok"
+`)
+	weakLive := findTest(liveTests, "test_weak")
+	if len(weakLive.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakLive.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(liveTests, weakLive, weakLive.Operations[0]); !ok || ans.Raw != "ok" {
+		t.Fatalf("reachable sibling equality expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
 	}
 }
