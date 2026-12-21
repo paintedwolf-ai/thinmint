@@ -1217,7 +1217,9 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func
 		return
 	}
 	switch kind(n) {
-	case "block", "statement_block", "statement_list", "statements", "compound_statement", "body_statement", "block_body":
+	case "block", "statement_block", "statement_list", "statements", "compound_statement", "body_statement", "block_body",
+		"for_statement", "for_in_statement", "enhanced_for_statement", "for_range_loop", "foreach_statement", "for_expression",
+		"while_statement", "while_expression", "catch_clause", "except_clause", "catch_block":
 		inner := maps.Clone(shadowed)
 		if inner == nil {
 			inner = map[string]bool{}

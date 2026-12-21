@@ -833,6 +833,25 @@ test('default_param_read_keeps_outer_stable', () => {
   expect(count).toBe(0);
   expect(count).toBe(0);
 });
+
+test('loop_local_shadow_does_not_hide_trailing_outer_write', () => {
+  let count = 0;
+  register(() => {
+    for (let count = 0; count < 2; count++) {}
+    count++;
+  });
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
+
+test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
+  let count = 0;
+  register(() => {
+    for (let count = 0; count < 2; count++) {}
+  });
+  expect(count).toBe(0);
+  expect(count).toBe(0);
+});
 `
 	initFactTestRepo(t, map[string]string{
 		"CapturedStateTests.cs": csSrc,
@@ -847,8 +866,32 @@ test('default_param_read_keeps_outer_stable', () => {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests < 11 {
-		t.Fatalf("expected all 11 test declarations to be discovered, got %d", rep.Run.Tests)
+	wantTests := []string{
+		"CapturedStateTests.cs::CapturedStateTests.StableRepeatedLiteral",
+		"CapturedStateTests.cs::CapturedStateTests.WriteToOtherBindingLeavesSubjectStable",
+		"CapturedStateTests.cs::CapturedStateTests.EscapingCallbackMutatesCapturedSubject",
+		"CapturedStateTests.cs::CapturedStateTests.DirectCallCallbackMutatesCapturedSubject",
+		"ambiguity.test.tsx::genuine_alias_ambiguity",
+		"ambiguity.test.tsx::independent_object_literal_options",
+		"ambiguity.test.tsx::shadowed_callback_param_keeps_outer_stable",
+		"ambiguity.test.tsx::shadowed_callback_local_keeps_outer_stable",
+		"ambiguity.test.tsx::captured_callback_write_withholds_outer_pair",
+		"ambiguity.test.tsx::default_param_write_withholds_outer_pair",
+		"ambiguity.test.tsx::default_param_read_keeps_outer_stable",
+		"ambiguity.test.tsx::loop_local_shadow_does_not_hide_trailing_outer_write",
+		"ambiguity.test.tsx::loop_local_shadow_without_trailing_write_keeps_outer_stable",
+	}
+	if rep.Run.Tests != len(wantTests) {
+		t.Fatalf("expected exactly %d test declarations discovered, got %d", len(wantTests), rep.Run.Tests)
+	}
+	for _, selector := range wantTests {
+		frep, err := engine.InspectFacts(engine.Options{}, selector, "", "")
+		if err != nil {
+			t.Fatalf("expected declaration %q to be discovered by InspectFacts: %v", selector, err)
+		}
+		if len(frep.Entities) == 0 {
+			t.Fatalf("expected non-empty entities for discovered declaration %q", selector)
+		}
 	}
 	hasRule := func(testSubstr, ruleID string) bool {
 		for _, g := range rep.Groups {
@@ -896,5 +939,11 @@ test('default_param_read_keeps_outer_stable', () => {
 	}
 	if !hasRule("default_param_read_keeps_outer_stable", "T631") {
 		t.Fatalf("expected T631 when callback default initializer only reads outer count; groups=%+v", rep.Groups)
+	}
+	if hasRule("loop_local_shadow_does_not_hide_trailing_outer_write", "T631") {
+		t.Fatalf("T631 must be withheld when a trailing outer write follows a loop-local shadow")
+	}
+	if !hasRule("loop_local_shadow_without_trailing_write_keeps_outer_stable", "T631") {
+		t.Fatalf("expected T631 when only a loop-local binding is mutated inside the callback; groups=%+v", rep.Groups)
 	}
 }
