@@ -27,14 +27,6 @@ func callKey(body *expression, args []any) (key, bool) {
 				return k, false
 			}
 			k.counts[i] = int32(x)
-		case "require_complete":
-			if n.truth == Unknown && len(n.children) > 0 {
-				if s := completenessCause(n.children[0]); s != nil {
-					s.Truth = Unknown
-					return s
-				}
-			}
-			return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 		default:
 			return k, false
 		}
