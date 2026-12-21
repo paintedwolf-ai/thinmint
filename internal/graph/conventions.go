@@ -42,13 +42,17 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 	}
 	need := 0
-	var actual, expected *node
+	var actual, expected, tolerance *node
 	for i, r := range e.Roles {
 		switch r {
 		case fw.Actual:
 			actual, need = args[min(i, len(args)-1)], i+1
 		case fw.Expected:
 			expected, need = args[min(i, len(args)-1)], i+1
+		case fw.Tolerance:
+			if i < len(args) {
+				tolerance = args[i]
+			}
 		case fw.Message:
 			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
 				x.hasMsg = true
@@ -66,7 +70,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			return x
 		}
 	}
-	if e.Positional && !positional(args[:need]) {
+	if e.Positional && (!positional(args[:need]) || (tolerance != nil && !positional([]*node{tolerance}))) {
 		return x
 	}
 	if e.Rest && e.Kind == "subset" && e.Variant == "property" && len(args) < 2 {
@@ -86,6 +90,9 @@ func (s source) apply(e fw.Entry, args []*node) event {
 				want = term{at: s.span(actual)}
 			}
 			x.args = append(x.args, want)
+			if e.Kind == "allclose" && tolerance != nil {
+				x.args = append(x.args, s.term(tolerance, 0))
+			}
 		} else if e.Literal != "" {
 			switch e.Literal {
 			case "unknown":

@@ -22,45 +22,59 @@ func parseFloatLiteral(v *graph.Value) (float64, bool) {
 	return 0, false
 }
 
-func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol float64, ok bool) {
+func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol float64, state query.Truth) {
 	if c == nil || c.Idle || c.Inert || len(c.Operands) < 2 {
-		return nil, 0, 0, 0, false
+		return nil, 0, 0, 0, query.False
 	}
-	if c.Kind == "allclose" && len(c.Operands) >= 3 {
+	if c.Kind == "allclose" {
+		if len(c.Operands) < 3 {
+			return c.Operands[0], 0, 0, 0, query.Unknown
+		}
 		exp, ok1 := parseFloatLiteral(c.Operands[1])
 		tol, ok2 := parseFloatLiteral(c.Operands[2])
-		if ok1 && ok2 && tol >= 0 {
-			return c.Operands[0], exp, tol, 0, true
+		if !ok1 || !ok2 {
+			return c.Operands[0], 0, 0, 0, query.Unknown
 		}
-		return nil, 0, 0, 0, false
+		if tol < 0 {
+			return c.Operands[0], exp, tol, 0, query.False
+		}
+		return c.Operands[0], exp, tol, 0, query.True
 	}
 	if c.Kind != "equal" {
-		return nil, 0, 0, 0, false
+		return nil, 0, 0, 0, query.False
 	}
 	act, expVal := c.Operands[0], c.Operands[1]
 	if expVal.Kind != "call" || (expVal.Name != "pytest.approx" && expVal.Name != "approx") {
 		if act.Kind == "call" && (act.Name == "pytest.approx" || act.Name == "approx") {
 			act, expVal = expVal, act
 		} else {
-			return nil, 0, 0, 0, false
+			return nil, 0, 0, 0, query.False
 		}
 	}
 	if len(expVal.Args) == 0 {
-		return nil, 0, 0, 0, false
+		return act, 0, 0, 0, query.Unknown
 	}
 	exp, ok1 := parseFloatLiteral(expVal.Args[0])
 	if !ok1 {
-		return nil, 0, 0, 0, false
+		return act, 0, 0, 0, query.Unknown
 	}
 	absTol = 1e-12
 	relTol = 1e-6
 	hasExplicit := false
+	hasDynamic := false
 	for _, arg := range expVal.Args[1:] {
 		raw := strings.TrimSpace(arg.Raw)
 		if k, val, found := strings.Cut(raw, "="); found {
 			k = strings.TrimSpace(k)
+			if k != "abs" && k != "rel" {
+				continue
+			}
 			f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
-			if err != nil || f < 0 {
+			if err != nil {
+				hasDynamic = true
+				continue
+			}
+			if f < 0 {
 				continue
 			}
 			switch k {
@@ -73,20 +87,29 @@ func approxSpec(c *graph.Check) (actual *graph.Value, expected, absTol, relTol f
 			}
 		}
 	}
-	if !hasExplicit {
-		return nil, 0, 0, 0, false
+	if hasDynamic || !hasExplicit {
+		return act, exp, 0, 0, query.Unknown
 	}
-	return act, exp, absTol, relTol, true
+	return act, exp, absTol, relTol, query.True
 }
 
-func wideTolerance(t *graph.Test, c *graph.Check) bool {
-	actual, expected, absTol, relTol, ok := approxSpec(c)
-	if !ok || actual == nil || actual.Origin == nil || !actual.Origin.Production {
-		return false
+func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
+	actual, expected, absTol, relTol, state := approxSpec(c)
+	if state == query.False {
+		return query.False
+	}
+	if actual == nil || actual.Unknown {
+		return query.Unknown
+	}
+	if actual.Origin == nil || !actual.Origin.Production {
+		return query.False
+	}
+	if state == query.Unknown {
+		return query.Unknown
 	}
 	tol := math.Max(absTol, relTol*math.Abs(expected))
 	if tol <= 0 {
-		return false
+		return query.False
 	}
 	candidates := []float64{0}
 	for _, arg := range actual.Origin.Arguments {
@@ -96,10 +119,10 @@ func wideTolerance(t *graph.Test, c *graph.Check) bool {
 	}
 	for _, cand := range candidates {
 		if cand != expected && math.Abs(cand-expected) <= tol {
-			return true
+			return query.True
 		}
 	}
-	return false
+	return query.False
 }
 
 func normalizedInner(v *graph.Value) (*graph.Value, string) {

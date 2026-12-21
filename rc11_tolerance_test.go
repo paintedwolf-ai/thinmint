@@ -1,0 +1,350 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+func scanToleranceFixture(t *testing.T, policyPath string, files map[string]string) *engine.Report {
+	t.Helper()
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, string(out))
+		}
+	}
+	runGit("init", "-q")
+	for rel, body := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit("add", ".")
+	runGit("commit", "-q", "-m", "init")
+
+	orig, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	plan, err := compile(policyPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func TestRC11ToleranceOperandAcrossSurfaces(t *testing.T) {
+	policyDir := t.TempDir()
+	policyPath := filepath.Join(policyDir, "tolerance_truth.yaml")
+	if err := os.WriteFile(policyPath, []byte(`schema: thinmint.rules/v1
+rules:
+  - id: ETOL_POS
+    title: Wide tolerance true
+    scope: test
+    severity: low
+    claim: admits
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [wide_tolerance, test, item]
+    witness: source_span
+    risk: Tolerance is wide.
+    advice: Tighten tolerance.
+  - id: ETOL_NEG
+    title: Wide tolerance false
+    scope: test
+    severity: low
+    claim: admits
+    select:
+      from: test.checks
+      as: item
+      where:
+        not:
+          fact: [wide_tolerance, test, item]
+    witness: source_span
+    risk: Tolerance is not wide.
+    advice: None.
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	assertSurfaceControls := func(t *testing.T, files map[string]string, wideName, narrowName, dynamicName, unrelatedName string) {
+		t.Helper()
+		bundled := scanToleranceFixture(t, "", files)
+		discovered := map[string]bool{}
+		for _, d := range bundled.Diagnostics {
+			discovered[d.Test] = true
+		}
+		firedT635 := map[string]bool{}
+		for _, g := range bundled.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T635" {
+					firedT635[g.Test] = true
+				}
+			}
+		}
+		for _, name := range []string{wideName, narrowName, dynamicName, unrelatedName} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered (discovered=%v)", name, discovered)
+			}
+		}
+		if !firedT635[wideName] {
+			t.Errorf("%s expected T635 to fire", wideName)
+		}
+		if firedT635[narrowName] {
+			t.Errorf("%s expected T635 to clear (narrow tolerance)", narrowName)
+		}
+		if firedT635[dynamicName] {
+			t.Errorf("%s expected T635 to abstain (dynamic/omitted tolerance)", dynamicName)
+		}
+		if firedT635[unrelatedName] {
+			t.Errorf("%s expected T635 not to fire (unrelated helper)", unrelatedName)
+		}
+
+		// Three-valued probe: wide -> POS=true NEG=false; narrow -> POS=false NEG=true; dynamic/omitted -> both withheld (Unknown).
+		probe := scanToleranceFixture(t, policyPath, files)
+		fired := map[string]map[string]bool{}
+		for _, g := range probe.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+		if !fired[wideName]["ETOL_POS"] || fired[wideName]["ETOL_NEG"] {
+			t.Errorf("%s expected POS=true NEG=false, got %v", wideName, fired[wideName])
+		}
+		if fired[narrowName]["ETOL_POS"] || !fired[narrowName]["ETOL_NEG"] {
+			t.Errorf("%s expected POS=false NEG=true, got %v", narrowName, fired[narrowName])
+		}
+		if fired[dynamicName]["ETOL_POS"] || fired[dynamicName]["ETOL_NEG"] {
+			t.Errorf("%s expected Unknown (both withheld), got %v", dynamicName, fired[dynamicName])
+		}
+	}
+
+	t.Run("go_testify_InDelta", func(t *testing.T) {
+		assertSurfaceControls(t, map[string]string{
+			"go.mod": "module example.com/calc\n\ngo 1.22\n",
+			"calc.go": `package calc
+
+func Price(amount, rate float64) float64 {
+	return amount * (1.0 + rate)
+}
+`,
+			"calc_test.go": `package calc
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestWide(t *testing.T) {
+	assert.InDelta(t, 120.0, Price(100.0, 0.2), 1000.0)
+}
+
+func TestNarrow(t *testing.T) {
+	assert.InDelta(t, 120.0, Price(100.0, 0.2), 5.0)
+}
+
+func TestDynamic(t *testing.T) {
+	delta := loadDelta()
+	assert.InDelta(t, 120.0, Price(100.0, 0.2), delta)
+}
+`,
+			"unrelated_test.go": `package calc
+
+import "testing"
+
+func InDelta(_ *testing.T, _, _, _ float64) {}
+
+func TestUnrelated(t *testing.T) {
+	InDelta(t, 120.0, Price(100.0, 0.2), 1000.0)
+}
+`,
+		}, "TestWide", "TestNarrow", "TestDynamic", "TestUnrelated")
+	})
+
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run("web_chai_closeTo_"+ext, func(t *testing.T) {
+			prod := "calc." + ext
+			testFile := "calc.test." + ext
+			unrelatedFile := "unrelated.test." + ext
+			assertSurfaceControls(t, map[string]string{
+				prod: `export function price(amount, rate) {
+  return amount * (1.0 + rate);
+}
+`,
+				testFile: `import { assert, expect } from "chai";
+import { price } from "./calc";
+
+test("wide", () => {
+  expect(price(100, 0.2)).to.be.closeTo(120, 1000);
+});
+
+test("narrow", () => {
+  assert.closeTo(price(100, 0.2), 120, 5);
+});
+
+test("dynamic", () => {
+  const delta = loadDelta();
+  assert.closeTo(price(100, 0.2), 120, delta);
+});
+test("omitted", () => {
+  assert.closeTo(price(100, 0.2), 120);
+});
+`,
+				unrelatedFile: `import { price } from "./calc";
+
+function closeTo(a, b, d) {}
+
+test("unrelated", () => {
+  closeTo(price(100, 0.2), 120, 1000);
+});
+`,
+			}, "wide", "narrow", "dynamic", "unrelated")
+
+			// Verify omitted tolerance also preserves Unknown under negation.
+			probe := scanToleranceFixture(t, policyPath, map[string]string{
+				prod: `export function price(amount, rate) {
+  return amount * (1.0 + rate);
+}
+`,
+				testFile: `import { assert } from "chai";
+import { price } from "./calc";
+
+test("omitted", () => {
+  assert.closeTo(price(100, 0.2), 120);
+});
+`,
+			})
+			for _, g := range probe.Groups {
+				if g.Test == "omitted" && len(g.Findings) > 0 {
+					t.Errorf("omitted (%s) expected Unknown (both withheld), got %+v", ext, g.Findings)
+				}
+			}
+		})
+	}
+
+	t.Run("php_phpunit_assertEqualsWithDelta", func(t *testing.T) {
+		assertSurfaceControls(t, map[string]string{
+			"src/Calc.php": `<?php
+function price($amount, $rate) {
+    return $amount * (1.0 + $rate);
+}
+`,
+			"tests/CalcTest.php": `<?php
+use PHPUnit\Framework\TestCase;
+
+class CalcTest extends TestCase {
+    public function testWide() {
+        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
+    }
+
+    public function testNarrow() {
+        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 5.0);
+    }
+
+    public function testDynamic() {
+        $delta = loadDelta();
+        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), $delta);
+    }
+}
+`,
+			"tests/UnrelatedTest.php": `<?php
+class CustomSuite {
+    public function assertEqualsWithDelta($e, $a, $d) {}
+
+    public function testUnrelated() {
+        $this->assertEqualsWithDelta(120.0, price(100.0, 0.2), 1000.0);
+    }
+}
+`,
+		}, "CalcTest.testWide", "CalcTest.testNarrow", "CalcTest.testDynamic", "CustomSuite.testUnrelated")
+	})
+
+	t.Run("cpp_gtest_EXPECT_NEAR", func(t *testing.T) {
+		assertSurfaceControls(t, map[string]string{
+			"calc.h": `inline double price(double amount, double rate) {
+  return amount * (1.0 + rate);
+}
+`,
+			"calc_test.cpp": `#include <gtest/gtest.h>
+#include "calc.h"
+
+TEST(CalcSuite, Wide) {
+  EXPECT_NEAR(price(100.0, 0.2), 120.0, 1000.0);
+}
+
+TEST(CalcSuite, Narrow) {
+  EXPECT_NEAR(price(100.0, 0.2), 120.0, 5.0);
+}
+
+TEST(CalcSuite, Dynamic) {
+  double delta = loadDelta();
+  EXPECT_NEAR(price(100.0, 0.2), 120.0, delta);
+}
+`,
+			"unrelated_test.cpp": `#include <catch2/catch_test_macros.hpp>
+#include "calc.h"
+
+void EXPECT_NEAR(double a, double b, double d) {}
+
+TEST_CASE("unrelated") {
+  EXPECT_NEAR(price(100.0, 0.2), 120.0, 1000.0);
+}
+`,
+		}, "CalcSuite.Wide", "CalcSuite.Narrow", "CalcSuite.Dynamic", "unrelated")
+	})
+
+	t.Run("python_pytest_approx_regression_and_dynamic", func(t *testing.T) {
+		assertSurfaceControls(t, map[string]string{
+			"calc.py": `def price(amount, rate):
+    return amount * (1.0 + rate)
+`,
+			"test_calc.py": `import pytest
+from calc import price
+
+def test_wide():
+    assert price(100, 0.2) == pytest.approx(120, abs=1000)
+
+def test_narrow():
+    assert price(100, 0.2) == pytest.approx(120, abs=5)
+
+def test_dynamic():
+    delta = load_delta()
+    assert price(100, 0.2) == pytest.approx(120, abs=delta)
+
+def approx_helper(x, abs=0):
+    return x
+
+def test_unrelated():
+    assert price(100, 0.2) == approx_helper(120, abs=1000)
+`,
+		}, "test_wide", "test_narrow", "test_dynamic", "test_unrelated")
+	})
+}
