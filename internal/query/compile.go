@@ -17,6 +17,8 @@ import (
 
 const SchemaVersion = "thinmint.rules/v1"
 const OperatorVersion = "thinmint.ops/v1"
+const VocabularyVersion = "thinmint.vocab/v1"
+const PackSchemaVersion = "thinmint.pack/v1"
 
 var (
 	ruleID    = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]*$")
@@ -149,6 +151,11 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 			if !slices.Contains(reg.Witnesses[r.Witness], typ) {
 				s.fail("invalid witness %s for %s", r.Witness, typ)
 			}
+			if r.About != "" {
+				if guard := buildAboutGuard(&b, s.object["about"], r, sel, typ); guard != nil {
+					sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], guard}}
+				}
+			}
 			p.rules[r.ID] = sel
 		})
 		raw = append(raw, p.raw[r.ID])
@@ -187,7 +194,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity claim risk advice select witness examples")
+		s.keys("id title scope about severity claim risk advice select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -204,6 +211,12 @@ func (c *compiler) define(s *syntax, kind string) {
 			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
 		}
 		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
+		if ab := s.object["about"]; ab != nil {
+			r.About = ab.str()
+			if !slices.Contains(validAboutScopes, r.About) {
+				ab.fail("invalid about scope %q", r.About)
+			}
+		}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")

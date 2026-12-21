@@ -196,6 +196,7 @@ var Family = invariants.Family{
 			Name: "no-policy-from-scanned-tree",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
+				invariants.Func("internal/query", "LoadPack"),
 				invariants.Func("internal/graph/frameworks", "Load"),
 			},
 			Check: func(r *invariants.Run) {
@@ -218,7 +219,7 @@ var Family = invariants.Family{
 							}
 							pkgPath := callee.Pkg().Path()
 							name := callee.Name()
-							if (pkgPath == queryPkg && name == "Load") || (pkgPath == fwPkg && name == "Load") {
+							if (pkgPath == queryPkg && (name == "Load" || name == "LoadPack")) || (pkgPath == fwPkg && name == "Load") {
 								site := f.Site(call.Pos())
 								// frameworks.Load is itself the --frameworks-file door delegating YAML/JSON reading to query.Load.
 								if site == "internal/graph/frameworks/frameworks.go:Load" {

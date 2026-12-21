@@ -18,7 +18,13 @@ func compile(path string, validate bool) (*query.Plan, error) {
 	var sources []query.Source
 	for _, dir := range []string{"predicates", "rules"} {
 		if dir == "rules" && path != "" {
-			external, err := query.Load(path)
+			var external []query.Source
+			var err error
+			if query.IsPackDir(path) {
+				_, external, err = query.LoadPack(path)
+			} else {
+				external, err = query.Load(path)
+			}
 			if err != nil {
 				return nil, err
 			}

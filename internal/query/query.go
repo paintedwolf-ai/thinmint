@@ -56,6 +56,7 @@ type Rule struct {
 	ID       string    `json:"id"`
 	Title    string    `json:"title"`
 	Scope    string    `json:"scope"`
+	About    string    `json:"about,omitempty"`
 	Severity string    `json:"severity"`
 	Claim    string    `json:"claim"`
 	Risk     string    `json:"risk"`

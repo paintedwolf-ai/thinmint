@@ -2171,6 +2171,17 @@
     "rule": {
       "additionalProperties": false,
       "properties": {
+        "about": {
+          "enum": [
+            "check",
+            "result",
+            "effect",
+            "expected_failure",
+            "declaration",
+            "family",
+            "change"
+          ]
+        },
         "advice": {
           "$ref": "#/$defs/text"
         },
