@@ -202,10 +202,32 @@ func csharpCatchClause(b *builder, c *node) (string, catchScope) {
 	if hasFilter {
 		return param, catchNarrow
 	}
-	typ := strings.TrimPrefix(cleanCatchType(b.text(field(decl, "type"))), "global::")
-	switch typ {
-	case "Exception", "System.Exception":
+	raw := cleanCatchType(b.text(field(decl, "type")))
+	if raw == "global::System.Exception" {
 		return param, catchAll
+	}
+	imp := b.csharpImports
+	if raw == "System.Exception" {
+		if imp != nil {
+			if _, aliased := imp.aliases["System"]; aliased || imp.localTypes["System"] {
+				return param, catchNarrow
+			}
+		}
+		return param, catchAll
+	}
+	if raw == "Exception" && imp != nil {
+		if alias, ok := imp.aliases["Exception"]; ok {
+			if strings.TrimPrefix(alias, "global::") == "System.Exception" {
+				return param, catchAll
+			}
+			return param, catchNarrow
+		}
+		if imp.localTypes["Exception"] {
+			return param, catchNarrow
+		}
+		if imp.hasNamespace("System") {
+			return param, catchAll
+		}
 	}
 	return param, catchNarrow
 }
@@ -221,7 +243,7 @@ func rubyCatchClause(b *builder, c *node) (string, catchScope) {
 		return param, catchNarrow
 	}
 	for _, item := range children(excs) {
-		if strings.TrimPrefix(cleanCatchType(b.text(item)), "::") == "Exception" {
+		if cleanCatchType(b.text(item)) == "::Exception" {
 			return param, catchAll
 		}
 	}
@@ -237,9 +259,22 @@ func phpCatchClause(b *builder, c *node) (string, catchScope) {
 	if typeList == nil {
 		return param, catchNarrow
 	}
+	imp := b.phpImports
 	for _, item := range children(typeList) {
-		if strings.TrimPrefix(cleanCatchType(b.text(item)), "\\") == "Throwable" {
+		raw := cleanCatchType(b.text(item))
+		if raw == `\Throwable` {
 			return param, catchAll
+		}
+		if raw == "Throwable" && imp != nil {
+			if fqn, ok := imp.types["Throwable"]; ok {
+				if strings.TrimPrefix(fqn, `\`) == "Throwable" {
+					return param, catchAll
+				}
+				continue
+			}
+			if imp.ns == "" && !imp.localTypes["Throwable"] {
+				return param, catchAll
+			}
 		}
 	}
 	return param, catchNarrow

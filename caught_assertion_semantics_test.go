@@ -855,4 +855,173 @@ class PhpRootCatchTest extends TestCase {
 			t.Errorf("PHP catch (\\Throwable) must catch \\Error and trigger T624, groups=%+v", repRoot.Groups)
 		}
 	})
+
+	// 7. Unqualified root type shortcuts must respect imports/aliases/namespaces across C#, PHP, and Ruby.
+	t.Run("csharp_aliased_exception_abstains_vs_using_system", func(t *testing.T) {
+		aliasedSrc := `using System;
+using Exception = System.ArgumentException;
+using Xunit;
+public class AliasedCatchTests {
+    [Fact]
+    public void AliasedExceptionIsNotCatchAll() {
+        try {
+            throw new System.Exception("boom");
+        } catch (Exception) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"AliasedCatchTests.cs": aliasedSrc})
+		d := requireSingleTest(t, "cs/aliased_exception", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("C# using Exception = System.ArgumentException must not claim System.Exception was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("C# aliased Exception must record narrow exception handler unknown")
+		}
+		gt := lowerSingle(t, "AliasedCatchTests.cs", aliasedSrc)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("C# aliased Exception must not produce a successful caught path")
+			}
+		}
+
+		systemSrc := `using System;
+using Xunit;
+public class SystemCatchTests {
+    [Fact]
+    public void SystemExceptionCatchesAll() {
+        try {
+            throw new System.Exception("boom");
+        } catch (Exception) {
+        }
+    }
+}
+`
+		repSys := scanBundledForCaught(t, map[string]string{"SystemCatchTests.cs": systemSrc})
+		requireSingleTest(t, "cs/system_exception_root", repSys, false)
+		if !hasRule(repSys, "T624") {
+			t.Errorf("C# using System; catch (Exception) must catch System.Exception and trigger T624, groups=%+v", repSys.Groups)
+		}
+		gtSys := lowerSingle(t, "SystemCatchTests.cs", systemSrc)
+		saw := false
+		for _, p := range gtSys.Paths {
+			if gtSys.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if !saw {
+			t.Errorf("C# using System; catch (Exception) must produce a successful caught path")
+		}
+	})
+
+	t.Run("php_namespaced_unqualified_throwable_abstains_vs_root_throwable", func(t *testing.T) {
+		nsSrc := `<?php
+namespace Demo;
+use PHPUnit\Framework\TestCase;
+class NamespacedThrowableTest extends TestCase {
+    public function testUnqualifiedThrowableIsNotGlobal(): void {
+        try {
+            throw new \Error('boom');
+        } catch (Throwable $e) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"NamespacedThrowableTest.php": nsSrc})
+		d := requireSingleTest(t, "php/ns_unqualified_throwable", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("PHP namespace Demo; catch (Throwable) must not claim global \\Throwable, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("PHP namespaced unqualified Throwable must record narrow exception handler unknown")
+		}
+		gt := lowerSingle(t, "NamespacedThrowableTest.php", nsSrc)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("PHP namespaced unqualified Throwable must not produce a successful caught path")
+			}
+		}
+
+		rootSrc := `<?php
+namespace Demo;
+use PHPUnit\Framework\TestCase;
+class NamespacedRootThrowableTest extends TestCase {
+    public function testRootQualifiedThrowableCatches(): void {
+        try {
+            throw new \Error('boom');
+        } catch (\Throwable $e) {
+        }
+    }
+}
+`
+		repRoot := scanBundledForCaught(t, map[string]string{"NamespacedRootThrowableTest.php": rootSrc})
+		requireSingleTest(t, "php/ns_root_throwable", repRoot, false)
+		if !hasRule(repRoot, "T624") {
+			t.Errorf("PHP namespace Demo; catch (\\Throwable) must catch \\Error and trigger T624, groups=%+v", repRoot.Groups)
+		}
+		gtRoot := lowerSingle(t, "NamespacedRootThrowableTest.php", rootSrc)
+		saw := false
+		for _, p := range gtRoot.Paths {
+			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if !saw {
+			t.Errorf("PHP namespace Demo; catch (\\Throwable) must produce a successful caught path")
+		}
+	})
+
+	t.Run("ruby_unqualified_exception_abstains_vs_root_exception", func(t *testing.T) {
+		unqualSrc := `require 'minitest/autorun'
+class UnqualifiedRescueTest < Minitest::Test
+  def test_unqualified_exception_abstains
+    begin
+      assert_equal 3, work
+    rescue Exception
+    end
+  end
+end
+`
+		rep := scanBundledForCaught(t, map[string]string{"unqualified_rescue_test.rb": unqualSrc})
+		d := requireSingleTest(t, "rb/unqualified_exception", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("Ruby unqualified rescue Exception must abstain and not trigger T624, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("Ruby unqualified rescue Exception must record narrow exception handler unknown")
+		}
+		gt := lowerSingle(t, "unqualified_rescue_test.rb", unqualSrc)
+		for _, p := range gt.Paths {
+			if p.HasCaughtFailure() {
+				t.Errorf("Ruby unqualified rescue Exception must not produce a caught failure path")
+			}
+		}
+
+		rootSrc := `require 'minitest/autorun'
+class RootRescueTest < Minitest::Test
+  def test_root_exception_catches
+    begin
+      assert_equal 3, work
+    rescue ::Exception
+    end
+  end
+end
+`
+		repRoot := scanBundledForCaught(t, map[string]string{"root_rescue_test.rb": rootSrc})
+		requireSingleTest(t, "rb/root_exception", repRoot, false)
+		if !hasRule(repRoot, "T624") {
+			t.Errorf("Ruby rescue ::Exception must catch assertion failure and trigger T624, groups=%+v", repRoot.Groups)
+		}
+		gtRoot := lowerSingle(t, "root_rescue_test.rb", rootSrc)
+		saw := false
+		for _, p := range gtRoot.Paths {
+			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if !saw {
+			t.Errorf("Ruby rescue ::Exception must produce a successful caught path")
+		}
+	})
 }

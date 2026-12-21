@@ -159,7 +159,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "csharp broad Exception",
 			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
+			src:  "using System;\nusing Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
 			want: true,
 		},
 		{
@@ -177,7 +177,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "ruby broad Exception",
 			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue Exception\n    end\n  end\nend\n",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ::Exception\n    end\n  end\nend\n",
 			want: true,
 		},
 		{
