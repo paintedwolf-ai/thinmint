@@ -422,6 +422,24 @@ func canonicalBinding(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// stableOperationTarget strips a trailing ":<byte-offset>" suffix from resolved
+// file targets ("path/to/file:1234" -> "path/to/file") so line or byte shifts
+// in a target file do not churn stable Finding.IDs, while preserving symbolic
+// prefixes such as "mock:foo" or "double:bar".
+func stableOperationTarget(target string) string {
+	idx := strings.LastIndex(target, ":")
+	if idx <= 0 || idx == len(target)-1 {
+		return target
+	}
+	suffix := target[idx+1:]
+	for i := 0; i < len(suffix); i++ {
+		if suffix[i] < '0' || suffix[i] > '9' {
+			return target
+		}
+	}
+	return target[:idx]
+}
+
 func bindingKey(data any, f Finding) string {
 	switch v := data.(type) {
 	case *graph.Check:
@@ -439,7 +457,7 @@ func bindingKey(data any, f Finding) string {
 		}
 		return digest(parts...)
 	case *graph.Operation:
-		return digest("op", canonicalBinding(v.Name), v.Target)
+		return digest("op", canonicalBinding(v.Name), stableOperationTarget(v.Target))
 	case *graph.Value:
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:

@@ -237,23 +237,45 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
 		})
-		fmt.Fprintln(w, "\n### Findings")
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, "| Claim | Rule | Location | Test | Recommendation |")
-		fmt.Fprintln(w, "|---|---|---|---|---|")
-		for _, g := range ordered {
-			for _, f := range g.Findings {
-				claim := mdEscape(f.Rule.Claim)
-				if gated[f.ID] {
+		writeTable := func(heading string, filter func(f engine.Finding) bool) {
+			var rows []struct {
+				g *engine.Group
+				f engine.Finding
+			}
+			for _, g := range ordered {
+				for _, f := range g.Findings {
+					if filter(f) {
+						rows = append(rows, struct {
+							g *engine.Group
+							f engine.Finding
+						}{g, f})
+					}
+				}
+			}
+			if len(rows) == 0 {
+				return
+			}
+			fmt.Fprintf(w, "\n### %s\n\n", heading)
+			fmt.Fprintln(w, "| Claim | Rule | Location | Test | Recommendation |")
+			fmt.Fprintln(w, "|---|---|---|---|---|")
+			for _, row := range rows {
+				claim := mdEscape(row.f.Rule.Claim)
+				if gated[row.f.ID] {
 					claim = "**" + claim + " (gate)**"
 				}
-				rec := f.Recommendation
+				rec := row.f.Recommendation
 				if rec == "" {
-					rec = f.Rule.Advice
+					rec = row.f.Rule.Advice
 				}
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s |\n",
-					claim, mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(rec))
+					claim, mdEscape(row.f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), mdEscape(rec))
 			}
+		}
+		if r.Run.Base != "" {
+			writeTable("New findings", func(f engine.Finding) bool { return r.IsNewFinding(f.ID) })
+			writeTable("Pre-existing findings in scope", func(f engine.Finding) bool { return !r.IsNewFinding(f.ID) })
+		} else {
+			writeTable("Findings", func(engine.Finding) bool { return true })
 		}
 		if r.Run.OmittedGroups > 0 {
 			fmt.Fprintf(w, "\n_%d more finding group(s) omitted by `--limit`._\n", r.Run.OmittedGroups)

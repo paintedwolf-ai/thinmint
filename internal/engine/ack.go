@@ -184,6 +184,16 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 	return out
 }
 
+// IsNewFinding reports whether a finding ID was newly introduced relative to
+// the base revision in --changed mode (absent from baseFindingIDs). Returns
+// false for full (non-change) scans or findings already present at the base.
+func (r *Report) IsNewFinding(id string) bool {
+	if r == nil || r.Run.Base == "" {
+		return false
+	}
+	return !r.baseFindingIDs[id]
+}
+
 // FormatAckSummary formats a short summary line when acknowledgements are active.
 func FormatAckSummary(n int) string {
 	if n == 0 {

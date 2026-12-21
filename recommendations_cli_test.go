@@ -1252,3 +1252,153 @@ public class CartCsTest {
 		}
 	}
 }
+
+// TestStableFindingIDAcrossProductionAndTestLineShifts verifies that inserting
+// lines/methods above a resolved callee in a production file and above an
+// existing test in a test file preserves Finding.ID stability, produces zero
+// false Resolved entries, never labels shifted pre-existing findings as
+// "### New findings" in Markdown, and never triggers --gate on shifted
+// pre-existing findings.
+func TestStableFindingIDAcrossProductionAndTestLineShifts(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	prodV1 := `package demo;
+public class Box {
+    public int hashOf(int x) { return x * 31; }
+}
+`
+	testV1 := `package demo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+
+public class BoxTest {
+    @Test
+    public void testSharedHash() {
+        Box a = new Box();
+        Box b = new Box();
+        assertEquals(a.hashOf(1), b.hashOf(1));
+    }
+}
+`
+	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "Box.java", "BoxTest.java")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := strings.TrimSpace(runGitOutput(t, repo, "rev-parse", "HEAD"))
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	baseRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var baseID string
+	for _, g := range baseRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T601" {
+				baseID = f.ID
+			}
+		}
+	}
+	if baseID == "" {
+		t.Fatalf("expected T601 finding in base revision, got groups=%+v", baseRep.Groups)
+	}
+
+	// Shift byte offsets in BOTH Box.java (above hashOf) AND BoxTest.java (above testSharedHash).
+	prodV2 := `package demo;
+// Inserted header comments to shift byte offset of hashOf.
+public class Box {
+    public int helper(int z) { return z + 1; }
+    public int hashOf(int x) { return x * 31; }
+}
+`
+	testV2 := `package demo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+
+public class BoxTest {
+    @Test
+    public void testAddedClean() {
+        Box a = new Box();
+        assertEquals(2, a.helper(1));
+    }
+
+    @Test
+    public void testSharedHash() {
+        Box a = new Box();
+        Box b = new Box();
+        assertEquals(a.hashOf(1), b.hashOf(1));
+    }
+}
+`
+	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "Box.java", "BoxTest.java")
+	runGit(t, repo, "commit", "-q", "-m", "shift both files")
+
+	// Scan WITHOUT --direct (preserves dependency/file-only selection):
+	chgRep, err := engine.Scan(bundledPlan, engine.Options{Base: baseSHA, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chgRep.Resolved) != 0 {
+		t.Fatalf("line/byte shifts must NOT produce false Resolved entries, got %+v", chgRep.Resolved)
+	}
+	foundShifted := false
+	for _, g := range chgRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T601" {
+				foundShifted = true
+				if f.ID != baseID {
+					t.Fatalf("T601 Finding.ID drifted across byte shift: base=%s after=%s", baseID, f.ID)
+				}
+				if chgRep.IsNewFinding(f.ID) {
+					t.Fatalf("shifted pre-existing T601 finding must NOT be marked new")
+				}
+			}
+		}
+	}
+	if !foundShifted {
+		t.Fatalf("expected dependency-selected T601 in non-direct --changed scan")
+	}
+
+	var mdBuf bytes.Buffer
+	if err := writeMarkdown(&mdBuf, chgRep, nil, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	md := mdBuf.String()
+	if strings.Contains(md, "### New findings") {
+		t.Fatalf("shifted pre-existing finding must NOT appear under ### New findings:\n%s", md)
+	}
+	if !strings.Contains(md, "### Pre-existing findings in scope") {
+		t.Fatalf("expected shifted pre-existing finding under ### Pre-existing findings in scope:\n%s", md)
+	}
+
+	// Scan WITH --direct: unchanged testSharedHash is excluded completely.
+	dirRep, err := engine.Scan(bundledPlan, engine.Options{Base: baseSHA, Direct: true, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dirRep.Groups) != 0 || len(dirRep.Resolved) != 0 {
+		t.Fatalf("--direct scan on clean addition + shifted test expected 0 groups/resolved, got groups=%d resolved=%d", len(dirRep.Groups), len(dirRep.Resolved))
+	}
+}
