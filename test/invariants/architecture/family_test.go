@@ -256,6 +256,16 @@ func main()                { _, _ = buildAlias(), buildNew() }
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
 	})
+
+	t.Run("unauthorized query.Registry construction inside internal/query fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"internal/query/alt.go": "package query\n\nfunc defaultRegistry() Registry { return Registry{} }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
 }
 
 func TestSingleOwnerParserAndYAMLImports(t *testing.T) {

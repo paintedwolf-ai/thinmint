@@ -217,6 +217,9 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				checkedFiles := 0
 				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
 					checkedFiles++
 					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
 					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
@@ -243,17 +246,20 @@ var Family = invariants.Family{
 				queryPkg := r.Go().Pkg("internal/query")
 				enginePkg := r.Go().Pkg("internal/engine")
 				pkgs := r.TypedPackages(".")
-				checkedPkgs := 0
+				examinedConsumers := 0
 				for _, pkg := range pkgs {
-					checkedPkgs++
-					if pkg.Path == enginePkg || pkg.Path == queryPkg {
+					if pkg.Path == enginePkg {
 						continue
 					}
 					for i, f := range pkg.Files {
-						if f.IsTest {
+						if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
 							continue
 						}
+						fileConsumesRegistry := false
 						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
+							if expr, ok := n.(ast.Expr); ok && isQueryRegistry(pkg.Info.TypeOf(expr), queryPkg, true) {
+								fileConsumesRegistry = true
+							}
 							switch node := n.(type) {
 							case *ast.CompositeLit:
 								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
@@ -274,9 +280,12 @@ var Family = invariants.Family{
 							}
 							return true
 						})
+						if fileConsumesRegistry {
+							examinedConsumers++
+						}
 					}
 				}
-				r.Expect(checkedPkgs, "typed packages checked for single-source-of-truth construction")
+				r.Expect(examinedConsumers, "product files consuming query.Registry")
 			},
 		},
 	},
