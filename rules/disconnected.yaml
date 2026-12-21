@@ -11,7 +11,11 @@ rules:
     where:
       all:
       - call: [slice.disconnected, test, op]
-      - call: [test.has_reachable_check, test]
+      - exists:
+          from: test.checks
+          as: check
+          where:
+            call: [check.reachable, test, check]
   witness: effect_trace
   risk: All results of this operation can be discarded without affecting a check.
   advice: Identify which observable property the operation should guarantee.

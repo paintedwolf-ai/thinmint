@@ -37,6 +37,7 @@ type Test struct {
 	Exits                             []*Exit
 	Parameters                        []*Value
 	checkOrder                        map[*Check]int
+	checkRegion                       map[*Check]*Region
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -141,26 +142,44 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 	return true, true
 }
 
+// EnclosingRegions returns c's direct region followed by its active enclosing
+// ancestor regions, stopping at handler or cleanup boundaries.
+func (t *Test) EnclosingRegions(c *Check) []*Region {
+	if t == nil || c == nil {
+		return nil
+	}
+	var start *Region
+	if t.checkRegion != nil {
+		start = t.checkRegion[c]
+	}
+	if start == nil {
+		for _, r := range t.Regions {
+			if slices.Contains(r.Checks, c) {
+				start = r
+				break
+			}
+		}
+	}
+	if start == nil {
+		return nil
+	}
+	var out []*Region
+	for cur := start; cur != nil; cur = cur.Parent {
+		out = append(out, cur)
+		if cur.Kind == "cleanup" || cur.Kind == "handler" {
+			break
+		}
+	}
+	return out
+}
+
 // RegionEncloses reports whether c lies in target or in a descendant region of
 // target without crossing a handler or cleanup boundary.
 func (t *Test) RegionEncloses(target *Region, c *Check) bool {
 	if t == nil || target == nil || c == nil {
 		return false
 	}
-	for _, r := range t.Regions {
-		if !slices.Contains(r.Checks, c) {
-			continue
-		}
-		for cur := r; cur != nil; cur = cur.Parent {
-			if cur == target {
-				return true
-			}
-			if cur.Kind == "cleanup" || cur.Kind == "handler" {
-				break
-			}
-		}
-	}
-	return false
+	return slices.Contains(t.EnclosingRegions(c), target)
 }
 
 // ExitPrecedes reports whether ex precedes c in c's region or an enclosing
