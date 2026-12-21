@@ -183,7 +183,7 @@ def test_member_receiver_unknown():
 		{"test_multi_arg_literal_prefix_clears", query.False, "eq"},
 		{"test_mixed_dynamic_rejected_clears", query.False, "eq"},
 		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
-		{"test_member_receiver_unknown", query.Unknown, "admits"},
+		{"test_member_receiver_unknown", query.Unknown, "ref"},
 	}
 	for _, tc := range wantTruth {
 		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T689", "test_t689.py::"+tc.test)
