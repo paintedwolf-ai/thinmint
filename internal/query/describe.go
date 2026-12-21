@@ -336,9 +336,10 @@ func (r Registry) Schema() []byte {
 	expr := mapping(obj{
 		"all": seq(ref("expression")), "any": seq(ref("expression")), "not": ref("expression"),
 		"exists": ref("selector"), "every": ref("selector"), "none": ref("selector"),
-		"fact":    obj{"oneOf": signatures},
-		"call":    obj{"type": "array", "prefixItems": []any{ref("qualified")}, "items": ref("path"), "minItems": 2},
-		"compare": tuple(enum("eq", "ne", "lt", "le", "gt", "ge"), count, count),
+		"fact":     obj{"oneOf": signatures},
+		"call":     obj{"type": "array", "prefixItems": []any{ref("qualified")}, "items": ref("path"), "minItems": 2},
+		"compare":  tuple(enum("eq", "ne", "lt", "le", "gt", "ge"), count, count),
+		"complete": tuple(enum("checks", "declaration"), ref("path")),
 	})
 	delete(expr, "required")
 	expr["minProperties"], expr["maxProperties"] = 1, 1

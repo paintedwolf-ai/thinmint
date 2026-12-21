@@ -16,12 +16,14 @@ func aboutCompletenessRegistry() Registry {
 		},
 		Fields: map[string]map[string]string{
 			"Test":    {"values": "[]Value", "checks": "[]Check", "operations": "[]Value", "unknowns": "[]Unknown"},
+			"Change":  {"before": "Test", "after": "Test"},
 			"Value":   {"dependencies": "[]Value"},
 			"Check":   {"operands": "[]Value"},
 			"Unknown": {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
-			"test": {"test": "Test"},
+			"test":   {"test": "Test"},
+			"change": {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{
 			"checked":         {"Value"},
@@ -715,5 +717,538 @@ predicates:
 	_, _, err = LoadPack(dir)
 	if err == nil || !strings.Contains(err.Error(), "thinmint.vocab/v0") || !strings.Contains(err.Error(), VocabularyVersion) {
 		t.Fatalf("expected vocabulary mismatch error naming both versions, got %v", err)
+	}
+}
+
+func TestCompletenessGuardIgnoresAuthorPredicatesAndValidatesRegistry(t *testing.T) {
+	// Standalone compile defines always-true predicates named `test.closed_checks`
+	// and `test.complete`. Compiler-owned `about:` guards must ignore them and
+	// still abstain on incomplete evidence while preserving definite False under negation.
+	src := `schema: thinmint.rules/v1
+predicates:
+  - name: test.closed_checks
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.values
+        as: v
+        where:
+          all:
+            - fact: [checked, v]
+            - not: { fact: [checked, v] }
+  - name: test.complete
+    params: [{suite_case: Test}]
+    where:
+      none:
+        from: suite_case.values
+        as: v
+        where:
+          all:
+            - fact: [checked, v]
+            - not: { fact: [checked, v] }
+rules:
+  - id: RL_SPOOF_CHECKS
+    title: Checks scope immune to spoofed predicate
+    scope: test
+    about: checks
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - not: { fact: [weak, c] }
+          - none:
+              from: test.checks
+              as: other
+              where: { fact: [weak, other] }
+  - id: RL_SPOOF_DECL
+    title: Declaration scope immune to spoofed predicate
+    scope: test
+    about: declaration
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - not: { fact: [weak, c] }
+          - none:
+              from: test.operations
+              as: op
+              where: { fact: [checked, op] }
+`
+	plan, err := Compile([]Source{{Name: "spoof.yaml", Data: []byte(src)}}, aboutCompletenessRegistry())
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+
+	val := &Node{Type: "Value", ID: "val1"}
+	chkNonWeak := &Node{Type: "Check", ID: "chk_ok", Fields: map[string]any{"operands": []*Node{val}}}
+	chkWeak := &Node{Type: "Check", ID: "chk_weak", Fields: map[string]any{"operands": []*Node{val}}}
+	uCall := &Node{Type: "Unknown", ID: "u_call", Fields: map[string]any{"reach": []*Node{val}}}
+
+	testNode := &Node{
+		Type: "Test",
+		ID:   "t1",
+		Fields: map[string]any{
+			"values":     []*Node{val},
+			"checks":     []*Node{chkNonWeak},
+			"operations": []*Node{val},
+			"unknowns":   []*Node{uCall},
+		},
+	}
+	facts := func(name string, args []any) Truth {
+		switch name {
+		case "weak":
+			if args[0].(*Node) == chkWeak {
+				return True
+			}
+			return False
+		case "checked":
+			return False
+		case "testing_handle":
+			return False
+		case "unknown_extent":
+			if args[1].(string) == "call" {
+				return True
+			}
+			return False
+		}
+		return False
+	}
+
+	// 1. Both rules must abstain (Unknown) despite always-true same-named predicates.
+	for _, ruleID := range []string{"RL_SPOOF_CHECKS", "RL_SPOOF_DECL"} {
+		res, err := plan.EvalRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		if err != nil {
+			t.Fatalf("EvalRule(%s): %v", ruleID, err)
+		}
+		if len(res.Matches) != 0 {
+			t.Fatalf("%s matched despite blocking unknown: %+v", ruleID, res.Matches)
+		}
+		tr, err := plan.TraceRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		if err != nil {
+			t.Fatalf("TraceRule(%s): %v", ruleID, err)
+		}
+		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != Unknown {
+			t.Fatalf("%s trace = %+v, want single Unknown binding", ruleID, tr.Bindings)
+		}
+		if tr.Bindings[0].Decisive == nil {
+			t.Fatalf("%s expected decisive completeness cause, got nil", ruleID)
+		}
+	}
+
+	// 2. Definite False under negation (`not: weak(chkWeak)`) must remain False even with the unknown.
+	testFalse := &Node{
+		Type: "Test",
+		ID:   "t2",
+		Fields: map[string]any{
+			"values":     []*Node{val},
+			"checks":     []*Node{chkWeak},
+			"operations": []*Node{val},
+			"unknowns":   []*Node{uCall},
+		},
+	}
+	for _, ruleID := range []string{"RL_SPOOF_CHECKS", "RL_SPOOF_DECL"} {
+		tr, err := plan.TraceRule(ruleID, "test", map[string]any{"test": testFalse}, facts)
+		if err != nil {
+			t.Fatalf("TraceRule(%s false): %v", ruleID, err)
+		}
+		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != False {
+			t.Fatalf("%s false-negation trace = %+v, want single False binding", ruleID, tr.Bindings)
+		}
+	}
+
+	// 3. Missing required registry support must fail at compile time for both `about:` and `complete:`.
+	noHandleReg := aboutCompletenessRegistry()
+	delete(noHandleReg.Facts, "testing_handle")
+	for _, bad := range []struct {
+		name    string
+		reg     Registry
+		src     string
+		wantSub string
+	}{
+		{
+			name: "about checks missing testing_handle",
+			reg:  noHandleReg,
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_NO_HANDLE
+    title: t
+    scope: test
+    about: checks
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select: { from: test.checks, as: c, where: { fact: [weak, c] } }
+`,
+			wantSub: "requires testing_handle",
+		},
+		{
+			name: "complete checks missing testing_handle",
+			reg:  noHandleReg,
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.checks
+    params: [{suite_case: Test}]
+    where: { complete: [checks, suite_case] }
+`,
+			wantSub: "requires testing_handle",
+		},
+	} {
+		t.Run(bad.name, func(t *testing.T) {
+			if _, err := Compile([]Source{{Name: "missing.yaml", Data: []byte(bad.src)}}, bad.reg); err == nil || !strings.Contains(err.Error(), bad.wantSub) {
+				t.Fatalf("Compile(%s) err = %v, want substring %q", bad.name, err, bad.wantSub)
+			}
+		})
+	}
+
+	// 4. Local `complete` discharge must bind the exact Test owner and reject
+	// mismatched subjects, disjunctions, negations, and uncovered collections.
+	for _, tc := range []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{
+			name: "mismatched Test owner rejected",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.mismatch
+    params: [{t1: Test}, {t2: Test}]
+    where:
+      all:
+        - complete: [checks, t2]
+        - none:
+            from: t1.checks
+            as: c
+            where: { fact: [weak, c] }
+rules:
+  - id: R_MISMATCH
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where: { call: [p.mismatch, test, test] }
+`,
+			wantErr: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "disjunction cannot discharge universal",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_DISJ
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        any:
+          - complete: [checks, test]
+          - none:
+              from: test.checks
+              as: other
+              where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "negation cannot discharge universal",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_NEG
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        not:
+          all:
+            - complete: [checks, test]
+            - exists:
+                from: test.checks
+                as: other
+                where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide negated exists over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "uncovered collection cannot be discharged by checks",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_UNCOVERED
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, test]
+          - none:
+              from: test.operations
+              as: op
+              where: { fact: [checked, op] }
+`,
+			wantErr: "declaration-wide none over Test.operations cannot be guarded by about: check",
+		},
+		{
+			name: "matching Test owner in positive all accepted",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.branch_local
+    params: [{t: Test}, {c: Check}]
+    where:
+      any:
+        - fact: [weak, c]
+        - all:
+            - complete: [checks, t]
+            - not:
+                exists:
+                  from: t.checks
+                  as: other
+                  where: { fact: [weak, other] }
+rules:
+  - id: R_MATCHING
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where: { call: [p.branch_local, test, c] }
+`,
+		},
+		{
+			name: "wrapped predicate p(test) remaps slot back to caller test",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_WRAPPED_OK
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, test]
+          - call: [p.no_weak, test]
+`,
+		},
+		{
+			name: "change scope: guarding before cannot discharge after.checks directly",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_CHANGE_CROSS_DIRECT
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, before]
+          - not:
+              exists:
+                from: after.checks
+                as: other
+                where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide negated exists over Test.checks (after) requires complete: [checks, after]",
+		},
+		{
+			name: "change scope: guarding before cannot discharge wrapped call p(after)",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_CHANGE_CROSS_CALL
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, before]
+          - call: [p.no_weak, before]
+          - call: [p.no_weak, after]
+`,
+			wantErr: "declaration-wide none over Test.checks (after) requires complete: [checks, after]",
+		},
+		{
+			name: "change scope: guarding after discharges after.checks directly and via p(after)",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.no_weak
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_CHANGE_AFTER_OK
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, after]
+          - call: [p.no_weak, after]
+`,
+		},
+		{
+			name: "nested Change parameter: change.before guard cannot discharge p(change) over change.after.checks",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.after_no_weak
+    params: [{ch: Change}]
+    where:
+      none:
+        from: ch.after.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_NESTED_CHANGE_MISMATCH
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, change.before]
+          - call: [p.after_no_weak, change]
+`,
+			wantErr: "declaration-wide none over Test.checks (change.after) requires complete: [checks, change.after]",
+		},
+		{
+			name: "nested Change parameter: change.after guard discharges p(change) over change.after.checks",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.after_no_weak
+    params: [{ch: Change}]
+    where:
+      none:
+        from: ch.after.checks
+        as: other
+        where: { fact: [weak, other] }
+rules:
+  - id: R_NESTED_CHANGE_OK
+    title: t
+    scope: change
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: before.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, change.after]
+          - call: [p.after_no_weak, change]
+`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Compile([]Source{{Name: "discharge.yaml", Data: []byte(tc.src)}}, aboutCompletenessRegistry())
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Compile(%s) unexpected error: %v", tc.name, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Compile(%s) err = %v, want substring %q", tc.name, err, tc.wantErr)
+			}
+		})
 	}
 }

@@ -110,10 +110,12 @@ type Plan struct {
 // expression is the immutable, compiled tree. Every variable in a definition
 // is assigned a local slot. Predicate calls have separate evaluation frames.
 type expression struct {
-	op, name string
-	span     Span
-	args     []*expression
-	slot     int
-	fields   []string
-	number   int
+	op, name      string
+	completeScope string
+	completeOwner ownerRef
+	span          Span
+	args          []*expression
+	slot          int
+	fields        []string
+	number        int
 }

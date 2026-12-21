@@ -81,6 +81,7 @@ rules:
             as: c
             where:
               fact: [same, c, c]
+        - complete: [checks, after]
         - not:
             exists:
               from: after.checks

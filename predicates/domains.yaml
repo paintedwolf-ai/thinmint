@@ -14,16 +14,18 @@ predicates:
     - any:
       - not:
           fact: [binds_caught, c]
-      - not:
-          exists:
-            from: t.checks
-            as: other
-            where:
-              all:
-              - call: [check.reachable, t, other]
-              - not:
-                  fact: [inert, other]
-              - fact: [inspects_caught, other, c]
+      - all:
+        - complete: [checks, t]
+        - not:
+            exists:
+              from: t.checks
+              as: other
+              where:
+                all:
+                - call: [check.reachable, t, other]
+                - not:
+                    fact: [inert, other]
+                - fact: [inspects_caught, other, c]
 - name: check.ambiguous_failure
   params: [{t: Test}, {c: Check}]
   where:
