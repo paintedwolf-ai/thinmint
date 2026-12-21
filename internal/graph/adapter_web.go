@@ -130,7 +130,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 
 		initBuilder: func(b *builder, root *node) {
 			if b.tests {
-				b.webIndex(root)
+				(webBindingIndex{b.source}).index(root)
 				b.webPromises = settlement.NewWebPromiseTracker(b.data, root)
 			}
 		},
@@ -269,7 +269,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		},
 
 		normalizeMember: func(s source, n *node, t *term) {
-			if (t.raw == "document.body" || t.raw == "document.documentElement") && !s.webIsBound(n, "document") {
+			if (t.raw == "document.body" || t.raw == "document.documentElement") && !(webBindingIndex{s}).isBound(n, "document") {
 				t.stdKind = StdDOM
 			}
 		},
@@ -291,14 +291,14 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			switch base {
 			case "String":
-				if !s.webIsBound(n, "String") {
+				if !(webBindingIndex{s}).isBound(n, "String") {
 					return StdText
 				}
 			case "Array", "ReadonlyArray",
 				"Int8Array", "Uint8Array", "Uint8ClampedArray",
 				"Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
 				"Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array":
-				if !s.webIsBound(n, base) {
+				if !(webBindingIndex{s}).isBound(n, base) {
 					return StdCollection
 				}
 			}
@@ -311,7 +311,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
 				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
 			}
-			if !s.webIsBound(n, "document") {
+			if !(webBindingIndex{s}).isBound(n, "document") {
 				switch t.name {
 				case "document.createElement", "document.createElementNS":
 					t.stdKind = StdDOM
@@ -324,15 +324,15 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			switch t.name {
 			case "Array", "Array.from", "Array.of":
-				if !s.webIsBound(n, "Array") {
+				if !(webBindingIndex{s}).isBound(n, "Array") {
 					t.stdKind = StdCollection
 				}
 			case "Object.keys", "Object.values", "Object.entries":
-				if !s.webIsBound(n, "Object") {
+				if !(webBindingIndex{s}).isBound(n, "Object") {
 					t.stdKind = StdCollection
 				}
 			case "String":
-				if !s.webIsBound(n, "String") {
+				if !(webBindingIndex{s}).isBound(n, "String") {
 					t.stdKind = StdText
 				}
 			}
@@ -438,56 +438,57 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			f.jsIteration(v, x)
 		},
 
-		classifyValue: func(f *frame, v *Value, x term) {
-			if v.Kind != "call" {
-				return
-			}
-			var method string
-			for _, m := range []string{".querySelector", ".getElementById", ".closest", ".getAttribute"} {
-				if strings.HasSuffix(v.Name, m) {
-					method = m
-					break
+		semantics: valueSemanticsHooks{
+			classifyValue: func(f *frame, v *Value, x term) {
+				if v.Kind != "call" {
+					return
 				}
-			}
-			if method == "" || len(v.Args) != 1 {
-				return
-			}
-			if v.Origin != nil && v.Origin.Target != "" {
-				v.LookupKind = LookupNone
-				return
-			}
-			if v.LookupKind == LookupNullable {
-				return
-			}
-			var recv *Value
-			if x.receiver != "" && strings.HasPrefix(v.Name, x.receiver+".") {
-				recv = f.vars[x.receiver]
-			} else if len(v.Deps) == 2 {
-				recv = v.Deps[1]
-			}
-			if recv == nil {
-				v.LookupKind = LookupUnknown
-				return
-			}
-			if recv.StdKind == StdDOM {
-				if method == ".getElementById" {
+				var method string
+				for _, m := range []string{".querySelector", ".getElementById", ".closest", ".getAttribute"} {
+					if strings.HasSuffix(v.Name, m) {
+						method = m
+						break
+					}
+				}
+				if method == "" || len(v.Args) != 1 {
+					return
+				}
+				if v.Origin != nil && v.Origin.Target != "" {
 					v.LookupKind = LookupNone
 					return
 				}
-				v.LookupKind = LookupNullable
-				return
-			}
-			v.LookupKind = LookupUnknown
-		},
-
-		validSizeReceiver: func(v, target *Value) bool {
-			if target == nil || target.Unknown || v.Kind != "member" || v.Name != "length" {
-				return false
-			}
-			return target.Kind == "text" ||
-				target.Type == "text" || target.Type == "array" ||
-				target.ShapeKind == SequenceLiteral ||
-				target.StdKind == StdCollection || target.StdKind == StdText
+				if v.LookupKind == LookupNullable {
+					return
+				}
+				var recv *Value
+				if x.receiver != "" && strings.HasPrefix(v.Name, x.receiver+".") {
+					recv = f.vars[x.receiver]
+				} else if len(v.Deps) == 2 {
+					recv = v.Deps[1]
+				}
+				if recv == nil {
+					v.LookupKind = LookupUnknown
+					return
+				}
+				if recv.StdKind == StdDOM {
+					if method == ".getElementById" {
+						v.LookupKind = LookupNone
+						return
+					}
+					v.LookupKind = LookupNullable
+					return
+				}
+				v.LookupKind = LookupUnknown
+			},
+			validSizeReceiver: func(v, target *Value) bool {
+				if target == nil || target.Unknown || v.Kind != "member" || v.Name != "length" {
+					return false
+				}
+				return target.Kind == "text" ||
+					target.Type == "text" || target.Type == "array" ||
+					target.ShapeKind == SequenceLiteral ||
+					target.StdKind == StdCollection || target.StdKind == StdText
+			},
 		},
 
 		sizeOf: func(v *Value) *Value {

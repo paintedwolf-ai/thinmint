@@ -222,7 +222,7 @@ func (f *frame) resolve(x term) *Value {
 			}
 		}
 	}
-	f.classifyValueSemantics(v, x)
+	(valueClassifier{f}).classifyValueSemantics(v, x)
 	propagateReads(v)
 	return f.add(v)
 }
@@ -966,55 +966,6 @@ func (f *frame) recordIdleChecks(events []event) {
 		if len(e.other) > 0 {
 			f.recordIdleChecks(e.other)
 		}
-	}
-}
-
-func countMatchingUnsettled(steps []instruction, variant, key string) int {
-	n := 0
-	for i := range steps {
-		if steps[i].op == "detached" && steps[i].expr == variant && !steps[i].settled && slices.Contains(steps[i].settleKeys, key) {
-			n++
-		}
-		if len(steps[i].body) > 0 {
-			n += countMatchingUnsettled(steps[i].body, variant, key)
-		}
-		if len(steps[i].other) > 0 {
-			n += countMatchingUnsettled(steps[i].other, variant, key)
-		}
-		if len(steps[i].cleanup) > 0 {
-			n += countMatchingUnsettled(steps[i].cleanup, variant, key)
-		}
-	}
-	return n
-}
-
-func settleDetachedKey(steps []instruction, variant, key string) {
-	for i := range steps {
-		if steps[i].op == "detached" && steps[i].expr == variant && slices.Contains(steps[i].settleKeys, key) {
-			steps[i].settled = true
-		}
-		if len(steps[i].body) > 0 {
-			settleDetachedKey(steps[i].body, variant, key)
-		}
-		if len(steps[i].other) > 0 {
-			settleDetachedKey(steps[i].other, variant, key)
-		}
-		if len(steps[i].cleanup) > 0 {
-			settleDetachedKey(steps[i].cleanup, variant, key)
-		}
-	}
-}
-
-func settleDetachedSteps(steps []instruction, variant string, keys []string) {
-	for _, key := range keys {
-		if strings.HasPrefix(key, "chan:") {
-			// A single channel receive can only settle one unambiguous producer.
-			if countMatchingUnsettled(steps, variant, key) == 1 {
-				settleDetachedKey(steps, variant, key)
-			}
-			continue
-		}
-		settleDetachedKey(steps, variant, key)
 	}
 }
 

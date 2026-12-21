@@ -20,15 +20,20 @@ type closure struct {
 	otherwise query.Truth
 }
 
+type flowClosure struct {
+	reach    map[*graph.Value]closure
+	incoming map[*graph.Value][]*graph.Value
+}
+
 // Many rules ask about the same operand. Traverse each backward slice once.
-func (a *arena) depends(from, on *graph.Value) query.Truth {
+func (fc *flowClosure) depends(from, on *graph.Value) query.Truth {
 	if from == on {
 		return query.True
 	}
-	if a.reach == nil {
-		a.reach = make(map[*graph.Value]closure)
+	if fc.reach == nil {
+		fc.reach = make(map[*graph.Value]closure)
 	}
-	c, ok := a.reach[from]
+	c, ok := fc.reach[from]
 	if !ok {
 		c = closure{map[*graph.Value]bool{}, query.False}
 		todo := []*graph.Value{from}
@@ -46,10 +51,10 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			todo = append(todo, a.incoming[v]...)
+			todo = append(todo, fc.incoming[v]...)
 		}
-		if len(a.reach) < 256 {
-			a.reach[from] = c
+		if len(fc.reach) < 256 {
+			fc.reach[from] = c
 		}
 	}
 	if c.seen[on] {
@@ -61,7 +66,7 @@ func (a *arena) depends(from, on *graph.Value) query.Truth {
 // unknownReaches is the single source of truth shared by unknown_reaches,
 // YAML test.reached, and thinmint facts entity attribution, delegating to
 // graph.Unknown.Reaches so Go (Test.Reached / Supports), YAML, and facts agree.
-func (a *arena) unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
+func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	if u == nil || target == nil {
 		return query.False
 	}
@@ -424,7 +429,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Extent == want)
 		case "unknown_reaches":
-			return a.unknownReaches(v, other.(*graph.Value))
+			return unknownReaches(v, other.(*graph.Value))
 		}
 	case *graph.Path:
 		if v.Unknown {

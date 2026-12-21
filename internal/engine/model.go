@@ -17,14 +17,13 @@ type arena struct {
 	sliceLimit       bool
 	domains          map[string][]domain
 	tracked          map[string]bool
-	reach            map[*graph.Value]closure
-	incoming         map[*graph.Value][]*graph.Value
-	nodes            map[any]*node
-	byID             map[string]*node
-	checkOwner       map[*graph.Check]*graph.Test
-	answers          map[string]answer
-	n                int
-	limited          bool
+	flowClosure
+	nodes      map[any]*node
+	byID       map[string]*node
+	checkOwner map[*graph.Check]*graph.Test
+	answers    map[string]answer
+	n          int
+	limited    bool
 }
 type checkPair struct{ a, b *graph.Check }
 type casePair struct{ a, b *graph.Test }

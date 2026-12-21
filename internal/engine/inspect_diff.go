@@ -1,0 +1,534 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+// EntityAlignment records how one entity in the left report was paired with the right report.
+type EntityAlignment struct {
+	Kind       string `json:"kind"`
+	LeftIndex  int    `json:"left_index"`
+	RightIndex int    `json:"right_index"`
+	LeftLabel  string `json:"left_label,omitempty"`
+	RightLabel string `json:"right_label,omitempty"`
+	Shifted    bool   `json:"shifted,omitempty"`
+}
+
+// UnmatchedEntity records an entity present in only one side or not structurally alignable.
+type UnmatchedEntity struct {
+	Side  string `json:"side"`
+	Kind  string `json:"kind"`
+	Index int    `json:"index"`
+	Label string `json:"label,omitempty"`
+}
+
+// FactDiffRow records a single fact whose truth value differs between two aligned entities.
+type FactDiffRow struct {
+	EntityKind  string      `json:"entity_kind"`
+	EntityIndex int         `json:"entity_index"`
+	RightIndex  int         `json:"right_index,omitempty"`
+	Shifted     bool        `json:"shifted,omitempty"`
+	Fact        string      `json:"fact"`
+	Arg         string      `json:"arg,omitempty"`
+	Left        query.Truth `json:"left"`
+	Right       query.Truth `json:"right"`
+}
+
+// FactDiff compares two FactReports aligned structurally by entity kind, role, and shape.
+type FactDiff struct {
+	Left       string            `json:"left"`
+	Right      string            `json:"right"`
+	Alignments []EntityAlignment `json:"alignments,omitempty"`
+	Unmatched  []UnmatchedEntity `json:"unmatched,omitempty"`
+	Warnings   []string          `json:"warnings,omitempty"`
+	Diffs      []FactDiffRow     `json:"diffs"`
+}
+
+// fact whose truth value differs (with unknown counted as a value).
+func DiffFacts(left, right *FactReport) *FactDiff {
+	out := &FactDiff{
+		Left:  left.Path + "::" + left.Test,
+		Right: right.Path + "::" + right.Test,
+	}
+
+	groupByKind := func(rep *FactReport) map[string][]EntityFacts {
+		m := map[string][]EntityFacts{}
+		for _, e := range rep.Entities {
+			m[e.Kind] = append(m[e.Kind], e)
+		}
+		return m
+	}
+	lg := groupByKind(left)
+	rg := groupByKind(right)
+
+	type alignedPair struct {
+		left  EntityFacts
+		right EntityFacts
+	}
+	var pairs []alignedPair
+	alignedLeftOfRight := map[string]string{} // rightRef -> leftRef
+	alignedRightOfLeft := map[string]string{} // leftRef -> rightRef
+	alignedOpSigs := map[string]bool{}
+	alignedValSigs := map[string]bool{}
+
+	recordPair := func(l, r EntityFacts) {
+		lref := fmt.Sprintf("%s#%d", l.Kind, l.Index)
+		rref := fmt.Sprintf("%s#%d", r.Kind, r.Index)
+		alignedLeftOfRight[rref] = lref
+		alignedRightOfLeft[lref] = rref
+		pairs = append(pairs, alignedPair{left: l, right: r})
+		shifted := l.Index != r.Index
+		out.Alignments = append(out.Alignments, EntityAlignment{
+			Kind:       l.Kind,
+			LeftIndex:  l.Index,
+			RightIndex: r.Index,
+			LeftLabel:  l.Label,
+			RightLabel: r.Label,
+			Shifted:    shifted,
+		})
+		if shifted {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+		}
+		if l.Kind == "Operation" && l.Signature != "" {
+			alignedOpSigs[l.Signature] = true
+		}
+		if l.Kind == "Value" && l.Signature != "" {
+			alignedValSigs[l.Signature] = true
+		}
+	}
+
+	type matchCandidate struct {
+		li, ri int
+		score  int
+		dist   int
+	}
+	matchKind := func(kind string, minScore int, scoreFn func(l, r EntityFacts) int) (unmatchedL, unmatchedR []EntityFacts) {
+		ls := lg[kind]
+		rs := rg[kind]
+		var cands []matchCandidate
+		for li, l := range ls {
+			for ri, r := range rs {
+				sc := scoreFn(l, r)
+				if sc >= minScore {
+					d := l.Index - r.Index
+					if d < 0 {
+						d = -d
+					}
+					cands = append(cands, matchCandidate{li: li, ri: ri, score: sc, dist: d})
+				}
+			}
+		}
+		slices.SortFunc(cands, func(a, b matchCandidate) int {
+			if a.score != b.score {
+				return b.score - a.score
+			}
+			if a.dist != b.dist {
+				return a.dist - b.dist
+			}
+			if a.li != b.li {
+				return a.li - b.li
+			}
+			return a.ri - b.ri
+		})
+		usedL := make([]bool, len(ls))
+		usedR := make([]bool, len(rs))
+		for _, c := range cands {
+			if usedL[c.li] || usedR[c.ri] {
+				continue
+			}
+			usedL[c.li] = true
+			usedR[c.ri] = true
+			recordPair(ls[c.li], rs[c.ri])
+		}
+		for i, l := range ls {
+			if !usedL[i] {
+				unmatchedL = append(unmatchedL, l)
+			}
+		}
+		for i, r := range rs {
+			if !usedR[i] {
+				unmatchedR = append(unmatchedR, r)
+			}
+		}
+		return unmatchedL, unmatchedR
+	}
+
+	recordUnmatched := func(kind string, ul, ur []EntityFacts) {
+		for _, l := range ul {
+			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "left", Kind: kind, Index: l.Index, Label: l.Label})
+		}
+		for _, r := range ur {
+			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "right", Kind: kind, Index: r.Index, Label: r.Label})
+		}
+		if len(ul) > 0 || len(ur) > 0 {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment warning: unmatched %s entities (%d left, %d right)", kind, len(ul), len(ur)))
+		}
+	}
+
+	// 1. Test (always align singleton Test#0 <-> Test#0).
+	if len(lg["Test"]) > 0 && len(rg["Test"]) > 0 {
+		recordPair(lg["Test"][0], rg["Test"][0])
+	}
+
+	// 2. Operation: align by target/name signature and label.
+	uOpL, uOpR := matchKind("Operation", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Operation", uOpL, uOpR)
+
+	// 3. Value (Pass 1): align by variable name, aligned origin, or exact label.
+	uValL, uValR := matchKind("Value", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature && !strings.HasPrefix(l.Signature, "kind=") {
+			sc += 8
+		}
+		ln, lo := sigToken(l.Signature, "name="), sigToken(l.Signature, "origin=")
+		rn, ro := sigToken(r.Signature, "name="), sigToken(r.Signature, "origin=")
+		if ln != "" && ln == rn {
+			sc += 5
+		}
+		if lo != "" && lo == ro {
+			sc += 5
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role && l.Role != "literal" {
+			sc += 2
+		}
+		return sc
+	})
+
+	sharedContext := len(alignedOpSigs) > 0 || len(alignedValSigs) > 0 || (len(lg["Operation"]) == 0 && len(rg["Operation"]) == 0 && len(lg["Value"]) > 0 && len(rg["Value"]) > 0 && len(pairs) > 1)
+
+	// 4. Check: align by exact expression, aligned subject/operation relation, or subject root.
+	uChkL, uChkR := matchKind("Check", 5, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Label != "" && l.Label == r.Label {
+			sc += 10
+		}
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 6
+		}
+		if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
+			sc += 5
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	// Fallback: if both tests share aligned setup (operations/values) and have a
+	// single remaining check on each side (e.g., assert True vs assert x == 1),
+	// align them so the diff surfaces the weak-vs-strong check contrast.
+	if sharedContext && len(uChkL) == 1 && len(uChkR) == 1 {
+		recordPair(uChkL[0], uChkR[0])
+		uChkL, uChkR = nil, nil
+	}
+	recordUnmatched("Check", uChkL, uChkR)
+
+	// 4b. Value (Pass 2): align unmatched operand Values only when aligned Checks
+	// induce a strictly unique 1-to-1 correspondence across all aligned slots.
+	if len(uValL) > 0 && len(uValR) > 0 {
+		uValLByRef := make(map[string]EntityFacts, len(uValL))
+		for _, v := range uValL {
+			uValLByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		uValRByRef := make(map[string]EntityFacts, len(uValR))
+		for _, v := range uValR {
+			uValRByRef[fmt.Sprintf("Value#%d", v.Index)] = v
+		}
+		rightCands := map[string]map[string]bool{}
+		leftCands := map[string]map[string]bool{}
+		for _, p := range pairs {
+			if p.left.Kind != "Check" || len(p.left.Operands) == 0 || len(p.left.Operands) != len(p.right.Operands) {
+				continue
+			}
+			for slot := range p.left.Operands {
+				lref := p.left.Operands[slot]
+				rref := p.right.Operands[slot]
+				if lref == "" || rref == "" {
+					continue
+				}
+				if _, alreadyL := alignedRightOfLeft[lref]; alreadyL {
+					continue
+				}
+				if _, alreadyR := alignedLeftOfRight[rref]; alreadyR {
+					continue
+				}
+				if _, okL := uValLByRef[lref]; !okL {
+					continue
+				}
+				if _, okR := uValRByRef[rref]; !okR {
+					continue
+				}
+				if rightCands[lref] == nil {
+					rightCands[lref] = map[string]bool{}
+				}
+				rightCands[lref][rref] = true
+				if leftCands[rref] == nil {
+					leftCands[rref] = map[string]bool{}
+				}
+				leftCands[rref][lref] = true
+			}
+		}
+		ambiguousSlots := false
+		for _, v := range uValL {
+			lref := fmt.Sprintf("Value#%d", v.Index)
+			rc := rightCands[lref]
+			if len(rc) == 0 {
+				continue
+			}
+			if len(rc) > 1 {
+				ambiguousSlots = true
+				continue
+			}
+			var rref string
+			for k := range rc {
+				rref = k
+			}
+			if len(leftCands[rref]) != 1 {
+				ambiguousSlots = true
+				continue
+			}
+			recordPair(uValLByRef[lref], uValRByRef[rref])
+			delete(uValLByRef, lref)
+			delete(uValRByRef, rref)
+		}
+		if ambiguousSlots {
+			out.Warnings = append(out.Warnings, "alignment warning: ambiguous operand-slot correspondence left unmatched")
+		}
+		var remL, remR []EntityFacts
+		for _, v := range uValL {
+			if _, still := uValLByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remL = append(remL, v)
+			}
+		}
+		for _, v := range uValR {
+			if _, still := uValRByRef[fmt.Sprintf("Value#%d", v.Index)]; still {
+				remR = append(remR, v)
+			}
+		}
+		uValL, uValR = remL, remR
+	}
+	recordUnmatched("Value", uValL, uValR)
+
+	nonTestAligned := 0
+	for _, a := range out.Alignments {
+		if a.Kind != "Test" {
+			nonTestAligned++
+		}
+	}
+
+	// 5. ConstraintObservation, Effect, Loop, Path.
+	uCoL, uCoR := matchKind("ConstraintObservation", 6, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("ConstraintObservation", uCoL, uCoR)
+
+	uEffL, uEffR := matchKind("Effect", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Effect", uEffL, uEffR)
+
+	uLoopL, uLoopR := matchKind("Loop", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 6
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	if nonTestAligned > 0 && len(uLoopL) == 1 && len(uLoopR) == 1 {
+		recordPair(uLoopL[0], uLoopR[0])
+		uLoopL, uLoopR = nil, nil
+	}
+	recordUnmatched("Loop", uLoopL, uLoopR)
+
+	// Only align paths if the two tests share at least one aligned non-Test entity
+	// (or neither test has any operations/values/checks at all).
+	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(rg["Operation"])+len(rg["Value"])+len(rg["Check"]) > 0
+	if !hasBody || nonTestAligned > 0 {
+		uPathL, uPathR := matchKind("Path", 4, func(l, r EntityFacts) int {
+			sc := 0
+			if l.Signature != "" && l.Signature == r.Signature {
+				sc += 4
+			}
+			if l.Role != "" && l.Role == r.Role {
+				sc += 2
+			}
+			return sc
+		})
+		recordUnmatched("Path", uPathL, uPathR)
+	} else {
+		recordUnmatched("Path", lg["Path"], rg["Path"])
+	}
+
+	if hasBody && nonTestAligned == 0 {
+		out.Warnings = append(out.Warnings, "alignment warning: tests appear structurally unrelated (0 aligned entities)")
+	}
+
+	if left.Truncated || right.Truncated {
+		out.Warnings = append(out.Warnings, "alignment warning: fact comparison is incomplete because one or both reports were truncated")
+	}
+
+	// Sort alignments deterministically for stable diff output.
+	slices.SortFunc(pairs, func(a, b alignedPair) int {
+		if a.left.Kind != b.left.Kind {
+			return strings.Compare(a.left.Kind, b.left.Kind)
+		}
+		if a.left.Index != b.left.Index {
+			return a.left.Index - b.left.Index
+		}
+		return a.right.Index - b.right.Index
+	})
+
+	for _, p := range pairs {
+		le, re := p.left, p.right
+		lf := indexFactEntries(le.Facts, nil)
+		rf := indexFactEntries(re.Facts, alignedLeftOfRight)
+		fkeys := map[string]bool{}
+		for fk := range lf {
+			fkeys[fk] = true
+		}
+		for fk := range rf {
+			fkeys[fk] = true
+		}
+		for _, fk := range slices.Sorted(mapsKeys(fkeys)) {
+			lt, lok := lf[fk]
+			if !lok {
+				lt = TruthAbsent
+			}
+			rt, rok := rf[fk]
+			if !rok {
+				rt = TruthAbsent
+			}
+			if lt != rt {
+				fname, farg, _ := strings.Cut(fk, "\x00")
+				row := FactDiffRow{
+					EntityKind:  le.Kind,
+					EntityIndex: le.Index,
+					Fact:        fname,
+					Arg:         farg,
+					Left:        lt,
+					Right:       rt,
+				}
+				if le.Index != re.Index {
+					row.RightIndex = re.Index
+					row.Shifted = true
+				}
+				out.Diffs = append(out.Diffs, row)
+			}
+		}
+	}
+	return out
+}
+
+func sigToken(sig, prefix string) string {
+	for _, part := range strings.Split(sig, ";") {
+		if v, ok := strings.CutPrefix(part, prefix); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
+	lTargets := map[string]bool{}
+	for _, f := range l.Facts {
+		if f.Truth != query.True || f.Arg == "" {
+			continue
+		}
+		if mapped, ok := alignedRightOfLeft[f.Arg]; ok {
+			lTargets[mapped] = true
+		}
+	}
+	for _, f := range r.Facts {
+		if f.Truth == query.True && lTargets[f.Arg] {
+			return true
+		}
+	}
+	return false
+}
+
+func indexFactEntries(entries []FactEntry, remap map[string]string) map[string]query.Truth {
+	m := make(map[string]query.Truth, len(entries))
+	for _, e := range entries {
+		arg := canonicalizeArg(e.Arg, remap)
+		m[e.Name+"\x00"+arg] = e.Truth
+	}
+	return m
+}
+
+func canonicalizeArg(arg string, remap map[string]string) string {
+	if arg == "" || len(remap) == 0 {
+		return arg
+	}
+	if mapped, ok := remap[arg]; ok {
+		return mapped
+	}
+	if strings.Contains(arg, ", ") {
+		parts := strings.Split(arg, ", ")
+		changed := false
+		for i, p := range parts {
+			if mapped, ok := remap[p]; ok {
+				parts[i] = mapped
+				changed = true
+			}
+		}
+		if changed {
+			return strings.Join(parts, ", ")
+		}
+	}
+	return arg
+}
+
+func mapsKeys[V any](m map[string]V) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}

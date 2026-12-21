@@ -468,7 +468,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	var aliasName string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			status = b.pythonExpectedFailureStatus(info.mgr)
+			status = (pythonExpectedFailure{b}).pythonExpectedFailureStatus(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -498,7 +498,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
-		if info.effect == fw.ExpectedFailure && b.pythonRaisesExcludesAssertionError(info.mgr) {
+		if info.effect == fw.ExpectedFailure && (pythonExpectedFailure{b}).pythonRaisesExcludesAssertionError(info.mgr) {
 			bodyEvents = markPostCallIdle(bodyEvents)
 			break
 		}

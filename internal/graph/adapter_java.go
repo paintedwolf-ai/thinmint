@@ -174,20 +174,22 @@ func javaAdapter() *adapter {
 			return nil
 		},
 
-		validSizeReceiver: func(v, target *Value) bool {
-			if target == nil || target.Unknown {
+		semantics: valueSemanticsHooks{
+			validSizeReceiver: func(v, target *Value) bool {
+				if target == nil || target.Unknown {
+					return false
+				}
+				if v.Kind == "member" && v.Name == "length" {
+					return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
+				}
+				if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
+					return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
+				}
+				if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
+					return target.StdKind == StdCollection
+				}
 				return false
-			}
-			if v.Kind == "member" && v.Name == "length" {
-				return target.Kind == "collection" || target.Type == "array" || target.ShapeKind == SequenceLiteral || target.StdKind == StdArray
-			}
-			if v.Kind == "call" && strings.HasSuffix(v.Name, ".length") {
-				return target.Kind == "text" || target.Type == "text" || target.StdKind == StdText
-			}
-			if v.Kind == "call" && strings.HasSuffix(v.Name, ".size") {
-				return target.StdKind == StdCollection
-			}
-			return false
+			},
 		},
 
 		sizeOf: func(v *Value) *Value {
