@@ -2,6 +2,8 @@ package main
 
 import (
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestTF10ExpectedFailure(t *testing.T) {
@@ -169,79 +171,138 @@ func TestTF10ExpectedFailure(t *testing.T) {
 }
 
 // TestWildcardAndBlockExpectedFailureLimitationProbes retains executable probes
-// for surfaces where wildcard-to-interaction argument binding (wildcard_argument)
-// or multi-statement block expected-failure regions (block_region) are not yet
-// lowered, verifying each surface abstains or stays clear rather than firing
-// falsely, while broader interaction and expected-failure support stays intact.
+// and paired controls for surfaces where wildcard-to-interaction argument binding
+// (wildcard_interactions) or multi-statement block expected-failure regions
+// (block_expected_failure) are not yet lowered. Each case verifies exact test
+// discovery and the specific missing relation or region variant so a lost or
+// unparsed test cannot pass silently.
 func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
-	probes := []struct {
-		name  string
-		rule  string
-		files map[string]string
+	lowerProbe := func(t *testing.T, path, body string) []*graph.Test {
+		t.Helper()
+		idx := graph.NewIndex()
+		idx.Add(path, []byte(body))
+		return idx.Lowerer(nil)(path)
+	}
+	assertDiscovered := func(t *testing.T, files map[string]string, rule string) {
+		t.Helper()
+		r := lossScan(t, nil, files)
+		if r.Run.Tests != 1 {
+			t.Fatalf("expected 1 discovered test, got %d (warnings=%v)", r.Run.Tests, r.Run.Warnings)
+		}
+		if hasRule(r, rule) {
+			t.Fatalf("expected %s not to fire while limitation holds; if lowering was added, move this pair into rules/origins.yaml and update construct conformance", rule)
+		}
+	}
+
+	wildcardProbes := []struct {
+		name    string
+		path    string
+		probe   string
+		control string
 	}{
 		{
-			name: "T610 rb RSpec have_received.with chain unmodeled",
-			rule: "T610",
-			files: map[string]string{
-				"wild_spec.rb": "RSpec.describe 'wild' do\n  it 'any' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with(anything, anything)\n  end\nend\n",
-			},
+			name:    "T610 rb RSpec have_received.with chain unmodeled",
+			path:    "wild_spec.rb",
+			probe:   "RSpec.describe 'wild' do\n  it 'any' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with(anything, anything)\n  end\nend\n",
+			control: "RSpec.describe 'wild' do\n  it 'concrete' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with('a', anything)\n  end\nend\n",
 		},
 		{
-			name: "T610 php PHPUnit expects-method-with fluent chain unmodeled",
-			rule: "T610",
-			files: map[string]string{
-				"WildTest.php": "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testAny(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());\n  }\n}\n",
-			},
+			name:    "T610 php PHPUnit expects-method-with fluent chain unmodeled",
+			path:    "WildTest.php",
+			probe:   "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testAny(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());\n  }\n}\n",
+			control: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testConcrete(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with('a', $this->anything());\n  }\n}\n",
 		},
 		{
-			name: "T610 cs Moq Verify lambda matcher unmodeled",
-			rule: "T610",
-			files: map[string]string{
-				"WildTests.cs": "using Moq;\nusing Xunit;\npublic class WildTests {\n  [Fact] public void Any() {\n    var store = new Mock<IStore>();\n    store.Object.Put(\"a\", 1);\n    store.Verify(s => s.Put(It.IsAny<string>(), It.IsAny<int>()));\n  }\n}\n",
-			},
+			name:    "T610 cs Moq Verify lambda matcher unmodeled",
+			path:    "WildTests.cs",
+			probe:   "using Moq;\nusing Xunit;\npublic class WildTests {\n  [Fact] public void Any() {\n    var store = new Mock<IStore>();\n    store.Object.Put(\"a\", 1);\n    store.Verify(s => s.Put(It.IsAny<string>(), It.IsAny<int>()));\n  }\n}\n",
+			control: "using Moq;\nusing Xunit;\npublic class WildTests {\n  [Fact] public void Concrete() {\n    var store = new Mock<IStore>();\n    store.Object.Put(\"a\", 1);\n    store.Verify(s => s.Put(\"a\", It.IsAny<int>()));\n  }\n}\n",
 		},
 		{
-			name: "T610 cpp GMock EXPECT_CALL macro unmodeled",
-			rule: "T610",
-			files: map[string]string{
-				"wild_test.cc": "#include <gmock/gmock.h>\n#include <gtest/gtest.h>\nTEST(WildSuite, Any) {\n  MockStore store;\n  EXPECT_CALL(store, put(testing::_, testing::_));\n}\n",
-			},
-		},
-		{
-			name: "T627 js expect-toThrow callback not a block_region",
-			rule: "T627",
-			files: map[string]string{
-				"ef.test.js": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
-			},
-		},
-		{
-			name: "T627 ts expect-toThrow callback not a block_region",
-			rule: "T627",
-			files: map[string]string{
-				"ef.test.ts": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
-			},
-		},
-		{
-			name: "T627 tsx expect-toThrow callback not a block_region",
-			rule: "T627",
-			files: map[string]string{
-				"ef.test.tsx": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
-			},
-		},
-		{
-			name: "T627 rs should_panic attribute not a block_region",
-			rule: "T627",
-			files: map[string]string{
-				"ef_test.rs": "fn parse_cfg(x: &str) -> i32 { panic!(\"cfg\") }\nfn work(x: i32) { panic!(\"work\") }\n#[test]\n#[should_panic(expected = \"work\")]\nfn multi() {\n    let cfg = parse_cfg(\"x\");\n    work(cfg);\n}\n",
-			},
+			name:    "T610 cpp GMock EXPECT_CALL macro unmodeled",
+			path:    "wild_test.cc",
+			probe:   "#include <gmock/gmock.h>\n#include <gtest/gtest.h>\nTEST(WildSuite, Any) {\n  MockStore store;\n  EXPECT_CALL(store, put(testing::_, testing::_));\n}\n",
+			control: "#include <gmock/gmock.h>\n#include <gtest/gtest.h>\nTEST(WildSuite, Concrete) {\n  MockStore store;\n  EXPECT_CALL(store, put(\"a\", testing::_));\n}\n",
 		},
 	}
-	for _, tc := range probes {
+	for _, tc := range wildcardProbes {
 		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, tc.files)
-			if hasRule(r, tc.rule) {
-				t.Fatalf("expected %s to remain unsupported on %s; if lowering was added, move this probe into rules/origins.yaml and update construct conformance", tc.rule, tc.name)
+			tests := lowerProbe(t, tc.path, tc.probe)
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 lowered test in %s, got %d", tc.path, len(tests))
 			}
+			for _, c := range tests[0].Checks {
+				if c.Kind == "interaction" {
+					for _, op := range c.Operands {
+						if op != nil && op.Wildcard {
+							t.Fatalf("wildcard operand is now bound to interaction check on %s; promote to rules/origins.yaml", tc.path)
+						}
+					}
+				}
+			}
+			assertDiscovered(t, map[string]string{tc.path: tc.probe}, "T610")
+			assertDiscovered(t, map[string]string{tc.path: tc.control}, "T610")
+		})
+	}
+
+	blockProbes := []struct {
+		name        string
+		path        string
+		wantVariant string
+		probe       string
+		control     string
+	}{
+		{
+			name:        "T627 js expect-toThrow callback lowers as closure region",
+			path:        "ef.test.js",
+			wantVariant: "closure",
+			probe:       "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			control:     "test('single', () => {\n  const cfg = parseCfg('x');\n  expect(() => work(cfg)).toThrow(RangeError);\n});\n",
+		},
+		{
+			name:        "T627 ts expect-toThrow callback lowers as closure region",
+			path:        "ef.test.ts",
+			wantVariant: "closure",
+			probe:       "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			control:     "test('single', () => {\n  const cfg = parseCfg('x');\n  expect(() => work(cfg)).toThrow(RangeError);\n});\n",
+		},
+		{
+			name:        "T627 tsx expect-toThrow callback lowers as closure region",
+			path:        "ef.test.tsx",
+			wantVariant: "closure",
+			probe:       "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			control:     "test('single', () => {\n  const cfg = parseCfg('x');\n  expect(() => work(cfg)).toThrow(RangeError);\n});\n",
+		},
+		{
+			name:        "T627 rs should_panic lowers as attribute region",
+			path:        "ef_test.rs",
+			wantVariant: "attribute",
+			probe:       "fn parse_cfg(x: &str) -> i32 { panic!(\"cfg\") }\nfn work(x: i32) { panic!(\"work\") }\n#[test]\n#[should_panic(expected = \"work\")]\nfn multi() {\n    let cfg = parse_cfg(\"x\");\n    work(cfg);\n}\n",
+			control:     "fn work(x: i32) { panic!(\"work\") }\n#[test]\n#[should_panic(expected = \"work\")]\nfn single() {\n    work(1);\n}\n",
+		},
+	}
+	for _, tc := range blockProbes {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := lowerProbe(t, tc.path, tc.probe)
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 lowered test in %s, got %d", tc.path, len(tests))
+			}
+			sawExpectedVariant := false
+			for _, reg := range tests[0].Regions {
+				if reg.Kind == "expected_failure" {
+					if reg.Variant == "block" {
+						t.Fatalf("expected_failure region now lowers as block on %s; promote to rules/origins.yaml", tc.path)
+					}
+					if reg.Variant == tc.wantVariant {
+						sawExpectedVariant = true
+					}
+				}
+			}
+			if !sawExpectedVariant {
+				t.Fatalf("expected an expected_failure region with variant %q in %s, got %+v", tc.wantVariant, tc.path, tests[0].Regions)
+			}
+			assertDiscovered(t, map[string]string{tc.path: tc.probe}, "T627")
+			assertDiscovered(t, map[string]string{tc.path: tc.control}, "T627")
 		})
 	}
 }

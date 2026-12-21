@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -139,5 +140,37 @@ rules:
 				}
 			}
 		})
+	}
+}
+
+func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
+	reg := Registry()
+	conventions := frameworks.Builtin()
+	surfaces := graph.SurfacesWith(conventions)
+	if len(surfaces) == 0 {
+		t.Fatal("expected non-empty surfaces")
+	}
+	constructs := graph.EvaluateConstructConformance(conventions)
+	seenKeys := map[string]bool{}
+	for _, b := range narrowConstructBindings {
+		if seenKeys[b.key] {
+			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
+		}
+		seenKeys[b.key] = true
+		if b.key != "field:parameters" {
+			base, _, _ := strings.Cut(b.key, ":")
+			if _, ok := reg.Facts[base]; !ok {
+				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)
+			}
+			if _, ok := reg.FactDocs[base]; !ok {
+				t.Errorf("narrowConstructBindings key %q references undocumented fact %q", b.key, base)
+			}
+		}
+		if _, ok := surfaces[0].Capabilities[b.parentCap]; !ok {
+			t.Errorf("narrowConstructBindings key %q references unknown parent capability %q", b.key, b.parentCap)
+		}
+		if _, ok := constructs[b.construct]; !ok {
+			t.Errorf("narrowConstructBindings key %q references unknown construct %q", b.key, b.construct)
+		}
 	}
 }
