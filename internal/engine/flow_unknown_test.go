@@ -498,3 +498,39 @@ func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyReachAndPropertyKeyIndependence(t *testing.T) {
+	// An empty-reach CallExtent unknown cannot touch an unrelated value, even if
+	// that value has an unknown dependency of its own.
+	uEmpty := &graph.Unknown{Reason: "empty reach call", Extent: graph.CallExtent}
+	unkDep := &graph.Value{Kind: "", Raw: "<jsx/>", Unknown: true}
+	target := &graph.Value{Kind: "call", Name: "render", Deps: []*graph.Value{unkDep}}
+	r, unc, bnd := uEmpty.ReachesDetail(target)
+	if r || unc || bnd {
+		t.Fatalf("empty-reach unknown must not report reach or uncertainty: reached=%v uncertain=%v bounded=%v", r, unc, bnd)
+	}
+
+	// Parsed JS/TS call with static object-literal property keys must not leak
+	// Unknown onto an independent binding.
+	src := `test('obj_keys', () => {
+  setup({ configFile: false, logLevel: 'silent' });
+  const output = readFile('out.js');
+  expect(output).toContain('a');
+});
+`
+	_, test := traceTest(t, "obj_keys.test.ts", src)
+	var out *graph.Value
+	for _, v := range test.Values {
+		if v.Kind == "call" && v.Name == "readFile" {
+			out = v
+			break
+		}
+	}
+	if out == nil {
+		t.Fatalf("missing readFile value")
+	}
+	reached, uncertain := test.ReachedState(out)
+	if reached || uncertain {
+		t.Fatalf("static object-literal keys must not leak uncertainty to independent output: reached=%v uncertain=%v", reached, uncertain)
+	}
+}

@@ -619,7 +619,7 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 // either backward walk), and traversal bound exhaustion (4096 nodes). Immutable
 // literals are never reached.
 func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
-	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) {
+	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
 		return false, false, false
 	}
 	if literal(v) {

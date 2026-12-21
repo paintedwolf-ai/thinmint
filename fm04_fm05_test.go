@@ -737,3 +737,104 @@ def test_clean_consumer():
 		t.Fatalf("expected thinmint facts to attribute opaque_check (line 5) unknown to Operation compute, entities=%+v", frep.Entities)
 	}
 }
+
+func TestFM05CapturedWriteVsStableRepeatedCheck(t *testing.T) {
+	csSrc := `using System;
+using Shouldly;
+using Xunit;
+
+public class CapturedStateTests {
+    [Fact]
+    public void StableRepeatedLiteral() {
+        int count = 0;
+        count.ShouldBe(0);
+        count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void WriteToOtherBindingLeavesSubjectStable() {
+        int count = 0;
+        int other = 0;
+        Action bump = () => other++;
+        Trigger(bump);
+        count.ShouldBe(0);
+        count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void EscapingCallbackMutatesCapturedSubject() {
+        int count = 0;
+        Action bump = () => count++;
+        Trigger(bump);
+        count.ShouldBe(0);
+        Trigger(bump);
+        count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void DirectCallCallbackMutatesCapturedSubject() {
+        int count = 0;
+        Register(() => count++);
+        Trigger();
+        count.ShouldBe(0);
+        count.ShouldBe(0);
+    }
+}
+`
+	tsAmbiguous := `test('genuine_alias_ambiguity', () => {
+  const client = makeClient();
+  touch(client);
+  const markup = render(<Provider value={client} />);
+  expect(markup).toContain('a');
+  expect(markup).toContain('b');
+});
+
+test('independent_object_literal_options', () => {
+  build({ configFile: false, logLevel: 'silent' });
+  const output = readOutput('dist/entry.js');
+  expect(output).toContain('alpha');
+  expect(output).toContain('beta');
+});
+`
+	initFactTestRepo(t, map[string]string{
+		"CapturedStateTests.cs": csSrc,
+		"ambiguity.test.tsx":    tsAmbiguous,
+	})
+
+	rep, err := engine.Scan(bundledPlan(t), engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasRule := func(testSubstr, ruleID string) bool {
+		for _, g := range rep.Groups {
+			if !strings.Contains(g.Test, testSubstr) {
+				continue
+			}
+			for _, f := range g.Findings {
+				if f.Rule.ID == ruleID {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	if !hasRule("StableRepeatedLiteral", "T631") {
+		t.Fatalf("expected T631 on unmutated repeated literal check; groups=%+v", rep.Groups)
+	}
+	if !hasRule("WriteToOtherBindingLeavesSubjectStable", "T631") {
+		t.Fatalf("expected T631 when escaping callback mutates a different binding; groups=%+v", rep.Groups)
+	}
+	if hasRule("EscapingCallbackMutatesCapturedSubject", "T631") {
+		t.Fatalf("T631 must be withheld when an escaping callback mutates the captured subject")
+	}
+	if hasRule("DirectCallCallbackMutatesCapturedSubject", "T631") {
+		t.Fatalf("T631 must be withheld when a callback argument mutates the captured subject")
+	}
+	if hasRule("genuine_alias_ambiguity", "T690") {
+		t.Fatalf("T690 must be withheld when the checked result depends on an unmodeled JSX expression alongside a non-empty unknown call")
+	}
+	if !hasRule("independent_object_literal_options", "T690") {
+		t.Fatalf("expected T690 when an earlier unresolved call only passes static object-literal keys unrelated to output; groups=%+v", rep.Groups)
+	}
+}

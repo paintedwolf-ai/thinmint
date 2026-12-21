@@ -201,15 +201,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		// A captured write can happen after an arbitrary call or suspension.
 		if u.test {
 			for _, arg := range unpack(r) {
-				traverse(arg, func(c *node) bool {
-					switch kind(c) {
-					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement":
-						if c.NamedChildCount() > 0 {
-							add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
-						}
-					}
-					return true
-				})
+				b.invalidateCapturedWrites(arg, add)
 			}
 		}
 		if u.test && b.usedLocals != nil && r != nil && isClosureLiteral(r) {
@@ -789,6 +781,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					break
 				}
 			}
+			if u.test {
+				b.invalidateClosureWrites(n, add)
+			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
@@ -811,6 +806,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e = mockEv
 				break
 			}
+		}
+		if u.test {
+			b.invalidateClosureWrites(n, add)
 		}
 		e.op = "eval"
 		e.args = []term{b.term(n, 0)}
@@ -1056,4 +1054,36 @@ func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
 		tail = []event{{at: arms[i].at, op: "if", args: []term{arms[i].guard}, body: arms[i].body, other: tail}}
 	}
 	return append(events, tail...)
+}
+
+func (b *builder) invalidateCapturedWrites(root *node, add func(event)) {
+	traverse(root, func(c *node) bool {
+		switch kind(c) {
+		case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
+			if c.NamedChildCount() > 0 {
+				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
+			}
+		case "postfix_unary_expression":
+			txt := strings.TrimSpace(b.text(c))
+			if (strings.HasSuffix(txt, "++") || strings.HasSuffix(txt, "--")) && c.NamedChildCount() > 0 {
+				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
+			}
+		case "prefix_unary_expression":
+			txt := strings.TrimSpace(b.text(c))
+			if (strings.HasPrefix(txt, "++") || strings.HasPrefix(txt, "--")) && c.NamedChildCount() > 0 {
+				add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
+			}
+		}
+		return true
+	})
+}
+
+func (b *builder) invalidateClosureWrites(call *node, add func(event)) {
+	traverse(call, func(c *node) bool {
+		if isClosureLiteral(c) || kind(c) == "lambda_expression" || kind(c) == "anonymous_method_expression" || kind(c) == "anonymous_function" || kind(c) == "do_block" {
+			b.invalidateCapturedWrites(c, add)
+			return false
+		}
+		return true
+	})
 }
