@@ -199,6 +199,24 @@ def test_py_control_dynamic():
     actual = compute()
     assert actual
 `
+	phpSrc := `<?php
+
+test('pest true toBeTrue', function (): void {
+    expect(true)->toBeTrue();
+});
+
+test('pest false not() toBeTrue', function (): void {
+    expect(false)->not()->toBeTrue();
+});
+
+test('pest control true not() toBeTrue', function (): void {
+    expect(true)->not()->toBeTrue();
+});
+
+test('pest control false not() toBeFalse', function (): void {
+    expect(false)->not()->toBeFalse();
+});
+`
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -217,10 +235,14 @@ def test_py_control_dynamic():
 	if err := os.MkdirAll(filepath.Join(dir, "spec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{
-		"spec/truthy_spec.rb": rubySrc,
-		"truthy.test.js":      jsSrc,
-		"test_truthy.py":      pySrc,
+		"spec/truthy_spec.rb":  rubySrc,
+		"truthy.test.js":       jsSrc,
+		"test_truthy.py":       pySrc,
+		"tests/TruthyTest.php": phpSrc,
 	}
 	var idx graph.Index
 	tracked := map[string]bool{}
@@ -274,6 +296,8 @@ def test_py_control_dynamic():
 		{"js false toBeFalsy", "truthy.test.js", 6},
 		{"test_py_true", "test_truthy.py", 2},
 		{"test_py_not_false", "test_truthy.py", 5},
+		{"pest true toBeTrue", "tests/TruthyTest.php", 4},
+		{"pest false not() toBeTrue", "tests/TruthyTest.php", 8},
 	}
 	controls := []string{
 		"control false be_truthy",
@@ -290,6 +314,8 @@ def test_py_control_dynamic():
 		"js control dynamic toBeTruthy",
 		"test_py_control_false",
 		"test_py_control_dynamic",
+		"pest control true not() toBeTrue",
+		"pest control false not() toBeFalse",
 	}
 	wantTotal := len(positives) + len(controls)
 	if rep.Run.Tests != wantTotal {
