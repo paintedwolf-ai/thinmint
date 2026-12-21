@@ -3,18 +3,18 @@
 **What could go wrong and still pass your tests?** thinmint finds weak checks and shows how a change can weaken an existing test.
 
 ```python
-def test_mask_card_number():
-    masked = mask_card_number("4111111111111111")
-    assert (masked == "************1111", "Card number exposed")
+def test_guest_cannot_delete_project(guest_client):
+    response = guest_client.delete("/projects/42")
+    assert (response.status_code == 403, "Expected forbidden")
 ```
 
-Even if the full card number comes back, this assertion passes. The parentheses and comma create a nonempty tuple, which Python treats as true even when the comparison is false. thinmint flags the assertion as high severity (T405). Remove the parentheses so Python checks the comparison and uses the message on failure.
+Even a `200 OK` response passes this test. Python sees a nonempty tuple, which is always truthy, even when its first element is `False`. thinmint flags this as a high-severity finding (T405). Remove the parentheses so Python checks the status code and uses the message on failure.
 
 ```python
-assert masked == "************1111", "Card number exposed"
+assert response.status_code == 403, "Expected forbidden"
 ```
 
-thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
 Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
