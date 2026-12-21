@@ -433,8 +433,8 @@ test("awaited resolves", async () => {
 	if rebind == nil || len(rebind.Checks) != 1 || !rebind.IsUnsettled(rebind.Checks[0]) {
 		t.Fatalf("sync thenable before later promise rebind: expected only the later promise check to be detached, got %+v", rebind)
 	}
-	if rebind.Checks[0].Span.Line != 26 {
-		t.Fatalf("sync thenable before later promise rebind: detached check on line %d, want line 26", rebind.Checks[0].Span.Line)
+	if rebind.Checks[0].Span.Line != 25 {
+		t.Fatalf("sync thenable before later promise rebind: detached check on line %d, want line 25", rebind.Checks[0].Span.Line)
 	}
 	awaited := webByName["awaited resolves"]
 	if awaited == nil || len(awaited.Checks) != 1 || awaited.IsUnsettled(awaited.Checks[0]) {
