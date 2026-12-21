@@ -724,6 +724,299 @@ rules:
                 assert False
             except AssertionError:
                 raise
+  - name: js_match
+    surface: js
+    expect: match
+    span: catch.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.js: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      catch.test.js: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: catch.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.ts: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      catch.test.ts: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: catch.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.tsx: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      catch.test.tsx: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: CatchTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CatchTest {
+          @Test void swallow() {
+            try {
+              assertEquals(1, compute());
+            } catch (Throwable e) {}
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      CatchTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CatchTest {
+          @Test void rethrow() {
+            try {
+              assertEquals(1, compute());
+            } catch (Throwable e) {
+              throw e;
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: CatchTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CatchTest {
+          @Test fun swallow() {
+            try {
+              assertEquals(1, compute())
+            } catch (e: Throwable) {}
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      CatchTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CatchTest {
+          @Test fun rethrow() {
+            try {
+              assertEquals(1, compute())
+            } catch (e: Throwable) {
+              throw e
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CatchTests.cs:4
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTests.cs: |
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void Swallow() {
+            try {
+              Assert.Equal(1, compute());
+            } catch (System.Exception) {}
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void Rethrow() {
+            try {
+              Assert.Equal(1, compute());
+            } catch (System.Exception) {
+              throw;
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: catch_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch_spec.rb: |
+        RSpec.describe 'catch' do
+          it 'swallow' do
+            begin
+              expect(compute()).to eq(1)
+            rescue Exception
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      catch_spec.rb: |
+        RSpec.describe 'catch' do
+          it 'rethrow' do
+            begin
+              expect(compute()).to eq(1)
+            rescue Exception => e
+              raise e
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: CatchTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CatchTest extends TestCase {
+          public function testSwallow(): void {
+            try {
+              $this->assertEquals(1, compute());
+            } catch (\Throwable $e) {}
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      CatchTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CatchTest extends TestCase {
+          public function testRethrow(): void {
+            try {
+              $this->assertEquals(1, compute());
+            } catch (\Throwable $e) {
+              throw $e;
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: CatchTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTests.swift: |
+        import XCTest
+        final class CatchTests: XCTestCase {
+          func testSwallow() {
+            do {
+              XCTAssertEqual(compute(), 1)
+            } catch {}
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CatchTests.swift: |
+        import XCTest
+        final class CatchTests: XCTestCase {
+          func testRethrow() throws {
+            do {
+              XCTAssertEqual(compute(), 1)
+            } catch {
+              throw error
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: catch_test.cc:3
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CatchSuite, Swallow) {
+          try {
+            EXPECT_EQ(compute(), 1);
+          } catch (...) {}
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      catch_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CatchSuite, Rethrow) {
+          try {
+            EXPECT_EQ(compute(), 1);
+          } catch (...) {
+            throw;
+          }
+        }
 - id: T409
   title: Check runs on no successful path
   scope: test
@@ -1071,6 +1364,140 @@ rules:
           fn(1);
           expect(fn).toHaveBeenCalledWith(1);
         });
+  - name: js_match
+    surface: js
+    expect: match
+    span: w.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
+    files:
+      w.test.js: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      w.test.js: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: w.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
+    files:
+      w.test.tsx: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      w.test.tsx: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: WildTest.java:7
+    witness_type: "paired_slice"
+    witness_value: "verify(store).put(anyString())"
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void wild() {
+            var store = mock(Store.class);
+            store.put("a");
+            verify(store).put(anyString());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void concrete() {
+            var store = mock(Store.class);
+            verify(store).put("a");
+          }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void unresolvedCall() {
+            var store = mock(Store.class);
+            store.put("a");
+            verify(store).put("a");
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: WildTest.kt:7
+    witness_type: "paired_slice"
+    witness_value: "verify(store).put(anyString())"
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun wild() {
+            val store = mock(Store::class.java)
+            store.put("a")
+            verify(store).put(anyString())
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun concrete() {
+            val store = mock(Store::class.java)
+            verify(store).put("a")
+          }
+        }
+  - name: kt_unknown
+    surface: kt
+    expect: unknown
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun unresolvedCall() {
+            val store = mock(Store::class.java)
+            store.put("a")
+            verify(store).put("a")
+          }
+        }
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
