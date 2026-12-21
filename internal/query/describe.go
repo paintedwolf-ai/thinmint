@@ -202,69 +202,6 @@ func (p *Plan) RuleSupportedSurfaces(id string, allSurfaces []string, factSurfac
 	return slices.Sorted(maps.Keys(eval(root)))
 }
 
-// RulePositiveFacts returns the sorted native facts necessarily required in
-// positive polarity to satisfy rule id (conjunctions take the union;
-// disjunctions take the intersection; negations and universal quantifiers
-// require none).
-func (p *Plan) RulePositiveFacts(id string) []string {
-	root := p.rules[id]
-	if root == nil {
-		return nil
-	}
-	visiting := map[string]bool{}
-	var req func(*expression) map[string]bool
-	req = func(e *expression) map[string]bool {
-		if e == nil {
-			return nil
-		}
-		switch e.op {
-		case "not", "none", "every":
-			return nil
-		case "fact":
-			return map[string]bool{e.name: true}
-		case "call":
-			if visiting[e.name] {
-				return nil
-			}
-			visiting[e.name] = true
-			out := req(p.predicates[e.name])
-			delete(visiting, e.name)
-			return out
-		case "select", "exists":
-			if len(e.args) > 1 {
-				return req(e.args[1])
-			}
-			return nil
-		case "any":
-			if len(e.args) == 0 {
-				return nil
-			}
-			common := req(e.args[0])
-			for _, a := range e.args[1:] {
-				if len(common) == 0 {
-					return nil
-				}
-				branch := req(a)
-				for k := range common {
-					if !branch[k] {
-						delete(common, k)
-					}
-				}
-			}
-			return common
-		default:
-			out := map[string]bool{}
-			for _, a := range e.args {
-				for k := range req(a) {
-					out[k] = true
-				}
-			}
-			return out
-		}
-	}
-	return slices.Sorted(maps.Keys(req(root)))
-}
-
 // RuleFacts returns the sorted native facts transitively required by rule id.
 func (p *Plan) RuleFacts(id string) []string {
 	root := p.rules[id]

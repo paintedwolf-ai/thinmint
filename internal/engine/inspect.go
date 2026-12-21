@@ -1562,23 +1562,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  detail,
 				})
 			}
-			caps, ok := surfaceCaps[ex.Surface]
-			if !ok {
+			if _, ok := surfaceCaps[ex.Surface]; !ok {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-			if ex.Expect == "match" {
-				unsupported := false
-				for _, capID := range slices.Sorted(mapsKeys(reqCaps)) {
-					if st, ok := caps[capID]; ok && !st.Supported {
-						fail("unsupported_surface", fmt.Sprintf("surface %q lacks capability %q: %s", ex.Surface, capID, st.Reason))
-						unsupported = true
-						break
-					}
-				}
-				if unsupported {
-					continue
-				}
+			if ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
+				fail("unsupported_surface", fmt.Sprintf("surface %q is not supported for rule %s", ex.Surface, rule.ID))
+				continue
 			}
 
 			parseFiles := func(raw map[string]string) (*graph.Index, map[string]bool, []string, bool) {
