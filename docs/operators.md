@@ -38,6 +38,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
+- `CandidateKind(empty, zero, false, different_constant, argument_echo)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
@@ -63,6 +64,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `accepts_observation(Observation, ObservationSubstitute)` — All checks in the observation group still pass under the named substitute. (unknown when: observation checks cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_pair(CasePair, PairSubstitute)` — Pair of test cases still passes when outputs are constant or swapped. (unknown when: pair constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `admits(Observation, CandidateKind)` — All modeled checks on the isolated observation accept a typed candidate from the named generator. (unknown when: observation is not isolated, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, or any path is unknown) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `ambient(Value)` — Value reads an ambient environment variable or platform flag. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
