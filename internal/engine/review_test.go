@@ -36,18 +36,18 @@ func TestReviewRespectsEvaluatedIdentity(t *testing.T) {
 }
 
 func TestSettledFactThreeValued(t *testing.T) {
-	w := &world{test: &graph.Test{}}
+	a := newArena()
 	joined := &graph.Region{Kind: "detached", Settled: true}
 	unsettled := &graph.Region{Kind: "detached", Settled: false}
 	uncertain := &graph.Region{Kind: "detached", Settled: false, SettledUnknown: true}
 
-	if got := w.Fact("settled", joined); got != query.True {
+	if got := a.fact("settled", []any{joined}); got != query.True {
 		t.Fatalf("settled(joined) = %v, want True", got)
 	}
-	if got := w.Fact("settled", unsettled); got != query.False {
+	if got := a.fact("settled", []any{unsettled}); got != query.False {
 		t.Fatalf("settled(unsettled) = %v, want False", got)
 	}
-	if got := w.Fact("settled", uncertain); got != query.Unknown {
+	if got := a.fact("settled", []any{uncertain}); got != query.Unknown {
 		t.Fatalf("settled(uncertain) = %v, want Unknown", got)
 	}
 
@@ -88,10 +88,8 @@ func TestSettledFactThreeValued(t *testing.T) {
 	}
 	evalOne := func(r *graph.Region) (pos, neg bool) {
 		gt := &graph.Test{Regions: []*graph.Region{r}}
-		w := &world{test: gt}
-		res := plan.Eval("test", map[string]any{"test": gt}, func(name string, args []any) query.Truth {
-			return w.Fact(name, args...)
-		})
+		ar := newArena()
+		res := plan.Eval("test", map[string]any{"test": ar.wrap(gt)}, ar.fact)
 		for _, m := range res.Matches {
 			if m.Rule.ID == "P_POS" {
 				pos = true
