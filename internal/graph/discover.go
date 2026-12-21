@@ -125,7 +125,7 @@ func (s source) discover(root *node) []unit {
 			if kind(n) == "call" && rubyIsSetupOrLetCall(s, n) {
 				return false
 			}
-			if role := s.webRole(field(n, "function"), 0); role == "setup" || role == "teardown" {
+			if role := (webBindingIndex{s}).role(field(n, "function"), 0); role == "setup" || role == "teardown" {
 				return false
 			}
 		}

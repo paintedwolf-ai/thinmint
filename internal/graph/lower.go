@@ -256,7 +256,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		e.args = b.terms(unpack(r), 0)
 		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
-			if b.webRole(field(r, "function"), 0) == "render" && len(e.names) == 1 {
+			if (webBindingIndex{b.source}).role(field(r, "function"), 0) == "render" && len(e.names) == 1 {
 				add(e)
 				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(l, 0)}})
 				return events
@@ -265,19 +265,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(match)
 			}
 		}
-		typ := strings.TrimSpace(strings.TrimPrefix(b.text(field(n, "type")), ":"))
-		if len(e.args) == 0 && kind(n) == "var_spec" && typ != "" && len(e.names) > 0 {
-			ctor := strings.TrimPrefix(typ, "*")
-			e.args = []term{{at: at, kind: "object", raw: b.text(n), ctorType: ctor}}
-		}
-		if len(e.args) == 1 && kind(n) == "let_declaration" && typ != "" && e.args[0].ctorType == "" {
-			if e.args[0].name == "Default::default" || e.args[0].kind == "collection" {
-				e.args[0].ctorType = typ
-			}
-		}
-		if len(e.args) == 1 && (typ == "string" || typ == "str" || typ == "String") {
-			e.args[0].typ = "text"
-		}
+		annotateDeclaredType(b.source, n, at, &e)
 	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif":
 		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
 		if cons == nil {
@@ -711,7 +699,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
-			if b.webRole(fn, 0) == "render" {
+			if (webBindingIndex{b.source}).role(fn, 0) == "render" {
 				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(n, 0)}})
 				return events
 			}
@@ -742,7 +730,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		entry, _ := b.named(u, name)
 		if entry.Effect == fw.Output && b.bindings != nil && b.bindings.web != nil && kind(fn) == "member_expression" {
 			if obj := field(fn, "object"); kind(obj) == "identifier" {
-				if _, _, shadowed := b.webLookup(obj); shadowed {
+				if _, _, shadowed := (webBindingIndex{b.source}).lookup(obj); shadowed {
 					entry = fw.Entry{}
 				}
 			}
@@ -857,4 +845,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	}
 	add(e)
 	return events
+}
+
+func annotateDeclaredType(s source, n *node, at Span, e *event) {
+	typNode := field(n, "type")
+	if typNode == nil && (kind(n) == "variable_declarator" || kind(n) == "init_declarator") && n.Parent() != nil {
+		typNode = field(n.Parent(), "type")
+	}
+	typ := strings.TrimSpace(strings.TrimPrefix(s.text(typNode), ":"))
+	if len(e.args) == 0 && kind(n) == "var_spec" && typ != "" && len(e.names) > 0 {
+		ctor := strings.TrimPrefix(typ, "*")
+		e.args = []term{{at: at, kind: "object", raw: s.text(n), ctorType: ctor}}
+	}
+	if len(e.args) == 1 && kind(n) == "let_declaration" && typ != "" && e.args[0].ctorType == "" {
+		if e.args[0].name == "Default::default" || e.args[0].kind == "collection" {
+			e.args[0].ctorType = typ
+		}
+	}
+	if len(e.args) == 1 && typ != "" && s.adapter.stdType != nil {
+		if sk := s.adapter.stdType(s, n, typ); sk != StdNone {
+			e.args[0].stdKind = sk
+		}
+	}
 }

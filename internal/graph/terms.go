@@ -125,6 +125,9 @@ func (s source) term(n *node, d int) term {
 			t.ctorType = s.text(n.NamedChild(0))
 			t.args = s.terms(phpCallArgs(n), d+1)
 		}
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "implicit_object_creation_expression":
 		t.kind = "call"
 		t.name = "new"
@@ -262,6 +265,9 @@ func (s source) term(n *node, d int) term {
 					t.args[0].raw = s.targetReceiver
 				}
 			}
+		}
+		if s.adapter.normalizeMember != nil {
+			s.adapter.normalizeMember(s, n, &t)
 		}
 	case "navigation_expression":
 		if target := field(n, "target"); target != nil {
@@ -513,6 +519,9 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(field(n, "constructor"))
 		t.ctorType = t.name
 		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if fn == nil && n.NamedChildCount() >= 2 && kind(n.NamedChild(1)) == "call_suffix" {
@@ -859,15 +868,6 @@ func unquoteSimpleString(raw string) (string, bool) {
 	return body, true
 }
 
-func isNonZeroNumber(raw string) bool {
-	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
-	if s == "" {
-		return false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	return err == nil && f != 0
-}
-
 // Separate conjuncts only when every operand must hold for success.
 // A failure on (A || B) requires both !A and !B to pass.
 func (s source) predicates(n *node, neg bool, add func(event)) {
@@ -889,13 +889,4 @@ func (s source) predicates(n *node, neg bool, add func(event)) {
 		return
 	}
 	add(s.predicate(n, neg))
-}
-
-func exprOperatorText(s source, n *node) string {
-	for _, key := range []string{"operator", "op", "operation"} {
-		if text := s.text(field(n, key)); text != "" {
-			return text
-		}
-	}
-	return ""
 }

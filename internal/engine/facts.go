@@ -475,6 +475,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "member_call":
 		return truth(v.MemberCall)
 	case "size":
+		if v.SizeKind == graph.SizeUnknown {
+			return query.Unknown
+		}
 		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == "bool")
@@ -489,6 +492,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "nullable_lookup":
+		if v.LookupKind == graph.LookupUnknown {
+			return query.Unknown
+		}
 		return truth(graph.NullableLookup(v))
 	case "collection":
 		return truth(v.Kind == "collection")
