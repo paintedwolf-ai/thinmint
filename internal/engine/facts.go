@@ -311,8 +311,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.False
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
-		case "check_variant":
-			return truth(v.Variant == x[1].(string))
 		case "implies":
 			return implies(v, other.(*graph.Check))
 		case "lost_oracle":
