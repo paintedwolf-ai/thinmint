@@ -1,35 +1,49 @@
-package graph
+// Package settlement isolates language-specific asynchronous settlement
+// tracking (web promise recognition, Go sync binding and closed-set use
+// auditing, and Go goroutine completion ordering) from the general graph
+// builder.
+package settlement
 
 import (
 	"maps"
 	"slices"
+
+	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// webPromiseTracker owns file-level stable async declarations and per-test
+// ThenCallback identifies a callback argument and its body node on an
+// unreturned/unawaited promise .then/.catch/.finally call.
+type ThenCallback struct {
+	Arg  *sitter.Node
+	Body *sitter.Node
+}
+
+// WebPromiseTracker owns file-level stable async declarations and per-test
 // lexical promise bindings used to distinguish proven promise chains from
 // synchronous custom thenables.
-type webPromiseTracker struct {
-	src             source
+type WebPromiseTracker struct {
+	data            []byte
 	asyncFuncs      map[string]bool
 	shadowedGlobals map[string]bool
 	vars            map[string]bool
 	reassigned      map[string]bool
 }
 
-type webPromiseScope struct {
-	active     bool
+// WebPromiseScope captures lexical promise bindings across a unit or block.
+type WebPromiseScope struct {
+	Active     bool
 	vars       map[string]bool
 	reassigned map[string]bool
 }
 
-// newWebPromiseTracker records only stable direct top-level async function
+// NewWebPromiseTracker records only stable direct top-level async function
 // declarations (const arrow/function expressions or top-level async function
 // declarations that are never reassigned or redeclared in the file) and
 // top-level bindings that shadow Promise or fetch. Nested declarations are
 // never treated as file-wide.
-func newWebPromiseTracker(s source, root *node) *webPromiseTracker {
-	t := &webPromiseTracker{
-		src:             s,
+func NewWebPromiseTracker(data []byte, root *sitter.Node) *WebPromiseTracker {
+	t := &WebPromiseTracker{
+		data:            data,
 		asyncFuncs:      map[string]bool{},
 		shadowedGlobals: map[string]bool{},
 	}
@@ -52,20 +66,20 @@ func newWebPromiseTracker(s source, root *node) *webPromiseTracker {
 		}
 		t.asyncFuncs[name] = true
 	}
-	inspectDecl := func(n *node) {
+	inspectDecl := func(n *sitter.Node) {
 		switch kind(n) {
 		case "function_declaration":
-			name := s.text(field(n, "name"))
-			recordDecl(name, isAsyncNode(s, n))
+			name := nodeText(data, field(n, "name"))
+			recordDecl(name, isAsyncNode(data, n))
 		case "class_declaration":
-			recordDecl(s.text(field(n, "name")), false)
+			recordDecl(nodeText(data, field(n, "name")), false)
 		case "lexical_declaration", "variable_declaration":
 			isConst := false
 			if kind(n) == "lexical_declaration" {
 				if kw := field(n, "kind"); kw != nil {
-					isConst = s.text(kw) == "const"
+					isConst = nodeText(data, kw) == "const"
 				} else if n.ChildCount() > 0 {
-					isConst = s.text(n.Child(0)) == "const"
+					isConst = nodeText(data, n.Child(0)) == "const"
 				}
 			}
 			for _, c := range children(n) {
@@ -76,24 +90,24 @@ func newWebPromiseTracker(s source, root *node) *webPromiseTracker {
 				if kind(nameNode) != "identifier" {
 					continue
 				}
-				name := s.text(nameNode)
+				name := nodeText(data, nameNode)
 				val := field(c, "value")
-				asyncExpr := (kind(val) == "arrow_function" || kind(val) == "function_expression") && isAsyncNode(s, val)
+				asyncExpr := (kind(val) == "arrow_function" || kind(val) == "function_expression") && isAsyncNode(data, val)
 				recordDecl(name, isConst && asyncExpr)
 			}
 		case "import_statement":
-			traverse(n, func(c *node) bool {
+			traverse(n, func(c *sitter.Node) bool {
 				switch kind(c) {
 				case "import_specifier":
 					if alias := field(c, "alias"); alias != nil {
-						recordDecl(s.text(alias), false)
+						recordDecl(nodeText(data, alias), false)
 					} else {
-						recordDecl(s.text(field(c, "name")), false)
+						recordDecl(nodeText(data, field(c, "name")), false)
 					}
 				case "namespace_import", "import_clause":
 					for _, id := range children(c) {
 						if kind(id) == "identifier" {
-							recordDecl(s.text(id), false)
+							recordDecl(nodeText(data, id), false)
 						}
 					}
 				}
@@ -111,11 +125,11 @@ func newWebPromiseTracker(s source, root *node) *webPromiseTracker {
 		inspectDecl(stmt)
 	}
 	if len(t.asyncFuncs) > 0 {
-		traverse(root, func(n *node) bool {
+		traverse(root, func(n *sitter.Node) bool {
 			switch kind(n) {
 			case "assignment_expression", "augmented_assignment_expression":
 				if left := field(n, "left"); kind(left) == "identifier" {
-					unstable[s.text(left)] = true
+					unstable[nodeText(data, left)] = true
 				}
 			}
 			return true
@@ -127,12 +141,12 @@ func newWebPromiseTracker(s source, root *node) *webPromiseTracker {
 	return t
 }
 
-func (t *webPromiseTracker) active() bool {
+func (t *WebPromiseTracker) Active() bool {
 	return t != nil && t.vars != nil
 }
 
-func (t *webPromiseTracker) enterUnit(test bool) webPromiseScope {
-	prev := webPromiseScope{vars: t.vars, reassigned: t.reassigned}
+func (t *WebPromiseTracker) EnterUnit(test bool) WebPromiseScope {
+	prev := WebPromiseScope{vars: t.vars, reassigned: t.reassigned}
 	if test {
 		t.vars = map[string]bool{}
 		t.reassigned = map[string]bool{}
@@ -143,17 +157,17 @@ func (t *webPromiseTracker) enterUnit(test bool) webPromiseScope {
 	return prev
 }
 
-func (t *webPromiseTracker) leaveUnit(prev webPromiseScope) {
+func (t *WebPromiseTracker) LeaveUnit(prev WebPromiseScope) {
 	t.vars = prev.vars
 	t.reassigned = prev.reassigned
 }
 
-func (t *webPromiseTracker) enterBlock() webPromiseScope {
+func (t *WebPromiseTracker) EnterBlock() WebPromiseScope {
 	if t.vars == nil {
-		return webPromiseScope{}
+		return WebPromiseScope{}
 	}
-	prev := webPromiseScope{
-		active:     true,
+	prev := WebPromiseScope{
+		Active:     true,
 		vars:       maps.Clone(t.vars),
 		reassigned: t.reassigned,
 	}
@@ -161,7 +175,7 @@ func (t *webPromiseTracker) enterBlock() webPromiseScope {
 	return prev
 }
 
-func (t *webPromiseTracker) leaveBlock(prev webPromiseScope) {
+func (t *WebPromiseTracker) LeaveBlock(prev WebPromiseScope) {
 	innerReassigned := t.reassigned
 	t.vars = prev.vars
 	t.reassigned = prev.reassigned
@@ -173,19 +187,19 @@ func (t *webPromiseTracker) leaveBlock(prev webPromiseScope) {
 	}
 }
 
-func (t *webPromiseTracker) globalShadowed(u *unit, shadow map[string]bool, name string) bool {
-	return t.shadowedGlobals[name] || shadow[name] || slices.Contains(u.params, name)
+func (t *WebPromiseTracker) globalShadowed(unitParams []string, shadow map[string]bool, name string) bool {
+	return t.shadowedGlobals[name] || shadow[name] || slices.Contains(unitParams, name)
 }
 
-func (t *webPromiseTracker) trackDecl(u *unit, shadow map[string]bool, n *node) {
+func (t *WebPromiseTracker) TrackDecl(unitParams []string, shadow map[string]bool, n *sitter.Node) {
 	switch kind(n) {
 	case "variable_declarator":
 		nameNode := field(n, "name")
 		if kind(nameNode) != "identifier" {
 			return
 		}
-		name := t.src.text(nameNode)
-		if t.isProvenPromise(u, shadow, field(n, "value")) {
+		name := nodeText(t.data, nameNode)
+		if t.IsProvenPromise(unitParams, shadow, field(n, "value")) {
 			t.vars[name] = true
 		} else {
 			delete(t.vars, name)
@@ -195,11 +209,11 @@ func (t *webPromiseTracker) trackDecl(u *unit, shadow map[string]bool, n *node) 
 		if kind(left) != "identifier" {
 			return
 		}
-		name := t.src.text(left)
+		name := nodeText(t.data, left)
 		if t.reassigned != nil {
 			t.reassigned[name] = true
 		}
-		if t.isProvenPromise(u, shadow, field(n, "right")) {
+		if t.IsProvenPromise(unitParams, shadow, field(n, "right")) {
 			t.vars[name] = true
 		} else {
 			delete(t.vars, name)
@@ -207,7 +221,7 @@ func (t *webPromiseTracker) trackDecl(u *unit, shadow map[string]bool, n *node) 
 	}
 }
 
-func (t *webPromiseTracker) isProvenPromise(u *unit, shadow map[string]bool, expr *node) bool {
+func (t *WebPromiseTracker) IsProvenPromise(unitParams []string, shadow map[string]bool, expr *sitter.Node) bool {
 	for kind(expr) == "parenthesized_expression" && expr.NamedChildCount() == 1 {
 		expr = expr.NamedChild(0)
 	}
@@ -217,75 +231,66 @@ func (t *webPromiseTracker) isProvenPromise(u *unit, shadow map[string]bool, exp
 	switch kind(expr) {
 	case "new_expression":
 		ctor := field(expr, "constructor")
-		return kind(ctor) == "identifier" && t.src.text(ctor) == "Promise" && !t.globalShadowed(u, shadow, "Promise")
+		return kind(ctor) == "identifier" && nodeText(t.data, ctor) == "Promise" && !t.globalShadowed(unitParams, shadow, "Promise")
 	case "call_expression":
 		fn := field(expr, "function")
 		switch kind(fn) {
 		case "identifier":
-			name := t.src.text(fn)
-			if name == "fetch" && !t.globalShadowed(u, shadow, "fetch") {
+			name := nodeText(t.data, fn)
+			if name == "fetch" && !t.globalShadowed(unitParams, shadow, "fetch") {
 				return true
 			}
-			return t.asyncFuncs[name] && !shadow[name] && !slices.Contains(u.params, name)
+			return t.asyncFuncs[name] && !shadow[name] && !slices.Contains(unitParams, name)
 		case "member_expression":
 			obj := field(fn, "object")
-			prop := t.src.text(field(fn, "property"))
-			if kind(obj) == "identifier" && t.src.text(obj) == "Promise" && !t.globalShadowed(u, shadow, "Promise") {
+			prop := nodeText(t.data, field(fn, "property"))
+			if kind(obj) == "identifier" && nodeText(t.data, obj) == "Promise" && !t.globalShadowed(unitParams, shadow, "Promise") {
 				switch prop {
 				case "resolve", "reject", "all", "race", "allSettled", "any":
 					return true
 				}
 			}
 			if prop == "then" || prop == "catch" || prop == "finally" {
-				return t.isProvenPromise(u, shadow, obj)
+				return t.IsProvenPromise(unitParams, shadow, obj)
 			}
 		}
 	case "identifier":
-		return t.vars[t.src.text(expr)]
+		return t.vars[nodeText(t.data, expr)]
 	}
 	return false
 }
 
-func (t *webPromiseTracker) unsettledThen(u *unit, shadow map[string]bool, n *node, sub func(*node) []event) ([]event, bool) {
-	if !u.test || len(u.params) > 0 {
-		return nil, false
+// UnsettledThenCallbacks returns the callback argument/body pairs for a
+// statement-level .then/.catch/.finally call on a proven promise receiver.
+func (t *WebPromiseTracker) UnsettledThenCallbacks(isTest bool, unitParams []string, shadow map[string]bool, n *sitter.Node) []ThenCallback {
+	if !isTest || len(unitParams) > 0 {
+		return nil
 	}
 	fn := field(n, "function")
 	if kind(fn) != "member_expression" {
-		return nil, false
+		return nil
 	}
-	prop := t.src.text(field(fn, "property"))
+	prop := nodeText(t.data, field(fn, "property"))
 	if prop != "then" && prop != "catch" && prop != "finally" {
-		return nil, false
+		return nil
 	}
-	if !t.isProvenPromise(u, shadow, field(fn, "object")) {
-		return nil, false
+	if !t.IsProvenPromise(unitParams, shadow, field(fn, "object")) {
+		return nil
 	}
 	p := n.Parent()
 	for kind(p) == "parenthesized_expression" {
 		p = p.Parent()
 	}
 	if kind(p) != "expression_statement" {
-		return nil, false
+		return nil
 	}
-	var out []event
+	var out []ThenCallback
 	for _, arg := range children(field(n, "arguments")) {
 		if kind(arg) == "arrow_function" || kind(arg) == "function_expression" || kind(arg) == "function" {
 			if body := field(arg, "body"); body != nil {
-				if lowered := sub(body); len(lowered) > 0 {
-					out = append(out, event{
-						op:      "region",
-						expr:    "detached",
-						variant: "promise_callback",
-						at:      t.src.span(arg),
-						body:    lowered,
-					})
-				}
+				out = append(out, ThenCallback{Arg: arg, Body: body})
 			}
 		}
 	}
-	if len(out) == 0 {
-		return nil, false
-	}
-	return out, true
+	return out
 }

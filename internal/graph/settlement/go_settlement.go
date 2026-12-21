@@ -1,33 +1,26 @@
-package graph
+package settlement
 
 import (
 	"fmt"
 	"maps"
 	"slices"
+
+	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-func hasAnyCheckEvent(events []event) bool {
-	for _, e := range events {
-		if e.op == "check" || hasAnyCheckEvent(e.body) || hasAnyCheckEvent(e.other) || hasAnyCheckEvent(e.cleanup) {
-			return true
-		}
-	}
-	return false
-}
-
-func (t *goSyncTracker) waitSettleKeys(n *node) []string {
+func (t *GoSyncTracker) WaitSettleKeys(n *sitter.Node) []string {
 	fn := field(n, "function")
 	if kind(fn) != "selector_expression" {
 		return nil
 	}
 	op := field(fn, "operand")
-	if kind(op) != "identifier" || t.src.text(field(fn, "field")) != "Wait" {
+	if kind(op) != "identifier" || nodeText(t.data, field(fn, "field")) != "Wait" {
 		return nil
 	}
 	if len(children(field(n, "arguments"))) != 0 {
 		return nil
 	}
-	if bind, ok := t.scope[t.src.text(op)]; ok && bind.kind == "waitgroup" {
+	if bind, ok := t.scope[nodeText(t.data, op)]; ok && bind.kind == "waitgroup" {
 		info := t.info[bind.declID]
 		if info == nil || info.unknown {
 			return nil
@@ -37,8 +30,8 @@ func (t *goSyncTracker) waitSettleKeys(n *node) []string {
 	return nil
 }
 
-func (t *goSyncTracker) receiveSettleKeys(n *node) []string {
-	if !goIsReceiveExpr(t.src, n) || t.scope == nil {
+func (t *GoSyncTracker) ReceiveSettleKeys(n *sitter.Node) []string {
+	if !IsGoReceiveExpr(t.data, n) || t.scope == nil {
 		return nil
 	}
 	operand := field(n, "operand")
@@ -48,7 +41,7 @@ func (t *goSyncTracker) receiveSettleKeys(n *node) []string {
 	if kind(operand) != "identifier" {
 		return nil
 	}
-	if bind, ok := t.scope[t.src.text(operand)]; ok && bind.kind == "chan" {
+	if bind, ok := t.scope[nodeText(t.data, operand)]; ok && bind.kind == "chan" {
 		info := t.info[bind.declID]
 		if info == nil || info.unknown || info.signals != 1 {
 			return nil
@@ -58,8 +51,8 @@ func (t *goSyncTracker) receiveSettleKeys(n *node) []string {
 	return nil
 }
 
-func (t *goSyncTracker) settleKeysFromDecl(n *node) []string {
-	var rhs []*node
+func (t *GoSyncTracker) SettleKeysFromDecl(n *sitter.Node) []string {
+	var rhs []*sitter.Node
 	switch kind(n) {
 	case "short_var_declaration", "assignment_statement":
 		rhs = children(field(n, "right"))
@@ -72,7 +65,7 @@ func (t *goSyncTracker) settleKeysFromDecl(n *node) []string {
 	}
 	var keys []string
 	for _, expr := range rhs {
-		for _, k := range t.receiveSettleKeys(expr) {
+		for _, k := range t.ReceiveSettleKeys(expr) {
 			if !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
@@ -83,7 +76,7 @@ func (t *goSyncTracker) settleKeysFromDecl(n *node) []string {
 
 // statementSignal returns the proven completion signal key (if any) and
 // whether the signal references an uncertain/aliased binding.
-func (t *goSyncTracker) statementSignal(stmt *node, shadowed map[string]bool) (string, bool) {
+func (t *GoSyncTracker) statementSignal(stmt *sitter.Node, shadowed map[string]bool) (string, bool) {
 	if stmt == nil {
 		return "", false
 	}
@@ -108,7 +101,7 @@ func (t *goSyncTracker) statementSignal(stmt *node, shadowed map[string]bool) (s
 	case "send_statement":
 		ch := field(stmt, "channel")
 		if kind(ch) == "identifier" {
-			return checkChan(t.src.text(ch))
+			return checkChan(nodeText(t.data, ch))
 		}
 	case "call_expression":
 		fn := field(stmt, "function")
@@ -116,8 +109,8 @@ func (t *goSyncTracker) statementSignal(stmt *node, shadowed map[string]bool) (s
 		switch kind(fn) {
 		case "selector_expression":
 			op := field(fn, "operand")
-			if kind(op) == "identifier" && t.src.text(field(fn, "field")) == "Done" && len(args) == 0 {
-				name := t.src.text(op)
+			if kind(op) == "identifier" && nodeText(t.data, field(fn, "field")) == "Done" && len(args) == 0 {
+				name := nodeText(t.data, op)
 				if !shadowed[name] {
 					if bind, ok := t.scope[name]; ok && bind.kind == "waitgroup" {
 						info := t.info[bind.declID]
@@ -131,16 +124,24 @@ func (t *goSyncTracker) statementSignal(stmt *node, shadowed map[string]bool) (s
 				}
 			}
 		case "identifier":
-			if t.src.text(fn) == "close" && !shadowed["close"] && len(args) == 1 && kind(args[0]) == "identifier" {
-				return checkChan(t.src.text(args[0]))
+			if nodeText(t.data, fn) == "close" && !shadowed["close"] && len(args) == 1 && kind(args[0]) == "identifier" {
+				return checkChan(nodeText(t.data, args[0]))
 			}
 		}
 	}
 	return "", false
 }
 
-func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, bool) {
-	if t.src.lang != "go" || n.NamedChildCount() != 1 {
+// LowerGoStatement splits a goroutine body into ordered segments bounded by
+// direct completion signals (send, close, Done) and emits one detached region
+// per check-bearing segment with its applicable settle keys and unknown state.
+func LowerGoStatement[E any](
+	t *GoSyncTracker,
+	n *sitter.Node,
+	lowerStmt func(*sitter.Node) ([]E, bool),
+	buildRegion func(body []E, keys []string, unknown bool) E,
+) ([]E, bool) {
+	if t == nil || n.NamedChildCount() != 1 {
 		return nil, false
 	}
 	call := n.NamedChild(0)
@@ -161,7 +162,7 @@ func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, 
 	}
 
 	shadowed := map[string]bool{}
-	for _, p := range t.src.params(fn) {
+	for _, p := range t.params(fn) {
 		shadowed[p] = true
 	}
 
@@ -174,7 +175,7 @@ func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, 
 		case "short_var_declaration":
 			for _, l := range children(field(stmt, "left")) {
 				if kind(l) == "identifier" {
-					shadowed[t.src.text(l)] = true
+					shadowed[nodeText(t.data, l)] = true
 				}
 			}
 		case "var_declaration":
@@ -182,7 +183,7 @@ func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, 
 				if kind(spec) == "var_spec" {
 					for _, c := range children(spec) {
 						if kind(c) == "identifier" {
-							shadowed[t.src.text(c)] = true
+							shadowed[nodeText(t.data, c)] = true
 						}
 					}
 				}
@@ -211,12 +212,13 @@ func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, 
 		}()
 	}
 	type segment struct {
-		events  []event
+		events  []E
 		keys    []string
 		unknown bool
 	}
 	var segments []segment
-	var cur []event
+	var cur []E
+	curHasCheck := false
 	keysAfter := func(idx int) ([]string, bool) {
 		keys := slices.Clone(deferKeys)
 		unk := deferUnknown
@@ -232,34 +234,28 @@ func (t *goSyncTracker) unsettledGo(n *node, sub func(*node) []event) ([]event, 
 	}
 	hasAnyChecks := false
 	for i, stmt := range stmts {
-		ev := sub(stmt)
-		if hasAnyCheckEvent(ev) {
+		ev, stmtHasCheck := lowerStmt(stmt)
+		if stmtHasCheck {
 			hasAnyChecks = true
+			curHasCheck = true
 		}
 		cur = append(cur, ev...)
-		if (directSignal[i] != "" || directUnknown[i]) && hasAnyCheckEvent(cur) {
+		if (directSignal[i] != "" || directUnknown[i]) && curHasCheck {
 			keys, unk := keysAfter(i - 1)
 			segments = append(segments, segment{events: cur, keys: keys, unknown: unk})
 			cur = nil
+			curHasCheck = false
 		}
 	}
-	if len(cur) > 0 && hasAnyCheckEvent(cur) {
+	if len(cur) > 0 && curHasCheck {
 		segments = append(segments, segment{events: cur, keys: slices.Clone(deferKeys), unknown: deferUnknown})
 	}
 	if !hasAnyChecks || len(segments) == 0 {
 		return nil, false
 	}
-	out := make([]event, 0, len(segments))
+	out := make([]E, 0, len(segments))
 	for _, seg := range segments {
-		out = append(out, event{
-			op:             "region",
-			expr:           "detached",
-			variant:        "goroutine",
-			at:             t.src.span(n),
-			body:           seg.events,
-			settleKeys:     seg.keys,
-			settledUnknown: seg.unknown,
-		})
+		out = append(out, buildRegion(seg.events, seg.keys, seg.unknown))
 	}
 	return out, true
 }
