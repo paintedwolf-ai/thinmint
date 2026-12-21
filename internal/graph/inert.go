@@ -195,7 +195,7 @@ func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
 		if b.bindings == nil || b.bindings.web == nil {
 			return nil
 		}
-		if _, ok := b.webExpect(n); ok {
+		if _, ok := (webAssertionLowerer{b.source}).webExpect(n); ok {
 			return nil
 		}
 		prop := b.text(field(n, "property"))
@@ -288,7 +288,7 @@ func (il inertLowerer) inertUncalledWebMatcher(n *node) (event, bool) {
 		return event{}, false
 	}
 	// If webExpect already recognizes this as a property-style matcher (e.g. Chai .to.be.true), it's a real check.
-	if _, ok := b.webExpect(n); ok {
+	if _, ok := (webAssertionLowerer{b.source}).webExpect(n); ok {
 		return event{}, false
 	}
 	prop := b.text(field(n, "property"))
@@ -390,7 +390,7 @@ func (il inertLowerer) isShortCircuitFailureCall(u *unit, n *node) bool {
 			}
 		}
 		if b.bindings != nil && b.bindings.web != nil {
-			if e, ok := b.webAssert(n); ok && (e.op == "fail" || e.op == "throw") {
+			if e, ok := (webAssertionLowerer{b.source}).webAssert(n); ok && (e.op == "fail" || e.op == "throw") {
 				return true
 			}
 		}

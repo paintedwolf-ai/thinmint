@@ -265,7 +265,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(l, 0)}})
 				return events
 			}
-			if match, ok := b.webExpect(r); ok && match.op == "unknown" {
+			if match, ok := (webAssertionLowerer{b.source}).webExpect(r); ok && match.op == "unknown" {
 				add(match)
 			}
 		}
@@ -580,7 +580,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
 				result = result.NamedChild(0)
 			}
-			if check, ok := b.webExpect(result); ok {
+			if check, ok := (webAssertionLowerer{b.source}).webExpect(result); ok {
 				add(check)
 				add(event{op: "return"})
 				return events
@@ -694,25 +694,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
-			if b.webExpectTypeOf(n) {
+			web := webAssertionLowerer{b.source}
+			if web.webExpectTypeOf(n) {
 				return []event{{op: "check", name: "type", variant: "expect_type", at: at, expr: b.text(n)}}
 			}
-			if check, ok := b.webExpectAssertions(n); ok {
+			if check, ok := web.webExpectAssertions(n); ok {
 				add(check)
 				return events
 			}
 			if out, ok := lowerWebUnsettledThen(b, u, n, sub); ok {
 				return out
 			}
-			if check, ok := b.tapeCall(n); ok {
+			if check, ok := web.tapeCall(n); ok {
 				add(check)
 				return events
 			}
-			if check, ok := b.webAssert(n); ok {
+			if check, ok := web.webAssert(n); ok {
 				add(check)
 				return events
 			}
-			if check, ok := b.webExpect(n); ok {
+			if check, ok := web.webExpect(n); ok {
 				add(check)
 				return events
 			}
