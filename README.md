@@ -1,12 +1,25 @@
 # thinmint
 
-*No relation to the cookie*
+**What could go wrong and still pass your tests?** thinmint finds weak checks and shows how a change can weaken an existing test.
 
-thinmint finds thin tests, whether run by a person or in a pipeline. It parses tracked source with Tree-sitter, follows values into checks and looks for specific ways a defect could escape detection. It can also compare the working tree with a Git revision. It never runs the project, installs its dependencies or asks a model for a verdict.
+```python
+def test_last_word():
+    assert last_word("red blue").endswith("blue")
+```
 
-A test that checks every search hit can pass when the search returns nothing. thinmint looks for a successful path with zero iterations and a check that depends on the loop element. If a match is required, check for the expected record. If no match is expected, check that the result is empty.
+This test passes even if `last_word` returns its input unchanged. The string `"red blue"` already ends in `"blue"`. If you want the last word alone, check `last_word("red blue") == "blue"`.
 
-Even when the loop runs, a size check alone can accept the same one-item result for every input. [Loop replay](docs/substitutions.md#one-answer-across-iterations) looks for a common answer and reports when other tests require different answers.
+thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For checks like this one, it tries a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+
+Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
+
+## How it works
+
+- **Semantic analysis** — Identifies what assertions and operations mean.
+- **Data-flow analysis** — Tracks values, dependencies and aliases.
+- **Control-flow analysis** — Determines which execution paths can bypass checks.
+- **Constraint analysis** — Determines what conditions a result must satisfy.
+- **Counterexample generation** — Constructs alternative results and verifies them against modeled constraints.
 
 ## Install
 
