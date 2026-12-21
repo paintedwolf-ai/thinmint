@@ -389,6 +389,65 @@ func pythonAdapter() *adapter {
 			f.pythonIteration(v, x)
 		},
 
+		isBuiltinShadowed: func(f *frame, name string) bool {
+			if slices.Contains(f.u.params, name) || f.vars[name] != nil {
+				return true
+			}
+			if f.p.defs[f.u.scope+"\x00"+name] != nil {
+				return true
+			}
+			if file, ok := f.p.files[f.u.Path]; ok {
+				if target, bound := file.pyImports[name]; bound && target != "builtins."+name {
+					return true
+				}
+			}
+			return false
+		},
+
+		classifyValue: func(f *frame, v *Value, x term) {
+			if v.Kind != "call" {
+				return
+			}
+			if v.Name == "dict" && (v.Origin == nil || v.Origin.Target == "") && !f.isShadowedIdent("dict") {
+				v.StdKind = StdMapping
+				return
+			}
+			if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
+				return
+			}
+			if v.Name == "os.environ.get" && !slices.Contains(f.u.params, "os") && f.vars["os"] == nil {
+				if v.Origin != nil && v.Origin.Target != "" && v.Origin.Target != "ambient:os.environ.get" {
+					v.LookupKind = LookupNone
+					return
+				}
+				if file, ok := f.p.files[f.u.Path]; ok && file.pyImports["os"] == "os" {
+					v.LookupKind = LookupNullable
+					return
+				}
+				v.LookupKind = LookupUnknown
+				return
+			}
+			if v.Origin != nil && v.Origin.Target != "" {
+				v.LookupKind = LookupNone
+				return
+			}
+			var recv *Value
+			if x.receiver != "" && v.Name == x.receiver+".get" {
+				recv = f.vars[x.receiver]
+			} else if len(v.Deps) == 2 {
+				recv = v.Deps[1]
+			}
+			if recv == nil {
+				v.LookupKind = LookupUnknown
+				return
+			}
+			if recv.ShapeKind == MappingLiteral || recv.StdKind == StdMapping {
+				v.LookupKind = LookupNullable
+				return
+			}
+			v.LookupKind = LookupUnknown
+		},
+
 		callCardinality: func(v *Value) (cardinality, bool) {
 			if v.Name != "range" {
 				return 0, false
@@ -422,10 +481,6 @@ func pythonAdapter() *adapter {
 		},
 
 		targetPatching: true,
-
-		nullableLookup: func(v *Value) bool {
-			return strings.HasSuffix(v.Name, ".get")
-		},
 	}
 }
 
