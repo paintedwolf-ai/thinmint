@@ -733,6 +733,17 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 		rep, probe := scanWithProbe(t, probePath, posFiles)
 		requireSingleTest(t, "uninv_nested/pos", rep, true)
 		gt := buildSingleGraphTest(t, "uninv_nested/pos", posFiles)
+		var directReg *graph.Region
+		for _, r := range gt.Regions {
+			for _, rc := range r.Checks {
+				if rc == gt.Checks[0] {
+					directReg = r
+				}
+			}
+		}
+		if directReg == nil || directReg.Kind != "branch" || directReg.Parent == nil || directReg.Parent.Kind != "uninvoked" {
+			t.Fatalf("uninv_nested/pos: expected check nested in branch under uninvoked, got direct=%+v", directReg)
+		}
 		if !gt.IsIdle(gt.Checks[0]) {
 			t.Errorf("uninv_nested/pos: expected graph.Test.IsIdle=true")
 		}
@@ -740,14 +751,15 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 			t.Errorf("uninv_nested/pos: expected T409 and P_UNREACHABLE (not P_REACHABLE), groups=%+v", rep.Groups)
 		}
 
-		// Control: invoked callback clears T409 and agrees with IsIdle=false.
+		// Control: invoked helper clears T409 and agrees with IsIdle=false.
 		invFiles := map[string]string{
-			"test_inv_nested.py": `def test_inv_nested(flag):
+			"test_inv_nested.py": `def verify(flag, x):
+    if flag:
+        assert x == 3
+
+def test_inv_nested(flag):
     x = f(1)
-    def verify():
-        if flag:
-            assert x == 3
-    verify()
+    verify(flag, x)
 `,
 		}
 		invRep, invProbe := scanWithProbe(t, probePath, invFiles)
