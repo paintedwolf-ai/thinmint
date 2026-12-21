@@ -16,6 +16,7 @@ type arena struct {
 	edges            int
 	sliceLimit       bool
 	domains          map[string][]domain
+	fileTests        []*graph.Test
 	tracked          map[string]bool
 	reach            map[*graph.Value]closure
 	nodes            map[any]*node

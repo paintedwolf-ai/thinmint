@@ -41,7 +41,7 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 				break
 			}
 		}
-		if pure && !valueDependsOnAny(returns[0], v.Args, 0) {
+		if pure && !valueMayDependOnAny(returns[0], v.Args, 0) {
 			v.iterationBound = iterations(returns[0])
 			return
 		}
@@ -60,20 +60,26 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 	}
 }
 
-func valueDependsOnAny(v *Value, targets []*Value, depth int) bool {
-	if v == nil || len(targets) == 0 || depth > 16 {
+// valueMayDependOnAny reports whether v depends on any target value, or
+// whether the traversal depth budget is exhausted (conservatively returning
+// true so callers never mistake budget exhaustion for proven independence).
+func valueMayDependOnAny(v *Value, targets []*Value, depth int) bool {
+	if v == nil || len(targets) == 0 {
 		return false
+	}
+	if depth > 16 {
+		return true
 	}
 	if slices.Contains(targets, v) {
 		return true
 	}
 	for _, d := range v.Deps {
-		if valueDependsOnAny(d, targets, depth+1) {
+		if valueMayDependOnAny(d, targets, depth+1) {
 			return true
 		}
 	}
 	for _, a := range v.Args {
-		if valueDependsOnAny(a, targets, depth+1) {
+		if valueMayDependOnAny(a, targets, depth+1) {
 			return true
 		}
 	}

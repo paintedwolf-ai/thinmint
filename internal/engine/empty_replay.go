@@ -14,12 +14,16 @@ const (
 	loopUnknownOnEmpty
 )
 
+type emptyReplay struct {
+	a *arena
+}
+
 // acceptsEmptyCollection replays the empty collection [] against every modeled
 // check and loop iterator in t. It succeeds only when at least one reachable
 // check iterates or universally quantifies over v, no iterator over v fails
 // when v is empty, and every modeled check on v still holds when v is empty.
 // Any unmodeled or uncertain constraint yields Unknown.
-func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, query.Truth) {
+func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 	if t == nil || v == nil || t.Skipped || v.Unknown {
 		return answer{}, query.Unknown
 	}
@@ -40,7 +44,7 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 
 	skipped := map[*graph.Check]bool{}
 	for _, l := range t.Loops {
-		switch a.loopEmptyBehavior(l.Guard, v) {
+		switch e.loopEmptyBehavior(l.Guard, v) {
 		case loopRaisesOnEmpty:
 			return answer{}, query.False
 		case loopUnknownOnEmpty:
@@ -59,7 +63,7 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 			continue
 		}
 		if c.Kind == "condition" || c.Inert {
-			dep := a.checkDepends(c, v)
+			dep := e.checkDepends(c, v)
 			if dep != query.False {
 				return answer{}, query.Unknown
 			}
@@ -80,7 +84,7 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 				return answer{}, query.Unknown
 			}
 		}
-		dep := a.checkDepends(c, v)
+		dep := e.checkDepends(c, v)
 		if dep == query.False {
 			continue
 		}
@@ -105,7 +109,7 @@ func (a *arena) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, q
 	return empty, query.True
 }
 
-func (a *arena) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
+func (e emptyReplay) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
 	if guard == nil || v == nil {
 		return loopIndependent
 	}
@@ -145,11 +149,11 @@ func (a *arena) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
 			return loopUnknownOnEmpty
 		}
 	case graph.IteratorUnknown:
-		if a.depends(guard, v) != query.False {
+		if e.a.depends(guard, v) != query.False {
 			return loopUnknownOnEmpty
 		}
 	}
-	dep := a.depends(guard, v)
+	dep := e.a.depends(guard, v)
 	if dep == query.False {
 		return loopIndependent
 	}
@@ -184,10 +188,10 @@ func iteratesEmpty(iterable, v *graph.Value, depth int) bool {
 	return false
 }
 
-func (a *arena) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
+func (e emptyReplay) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
 	res := query.False
 	for _, op := range c.Operands {
-		switch a.depends(op, v) {
+		switch e.a.depends(op, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:
@@ -195,7 +199,7 @@ func (a *arena) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
 		}
 	}
 	for _, ctrl := range c.Controls {
-		switch a.depends(ctrl, v) {
+		switch e.a.depends(ctrl, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:

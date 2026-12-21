@@ -362,9 +362,63 @@ fn integration_cases() -> Vec<i32> {
     v
 }
 
+#[cfg(all(target_os = "linux" /* ,test, */))]
+pub fn prod_cfg_comment_comma(xs: &[i32]) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if *x > 0 {
+            out.push(*x);
+        }
+    }
+    out
+}
+
+#[cfg(all(feature = "a,test,b"))]
+pub fn prod_cfg_quoted_comma(xs: &[i32]) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if *x > 0 {
+            out.push(*x);
+        }
+    }
+    out
+}
+
+#[cfg(all(any(test, feature = "bench"), target_os = "linux"))]
+pub fn prod_cfg_nested_any(xs: &[i32]) -> Vec<i32> {
+    let mut out = Vec::new();
+    for x in xs {
+        if *x > 0 {
+            out.push(*x);
+        }
+    }
+    out
+}
+
 #[test]
 fn prod_under_tests_path_still_production() {
     for x in normalize_under_tests_path(&[1]) {
+        assert_eq!(x, 1);
+    }
+}
+
+#[test]
+fn prod_cfg_comment_comma_still_production() {
+    for x in prod_cfg_comment_comma(&[1]) {
+        assert_eq!(x, 1);
+    }
+}
+
+#[test]
+fn prod_cfg_quoted_comma_still_production() {
+    for x in prod_cfg_quoted_comma(&[1]) {
+        assert_eq!(x, 1);
+    }
+}
+
+#[test]
+fn prod_cfg_nested_any_still_production() {
+    for x in prod_cfg_nested_any(&[1]) {
         assert_eq!(x, 1);
     }
 }
@@ -378,7 +432,7 @@ fn control_integration_test_helper() {
 `,
 	})
 	assertRC15Results(t, res,
-		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production"},
+		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production", "prod_cfg_comment_comma_still_production", "prod_cfg_quoted_comma_still_production", "prod_cfg_nested_any_still_production"},
 		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
 		[]string{"control_vec_macro_input_abstains", "control_unresolved_zip_method_abstains"},
 	)
@@ -659,10 +713,10 @@ public class LabelsTest {
 			if f.Rule.Claim != "admits" || f.Witness == nil {
 				continue
 			}
-			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == `presence, independent expectation = unknown; alternative ""` || f.Witness.Value == `presence, independent expectation = true; alternative ""`) {
+			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && f.Witness.Validated && f.Witness.ValidatedValue == "" {
 				notNullAdmittedEmpty = true
 			}
-			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]") {
+			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]" || (f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]"))) {
 				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
 			}
 		}

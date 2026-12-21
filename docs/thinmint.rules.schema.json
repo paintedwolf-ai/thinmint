@@ -1433,6 +1433,32 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "rejecting_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "replaces"
                 },
                 {
@@ -2044,11 +2070,21 @@
         "advice": {
           "$ref": "#/$defs/text"
         },
+        "advice_variants": {
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "minProperties": 1,
+          "type": "object"
+        },
         "claim": {
           "enum": [
             "cannot_fail",
             "admits"
           ]
+        },
+        "gate": {
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",

@@ -224,7 +224,7 @@ func (s source) goMethods(root *node, m *module) {
 
 // Use the lexical module path rather than flattening unrelated nested
 // modules. Only direct references and explicit super imports are modeled.
-func (s source) rustScopes(root *node, m *module) {
+func rustScopes(s source, root *node, m *module) {
 	byStart := map[int]*unit{}
 	for i := range m.defs {
 		u := &m.defs[i]

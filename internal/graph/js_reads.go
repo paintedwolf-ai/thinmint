@@ -11,7 +11,7 @@ func (s source) javascriptRead(n, fn *node, t *term, depth int) {
 	if kind(fn) == "member_expression" {
 		obj := field(fn, "object")
 		method := s.text(field(fn, "property"))
-		if s.webRole(obj, 0) == "screen" {
+		if (webBindingIndex{s}).role(obj, 0) == "screen" {
 			t.receiver = renderedView
 		}
 		switch method {

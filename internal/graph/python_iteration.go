@@ -27,7 +27,7 @@ func (s source) pythonCollections(root *node) []string {
 
 // pythonClassifyIteratorCall emits typed iterator semantics directly from the
 // parsed Python call AST and local shadow state.
-func (s source) pythonClassifyIteratorCall(n *node, name string, t *term) {
+func pythonClassifyIteratorCall(s source, n *node, name string, t *term) {
 	switch name {
 	case "zip":
 		if s.pyShadow["zip"] {

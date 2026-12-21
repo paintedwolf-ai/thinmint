@@ -21,6 +21,96 @@ type SurfaceInfo struct {
 	Capabilities     map[string]CapabilityStatus
 }
 
+// adapterFlags groups boolean semantic properties of a language surface.
+type adapterFlags struct {
+	packageScoped       bool // top-level loss reaches sibling files in the same package
+	localImportsOnly    bool // imports are package paths rather than file-relative bindings
+	inlineTests         bool // test declarations live in production files
+	functionScopedBind  bool // assignments have function scope rather than block scope
+	rangeSingleVarIsKey bool // single-variable range loop binds index/key, not item
+	hasAddressOf        bool // unary '&' takes storage address
+	hasSharedRef        bool // unary '&' forms a shared reference shape
+	hasPathParent       bool // member ".parent" denotes parent directory
+	rawBacktickStrings  bool // backtick literals are raw strings without escapes
+	unwrapCast          bool // unwrap type-cast/satisfies expressions
+	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
+	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
+	numberCardinality   bool // integer literal is a valid loop iteration bound
+	receiverMethods     bool // resolves methods on locally constructed project receivers
+	expectedFailures    bool // lowers root failure types into broad expected-failure checks
+	settlement          bool // models detached execution and unsettled checks
+	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
+}
+
+// moduleHooks groups optional module indexing, discovery, and test-scoping hooks.
+type moduleHooks struct {
+	frameworkLabels func(s source, root *node, add func(string))
+	ignoreLoss      func(n *node) bool
+	indexModule     func(idx *Index, s source, root *node, m *module)
+	initBuilder     func(b *builder, root *node)
+	declHead        func(s source, n *node) int
+	enrichUnit      func(b *builder, u *unit, n, body *node)
+	prepareTest     func(b *builder, u *unit, n, body *node, setup *[]event)
+	declaredRows    func(b *builder, u *unit, n, body *node) (DeclaredRows, bool)
+	setupScope      func(b *builder, u *unit, n, body *node) SetupScope
+	titleUses       func(s source, u *unit, args *node)
+	enterScope      func(b *builder, body *node)
+	leaveScope      func(b *builder, prev map[string]bool)
+	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
+	implicitReturn  func(b *builder, n, body *node) *node
+	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
+}
+
+// loweringHooks groups optional statement and expression lowering hooks.
+type loweringHooks struct {
+	tableLoop                  func(b *builder, n *node, u *unit, setup []event) bool
+	capturedFailure            func(b *builder, n *node) (event, bool)
+	lowerIfGuard               func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool
+	lowerIfCond                func(b *builder, u *unit, cond *node, add func(event), other *[]event)
+	loopParts                  func(b *builder, n *node) (left, right *node)
+	enrichLoopInput            func(b *builder, n, right *node, input *term)
+	loopIteratesItems          func(s source, n *node) bool
+	importedCall               func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool)
+	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
+	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
+	catchClause                func(s source, n *node) (param string, broad bool)
+	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
+	mockCall                   func(b *builder, n, fn *node) (event, bool)
+	isPatternLiteral           func(n *node) bool
+	pathIdent                  func(raw string) bool
+	isSliceSubscript           func(n *node) bool
+	ternaryPath                func(s source, n *node, d int) (term, bool)
+	binaryPath                 func(s source, n *node, d int) (term, bool)
+	sliceExpr                  func(s source, n *node, d int) (term, bool)
+	normalizeCall              func(s source, n, fn *node, t *term, d int)
+	normalizeMember            func(s source, n *node, t *term)
+	stdType                    func(s source, n *node, raw string) StdKind
+	predicateCall              func(s source, n *node, v term, neg bool) (event, bool)
+	textBoundary               func(v term, neg bool) (event, bool)
+	projectedType              func(s source, x, y *node, negative bool) (event, bool)
+	quantifier                 func(s source, n, fn *node) (mode string, input, predicate *node)
+	enrichQuantifierCollection func(s source, n *node, col *term)
+	shadowedQuantifier         func(f *frame, name string) bool
+	membershipProbe            func(s source, body *node, arg string) *probe
+	conditionalExpr            func(s source, body *node) (cond, yes, no, expr *node)
+}
+
+// valueSemanticsHooks groups optional frame and value-resolution hooks.
+type valueSemanticsHooks struct {
+	callTarget            func(f *frame, v *Value) *unit
+	globalKey             func(p *program, u *unit, name string) string
+	isReversible          func(v *Value) bool
+	onCallValue           func(f *frame, v *Value, x term)
+	onCallOp              func(f *frame, v *Value, o *Operation)
+	classifyValue         func(f *frame, v *Value, x term)
+	isBuiltinShadowed     func(f *frame, name string) bool
+	validSizeReceiver     func(v, target *Value) bool
+	isTextView            func(f *frame, v *Value) bool
+	validateCheck         func(f *frame, e event) (reason string, invalid bool)
+	collectionCardinality func(v *Value) (cardinality, bool)
+	callCardinality       func(v *Value) (cardinality, bool)
+}
+
 // adapter encapsulates all language-specific structure for one surface:
 // grammar, file rules, node vocabulary, import resolution, declaration shapes,
 // and binding evidence for framework tables. Adapters never assign severity,
@@ -43,82 +133,10 @@ type adapter struct {
 	sizeOf     func(v *Value) *Value
 	messageOf  func(v, source *Value) bool
 
-	// Semantic properties with safe zero defaults.
-	packageScoped       bool // top-level loss reaches sibling files in the same package
-	localImportsOnly    bool // imports are package paths rather than file-relative bindings
-	inlineTests         bool // test declarations live in production files
-	functionScopedBind  bool // assignments have function scope rather than block scope
-	rangeSingleVarIsKey bool // single-variable range loop binds index/key, not item
-	hasAddressOf        bool // unary '&' takes storage address
-	hasSharedRef        bool // unary '&' forms a shared reference shape
-	hasPathParent       bool // member ".parent" denotes parent directory
-	rawBacktickStrings  bool // backtick literals are raw strings without escapes
-	unwrapCast          bool // unwrap type-cast/satisfies expressions
-	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
-	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
-	numberCardinality   bool // integer literal is a valid loop iteration bound
-	receiverMethods     bool // resolves methods on locally constructed project receivers
-	expectedFailures    bool // lowers root failure types into broad expected-failure checks
-	settlement          bool // models detached execution and unsettled checks
-
-	// Optional module and discovery hooks.
-	frameworkLabels func(s source, root *node, add func(string))
-	ignoreLoss      func(n *node) bool
-	indexModule     func(idx *Index, s source, root *node, m *module)
-	initBuilder     func(b *builder, root *node)
-	declHead        func(s source, n *node) int
-	enrichUnit      func(b *builder, u *unit, n, body *node)
-	prepareTest     func(b *builder, u *unit, n, body *node, setup *[]event)
-	declaredRows    func(b *builder, u *unit, n, body *node) (DeclaredRows, bool)
-	setupScope      func(b *builder, u *unit, n, body *node) SetupScope
-	titleUses       func(s source, u *unit, args *node)
-	enterScope      func(b *builder, body *node)
-	leaveScope      func(b *builder, prev map[string]bool)
-	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
-	implicitReturn  func(b *builder, n, body *node) *node
-	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
-
-	// Optional statement and expression lowering hooks.
-	tableLoop                  func(b *builder, n *node, u *unit, setup []event) bool
-	capturedFailure            func(b *builder, n *node) (event, bool)
-	lowerIfGuard               func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool
-	lowerIfCond                func(b *builder, u *unit, cond *node, add func(event), other *[]event)
-	loopParts                  func(b *builder, n *node) (left, right *node)
-	enrichLoopInput            func(b *builder, n, right *node, input *term)
-	loopIteratesItems          func(s source, n *node) bool
-	importedCall               func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool)
-	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
-	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
-	catchClause                func(s source, n *node) (param string, broad bool)
-	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
-	mockCall                   func(b *builder, n, fn *node) (event, bool)
-	isPatternLiteral           func(n *node) bool
-	pathIdent                  func(raw string) bool
-	isSliceSubscript           func(n *node) bool
-	ternaryPath                func(s source, n *node, d int) (term, bool)
-	binaryPath                 func(s source, n *node, d int) (term, bool)
-	sliceExpr                  func(s source, n *node, d int) (term, bool)
-	normalizeCall              func(s source, n, fn *node, t *term, d int)
-	predicateCall              func(s source, n *node, v term, neg bool) (event, bool)
-	textBoundary               func(v term, neg bool) (event, bool)
-	projectedType              func(s source, x, y *node, negative bool) (event, bool)
-	quantifier                 func(s source, n, fn *node) (mode string, input, predicate *node)
-	enrichQuantifierCollection func(s source, n *node, col *term)
-	shadowedQuantifier         func(f *frame, name string) bool
-	membershipProbe            func(s source, body *node, arg string) *probe
-	conditionalExpr            func(s source, body *node) (cond, yes, no, expr *node)
-
-	// Optional frame and value resolution hooks.
-	callTarget            func(f *frame, v *Value) *unit
-	globalKey             func(p *program, u *unit, name string) string
-	isReversible          func(v *Value) bool
-	onCallValue           func(f *frame, v *Value, x term)
-	onCallOp              func(f *frame, v *Value, o *Operation)
-	isTextView            func(f *frame, v *Value) bool
-	validateCheck         func(f *frame, e event) (reason string, invalid bool)
-	collectionCardinality func(v *Value) (cardinality, bool)
-	callCardinality       func(v *Value) (cardinality, bool)
-	nullableLookup        func(v *Value) bool
+	adapterFlags
+	moduleHooks
+	loweringHooks
+	valueSemanticsHooks
 }
 
 var (
