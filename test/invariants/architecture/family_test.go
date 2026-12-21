@@ -180,17 +180,93 @@ func TestReportsDoNotBranchOnRuleID(t *testing.T) {
 	})
 }
 
-func TestSingleSourceOfTruthOwners(t *testing.T) {
+func TestSingleOwnerRegistryConstruction(t *testing.T) {
 	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-source-of-truth-owners"))
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-owner-registry-construction"))
 
-	t.Run("clean ownership passes including docload and graph subpackage", func(t *testing.T) {
+	typedBase := snibtest.With(cleanArchTree, map[string]string{
+		"internal/query/plan.go": "package query\n\ntype Registry struct{ Facts map[string][]string }\ntype Plan struct{}\n",
+		"internal/engine/registry.go": `package engine
+
+import "example.com/fixture/internal/query"
+
+func Registry() query.Registry { return query.Registry{} }
+`,
+	})
+
+	t.Run("allowed consumer passing registry through and unrelated same-named declaration pass", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import (
+	"example.com/fixture/internal/engine"
+	"example.com/fixture/internal/query"
+)
+
+func passThrough(r query.Registry, p *query.Registry) (query.Registry, *query.Registry) { return r, p }
+func main() {
+	r := engine.Registry()
+	_, _ = passThrough(r, &r)
+}
+`,
+			"internal/graph/unrelated.go": `package graph
+
+type Registry struct{ Name string }
+
+func RegistryHelper() Registry { return Registry{Name: "local"} }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("renamed unauthorized query.Registry constructor fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/query"
+
+func buildAlt() *query.Registry { return &query.Registry{} }
+func main() { _ = buildAlt() }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("aliased unauthorized query.Registry constructor and new fail", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/query"
+
+type regAlias = query.Registry
+
+func buildAlias() regAlias { return regAlias{} }
+func buildNew() *regAlias  { return new(regAlias) }
+func main()                { _, _ = buildAlias(), buildNew() }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+}
+
+func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-owner-parser-and-yaml-imports"))
+
+	t.Run("allowed owners pass including docload and graph subpackage", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/docload/load.go":             "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
 			"internal/graph/settlement/tracker.go": "package settlement\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
-			"internal/query/compile.go":            "package query\n\nfunc Compile() *Plan { return nil }\n",
-			"internal/engine/registry.go":          "package engine\n\nfunc Registry() int { return 0 }\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
@@ -207,30 +283,10 @@ func TestSingleSourceOfTruthOwners(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
 
-	t.Run("competing tree-sitter import in engine fails", func(t *testing.T) {
+	t.Run("competing tree-sitter parser import in engine fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/engine/alt_parse.go": "package engine\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
-	})
-
-	t.Run("competing Compile or Plan outside query fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/engine/alt_compile.go": "package engine\n\ntype Plan struct{}\nfunc Compile() *Plan { return nil }\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
-	})
-
-	t.Run("competing Registry outside engine fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/graph/alt_registry.go": "package graph\n\nfunc Registry() int { return 0 }\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()

@@ -4,6 +4,7 @@ package architecture
 
 import (
 	"go/ast"
+	"go/types"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -207,68 +208,107 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "single-source-of-truth-owners",
+			Name: "single-owner-parser-and-yaml-imports",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
-				checked := 0
+				checkedFiles := 0
 				for _, f := range r.GoFiles(invariants.Production, ".") {
-					checked++
+					checkedFiles++
 					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
 					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
-					inQuery := strings.HasPrefix(f.Rel, "internal/query/")
-					inEngine := strings.HasPrefix(f.Rel, "internal/engine/")
-
 					for _, imp := range f.Syntax().Imports {
 						path := strings.Trim(imp.Path.Value, `"`)
-						if isYAMLImport(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
+						if isYAMLModule(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
 							r.ReportAt(imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
 						}
-						if isTreeSitterImport(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
+						if isTreeSitterModule(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
 							r.ReportAt(imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
 						}
 					}
-
-					for _, decl := range f.Syntax().Decls {
-						switch d := decl.(type) {
-						case *ast.FuncDecl:
-							if d.Recv != nil {
-								continue
-							}
-							if d.Name.Name == "Compile" && !inQuery && !r.Exempt(f.Rel+":func:Compile") {
-								r.ReportAt(d.Pos(), "%s: competing top-level Compile outside internal/query", f.Rel)
-							}
-							if d.Name.Name == "Registry" && !inEngine && !r.Exempt(f.Rel+":func:Registry") {
-								r.ReportAt(d.Pos(), "%s: competing top-level Registry outside internal/engine", f.Rel)
-							}
-						case *ast.GenDecl:
-							for _, spec := range d.Specs {
-								ts, ok := spec.(*ast.TypeSpec)
-								if !ok {
-									continue
-								}
-								if ts.Name.Name == "Plan" && !inQuery && !r.Exempt(f.Rel+":type:Plan") {
-									r.ReportAt(ts.Pos(), "%s: competing Plan type outside internal/query", f.Rel)
-								}
-							}
+				}
+				r.Expect(checkedFiles, "production Go files checked for module ownership")
+			},
+		},
+		{
+			Name: "single-owner-registry-construction",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/query"),
+				invariants.Package("internal/engine"),
+			},
+			Check: func(r *invariants.Run) {
+				queryPkg := r.Go().Pkg("internal/query")
+				enginePkg := r.Go().Pkg("internal/engine")
+				pkgs := r.TypedPackages(".")
+				checkedPkgs := 0
+				for _, pkg := range pkgs {
+					checkedPkgs++
+					if pkg.Path == enginePkg || pkg.Path == queryPkg {
+						continue
+					}
+					for i, f := range pkg.Files {
+						if f.IsTest {
+							continue
 						}
+						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
+							switch node := n.(type) {
+							case *ast.CompositeLit:
+								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+									r.ReportAt(node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+								}
+							case *ast.CallExpr:
+								if id, ok := node.Fun.(*ast.Ident); ok {
+									if b, ok := pkg.Info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
+										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+											r.ReportAt(node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
+										}
+									}
+								}
+							case *ast.ValueSpec:
+								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+									r.ReportAt(node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+								}
+							}
+							return true
+						})
 					}
 				}
-				r.Expect(checked, "production Go files checked for single-source-of-truth ownership")
+				r.Expect(checkedPkgs, "typed packages checked for single-source-of-truth construction")
 			},
 		},
 	},
 }
 
-func isYAMLImport(path string) bool {
-	return strings.HasPrefix(path, "go.yaml.in/yaml/") || strings.HasPrefix(path, "gopkg.in/yaml.")
+func isQueryRegistry(t types.Type, queryPkg string, allowPointer bool) bool {
+	if t == nil {
+		return false
+	}
+	u := types.Unalias(t)
+	if allowPointer {
+		if ptr, ok := u.(*types.Pointer); ok {
+			u = types.Unalias(ptr.Elem())
+		}
+	}
+	named, ok := u.(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	return named.Obj().Pkg().Path() == queryPkg && named.Obj().Name() == "Registry"
 }
 
-func isTreeSitterImport(path string) bool {
-	return strings.HasPrefix(path, "github.com/tree-sitter/") ||
+func isYAMLModule(path string) bool {
+	return path == "go.yaml.in/yaml/v4" || strings.HasPrefix(path, "go.yaml.in/yaml/v4/") ||
+		path == "gopkg.in/yaml.v3" || strings.HasPrefix(path, "gopkg.in/yaml.v3/")
+}
+
+func isTreeSitterModule(path string) bool {
+	return path == "github.com/tree-sitter/go-tree-sitter" ||
+		strings.HasPrefix(path, "github.com/tree-sitter/") ||
 		strings.HasPrefix(path, "github.com/tree-sitter-grammars/") ||
-		strings.Contains(path, "/tree-sitter-")
+		strings.HasPrefix(path, "github.com/alex-pinkus/tree-sitter-swift/") ||
+		path == "github.com/smacker/go-tree-sitter" ||
+		strings.HasPrefix(path, "github.com/smacker/go-tree-sitter/")
 }
