@@ -4406,12 +4406,16 @@ rules:
   - name: cpp_match
     surface: cpp
     expect: match
-    span: answer_test.cc:3
+    span: answer_test.cc:4
     witness_type: "shape"
     witness_value: "the same one-item result"
     files:
+      prod.h: |
+        #include <string>
+        inline std::string pick(const std::string& x) { return "a"; }
       answer_test.cc: |
         #include <gtest/gtest.h>
+        #include "prod.h"
         TEST(AnswerSuite, Loop) {
           for (auto x : items()) {
             auto y = pick(x);

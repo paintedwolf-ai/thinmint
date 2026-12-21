@@ -207,6 +207,46 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"reversible_projections": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.Reversible {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"universal_quantifiers": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"membership_probes": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.Membership != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"text_boundaries": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "prefix" || c.Kind == "suffix" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 func webCapabilityCells(surface, ext string) map[matrixKey]capabilityCell {
@@ -897,6 +937,81 @@ TEST(RowTest, Single) {
 		Path:     "test_patch.py",
 		Positive: "from unittest.mock import patch\nimport shop\ndef test_patched():\n    with patch('shop.price', return_value=10):\n        assert shop.price(5) == 10\n",
 		Control:  "import shop\ndef test_plain():\n    assert shop.price(5) == 10\n",
+	}
+	cells[matrixKey{"reversible_projections", "go"}] = capabilityCell{
+		Path:     "rev_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != string([]byte(x)) { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != \"a\" { t.Fatal() }\n}\n",
+	}
+	cells[matrixKey{"reversible_projections", "py"}] = capabilityCell{
+		Path:     "test_rev.py",
+		Positive: "def test_rev():\n    x = 'a'\n    assert x == x.encode().decode()\n",
+		Control:  "def test_rev():\n    x = 'a'\n    assert x == 'a'\n",
+	}
+	cells[matrixKey{"universal_quantifiers", "go"}] = capabilityCell{
+		Path:     "quant_test.go",
+		Positive: "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n)\nfunc TestAll(t *testing.T) {\n\trows := fetch()\n\tif slices.ContainsFunc(rows, func(x int) bool { return x <= 0 }) { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestAll(t *testing.T) {\n\tif f(1) != 3 { t.Fatal() }\n}\n",
+	}
+	cells[matrixKey{"universal_quantifiers", "py"}] = capabilityCell{
+		Path:     "test_quant.py",
+		Positive: "def test_all():\n    rows = fetch()\n    assert all(x > 0 for x in rows)\n",
+		Control:  "def test_all():\n    assert f(1) == 3\n",
+	}
+	cells[matrixKey{"universal_quantifiers", "rs"}] = capabilityCell{
+		Path:     "quant.rs",
+		Positive: "#[test]\nfn check_all() {\n    let rows = fetch();\n    assert!(rows.iter().all(|x| *x > 0));\n}\n",
+		Control:  "#[test]\nfn check_all() {\n    assert_eq!(f(1), 3);\n}\n",
+	}
+	cells[matrixKey{"membership_probes", "go"}] = capabilityCell{
+		Support:  map[string]string{"prod.go": "package p\nvar ids = map[string]bool{\"a\": true, \"b\": true}\nfunc selected(k string) bool {\n\t_, ok := ids[k]\n\treturn ok\n}\n"},
+		Path:     "probe_test.go",
+		Positive: "package p\nimport \"testing\"\nfunc TestProbe(t *testing.T) {\n\tfor k := range ids {\n\t\tif !selected(k) { t.Fatal() }\n\t}\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestProbe(t *testing.T) {\n\tif f(1) != 3 { t.Fatal() }\n}\n",
+	}
+	cells[matrixKey{"membership_probes", "py"}] = capabilityCell{
+		Support:  map[string]string{"registry.py": "IDS = [2, 3]\ndef selected(n):\n    return n in IDS\n"},
+		Path:     "test_probe.py",
+		Positive: "from registry import IDS, selected\ndef test_probe():\n    for k in IDS:\n        assert selected(k)\n",
+		Control:  "def test_probe():\n    assert f(1) == 3\n",
+	}
+	cells[matrixKey{"membership_probes", "rs"}] = capabilityCell{
+		Path:     "probe.rs",
+		Positive: "const IDS: [i32; 2] = [2, 3];\nfn selected(n: i32) -> bool { IDS.contains(&n) }\n#[test]\nfn probe() {\n    for k in IDS {\n        assert!(selected(k));\n    }\n}\n",
+		Control:  "#[test]\nfn probe() {\n    assert_eq!(f(1), 3);\n}\n",
+	}
+	cells[matrixKey{"text_boundaries", "go"}] = capabilityCell{
+		Path:     "bound_test.go",
+		Positive: "package p\nimport (\n\t\"strings\"\n\t\"testing\"\n)\nfunc TestBound(t *testing.T) {\n\tif !strings.HasPrefix(f(\"a\"), \"a\") { t.Fatal() }\n}\n",
+		Control:  "package p\nimport \"testing\"\nfunc TestBound(t *testing.T) {\n\tif f(\"a\") != \"a\" { t.Fatal() }\n}\n",
+	}
+	cells[matrixKey{"text_boundaries", "py"}] = capabilityCell{
+		Path:     "test_bound.py",
+		Positive: "def test_bound():\n    assert f('a').startswith('a')\n",
+		Control:  "def test_bound():\n    assert f('a') == 'a'\n",
+	}
+	cells[matrixKey{"text_boundaries", "rs"}] = capabilityCell{
+		Path:     "bound.rs",
+		Positive: "#[test]\nfn bound() {\n    assert!(f(\"a\").starts_with(\"a\"));\n}\n",
+		Control:  "#[test]\nfn bound() {\n    assert_eq!(f(\"a\"), \"a\");\n}\n",
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		cells[matrixKey{"universal_quantifiers", spec.surface}] = capabilityCell{
+			Path:     "quant.test." + spec.ext,
+			Positive: "test(\"all\", () => { const rows = fetch(); expect(rows.every(x => x > 0)).toBe(true); });\n",
+			Control:  "test(\"all\", () => { expect(f(1)).toBe(3); });\n",
+		}
+		cells[matrixKey{"membership_probes", spec.surface}] = capabilityCell{
+			Support:  map[string]string{"registry." + spec.ext: "export const ids = [\"x\", \"y\"];\nexport function member(k) { return ids.includes(k); }\n"},
+			Path:     "probe.test." + spec.ext,
+			Positive: "import { ids, member } from \"./registry." + spec.ext + "\";\ntest(\"probe\", () => { for (const k of ids) { expect(member(k)).toBe(true); } });\n",
+			Control:  "test(\"probe\", () => { expect(f(1)).toBe(3); });\n",
+		}
+		cells[matrixKey{"text_boundaries", spec.surface}] = capabilityCell{
+			Path:     "bound.test." + spec.ext,
+			Positive: "test(\"bound\", () => { assert(f(\"a\").startsWith(\"a\")); });\n",
+			Control:  "test(\"bound\", () => { expect(f(\"a\")).toBe(\"a\"); });\n",
+		}
 	}
 
 	// Unsupported derived cells carry the derived reason; flipping a surface to

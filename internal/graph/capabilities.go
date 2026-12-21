@@ -53,6 +53,10 @@ var derivedCapabilities = []CapabilityInfo{
 	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Adapter-registered nullable lookup patterns"},
 	{ID: "auto_member_doubles", Name: "Auto-member doubles", Description: "Table-bound test doubles whose attributes auto-create truthy doubles"},
 	{ID: "target_patching", Name: "Target patching", Description: "Resolved symbol patching calls that replace a production target"},
+	{ID: "reversible_projections", Name: "Reversible projections", Description: "Adapter-registered reversible encoding/conversion projections"},
+	{ID: "universal_quantifiers", Name: "Universal quantifiers", Description: "Adapter-registered universal quantifier lowering over iterables"},
+	{ID: "membership_probes", Name: "Membership probes", Description: "Adapter-registered helper membership probe extraction"},
+	{ID: "text_boundaries", Name: "Text boundaries", Description: "Adapter-registered prefix and suffix boundary checks"},
 }
 
 var sharedCapabilities = append(slices.Clone(adapterCapabilities), derivedCapabilities...)
@@ -141,6 +145,30 @@ func deriveCapabilities(a *adapter, conventions *fw.Set) map[string]CapabilitySt
 		out["target_patching"] = supportedCapability()
 	} else {
 		out["target_patching"] = unsupportedCapability("no target patching conventions on " + a.name)
+	}
+
+	if a.isReversible != nil {
+		out["reversible_projections"] = supportedCapability()
+	} else {
+		out["reversible_projections"] = unsupportedCapability("no reversible projection lowering on " + a.name)
+	}
+
+	if a.quantifier != nil {
+		out["universal_quantifiers"] = supportedCapability()
+	} else {
+		out["universal_quantifiers"] = unsupportedCapability("no universal quantifier lowering on " + a.name)
+	}
+
+	if a.membershipProbe != nil {
+		out["membership_probes"] = supportedCapability()
+	} else {
+		out["membership_probes"] = unsupportedCapability("no membership probe lowering on " + a.name)
+	}
+
+	if a.textBoundary != nil {
+		out["text_boundaries"] = supportedCapability()
+	} else {
+		out["text_boundaries"] = unsupportedCapability("no text boundary lowering on " + a.name)
 	}
 
 	return out
