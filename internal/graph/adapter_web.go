@@ -151,6 +151,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				u.captured = b.captures(n, b.params(body.Parent()))
 			} else {
 				u.projection = b.projectText(body, u.params)
+				u.returnsArray = webReturnsArray(b.source, n)
 			}
 		},
 
@@ -282,8 +283,18 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		normalizeCall: func(s source, n, fn *node, t *term, d int) {
 			s.javascriptRead(n, fn, t, d)
 			t.iterSource, t.iterBound = s.jsMapSource(n)
-			if t.receiver == "Object" && len(t.args) == 1 && t.args[0].kind == "id" && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
-				t.args[0].name = s.enclosingBound(n, t.args[0].raw)
+			if t.receiver == "Object" && len(t.args) == 1 && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
+				t.typ = "array"
+				t.iterKind = IteratorPreserving
+				t.iterArgIndices = []int{0}
+				if t.args[0].kind == "id" {
+					t.args[0].name = s.enclosingBound(n, t.args[0].raw)
+				}
+			}
+			if t.receiver == "Array" && t.name == "Array.from" && len(t.args) == 1 {
+				t.typ = "array"
+				t.iterKind = IteratorPreserving
+				t.iterArgIndices = []int{0}
 			}
 			if kind(fn) == "member_expression" {
 				obj := fn.NamedChild(0)
@@ -293,6 +304,48 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					t.args = append([]term{s.term(obj, d+1)}, t.args...)
 				}
 			}
+		},
+
+		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+			if kind(n) != "call_expression" {
+				return false
+			}
+			fn := field(n, "function")
+			if kind(fn) != "member_expression" || b.text(field(fn, "property")) != "forEach" {
+				return false
+			}
+			args := children(field(n, "arguments"))
+			if len(args) != 1 {
+				return false
+			}
+			cb := args[0]
+			if kind(cb) != "arrow_function" && kind(cb) != "function_expression" {
+				return false
+			}
+			// Async callbacks passed to Array.prototype.forEach are not awaited
+			// and must not be modeled as synchronous element iteration.
+			if isAsyncNode(b.source, cb) {
+				return false
+			}
+			body := field(cb, "body")
+			if body == nil {
+				return false
+			}
+			itemName := ""
+			if p := field(cb, "parameter"); p != nil && kind(p) == "identifier" {
+				itemName = b.text(p)
+			} else if params := b.params(cb); len(params) > 0 {
+				itemName = params[0]
+			}
+			add(event{
+				op:   "loop",
+				expr: "foreach",
+				at:   b.span(n),
+				name: itemName,
+				args: []term{b.term(field(fn, "object"), 0)},
+				body: b.block(u, body, 0),
+			})
+			return true
 		},
 
 		textBoundary: func(v term, neg bool) (event, bool) {
@@ -385,6 +438,19 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 
 		onCallValue: func(f *frame, v *Value, x term) {
 			f.jsIteration(v, x)
+			if v.Origin.Target != "" || x.iterKind == IteratorNone {
+				return
+			}
+			if x.receiver != "" && (slices.Contains(f.u.params, x.receiver) || f.vars[x.receiver] != nil) {
+				v.IterKind = IteratorUnknown
+				return
+			}
+			v.IterKind = x.iterKind
+			for _, idx := range x.iterArgIndices {
+				if idx >= 0 && idx < len(v.Args) {
+					v.IterSources = append(v.IterSources, v.Args[idx])
+				}
+			}
 		},
 
 		sizeOf: func(v *Value) *Value {
@@ -407,4 +473,63 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			return false
 		},
 	}
+}
+
+func webReturnsArray(s source, n *node) bool {
+	ret := field(n, "return_type")
+	if ret == nil || ret.NamedChildCount() != 1 {
+		return false
+	}
+	typ := ret.NamedChild(0)
+	if kind(typ) == "readonly_type" && typ.NamedChildCount() == 1 {
+		typ = typ.NamedChild(0)
+	}
+	switch kind(typ) {
+	case "array_type":
+		return true
+	case "generic_type":
+		nameNode := field(typ, "name")
+		if kind(nameNode) != "type_identifier" {
+			return false
+		}
+		name := s.text(nameNode)
+		if name != "Array" && name != "ReadonlyArray" {
+			return false
+		}
+		return !webTypeShadowed(s, n, name)
+	default:
+		return false
+	}
+}
+
+func webTypeShadowed(s source, n *node, name string) bool {
+	root := n
+	for root.Parent() != nil {
+		root = root.Parent()
+	}
+	shadowed := false
+	traverse(root, func(cur *node) bool {
+		if shadowed {
+			return false
+		}
+		switch kind(cur) {
+		case "type_alias_declaration", "interface_declaration", "class_declaration":
+			if s.text(field(cur, "name")) == name {
+				shadowed = true
+				return false
+			}
+		case "import_specifier":
+			alias := field(cur, "alias")
+			if alias != nil && s.text(alias) == name {
+				shadowed = true
+				return false
+			}
+			if alias == nil && s.text(field(cur, "name")) == name {
+				shadowed = true
+				return false
+			}
+		}
+		return true
+	})
+	return shadowed
 }

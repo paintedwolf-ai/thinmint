@@ -262,6 +262,34 @@ func (s source) rustScopes(root *node, m *module) {
 					m.imports[scope+"\x00*"] = "super::"
 					continue
 				}
+				if kind(arg) == "scoped_use_list" && kind(field(arg, "path")) == "super" {
+					if list := field(arg, "list"); list != nil {
+						for _, item := range children(list) {
+							itemLocal := ""
+							itemName := ""
+							switch kind(item) {
+							case "identifier":
+								itemName = s.text(item)
+								itemLocal = itemName
+							case "use_as_clause":
+								if kind(field(item, "path")) == "identifier" {
+									itemName = s.text(field(item, "path"))
+									itemLocal = s.text(field(item, "alias"))
+								}
+							}
+							if itemName == "" || itemLocal == "" {
+								continue
+							}
+							key := scope + "\x00" + itemLocal
+							if _, ok := m.imports[key]; ok {
+								m.imports[key] = ""
+							} else {
+								m.imports[key] = "super::" + itemName
+							}
+						}
+					}
+					continue
+				}
 				if kind(arg) != "scoped_identifier" || kind(field(arg, "path")) != "super" {
 					continue
 				}

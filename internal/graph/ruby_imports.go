@@ -154,16 +154,27 @@ func rubyFrameworkLabels(s source, root *node, add func(string)) {
 
 func rubyRelativeImports(s source, root *node) map[string]string {
 	out := map[string]string{}
-	idx := s.buildRubyImports(root)
-	for _, rel := range idx.relativeRequires {
+	// Only unconditional top-level require_relative statements establish file
+	// imports; requires nested inside methods, blocks, or conditionals do not.
+	for _, stmt := range children(root) {
+		if kind(stmt) != "call" || field(stmt, "receiver") != nil || s.text(field(stmt, "method")) != "require_relative" {
+			continue
+		}
+		args := children(field(stmt, "arguments"))
+		if len(args) != 1 || kind(args[0]) != "string" {
+			continue
+		}
+		rel := trim(s.text(args[0]))
+		if rel == "" {
+			continue
+		}
 		target := rel
 		if !strings.HasSuffix(target, ".rb") {
 			target += ".rb"
 		}
 		resolved := filepath.ToSlash(filepath.Clean(filepath.Join(filepath.Dir(s.path), target)))
-		stem := strings.TrimSuffix(filepath.Base(target), ".rb")
-		if stem != "" {
-			out[stem] = resolved + "\x00*"
+		if resolved != "" {
+			out[resolved] = resolved + "\x00*"
 		}
 	}
 	return out
