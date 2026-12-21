@@ -195,7 +195,7 @@ rules:
     expect: match
     span: test_field.py:3
     witness_type: "paired_slice"
-    witness_value: "x["id"] == 3"
+    witness_value: "x[\"id\"] == 3"
     files:
       test_field.py: |
         def test_a():
