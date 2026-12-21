@@ -22,8 +22,8 @@ func TestConformanceAllSurfacesAndCapabilities(t *testing.T) {
 	if len(rep.Surfaces) != 13 {
 		t.Fatalf("expected 13 registered surfaces, got %d", len(rep.Surfaces))
 	}
-	if len(rep.Capabilities) < 18 {
-		t.Fatalf("expected >= 18 shared capabilities, got %d", len(rep.Capabilities))
+	if len(rep.Capabilities) < 20 {
+		t.Fatalf("expected >= 20 shared capabilities, got %d", len(rep.Capabilities))
 	}
 	wantCells := len(rep.Surfaces) * len(rep.Capabilities)
 	if len(rep.Results) != wantCells {
@@ -52,6 +52,20 @@ func TestConformanceAllSurfacesAndCapabilities(t *testing.T) {
 	// Verify Rust attribute-form expected_failures is supported via conformance.
 	if st := byKey[graph.ConformanceKey{Capability: "expected_failures", Surface: "rs"}]; !st.Supported {
 		t.Errorf("expected Rust expected_failures (attribute form #[should_panic]) to pass conformance, got %+v", st)
+	}
+
+	// Verify nullable_lookups is supported only on surfaces with registered lookup
+	// contracts (py, js, ts, tsx) and explicitly unsupported on the remaining 9.
+	for _, surf := range []string{"py", "js", "ts", "tsx"} {
+		if st := byKey[graph.ConformanceKey{Capability: "nullable_lookups", Surface: surf}]; !st.Supported {
+			t.Errorf("expected nullable_lookups supported on %s, got %+v", surf, st)
+		}
+	}
+	for _, surf := range []string{"go", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"} {
+		st := byKey[graph.ConformanceKey{Capability: "nullable_lookups", Surface: surf}]
+		if st.Supported || strings.TrimSpace(st.Reason) == "" {
+			t.Errorf("expected nullable_lookups explicitly unsupported with reason on %s, got %+v", surf, st)
+		}
 	}
 }
 
@@ -101,13 +115,13 @@ func TestConformanceDetectsDroppedCapability(t *testing.T) {
 	}
 
 	// A control fixture with a lost check (test discovered but check dropped)
-	// must NOT pass projections conformance.
+	// must NOT pass size_projections conformance.
 	lostCheckCtrl := graph.ConformanceCell{
 		Path:     "lost_check.py",
-		Positive: "def test_p():\n    xs = f(1)\n    assert len(xs) == 2\n",
-		Control:  "def test_p():\n    xs = f(1)\n    custom(xs)\n",
+		Positive: "def test_p():\n    xs = [1, 2]\n    assert len(xs) == 2\n",
+		Control:  "def test_p():\n    xs = [1, 2]\n    custom(xs)\n",
 	}
-	stLost := graph.EvaluateConformanceCell("projections", lostCheckCtrl, fw.Builtin())
+	stLost := graph.EvaluateConformanceCell("size_projections", lostCheckCtrl, fw.Builtin())
 	if stLost.Supported {
 		t.Fatalf("control with lost check must NOT pass conformance")
 	}
@@ -302,14 +316,20 @@ rules:
 			wantNeg: true,
 		},
 		{
-			name:    "js standard xs.length is size",
-			files:   map[string]string{"size.test.js": "test(\"s\", () => { const xs = f(1); expect(xs.length).toBe(2) })\n"},
+			name:    "js proven array xs.length is size",
+			files:   map[string]string{"size.test.js": "test(\"s\", () => { const xs = [1, 2]; expect(xs.length).toBe(2) })\n"},
 			wantPos: true,
 			wantNeg: false,
 		},
 		{
-			name:    "rs standard xs.len() is size",
-			files:   map[string]string{"size_test.rs": "#[test]\nfn test_s() {\n    let xs = f(1);\n    assert_eq!(xs.len(), 2);\n}\n"},
+			name:    "js unrelated xs.custom() is not size",
+			files:   map[string]string{"size.test.js": "test(\"s\", () => { const xs = [1, 2]; expect(xs.custom()).toBe(2) })\n"},
+			wantPos: false,
+			wantNeg: true,
+		},
+		{
+			name:    "rs proven vec xs.len() is size",
+			files:   map[string]string{"size_test.rs": "#[test]\nfn test_s() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n"},
 			wantPos: true,
 			wantNeg: false,
 		},

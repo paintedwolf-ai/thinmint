@@ -126,6 +126,36 @@ func verifyProjectionControl(callName string) func(tests []*Test) bool {
 	}
 }
 
+func hasMessageProjection(tests []*Test) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != "equal" {
+				continue
+			}
+			for _, op := range c.Operands {
+				for _, src := range x.Values {
+					if MessageOf(op, src) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func verifyMessageControl(callName, literal string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
+	}
+}
+
+func verifyLookupControl(callName, literal string) func(tests []*Test) bool {
+	return func(tests []*Test) bool {
+		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
+	}
+}
+
 func hasDetachedRegion(tests []*Test) bool {
 	for _, x := range tests {
 		for _, r := range x.Regions {
@@ -287,10 +317,21 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	"unknowns": func(tests []*Test) bool {
 		return len(tests) == 1 && hasExactUnknownCall(tests, "mystery")
 	},
-	"projections": func(tests []*Test) bool {
+	"size_projections": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, v := range x.Values {
 				if SizeOf(v) != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"message_projections": hasMessageProjection,
+	"nullable_lookups": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if NullableLookup(v) {
 					return true
 				}
 			}
@@ -350,7 +391,9 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"unknowns": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Unknowns) == 0 && hasEqualLiterals(tests, "1", "1")
 	},
-	"projections": verifyProjectionControl("xs.custom"),
+	"size_projections":    verifyProjectionControl("xs.custom"),
+	"message_projections": verifyMessageControl("err.custom", `"boom"`),
+	"nullable_lookups":    verifyLookupControl("document.custom", "1"),
 }
 
 func webCapabilityCells(surface, ext string) map[ConformanceKey]ConformanceCell {
@@ -1050,7 +1093,9 @@ TEST(RowTest, Single) {
 func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	// regions_and_exits: Positive has a branch + early return/fail exit; Control is straight-line.
 	// unknowns: Positive calls an unresolved external helper; Control checks a known literal.
-	// projections: Positive uses a standard SizeOf projection; Control uses an unrelated call.
+	// size_projections: Positive uses a proven standard collection/text receiver; Control calls a non-size method.
+	// message_projections: Positive uses a standard error/value message projection; Control calls a non-message method.
+	// nullable_lookups: Positive uses a proven standard nullable lookup; Control calls an unrelated method.
 	webCells := func(surface, ext string) {
 		p := func(stem string) string { return stem + ".test." + ext }
 		cells[ConformanceKey{"regions_and_exits", surface}] = ConformanceCell{
@@ -1063,10 +1108,20 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 			Positive: `test("unk", () => { mystery(); expect(f(1)).toBe(3) })`,
 			Control:  `test("known", () => { expect(1).toBe(1) })`,
 		}
-		cells[ConformanceKey{"projections", surface}] = ConformanceCell{
-			Path:     p("proj"),
-			Positive: `test("proj", () => { const xs = f(1); expect(xs.length).toBe(2) })`,
-			Control:  `test("proj", () => { const xs = f(1); expect(xs.custom()).toBe(2) })`,
+		cells[ConformanceKey{"size_projections", surface}] = ConformanceCell{
+			Path:     p("size"),
+			Positive: `test("size", () => { const xs = [1, 2]; expect(xs.length).toBe(2) })`,
+			Control:  `test("size", () => { const xs = [1, 2]; expect(xs.custom()).toBe(2) })`,
+		}
+		cells[ConformanceKey{"message_projections", surface}] = ConformanceCell{
+			Path:     p("msg"),
+			Positive: `test("msg", () => { const err = f(1); expect(err.message).toBe("boom") })`,
+			Control:  `test("msg", () => { const err = f(1); expect(err.custom()).toBe("boom") })`,
+		}
+		cells[ConformanceKey{"nullable_lookups", surface}] = ConformanceCell{
+			Path:     p("lookup"),
+			Positive: `test("lookup", () => { expect(document.querySelector(".item")).toBe(1) })`,
+			Control:  `test("lookup", () => { expect(document.custom(".item")).toBe(1) })`,
 		}
 	}
 	webCells("js", "js")
@@ -1083,11 +1138,17 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "package p\nimport \"testing\"\nfunc TestU(t *testing.T) {\n\tmystery()\n\tif f(1) != 3 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
 		Control:  "package p\nimport \"testing\"\nfunc TestU(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
 	}
-	cells[ConformanceKey{"projections", "go"}] = ConformanceCell{
-		Path:          "proj_test.go",
-		Positive:      "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
-		Control:       "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := f(1)\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+	cells[ConformanceKey{"size_projections", "go"}] = ConformanceCell{
+		Path:          "size_test.go",
+		Positive:      "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := []int{1, 2}\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		Control:       "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := []int{1, 2}\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
 		VerifyControl: verifyProjectionControl("custom"),
+	}
+	cells[ConformanceKey{"message_projections", "go"}] = ConformanceCell{
+		Path:          "msg_test.go",
+		Positive:      "package p\nimport \"testing\"\nfunc TestM(t *testing.T) {\n\terr := f(1)\n\tif err.Error() != \"boom\" {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		Control:       "package p\nimport \"testing\"\nfunc TestM(t *testing.T) {\n\terr := f(1)\n\tif err.Custom() != \"boom\" {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
+		VerifyControl: verifyMessageControl("err.Custom", `"boom"`),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "py"}] = ConformanceCell{
@@ -1100,11 +1161,23 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "def test_u():\n    mystery()\n    assert f(1) == 3\n",
 		Control:  "def test_u():\n    assert 1 == 1\n",
 	}
-	cells[ConformanceKey{"projections", "py"}] = ConformanceCell{
-		Path:          "test_proj.py",
-		Positive:      "def test_p():\n    xs = f(1)\n    assert len(xs) == 2\n",
-		Control:       "def test_p():\n    xs = f(1)\n    assert custom(xs) == 2\n",
+	cells[ConformanceKey{"size_projections", "py"}] = ConformanceCell{
+		Path:          "test_size.py",
+		Positive:      "def test_p():\n    xs = [1, 2]\n    assert len(xs) == 2\n",
+		Control:       "def test_p():\n    xs = [1, 2]\n    assert custom(xs) == 2\n",
 		VerifyControl: verifyProjectionControl("custom"),
+	}
+	cells[ConformanceKey{"message_projections", "py"}] = ConformanceCell{
+		Path:          "test_msg.py",
+		Positive:      "def test_m():\n    err = f(1)\n    assert str(err) == \"boom\"\n",
+		Control:       "def test_m():\n    err = f(1)\n    assert custom(err) == \"boom\"\n",
+		VerifyControl: verifyMessageControl("custom", `"boom"`),
+	}
+	cells[ConformanceKey{"nullable_lookups", "py"}] = ConformanceCell{
+		Path:          "test_lookup.py",
+		Positive:      "def test_l():\n    m = {}\n    assert m.get(\"k\") == 1\n",
+		Control:       "def test_l():\n    m = {}\n    assert m.custom(\"k\") == 1\n",
+		VerifyControl: verifyLookupControl("m.custom", "1"),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "rs"}] = ConformanceCell{
@@ -1117,10 +1190,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "#[test]\nfn test_u() {\n    mystery();\n    assert_eq!(f(1), 3);\n}\n",
 		Control:  "#[test]\nfn test_u() {\n    assert_eq!(1, 1);\n}\n",
 	}
-	cells[ConformanceKey{"projections", "rs"}] = ConformanceCell{
-		Path:     "proj_test.rs",
-		Positive: "#[test]\nfn test_p() {\n    let xs = f(1);\n    assert_eq!(xs.len(), 2);\n}\n",
-		Control:  "#[test]\nfn test_p() {\n    let xs = f(1);\n    assert_eq!(xs.custom(), 2);\n}\n",
+	cells[ConformanceKey{"size_projections", "rs"}] = ConformanceCell{
+		Path:     "size_test.rs",
+		Positive: "#[test]\nfn test_p() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.len(), 2);\n}\n",
+		Control:  "#[test]\nfn test_p() {\n    let xs = vec![1, 2];\n    assert_eq!(xs.custom(), 2);\n}\n",
+	}
+	cells[ConformanceKey{"message_projections", "rs"}] = ConformanceCell{
+		Path:     "msg_test.rs",
+		Positive: "#[test]\nfn test_m() {\n    let err = f(1);\n    assert_eq!(err.to_string(), \"boom\");\n}\n",
+		Control:  "#[test]\nfn test_m() {\n    let err = f(1);\n    assert_eq!(err.custom(), \"boom\");\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "java"}] = ConformanceCell{
@@ -1133,10 +1211,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass UnkTest {\n  @Test void t() { mystery(); assertEquals(3, f(1)); }\n}\n",
 		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass UnkTest {\n  @Test void t() { assertEquals(1, 1); }\n}\n",
 	}
-	cells[ConformanceKey{"projections", "java"}] = ConformanceCell{
-		Path:     "ProjTest.java",
-		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass ProjTest {\n  @Test void t() { var xs = f(1); assertEquals(2, xs.size()); }\n}\n",
-		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass ProjTest {\n  @Test void t() { var xs = f(1); assertEquals(2, xs.custom()); }\n}\n",
+	cells[ConformanceKey{"size_projections", "java"}] = ConformanceCell{
+		Path:     "SizeTest.java",
+		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SizeTest {\n  @Test void t() { int[] xs = {1, 2}; assertEquals(2, xs.length); }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SizeTest {\n  @Test void t() { var xs = f(1); assertEquals(2, xs.custom()); }\n}\n",
+	}
+	cells[ConformanceKey{"message_projections", "java"}] = ConformanceCell{
+		Path:     "MsgTest.java",
+		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass MsgTest {\n  @Test void t() { var err = f(1); assertEquals(\"boom\", err.getMessage()); }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass MsgTest {\n  @Test void t() { var err = f(1); assertEquals(\"boom\", err.custom()); }\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "kt"}] = ConformanceCell{
@@ -1149,10 +1232,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass UnkTest {\n  @Test fun t() { mystery(); assertEquals(3, f(1)) }\n}\n",
 		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass UnkTest {\n  @Test fun t() { assertEquals(1, 1) }\n}\n",
 	}
-	cells[ConformanceKey{"projections", "kt"}] = ConformanceCell{
-		Path:     "ProjTest.kt",
-		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass ProjTest {\n  @Test fun t() { val xs = f(1); assertEquals(2, xs.size) }\n}\n",
-		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass ProjTest {\n  @Test fun t() { val xs = f(1); assertEquals(2, xs.custom()) }\n}\n",
+	cells[ConformanceKey{"size_projections", "kt"}] = ConformanceCell{
+		Path:     "SizeTest.kt",
+		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = listOf(1, 2); assertEquals(2, xs.size) }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = listOf(1, 2); assertEquals(2, xs.custom()) }\n}\n",
+	}
+	cells[ConformanceKey{"message_projections", "kt"}] = ConformanceCell{
+		Path:     "MsgTest.kt",
+		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass MsgTest {\n  @Test fun t() { val err = f(1); assertEquals(\"boom\", err.message) }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass MsgTest {\n  @Test fun t() { val err = f(1); assertEquals(\"boom\", err.custom()) }\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "cs"}] = ConformanceCell{
@@ -1165,11 +1253,17 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "using Xunit;\npublic class UnkTests {\n  [Fact] public void T() { mystery(); Assert.Equal(3, f(1)); }\n}\n",
 		Control:  "using Xunit;\npublic class UnkTests {\n  [Fact] public void T() { Assert.Equal(1, 1); }\n}\n",
 	}
-	cells[ConformanceKey{"projections", "cs"}] = ConformanceCell{
-		Path:          "ProjTests.cs",
-		Positive:      "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Count); }\n}\n",
-		Control:       "using Xunit;\npublic class ProjTests {\n  [Fact] public void T() { var xs = f(1); Assert.Equal(2, xs.Custom()); }\n}\n",
+	cells[ConformanceKey{"size_projections", "cs"}] = ConformanceCell{
+		Path:          "SizeTests.cs",
+		Positive:      "using Xunit;\npublic class SizeTests {\n  [Fact] public void T() { var xs = new int[] { 1, 2 }; Assert.Equal(2, xs.Length); }\n}\n",
+		Control:       "using Xunit;\npublic class SizeTests {\n  [Fact] public void T() { var xs = new int[] { 1, 2 }; Assert.Equal(2, xs.Custom()); }\n}\n",
 		VerifyControl: verifyProjectionControl("xs.Custom"),
+	}
+	cells[ConformanceKey{"message_projections", "cs"}] = ConformanceCell{
+		Path:          "MsgTests.cs",
+		Positive:      "using Xunit;\npublic class MsgTests {\n  [Fact] public void T() { var err = f(1); Assert.Equal(\"boom\", err.Message); }\n}\n",
+		Control:       "using Xunit;\npublic class MsgTests {\n  [Fact] public void T() { var err = f(1); Assert.Equal(\"boom\", err.Custom()); }\n}\n",
+		VerifyControl: verifyMessageControl("err.Custom", `"boom"`),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "rb"}] = ConformanceCell{
@@ -1182,10 +1276,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "RSpec.describe 'U' do\n  it 'u' do\n    mystery()\n    expect(f(1)).to eq 3\n  end\nend\n",
 		Control:  "RSpec.describe 'U' do\n  it 'u' do\n    expect(1).to eq 1\n  end\nend\n",
 	}
-	cells[ConformanceKey{"projections", "rb"}] = ConformanceCell{
-		Path:     "proj_spec.rb",
-		Positive: "RSpec.describe 'P' do\n  it 'p' do\n    xs = f(1)\n    expect(xs.length).to eq 2\n  end\nend\n",
-		Control:  "RSpec.describe 'P' do\n  it 'p' do\n    xs = f(1)\n    expect(xs.custom).to eq 2\n  end\nend\n",
+	cells[ConformanceKey{"size_projections", "rb"}] = ConformanceCell{
+		Path:     "size_spec.rb",
+		Positive: "RSpec.describe 'P' do\n  it 'p' do\n    xs = [1, 2]\n    expect(xs.length).to eq 2\n  end\nend\n",
+		Control:  "RSpec.describe 'P' do\n  it 'p' do\n    xs = [1, 2]\n    expect(xs.custom).to eq 2\n  end\nend\n",
+	}
+	cells[ConformanceKey{"message_projections", "rb"}] = ConformanceCell{
+		Path:     "msg_spec.rb",
+		Positive: "RSpec.describe 'M' do\n  it 'm' do\n    err = f(1)\n    expect(err.message).to eq \"boom\"\n  end\nend\n",
+		Control:  "RSpec.describe 'M' do\n  it 'm' do\n    err = f(1)\n    expect(err.custom).to eq \"boom\"\n  end\nend\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "php"}] = ConformanceCell{
@@ -1198,11 +1297,17 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass UnkTest extends TestCase {\n  public function testU(): void { mystery(); $this->assertEquals(3, f(1)); }\n}\n",
 		Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass UnkTest extends TestCase {\n  public function testU(): void { $this->assertEquals(1, 1); }\n}\n",
 	}
-	cells[ConformanceKey{"projections", "php"}] = ConformanceCell{
-		Path:          "ProjTest.php",
-		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, count($xs)); }\n}\n",
-		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass ProjTest extends TestCase {\n  public function testP(): void { $xs = f(1); $this->assertEquals(2, custom($xs)); }\n}\n",
+	cells[ConformanceKey{"size_projections", "php"}] = ConformanceCell{
+		Path:          "SizeTest.php",
+		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SizeTest extends TestCase {\n  public function testP(): void { $xs = [1, 2]; $this->assertEquals(2, count($xs)); }\n}\n",
+		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SizeTest extends TestCase {\n  public function testP(): void { $xs = [1, 2]; $this->assertEquals(2, custom($xs)); }\n}\n",
 		VerifyControl: verifyProjectionControl("custom"),
+	}
+	cells[ConformanceKey{"message_projections", "php"}] = ConformanceCell{
+		Path:          "MsgTest.php",
+		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testM(): void { $err = f(1); $this->assertEquals(\"boom\", $err->getMessage()); }\n}\n",
+		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testM(): void { $err = f(1); $this->assertEquals(\"boom\", $err->custom()); }\n}\n",
+		VerifyControl: verifyMessageControl("$err->custom", `"boom"`),
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "swift"}] = ConformanceCell{
@@ -1215,10 +1320,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "import XCTest\nfinal class UnkTests: XCTestCase {\n  func testU() { mystery(); XCTAssertEqual(f(1), 3) }\n}\n",
 		Control:  "import XCTest\nfinal class UnkTests: XCTestCase {\n  func testU() { XCTAssertEqual(1, 1) }\n}\n",
 	}
-	cells[ConformanceKey{"projections", "swift"}] = ConformanceCell{
-		Path:     "ProjTests.swift",
-		Positive: "import XCTest\nfinal class ProjTests: XCTestCase {\n  func testP() { let xs = f(1); XCTAssertEqual(xs.count, 2) }\n}\n",
-		Control:  "import XCTest\nfinal class ProjTests: XCTestCase {\n  func testP() { let xs = f(1); XCTAssertEqual(xs.custom(), 2) }\n}\n",
+	cells[ConformanceKey{"size_projections", "swift"}] = ConformanceCell{
+		Path:     "SizeTests.swift",
+		Positive: "import XCTest\nfinal class SizeTests: XCTestCase {\n  func testP() { let xs = [1, 2]; XCTAssertEqual(xs.count, 2) }\n}\n",
+		Control:  "import XCTest\nfinal class SizeTests: XCTestCase {\n  func testP() { let xs = [1, 2]; XCTAssertEqual(xs.custom(), 2) }\n}\n",
+	}
+	cells[ConformanceKey{"message_projections", "swift"}] = ConformanceCell{
+		Path:     "MsgTests.swift",
+		Positive: "import XCTest\nfinal class MsgTests: XCTestCase {\n  func testM() { let err = f(1); XCTAssertEqual(err.localizedDescription, \"boom\") }\n}\n",
+		Control:  "import XCTest\nfinal class MsgTests: XCTestCase {\n  func testM() { let err = f(1); XCTAssertEqual(err.custom(), \"boom\") }\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "cpp"}] = ConformanceCell{
@@ -1231,10 +1341,15 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "#include <gtest/gtest.h>\nTEST(USuite, U) { mystery(); EXPECT_EQ(f(1), 3); }\n",
 		Control:  "#include <gtest/gtest.h>\nTEST(USuite, U) { EXPECT_EQ(1, 1); }\n",
 	}
-	cells[ConformanceKey{"projections", "cpp"}] = ConformanceCell{
-		Path:     "proj_test.cc",
-		Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { auto xs = f(1); EXPECT_EQ(xs.size(), 2); }\n",
-		Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { auto xs = f(1); EXPECT_EQ(xs.custom(), 2); }\n",
+	cells[ConformanceKey{"size_projections", "cpp"}] = ConformanceCell{
+		Path:     "size_test.cc",
+		Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::vector<int> xs = {1, 2}; EXPECT_EQ(xs.size(), 2); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::vector<int> xs = {1, 2}; EXPECT_EQ(xs.custom(), 2); }\n",
+	}
+	cells[ConformanceKey{"message_projections", "cpp"}] = ConformanceCell{
+		Path:     "msg_test.cc",
+		Positive: "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.what(), \"boom\"); }\n",
+		Control:  "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.custom(), \"boom\"); }\n",
 	}
 }
 
@@ -1253,11 +1368,12 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 				}
 				return "root failure types not lowered on " + a.name
 			}(),
-			"settlement":    "no detached execution conventions in " + fwSuffix,
-			"snapshots":     "no snapshot conventions in " + fwSuffix,
-			"tolerances":    "no tolerance conventions in " + fwSuffix,
-			"lenient_marks": "no lenient mark conventions in " + fwSuffix,
-			"ambient_reads": "no ambient read rows in " + fwSuffix,
+			"settlement":       "no detached execution conventions in " + fwSuffix,
+			"snapshots":        "no snapshot conventions in " + fwSuffix,
+			"tolerances":       "no tolerance conventions in " + fwSuffix,
+			"lenient_marks":    "no lenient mark conventions in " + fwSuffix,
+			"ambient_reads":    "no ambient read rows in " + fwSuffix,
+			"nullable_lookups": "no nullable lookup contract registered on " + a.name,
 		}
 		for capID, reason := range defaults {
 			key := ConformanceKey{capID, a.name}
