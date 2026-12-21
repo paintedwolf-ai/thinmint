@@ -105,10 +105,16 @@ func TestT671AdmitsPolarityAndControls(t *testing.T) {
     rows = fetch()
     assert len(rows) < 4
 
-def test_lower_rejects_zero():
+def test_two_len_calls_isolated_unknown():
     rows = fetch()
     assert len(rows) < 4
     assert len(rows) > 0
+
+def test_shared_binding_rejects_zero():
+    rows = fetch()
+    n = len(rows)
+    assert n < 4
+    assert n > 0
 
 def test_only_empty_rejects_one():
     rows = fetch()
@@ -132,8 +138,8 @@ def test_unresolved_helper_unknown():
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 5 {
-		t.Fatalf("expected 5 discovered tests, got %d", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("expected 6 discovered tests, got %d", r.Run.Tests)
 	}
 
 	var hits []engine.Finding
@@ -157,16 +163,18 @@ def test_unresolved_helper_unknown():
 		t.Fatalf("expected exactly 1 T671 finding, got %d", len(hits))
 	}
 
-	// Verify exact three-valued ExplainRule verdicts for T671 across all 5 cases.
+	// Verify exact three-valued ExplainRule verdicts and decisive causes for T671 across all 6 cases.
 	wantTruth := []struct {
-		test string
-		want query.Truth
+		test       string
+		want       query.Truth
+		decisiveOp string
 	}{
-		{"test_upper_admits", query.True},
-		{"test_lower_rejects_zero", query.False},
-		{"test_only_empty_rejects_one", query.False},
-		{"test_literal_collection_unknown", query.Unknown},
-		{"test_unresolved_helper_unknown", query.Unknown},
+		{"test_upper_admits", query.True, ""},
+		{"test_two_len_calls_isolated_unknown", query.Unknown, "isolated_result"},
+		{"test_shared_binding_rejects_zero", query.False, "admits"},
+		{"test_only_empty_rejects_one", query.False, "admits"},
+		{"test_literal_collection_unknown", query.Unknown, "admits"},
+		{"test_unresolved_helper_unknown", query.Unknown, "isolated_result"},
 	}
 	for _, tc := range wantTruth {
 		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, "T671", "test_t671.py::"+tc.test)
@@ -175,6 +183,12 @@ def test_unresolved_helper_unknown():
 		}
 		if len(why.Bindings) == 0 || why.Bindings[0].Truth != tc.want {
 			t.Fatalf("%s: got bindings=%+v, want truth=%s", tc.test, why.Bindings, tc.want)
+		}
+		if tc.decisiveOp != "" {
+			dec := why.Bindings[0].Decisive
+			if dec == nil || dec.Op != tc.decisiveOp || dec.Truth != tc.want {
+				t.Fatalf("%s: got decisive=%+v, want op=%s truth=%s", tc.test, dec, tc.decisiveOp, tc.want)
+			}
 		}
 	}
 

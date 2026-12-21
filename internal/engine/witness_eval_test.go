@@ -408,3 +408,44 @@ rules:
 		}
 	}
 }
+
+func TestProvenAnswerWitnessOrderingAndLimits(t *testing.T) {
+	aOne := provenAnswer{op: "admits", obsID: "obs1", mode: "one", ans: number(1), assumption: "a"}
+	aZero := provenAnswer{op: "admits", obsID: "obs1", mode: "zero", ans: number(0), assumption: "a"}
+
+	w1, ok1 := provenAnswerWitness([]provenAnswer{aOne, aZero})
+	w2, ok2 := provenAnswerWitness([]provenAnswer{aZero, aOne})
+	if !ok1 || !ok2 || w1 == nil || w2 == nil {
+		t.Fatalf("expected valid witnesses, got (%+v,%v) (%+v,%v)", w1, ok1, w2, ok2)
+	}
+	if w1.Type != "number" || w1.Value != "0" || *w1 != *w2 {
+		t.Fatalf("expected order-independent {number 0} witness, got w1=%+v w2=%+v", w1, w2)
+	}
+
+	// Mixed admits + accepts_observation preserves both in alternatives (never drops either).
+	mixed, ok := provenAnswerWitness([]provenAnswer{
+		aZero,
+		{op: "accepts_observation", obsID: "obs1", mode: "reversed", ans: answer{"text", "ba"}, assumption: "b"},
+	})
+	if !ok || mixed == nil || mixed.Type != "alternatives" {
+		t.Fatalf("expected alternatives for mixed evidence, got %+v (ok=%v)", mixed, ok)
+	}
+
+	// Distinct observations preserve alternatives.
+	distinct, ok := provenAnswerWitness([]provenAnswer{
+		aZero,
+		{op: "admits", obsID: "obs2", mode: "one", ans: number(1), assumption: "a"},
+	})
+	if !ok || distinct == nil || distinct.Type != "alternatives" {
+		t.Fatalf("expected alternatives for distinct observations, got %+v (ok=%v)", distinct, ok)
+	}
+
+	// Oversized combined evidence respects the 16384-byte limit.
+	huge := string(make([]byte, maxCombinedReplacementBytes+1))
+	if _, ok := provenAnswerWitness([]provenAnswer{
+		{op: "admits", obsID: "obs1", mode: "empty", ans: answer{"text", ""}, assumption: "a"},
+		{op: "admits", obsID: "obs1", mode: "argument_echo", ans: answer{"text", huge}, assumption: "a"},
+	}); ok {
+		t.Fatalf("expected combined evidence limit to reject oversized witness")
+	}
+}

@@ -1,6 +1,11 @@
 package engine
 
 import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -113,4 +118,82 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, qu
 		return answer{}, query.False
 	}
 	return answer{}, query.Unknown
+}
+
+type provenAnswer struct {
+	op         string
+	obsID      string
+	mode       string
+	ans        answer
+	assumption string
+}
+
+const maxCombinedReplacementBytes = 16384
+
+func compareTypedAnswer(a, b provenAnswer) int {
+	if a.ans.Kind == "number" && b.ans.Kind == "number" {
+		if c := cmp.Compare(a.ans.int(), b.ans.int()); c != 0 {
+			return c
+		}
+	}
+	if c := cmp.Compare(a.ans.Raw, b.ans.Raw); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.mode, b.mode)
+}
+
+// provenAnswerWitness turns one or more proven replacement answers into a
+// bounded Witness without depending on proof evaluation order. Multiple
+// same-type admits answers on a single observation pick the smallest typed
+// value as representative and retain the rest as evidence; distinct
+// observations or mixed evidence combine into an alternatives witness.
+func provenAnswerWitness(entries []provenAnswer) (*Witness, bool) {
+	if len(entries) == 0 {
+		return nil, true
+	}
+	if len(entries) == 1 {
+		e := entries[0]
+		return &Witness{Type: e.ans.Kind, Value: e.ans.Raw, Assumptions: e.assumption}, true
+	}
+	var uniqAssumptions []string
+	sameAdmitsObsAndKind := true
+	for _, e := range entries {
+		if e.assumption != "" && !slices.Contains(uniqAssumptions, e.assumption) {
+			uniqAssumptions = append(uniqAssumptions, e.assumption)
+		}
+		if e.op != "admits" || e.obsID != entries[0].obsID || e.ans.Kind != entries[0].ans.Kind {
+			sameAdmitsObsAndKind = false
+		}
+	}
+	if sameAdmitsObsAndKind {
+		ordered := slices.Clone(entries)
+		slices.SortFunc(ordered, compareTypedAnswer)
+		rep := ordered[0]
+		rest := make([]string, 0, len(ordered)-1)
+		for _, e := range ordered[1:] {
+			rest = append(rest, e.mode+" ("+e.ans.Kind+") "+strconv.Quote(e.ans.Raw))
+		}
+		assump := strings.Join(uniqAssumptions, " ")
+		if assump != "" {
+			assump += " "
+		}
+		assump += "Also admitted: " + strings.Join(rest, ", ") + "."
+		if len(rep.ans.Raw)+len(assump) > maxCombinedReplacementBytes {
+			return nil, false
+		}
+		return &Witness{Type: rep.ans.Kind, Value: rep.ans.Raw, Assumptions: assump}, true
+	}
+	lines := make([]string, 0, len(entries))
+	for _, e := range entries {
+		lines = append(lines, e.mode+" ("+e.ans.Kind+") "+strconv.Quote(e.ans.Raw))
+	}
+	values := strings.Join(lines, "\n")
+	if len(values) > maxCombinedReplacementBytes {
+		return nil, false
+	}
+	return &Witness{
+		Type:        "alternatives",
+		Value:       values,
+		Assumptions: "Each example passes separately. " + strings.Join(uniqAssumptions, " "),
+	}, true
 }
