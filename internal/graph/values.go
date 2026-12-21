@@ -103,23 +103,14 @@ func (f *frame) resolve(x term) *Value {
 		return f.mapRead(x)
 	}
 	v := &Value{ShapeKind: x.shape, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
-	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
-		v.Type = x.kind
-	} else if v.Type == "" && x.kind == "float" {
-		v.Type = "number"
-	}
+	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {
 			break
 		}
 		v.Args = append(v.Args, f.resolve(arg))
 	}
-	if v.Type == "" && x.kind == "expression" && len(v.Args) == 2 &&
-		(x.name == "+" || x.name == "-" || x.name == "*" || x.name == "/" || x.name == "%") &&
-		v.Args[0] != nil && v.Args[1] != nil &&
-		v.Args[0].Type == "number" && v.Args[1].Type == "number" {
-		v.Type = "number"
-	}
+	assignBinaryNumericType(v, x)
 	if f.budget < 0 {
 		v.Unknown = true
 		return f.add(v)
@@ -316,9 +307,7 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
-		if f.u.lang == "py" && v.Kind == "call" && v.Name == "list" && !f.shadowedQuantifier("list") && len(v.Args) <= 1 {
-			v.Type = "collection"
-		}
+		assignUnresolvedBuiltinType(f, v)
 		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
 			if typeFile, _, owner := f.p.resolveTrackedType(f.u, v.Name); owner != "" && !f.p.classHasTruthHook(typeFile, owner) {
 				v.AlwaysTruthy = true
@@ -343,7 +332,7 @@ func (f *frame) call(v *Value) {
 	f.project(target, v)
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
-	o.StableTarget = f.stableTargetID(target)
+	o.StableTarget = stableTargetID(f.p, target)
 	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
@@ -482,12 +471,7 @@ func totalExpr(t term) bool {
 	case "number", "id", "text", "bool", "null":
 		return true
 	case "collection":
-		for _, a := range t.args {
-			if !totalExpr(a) {
-				return false
-			}
-		}
-		return true
+		return allTotalExprs(t.args)
 	case "expression":
 		switch t.name {
 		case "+", "-", "*", "==", "!=":
@@ -1120,54 +1104,5 @@ func (f *frame) confineReceiverStateChange(e event, v *Value) bool {
 }
 
 func (f *frame) receiverTypeTracked(rv *Value) bool {
-	if rv == nil {
-		return false
-	}
-	if rv.Origin != nil && (rv.Origin.Production || rv.Origin.Summary != nil) {
-		return true
-	}
-	name := strings.TrimPrefix(rv.Name, "new ")
-	name = strings.TrimSuffix(name, ".new")
-	name = strings.TrimSuffix(name, "::new")
-	name = strings.TrimPrefix(name, "&")
-	name = strings.TrimSuffix(name, "{}")
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return false
-	}
-	if f.p.resolve(f.u, name) != nil {
-		return true
-	}
-	for _, u := range f.p.defs {
-		if u != nil && (strings.HasPrefix(u.name, name+".") || strings.HasPrefix(u.name, name+"::") || strings.HasPrefix(u.name, "(*"+name+").") || strings.HasPrefix(u.name, "("+name+").")) {
-			return true
-		}
-	}
-	return false
-}
-
-// stableTargetID returns a byte-offset-free identity for a resolved unit that
-// survives line shifts while distinguishing distinct same-named declarations
-// in one file (by owner, scope, receiver, arity, and declaration order).
-func (f *frame) stableTargetID(target *unit) string {
-	if target == nil {
-		return ""
-	}
-	base := target.Path + "#" + target.owner + "#" + target.scope + "#" + target.receiver + "#" + target.name + "/" + strconv.Itoa(len(target.params))
-	if f == nil || f.p == nil {
-		return base
-	}
-	ord := 1
-	for _, u := range f.p.defs {
-		if u == nil || u == target {
-			continue
-		}
-		if u.Path == target.Path && u.owner == target.owner && u.scope == target.scope && u.receiver == target.receiver && u.name == target.name && len(u.params) == len(target.params) && u.Start < target.Start {
-			ord++
-		}
-	}
-	if ord > 1 {
-		return base + "#" + strconv.Itoa(ord)
-	}
-	return base
+	return receiverTypeTracked(f, rv)
 }
