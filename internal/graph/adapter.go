@@ -55,6 +55,7 @@ type adapter struct {
 	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
+	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
 
 	// Optional module and discovery hooks.
 	frameworkLabels func(s source, root *node, add func(string))

@@ -153,8 +153,10 @@ func (f *frame) resolve(x term) *Value {
 				v.DoubleAutoMembers = true
 			}
 		}
-		if target := f.projectMethodTarget(&Value{Name: x.raw}); target != nil && !target.unknown {
-			v.AlwaysTruthy = true
+		if !ad.bareZeroArgCalls {
+			if target := f.projectMethodTarget(&Value{Name: x.raw}); target != nil && !target.unknown {
+				v.AlwaysTruthy = true
+			}
 		}
 		f.resolveWildcardValue(v)
 	}
@@ -170,7 +172,7 @@ func (f *frame) resolve(x term) *Value {
 		if f.p.globals[key] && !slices.Contains(f.u.params, x.raw) {
 			v.Name = "captured"
 		}
-		if !slices.Contains(f.u.params, x.raw) && f.p.resolve(f.u, x.raw) != nil {
+		if !ad.bareZeroArgCalls && !slices.Contains(f.u.params, x.raw) && f.p.resolve(f.u, x.raw) != nil {
 			v.AlwaysTruthy = true
 		}
 		f.resolveWildcardValue(v)
