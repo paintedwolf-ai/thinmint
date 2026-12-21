@@ -600,6 +600,11 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "raise_statement", "throw_statement", "throw_expression":
 		e.op = "throw"
 		e.args = b.terms(children(n), 0)
+		if b.lang == "py" && n.NamedChildCount() >= 1 {
+			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
+				e.variant = "py_exception"
+			}
+		}
 	case "control_transfer_statement":
 		kw := ""
 		if n.ChildCount() > 0 {

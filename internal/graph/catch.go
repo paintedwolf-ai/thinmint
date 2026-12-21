@@ -5,15 +5,18 @@ import "strings"
 type catchScope uint8
 
 const (
-	catchNarrow    catchScope = iota // specific or unresolved handler -> unknown
-	catchAssertion                   // proven assertion-compatible only (not arbitrary explicit throws)
-	catchAll                         // proven catch-all (catches both assertion and explicit throws)
+	catchNarrow    catchScope = iota // narrow, framework-specific, or unresolved handler -> unknown
+	catchAssertion                   // proven language-standard assertion handler (Python builtin AssertionError, unshadowed JVM Error/AssertionError)
+	catchException                   // proven Python builtin Exception (catches assertions and proven Exception subclasses, not SystemExit or unresolved raises)
+	catchAll                         // guaranteed language root catch-all (catches every throwable value)
 )
 
 func catchScopeVariant(s catchScope) string {
 	switch s {
 	case catchAll:
 		return "all"
+	case catchException:
+		return "exception"
 	case catchAssertion:
 		return "assertion"
 	default:
@@ -38,6 +41,24 @@ func cleanCatchType(raw string) string {
 	return s
 }
 
+func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
+	if expr == nil {
+		return false
+	}
+	typeNode := expr
+	if kind(expr) == "call" {
+		typeNode = field(expr, "function")
+	}
+	builtin, _, ok := b.pythonBuiltinIdentity(typeNode)
+	if !ok {
+		return false
+	}
+	if builtin == "Exception" {
+		return true
+	}
+	return isKnownNarrowPythonBuiltin(builtin) && builtin != "SystemExit" && builtin != "KeyboardInterrupt" && builtin != "GeneratorExit"
+}
+
 func pythonCatchClause(b *builder, c *node) (string, catchScope) {
 	if c.NamedChildCount() <= 1 {
 		return "", catchAll
@@ -55,8 +76,10 @@ func pythonCatchClause(b *builder, c *node) (string, catchScope) {
 			return catchNarrow
 		}
 		switch builtin {
-		case "Exception", "BaseException":
+		case "BaseException":
 			return catchAll
+		case "Exception":
+			return catchException
 		case "AssertionError":
 			return catchAssertion
 		}
@@ -74,14 +97,12 @@ func pythonCatchClause(b *builder, c *node) (string, catchScope) {
 	return param, classify(typeNode)
 }
 
-func jvmCatchTypeScope(raw string) catchScope {
-	switch cleanCatchType(raw) {
-	case "Throwable", "java.lang.Throwable":
+func jvmCatchTypeScope(resolved string) catchScope {
+	switch resolved {
+	case "Throwable", "java.lang.Throwable", "kotlin.Throwable":
 		return catchAll
-	case "Error", "java.lang.Error",
-		"AssertionError", "java.lang.AssertionError",
-		"AssertionFailedError", "org.opentest4j.AssertionFailedError", "junit.framework.AssertionFailedError",
-		"ComparisonFailure", "org.junit.ComparisonFailure":
+	case "Error", "java.lang.Error", "kotlin.Error",
+		"AssertionError", "java.lang.AssertionError", "kotlin.AssertionError":
 		return catchAssertion
 	}
 	return catchNarrow
@@ -101,8 +122,17 @@ func javaCatchClause(b *builder, c *node) (string, catchScope) {
 			if kind(sub) != "catch_type" {
 				continue
 			}
-			for _, typ := range children(sub) {
-				if sc := jvmCatchTypeScope(b.text(typ)); sc > best {
+			for _, typNode := range children(sub) {
+				typ := cleanCatchType(b.text(typNode))
+				if !strings.Contains(typ, ".") && b.javaImports != nil {
+					if b.javaImports.localTypes[typ] {
+						continue
+					}
+					if fqn, ok := b.javaImports.types[typ]; ok {
+						typ = fqn
+					}
+				}
+				if sc := jvmCatchTypeScope(typ); sc > best {
 					best = sc
 				}
 			}
@@ -122,7 +152,16 @@ func kotlinCatchClause(b *builder, c *node) (string, catchScope) {
 				param = b.text(ch)
 			}
 		case "type", "user_type", "nullable_type":
-			if sc := jvmCatchTypeScope(b.text(ch)); sc > best {
+			typ := cleanCatchType(b.text(ch))
+			if !strings.Contains(typ, ".") && b.kotlinImports != nil {
+				if b.kotlinImports.localTypes[typ] {
+					continue
+				}
+				if ki, ok := b.kotlinImports.imports[typ]; ok && ki.owner != "" && ki.member != "" {
+					typ = ki.owner + "." + ki.member
+				}
+			}
+			if sc := jvmCatchTypeScope(typ); sc > best {
 				best = sc
 			}
 		}
@@ -156,13 +195,8 @@ func csharpCatchClause(b *builder, c *node) (string, catchScope) {
 	}
 	typ := strings.TrimPrefix(cleanCatchType(b.text(field(decl, "type"))), "global::")
 	switch typ {
-	case "Exception", "System.Exception", "SystemException", "System.SystemException":
+	case "Exception", "System.Exception":
 		return param, catchAll
-	case "AssertionException", "NUnit.Framework.AssertionException",
-		"AssertFailedException", "Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException",
-		"XunitException", "Xunit.Sdk.XunitException",
-		"ShouldAssertException", "Shouldly.ShouldAssertException":
-		return param, catchAssertion
 	}
 	return param, catchNarrow
 }
@@ -177,21 +211,12 @@ func rubyCatchClause(b *builder, c *node) (string, catchScope) {
 		// Bare rescue catches StandardError, not Minitest::Assertion or RSpec::Expectations::ExpectationNotMetError.
 		return param, catchNarrow
 	}
-	best := catchNarrow
 	for _, item := range children(excs) {
-		typ := strings.TrimPrefix(cleanCatchType(b.text(item)), "::")
-		switch typ {
-		case "Exception":
-			if catchAll > best {
-				best = catchAll
-			}
-		case "Minitest::Assertion", "RSpec::Expectations::ExpectationNotMetError":
-			if catchAssertion > best {
-				best = catchAssertion
-			}
+		if strings.TrimPrefix(cleanCatchType(b.text(item)), "::") == "Exception" {
+			return param, catchAll
 		}
 	}
-	return param, best
+	return param, catchNarrow
 }
 
 func phpCatchClause(b *builder, c *node) (string, catchScope) {
@@ -203,23 +228,12 @@ func phpCatchClause(b *builder, c *node) (string, catchScope) {
 	if typeList == nil {
 		return param, catchNarrow
 	}
-	best := catchNarrow
 	for _, item := range children(typeList) {
-		typ := strings.TrimPrefix(cleanCatchType(b.text(item)), "\\")
-		switch typ {
-		case "Throwable", "Exception":
-			if catchAll > best {
-				best = catchAll
-			}
-		case "Error", "AssertionError",
-			"PHPUnit\\Framework\\AssertionFailedError",
-			"PHPUnit\\Framework\\ExpectationFailedException":
-			if catchAssertion > best {
-				best = catchAssertion
-			}
+		if strings.TrimPrefix(cleanCatchType(b.text(item)), "\\") == "Throwable" {
+			return param, catchAll
 		}
 	}
-	return param, best
+	return param, catchNarrow
 }
 
 func swiftCatchClause(b *builder, c *node) (string, catchScope) {

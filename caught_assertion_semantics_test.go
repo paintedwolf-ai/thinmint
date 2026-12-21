@@ -618,7 +618,7 @@ def test_shadowed_assign():
 		}
 	})
 
-	// 3. Unrelated qualified same-spelling type in Java must not convert to proof.
+	// 3. Unrelated qualified and imported same-spelling types in Java must not convert to proof.
 	t.Run("java_custom_package_assertion_error_abstains", func(t *testing.T) {
 		src := `import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -638,6 +638,174 @@ class CustomPkgTest {
 		}
 		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
 			t.Errorf("com.example.AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+	})
+
+	t.Run("java_imported_custom_assertion_error_abstains", func(t *testing.T) {
+		src := `import com.example.AssertionError;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class ImportedCustomTest {
+    @Test void testImportedCustom() {
+        try {
+            assertEquals(1, compute());
+        } catch (AssertionError e) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"ImportedCustomTest.java": src})
+		d := requireSingleTest(t, "java_imported_custom", rep, true)
+		if hasRule(rep, "T624") {
+			t.Errorf("imported com.example.AssertionError must not claim JUnit assertion was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("imported com.example.AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+	})
+
+	// 4. Python raise SystemExit(1) and unresolved explicit raises under except Exception vs except BaseException.
+	t.Run("python_system_exit_under_except_exception_not_caught", func(t *testing.T) {
+		src := `def test_system_exit_except_exception():
+    try:
+        raise SystemExit(1)
+    except Exception:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_sysexit_ex.py": src})
+		requireSingleTest(t, "sysexit/exception", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("except Exception must not catch raise SystemExit(1), groups=%+v", rep.Groups)
+		}
+		gt := lowerSingle(t, "test_sysexit_ex.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("except Exception on raise SystemExit(1) must not produce a successful or caught path")
+			}
+		}
+	})
+
+	t.Run("python_system_exit_under_except_base_exception_caught", func(t *testing.T) {
+		src := `def test_system_exit_except_base_exception():
+    try:
+        raise SystemExit(1)
+    except BaseException:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_sysexit_base.py": src})
+		requireSingleTest(t, "sysexit/base_exception", rep, false)
+		if !hasRule(rep, "T624") {
+			t.Errorf("except BaseException catching raise SystemExit(1) must trigger T624, groups=%+v", rep.Groups)
+		}
+		gt := lowerSingle(t, "test_sysexit_base.py", src)
+		saw := false
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if !saw {
+			t.Errorf("except BaseException catching raise SystemExit(1) must produce a successful caught path")
+		}
+	})
+
+	t.Run("python_unresolved_raise_under_except_exception_abstains", func(t *testing.T) {
+		src := `def test_unresolved_raise_except_exception():
+    try:
+        raise make_error()
+    except Exception:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_unres_raise.py": src})
+		requireSingleTest(t, "unres_raise/exception", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("except Exception must abstain on unresolved raise make_error(), groups=%+v", rep.Groups)
+		}
+		gt := lowerSingle(t, "test_unres_raise.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("except Exception on unresolved raise must not produce a successful or caught path")
+			}
+		}
+	})
+
+	// 5. C# System.SystemException and framework-specific handlers abstain; System.Exception catches.
+	t.Run("csharp_system_exception_narrow_abstains_vs_exception", func(t *testing.T) {
+		narrowSrc := `using System;
+using Xunit;
+public class CatchNarrowTests {
+    [Fact]
+    public void SystemExceptionDoesNotCatchException() {
+        try {
+            throw new Exception("boom");
+        } catch (SystemException) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"CatchNarrowTests.cs": narrowSrc})
+		d := requireSingleTest(t, "cs/system_exception", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("C# catch (SystemException) must not claim System.Exception was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("C# catch (SystemException) must record narrow exception handler unknown")
+		}
+
+		crossFwSrc := `using Xunit;
+public class CrossFrameworkTests {
+    [Fact]
+    public void NUnitHandlerDoesNotCatchXunit() {
+        try {
+            Assert.Equal(1, compute());
+        } catch (NUnit.Framework.AssertionException) {
+        }
+    }
+}
+`
+		repCross := scanBundledForCaught(t, map[string]string{"CrossFrameworkTests.cs": crossFwSrc})
+		if hasRule(repCross, "T624") {
+			t.Errorf("NUnit AssertionException handler must not claim xUnit assertion was caught, groups=%+v", repCross.Groups)
+		}
+	})
+
+	// 6. PHP catch (\Exception) cannot catch \Error; catch (\Throwable) does.
+	t.Run("php_exception_cannot_catch_error_vs_throwable", func(t *testing.T) {
+		narrowSrc := `<?php
+use PHPUnit\Framework\TestCase;
+class PhpNarrowCatchTest extends TestCase {
+    public function testExceptionDoesNotCatchError(): void {
+        try {
+            throw new \Error('boom');
+        } catch (\Exception $e) {
+        }
+    }
+}
+`
+		rep := scanBundledForCaught(t, map[string]string{"PhpNarrowCatchTest.php": narrowSrc})
+		d := requireSingleTest(t, "php/exception_on_error", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("PHP catch (\\Exception) must not claim \\Error was caught, groups=%+v", rep.Groups)
+		}
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+			t.Errorf("PHP catch (\\Exception) must record narrow exception handler unknown")
+		}
+
+		rootSrc := `<?php
+use PHPUnit\Framework\TestCase;
+class PhpRootCatchTest extends TestCase {
+    public function testThrowableCatchesError(): void {
+        try {
+            throw new \Error('boom');
+        } catch (\Throwable $e) {
+        }
+    }
+}
+`
+		repRoot := scanBundledForCaught(t, map[string]string{"PhpRootCatchTest.php": rootSrc})
+		requireSingleTest(t, "php/throwable_on_error", repRoot, false)
+		if !hasRule(repRoot, "T624") {
+			t.Errorf("PHP catch (\\Throwable) must catch \\Error and trigger T624, groups=%+v", repRoot.Groups)
 		}
 	})
 }

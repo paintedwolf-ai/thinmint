@@ -851,6 +851,7 @@ func (f *frame) run(events []event) {
 				f.ret = append(f.ret, f.resolve(x))
 			}
 		case "throw":
+			inst.expr = e.variant
 			if len(e.args) > 0 {
 				inst.guard = f.resolve(e.args[0])
 			}
@@ -887,6 +888,8 @@ func (f *frame) run(events []event) {
 				switch e.variant {
 				case "all":
 					inst.catchScope = catchAll
+				case "exception":
+					inst.catchScope = catchException
 				case "assertion":
 					inst.catchScope = catchAssertion
 				default:
