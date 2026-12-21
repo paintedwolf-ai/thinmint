@@ -642,6 +642,31 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"wildcard_interactions": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind != "interaction" {
+					continue
+				}
+				for _, op := range c.Operands {
+					if op != nil && op.Wildcard {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
+	"block_expected_failure": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, r := range x.Regions {
+				if r.Kind == "expected_failure" && r.Variant == "block" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -735,6 +760,12 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
 	},
 	"configured_doubles": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"wildcard_interactions": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "interaction")
+	},
+	"block_expected_failure": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 }

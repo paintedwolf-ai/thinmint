@@ -393,6 +393,8 @@ var narrowConstructBindings = []narrowConstructBinding{
 	{key: "normalized_equality", parentCap: "checks", construct: "normalized_equality"},
 	{key: "establishes:type", parentCap: "checks", construct: "typed_observations"},
 	{key: "configured_value", parentCap: "interactions", construct: "configured_doubles"},
+	{key: "wildcard_argument", parentCap: "interactions", construct: "wildcard_interactions"},
+	{key: "block_region", parentCap: "expected_failures", construct: "block_expected_failure"},
 }
 
 // factEligibility computes supported surfaces and per-surface exclusion reasons

@@ -850,5 +850,6 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 			out["configured_doubles"][a.name] = ConformanceCell{Unsupported: "mock return-value configuration lowering currently covers py, js, ts, tsx only"}
 		}
 	}
+	addWildcardAndBlockConstructCells(out)
 	return out
 }

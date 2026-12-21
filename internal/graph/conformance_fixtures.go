@@ -699,3 +699,65 @@ TEST(RowTest, Single) {
 	fillUnsupportedConformanceCells(cells, conventions)
 	return cells
 }
+
+func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell) {
+	out["wildcard_interactions"] = map[string]ConformanceCell{
+		"py": {
+			Path:     "test_wild.py",
+			Positive: "from unittest.mock import ANY, MagicMock\ndef test_w():\n    s = MagicMock()\n    s.put('a', 1)\n    s.put.assert_called_with(ANY, ANY)\n",
+			Control:  "from unittest.mock import MagicMock\ndef test_w():\n    s = MagicMock()\n    s.put('a', 1)\n    s.put.assert_called_with('a', 1)\n",
+		},
+		"java": {
+			Path:     "WildTest.java",
+			Positive: "import static org.mockito.ArgumentMatchers.any;\nimport static org.mockito.Mockito.mock;\nimport static org.mockito.Mockito.verify;\nimport org.junit.jupiter.api.Test;\nclass WildTest {\n  @Test void w() { Store s = mock(Store.class); verify(s).put(any()); }\n}\n",
+			Control:  "import static org.mockito.Mockito.mock;\nimport static org.mockito.Mockito.verify;\nimport org.junit.jupiter.api.Test;\nclass WildTest {\n  @Test void w() { Store s = mock(Store.class); verify(s).put(\"a\"); }\n}\n",
+		},
+		"kt": {
+			Path:     "WildTest.kt",
+			Positive: "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.any\nimport org.mockito.Mockito.mock\nimport org.mockito.Mockito.verify\nclass WildTest {\n  @Test fun w() { val s = mock(Store::class.java); verify(s).put(any()) }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test\nimport org.mockito.Mockito.mock\nimport org.mockito.Mockito.verify\nclass WildTest {\n  @Test fun w() { val s = mock(Store::class.java); verify(s).put(\"a\") }\n}\n",
+		},
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		out["wildcard_interactions"][spec.surface] = ConformanceCell{
+			Path:     "wild.test." + spec.ext,
+			Positive: "test(\"w\", () => { const s = vi.fn(); s(\"a\", 1); expect(s).toHaveBeenCalledWith(expect.anything(), expect.anything()) })\n",
+			Control:  "test(\"w\", () => { const s = vi.fn(); s(\"a\", 1); expect(s).toHaveBeenCalledWith(\"a\", 1) })\n",
+		}
+	}
+	out["block_expected_failure"] = map[string]ConformanceCell{
+		"py": {
+			Path:     "test_block_ef.py",
+			Positive: "import pytest\ndef test_b():\n    with pytest.raises(ValueError):\n        a = parse('x')\n        work(a)\n",
+			Control:  "def test_b():\n    assert f(1) == 3\n",
+		},
+	}
+	wildReasons := map[string]string{
+		"rb":  "RSpec have_received().with() chain is not lowered as an interaction check with wildcard operands",
+		"php": "PHPUnit expects()->method()->with() fluent chain is not lowered as an interaction check",
+		"cs":  "Moq Verify(s => ...) lambda expression matcher is unmodeled",
+		"cpp": "GMock EXPECT_CALL macro is not lowered as an interaction check with wildcard operands",
+	}
+	blockReasons := map[string]string{
+		"js":  "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
+		"ts":  "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
+		"tsx": "expect(() => ...).toThrow(...) lowers as a single-expression scope, not a multi-statement block region",
+		"rs":  "#[should_panic] lowers as a test-body attribute scope, not a multi-statement block region",
+	}
+	for _, a := range adapterOrder {
+		if _, ok := out["wildcard_interactions"][a.name]; !ok {
+			reason := wildReasons[a.name]
+			if reason == "" {
+				reason = "wildcard interaction argument lowering currently covers py, js, ts, tsx, java, kt only"
+			}
+			out["wildcard_interactions"][a.name] = ConformanceCell{Unsupported: reason}
+		}
+		if _, ok := out["block_expected_failure"][a.name]; !ok {
+			reason := blockReasons[a.name]
+			if reason == "" {
+				reason = "multi-statement block expected-failure regions currently cover py only"
+			}
+			out["block_expected_failure"][a.name] = ConformanceCell{Unsupported: reason}
+		}
+	}
+}

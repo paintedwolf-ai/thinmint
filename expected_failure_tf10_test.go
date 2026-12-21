@@ -167,3 +167,81 @@ func TestTF10ExpectedFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestWildcardAndBlockExpectedFailureLimitationProbes retains executable probes
+// for surfaces where wildcard-to-interaction argument binding (wildcard_argument)
+// or multi-statement block expected-failure regions (block_region) are not yet
+// lowered, verifying each surface abstains or stays clear rather than firing
+// falsely, while broader interaction and expected-failure support stays intact.
+func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
+	probes := []struct {
+		name  string
+		rule  string
+		files map[string]string
+	}{
+		{
+			name: "T610 rb RSpec have_received.with chain unmodeled",
+			rule: "T610",
+			files: map[string]string{
+				"wild_spec.rb": "RSpec.describe 'wild' do\n  it 'any' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with(anything, anything)\n  end\nend\n",
+			},
+		},
+		{
+			name: "T610 php PHPUnit expects-method-with fluent chain unmodeled",
+			rule: "T610",
+			files: map[string]string{
+				"WildTest.php": "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testAny(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());\n  }\n}\n",
+			},
+		},
+		{
+			name: "T610 cs Moq Verify lambda matcher unmodeled",
+			rule: "T610",
+			files: map[string]string{
+				"WildTests.cs": "using Moq;\nusing Xunit;\npublic class WildTests {\n  [Fact] public void Any() {\n    var store = new Mock<IStore>();\n    store.Object.Put(\"a\", 1);\n    store.Verify(s => s.Put(It.IsAny<string>(), It.IsAny<int>()));\n  }\n}\n",
+			},
+		},
+		{
+			name: "T610 cpp GMock EXPECT_CALL macro unmodeled",
+			rule: "T610",
+			files: map[string]string{
+				"wild_test.cc": "#include <gmock/gmock.h>\n#include <gtest/gtest.h>\nTEST(WildSuite, Any) {\n  MockStore store;\n  EXPECT_CALL(store, put(testing::_, testing::_));\n}\n",
+			},
+		},
+		{
+			name: "T627 js expect-toThrow callback not a block_region",
+			rule: "T627",
+			files: map[string]string{
+				"ef.test.js": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			},
+		},
+		{
+			name: "T627 ts expect-toThrow callback not a block_region",
+			rule: "T627",
+			files: map[string]string{
+				"ef.test.ts": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			},
+		},
+		{
+			name: "T627 tsx expect-toThrow callback not a block_region",
+			rule: "T627",
+			files: map[string]string{
+				"ef.test.tsx": "test('multi', () => {\n  expect(() => {\n    const cfg = parseCfg('x');\n    work(cfg);\n  }).toThrow(RangeError);\n});\n",
+			},
+		},
+		{
+			name: "T627 rs should_panic attribute not a block_region",
+			rule: "T627",
+			files: map[string]string{
+				"ef_test.rs": "fn parse_cfg(x: &str) -> i32 { panic!(\"cfg\") }\nfn work(x: i32) { panic!(\"work\") }\n#[test]\n#[should_panic(expected = \"work\")]\nfn multi() {\n    let cfg = parse_cfg(\"x\");\n    work(cfg);\n}\n",
+			},
+		},
+	}
+	for _, tc := range probes {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if hasRule(r, tc.rule) {
+				t.Fatalf("expected %s to remain unsupported on %s; if lowering was added, move this probe into rules/origins.yaml and update construct conformance", tc.rule, tc.name)
+			}
+		})
+	}
+}
