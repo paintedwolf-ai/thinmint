@@ -804,7 +804,7 @@ rules:
 			"unknowns":   []*Node{uCall},
 		},
 	}
-	facts := func(name string, args ...any) Truth {
+	facts := func(name string, args []any) Truth {
 		switch name {
 		case "weak":
 			if args[0].(*Node) == chkWeak {
@@ -826,7 +826,10 @@ rules:
 
 	// 1. Both rules must abstain (Unknown) despite always-true same-named predicates.
 	for _, ruleID := range []string{"RL_SPOOF_CHECKS", "RL_SPOOF_DECL"} {
-		res := plan.EvalRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		res, err := plan.EvalRule(ruleID, "test", map[string]any{"test": testNode}, facts)
+		if err != nil {
+			t.Fatalf("EvalRule(%s): %v", ruleID, err)
+		}
 		if len(res.Matches) != 0 {
 			t.Fatalf("%s matched despite blocking unknown: %+v", ruleID, res.Matches)
 		}
