@@ -152,6 +152,7 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["effects"] = many(a, v.Effects)
 		if v.Unknown {
 			incomplete(n, "effects")
+			incomplete(n, "results")
 		}
 	case *graph.Effect:
 		n = a.make("Effect", v)
