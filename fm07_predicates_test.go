@@ -128,22 +128,37 @@ class T(unittest.TestCase):
 			t.Fatalf("scan probe: %v", err)
 		}
 		seen := map[string]bool{}
+		var unmodeledTest string
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
 				seen[f.Rule.ID] = true
+				if f.Rule.ID == "P_NOT_INERT" {
+					unmodeledTest = g.Test
+				}
 			}
 		}
 		if seen["P_EQ"] || seen["P_NOT_EQ"] || seen["P_THROWS"] || seen["P_NOT_THROWS"] {
 			t.Errorf("unmodeled condition must preserve Unknown under check_operator(equal/throws) and their negations, got %v", seen)
 		}
-		if !seen["P_NOT_INERT"] {
-			t.Errorf("real unmodeled condition check must still satisfy not check_operator(inert), got %v", seen)
+		if !seen["P_NOT_INERT"] || unmodeledTest == "" {
+			t.Fatalf("real unmodeled condition check must still satisfy not check_operator(inert), got %v", seen)
+		}
+		for _, id := range []string{"P_EQ", "P_NOT_EQ", "P_THROWS", "P_NOT_THROWS"} {
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, id, "test_cond.py::"+unmodeledTest)
+			if err != nil {
+				t.Fatalf("ExplainRule(%s): %v", id, err)
+			}
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown {
+				t.Errorf("%s on unmodeled condition: expected 1 Unknown binding, got %+v", id, why.Bindings)
+			}
 		}
 	})
 
 	t.Run("check.positive_constant witness preserved and negated branch requires boolean literal", func(t *testing.T) {
 		files := map[string]string{
-			"test_const.py": `def test_always_true():
+			"test_const.py": `import unittest
+
+def test_always_true():
     assert True
 
 def test_negated_false():
@@ -152,21 +167,58 @@ def test_negated_false():
 def test_negated_non_boolean():
     assert not 1
 
-def test_negated_unresolved():
-    assert not unknown_flag()
-
 def test_real_check():
     assert compute(1) == 2
+
+class UnmodeledSuite(unittest.TestCase):
+    def test_unmodeled_condition(self):
+        self.assertCustomDomainInvariant(f(1))
 `,
 		}
-		rep := scanTempFiles(t, files, "T405")
+		initFactTestRepo(t, files)
+		plan, err := compile("", false)
+		if err != nil {
+			t.Fatalf("compile bundled plan: %v", err)
+		}
+
+		// Verify that both test_negated_false and test_negated_non_boolean lower
+		// to constant + negated so the non-boolean control actually reaches the
+		// negated branch of check.positive_constant.
+		for _, name := range []string{"test_negated_false", "test_negated_non_boolean"} {
+			facts, err := engine.InspectFacts(engine.Options{Workers: 1}, "test_const.py::"+name, "Check", "")
+			if err != nil {
+				t.Fatalf("InspectFacts(%s): %v", name, err)
+			}
+			var sawConst, sawNeg bool
+			for _, ent := range facts.Entities {
+				if ent.Kind != "Check" {
+					continue
+				}
+				for _, fc := range ent.Facts {
+					if fc.Name == "check_operator" && fc.Arg == "constant" && fc.Truth == query.True {
+						sawConst = true
+					}
+					if fc.Name == "check_variant" && fc.Arg == "negated" && fc.Truth == query.True {
+						sawNeg = true
+					}
+				}
+			}
+			if !sawConst || !sawNeg {
+				t.Fatalf("%s must lower to check_operator(constant) + check_variant(negated), sawConst=%v sawNeg=%v", name, sawConst, sawNeg)
+			}
+		}
+
+		rep, err := engine.Scan(plan, engine.Options{Rules: []string{"T405"}, Severity: "low", Workers: 1, Diagnostics: true})
+		if err != nil {
+			t.Fatalf("scan T405: %v", err)
+		}
 		fired := map[string]bool{}
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
 				if f.Rule.ID == "T405" {
 					fired[g.Test] = true
-					if g.Test == "test_always_true" && (f.Witness == nil || f.Witness.Value == "") {
-						t.Errorf("expected non-empty T405 witness from primitive proof steps, got %+v", f.Witness)
+					if (g.Test == "test_always_true" || g.Test == "test_negated_false") && (f.Witness == nil || f.Witness.Value == "") {
+						t.Errorf("expected non-empty T405 witness on %s from primitive proof steps, got %+v", g.Test, f.Witness)
 					}
 				}
 			}
@@ -174,14 +226,38 @@ def test_real_check():
 		if !fired["test_always_true"] {
 			t.Errorf("expected T405 on assert True, got %v", fired)
 		}
+		if !fired["test_negated_false"] {
+			t.Errorf("expected T405 on assert not False (negated boolean branch), got %v", fired)
+		}
 		if fired["test_negated_non_boolean"] {
 			t.Errorf("negated non-boolean literal (assert not 1) must NOT fire T405, got %v", fired)
 		}
-		if fired["test_negated_unresolved"] {
-			t.Errorf("negated unresolved call must abstain and NOT fire T405, got %v", fired)
-		}
 		if fired["test_real_check"] {
 			t.Errorf("real check must NOT fire T405, got %v", fired)
+		}
+		if fired["test_unmodeled_condition"] || fired["UnmodeledSuite.test_unmodeled_condition"] {
+			t.Errorf("unmodeled condition must abstain and NOT fire T405, got %v", fired)
+		}
+
+		// Explicitly assert binding truth values via ExplainRule (never rely on a silent scan to establish Unknown).
+		wantTruth := []struct {
+			target string
+			truth  query.Truth
+		}{
+			{"test_const.py::test_always_true", query.True},
+			{"test_const.py::test_negated_false", query.True},
+			{"test_const.py::test_negated_non_boolean", query.False},
+			{"test_const.py::test_real_check", query.False},
+			{"test_const.py::test_unmodeled_condition", query.Unknown},
+		}
+		for _, tc := range wantTruth {
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "T405", tc.target)
+			if err != nil {
+				t.Fatalf("ExplainRule(T405, %s): %v", tc.target, err)
+			}
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.truth {
+				t.Errorf("ExplainRule(T405, %s): want 1 binding with truth %s, got %+v", tc.target, tc.truth, why.Bindings)
+			}
 		}
 	})
 
