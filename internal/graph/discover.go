@@ -69,16 +69,16 @@ type builder struct {
 	goPackages           map[string]string
 	wrappers             map[string]rustForward
 	source
-	tests               bool
-	scope               string
-	result              []unit
-	shadow              map[string]bool
-	count               int
-	inKnownSetupHook    bool
-	inExpectedFailure   bool
-	usedLocals  map[string]bool
-	goSync      *goSyncTracker
-	webPromises *webPromiseTracker
+	tests             bool
+	scope             string
+	result            []unit
+	shadow            map[string]bool
+	count             int
+	inKnownSetupHook  bool
+	inExpectedFailure bool
+	usedLocals        map[string]bool
+	goSync            *goSyncTracker
+	webPromises       *webPromiseTracker
 }
 
 func (s source) discover(root *node) []unit {
