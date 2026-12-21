@@ -178,7 +178,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 		r := t.values[i]
 		x := r.term
 		v := &Value{Span: x.at, Kind: x.kind, Name: x.name, Raw: x.raw, Type: x.typ}
-		if v.Type == "" && (x.kind == "text" || x.kind == "number" || x.kind == "bool") {
+		if v.Type == "" && (x.kind == "text" || x.kind == "collection" || x.kind == "number" || x.kind == "bool") {
 			v.Type = x.kind
 		}
 		for _, j := range r.args {
