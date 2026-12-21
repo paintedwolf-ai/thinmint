@@ -305,11 +305,11 @@ def test_t690_ctrl_same_val_exact():
     assert "blue" in out
     assert out == "red blue"
 
-def test_t690_ctrl_exact_newline():
+def test_t690_ctrl_startswith():
     out = render()
     assert "red" in out
     assert "blue" in out
-    assert out == "red\nblue"
+    assert out.startswith("red")
 
 def test_t690_unknown_helper():
     out = render()
@@ -359,7 +359,7 @@ def test_t690_unknown_helper():
 		{"test_t670_ctrl_same_val_exact", "T670"},
 		{"test_t670_unknown_helper", "T670"},
 		{"test_t690_ctrl_same_val_exact", "T690"},
-		{"test_t690_ctrl_exact_newline", "T690"},
+		{"test_t690_ctrl_startswith", "T690"},
 		{"test_t690_unknown_helper", "T690"},
 	} {
 		if f, ok := gotRules[ctrl.test][ctrl.rule]; ok {
@@ -478,8 +478,8 @@ rules:
 		{"NEG_DUP", "test_t690_pos", query.False},
 		{"NEG_REV", "test_t690_ctrl_same_val_exact", query.Unknown},
 		{"NEG_DUP", "test_t690_ctrl_same_val_exact", query.Unknown},
-		{"NEG_REV", "test_t690_ctrl_exact_newline", query.True},
-		{"NEG_DUP", "test_t690_ctrl_exact_newline", query.True},
+		{"NEG_REV", "test_t690_ctrl_startswith", query.True},
+		{"NEG_DUP", "test_t690_ctrl_startswith", query.False},
 	} {
 		why, err := engine.ExplainRule(negPlan, engine.Options{Workers: 1}, tc.rule, "test_obs_admits.py::"+tc.test)
 		if err != nil {
