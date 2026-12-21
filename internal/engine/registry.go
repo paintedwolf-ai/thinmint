@@ -85,6 +85,8 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
+	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
+	add(FactClassPrimitive, "modeled_check", "Check")
 
 	// Test / declaration facts.
 	add(FactClassPrimitive, "complete closed_checks skipped has_subtests", "Test")
@@ -95,7 +97,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
 	add(FactClassPrimitive, "direct_operands same_spelling", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
-	add(FactClassDerivable, "boundary pattern_message ordering reachable excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure tracked_expectation", "Check")
+	add(FactClassDerivable, "boundary pattern_message ordering excludes equality presence membership pattern truthiness interaction inert broad_failure competing_failure ambiguous_failure tracked_expectation", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
 	add(FactClassDerivable, "implies paired lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect verifies_invocation", "Check", "Operation")
@@ -213,7 +215,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	)
 
 	// What can stop a test early
-	doc("reachable", qEarly, "fatality", "Check lies on a reachable execution path and is not inert.", "check is unmodeled, owner is missing, or path feasibility is unknown")
 	doc("equality_branch", qEarly, "branches_and_loops", "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("joint_path", qEarly, "branches_and_loops", "Test contains multiple checks sharing a guarded error/result branch.", "never")
 	doc("lenient_mark", qEarly, "lenient_marks", "Test carries a lenient expected-failure mark without strict=True.", "never")
@@ -223,7 +224,10 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("exit_kind", qEarly, "fatality", "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("unconditional_exit", qEarly, "fatality", "Control-flow exit executes unconditionally within its enclosing region.", "never")
 	doc("exit_caught", qEarly, "branches_and_loops", "Throw exit is intercepted by a matching exception handler region.", "never")
-	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within the same lexical region.", "check owner is missing")
+	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
+	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
+	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, or any path is unknown")
+	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")

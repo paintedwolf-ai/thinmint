@@ -136,6 +136,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Reached(value))
+		case "on_modeled_path":
+			chk, _ := other.(*graph.Check)
+			onPath, known := v.OnModeledPath(chk)
+			if !known {
+				return query.Unknown
+			}
+			return truth(onPath)
+		case "all_paths_exit_before":
+			chk, _ := other.(*graph.Check)
+			exited, known := v.AllPathsExitBefore(chk)
+			if !known {
+				return query.Unknown
+			}
+			return truth(exited)
 		case "skipped":
 			return truth(v.Skipped)
 		case "lenient_mark":
@@ -250,18 +264,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return truth(v.Kind == "constant" && len(v.Operands) == 1 && (strings.ToLower(v.Operands[0].Raw) == "true") != (v.Variant == "negated"))
-		case "reachable":
-			owner := a.checkOwner[v]
-			if owner == nil {
-				return query.Unknown
-			}
-			reach, known := owner.CheckReachability(v)
-			if !known {
-				return query.Unknown
-			}
-			if !reach {
-				return query.False
-			}
+		case "modeled_check":
 			if v.Kind == "condition" || v.Inert {
 				return query.Unknown
 			}
@@ -384,11 +387,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if owner == nil {
 				return query.Unknown
 			}
-			ord := owner.CheckOrder(chk)
-			if ord < 0 {
-				return query.False
-			}
-			return truth(slices.Contains(v.Region.Checks, chk) && v.Order < ord)
+			return truth(owner.ExitPrecedes(v, chk))
 		}
 	case *graph.Path:
 		if v.Unknown {

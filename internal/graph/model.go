@@ -84,41 +84,11 @@ func (t *Test) bodyControlIncomplete() bool {
 	return false
 }
 
-// CheckReachability derives whether c is reachable from typed Regions, Exits,
-// and modeled path membership:
-//   - A check inside an uninvoked region is definitely unreachable (false, true).
-//   - If body/control-flow analysis is incomplete (parse loss, unsupported
-//     declaration, instruction/path budget) or no paths were modeled,
-//     reachability is unknown (false, false).
-//   - A check executed on any modeled path before a construct unknown is
-//     definitely reachable (true, true).
-//   - If any modeled path is Unknown/Construct and no modeled path executes c,
-//     reachability is unknown (false, false).
-//   - Otherwise, if an exit precedes c in its region (or an enclosing active
-//     region without crossing a handler/cleanup boundary), or (outside handler/
-//     cleanup) every modeled path exits via return/fail/skip/uncaught throw
-//     before c, c is definitely unreachable (false, true).
-func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
-	if t == nil || c == nil {
-		return true, true
-	}
-	ord, hasOrd := t.checkOrder[c]
-	inHandlerOrCleanup := false
-	for _, r := range t.Regions {
-		if !slices.Contains(r.Checks, c) {
-			continue
-		}
-		for cur := r; cur != nil; cur = cur.Parent {
-			if cur.Kind == "uninvoked" {
-				return false, true
-			}
-			if cur.Kind == "cleanup" || cur.Kind == "handler" {
-				inHandlerOrCleanup = true
-				break
-			}
-		}
-	}
-	if t.bodyControlIncomplete() || len(t.Paths) == 0 {
+// OnModeledPath reports whether c executes on any modeled path of t before a
+// construct unknown. Returns (false, false) when body/control-flow analysis is
+// incomplete, no paths were modeled, or any path is unknown and no path reaches c.
+func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
+	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
 	}
 	anyUnknown := false
@@ -133,52 +103,106 @@ func (t *Test) CheckReachability(c *Check) (reachable, known bool) {
 	if anyUnknown {
 		return false, false
 	}
-	if hasOrd && !inHandlerOrCleanup {
-		allExitedBefore := true
-		for _, p := range t.Paths {
-			exitedBefore := false
-			for _, ex := range p.Exits {
-				if ex == nil {
-					continue
-				}
-				if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
-					exitedBefore = true
-					break
-				}
+	return false, true
+}
+
+// AllPathsExitBefore reports whether every modeled path of t terminates via
+// return, fail, skip, or an uncaught throw with pre-order position before c.
+// Returns (false, false) when body/control-flow analysis is incomplete, no
+// paths were modeled, any path is unknown, or c has no recorded order.
+func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
+	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
+		return false, false
+	}
+	ord, hasOrd := t.checkOrder[c]
+	if !hasOrd {
+		return false, false
+	}
+	for _, p := range t.Paths {
+		if p.Unknown || p.Construct {
+			return false, false
+		}
+	}
+	for _, p := range t.Paths {
+		exitedBefore := false
+		for _, ex := range p.Exits {
+			if ex == nil {
+				continue
 			}
-			if !exitedBefore {
-				allExitedBefore = false
+			if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+				exitedBefore = true
 				break
 			}
 		}
-		if allExitedBefore {
+		if !exitedBefore {
 			return false, true
-		}
-	}
-	if hasOrd {
-		for _, r := range t.Regions {
-			if !slices.Contains(r.Checks, c) {
-				continue
-			}
-			for cur := r; cur != nil; cur = cur.Parent {
-				for _, ex := range cur.Exits {
-					if (cur == r || ex.Unconditional) && ex.Order < ord {
-						return false, true
-					}
-				}
-				if cur.Kind == "cleanup" || cur.Kind == "handler" {
-					break
-				}
-			}
 		}
 	}
 	return true, true
 }
 
-// IsIdle reports whether c is definitely unreachable.
+// ExitPrecedes reports whether ex precedes c in c's region or an enclosing
+// active region (requiring ex.Unconditional for enclosing regions and stopping
+// at handler/cleanup boundaries).
+func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
+	if t == nil || ex == nil || ex.Region == nil || c == nil {
+		return false
+	}
+	ord, hasOrd := t.checkOrder[c]
+	if !hasOrd || ex.Order >= ord {
+		return false
+	}
+	for _, r := range t.Regions {
+		if !slices.Contains(r.Checks, c) {
+			continue
+		}
+		for cur := r; cur != nil; cur = cur.Parent {
+			if cur == ex.Region && (cur == r || ex.Unconditional) {
+				return true
+			}
+			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				break
+			}
+		}
+	}
+	return false
+}
+
+// IsIdle reports whether c is definitely unreachable (in an uninvoked region,
+// or not on any modeled path and preceded by an exit).
 func (t *Test) IsIdle(c *Check) bool {
-	reachable, known := t.CheckReachability(c)
-	return known && !reachable
+	if t == nil || c == nil {
+		return false
+	}
+	inHandlerOrCleanup := false
+	for _, r := range t.Regions {
+		if !slices.Contains(r.Checks, c) {
+			continue
+		}
+		for cur := r; cur != nil; cur = cur.Parent {
+			if cur.Kind == "uninvoked" {
+				return true
+			}
+			if cur.Kind == "cleanup" || cur.Kind == "handler" {
+				inHandlerOrCleanup = true
+				break
+			}
+		}
+	}
+	onPath, known := t.OnModeledPath(c)
+	if !known || onPath {
+		return false
+	}
+	for _, ex := range t.Exits {
+		if t.ExitPrecedes(ex, c) {
+			return true
+		}
+	}
+	if !inHandlerOrCleanup {
+		exited, exKnown := t.AllPathsExitBefore(c)
+		return exKnown && exited
+	}
+	return false
 }
 
 // IsUnsettled reports whether c lies inside an unsettled detached region.

@@ -32,7 +32,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [reachable, item]
+      call: [check.reachable, test, item]
   witness: source_span
   risk: probe
   advice: probe
@@ -46,7 +46,7 @@ rules:
     as: item
     where:
       not:
-        fact: [reachable, item]
+        call: [check.reachable, test, item]
   witness: source_span
   risk: probe
   advice: probe
