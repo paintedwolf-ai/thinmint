@@ -460,6 +460,29 @@ rules:
             cart = MagicMock()
             cart.total.return_value = 5
             assert cart.total() == 5
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: m_spec.rb:4
+    witness_type: paired_slice
+    files:
+      m_spec.rb: |
+        RSpec.describe 'mock' do
+          it 'unconfigured spy' do
+            cart = spy('cart')
+            expect(cart.total).to be_truthy
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      m_spec.rb: |
+        RSpec.describe 'mock' do
+          it 'real call' do
+            expect(compute()).to eq(5)
+          end
+        end
 - id: T609
   title: Subject is replaced by a double
   scope: test
@@ -511,6 +534,90 @@ rules:
         def test_collab_patched():
             with patch("shop.tax", return_value=1):
                 assert shop.price(5) == 10
+  - name: js_match
+    surface: js
+    expect: match
+    span: shop.test.js:4
+    witness_type: paired_slice
+    files:
+      shop.js: |
+        export function price(x) { return x * 2; }
+        export function tax(x) { return x * 0.1; }
+      shop.test.js: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      shop.js: |
+        export function price(x) { return x * 2; }
+        export function tax(x) { return x * 0.1; }
+      shop.test.js: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: shop.test.ts:4
+    witness_type: paired_slice
+    files:
+      shop.ts: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.ts: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      shop.ts: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.ts: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: shop.test.tsx:4
+    witness_type: paired_slice
+    files:
+      shop.tsx: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.tsx: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      shop.tsx: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.tsx: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
 - id: T610
   title: Interaction accepts any arguments
   scope: test
@@ -618,6 +725,63 @@ rules:
         def test_narrow():
             with pytest.raises(ValueError):
                 work(make_item(), -1)
+  - name: js_match
+    surface: js
+    expect: match
+    span: ef.test.js:2
+    witness_type: source_span
+    witness_value: makeItem()
+    files:
+      ef.test.js: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ef.test.js: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: ef.test.ts:2
+    witness_type: source_span
+    witness_value: makeItem()
+    files:
+      ef.test.ts: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ef.test.ts: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ef.test.tsx:2
+    witness_type: source_span
+    witness_value: makeItem()
+    files:
+      ef.test.tsx: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ef.test.tsx: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
 - id: T627
   title: Expected failure does not say which call fails
   scope: test

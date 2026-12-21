@@ -50,6 +50,9 @@ var derivedCapabilities = []CapabilityInfo{
 	{ID: "tolerances", Name: "Tolerances", Description: "Numeric tolerance and delta assertion conventions"},
 	{ID: "lenient_marks", Name: "Lenient marks", Description: "Non-strict expected-failure mark conventions"},
 	{ID: "ambient_reads", Name: "Ambient reads", Description: "Table-bound environment and platform ambient read conventions"},
+	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Adapter-registered nullable lookup patterns"},
+	{ID: "auto_member_doubles", Name: "Auto-member doubles", Description: "Table-bound test doubles whose attributes auto-create truthy doubles"},
+	{ID: "target_patching", Name: "Target patching", Description: "Resolved symbol patching calls that replace a production target"},
 }
 
 var sharedCapabilities = append(slices.Clone(adapterCapabilities), derivedCapabilities...)
@@ -120,6 +123,24 @@ func deriveCapabilities(a *adapter, conventions *fw.Set) map[string]CapabilitySt
 		out["ambient_reads"] = supportedCapability()
 	} else {
 		out["ambient_reads"] = unsupportedCapability("no ambient read rows in " + fwSuffix)
+	}
+
+	if a.nullableLookup != nil {
+		out["nullable_lookups"] = supportedCapability()
+	} else {
+		out["nullable_lookups"] = unsupportedCapability("no nullable lookup conventions on " + a.name)
+	}
+
+	if conventions.HasEntry(a.name, func(e fw.Entry) bool { return e.AutoMembers }) {
+		out["auto_member_doubles"] = supportedCapability()
+	} else {
+		out["auto_member_doubles"] = unsupportedCapability("no auto-member double conventions in " + fwSuffix)
+	}
+
+	if a.targetPatching {
+		out["target_patching"] = supportedCapability()
+	} else {
+		out["target_patching"] = unsupportedCapability("no target patching conventions on " + a.name)
 	}
 
 	return out

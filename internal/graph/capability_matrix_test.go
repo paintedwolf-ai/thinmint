@@ -174,6 +174,39 @@ var defaultCapabilityVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"nullable_lookups": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if NullableLookup(v) {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"auto_member_doubles": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 {
+					v := c.Operands[0]
+					if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
+	"target_patching": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.PatchTarget != "" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 func webCapabilityCells(surface, ext string) map[matrixKey]capabilityCell {
@@ -734,6 +767,17 @@ TEST(RowTest, Single) {
 			Positive: `import { expect } from "chai"; test("near", () => { expect(f(1)).to.be.closeTo(3, 0.1); })`,
 			Control:  `import { expect } from "chai"; test("exact", () => { expect(f(1)).to.equal(3); })`,
 		}
+		cells[matrixKey{"nullable_lookups", w.surface}] = capabilityCell{
+			Path:     p("lookup"),
+			Positive: `test("lookup", () => { const a = root.querySelector("a"); expect(a).toBe("ok"); })`,
+			Control:  `test("lookup", () => { const a = root.find("a"); expect(a).toBe("ok"); })`,
+		}
+		cells[matrixKey{"target_patching", w.surface}] = capabilityCell{
+			Support:  map[string]string{"shop." + w.ext: `export function price(x) { return x * 2; }`},
+			Path:     p("patch"),
+			Positive: `import * as shop from "./shop"; test("patch", () => { vi.spyOn(shop, "price"); expect(shop.price(5)).toBe(10); })`,
+			Control:  `import * as shop from "./shop"; test("plain", () => { expect(shop.price(5)).toBe(10); })`,
+		}
 	}
 
 	// Paired fixtures for receiver_methods across all non-web surfaces.
@@ -832,6 +876,27 @@ TEST(RowTest, Single) {
 		Path:     "test_mark.py",
 		Positive: "import pytest\n@pytest.mark.xfail\ndef test_lenient():\n    assert f(1) == 3\n",
 		Control:  "import pytest\n@pytest.mark.xfail(strict=True)\ndef test_strict():\n    assert f(1) == 3\n",
+	}
+	cells[matrixKey{"nullable_lookups", "py"}] = capabilityCell{
+		Path:     "test_lookup.py",
+		Positive: "def test_lookup():\n    a = store.get('k')\n    assert a == 'ok'\n",
+		Control:  "def test_plain():\n    a = store.fetch('k')\n    assert a == 'ok'\n",
+	}
+	cells[matrixKey{"auto_member_doubles", "py"}] = capabilityCell{
+		Path:     "test_auto_double.py",
+		Positive: "from unittest.mock import MagicMock\ndef test_auto():\n    m = MagicMock()\n    assert m.total()\n",
+		Control:  "from unittest.mock import MagicMock\ndef test_configured():\n    m = MagicMock()\n    m.total.return_value = 3\n    assert m.total() == 3\n",
+	}
+	cells[matrixKey{"auto_member_doubles", "rb"}] = capabilityCell{
+		Path:     "auto_double_spec.rb",
+		Positive: "RSpec.describe 'auto' do\n  it 'uses spy' do\n    s = spy('cart')\n    expect(s.total).to be_truthy\n  end\nend\n",
+		Control:  "RSpec.describe 'auto' do\n  it 'uses real' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+	}
+	cells[matrixKey{"target_patching", "py"}] = capabilityCell{
+		Support:  map[string]string{"shop.py": "def price(x):\n    return x * 2\n"},
+		Path:     "test_patch.py",
+		Positive: "from unittest.mock import patch\nimport shop\ndef test_patched():\n    with patch('shop.price', return_value=10):\n        assert shop.price(5) == 10\n",
+		Control:  "import shop\ndef test_plain():\n    assert shop.price(5) == 10\n",
 	}
 
 	// Unsupported derived cells carry the derived reason; flipping a surface to

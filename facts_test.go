@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -852,13 +853,13 @@ def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 2 (T639): universal predicate holds for empty result vs exact equality
+# Pair 2 (T625): universal predicate over dynamic iterable vs exact equality
 def test_t639_pos():
-    x = compute_list(1)
+    x = fetch()
     assert all(v > 0 for v in x)
 
 def test_t639_ctrl():
-    x = compute_list(1)
+    x = fetch()
     assert x == [1, 2]
 
 # Pair 3 (T103): presence on literal input with alternatives vs equality
@@ -977,7 +978,7 @@ def test_t637_ctrl():
 		expect [2]query.Truth
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
-		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
+		{"T625", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
 		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
 		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
@@ -1598,6 +1599,58 @@ rules:
 			t.Fatalf("expected unsupported_surface failure for lenient_mark on go, got rep=%+v err=%v", rep, err)
 		}
 
+		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
+		// a rule with `not: fact: [lenient_mark, test]` is legitimately satisfiable on go!
+		negatedFactYAML := `schema: thinmint.rules/v1
+rules:
+  - id: NegOrdinary
+    title: Non-lenient constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [equality, item]
+          - fact: [literal, item.subject]
+          - fact: [literal, item.expected]
+          - not:
+              fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: go_match
+        surface: go
+        expect: match
+        files:
+          const_test.go: |
+            package p
+            import "testing"
+            func TestConst(t *testing.T) {
+                if 1 != 1 {
+                    t.Fatal("impossible")
+                }
+            }
+      - name: go_control
+        surface: go
+        expect: clear
+        files:
+          const_test.go: |
+            package p
+            import "testing"
+            func TestComputed(t *testing.T) {
+                if compute() != 1 {
+                    t.Fatal("wrong")
+                }
+            }
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, negatedFactYAML), engine.Options{}); err != nil || rep.Passed != 2 || len(rep.Failures) != 0 {
+			t.Fatalf("expected negated ordinary fact on go to preserve runtime semantics and pass, got rep=%+v err=%v", rep, err)
+		}
+
 		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string
 		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes")
 		// AND MUST fail when witness_value is only a substring of the real f.Witness.Value.
@@ -1853,6 +1906,71 @@ rules:
 		}
 		if err := run([]string{"rules", "test", "--format", "text", "--rules-file", packFile}); err != nil {
 			t.Fatalf("expected --format text --rules-file to pass, got err=%v", err)
+		}
+
+		// Scan JSON reports must omit rule authoring examples while keeping finding IDs,
+		// witnesses, and schema examples intact.
+		initFactTestRepo(t, map[string]string{
+			"test_multi.py": "def test_one():\n    assert True\ndef test_two():\n    assert True\n",
+		})
+		packPlan := compileOne(t, pyProjectPack)
+		scanRep, err := engine.Scan(packPlan, engine.Options{
+			Severity:   "low",
+			Frameworks: frameworks.Builtin(),
+			Paths:      []string{"test_multi.py"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(scanRep.Groups) != 2 {
+			t.Fatalf("expected 2 finding groups, got %d", len(scanRep.Groups))
+		}
+		for _, g := range scanRep.Groups {
+			if len(g.Findings) != 1 || g.Findings[0].ID == "" || g.Findings[0].Witness == nil {
+				t.Fatalf("expected non-empty finding ID and witness, got %+v", g.Findings)
+			}
+		}
+		rawReport, err := json.Marshal(scanRep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(rawReport), `"examples"`) {
+			t.Fatalf("scan JSON report must omit rule authoring examples, got %s", string(rawReport))
+		}
+		schemaBytes := reg.Schema()
+		if !strings.Contains(string(schemaBytes), `"examples"`) {
+			t.Fatalf("schema must retain examples definition")
+		}
+		// JSON-syntax rule bundles with "examples" must also compile, round-trip, and run.
+		jsonPack := `{
+  "schema": "thinmint.rules/v1",
+  "rules": [{
+    "id": "JsonPackConst",
+    "title": "JSON constant rule",
+    "scope": "test",
+    "severity": "low",
+    "claim": "cannot_fail",
+    "select": {"from": "test.checks", "as": "item", "where": {"fact": ["positive_constant", "item"]}},
+    "witness": "source_span",
+    "risk": "Risk.",
+    "advice": "Advice.",
+    "examples": [
+      {"name": "py_match", "surface": "py", "expect": "match", "files": {"test_j.py": "def test_j():\n    assert True\n"}},
+      {"name": "py_control", "surface": "py", "expect": "clear", "files": {"test_j.py": "def test_j():\n    assert compute() == 1\n"}}
+    ]
+  }]
+}`
+		jPlan, err := query.Compile([]query.Source{{Name: "pack.json", Data: []byte(jsonPack)}}, reg)
+		if err != nil {
+			t.Fatalf("compile JSON rule bundle: %v", err)
+		}
+		if jRep, err := engine.TestRuleExamples(jPlan, engine.Options{RequireExamples: true}); err != nil || jRep.Passed != 2 || len(jRep.Failures) != 0 {
+			t.Fatalf("expected JSON rule bundle examples to pass, err=%v rep=%+v", err, jRep)
+		}
+		var roundTripped query.Rule
+		ruleJSON, err := json.Marshal(jPlan.Rules[0])
+		if err != nil || json.Unmarshal(ruleJSON, &roundTripped) != nil || len(roundTripped.Examples) != 2 {
+			t.Fatalf("expected query.Rule JSON round-trip to preserve 2 examples, err=%v got=%d", err, len(roundTripped.Examples))
 		}
 
 		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):

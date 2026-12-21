@@ -464,6 +464,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			return v.Kind == "member" && v.Name == "message" && len(v.Args) == 1 && v.Args[0] == source
 		},
 
+		targetPatching: true,
+
 		nullableLookup: func(v *Value) bool {
 			for _, method := range []string{".querySelector", ".getElementById", ".closest", ".getAttribute"} {
 				if strings.HasSuffix(v.Name, method) {

@@ -431,6 +431,80 @@ rules:
         TEST(ConstSuite, Computed) {
           EXPECT_EQ(compute(), 2);
         }
+  - name: js_match
+    surface: js
+    expect: match
+    span: const.test.js:2
+    witness_type: source_span
+    files:
+      const.test.js: |
+        test("always true", () => {
+          expect(1).toBe(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      const.test.js: |
+        test("computed", () => {
+          expect(compute()).toBe(2);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: const.test.ts:2
+    witness_type: source_span
+    files:
+      const.test.ts: |
+        test("always true", () => {
+          expect(1).toBe(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      const.test.ts: |
+        test("computed", () => {
+          expect(compute()).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: const.test.tsx:2
+    witness_type: source_span
+    files:
+      const.test.tsx: |
+        test("always true", () => {
+          expect(1).toBe(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      const.test.tsx: |
+        test("computed", () => {
+          expect(compute()).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: const.rs:3
+    witness_type: source_span
+    files:
+      const.rs: |
+        #[test]
+        fn always_true() {
+            assert_eq!(1, 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      const.rs: |
+        #[test]
+        fn computed() {
+            assert_eq!(compute(), 2);
+        }
 - id: T406
   title: Shared result binding
   scope: test
@@ -626,4 +700,44 @@ rules:
           expect(render()).toMatchSnapshot();
         });
       __snapshots__/ui.test.ts.snap: |
+        exports[`snap 1`] = `"ok"`;
+  - name: js_match
+    surface: js
+    expect: match
+    span: ui.test.js:2
+    witness_type: paired_slice
+    files:
+      ui.test.js: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ui.test.js: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+      __snapshots__/ui.test.js.snap: |
+        exports[`snap 1`] = `"ok"`;
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ui.test.tsx:2
+    witness_type: paired_slice
+    files:
+      ui.test.tsx: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ui.test.tsx: |
+        test('snap', () => {
+          expect(render()).toMatchSnapshot();
+        });
+      __snapshots__/ui.test.tsx.snap: |
         exports[`snap 1`] = `"ok"`;

@@ -211,3 +211,64 @@ rules:
           expect(a).not.toBeNull();
           expect(root.querySelector("a")).toBe(a);
         });
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_lookup.py:3
+    witness_type: missing pair
+    witness_value: "null = null"
+    files:
+      test_lookup.py: |
+        def test_same():
+            a = store.get("a")
+            assert store.get("a") == a
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_lookup.py: |
+        def test_same():
+            a = store.get("a")
+            assert a == "ok"
+  - name: js_match
+    surface: js
+    expect: match
+    span: lookup.test.js:3
+    witness_type: missing pair
+    witness_value: "null = null"
+    files:
+      lookup.test.js: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(root.querySelector("a")).toBe(a);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      lookup.test.js: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(a).toBe("ok");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: lookup.test.tsx:3
+    witness_type: missing pair
+    witness_value: "null = null"
+    files:
+      lookup.test.tsx: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(root.querySelector("a")).toBe(a);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      lookup.test.tsx: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(a).toBe("ok");
+        });

@@ -145,7 +145,9 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 	}
 	for _, m := range result.Matches {
 		data := m.Subject.Data
-		f := Finding{Binding: a.binding(data), Rule: m.Rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		rule := m.Rule
+		rule.Examples = nil
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
