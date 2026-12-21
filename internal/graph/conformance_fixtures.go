@@ -64,7 +64,7 @@ func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
 func hasEqualCallSuffixLiteral(tests []*Test, suffixLower, literal string) bool {
 	for _, x := range tests {
 		for _, c := range x.Checks {
-			if c.Kind != "equal" || len(c.Operands) < 2 {
+			if (c.Kind != "equal" && c.Kind != "identity") || len(c.Operands) < 2 {
 				continue
 			}
 			a, b := c.Operands[0], c.Operands[1]

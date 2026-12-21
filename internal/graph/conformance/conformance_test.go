@@ -505,7 +505,7 @@ rules:
 `
 	t.Run("unmodeled condition check preserves Unknown under negation", func(t *testing.T) {
 		rep := scanProbe(t, condProbe, map[string]string{
-			"test_cond.py": "def test_c(a, b):\n    assert check_complex(a, b)\n",
+			"test_cond.py": "import unittest\nclass T(unittest.TestCase):\n    def test_c(self):\n        self.assertCustomDomainInvariant(f(1))\n",
 		})
 		if hasProbeRule(rep, "P_EQ") || hasProbeRule(rep, "P_NOT_EQ") {
 			t.Errorf("unmodeled condition check must preserve Unknown under both positive and negated check_kind, got pos=%v neg=%v",
