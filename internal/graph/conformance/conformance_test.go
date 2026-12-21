@@ -141,16 +141,34 @@ func TestConformanceDetectsDroppedCapability(t *testing.T) {
 		t.Fatalf("dropping branch region must flip regions_and_exits cell to unsupported")
 	}
 
-	// Dropping the variable flow edge (y = 0 instead of y = x) must flip
-	// value_flow from supported to unsupported.
+	// Dropping the f -> g result_consumer flow edge (y = g(0) instead of y = g(x))
+	// while keeping g(...) == 3 must flip value_flow from supported to unsupported.
 	droppedFlow := graph.ConformanceCell{
 		Path:     "dropped_flow.py",
-		Positive: "def test_flow():\n    x = f(1)\n    y = 0\n    assert y == 3\n",
-		Control:  "def test_flow():\n    x = f(1)\n    y = x\n    y = 3\n    assert y == 3\n",
+		Positive: "def test_flow():\n    x = f(1)\n    y = g(0)\n    assert y == 3\n",
+		Control:  "def test_flow():\n    x = f(1)\n    y = g(x)\n    y = 3\n    assert y == 3\n",
 	}
 	stFlow := graph.EvaluateConformanceCell("value_flow", droppedFlow, fw.Builtin())
 	if stFlow.Supported {
-		t.Fatalf("dropping value flow edge must flip value_flow cell to unsupported")
+		t.Fatalf("dropping f->g result_consumer flow edge must flip value_flow cell to unsupported")
+	}
+}
+
+func TestValueFlowAliasIdentitySeparateFromEdges(t *testing.T) {
+	// Local alias identity (y = x) resolves the check operand directly to f(1)
+	// without emitting a separate result_consumer edge between two calls.
+	tests := lowerSingleFixture(t, "test_alias.py", "def test_alias():\n    x = f(1)\n    y = x\n    assert y == 3\n")
+	if len(tests) != 1 || len(tests[0].Checks) != 1 {
+		t.Fatalf("expected 1 test with 1 check, got tests=%d", len(tests))
+	}
+	c := tests[0].Checks[0]
+	if c.Kind != "equal" || len(c.Operands) < 2 || c.Operands[0].Name != "f" || c.Operands[1].Raw != "3" {
+		t.Fatalf("expected alias y=x to bind check operand directly to f(1) == 3, got %+v", c)
+	}
+	for _, e := range tests[0].Flows {
+		if e.Kind == "result_consumer" && e.To == c.Operands[0] {
+			t.Errorf("unexpected result_consumer edge into direct alias operand: %+v", e)
+		}
 	}
 }
 
@@ -293,25 +311,25 @@ rules:
 	}{
 		{
 			name:    "py standard len(xs) is size",
-			files:   map[string]string{"test_size.py": "def test_s():\n    xs = f(1)\n    assert len(xs) == 2\n"},
+			files:   map[string]string{"test_size.py": "def test_s():\n    xs = [1, 2]\n    assert len(xs) == 2\n"},
 			wantPos: true,
 			wantNeg: false,
 		},
 		{
-			name:    "py unrelated custom(xs) is not size",
-			files:   map[string]string{"test_size.py": "def test_s():\n    xs = f(1)\n    assert custom(xs) == 2\n"},
+			name:    "py same-spelling user Box.len() is not size",
+			files:   map[string]string{"test_size.py": "class Box:\n    def len(self):\n        return 2\ndef test_s():\n    b = Box()\n    assert b.len() == 2\n"},
 			wantPos: false,
 			wantNeg: true,
 		},
 		{
 			name:    "go standard len(xs) is size",
-			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := f(1)\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
+			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := []int{1, 2}\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
 			wantPos: true,
 			wantNeg: false,
 		},
 		{
 			name:    "go unrelated custom(xs) is not size",
-			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := f(1)\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
+			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := []int{1, 2}\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
 			wantPos: false,
 			wantNeg: true,
 		},
@@ -322,8 +340,8 @@ rules:
 			wantNeg: false,
 		},
 		{
-			name:    "js unrelated xs.custom() is not size",
-			files:   map[string]string{"size.test.js": "test(\"s\", () => { const xs = [1, 2]; expect(xs.custom()).toBe(2) })\n"},
+			name:    "js same-spelling user Box.length() call is not size",
+			files:   map[string]string{"size.test.js": "class Box { length() { return 2 } }\ntest(\"s\", () => { const b = new Box(); expect(b.length()).toBe(2) })\n"},
 			wantPos: false,
 			wantNeg: true,
 		},
@@ -377,22 +395,39 @@ rules:
   risk: Probe negated nullable_lookup.
   advice: Probe only.
 `
-	t.Run("py dict.get nullable_lookup vs unrelated call", func(t *testing.T) {
+	t.Run("py dict.get nullable_lookup vs same-spelling user Store.get", func(t *testing.T) {
 		pos := scanProbe(t, lookupProbe, map[string]string{
 			"test_lookup.py": "def test_l():\n    m = {}\n    assert m.get('k') == 1\n",
 		})
 		if !hasProbeRule(pos, "P_LOOKUP") || hasProbeRule(pos, "P_NOT_LOOKUP") {
 			t.Errorf("expected m.get('k') to satisfy P_LOOKUP only, got pos=%v neg=%v", hasProbeRule(pos, "P_LOOKUP"), hasProbeRule(pos, "P_NOT_LOOKUP"))
 		}
-		ctrl := scanProbe(t, lookupProbe, map[string]string{
-			"test_lookup.py": "def test_l():\n    m = {}\n    assert m.compute('k') == 1\n",
+		sameSpelling := scanProbe(t, lookupProbe, map[string]string{
+			"test_lookup.py": "class Store:\n    def get(self, k):\n        return 1\ndef test_l():\n    s = Store()\n    assert s.get('k') == 1\n",
 		})
-		if hasProbeRule(ctrl, "P_LOOKUP") || !hasProbeRule(ctrl, "P_NOT_LOOKUP") {
-			t.Errorf("expected m.compute('k') to satisfy P_NOT_LOOKUP only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_LOOKUP"), hasProbeRule(ctrl, "P_NOT_LOOKUP"))
+		if hasProbeRule(sameSpelling, "P_LOOKUP") || !hasProbeRule(sameSpelling, "P_NOT_LOOKUP") {
+			t.Errorf("expected user Store.get('k') (same spelling) to satisfy P_NOT_LOOKUP only, got pos=%v neg=%v",
+				hasProbeRule(sameSpelling, "P_LOOKUP"), hasProbeRule(sameSpelling, "P_NOT_LOOKUP"))
 		}
 	})
 
-	// Probe message_of positive vs unrelated projection vs negated.
+	t.Run("js document.querySelector nullable_lookup vs same-spelling user Store.querySelector", func(t *testing.T) {
+		pos := scanProbe(t, lookupProbe, map[string]string{
+			"lookup.test.js": "test('l', () => { expect(document.querySelector('.item')).toBe(1) })\n",
+		})
+		if !hasProbeRule(pos, "P_LOOKUP") || hasProbeRule(pos, "P_NOT_LOOKUP") {
+			t.Errorf("expected document.querySelector to satisfy P_LOOKUP only, got pos=%v neg=%v", hasProbeRule(pos, "P_LOOKUP"), hasProbeRule(pos, "P_NOT_LOOKUP"))
+		}
+		sameSpelling := scanProbe(t, lookupProbe, map[string]string{
+			"lookup.test.js": "class Store { querySelector(k) { return 1 } }\ntest('l', () => { const s = new Store(); expect(s.querySelector('.item')).toBe(1) })\n",
+		})
+		if hasProbeRule(sameSpelling, "P_LOOKUP") || !hasProbeRule(sameSpelling, "P_NOT_LOOKUP") {
+			t.Errorf("expected user Store.querySelector (same spelling) to satisfy P_NOT_LOOKUP only, got pos=%v neg=%v",
+				hasProbeRule(sameSpelling, "P_LOOKUP"), hasProbeRule(sameSpelling, "P_NOT_LOOKUP"))
+		}
+	})
+
+	// Probe message_of positive vs same-spelling str on unrelated value vs negated.
 	msgProbe := `schema: thinmint.rules/v1
 rules:
 - id: P_MSG
@@ -431,18 +466,44 @@ rules:
   risk: Probe negated message_of.
   advice: Probe only.
 `
-	t.Run("py str(err) message_of vs unrelated call", func(t *testing.T) {
+	t.Run("py str(err) message_of vs same-spelling user Wrapper.str(err)", func(t *testing.T) {
 		pos := scanProbe(t, msgProbe, map[string]string{
 			"test_msg.py": "def test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
 		})
 		if !hasProbeRule(pos, "P_MSG") || hasProbeRule(pos, "P_NOT_MSG") {
 			t.Errorf("expected str(err) to satisfy P_MSG only, got pos=%v neg=%v", hasProbeRule(pos, "P_MSG"), hasProbeRule(pos, "P_NOT_MSG"))
 		}
+		sameSpelling := scanProbe(t, msgProbe, map[string]string{
+			"test_msg.py": "class Wrapper:\n    def str(self, x):\n        return 'boom'\ndef test_m():\n    err = f(1)\n    w = Wrapper()\n    assert w.str(err) == 'boom'\n",
+		})
+		if hasProbeRule(sameSpelling, "P_MSG") || !hasProbeRule(sameSpelling, "P_NOT_MSG") {
+			t.Errorf("expected same-spelling user Wrapper.str(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v",
+				hasProbeRule(sameSpelling, "P_MSG"), hasProbeRule(sameSpelling, "P_NOT_MSG"))
+		}
 		ctrl := scanProbe(t, msgProbe, map[string]string{
 			"test_msg.py": "def test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
 		})
 		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
 			t.Errorf("expected fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
+		}
+	})
+
+	t.Run("js unresolved receiver xs = f(1); xs.length is explicitly observed", func(t *testing.T) {
+		const src = "test('u', () => { const xs = f(1); expect(xs.length).toBe(2) })\n"
+		tests := lowerSingleFixture(t, "size_unresolved.test.js", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 {
+			t.Fatalf("expected 1 test with 1 check for unresolved receiver control, got tests=%d", len(tests))
+		}
+		// Confirm the receiver is genuinely unresolved (f(1) has no resolved target).
+		foundUnresolved := false
+		for _, op := range tests[0].Operations {
+			if op.Name == "f" && op.Target == "" {
+				foundUnresolved = true
+				break
+			}
+		}
+		if !foundUnresolved {
+			t.Fatalf("expected unresolved f(1) receiver operation in control fixture")
 		}
 	})
 }

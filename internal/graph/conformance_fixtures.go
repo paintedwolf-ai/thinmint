@@ -94,6 +94,37 @@ func hasExactUnknownCall(tests []*Test, callName string) bool {
 	return false
 }
 
+func hasFlowEdgeToCheck(tests []*Test, fromName, toName, edgeKind, literal string) bool {
+	if len(tests) != 1 {
+		return false
+	}
+	t := tests[0]
+	var target *Value
+	for _, c := range t.Checks {
+		if c.Kind != "equal" || len(c.Operands) < 2 {
+			continue
+		}
+		a, b := c.Operands[0], c.Operands[1]
+		if a.Name == toName && b.Raw == literal {
+			target = a
+			break
+		}
+		if b.Name == toName && a.Raw == literal {
+			target = b
+			break
+		}
+	}
+	if target == nil {
+		return false
+	}
+	for _, e := range t.Flows {
+		if e != nil && e.Kind == edgeKind && e.To == target && e.From != nil && e.From.Name == fromName {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyReceiverMethod(callName, checkKind string, wantProduction bool) func(tests []*Test) bool {
 	return func(tests []*Test) bool {
 		if len(tests) != 1 || !hasCheckCallLiteral(tests, checkKind, callName, "2") {
@@ -235,7 +266,7 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && hasUncheckedPassingPath(tests)
 	},
 	"value_flow": func(tests []*Test) bool {
-		return hasEqualCallLiteral(tests, "f", "3")
+		return hasFlowEdgeToCheck(tests, "f", "g", "result_consumer", "3")
 	},
 	"interactions": func(tests []*Test) bool {
 		return len(tests) == 1 && hasInteractionCheck(tests)
@@ -445,8 +476,8 @@ func webCapabilityCells(surface, ext string) map[ConformanceKey]ConformanceCell 
 		},
 		{"value_flow", surface}: {
 			Path:     p("flow"),
-			Positive: `test("flow", () => { const x = f(1); let y = x; expect(y).toBe(3) })`,
-			Control:  `test("flow", () => { const x = f(1); let y = x; y = 3; expect(y).toBe(3) })`,
+			Positive: `test("flow", () => { const x = f(1); let y = g(x); expect(y).toBe(3) })`,
+			Control:  `test("flow", () => { const x = f(1); let y = g(x); y = 3; expect(y).toBe(3) })`,
 		},
 		{"interactions", surface}: {
 			Path:     p("interact"),
@@ -512,8 +543,8 @@ func TestRows(t *testing.T) {
 		},
 		{"value_flow", "go"}: {
 			Path:     "flow_test.go",
-			Positive: "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := x; if y != 3 { t.Fatal() } }\n",
-			Control:  "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := x; y = 3; if y != 3 { t.Fatal() } }\n",
+			Positive: "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := g(x); if y != 3 { t.Fatal() } }\n",
+			Control:  "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := g(x); y = 3; if y != 3 { t.Fatal() } }\n",
 		},
 		{"interactions", "go"}: {
 			Unsupported: "no built-in Go mock framework table",
@@ -569,8 +600,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "py"}: {
 			Path:     "test_flow.py",
-			Positive: "def test_flow():\n    x = f(1)\n    y = x\n    assert y == 3\n",
-			Control:  "def test_flow():\n    x = f(1)\n    y = x\n    y = 3\n    assert y == 3\n",
+			Positive: "def test_flow():\n    x = f(1)\n    y = g(x)\n    assert y == 3\n",
+			Control:  "def test_flow():\n    x = f(1)\n    y = g(x)\n    y = 3\n    assert y == 3\n",
 		},
 		{"interactions", "py"}: {
 			Path:     "test_interact.py",
@@ -608,8 +639,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "rs"}: {
 			Path:     "flow.rs",
-			Positive: "#[test]\nfn flow() { let x = f(1); let y = x; assert_eq!(y, 3); }\n",
-			Control:  "#[test]\nfn flow() { let x = f(1); let mut y = x; y = 3; assert_eq!(y, 3); }\n",
+			Positive: "#[test]\nfn flow() { let x = f(1); let y = g(x); assert_eq!(y, 3); }\n",
+			Control:  "#[test]\nfn flow() { let x = f(1); let mut y = g(x); y = 3; assert_eq!(y, 3); }\n",
 		},
 		{"interactions", "rs"}: {
 			Unsupported: "no built-in Rust mock double setup",
@@ -646,8 +677,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "java"}: {
 			Path:     "FlowTest.java",
-			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = x; assertEquals(3, y); }\n}\n",
-			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = x; y = 3; assertEquals(3, y); }\n}\n",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = g(x); assertEquals(3, y); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass FlowTest {\n  @Test void flow() { int x = f(1); int y = g(x); y = 3; assertEquals(3, y); }\n}\n",
 		},
 		{"interactions", "java"}: {
 			Path:     "MockTest.java",
@@ -686,8 +717,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "kt"}: {
 			Path:     "FlowTest.kt",
-			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; assertEquals(3, y) }\n}\n",
-			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = x; y = 3; assertEquals(3, y) }\n}\n",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = g(x); assertEquals(3, y) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass FlowTest {\n  @Test fun flow() { val x = f(1); var y = g(x); y = 3; assertEquals(3, y) }\n}\n",
 		},
 		{"interactions", "kt"}: {
 			Path:     "MockTest.kt",
@@ -729,8 +760,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "cs"}: {
 			Path:     "FlowTests.cs",
-			Positive: "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; Assert.Equal(3, y); }\n}\n",
-			Control:  "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = x; y = 3; Assert.Equal(3, y); }\n}\n",
+			Positive: "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = g(x); Assert.Equal(3, y); }\n}\n",
+			Control:  "using Xunit;\npublic class FlowTests {\n  [Fact] public void Flow() { var x = f(1); var y = g(x); y = 3; Assert.Equal(3, y); }\n}\n",
 		},
 		{"interactions", "cs"}: {
 			Path:     "InteractTests.cs",
@@ -770,8 +801,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "rb"}: {
 			Path:     "flow_spec.rb",
-			Positive: "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    expect(y).to eq(3)\n  end\nend\n",
-			Control:  "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = x\n    y = 3\n    expect(y).to eq(3)\n  end\nend\n",
+			Positive: "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = g(x)\n    expect(y).to eq(3)\n  end\nend\n",
+			Control:  "RSpec.describe 'flow' do\n  it 'flows' do\n    x = f(1)\n    y = g(x)\n    y = 3\n    expect(y).to eq(3)\n  end\nend\n",
 		},
 		{"interactions", "rb"}: {
 			Path:     "mock_spec.rb",
@@ -810,8 +841,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "php"}: {
 			Path:     "FlowTest.php",
-			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $this->assertEquals(3, $y); }\n}\n",
-			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = $x; $y = 3; $this->assertEquals(3, $y); }\n}\n",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = g($x); $this->assertEquals(3, $y); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FlowTest extends TestCase {\n  public function testFlow(): void { $x = f(1); $y = g($x); $y = 3; $this->assertEquals(3, $y); }\n}\n",
 		},
 		{"interactions", "php"}: {
 			Path:     "MockTest.php",
@@ -851,8 +882,8 @@ class MyTest(unittest.TestCase):
 		},
 		{"value_flow", "swift"}: {
 			Path:     "FlowTests.swift",
-			Positive: "import Testing\n@Test func flow() { let x = f(1); var y = x; #expect(y == 3) }\n",
-			Control:  "import Testing\n@Test func flow() { let x = f(1); var y = x; y = 3; #expect(y == 3) }\n",
+			Positive: "import Testing\n@Test func flow() { let x = f(1); var y = g(x); #expect(y == 3) }\n",
+			Control:  "import Testing\n@Test func flow() { let x = f(1); var y = g(x); y = 3; #expect(y == 3) }\n",
 		},
 		{"interactions", "swift"}: {
 			Unsupported: "no built-in Swift mock framework table",
@@ -919,8 +950,8 @@ TEST(RowTest, Single) {
 		},
 		{"value_flow", "cpp"}: {
 			Path:     "flow_test.cc",
-			Positive: "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = x; EXPECT_EQ(y, 3); }\n",
-			Control:  "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = x; y = 3; EXPECT_EQ(y, 3); }\n",
+			Positive: "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = g(x); EXPECT_EQ(y, 3); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(FlowSuite, Flow) { int x = f(1); int y = g(x); y = 3; EXPECT_EQ(y, 3); }\n",
 		},
 		{"interactions", "cpp"}: {
 			Path:     "mock_test.cc",

@@ -151,15 +151,19 @@ func TestConformanceDetectsDroppedRegionOrFlowEdge(t *testing.T) {
 		}
 	})
 
-	t.Run("dropping value flow edge flips value_flow", func(t *testing.T) {
+	t.Run("dropping Test.Flows while preserving Operands flips value_flow", func(t *testing.T) {
 		cell := cells[ConformanceKey{"value_flow", "py"}]
 		tests := runMatrixFixture(t, cell.Path, cell.Positive, cell.Support)
 		if !defaultConformanceVerifier["value_flow"](tests) {
 			t.Fatal("baseline value_flow positive must pass")
 		}
-		tests[0].Checks[0].Operands[0] = &Value{Kind: "literal", Raw: "0"}
+		// Drop ONLY Test.Flows while keeping Checks[0].Operands intact.
+		tests[0].Flows = nil
+		if !hasEqualCallLiteral(tests, "g", "3") {
+			t.Fatal("check operands must remain intact when mutating only Test.Flows")
+		}
 		if defaultConformanceVerifier["value_flow"](tests) {
-			t.Fatal("dropping value flow edge must fail value_flow verifier")
+			t.Fatal("dropping Test.Flows while preserving check operands must fail value_flow verifier")
 		}
 	})
 
