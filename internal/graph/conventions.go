@@ -41,7 +41,11 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			return s.failureExit(args[0])
 		}
 	}
-	actual, expected, tolerance, need := selectApplyRoles(s, e, args, &x)
+	actual, expected, tolerance, msg, need := selectApplyRoles(e, args)
+	if msg != nil {
+		x.hasMsg = true
+		x.msg = s.term(msg, 0)
+	}
 	if len(args) < need {
 		if e.Literal == "unknown" && actual != nil {
 			expected = nil
@@ -233,7 +237,7 @@ func (b *builder) registersTest(u *unit, name string) bool {
 	return ok && e.Registration == "test"
 }
 
-func selectApplyRoles(s source, e fw.Entry, args []*node, x *event) (actual, expected, tolerance *node, need int) {
+func selectApplyRoles(e fw.Entry, args []*node) (actual, expected, tolerance, msg *node, need int) {
 	for i, r := range e.Roles {
 		switch r {
 		case fw.Actual:
@@ -246,10 +250,9 @@ func selectApplyRoles(s source, e fw.Entry, args []*node, x *event) (actual, exp
 			}
 		case fw.Message:
 			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
-				x.hasMsg = true
-				x.msg = s.term(args[i], 0)
+				msg = args[i]
 			}
 		}
 	}
-	return actual, expected, tolerance, need
+	return actual, expected, tolerance, msg, need
 }
