@@ -29,7 +29,7 @@ func (f *frame) isShadowedIdent(name string) bool {
 	if slices.Contains(f.u.params, name) || f.vars[name] != nil {
 		return true
 	}
-	if file := f.p.files[f.u.Path]; file != nil && file.imports[name] != "" {
+	if file, ok := f.p.files[f.u.Path]; ok && file.imports[name] != "" {
 		return true
 	}
 	return false
@@ -65,8 +65,8 @@ func (f *frame) classifyPythonLookup(v *Value, x term) {
 		return
 	}
 	if v.Name == "os.environ.get" && !f.isShadowedIdent("os") {
-		if file := f.p.files[f.u.Path]; file != nil {
-			if _, ok := file.pyImports["os"]; ok {
+		if file, ok := f.p.files[f.u.Path]; ok {
+			if _, imported := file.pyImports["os"]; imported {
 				v.LookupKind = LookupNullable
 				return
 			}
