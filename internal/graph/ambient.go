@@ -45,18 +45,11 @@ func pythonHasStrictTrue(s source, decExpr *node) bool {
 }
 
 func isTruncatingZip(guard *Value) (*Value, bool) {
-	if guard == nil || guard.Kind != "call" || guard.Name != "zip" || len(guard.Args) < 2 {
+	if guard == nil || guard.IterKind != IteratorShortest || len(guard.IterSources) < 2 {
 		return nil, false
 	}
 	var dyn, lit *Value
-	for _, arg := range guard.Args {
-		raw := strings.TrimSpace(arg.Raw)
-		if strings.HasPrefix(raw, "strict=") || strings.HasPrefix(raw, "strict ") {
-			if strings.HasSuffix(raw, "True") {
-				return nil, false
-			}
-			continue
-		}
+	for _, arg := range guard.IterSources {
 		if (arg.ShapeKind == SequenceLiteral || arg.Kind == "collection") && len(arg.Args) >= 2 {
 			lit = arg
 		} else {
@@ -80,12 +73,12 @@ func (t *Test) markTruncatingLoops() {
 			if c.Idle || c.Inert {
 				continue
 			}
-			if c.Kind == "length" && len(c.Operands) > 0 && c.Operands[0] == dyn {
+			if c.Kind == "length" && len(c.Operands) > 0 && SameView(c.Operands[0], dyn) {
 				constrained = true
 				break
 			}
 			for _, op := range c.Operands {
-				if SizeOf(op) == dyn {
+				if sz := SizeOf(op); sz != nil && SameView(sz, dyn) {
 					constrained = true
 					break
 				}
