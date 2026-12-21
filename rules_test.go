@@ -302,10 +302,15 @@ def test_t306_pos():
     out = tag("a")
     assert "bad" not in out
 
-def test_t306_ctrl_exact():
+def test_t306_ctrl_same_val_second_check():
     out = tag("a")
     assert "bad" not in out
     assert "a" in out
+
+def test_t306_ctrl_unrelated_assertion():
+    out = tag("a")
+    assert "bad" not in out
+    assert tag("b") == "b!"
 
 def test_t306_unknown_helper():
     out = tag("a")
@@ -315,8 +320,14 @@ def test_t306_unknown_helper():
 def test_t301_pos():
     assert "red" in tag("red")
 
-def test_t301_ctrl_transformed():
-    assert "red!" in tag("red")
+def test_t301_ctrl_same_val_second_check():
+    out = tag("red")
+    assert "red" in out
+    assert out == "red!"
+
+def test_t301_ctrl_unrelated_assertion():
+    assert "red" in tag("red")
+    assert tag("blue") == "blue!"
 
 def test_t301_unknown_dynamic(x):
     assert "red" in tag(x)
@@ -327,7 +338,12 @@ def test_t307_pos():
 def test_t307_ctrl_transformed():
     assert "ed!" in tag("red")
 
-def test_t307_ctrl_multi_subject():
+def test_t307_ctrl_same_val_second_check():
+    out = tag("red")
+    assert "re" in out
+    assert out == "red!"
+
+def test_t307_ctrl_unrelated_assertion():
     assert "re" in tag("red")
     assert tag("blue") == "blue!"
 
@@ -346,8 +362,8 @@ def test_t307_unknown_helper():
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 10 {
-		t.Fatalf("expected 10 discovered tests, got %d", r.Run.Tests)
+	if r.Run.Tests != 13 {
+		t.Fatalf("expected 13 discovered tests, got %d", r.Run.Tests)
 	}
 
 	type wantHit struct {
@@ -358,8 +374,8 @@ def test_t307_unknown_helper():
 	}
 	expectedHits := map[string]wantHit{
 		"test_t306_pos": {"T306", "text", "", 5},
-		"test_t301_pos": {"T301", "text", "red", 18},
-		"test_t307_pos": {"T307", "text", "red", 27},
+		"test_t301_pos": {"T301", "text", "red", 23},
+		"test_t307_pos": {"T307", "text", "red", 38},
 	}
 	seen := map[string]int{}
 	for _, g := range r.Groups {
@@ -389,14 +405,17 @@ def test_t307_unknown_helper():
 		want query.Truth
 	}{
 		{"T306", "test_t306_pos", query.True},
-		{"T306", "test_t306_ctrl_exact", query.False},
+		{"T306", "test_t306_ctrl_same_val_second_check", query.False},
+		{"T306", "test_t306_ctrl_unrelated_assertion", query.False},
 		{"T306", "test_t306_unknown_helper", query.Unknown},
 		{"T301", "test_t301_pos", query.True},
-		{"T301", "test_t301_ctrl_transformed", query.False},
+		{"T301", "test_t301_ctrl_same_val_second_check", query.False},
+		{"T301", "test_t301_ctrl_unrelated_assertion", query.False},
 		{"T301", "test_t301_unknown_dynamic", query.Unknown},
 		{"T307", "test_t307_pos", query.True},
 		{"T307", "test_t307_ctrl_transformed", query.False},
-		{"T307", "test_t307_ctrl_multi_subject", query.False},
+		{"T307", "test_t307_ctrl_same_val_second_check", query.False},
+		{"T307", "test_t307_ctrl_unrelated_assertion", query.False},
 		{"T307", "test_t307_unknown_helper", query.Unknown},
 	}
 	for _, tc := range checks {

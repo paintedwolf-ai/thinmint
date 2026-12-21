@@ -3,6 +3,7 @@ rules:
 - id: T307
   title: Unchanged argument
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
