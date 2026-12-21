@@ -46,6 +46,325 @@ rules:
             assert x is not None
             assert x.id == "a"
             assert parse("b") is not None
+  - name: js_match
+    surface: js
+    expect: match
+    span: parse.test.js:3
+    witness_type: "observation_trace"
+    files:
+      prod.js: |
+        export function parse(x) { return x; }
+      parse.test.js: |
+        import { parse } from "./prod.js";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function parse(x) { return x; }
+      parse.test.js: |
+        import { parse } from "./prod.js";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: parse.test.ts:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.ts: |
+        import { parse } from "./prod";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.ts: |
+        import { parse } from "./prod";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: parse.test.tsx:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.tsx: |
+        import { parse } from "./prod";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.tsx: |
+        import { parse } from "./prod";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: ParseTest.java:5
+    witness_type: "observation_trace"
+    files:
+      Prod.java: |
+        class Prod {
+          static String parse(String x) { return x; }
+        }
+      ParseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ParseTest {
+          @Test void distinct() {
+            assertNotNull(Prod.parse("a"));
+            assertNotNull(Prod.parse("b"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static String parse(String x) { return x; }
+        }
+      ParseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ParseTest {
+          @Test void content() {
+            String x = Prod.parse("a");
+            assertNotNull(x);
+            assertEquals("a", x);
+            assertNotNull(Prod.parse("b"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/ParseTest.kt:6
+    witness_type: "observation_trace"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun parse(x: String): String { return x }
+        }
+      src/test/kotlin/ParseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class ParseTest {
+          @Test fun distinct() {
+            assertNotNull(Calc.parse("a"))
+            assertNotNull(Calc.parse("b"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun parse(x: String): String { return x }
+        }
+      src/test/kotlin/ParseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertNotNull
+        class ParseTest {
+          @Test fun content() {
+            val x = Calc.parse("a")
+            assertNotNull(x)
+            assertEquals("a", x)
+            assertNotNull(Calc.parse("b"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ParseTests.cs:4
+    witness_type: "observation_trace"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Parse(string x) { return x; }
+        }
+      ParseTests.cs: |
+        using Xunit;
+        public class ParseTests {
+          [Fact] public void Distinct() {
+            Assert.NotNull(Prod.Parse("a"));
+            Assert.NotNull(Prod.Parse("b"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Parse(string x) { return x; }
+        }
+      ParseTests.cs: |
+        using Xunit;
+        public class ParseTests {
+          [Fact] public void Content() {
+            string x = Prod.Parse("a");
+            Assert.NotNull(x);
+            Assert.Equal("a", x);
+            Assert.NotNull(Prod.Parse("b"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: parse_spec.rb:4
+    witness_type: "observation_trace"
+    files:
+      prod.rb: |
+        def parse(x)
+          x
+        end
+      parse_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'parse' do
+          it 'distinct' do
+            expect(parse('a')).not_to be_nil
+            expect(parse('b')).not_to be_nil
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def parse(x)
+          x
+        end
+      parse_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'parse' do
+          it 'content' do
+            x = parse('a')
+            expect(x).not_to be_nil
+            expect(x).to eq('a')
+            expect(parse('b')).not_to be_nil
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/ParseTest.php:6
+    witness_type: "observation_trace"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function parse(string $x): string { return $x; }
+        }
+      tests/ParseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ParseTest extends TestCase {
+          public function testDistinct(): void {
+            $this->assertNotNull(Calc::parse('a'));
+            $this->assertNotNull(Calc::parse('b'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function parse(string $x): string { return $x; }
+        }
+      tests/ParseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ParseTest extends TestCase {
+          public function testContent(): void {
+            $x = Calc::parse('a');
+            $this->assertNotNull($x);
+            $this->assertEquals('a', $x);
+            $this->assertNotNull(Calc::parse('b'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/ParseTests.swift:5
+    witness_type: "observation_trace"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func parse(_ x: String) -> String { return x }
+        }
+      Tests/ShopTests/ParseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ParseTests: XCTestCase {
+          func testDistinct() {
+            XCTAssertNotNil(Calc.parse("a"))
+            XCTAssertNotNil(Calc.parse("b"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func parse(_ x: String) -> String { return x }
+        }
+      Tests/ShopTests/ParseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ParseTests: XCTestCase {
+          func testContent() {
+            let x = Calc.parse("a")
+            XCTAssertNotNil(x)
+            XCTAssertEqual(x, "a")
+            XCTAssertNotNil(Calc.parse("b"))
+          }
+        }
 - id: T701
   title: Result and fields checked only by type
   scope: test

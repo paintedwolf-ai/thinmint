@@ -148,6 +148,67 @@ rules:
           const x = { id: 3 };
           expect(compute(x)).toBe(3);
         });
+  - name: js_match
+    surface: js
+    expect: match
+    span: field.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(x.id).toBe(3)"
+    files:
+      field.test.js: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(x.id).toBe(3);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      field.test.js: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(compute(x)).toBe(3);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: field.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(x.id).toBe(3)"
+    files:
+      field.test.tsx: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(x.id).toBe(3);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      field.test.tsx: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(compute(x)).toBe(3);
+        });
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_field.py:3
+    witness_type: "paired_slice"
+    witness_value: "x["id"] == 3"
+    files:
+      test_field.py: |
+        def test_a():
+            x = {"id": 3}
+            assert x["id"] == 3
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_field.py: |
+        def test_a():
+            x = {"id": 3}
+            assert compute(x) == 3
 - id: T604
   title: Self-derived answer
   scope: test

@@ -1047,11 +1047,15 @@ rules:
   - name: cpp_match
     surface: cpp
     expect: match
-    span: bound_test.cc:5
+    span: bound_test.cc:6
     witness_type: "number"
     witness_value: "0"
     files:
+      prod.h: |
+        #include <string>
+        inline std::string fetch() { return "ab"; }
       bound_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(BoundSuite, Bound) {
@@ -1062,7 +1066,11 @@ rules:
     surface: cpp
     expect: clear
     files:
+      prod.h: |
+        #include <string>
+        inline std::string fetch() { return "ab"; }
       bound_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(BoundSuite, Exact) {
@@ -1073,7 +1081,11 @@ rules:
     surface: cpp
     expect: unknown
     files:
+      prod.h: |
+        #include <string>
+        inline std::string fetch() { return "ab"; }
       bound_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(BoundSuite, Positive) {
