@@ -239,10 +239,24 @@ def test_seq_unrelated_unknown():
 		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches with opaque_verify blocking, got %+v", relRep.Bindings)
 	}
 
-	// 4. Unrelated unknown on other -> T681 still matches xs!
+	// 4. Unrelated unknown on other -> compiler completeness guard passes (require_complete == true)
+	// and decisive cause is accepts_sequence (sequence.go rejects extra operations), NOT unknown_reaches.
 	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
-	if !hasMatch(unrelRep) {
-		t.Fatalf("test_seq_unrelated_unknown: expected Truth=true binding on xs, got %+v", unrelRep.Bindings)
+	var sawCompletePassAndReplayCause bool
+	for _, b := range unrelRep.Bindings {
+		if b.Label != "process([1, 2])" {
+			continue
+		}
+		if b.Decisive != nil && b.Decisive.Op == "accepts_sequence" {
+			for _, st := range b.Steps {
+				if st.Op == "require_complete" && st.Truth == query.True {
+					sawCompletePassAndReplayCause = true
+				}
+			}
+		}
+	}
+	if !sawCompletePassAndReplayCause {
+		t.Fatalf("test_seq_unrelated_unknown: expected require_complete=true and Decisive=accepts_sequence on process([1, 2]), got %+v", unrelRep.Bindings)
 	}
 
 	// 5. Real engine ExplainRule on a negated about:check rule distinguishes definite
