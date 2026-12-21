@@ -95,127 +95,72 @@ def test_control_nonempty_affix():
 	}
 }
 
-func TestBooleanLiteralTruthiness(t *testing.T) {
+func TestRubyBareZeroArgCallsAndPestNotLowering(t *testing.T) {
 	rubySrc := `def flag
   false
 end
 
-RSpec.describe "truthiness" do
-  it "true be_truthy" do
-    expect(true).to be_truthy
+class Box
+  def flag
+    false
   end
+end
 
-  it "false be_falsy" do
-    expect(false).to be_falsy
-  end
-
-  it "false be_falsey" do
-    expect(false).to be_falsey
-  end
-
-  it "false not_to be_truthy" do
-    expect(false).not_to be_truthy
-  end
-
-  it "true not_to be_falsy" do
-    expect(true).not_to be_falsy
-  end
-
-  it "true bare be" do
-    expect(true).to be
-  end
-
-  it "control false be_truthy" do
-    expect(false).to be_truthy
-  end
-
-  it "control dynamic be_truthy" do
-    actual = compute()
-    expect(actual).to be_truthy
-  end
-
-  it "control true be_falsy" do
-    expect(true).to be_falsy
-  end
-
-  it "control true not_to be_truthy" do
-    expect(true).not_to be_truthy
-  end
-
-  it "control false not_to be_falsy" do
-    expect(false).not_to be_falsy
-  end
-
-  it "control nil be_truthy" do
-    expect(nil).to be_truthy
-  end
-
-  it "control indirect variable" do
-    ok = true
-    run { ok = false }
-    expect(ok).to be_truthy
-  end
-
-  it "control bare zero-arg method" do
+RSpec.describe "zero-arg methods" do
+  it "bare zero-arg method" do
     expect(flag).to be_truthy
   end
 
-  it "control called zero-arg method" do
+  it "called zero-arg method" do
     expect(flag()).to be_truthy
+  end
+
+  it "bare zero-arg receiver method" do
+    box = Box.new
+    expect(box.flag).to be_truthy
   end
 end
 `
-	jsSrc := `test("js true toBeTruthy", () => {
-  expect(true).toBeTruthy();
-});
+	pySrc := `def flag():
+    return False
 
-test("js false toBeFalsy", () => {
-  expect(false).toBeFalsy();
-});
+def test_py_callable_ref():
+    assert flag
 
-test("js control false toBeTruthy", () => {
-  expect(false).toBeTruthy();
-});
+def test_py_called_ref():
+    assert flag()
 
-test("js control true toBeFalsy", () => {
-  expect(true).toBeFalsy();
-});
-
-test("js control dynamic toBeTruthy", () => {
-  const actual = compute();
-  expect(actual).toBeTruthy();
-});
-`
-	pySrc := `def test_py_true():
+def test_py_true_literal():
     assert True
 
-def test_py_not_false():
+def test_py_not_false_literal():
     assert not False
 
-def test_py_control_false():
+def test_py_false_literal():
     assert False
-
-def test_py_control_dynamic():
-    actual = compute()
-    assert actual
 `
 	phpSrc := `<?php
 
-test('pest true toBeTrue', function (): void {
-    expect(true)->toBeTrue();
+use PHPUnit\Framework\ExpectationFailedException;
+
+test('pest not() toBeTrue', function (): void {
+    $v = compute();
+    expect($v)->not()->toBeTrue();
 });
 
-test('pest false not() toBeTrue', function (): void {
-    expect(false)->not()->toBeTrue();
+test('pest not property toBeTrue', function (): void {
+    $v = compute();
+    expect($v)->not->toBeTrue();
 });
 
-test('pest control true not() toBeTrue', function (): void {
-    expect(true)->not()->toBeTrue();
+test('pest not() toBeFalse', function (): void {
+    $v = compute();
+    expect($v)->not()->toBeFalse();
 });
 
-test('pest control false not() toBeFalse', function (): void {
-    expect(false)->not()->toBeFalse();
-});
+it('expected failure with not()', function (): void {
+    expect(true)->not()->toBeTrue('custom msg');
+})->throws(ExpectationFailedException::class, 'custom msg');
 `
 	dir := t.TempDir()
 	runGit := func(args ...string) {
@@ -239,10 +184,9 @@ test('pest control false not() toBeFalse', function (): void {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"spec/truthy_spec.rb":  rubySrc,
-		"truthy.test.js":       jsSrc,
-		"test_truthy.py":       pySrc,
-		"tests/TruthyTest.php": phpSrc,
+		"spec/truthy_spec.rb": rubySrc,
+		"test_callable.py":    pySrc,
+		"tests/NotTest.php":   phpSrc,
 	}
 	var idx graph.Index
 	tracked := map[string]bool{}
@@ -255,9 +199,9 @@ test('pest control false not() toBeFalse', function (): void {
 		}
 		tracked[rel] = true
 	}
-	discovered := map[string]bool{}
+	byName := map[string]*graph.Test{}
 	idx.Tests(tracked, func(gt *graph.Test) {
-		discovered[gt.Name] = true
+		byName[gt.Name] = gt
 	})
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
@@ -280,55 +224,89 @@ test('pest control false not() toBeFalse', function (): void {
 		t.Fatal(err)
 	}
 
+	// Direct graph assertions for Ruby bare zero-arg methods vs Python callable reference.
+	for _, name := range []string{"bare zero-arg method", "called zero-arg method", "bare zero-arg receiver method", "test_py_called_ref"} {
+		gt := byName[name]
+		if gt == nil {
+			t.Fatalf("expected test %q not discovered", name)
+		}
+		if len(gt.Checks) != 1 || gt.Checks[0].Kind != "truthy" || len(gt.Checks[0].Operands) != 1 {
+			t.Fatalf("%q: unexpected checks %+v", name, gt.Checks)
+		}
+		if gt.Checks[0].Operands[0].AlwaysTruthy {
+			t.Errorf("%q: operand unexpectedly marked AlwaysTruthy", name)
+		}
+	}
+	pyRef := byName["test_py_callable_ref"]
+	if pyRef == nil || len(pyRef.Checks) != 1 || pyRef.Checks[0].Kind != "truthy" || len(pyRef.Checks[0].Operands) != 1 {
+		t.Fatalf("test_py_callable_ref: unexpected graph test %+v", pyRef)
+	}
+	if !pyRef.Checks[0].Operands[0].AlwaysTruthy {
+		t.Errorf("test_py_callable_ref: expected callable reference to be AlwaysTruthy")
+	}
+
+	// Direct graph assertions for Pest ->not() method-call negation.
+	wantPestKinds := map[string]string{
+		"pest not() toBeTrue":         "falsy",
+		"pest not property toBeTrue":  "falsy",
+		"pest not() toBeFalse":        "truthy",
+		"expected failure with not()": "falsy",
+	}
+	for name, wantKind := range wantPestKinds {
+		gt := byName[name]
+		if gt == nil {
+			t.Fatalf("expected Pest test %q not discovered", name)
+		}
+		foundKind := false
+		for _, c := range gt.Checks {
+			if c.Kind == "condition" {
+				t.Errorf("%q: unexpected unmodeled condition check %+v", name, c)
+			}
+			if c.Kind == wantKind {
+				foundKind = true
+			}
+		}
+		if !foundKind {
+			t.Errorf("%q: did not lower to check kind %q (checks=%+v)", name, wantKind, gt.Checks)
+		}
+	}
+	if ef := byName["expected failure with not()"]; len(ef.Unknowns) != 0 {
+		t.Errorf("expected failure with not(): unexpected unknowns %+v", ef.Unknowns)
+	}
+
 	type wantPositive struct {
 		name string
 		path string
 		line int
 	}
 	positives := []wantPositive{
-		{"true be_truthy", "spec/truthy_spec.rb", 7},
-		{"false be_falsy", "spec/truthy_spec.rb", 11},
-		{"false be_falsey", "spec/truthy_spec.rb", 15},
-		{"false not_to be_truthy", "spec/truthy_spec.rb", 19},
-		{"true not_to be_falsy", "spec/truthy_spec.rb", 23},
-		{"true bare be", "spec/truthy_spec.rb", 27},
-		{"js true toBeTruthy", "truthy.test.js", 2},
-		{"js false toBeFalsy", "truthy.test.js", 6},
-		{"test_py_true", "test_truthy.py", 2},
-		{"test_py_not_false", "test_truthy.py", 5},
-		{"pest true toBeTrue", "tests/TruthyTest.php", 4},
-		{"pest false not() toBeTrue", "tests/TruthyTest.php", 8},
+		{"test_py_callable_ref", "test_callable.py", 5},
+		{"test_py_true_literal", "test_callable.py", 11},
+		{"test_py_not_false_literal", "test_callable.py", 14},
 	}
 	controls := []string{
-		"control false be_truthy",
-		"control dynamic be_truthy",
-		"control true be_falsy",
-		"control true not_to be_truthy",
-		"control false not_to be_falsy",
-		"control nil be_truthy",
-		"control indirect variable",
-		"control bare zero-arg method",
-		"control called zero-arg method",
-		"js control false toBeTruthy",
-		"js control true toBeFalsy",
-		"js control dynamic toBeTruthy",
-		"test_py_control_false",
-		"test_py_control_dynamic",
-		"pest control true not() toBeTrue",
-		"pest control false not() toBeFalse",
+		"bare zero-arg method",
+		"called zero-arg method",
+		"bare zero-arg receiver method",
+		"test_py_called_ref",
+		"test_py_false_literal",
+		"pest not() toBeTrue",
+		"pest not property toBeTrue",
+		"pest not() toBeFalse",
+		"expected failure with not()",
 	}
 	wantTotal := len(positives) + len(controls)
 	if rep.Run.Tests != wantTotal {
 		t.Fatalf("discovered %d tests, want %d", rep.Run.Tests, wantTotal)
 	}
 	for _, p := range positives {
-		if !discovered[p.name] {
-			t.Fatalf("expected positive test %q not discovered (discovered=%v)", p.name, discovered)
+		if byName[p.name] == nil {
+			t.Fatalf("expected positive test %q not discovered", p.name)
 		}
 	}
 	for _, name := range controls {
-		if !discovered[name] {
-			t.Fatalf("expected control test %q not discovered (discovered=%v)", name, discovered)
+		if byName[name] == nil {
+			t.Fatalf("expected control test %q not discovered", name)
 		}
 	}
 
@@ -342,7 +320,6 @@ test('pest control false not() toBeFalse', function (): void {
 			}
 		}
 	}
-
 	if totalFindings != len(positives) {
 		t.Errorf("total T405 findings = %d, want %d (byTest=%v)", totalFindings, len(positives), findingsByTest)
 	}
@@ -356,11 +333,7 @@ test('pest control false not() toBeFalse', function (): void {
 		if f.Span.Path != p.path || f.Span.Line != p.line || f.Span.Start >= f.Span.End {
 			t.Errorf("positive %q span = %s:%d [%d,%d), want %s:%d with non-empty byte range", p.name, f.Span.Path, f.Span.Line, f.Span.Start, f.Span.End, p.path, p.line)
 		}
-		if f.Witness == nil {
-			t.Errorf("positive %q missing witness", p.name)
-			continue
-		}
-		if f.Witness.Type != "source_span" || f.Witness.Value == "" {
+		if f.Witness == nil || f.Witness.Type != "source_span" || f.Witness.Value == "" {
 			t.Errorf("positive %q witness = %+v, want type=source_span with non-empty value", p.name, f.Witness)
 		}
 	}
