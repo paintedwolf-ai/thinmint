@@ -73,13 +73,15 @@ predicates:
   where:
     all:
     - fact: [modeled_check, c]
-    - not:
-        call: [check.idle, t, c]
     - any:
       - fact: [on_modeled_path, t, c]
-      - call: [check.in_handler_or_cleanup, t, c]
-      - not:
-          fact: [all_paths_exit_before, t, c]
+      - all:
+        - not:
+            call: [check.idle, t, c]
+        - any:
+          - call: [check.in_handler_or_cleanup, t, c]
+          - not:
+              fact: [all_paths_exit_before, t, c]
 - name: path.early_return
   params:
   - route: Path

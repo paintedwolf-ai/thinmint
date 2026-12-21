@@ -884,6 +884,9 @@ func (f *frame) run(events []event) {
 			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
+			if inst.unknown {
+				f.test.constructUnknown("narrow exception handler", e.at)
+			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})

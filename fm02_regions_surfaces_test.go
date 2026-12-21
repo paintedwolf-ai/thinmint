@@ -528,9 +528,27 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 	}
 
 	// Isolated narrow Python catch (identical `pass` body to broad `except Exception: pass`,
-	// no opaque call): path is Unknown so neither P_REACHABLE nor P_UNREACHABLE fires,
-	// P_ON_SUCCESSFUL_PATH does not fire, and T409 clears.
+	// no opaque call): path is Unknown with an attributable ConstructExtent reason and site
+	// on the scan report, so neither P_REACHABLE nor P_UNREACHABLE fires, P_ON_SUCCESSFUL_PATH
+	// does not fire, and T409 clears — contrasted with the broad catch control which is complete.
 	t.Run("python/narrow_catch_pass_unknown", func(t *testing.T) {
+		broadSrc := `def test_broad_catch_pass():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except Exception:
+        pass
+    assert x == 1
+`
+		bRep, bProbe := scanWithProbe(t, probePath, map[string]string{"test_broad.py": broadSrc})
+		bd := requireSingleTest(t, "python/broad_catch_pass", bRep, true)
+		if bd.Unresolved || len(bd.Causes) != 0 {
+			t.Errorf("broad catch pass control: expected complete test (Unresolved=false, no causes), got Unresolved=%v causes=%+v", bd.Unresolved, bd.Causes)
+		}
+		if !hasRule(bProbe, "P_ON_SUCCESSFUL_PATH") || !hasRule(bProbe, "P_REACHABLE") || hasRule(bRep, "T409") {
+			t.Errorf("broad catch pass control: expected P_ON_SUCCESSFUL_PATH and P_REACHABLE without T409")
+		}
+
 		narrowSrc := `def test_narrow_catch_pass():
     x = 1
     try:
@@ -540,7 +558,23 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     assert x == 1
 `
 		nRep, nProbe := scanWithProbe(t, probePath, map[string]string{"test_narrow.py": narrowSrc})
-		requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
+		nd := requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
+		if !nd.Unresolved {
+			t.Errorf("narrow catch pass: expected Unresolved=true in scan diagnostics, got stage=%s causes=%+v", nd.Stage, nd.Causes)
+		}
+		hasAttrCause := false
+		for _, c := range nd.Causes {
+			if c.Reason == "narrow exception handler" && c.Site.Path == "test_narrow.py" && c.Site.Line == 3 {
+				hasAttrCause = true
+				break
+			}
+		}
+		if !hasAttrCause {
+			t.Errorf("narrow catch pass: expected attributable cause 'narrow exception handler' at test_narrow.py:3, got causes=%+v", nd.Causes)
+		}
+		if nRep.Run.Unknowns.Causes["narrow exception handler"] == 0 || nRep.Run.Unknowns.Extents["construct"] == 0 {
+			t.Errorf("narrow catch pass: expected scan summary Unknowns to record construct / narrow exception handler, got %+v", nRep.Run.Unknowns)
+		}
 		if hasRule(nRep, "T409") {
 			t.Errorf("narrow catch pass: must not fire T409")
 		}
