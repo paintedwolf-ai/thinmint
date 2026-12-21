@@ -182,7 +182,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if !ok {
 				return query.Unknown
 			}
-			return a.consistent(v, other.(*graph.Value), ans)
+			res := a.consistent(v, other.(*graph.Value), ans)
+			if res == query.True {
+				a.answers[name+":"+x[1].(*node).ID+":"+x[2].(*node).ID] = ans
+			}
+			return res
 		case "accepts_comparison":
 			if a.bothMissing(v, other.(*graph.Check)) {
 				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}
@@ -276,7 +280,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "truthy" && len(v.Operands) >= 1 && v.Operands[0].AlwaysTruthy && !v.Operands[0].Unknown {
 				return query.True
 			}
-			if (v.Kind == "prefix" || v.Kind == "suffix" || v.Kind == "contains") && len(v.Operands) == 2 {
+			if (v.Kind == "prefix" || v.Kind == "suffix" || (v.Kind == "contains" && len(v.Operands) == 2 && (v.Operands[0].Type == "text" || v.Operands[0].Kind == "text"))) && len(v.Operands) == 2 {
 				if affix, ok := graph.TextArgument(v.Operands[1]); ok && affix == "" {
 					return query.True
 				}
