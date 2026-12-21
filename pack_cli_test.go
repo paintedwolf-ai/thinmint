@@ -145,6 +145,7 @@ func TestBundledT681AboutResultWhyNotDistinguishesUnknownFromFalse(t *testing.T)
 def test_seq_strong():
     xs = process([1, 2])
     assert len(xs) == 2
+    assert 1 in xs
     assert 2 in xs
 
 def test_seq_related_unknown():
