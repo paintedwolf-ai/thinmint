@@ -450,6 +450,37 @@ rules:
           expect(typeof p.name).toBe("string");
           expect(p.name).toEqual("Lee");
         });
+  - name: php_match
+    surface: php
+    expect: match
+    span: TypesTest.php:6
+    witness_type: "observation_trace"
+    files:
+      TypesTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class TypesTest extends TestCase {
+          public function testTypes(): void {
+            $p = read();
+            $this->assertIsObject($p);
+            $this->assertIsString($p->name);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      TypesTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class TypesTest extends TestCase {
+          public function testContent(): void {
+            $p = read();
+            $this->assertIsObject($p);
+            $this->assertIsString($p->name);
+            $this->assertEquals('Lee', $p->name);
+          }
+        }
 - id: T702
   title: Only execution is checked
   scope: test

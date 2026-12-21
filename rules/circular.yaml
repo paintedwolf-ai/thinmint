@@ -199,20 +199,22 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: own_test.go:10
+    span: own_test.go:5
     witness_type: "paired_slice"
     witness_value: "!selected(key)"
     files:
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
+        }
       own_test.go: |
         package p
-        import (
-            "slices"
-            "testing"
-        )
-        var ids = []int{2, 3}
-        func selected(n int) bool { return slices.Contains(ids, n) }
+        import "testing"
         func TestOwn(t *testing.T) {
-            for _, key := range ids {
+            for key := range ids {
                 if !selected(key) {
                     t.Fatal()
                 }
@@ -222,17 +224,19 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        var others = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
+        }
       own_test.go: |
         package p
-        import (
-            "slices"
-            "testing"
-        )
-        var ids = []int{2, 3}
-        var others = []int{2, 3}
-        func selected(n int) bool { return slices.Contains(ids, n) }
+        import "testing"
         func TestOther(t *testing.T) {
-            for _, key := range others {
+            for key := range others {
                 if !selected(key) {
                     t.Fatal()
                 }

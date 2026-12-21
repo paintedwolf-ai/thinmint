@@ -1212,6 +1212,416 @@ rules:
         def test_checked_write():
             assert enable(obj) == True
             assert obj.active == True
+  - name: go_match
+    surface: go
+    expect: match
+    span: write_test.go:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      prod.go: |
+        package demo
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+      write_test.go: |
+        package demo
+        import "testing"
+        func TestUncheckedWrite(t *testing.T) {
+            if enable(obj) != true { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+      write_test.go: |
+        package demo
+        import "testing"
+        func TestCheckedWrite(t *testing.T) {
+            if enable(obj) != true { t.Fatal() }
+            if obj.active != true { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: write.test.js:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.js: |
+        export function enable(obj) {
+          obj.active = true;
+          return true;
+        }
+      write.test.js: |
+        import { enable } from "./prod.js";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function enable(obj) {
+          obj.active = true;
+          return true;
+        }
+      write.test.js: |
+        import { enable } from "./prod.js";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: write.test.ts:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.ts: |
+        import { enable } from "./prod";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.ts: |
+        import { enable } from "./prod";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: write.test.tsx:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.tsx: |
+        import { enable } from "./prod";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.tsx: |
+        import { enable } from "./prod";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: write.rs:8
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      write.rs: |
+        struct Box { active: bool }
+        fn enable(obj: &mut Box) -> bool {
+            obj.active = true;
+            true
+        }
+        #[test]
+        fn unchecked_write() {
+            assert_eq!(enable(obj), true);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      write.rs: |
+        struct Box { active: bool }
+        fn enable(obj: &mut Box) -> bool {
+            obj.active = true;
+            true
+        }
+        #[test]
+        fn checked_write() {
+            assert_eq!(enable(obj), true);
+            assert_eq!(obj.active, true);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: WriteTest.java:5
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.java: |
+        class Prod {
+          static boolean enable(Box obj) {
+            obj.active = true;
+            return true;
+          }
+        }
+      WriteTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class WriteTest {
+          @Test void unchecked() {
+            assertEquals(true, Prod.enable(obj));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static boolean enable(Box obj) {
+            obj.active = true;
+            return true;
+          }
+        }
+      WriteTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class WriteTest {
+          @Test void checked() {
+            assertEquals(true, Prod.enable(obj));
+            assertEquals(true, obj.active);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/WriteTest.kt:6
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun enable(obj: Box): Boolean {
+            obj.active = true
+            return true
+          }
+        }
+      src/test/kotlin/WriteTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class WriteTest {
+          @Test fun unchecked() {
+            assertEquals(true, Calc.enable(obj))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun enable(obj: Box): Boolean {
+            obj.active = true
+            return true
+          }
+        }
+      src/test/kotlin/WriteTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class WriteTest {
+          @Test fun checked() {
+            assertEquals(true, Calc.enable(obj))
+            assertEquals(true, obj.active)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: WriteTests.cs:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static bool Enable(Box obj) {
+            obj.Active = true;
+            return true;
+          }
+        }
+      WriteTests.cs: |
+        using Xunit;
+        public class WriteTests {
+          [Fact] public void Unchecked() {
+            Assert.Equal(true, Prod.Enable(obj));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static bool Enable(Box obj) {
+            obj.Active = true;
+            return true;
+          }
+        }
+      WriteTests.cs: |
+        using Xunit;
+        public class WriteTests {
+          [Fact] public void Checked() {
+            Assert.Equal(true, Prod.Enable(obj));
+            Assert.Equal(true, obj.Active);
+          }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: WriteTest.php:5
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function enable($obj): bool {
+            $obj->active = true;
+            return true;
+          }
+        }
+      WriteTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WriteTest extends TestCase {
+          public function testUnchecked(): void {
+            $this->assertEquals(true, Prod::enable($obj));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function enable($obj): bool {
+            $obj->active = true;
+            return true;
+          }
+        }
+      WriteTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WriteTest extends TestCase {
+          public function testChecked(): void {
+            $this->assertEquals(true, Prod::enable($obj));
+            $this->assertEquals(true, $obj->active);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: WriteTests.swift:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func enable(_ obj: Box) -> Bool {
+            obj.active = true
+            return true
+          }
+        }
+      WriteTests.swift: |
+        import Testing
+        @Test func unchecked() {
+          #expect(Prod.enable(obj) == true)
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func enable(_ obj: Box) -> Bool {
+            obj.active = true
+            return true
+          }
+        }
+      WriteTests.swift: |
+        import Testing
+        @Test func checked() {
+          #expect(Prod.enable(obj) == true)
+          #expect(obj.active == true)
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: write_test.cc:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      prod.h: |
+        struct Box { bool active; };
+        inline bool enable(Box& obj) {
+          obj.active = true;
+          return true;
+        }
+      write_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(WriteSuite, Unchecked) {
+          EXPECT_EQ(enable(obj), true);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        struct Box { bool active; };
+        inline bool enable(Box& obj) {
+          obj.active = true;
+          return true;
+        }
+      write_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(WriteSuite, Checked) {
+          EXPECT_EQ(enable(obj), true);
+          EXPECT_EQ(obj.active, true);
+        }
 - id: T622
   title: Conditional bypass
   scope: test
@@ -2862,7 +3272,7 @@ rules:
             with pytest.raises(ValueError):
                 work(cfg)
 - id: T628
-  title: A non-handler path skips every check while a failure handler runs a check
+  title: A successful path skips every check
   scope: test
   severity: medium
   claim: admits

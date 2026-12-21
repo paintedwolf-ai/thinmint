@@ -3853,7 +3853,7 @@ rules:
   - name: java_match
     surface: java
     expect: match
-    span: RowsTest.java:5
+    span: RowsTest.java:4
     witness_type: "interchangeable number"
     witness_value: "1 \u2194 2"
     files:
@@ -3862,13 +3862,11 @@ rules:
           static int bump(int n) { return n + 1; }
         }
       RowsTest.java: |
-        import org.junit.jupiter.params.ParameterizedTest;
-        import org.junit.jupiter.params.provider.CsvSource;
+        import org.junit.jupiter.api.Test;
         import static org.junit.jupiter.api.Assertions.*;
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource({"2", "3"})
-          void rows(int n) { assertTrue(Prod.bump(n) > 0); }
+          @Test void testA() { assertTrue(Prod.bump(2) > 0); }
+          @Test void testB() { assertTrue(Prod.bump(3) > 0); }
         }
   - name: java_control
     surface: java
@@ -3879,13 +3877,11 @@ rules:
           static int bump(int n) { return n + 1; }
         }
       RowsTest.java: |
-        import org.junit.jupiter.params.ParameterizedTest;
-        import org.junit.jupiter.params.provider.CsvSource;
+        import org.junit.jupiter.api.Test;
         import static org.junit.jupiter.api.Assertions.*;
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource({"2", "2"})
-          void rows(int n) { assertTrue(Prod.bump(n) > 0); }
+          @Test void testA() { assertTrue(Prod.bump(2) > 0); }
+          @Test void testB() { assertTrue(Prod.bump(2) > 0); }
         }
   - name: java_unknown
     surface: java
@@ -3896,18 +3892,16 @@ rules:
           static int bump(int n) { return n + 1; }
         }
       RowsTest.java: |
-        import org.junit.jupiter.params.ParameterizedTest;
-        import org.junit.jupiter.params.provider.CsvSource;
+        import org.junit.jupiter.api.Test;
         import static org.junit.jupiter.api.Assertions.*;
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource({"2, 3", "3, 4"})
-          void rows(int n, int want) { assertEquals(want, Prod.bump(n)); }
+          @Test void testA() { assertEquals(3, Prod.bump(2)); }
+          @Test void testB() { assertEquals(4, Prod.bump(3)); }
         }
   - name: kt_match
     surface: kt
     expect: match
-    span: src/test/kotlin/RowsTest.kt:6
+    span: src/test/kotlin/RowsTest.kt:5
     witness_type: "interchangeable number"
     witness_value: "1 \u2194 2"
     files:
@@ -3918,13 +3912,11 @@ rules:
         }
       src/test/kotlin/RowsTest.kt: |
         package shop
-        import org.junit.jupiter.params.ParameterizedTest
-        import org.junit.jupiter.params.provider.CsvSource
-        import org.junit.jupiter.api.Assertions.*
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource("2", "3")
-          fun rows(n: Int) { assertTrue(Calc.bump(n) > 0) }
+          @Test fun testA() { assertTrue(Calc.bump(2) > 0) }
+          @Test fun testB() { assertTrue(Calc.bump(3) > 0) }
         }
   - name: kt_control
     surface: kt
@@ -3937,13 +3929,11 @@ rules:
         }
       src/test/kotlin/RowsTest.kt: |
         package shop
-        import org.junit.jupiter.params.ParameterizedTest
-        import org.junit.jupiter.params.provider.CsvSource
-        import org.junit.jupiter.api.Assertions.*
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource("2", "2")
-          fun rows(n: Int) { assertTrue(Calc.bump(n) > 0) }
+          @Test fun testA() { assertTrue(Calc.bump(2) > 0) }
+          @Test fun testB() { assertTrue(Calc.bump(2) > 0) }
         }
   - name: kt_unknown
     surface: kt
@@ -3956,13 +3946,11 @@ rules:
         }
       src/test/kotlin/RowsTest.kt: |
         package shop
-        import org.junit.jupiter.params.ParameterizedTest
-        import org.junit.jupiter.params.provider.CsvSource
-        import org.junit.jupiter.api.Assertions.*
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
         class RowsTest {
-          @ParameterizedTest
-          @CsvSource("2, 3", "3, 4")
-          fun rows(n: Int, want: Int) { assertEquals(want, Calc.bump(n)) }
+          @Test fun testA() { assertEquals(3, Calc.bump(2)) }
+          @Test fun testB() { assertEquals(4, Calc.bump(3)) }
         }
   - name: cs_match
     surface: cs
@@ -3978,10 +3966,8 @@ rules:
       RowsTests.cs: |
         using Xunit;
         public class RowsTests {
-          [Theory]
-          [InlineData(2)]
-          [InlineData(3)]
-          public void Row(int n) { Assert.True(Prod.Bump(n) > 0); }
+          [Fact] public void TestA() { Assert.True(Prod.Bump(2) > 0); }
+          [Fact] public void TestB() { Assert.True(Prod.Bump(3) > 0); }
         }
   - name: cs_control
     surface: cs
@@ -3994,10 +3980,8 @@ rules:
       RowsTests.cs: |
         using Xunit;
         public class RowsTests {
-          [Theory]
-          [InlineData(2)]
-          [InlineData(2)]
-          public void Row(int n) { Assert.True(Prod.Bump(n) > 0); }
+          [Fact] public void TestA() { Assert.True(Prod.Bump(2) > 0); }
+          [Fact] public void TestB() { Assert.True(Prod.Bump(2) > 0); }
         }
   - name: cs_unknown
     surface: cs
@@ -4010,15 +3994,13 @@ rules:
       RowsTests.cs: |
         using Xunit;
         public class RowsTests {
-          [Theory]
-          [InlineData(2, 3)]
-          [InlineData(3, 4)]
-          public void Row(int n, int want) { Assert.Equal(want, Prod.Bump(n)); }
+          [Fact] public void TestA() { Assert.Equal(3, Prod.Bump(2)); }
+          [Fact] public void TestB() { Assert.Equal(4, Prod.Bump(3)); }
         }
   - name: rb_match
     surface: rb
     expect: match
-    span: rows_spec.rb:4
+    span: rows_spec.rb:3
     witness_type: "interchangeable number"
     witness_value: "1 \u2194 2"
     files:
@@ -4029,10 +4011,11 @@ rules:
       rows_spec.rb: |
         require_relative 'prod'
         RSpec.describe 'rows' do
-          [2, 3].each do |n|
-            it 'checks row' do
-              expect(bump(n)).to be > 0
-            end
+          it 'a' do
+            expect(bump(2)).to be > 0
+          end
+          it 'b' do
+            expect(bump(3)).to be > 0
           end
         end
   - name: rb_control
@@ -4046,10 +4029,11 @@ rules:
       rows_spec.rb: |
         require_relative 'prod'
         RSpec.describe 'rows' do
-          [2, 2].each do |n|
-            it 'checks row' do
-              expect(bump(n)).to be > 0
-            end
+          it 'a' do
+            expect(bump(2)).to be > 0
+          end
+          it 'b' do
+            expect(bump(2)).to be > 0
           end
         end
   - name: rb_unknown
@@ -4063,16 +4047,17 @@ rules:
       rows_spec.rb: |
         require_relative 'prod'
         RSpec.describe 'rows' do
-          [[2, 3], [3, 4]].each do |n, want|
-            it 'checks row' do
-              expect(bump(n)).to eq(want)
-            end
+          it 'a' do
+            expect(bump(2)).to eq(3)
+          end
+          it 'b' do
+            expect(bump(3)).to eq(4)
           end
         end
   - name: php_match
     surface: php
     expect: match
-    span: RowsTest.php:6
+    span: RowsTest.php:4
     witness_type: "interchangeable number"
     witness_value: "1 \u2194 2"
     files:
@@ -4084,11 +4069,9 @@ rules:
       RowsTest.php: |
         <?php
         use PHPUnit\Framework\TestCase;
-        use PHPUnit\Framework\Attributes\TestWith;
         class RowsTest extends TestCase {
-          #[TestWith([2])]
-          #[TestWith([3])]
-          public function testRows(int $n): void { $this->assertTrue(Prod::bump($n) > 0); }
+          public function testA(): void { $this->assertTrue(Prod::bump(2) > 0); }
+          public function testB(): void { $this->assertTrue(Prod::bump(3) > 0); }
         }
   - name: php_control
     surface: php
@@ -4102,11 +4085,9 @@ rules:
       RowsTest.php: |
         <?php
         use PHPUnit\Framework\TestCase;
-        use PHPUnit\Framework\Attributes\TestWith;
         class RowsTest extends TestCase {
-          #[TestWith([2])]
-          #[TestWith([2])]
-          public function testRows(int $n): void { $this->assertTrue(Prod::bump($n) > 0); }
+          public function testA(): void { $this->assertTrue(Prod::bump(2) > 0); }
+          public function testB(): void { $this->assertTrue(Prod::bump(2) > 0); }
         }
   - name: php_unknown
     surface: php
@@ -4120,11 +4101,9 @@ rules:
       RowsTest.php: |
         <?php
         use PHPUnit\Framework\TestCase;
-        use PHPUnit\Framework\Attributes\TestWith;
         class RowsTest extends TestCase {
-          #[TestWith([2, 3])]
-          #[TestWith([3, 4])]
-          public function testRows(int $n, int $want): void { $this->assertEquals($want, Prod::bump($n)); }
+          public function testA(): void { $this->assertEquals(3, Prod::bump(2)); }
+          public function testB(): void { $this->assertEquals(4, Prod::bump(3)); }
         }
   - name: swift_match
     surface: swift
@@ -4139,8 +4118,8 @@ rules:
         }
       RowsTests.swift: |
         import Testing
-        @Test(arguments: [2, 3])
-        func rows(n: Int) { #expect(Prod.bump(n) > 0) }
+        @Test func testA() { #expect(Prod.bump(2) > 0) }
+        @Test func testB() { #expect(Prod.bump(3) > 0) }
   - name: swift_control
     surface: swift
     expect: clear
@@ -4151,8 +4130,8 @@ rules:
         }
       RowsTests.swift: |
         import Testing
-        @Test(arguments: [2, 2])
-        func rows(n: Int) { #expect(Prod.bump(n) > 0) }
+        @Test func testA() { #expect(Prod.bump(2) > 0) }
+        @Test func testB() { #expect(Prod.bump(2) > 0) }
   - name: swift_unknown
     surface: swift
     expect: unknown
@@ -4163,12 +4142,12 @@ rules:
         }
       RowsTests.swift: |
         import Testing
-        @Test(arguments: [(2, 3), (3, 4)])
-        func rows(n: Int, want: Int) { #expect(Prod.bump(n) == want) }
+        @Test func testA() { #expect(Prod.bump(2) == 3) }
+        @Test func testB() { #expect(Prod.bump(3) == 4) }
   - name: cpp_match
     surface: cpp
     expect: match
-    span: rows_test.cc:4
+    span: rows_test.cc:3
     witness_type: "interchangeable number"
     witness_value: "1 \u2194 2"
     files:
@@ -4177,11 +4156,8 @@ rules:
       rows_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
-        class RowTest : public ::testing::TestWithParam<int> {};
-        TEST_P(RowTest, Checks) {
-          EXPECT_GT(bump(GetParam()), 0);
-        }
-        INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 3));
+        TEST(RowSuite, CaseA) { EXPECT_GT(bump(2), 0); }
+        TEST(RowSuite, CaseB) { EXPECT_GT(bump(3), 0); }
   - name: cpp_control
     surface: cpp
     expect: clear
@@ -4191,11 +4167,8 @@ rules:
       rows_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
-        class RowTest : public ::testing::TestWithParam<int> {};
-        TEST_P(RowTest, Checks) {
-          EXPECT_GT(bump(GetParam()), 0);
-        }
-        INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 2));
+        TEST(RowSuite, CaseA) { EXPECT_GT(bump(2), 0); }
+        TEST(RowSuite, CaseB) { EXPECT_GT(bump(2), 0); }
   - name: cpp_unknown
     surface: cpp
     expect: unknown
@@ -4205,11 +4178,41 @@ rules:
       rows_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
-        class RowTest : public ::testing::TestWithParam<int> {};
-        TEST_P(RowTest, Checks) {
-          EXPECT_EQ(bump(GetParam()), GetParam());
-        }
-        INSTANTIATE_TEST_SUITE_P(Inst, RowTest, ::testing::Values(2, 3));
+        TEST(RowSuite, CaseA) { EXPECT_EQ(bump(2), 3); }
+        TEST(RowSuite, CaseB) { EXPECT_EQ(bump(3), 4); }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: rows.rs:3
+    witness_type: "interchangeable number"
+    witness_value: "1 \u2194 2"
+    files:
+      rows.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_a() { assert!(bump(2) > 0); }
+        #[test]
+        fn case_b() { assert!(bump(3) > 0); }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      rows.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_a() { assert!(bump(2) > 0); }
+        #[test]
+        fn case_b() { assert!(bump(2) > 0); }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      rows.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_a() { assert_eq!(bump(2), 3); }
+        #[test]
+        fn case_b() { assert_eq!(bump(3), 4); }
 - id: T309
   title: One answer across iterations
   scope: test
