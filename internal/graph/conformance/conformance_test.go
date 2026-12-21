@@ -1,0 +1,403 @@
+package conformance_test
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+func TestConformanceAllSurfacesAndCapabilities(t *testing.T) {
+	rep := conformance.Run(fw.Builtin())
+	if len(rep.Surfaces) != 13 {
+		t.Fatalf("expected 13 registered surfaces, got %d", len(rep.Surfaces))
+	}
+	if len(rep.Capabilities) < 18 {
+		t.Fatalf("expected >= 18 shared capabilities, got %d", len(rep.Capabilities))
+	}
+	wantCells := len(rep.Surfaces) * len(rep.Capabilities)
+	if len(rep.Results) != wantCells {
+		t.Fatalf("expected %d conformance results, got %d", wantCells, len(rep.Results))
+	}
+
+	// Verify every surface agrees with conformance results and carries non-empty
+	// reasons for every unsupported cell.
+	byKey := make(map[graph.ConformanceKey]graph.CapabilityStatus, len(rep.Results))
+	for _, r := range rep.Results {
+		byKey[graph.ConformanceKey{Capability: r.Capability, Surface: r.Surface}] = r.Status
+		if !r.Status.Supported && strings.TrimSpace(r.Status.Reason) == "" {
+			t.Errorf("unsupported cell (%s, %s) has empty reason", r.Capability, r.Surface)
+		}
+	}
+	for _, s := range rep.Surfaces {
+		for _, c := range rep.Capabilities {
+			got := s.Capabilities[c.ID]
+			want := byKey[graph.ConformanceKey{Capability: c.ID, Surface: s.Name}]
+			if got != want {
+				t.Errorf("surface %s capability %s mismatch: SurfacesWith=%+v vs Conformance=%+v", s.Name, c.ID, got, want)
+			}
+		}
+	}
+
+	// Verify Rust attribute-form expected_failures is supported via conformance.
+	if st := byKey[graph.ConformanceKey{Capability: "expected_failures", Surface: "rs"}]; !st.Supported {
+		t.Errorf("expected Rust expected_failures (attribute form #[should_panic]) to pass conformance, got %+v", st)
+	}
+}
+
+func TestConformanceDetectsDroppedCapability(t *testing.T) {
+	// Breaking a positive fixture (simulating an adapter losing region/exit lowering)
+	// must flip the cell to unsupported with the failing fixture path as the reason.
+	brokenPositive := graph.ConformanceCell{
+		Path:     "regions_test.py",
+		Positive: "def test_r():\n    assert f(1) == 3\n", // no branch/exit!
+		Control:  "def test_r():\n    assert f(1) == 3\n",
+	}
+	st := graph.EvaluateConformanceCell("regions_and_exits", brokenPositive, fw.Builtin())
+	if st.Supported {
+		t.Fatalf("broken positive fixture must flip cell to unsupported")
+	}
+	if !strings.Contains(st.Reason, "regions_test.py") {
+		t.Errorf("unsupported reason %q must cite failing fixture path", st.Reason)
+	}
+
+	// Letting the control falsely pass must also flip the cell to unsupported.
+	brokenControl := graph.ConformanceCell{
+		Path:     "regions_ctrl.py",
+		Positive: "def test_r(flag):\n    if flag:\n        return\n    assert f(1) == 3\n",
+		Control:  "def test_r(flag):\n    if flag:\n        return\n    assert f(1) == 3\n",
+	}
+	stCtrl := graph.EvaluateConformanceCell("regions_and_exits", brokenControl, fw.Builtin())
+	if stCtrl.Supported {
+		t.Fatalf("passing control fixture must flip cell to unsupported")
+	}
+	if !strings.Contains(stCtrl.Reason, "regions_ctrl.py") {
+		t.Errorf("unsupported reason %q must cite failing control fixture path", stCtrl.Reason)
+	}
+}
+
+func TestNoHandDeclaredAdapterCapabilities(t *testing.T) {
+	forbidden := map[string]bool{
+		"capabilities":     true,
+		"receiverMethods":  true,
+		"expectedFailures": true,
+		"settlement":       true,
+	}
+	matches, err := filepath.Glob(filepath.Join("..", "adapter_*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) == 0 {
+		t.Fatal("expected adapter_*.go files in internal/graph")
+	}
+	fset := token.NewFileSet()
+	for _, path := range matches {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			kv, ok := n.(*ast.KeyValueExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := kv.Key.(*ast.Ident); ok && forbidden[id.Name] {
+				t.Errorf("%s: hand-declared adapter capability field %q is forbidden; derive from conformance suite", filepath.Base(path), id.Name)
+			}
+			return true
+		})
+	}
+}
+
+func scanProbe(t *testing.T, rulesYAML string, files map[string]string) *engine.Report {
+	t.Helper()
+	dir := t.TempDir()
+	for rel, content := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"config", "user.email", "test@example.com"},
+		{"config", "user.name", "Test"},
+		{"add", "."},
+		{"commit", "-q", "-m", "fixture"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	ruleFile := filepath.Join(t.TempDir(), "probe.yaml")
+	if err := os.WriteFile(ruleFile, []byte(rulesYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := query.LoadFile(engine.Registry(), ruleFile)
+	if err != nil {
+		t.Fatalf("compile probe rules: %v", err)
+	}
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	rep, err := engine.Scan(plan, engine.Options{Diagnostics: true, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatalf("scan probe: %v", err)
+	}
+	return rep
+}
+
+func hasProbeRule(rep *engine.Report, id string) bool {
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestProjectionConformanceWithNegation(t *testing.T) {
+	// Probe both positive and negated size(Value) on check subjects.
+	sizeProbe := `schema: thinmint.rules/v1
+rules:
+- id: P_SIZE
+  title: Positive size projection
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [size, c.subject]
+  witness: paired_slice
+  risk: Probe positive size.
+  advice: Probe only.
+- id: P_NOT_SIZE
+  title: Negated size projection
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [size, c.subject]
+  witness: paired_slice
+  risk: Probe negated size.
+  advice: Probe only.
+`
+	sizeCases := []struct {
+		name    string
+		files   map[string]string
+		wantPos bool
+		wantNeg bool
+	}{
+		{
+			name:    "py standard len(xs) is size",
+			files:   map[string]string{"test_size.py": "def test_s():\n    xs = f(1)\n    assert len(xs) == 2\n"},
+			wantPos: true,
+			wantNeg: false,
+		},
+		{
+			name:    "py unrelated custom(xs) is not size",
+			files:   map[string]string{"test_size.py": "def test_s():\n    xs = f(1)\n    assert custom(xs) == 2\n"},
+			wantPos: false,
+			wantNeg: true,
+		},
+		{
+			name:    "go standard len(xs) is size",
+			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := f(1)\n\tif len(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
+			wantPos: true,
+			wantNeg: false,
+		},
+		{
+			name:    "go unrelated custom(xs) is not size",
+			files:   map[string]string{"size_test.go": "package p\nimport \"testing\"\nfunc TestS(t *testing.T) {\n\txs := f(1)\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n"},
+			wantPos: false,
+			wantNeg: true,
+		},
+		{
+			name:    "js standard xs.length is size",
+			files:   map[string]string{"size.test.js": "test(\"s\", () => { const xs = f(1); expect(xs.length).toBe(2) })\n"},
+			wantPos: true,
+			wantNeg: false,
+		},
+		{
+			name:    "rs standard xs.len() is size",
+			files:   map[string]string{"size_test.rs": "#[test]\nfn test_s() {\n    let xs = f(1);\n    assert_eq!(xs.len(), 2);\n}\n"},
+			wantPos: true,
+			wantNeg: false,
+		},
+	}
+	for _, tc := range sizeCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanProbe(t, sizeProbe, tc.files)
+			if got := hasProbeRule(rep, "P_SIZE"); got != tc.wantPos {
+				t.Errorf("P_SIZE = %v, want %v", got, tc.wantPos)
+			}
+			if got := hasProbeRule(rep, "P_NOT_SIZE"); got != tc.wantNeg {
+				t.Errorf("P_NOT_SIZE = %v, want %v", got, tc.wantNeg)
+			}
+		})
+	}
+
+	// Probe nullable_lookup positive vs unrelated method vs negated.
+	lookupProbe := `schema: thinmint.rules/v1
+rules:
+- id: P_LOOKUP
+  title: Positive nullable_lookup
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [nullable_lookup, c.subject]
+  witness: paired_slice
+  risk: Probe positive nullable_lookup.
+  advice: Probe only.
+- id: P_NOT_LOOKUP
+  title: Negated nullable_lookup
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [nullable_lookup, c.subject]
+  witness: paired_slice
+  risk: Probe negated nullable_lookup.
+  advice: Probe only.
+`
+	t.Run("py dict.get nullable_lookup vs unrelated call", func(t *testing.T) {
+		pos := scanProbe(t, lookupProbe, map[string]string{
+			"test_lookup.py": "def test_l():\n    m = {}\n    assert m.get('k') == 1\n",
+		})
+		if !hasProbeRule(pos, "P_LOOKUP") || hasProbeRule(pos, "P_NOT_LOOKUP") {
+			t.Errorf("expected m.get('k') to satisfy P_LOOKUP only, got pos=%v neg=%v", hasProbeRule(pos, "P_LOOKUP"), hasProbeRule(pos, "P_NOT_LOOKUP"))
+		}
+		ctrl := scanProbe(t, lookupProbe, map[string]string{
+			"test_lookup.py": "def test_l():\n    m = {}\n    assert m.compute('k') == 1\n",
+		})
+		if hasProbeRule(ctrl, "P_LOOKUP") || !hasProbeRule(ctrl, "P_NOT_LOOKUP") {
+			t.Errorf("expected m.compute('k') to satisfy P_NOT_LOOKUP only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_LOOKUP"), hasProbeRule(ctrl, "P_NOT_LOOKUP"))
+		}
+	})
+}
+
+func TestUnsupportedConstructsPreserveUnknownUnderNegation(t *testing.T) {
+	// Unresolved expected-failure argument (pkg.Exception / CustomError) must yield
+	// Unknown for BOTH root_failure and not root_failure.
+	rootProbe := `schema: thinmint.rules/v1
+rules:
+- id: P_ROOT
+  title: Positive root_failure
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [root_failure, c]
+  witness: paired_slice
+  risk: Probe positive root_failure.
+  advice: Probe only.
+- id: P_NOT_ROOT
+  title: Negated root_failure
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      all:
+      - fact: [throws, c]
+      - not:
+          fact: [root_failure, c]
+  witness: paired_slice
+  risk: Probe negated root_failure.
+  advice: Probe only.
+`
+	t.Run("unresolved exception type preserves Unknown under negation", func(t *testing.T) {
+		rep := scanProbe(t, rootProbe, map[string]string{
+			"test_unk_root.py": "import pytest\nimport pkg\ndef test_u():\n    with pytest.raises(pkg.Exception):\n        f(1)\n",
+		})
+		if hasProbeRule(rep, "P_ROOT") || hasProbeRule(rep, "P_NOT_ROOT") {
+			t.Errorf("unresolved pkg.Exception must preserve Unknown under both positive and negated probes, got pos=%v neg=%v",
+				hasProbeRule(rep, "P_ROOT"), hasProbeRule(rep, "P_NOT_ROOT"))
+		}
+	})
+
+	// Unmodeled condition check must yield Unknown for BOTH check_kind and not check_kind.
+	condProbe := `schema: thinmint.rules/v1
+rules:
+- id: P_EQ
+  title: Positive equality check_kind
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_kind, c, equality]
+  witness: paired_slice
+  risk: Probe positive check_kind.
+  advice: Probe only.
+- id: P_NOT_EQ
+  title: Negated equality check_kind
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [check_kind, c, equality]
+  witness: paired_slice
+  risk: Probe negated check_kind.
+  advice: Probe only.
+`
+	t.Run("unmodeled condition check preserves Unknown under negation", func(t *testing.T) {
+		rep := scanProbe(t, condProbe, map[string]string{
+			"test_cond.py": "def test_c(a, b):\n    assert check_complex(a, b)\n",
+		})
+		if hasProbeRule(rep, "P_EQ") || hasProbeRule(rep, "P_NOT_EQ") {
+			t.Errorf("unmodeled condition check must preserve Unknown under both positive and negated check_kind, got pos=%v neg=%v",
+				hasProbeRule(rep, "P_EQ"), hasProbeRule(rep, "P_NOT_EQ"))
+		}
+	})
+}

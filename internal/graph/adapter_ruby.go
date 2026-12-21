@@ -22,18 +22,7 @@ func rubyAdapter() *adapter {
 		},
 		grammar:          ruby.Language,
 		defaultFramework: "ruby-test",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-		skipDirectCall:  true,
-		receiverMethods: true,
+		skipDirectCall:   true,
 
 		params: rubyMethodParams,
 

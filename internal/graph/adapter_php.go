@@ -19,22 +19,11 @@ func phpAdapter() *adapter {
 			}
 			return strings.HasSuffix(stem, "Test")
 		},
-		grammar:          php.LanguagePHP,
-		defaultFramework: "phpunit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
+		grammar:            php.LanguagePHP,
+		defaultFramework:   "phpunit",
 		unwrapCast:         true,
 		skipDirectCall:     true,
 		functionScopedBind: true,
-		receiverMethods:    true,
 		closureCapture:     phpClosureCapture,
 
 		indexModule: func(_ *Index, s source, root *node, m *module) {

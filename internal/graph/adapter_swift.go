@@ -21,19 +21,8 @@ func swiftAdapter() *adapter {
 		},
 		grammar:          swift.Language,
 		defaultFramework: "xctest",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       unsupportedCapability("no built-in Swift mock framework table"),
-		},
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
+		unwrapCast:       true,
+		skipDirectCall:   true,
 
 		params: func(s source, n *node) []string {
 			return swiftFuncParams(s, n)

@@ -27,19 +27,8 @@ func csharpAdapter() *adapter {
 		},
 		grammar:          csharp.Language,
 		defaultFramework: "xunit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
+		unwrapCast:       true,
+		skipDirectCall:   true,
 
 		indexModule: func(_ *Index, s source, root *node, m *module) {
 			imp := s.buildCSharpImports(root)
