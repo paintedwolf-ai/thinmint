@@ -186,43 +186,51 @@ def test_seq_unrelated_unknown():
 		t.Fatal("T681 missing from bundled catalog")
 	}
 
-	checkWhyNot := func(testName string) engine.WhyNotReport {
+	checkWhyNot := func(testName string) *engine.WhyNotReport {
 		t.Helper()
-		rep, err := engine.ExplainWhyNot(plan, engine.Options{}, "T681", "test_seq.py::"+testName)
+		rep, err := engine.ExplainRule(plan, engine.Options{}, "T681", "test_seq.py::"+testName)
 		if err != nil {
-			t.Fatalf("ExplainWhyNot(%s): %v", testName, err)
+			t.Fatalf("ExplainRule(%s): %v", testName, err)
 		}
 		if len(rep.Bindings) == 0 {
-			t.Fatalf("ExplainWhyNot(%s): expected at least 1 binding, got 0", testName)
+			t.Fatalf("ExplainRule(%s): expected at least 1 binding, got 0", testName)
 		}
 		return rep
+	}
+	hasMatch := func(rep *engine.WhyNotReport) bool {
+		for _, b := range rep.Bindings {
+			if b.Truth == query.True {
+				return true
+			}
+		}
+		return false
 	}
 
 	// 1. Weak test -> True match.
 	weakRep := checkWhyNot("test_seq_weak")
-	if !weakRep.Matched {
-		t.Fatalf("test_seq_weak: expected Matched=true, got %+v", weakRep)
+	if !hasMatch(weakRep) {
+		t.Fatalf("test_seq_weak: expected Truth=true binding, got %+v", weakRep.Bindings)
 	}
 
 	// 2. Strong control -> definite False (NOT Unknown).
 	strongRep := checkWhyNot("test_seq_strong")
-	if strongRep.Matched {
+	if hasMatch(strongRep) {
 		t.Fatalf("test_seq_strong: unexpectedly matched")
 	}
 	for _, b := range strongRep.Bindings {
 		if b.Truth != query.False {
-			t.Errorf("test_seq_strong: binding %s truth = %s, want false (cause=%+v)", b.Subject, b.Truth, b.Cause)
+			t.Errorf("test_seq_strong: binding %s truth = %s, want false (decisive=%+v)", b.SubjectID, b.Truth, b.Decisive)
 		}
 	}
 
-	// 3. Related unknown on xs -> Unknown abstention (NOT False!) with unknown_reaches cause.
+	// 3. Related unknown on xs -> Unknown abstention (NOT False!) with unknown_reaches decisive step.
 	relRep := checkWhyNot("test_seq_related_unknown")
-	if relRep.Matched {
+	if hasMatch(relRep) {
 		t.Fatalf("test_seq_related_unknown: unexpectedly matched")
 	}
 	var sawUnknownReaches bool
 	for _, b := range relRep.Bindings {
-		if b.Truth == query.Unknown && b.Cause != nil && b.Cause.Op == "unknown_reaches" {
+		if b.Truth == query.Unknown && b.Decisive != nil && b.Decisive.Op == "unknown_reaches" {
 			sawUnknownReaches = true
 		}
 	}
@@ -232,7 +240,7 @@ def test_seq_unrelated_unknown():
 
 	// 4. Unrelated unknown on other -> T681 still matches xs!
 	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
-	if !unrelRep.Matched {
-		t.Fatalf("test_seq_unrelated_unknown: expected Matched=true, got %+v", unrelRep)
+	if !hasMatch(unrelRep) {
+		t.Fatalf("test_seq_unrelated_unknown: expected Truth=true binding on xs, got %+v", unrelRep.Bindings)
 	}
 }

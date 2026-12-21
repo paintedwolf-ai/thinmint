@@ -135,11 +135,11 @@ rules:
 		t.Fatalf("relevant unknown trace failed: err=%v bindings=%+v", err, trRel.Bindings)
 	}
 	bRel := trRel.Bindings[0]
-	if bRel.Truth != Unknown || bRel.Cause == nil || bRel.Cause.Op != "unknown_reaches" || bRel.Cause.Truth != Unknown {
-		t.Fatalf("relevant unknown: want Truth=Unknown Cause=unknown_reaches(Unknown), got %+v", bRel)
+	if bRel.Truth != Unknown || bRel.Decisive == nil || bRel.Decisive.Op != "unknown_reaches" || bRel.Decisive.Truth != Unknown {
+		t.Fatalf("relevant unknown: want Truth=Unknown Decisive=unknown_reaches(Unknown), got %+v", bRel)
 	}
 
-	// 5. Uncertain reach (unknown_reaches == Unknown) -> Truth == Unknown with unknown_reaches cause.
+	// 5. Uncertain reach (unknown_reaches == Unknown) -> Truth == Unknown with unknown_reaches decisive step.
 	trUnc, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
 		switch name {
 		case "weak":
@@ -154,8 +154,8 @@ rules:
 		t.Fatalf("uncertain reach trace failed: err=%v bindings=%+v", err, trUnc.Bindings)
 	}
 	bUnc := trUnc.Bindings[0]
-	if bUnc.Truth != Unknown || bUnc.Cause == nil || bUnc.Cause.Op != "unknown_reaches" {
-		t.Fatalf("uncertain reach: want Truth=Unknown Cause=unknown_reaches, got %+v", bUnc)
+	if bUnc.Truth != Unknown || bUnc.Decisive == nil || bUnc.Decisive.Op != "unknown_reaches" {
+		t.Fatalf("uncertain reach: want Truth=Unknown Decisive=unknown_reaches, got %+v", bUnc)
 	}
 }
 
@@ -222,11 +222,11 @@ rules:
 			return False
 		}
 	})
-	if err != nil || len(trRelated.Bindings) != 1 || trRelated.Bindings[0].Truth != Unknown || trRelated.Bindings[0].Cause == nil || trRelated.Bindings[0].Cause.Op != "unknown_reaches" {
+	if err != nil || len(trRelated.Bindings) != 1 || trRelated.Bindings[0].Truth != Unknown || trRelated.Bindings[0].Decisive == nil || trRelated.Bindings[0].Decisive.Op != "unknown_reaches" {
 		t.Fatalf("operand-reaching unknown must abstain Unknown: err=%v bindings=%+v", err, trRelated.Bindings)
 	}
 
-	// 3. Construct-wide unknown -> abstains with Truth == Unknown and unknown_extent cause.
+	// 3. Construct-wide unknown -> abstains with Truth == Unknown and unknown_extent decisive step.
 	trConstruct, err := plan.TraceRule("RL_ABOUT_CHECK", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		switch name {
 		case "weak":
@@ -240,7 +240,7 @@ rules:
 			return False
 		}
 	})
-	if err != nil || len(trConstruct.Bindings) != 1 || trConstruct.Bindings[0].Truth != Unknown || trConstruct.Bindings[0].Cause == nil || trConstruct.Bindings[0].Cause.Op != "unknown_extent" {
+	if err != nil || len(trConstruct.Bindings) != 1 || trConstruct.Bindings[0].Truth != Unknown || trConstruct.Bindings[0].Decisive == nil || trConstruct.Bindings[0].Decisive.Op != "unknown_extent" {
 		t.Fatalf("construct unknown must abstain Unknown: err=%v bindings=%+v", err, trConstruct.Bindings)
 	}
 }
