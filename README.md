@@ -42,7 +42,7 @@ Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/an
 
 ## Develop
 
-Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml). When the registry changes, regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference`.
+Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml). When the registry changes, regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference` (or `--by question` to group operators by question).
 
 Use inert examples where one semantic change distinguishes a weak check from a useful one.
 
