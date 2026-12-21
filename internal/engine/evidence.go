@@ -199,6 +199,12 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 		}
 		var substitutions, assumptions []string
+		var (
+			hasRootFailure           bool
+			hasExpectedFailureRegion bool
+			multiExitOp              *graph.Operation
+			fallibleOps              []*graph.Operation
+		)
 		for _, step := range m.Proof {
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
@@ -244,15 +250,26 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "check.competing_failure" && len(step.Args) == 2 {
-				if c, ok := a.byID[step.Args[1]].Data.(*graph.Check); ok {
-					if owner := a.checkOwner[c]; owner != nil {
-						if comp, label := owner.CompetingFailure(c); comp != nil {
-							related(*comp)
-							if label == "" {
-								label = fmt.Sprintf("line %d", comp.Line)
-							}
-							f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			switch step.Op {
+			case "root_failure":
+				hasRootFailure = true
+			case "region_kind":
+				if len(step.Args) == 2 && step.Args[1] == "expected_failure" {
+					hasExpectedFailureRegion = true
+				}
+			case "multi_failure_exit":
+				if len(step.Args) == 1 && multiExitOp == nil {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok {
+							multiExitOp = op
+						}
+					}
+				}
+			case "fallible":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
+							fallibleOps = append(fallibleOps, op)
 						}
 					}
 				}
@@ -317,6 +334,29 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
 					}
 				}
+			}
+		}
+		if hasRootFailure && hasExpectedFailureRegion {
+			switch {
+			case multiExitOp != nil && len(multiExitOp.FailureExits) >= 2:
+				comp := multiExitOp.FailureExits[1]
+				related(comp)
+				label := multiExitOp.Name + " second failure exit"
+				if multiExitOp.Name == "" {
+					label = fmt.Sprintf("line %d", comp.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			case len(fallibleOps) >= 2:
+				// Select the earlier fallible operation from the winning proof so
+				// reviewers see which earlier failure can mask the intended subject call.
+				comp := fallibleOps[0]
+				related(comp.Span)
+				related(fallibleOps[1].Span)
+				label := comp.Name
+				if label == "" {
+					label = fmt.Sprintf("line %d", comp.Span.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
 			}
 		}
 		if len(substitutions) > 1 {

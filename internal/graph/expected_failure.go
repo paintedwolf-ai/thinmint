@@ -217,13 +217,13 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 				mayFail = append(mayFail, op)
 			}
 		}
-		if len(mayFail) >= 2 {
-			sp := mayFail[1].Span
-			return &sp, mayFail[1].Name
-		}
-		if len(mayFail) == 1 && len(mayFail[0].FailureExits) >= 2 {
+		if len(mayFail) >= 1 && len(mayFail[0].FailureExits) >= 2 {
 			sp := mayFail[0].FailureExits[1]
 			return &sp, mayFail[0].Name + " second failure exit"
+		}
+		if len(mayFail) >= 2 {
+			sp := mayFail[0].Span
+			return &sp, mayFail[0].Name
 		}
 	}
 	return nil, ""

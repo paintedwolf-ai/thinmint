@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -20,10 +22,11 @@ def div_one(x):
 		cases := []struct {
 			name     string
 			body     string
-			wantT627 bool
-			wantT626 bool
-			wantPath string
-			wantLine int
+			wantT627  bool
+			wantT626  bool
+			wantLabel string
+			wantPath  string
+			wantLine  int
 		}{
 			{
 				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
@@ -35,10 +38,11 @@ def test_case():
         y = div_one(0)
         work(y)
 `,
-				wantT627: true,
-				wantT626: true,
-				wantPath: "test_case.py",
-				wantLine: 7,
+				wantT627:  true,
+				wantT626:  true,
+				wantLabel: "div_one",
+				wantPath:  "test_case.py",
+				wantLine:  6,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -62,10 +66,11 @@ def test_case():
         y = unknown_setup()
         work(y)
 `,
-				wantT627: true,
-				wantT626: true,
-				wantPath: "test_case.py",
-				wantLine: 6,
+				wantT627:  true,
+				wantT626:  true,
+				wantLabel: "unknown_setup",
+				wantPath:  "test_case.py",
+				wantLine:  5,
 			},
 		}
 
@@ -86,8 +91,8 @@ def test_case():
 				// Verify predicate, witness, and competing-site evidence agree when T626 fires.
 				if tc.wantT626 {
 					found := findRuleFinding(rep, "T626")
-					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != "work" {
-						t.Fatalf("expected T626 competing-site witness value %q, got %+v", "work", found)
+					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != tc.wantLabel {
+						t.Fatalf("expected T626 competing-site witness value %q, got %+v", tc.wantLabel, found)
 					}
 					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) {
 						t.Fatalf("expected T626 Related to contain competing site %s:%d, got %+v", tc.wantPath, tc.wantLine, found.Related)
@@ -112,7 +117,7 @@ def test_before():
 			t.Fatalf("prep() before expected_failure region must not be treated as competing; got groups=%+v", beforeRep.Groups)
 		}
 
-		// 2. Both prep() and work(y) INSIDE with pytest.raises(Exception) -> fires T626 with exact site line 6 & label "work".
+		// 2. Both prep() and work(y) INSIDE with pytest.raises(Exception) -> fires T626 with earlier competing site line 5 & label "prep".
 		insideRep := lossScan(t, nil, map[string]string{
 			"test_inside.py": `import pytest
 
@@ -123,8 +128,8 @@ def test_inside():
 `,
 		})
 		fInside := findRuleFinding(insideRep, "T626")
-		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "work" || !hasRelatedSpan(fInside, "test_inside.py", 6) {
-			t.Fatalf("expected T626 inside region with witness 'work' and related test_inside.py:6, got %+v", fInside)
+		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep" || !hasRelatedSpan(fInside, "test_inside.py", 5) {
+			t.Fatalf("expected T626 inside region with witness 'prep' and related test_inside.py:5, got %+v", fInside)
 		}
 
 		// 3. Unrelated earlier expected_failure region -> must CLEAR T626 on second single-call region.
@@ -142,7 +147,7 @@ def test_unrelated():
 			t.Fatalf("unrelated earlier expected_failure region must not cause T626 on single-call region; got groups=%+v", unrelatedRep.Groups)
 		}
 
-		// 4. Nested call inside expected_failure region -> fires T626 with exact site line 5 & label "work".
+		// 4. Nested call inside expected_failure region -> fires T626 with earlier nested call "make_item" at line 5.
 		nestedRep := lossScan(t, nil, map[string]string{
 			"test_nested.py": `import pytest
 
@@ -152,8 +157,8 @@ def test_nested():
 `,
 		})
 		fNested := findRuleFinding(nestedRep, "T626")
-		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
-			t.Fatalf("expected T626 nested call with witness 'work' and related test_nested.py:5, got %+v", fNested)
+		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
+			t.Fatalf("expected T626 nested call with witness 'make_item' and related test_nested.py:5, got %+v", fNested)
 		}
 	})
 
@@ -349,6 +354,157 @@ def test_caught_detail():
 		})
 		if hasRule(rep, "T626") {
 			t.Fatalf("reachable inspection of caught exception value must clear T626, got groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("proof-driven competing evidence: renamed/inlined predicates and multi-exit alongside another op", func(t *testing.T) {
+		files := map[string]string{
+			"test_inside.py": `import pytest
+
+def test_inside():
+    with pytest.raises(Exception):
+        y = prep()
+        work(y)
+`,
+		}
+		bundled := findRuleFinding(lossScan(t, nil, files), "T626")
+		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep" {
+			t.Fatalf("expected bundled T626 witness 'prep', got %+v", bundled)
+		}
+
+		renamedYAML := `schema: thinmint.rules/v1
+predicates:
+- name: custom.rival_exit
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [throws, c]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
+                - exists:
+                    from: r.operations
+                    as: op2
+                    where:
+                      all:
+                      - fact: [fallible, op2]
+                      - not:
+                          fact: [same, op1, op2]
+rules:
+- id: T626
+  title: Renamed competing failure predicate
+  scope: test
+  severity: medium
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [root_failure, item]
+      - call: [custom.rival_exit, test, item]
+  witness: paired_slice
+  risk: Renamed predicate risk.
+  advice: Renamed predicate advice.
+`
+		inlinedYAML := `schema: thinmint.rules/v1
+rules:
+- id: T626
+  title: Inlined competing failure predicate
+  scope: test
+  severity: medium
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - fact: [root_failure, item]
+      - fact: [throws, item]
+      - exists:
+          from: test.regions
+          as: r
+          where:
+            all:
+            - fact: [region_kind, r, expected_failure]
+            - fact: [contains, r.checks, item]
+            - exists:
+                from: r.operations
+                as: op1
+                where:
+                  all:
+                  - fact: [fallible, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
+  witness: paired_slice
+  risk: Inlined predicate risk.
+  advice: Inlined predicate advice.
+`
+		for _, variant := range []struct {
+			name string
+			yaml string
+		}{
+			{"renamed", renamedYAML},
+			{"inlined", inlinedYAML},
+		} {
+			ruleFile := filepath.Join(t.TempDir(), variant.name+".yaml")
+			if err := os.WriteFile(ruleFile, []byte(variant.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := findRuleFinding(lossScan(t, func(o *engine.Options) { o.RulesFile = ruleFile }, files), "T626")
+			if got == nil || got.Witness == nil {
+				t.Fatalf("%s: expected T626 finding with witness, got %+v", variant.name, got)
+			}
+			if got.ID != bundled.ID {
+				t.Fatalf("%s: Finding.ID = %s, want %s", variant.name, got.ID, bundled.ID)
+			}
+			if got.Witness.Type != bundled.Witness.Type || got.Witness.Value != bundled.Witness.Value {
+				t.Fatalf("%s: Witness = %+v, want %+v", variant.name, got.Witness, bundled.Witness)
+			}
+			if !hasRelatedSpan(got, "test_inside.py", 5) {
+				t.Fatalf("%s: expected Related to contain test_inside.py:5, got %+v", variant.name, got.Related)
+			}
+		}
+
+		// Multi-exit control: first operation already has multiple failure exits alongside another operation.
+		// Evidence must follow the actual winning proof (multi_failure_exit on multi_fail -> second raise at line 4).
+		multiRep := lossScan(t, nil, map[string]string{
+			"helpers.py": `def multi_fail(x):
+    if x < 0:
+        raise ValueError("neg")
+    raise RuntimeError("other")
+`,
+			"test_multi.py": `import pytest
+from helpers import multi_fail
+
+def test_multi_alongside_other():
+    with pytest.raises(Exception):
+        multi_fail(1)
+        work()
+`,
+		})
+		fMulti := findRuleFinding(multiRep, "T626")
+		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail second failure exit" {
+			t.Fatalf("expected multi-exit winning proof witness 'multi_fail second failure exit', got %+v", fMulti)
+		}
+		if !hasRelatedSpan(fMulti, "helpers.py", 4) {
+			t.Fatalf("expected multi-exit Related to contain helpers.py:4, got %+v", fMulti.Related)
 		}
 	})
 }
