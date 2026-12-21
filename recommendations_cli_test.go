@@ -1670,7 +1670,11 @@ rules:
 	}
 
 	repo := t.TempDir()
-	pyBase := `def test_untouched():
+	pyBase := `def helper():
+    return 1
+
+def test_untouched():
+    _ = helper()
     assert True
 
 def test_edited():
@@ -1684,9 +1688,14 @@ def test_edited():
 	runGit(t, repo, "commit", "-q", "-m", "base")
 	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
 
-	// (a) + (c): test_untouched stays unchanged (file-only); test_edited retains
-	// its old assert True AND adds a new constant tuple assertion.
-	pyEdited := `def test_untouched():
+	// (a) + (c): helper() changes so test_untouched is selected via file/dependency
+	// context (NOT an edited declaration); test_edited retains its old assert True
+	// AND adds a new constant tuple assertion.
+	pyEdited := `def helper():
+    return 2
+
+def test_untouched():
+    _ = helper()
     assert True
 
 def test_edited():
