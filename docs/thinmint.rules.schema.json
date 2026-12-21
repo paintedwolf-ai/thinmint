@@ -464,19 +464,6 @@
             },
             {
               "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "competing_failure_site"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -1140,6 +1127,19 @@
               "prefixItems": [
                 {
                   "const": "mock_setup"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "multi_failure_exit"
                 },
                 {
                   "$ref": "#/$defs/path"
