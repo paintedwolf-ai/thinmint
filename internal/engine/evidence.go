@@ -270,7 +270,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
 					t := a.byID[step.Args[0]].Data.(*graph.Test)
 					val := a.byID[step.Args[1]].Data.(*graph.Value)
 					for _, l := range t.Loops {

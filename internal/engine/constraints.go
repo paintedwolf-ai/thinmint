@@ -508,6 +508,12 @@ func concreteValueType(v *graph.Value) string {
 	if v.Type != "" {
 		return v.Type
 	}
+	switch v.StdKind {
+	case graph.StdText:
+		return "text"
+	case graph.StdArray, graph.StdCollection:
+		return "collection"
+	}
 	switch v.Kind {
 	case "collection", "text", "number", "bool", "object":
 		return v.Kind

@@ -389,7 +389,7 @@ func (f *frame) call(v *Value) {
 		f.budget -= len(plan.values) + len(plan.checks)
 		plan.apply(child, o)
 		v.iterationBound = opaque
-		if len(child.ret) == 1 && plan.guard < 0 {
+		if len(child.ret) == 1 && plan.guard < 0 && !valueDependsOnAny(child.ret[0], v.Args, 0) {
 			v.iterationBound = iterations(child.ret[0])
 		}
 	} else {

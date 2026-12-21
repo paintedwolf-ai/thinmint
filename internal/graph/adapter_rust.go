@@ -334,7 +334,7 @@ func rustInCfgTest(s source, n *node) bool {
 		for p := cur.PrevNamedSibling(); p != nil; p = p.PrevNamedSibling() {
 			switch kind(p) {
 			case "attribute_item":
-				if isCfgTestAttr(s.text(p)) {
+				if isCfgTestAttrNode(s, p) {
 					return true
 				}
 			case "line_comment", "block_comment":
@@ -355,7 +355,7 @@ func rustInCfgTest(s source, n *node) bool {
 		}
 		if container != nil {
 			for _, child := range children(container) {
-				if kind(child) == "inner_attribute_item" && isCfgTestAttr(s.text(child)) {
+				if kind(child) == "inner_attribute_item" && isCfgTestAttrNode(s, child) {
 					return true
 				}
 			}
@@ -364,57 +364,73 @@ func rustInCfgTest(s source, n *node) bool {
 	return false
 }
 
-func isCfgTestAttr(raw string) bool {
-	s := strings.Join(strings.Fields(raw), "")
-	switch {
-	case strings.HasPrefix(s, "#[") && strings.HasSuffix(s, "]"):
-		s = s[2 : len(s)-1]
-	case strings.HasPrefix(s, "#![") && strings.HasSuffix(s, "]"):
-		s = s[3 : len(s)-1]
-	default:
+func rustTokenTreeSegments(s source, tree *node) ([][]*node, bool) {
+	if kind(tree) != "token_tree" {
+		return nil, false
+	}
+	n := tree.ChildCount()
+	if n < 2 || s.text(tree.Child(0)) != "(" || s.text(tree.Child(n-1)) != ")" {
+		return nil, false
+	}
+	var segs [][]*node
+	var cur []*node
+	for i := uint(1); i < n-1; i++ {
+		ch := tree.Child(i)
+		switch kind(ch) {
+		case "line_comment", "block_comment":
+			continue
+		}
+		if !ch.IsNamed() && s.text(ch) == "," {
+			segs = append(segs, cur)
+			cur = nil
+			continue
+		}
+		cur = append(cur, ch)
+	}
+	if len(cur) > 0 {
+		segs = append(segs, cur)
+	}
+	return segs, true
+}
+
+func isCfgTestAttrNode(s source, item *node) bool {
+	if item == nil {
 		return false
 	}
-	if !strings.HasPrefix(s, "cfg(") || !strings.HasSuffix(s, ")") {
+	var attr *node
+	for _, ch := range children(item) {
+		if kind(ch) == "attribute" {
+			attr = ch
+			break
+		}
+	}
+	if attr == nil {
 		return false
 	}
-	inner := s[4 : len(s)-1]
-	if inner == "test" {
+	path := attr.NamedChild(0)
+	if kind(path) != "identifier" || s.text(path) != "cfg" {
+		return false
+	}
+	segs, ok := rustTokenTreeSegments(s, field(attr, "arguments"))
+	if !ok || len(segs) != 1 {
+		return false
+	}
+	seg := segs[0]
+	if len(seg) == 1 && kind(seg[0]) == "identifier" && s.text(seg[0]) == "test" {
 		return true
 	}
-	if strings.HasPrefix(inner, "all(") && strings.HasSuffix(inner, ")") {
-		parts := splitTopLevel(inner[4 : len(inner)-1])
-		for _, part := range parts {
-			if part == "test" {
+	if len(seg) == 2 && kind(seg[0]) == "identifier" && s.text(seg[0]) == "all" {
+		innerSegs, ok := rustTokenTreeSegments(s, seg[1])
+		if !ok {
+			return false
+		}
+		for _, part := range innerSegs {
+			if len(part) == 1 && kind(part[0]) == "identifier" && s.text(part[0]) == "test" {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func splitTopLevel(s string) []string {
-	var out []string
-	depth := 0
-	start := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '(':
-			depth++
-		case ')':
-			if depth > 0 {
-				depth--
-			}
-		case ',':
-			if depth == 0 {
-				out = append(out, s[start:i])
-				start = i + 1
-			}
-		}
-	}
-	if start <= len(s) {
-		out = append(out, s[start:])
-	}
-	return out
 }
 
 func rustShadowsPrelude(s source, n *node, name string) bool {
