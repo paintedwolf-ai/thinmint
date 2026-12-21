@@ -7,7 +7,13 @@ import (
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-func (b *builder) phpIsLocalMethod(n *node, name string) bool {
+// phpAssertionLowerer lowers PHPUnit, Pest, and Mockery assertion calls.
+type phpAssertionLowerer struct {
+	b *builder
+}
+
+func (pl phpAssertionLowerer) phpIsLocalMethod(n *node, name string) bool {
+	b := pl.b
 	if b.phpClasses == nil {
 		return false
 	}
@@ -21,7 +27,8 @@ func (b *builder) phpIsLocalMethod(n *node, name string) bool {
 	return false
 }
 
-func (b *builder) phpApplyEntry(u *unit, n *node, entry fw.Entry, args []*node, add func(event)) bool {
+func (pl phpAssertionLowerer) phpApplyEntry(u *unit, n *node, entry fw.Entry, args []*node, add func(event)) bool {
+	b := pl.b
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
 		check := b.apply(entry, args)
@@ -53,16 +60,17 @@ func (b *builder) phpApplyEntry(u *unit, n *node, entry fw.Entry, args []*node, 
 	return false
 }
 
-func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
+func (pl phpAssertionLowerer) phpLowerCall(u *unit, n *node, add func(event)) bool {
+	b := pl.b
 	if b.phpImports == nil {
 		return false
 	}
 	switch kind(n) {
 	case "member_call_expression", "nullsafe_member_call_expression":
-		if b.phpLowerPestExpect(n, add) {
+		if pl.phpLowerPestExpect(n, add) {
 			return true
 		}
-		if b.phpLowerMockInteraction(u, n, add) {
+		if pl.phpLowerMockInteraction(u, n, add) {
 			return true
 		}
 		obj := field(n, "object")
@@ -75,7 +83,7 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 			return false
 		}
 		method := b.text(field(n, "name"))
-		if b.phpIsLocalMethod(n, method) {
+		if pl.phpIsLocalMethod(n, method) {
 			return false
 		}
 		t, _, ok := b.fw.Bound(b.lang, fw.Receiver, "$this")
@@ -86,7 +94,7 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 		if !listed {
 			return false
 		}
-		return b.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
+		return pl.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
 
 	case "scoped_call_expression":
 		scope := field(n, "scope")
@@ -97,7 +105,7 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 		method := b.text(field(n, "name"))
 		if strings.EqualFold(scopeText, "self") || strings.EqualFold(scopeText, "static") {
 			cls := phpEnclosingClass(n)
-			if cls == nil || !b.phpIsTestCaseClass(cls) || b.phpIsLocalMethod(n, method) {
+			if cls == nil || !b.phpIsTestCaseClass(cls) || pl.phpIsLocalMethod(n, method) {
 				return false
 			}
 			t, _, ok := b.fw.Bound(b.lang, fw.Receiver, "$this")
@@ -108,13 +116,13 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 			if !listed {
 				return false
 			}
-			return b.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
+			return pl.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
 		}
 		_, _, entry, ok := b.phpImports.resolveStaticCall(b.source, scopeText, method)
 		if !ok {
 			return false
 		}
-		return b.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
+		return pl.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
 
 	case "function_call_expression":
 		fn := b.text(field(n, "function"))
@@ -125,7 +133,7 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 			if ns, member := phpNamespaceOf(fqn); ns == `PHPUnit\Framework` {
 				if t, _, bound := b.fw.Bound(b.lang, fw.Import, `PHPUnit\Framework\Assert`); bound {
 					if entry, listed := t.Names[member]; listed {
-						return b.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
+						return pl.phpApplyEntry(u, n, entry, phpCallArgs(n), add)
 					}
 				}
 			}
@@ -134,7 +142,8 @@ func (b *builder) phpLowerCall(u *unit, n *node, add func(event)) bool {
 	return false
 }
 
-func (b *builder) phpLowerPestExpect(outer *node, add func(event)) bool {
+func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) bool {
+	b := pl.b
 	var steps []*node
 	cur := outer
 	for cur != nil {
@@ -241,7 +250,8 @@ func (b *builder) phpLowerPestExpect(outer *node, add func(event)) bool {
 	return true
 }
 
-func (b *builder) phpLowerMockInteraction(u *unit, outer *node, add func(event)) bool {
+func (pl phpAssertionLowerer) phpLowerMockInteraction(u *unit, outer *node, add func(event)) bool {
+	b := pl.b
 	cls := phpEnclosingClass(outer)
 	inPHPUnit := (cls != nil && b.phpIsTestCaseClass(cls)) || (cls == nil && u.test)
 	if !inPHPUnit {
@@ -336,7 +346,8 @@ func phpCountCallsInTerm(t term, calls *[]term) {
 	}
 }
 
-func (b *builder) phpPostLowerTest(_ *unit, n *node, _ *[]event, bodyEvents []event) []event {
+func (pl phpAssertionLowerer) phpPostLowerTest(_ *unit, n *node, _ *[]event, bodyEvents []event) []event {
+	b := pl.b
 	// Pest ->throws(...) modifier on test()/it().
 	if _, _, chain, ok := b.phpPestTestChain(n); ok {
 		for _, step := range chain {
