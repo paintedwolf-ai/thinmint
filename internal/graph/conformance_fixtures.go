@@ -1265,8 +1265,8 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	}
 	cells[ConformanceKey{"size_projections", "kt"}] = ConformanceCell{
 		Path:     "SizeTest.kt",
-		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = listOf(1, 2); assertEquals(2, xs.size) }\n}\n",
-		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = listOf(1, 2); assertEquals(2, xs.custom()) }\n}\n",
+		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = \"ab\"; assertEquals(2, xs.length) }\n}\n",
+		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = \"ab\"; assertEquals(2, xs.custom()) }\n}\n",
 	}
 	cells[ConformanceKey{"message_projections", "kt"}] = ConformanceCell{
 		Path:     "MsgTest.kt",
