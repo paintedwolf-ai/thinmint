@@ -95,7 +95,8 @@ func rustAdapter() *adapter {
 		},
 
 		postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, bodyEvents []event) []event {
-			var shouldPanic, hasExpected bool
+			var shouldPanic bool
+			variant := ""
 			for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
 				attr := p.NamedChild(0)
 				if attr == nil {
@@ -106,22 +107,10 @@ func rustAdapter() *adapter {
 					continue
 				}
 				shouldPanic = true
-				for i := uint(1); i < attr.NamedChildCount(); i++ {
-					traverse(attr.NamedChild(i), func(c *node) bool {
-						if kind(c) == "identifier" && b.text(c) == "expected" {
-							hasExpected = true
-							return false
-						}
-						return true
-					})
-				}
+				variant = rustShouldPanicVariant(b, attr)
 			}
 			if !shouldPanic {
 				return bodyEvents
-			}
-			variant := ""
-			if !hasExpected {
-				variant = "root_failure"
 			}
 			check := event{
 				op:      "check",
@@ -394,4 +383,78 @@ func rustIsTest(s source, n *node) bool {
 		}
 	}
 	return false
+}
+
+// rustShouldPanicVariant classifies a parsed #[should_panic] attribute into:
+//   - "root_failure": absent or empty expected literal (matches any panic)
+//   - "": non-empty expected string literal (constrained)
+//   - "unknown_failure": non-literal or unrecognized attribute form (preserves Unknown)
+func rustShouldPanicVariant(b *builder, attr *node) string {
+	if attr.NamedChildCount() == 1 {
+		return "root_failure"
+	}
+	if attr.NamedChildCount() != 2 {
+		return "unknown_failure"
+	}
+	tt := attr.NamedChild(1)
+	if kind(tt) != "token_tree" {
+		return "unknown_failure"
+	}
+	var toks []*node
+	for i := uint(0); i < tt.ChildCount(); i++ {
+		c := tt.Child(i)
+		if kind(c) == "line_comment" || kind(c) == "block_comment" {
+			continue
+		}
+		toks = append(toks, c)
+	}
+	if len(toks) < 2 || toks[0].IsNamed() || b.text(toks[0]) != "(" || toks[len(toks)-1].IsNamed() || b.text(toks[len(toks)-1]) != ")" {
+		return "unknown_failure"
+	}
+	inner := toks[1 : len(toks)-1]
+	if len(inner) > 0 && !inner[len(inner)-1].IsNamed() && b.text(inner[len(inner)-1]) == "," {
+		inner = inner[:len(inner)-1]
+	}
+	if len(inner) == 0 {
+		return "root_failure"
+	}
+	if len(inner) != 3 || kind(inner[0]) != "identifier" || b.text(inner[0]) != "expected" || inner[1].IsNamed() || b.text(inner[1]) != "=" {
+		return "unknown_failure"
+	}
+	val := inner[2]
+	switch kind(val) {
+	case "string_literal":
+		raw := b.text(val)
+		if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+			return "unknown_failure"
+		}
+		if len(raw) == 2 {
+			return "root_failure"
+		}
+		return ""
+	case "raw_string_literal":
+		raw := b.text(val)
+		if len(raw) < 3 || raw[0] != 'r' {
+			return "unknown_failure"
+		}
+		rest := raw[1:]
+		hashes := 0
+		for hashes < len(rest) && rest[hashes] == '#' {
+			hashes++
+		}
+		if hashes >= len(rest) || rest[hashes] != '"' {
+			return "unknown_failure"
+		}
+		body := rest[hashes+1:]
+		suffix := `"` + strings.Repeat("#", hashes)
+		if !strings.HasSuffix(body, suffix) {
+			return "unknown_failure"
+		}
+		if len(body) == len(suffix) {
+			return "root_failure"
+		}
+		return ""
+	default:
+		return "unknown_failure"
+	}
 }
