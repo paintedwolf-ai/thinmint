@@ -977,15 +977,19 @@ test("unknown flowing into operand abstains", () => {
 	if hasRule(unresolved, "T626") {
 		t.Fatalf("expected T626 to abstain when unknown flows into check operand under about:check, got groups=%+v", unresolved.Groups)
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "competing.test.ts"), []byte(unresolvedSrc), 0o600); err != nil {
+	repo := initIdentityRepo(t, map[string]string{
+		"competing.test.ts": unresolvedSrc,
+	})
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := loadPlan("")
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+	plan, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	why, err := engine.ExplainRule(plan, engine.Options{Root: dir}, "T626", "competing.test.ts::unknown flowing into operand abstains")
+	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown flowing into operand abstains")
 	if err != nil {
 		t.Fatalf("ExplainRule(T626): %v", err)
 	}
