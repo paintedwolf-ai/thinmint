@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func scanRC11Fixture(t *testing.T, policyPath string, files map[string]string) *engine.Report {
@@ -768,6 +769,119 @@ def test_module_import_shadowed_len():
 		}
 		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])
+		}
+	})
+
+	t.Run("rust_typed_vec_size_does_not_imply_empty_iteration", func(t *testing.T) {
+		files := map[string]string{
+			"vec_loop.rs": `#[test]
+fn opaque_nonempty_vec_loop_abstains() {
+    let cases: Vec<i32> = vec![1, 2];
+    for x in cases {
+        assert_eq!(x, 1);
+    }
+}
+
+#[test]
+fn modeled_empty_array_loop_fires() {
+    let cases: [i32; 0] = [];
+    for x in cases {
+        assert_eq!(x, 1);
+    }
+}
+
+#[test]
+fn typed_vec_size_without_cardinality() {
+    let cases: Vec<i32> = vec![1, 2];
+    assert_eq!(cases.len(), 2);
+}
+`,
+		}
+
+		// Verify actual loop and shape facts directly in the lowered graph.
+		idx := &graph.Index{}
+		for path, body := range files {
+			if err := idx.Add(path, []byte(body)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tests := map[string]*graph.Test{}
+		for _, gt := range idx.Tests() {
+			tests[gt.Name] = gt
+		}
+		for _, name := range []string{
+			"opaque_nonempty_vec_loop_abstains",
+			"modeled_empty_array_loop_fires",
+			"typed_vec_size_without_cardinality",
+		} {
+			if tests[name] == nil {
+				t.Fatalf("graph test %s not discovered", name)
+			}
+		}
+		opaqueLoopTest := tests["opaque_nonempty_vec_loop_abstains"]
+		if len(opaqueLoopTest.Loops) != 1 || opaqueLoopTest.Loops[0].Input == nil {
+			t.Fatalf("opaque_nonempty_vec_loop_abstains expected 1 loop with input, got %d", len(opaqueLoopTest.Loops))
+		}
+		opaqueInput := opaqueLoopTest.Loops[0].Input
+		if opaqueInput.StdKind != graph.StdCollection {
+			t.Errorf("opaque_nonempty_vec_loop_abstains input StdKind=%v, want StdCollection", opaqueInput.StdKind)
+		}
+		if opaqueInput.Kind == "collection" && len(opaqueInput.Args) == 0 {
+			t.Errorf("opaque_nonempty_vec_loop_abstains input must not be lowered as an empty collection literal")
+		}
+
+		emptyLoopTest := tests["modeled_empty_array_loop_fires"]
+		if len(emptyLoopTest.Loops) != 1 || emptyLoopTest.Loops[0].Input == nil {
+			t.Fatalf("modeled_empty_array_loop_fires expected 1 loop with input, got %d", len(emptyLoopTest.Loops))
+		}
+		emptyInput := emptyLoopTest.Loops[0].Input
+		if emptyInput.Kind != "collection" || len(emptyInput.Args) != 0 {
+			t.Errorf("modeled_empty_array_loop_fires expected empty collection input, got kind=%q args=%d", emptyInput.Kind, len(emptyInput.Args))
+		}
+
+		// Verify bundled T621 fires on the modeled empty array and abstains on opaque vec![...].
+		bundled := scanRC11Fixture(t, "", files)
+		discovered := map[string]bool{}
+		for _, d := range bundled.Diagnostics {
+			discovered[d.Test] = true
+		}
+		firedT621 := map[string]bool{}
+		for _, g := range bundled.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T621" {
+					firedT621[g.Test] = true
+				}
+			}
+		}
+		for _, name := range []string{
+			"opaque_nonempty_vec_loop_abstains",
+			"modeled_empty_array_loop_fires",
+			"typed_vec_size_without_cardinality",
+		} {
+			if !discovered[name] {
+				t.Fatalf("scan test %s not discovered", name)
+			}
+		}
+		if firedT621["opaque_nonempty_vec_loop_abstains"] {
+			t.Errorf("opaque_nonempty_vec_loop_abstains unexpectedly fired T621")
+		}
+		if !firedT621["modeled_empty_array_loop_fires"] {
+			t.Errorf("modeled_empty_array_loop_fires expected T621 to fire")
+		}
+
+		// Verify typed Vec<i32> still proves standard size without implying empty cardinality.
+		sizeRep := scanRC11Fixture(t, policyPath, files)
+		firedSize := map[string]map[string]bool{}
+		for _, g := range sizeRep.Groups {
+			if firedSize[g.Test] == nil {
+				firedSize[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				firedSize[g.Test][f.Rule.ID] = true
+			}
+		}
+		if !firedSize["typed_vec_size_without_cardinality"]["ESIZE_POS"] || firedSize["typed_vec_size_without_cardinality"]["ESIZE_NEG"] {
+			t.Errorf("typed_vec_size_without_cardinality expected POS=true NEG=false, got %v", firedSize["typed_vec_size_without_cardinality"])
 		}
 	})
 }
