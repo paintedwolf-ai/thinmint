@@ -58,7 +58,7 @@ var Commands = []CommandSpec{
 	},
 	{
 		Name:     "explain",
-		Synopsis: "thinmint explain [options] FINDING_ID",
+		Synopsis: "thinmint explain [options] (FINDING_ID | --rule ID PATH::TEST)",
 		Formats:  ScanFormats,
 		Flags:    CommonFlags,
 	},
