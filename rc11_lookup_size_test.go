@@ -821,24 +821,24 @@ fn typed_vec_size_without_cardinality() {
 			}
 		}
 		opaqueLoopTest := tests["opaque_nonempty_vec_loop_abstains"]
-		if len(opaqueLoopTest.Loops) != 1 || opaqueLoopTest.Loops[0].Input == nil {
-			t.Fatalf("opaque_nonempty_vec_loop_abstains expected 1 loop with input, got %d", len(opaqueLoopTest.Loops))
+		if len(opaqueLoopTest.Loops) != 1 || opaqueLoopTest.Loops[0].Guard == nil {
+			t.Fatalf("opaque_nonempty_vec_loop_abstains expected 1 loop with guard, got %d", len(opaqueLoopTest.Loops))
 		}
-		opaqueInput := opaqueLoopTest.Loops[0].Input
+		opaqueInput := opaqueLoopTest.Loops[0].Guard
 		if opaqueInput.StdKind != graph.StdCollection {
-			t.Errorf("opaque_nonempty_vec_loop_abstains input StdKind=%v, want StdCollection", opaqueInput.StdKind)
+			t.Errorf("opaque_nonempty_vec_loop_abstains guard StdKind=%v, want StdCollection", opaqueInput.StdKind)
 		}
 		if opaqueInput.Kind == "collection" && len(opaqueInput.Args) == 0 {
-			t.Errorf("opaque_nonempty_vec_loop_abstains input must not be lowered as an empty collection literal")
+			t.Errorf("opaque_nonempty_vec_loop_abstains guard must not be lowered as an empty collection literal")
 		}
 
 		emptyLoopTest := tests["modeled_empty_array_loop_fires"]
-		if len(emptyLoopTest.Loops) != 1 || emptyLoopTest.Loops[0].Input == nil {
-			t.Fatalf("modeled_empty_array_loop_fires expected 1 loop with input, got %d", len(emptyLoopTest.Loops))
+		if len(emptyLoopTest.Loops) != 1 || emptyLoopTest.Loops[0].Guard == nil {
+			t.Fatalf("modeled_empty_array_loop_fires expected 1 loop with guard, got %d", len(emptyLoopTest.Loops))
 		}
-		emptyInput := emptyLoopTest.Loops[0].Input
+		emptyInput := emptyLoopTest.Loops[0].Guard
 		if emptyInput.Kind != "collection" || len(emptyInput.Args) != 0 {
-			t.Errorf("modeled_empty_array_loop_fires expected empty collection input, got kind=%q args=%d", emptyInput.Kind, len(emptyInput.Args))
+			t.Errorf("modeled_empty_array_loop_fires expected empty collection guard, got kind=%q args=%d", emptyInput.Kind, len(emptyInput.Args))
 		}
 
 		// Verify bundled T621 fires on the modeled empty array and abstains on opaque vec![...].
