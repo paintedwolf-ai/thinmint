@@ -930,8 +930,8 @@ def test_known_narrow():
 }
 
 func TestT626AboutCheckIndependentVsUnresolvedOperand(t *testing.T) {
-	// 1. Resolved competing operations that can genuinely throw, independent of
-	// an unrelated unknown return value -> T626 fires.
+	// 1. Resolved competing operations that can genuinely throw, alongside an
+	// unrelated unknown on a separate binding -> T626 fires.
 	resolved := lossScan(t, nil, map[string]string{
 		"competing.test.ts": `import { expect, test } from "vitest";
 
@@ -945,8 +945,9 @@ function stepB(x: number) {
 }
 
 test("resolved competitors survive unrelated unknown", () => {
-  const unrelated = opaqueHelper();
-  expect(() => stepB(stepA(-1))).toThrow();
+  const other = { v: 1 };
+  opaqueMutate(other);
+  expect(() => stepB(stepA(-1))).toThrow(Error);
 });
 `,
 	})
@@ -954,8 +955,8 @@ test("resolved competitors survive unrelated unknown", () => {
 		t.Fatalf("expected T626 on resolved competing operations despite unrelated unknown, got groups=%+v", resolved.Groups)
 	}
 
-	// 2. Paired control: the same calls with the modeled unknown flowing directly
-	// into the closure operand -> T626 abstains as Unknown caused by unknown_reaches.
+	// 2. Paired control: the same calls with the modeled unknown reaching an
+	// operand of the check itself -> T626 abstains as Unknown caused by unknown_reaches.
 	const unresolvedSrc = `import { expect, test } from "vitest";
 
 function stepA(x: number) {
@@ -967,15 +968,16 @@ function stepB(x: number) {
   return x;
 }
 
-test("unknown flowing into operand abstains", () => {
-  expect(() => stepB(stepA(opaqueHelper()))).toThrow();
+test("unknown reaching check operand abstains", () => {
+  opaqueMutate(Error);
+  expect(() => stepB(stepA(-1))).toThrow(Error);
 });
 `
 	unresolved := lossScan(t, nil, map[string]string{
 		"competing.test.ts": unresolvedSrc,
 	})
 	if hasRule(unresolved, "T626") {
-		t.Fatalf("expected T626 to abstain when unknown flows into check operand under about:check, got groups=%+v", unresolved.Groups)
+		t.Fatalf("expected T626 to abstain when unknown reaches check operand under about:check, got groups=%+v", unresolved.Groups)
 	}
 	repo := initIdentityRepo(t, map[string]string{
 		"competing.test.ts": unresolvedSrc,
@@ -989,7 +991,7 @@ test("unknown flowing into operand abstains", () => {
 	if err != nil {
 		t.Fatal(err)
 	}
-	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown flowing into operand abstains")
+	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown reaching check operand abstains")
 	if err != nil {
 		t.Fatalf("ExplainRule(T626): %v", err)
 	}
