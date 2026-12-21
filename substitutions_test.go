@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -38,20 +40,65 @@ func TestWrite(t *testing.T){
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T647", "T203"}})
+	r203, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T203"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	counts := map[string]int{}
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			counts[f.Rule.ID]++
-			if f.Rule.ID == "T647" && g.Declaration.Path != "test_ok.py" || f.Rule.ID == "T203" && g.Test != "TestViews" {
+	t203Count := 0
+	for _, g := range r203.Groups {
+		for range g.Findings {
+			t203Count++
+			if g.Test != "TestViews" {
 				t.Errorf("unsound replacement for %s", g.Test)
 			}
 		}
 	}
-	if counts["T647"] != 1 || counts["T203"] != 1 {
-		t.Fatalf("joint replacements: %v", counts)
+	if t203Count != 1 {
+		t.Fatalf("T203 joint replacements: %d, want 1", t203Count)
+	}
+
+	// Preserve independent family-replay coverage for accepts_family(..., success)
+	// via a custom rule compiled with bundled predicates.
+	rulePath := filepath.Join(t.TempDir(), "family_success.yaml")
+	const customRule = `schema: thinmint.rules/v1
+rules:
+  - id: R_FAMILY_SUCCESS
+    title: Every case accepts success
+    scope: family
+    severity: low
+    claim: admits
+    select:
+      from: families
+      as: group
+      where:
+        all:
+          - call: [family.varied, group]
+          - fact: [accepts_family, group, success]
+    witness: case_matrix
+    risk: A fixed true value passes these tests of distinct inputs.
+    advice: Include a rejecting case if rejection is part of the contract.
+`
+	if err := os.WriteFile(rulePath, []byte(customRule), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	customPlan, err := compile(rulePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rFam, err := engine.Scan(customPlan, engine.Options{Workers: 2, Severity: "low", Rules: []string{"R_FAMILY_SUCCESS"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	famCount := 0
+	for _, g := range rFam.Groups {
+		for range g.Findings {
+			famCount++
+			if g.Declaration.Path != "test_ok.py" {
+				t.Errorf("unsound family replacement for %s", g.Declaration.Path)
+			}
+		}
+	}
+	if famCount != 1 {
+		t.Fatalf("family success replacements: %d, want 1", famCount)
 	}
 }

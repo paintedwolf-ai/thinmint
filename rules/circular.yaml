@@ -401,3 +401,167 @@ rules:
             end
           end
         end
+  - name: go_match
+    surface: go
+    expect: match
+    span: items_test.go:9
+    witness_type: "paired_slice"
+    witness_value: "assert.Contains(t, source, key)"
+    files:
+      items_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestItems(t *testing.T) {
+          source := []int{2, 3}
+          for _, key := range source {
+            assert.Contains(t, source, key)
+          }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      items_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestItems(t *testing.T) {
+          source := []int{2, 3}
+          expected := []int{2, 3}
+          for _, key := range source {
+            assert.Contains(t, expected, key)
+          }
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: ItemsTest.java:7
+    witness_type: "paired_slice"
+    witness_value: "assertThat(source).contains(key)"
+    files:
+      ItemsTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class ItemsTest {
+          @Test void items() {
+            int[] source = {2, 3};
+            for (int key : source) {
+              assertThat(source).contains(key);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      ItemsTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class ItemsTest {
+          @Test void items() {
+            int[] source = {2, 3};
+            int[] expected = {2, 3};
+            for (int key : source) {
+              assertThat(expected).contains(key);
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ItemsTests.cs:6
+    witness_type: "paired_slice"
+    witness_value: "Assert.Contains(key, source)"
+    files:
+      ItemsTests.cs: |
+        using Xunit;
+        public class ItemsTests {
+          [Fact] public void Items() {
+            int[] source = { 2, 3 };
+            foreach (var key in source) {
+              Assert.Contains(key, source);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      ItemsTests.cs: |
+        using Xunit;
+        public class ItemsTests {
+          [Fact] public void Items() {
+            int[] source = { 2, 3 };
+            int[] expected = { 2, 3 };
+            foreach (var key in source) {
+              Assert.Contains(key, expected);
+            }
+          }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: ItemsTest.php:7
+    witness_type: "paired_slice"
+    witness_value: "$this->assertContains($key, $source)"
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $source);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            $expected = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $expected);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: ItemsTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "#expect(source.contains(key))"
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          for key in source {
+            #expect(source.contains(key))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          let expected = [2, 3]
+          for key in source {
+            #expect(expected.contains(key))
+          }
+        }

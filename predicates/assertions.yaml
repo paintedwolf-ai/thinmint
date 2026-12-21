@@ -117,19 +117,6 @@ predicates:
     all:
     - fact: [mock_setup, result.origin.configuration]
     - fact: [configured_value, result.origin, reference]
-- name: oracle.copied_field
-  params: [{c: Check}]
-  where:
-    all:
-    - fact: [equality, c]
-    - fact: [member, c.subject]
-    - exists:
-        from: c.subject.dependencies
-        as: d
-        where:
-          all:
-          - fact: [literal, d]
-          - fact: [same_value, d, c.expected]
 - name: effect.verified_write
   params: [{t: Test}, {op: Operation}]
   where:
