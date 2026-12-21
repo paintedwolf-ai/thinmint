@@ -639,7 +639,7 @@ rules:
 		Name:       "test_unres_b",
 		Operations: []*graph.Operation{opB},
 		Checks:     []*graph.Check{{Kind: "gt", Operands: []*graph.Value{valB, {Kind: "number", Raw: "0"}}}},
-		Unknowns:   []graph.Unknown{{Extent: graph.DeclarationExtent, Reason: "unresolved helper"}},
+		Unknowns:   []*graph.Unknown{{Extent: graph.DeclarationExtent, Reason: "unresolved helper"}},
 	}
 
 	evalPair := func(ruleID string, aTest, bTest *graph.Test) query.Truth {
