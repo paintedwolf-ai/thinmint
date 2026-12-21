@@ -27,13 +27,14 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Put paths after flags to restrict reported declarations. thinmint still reads support definitions. By default it reads tracked working files, including staged additions, subject to [directory and file exclusions](internal/engine/repository.go). Use a stable checkout.
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
-- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present (and 0 otherwise). Fatal requests exit 2. See [docs/ci.md](docs/ci.md) for the pipeline contract, stderr summary, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
+- Set parser concurrency with `--workers` (1–6, zero for automatic).
+- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present (and 0 otherwise). Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation, and see [docs/ci.md](docs/ci.md) for the pipeline contract, `--acknowledged` suppression, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 
 A rule selects a graph object and states the claim, risk and suggested improvement. Named predicates compose typed relationships and can call other predicates. Adapters only translate language and framework semantics. All rules and predicates use the same language in YAML or JSON.
 
-Inspect the catalog with `thinmint rules` and `thinmint predicates`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
+Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity` or `--fact`) or compare two declarations with `thinmint facts --diff PATH::TEST_A PATH::TEST_B`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 

@@ -31,6 +31,9 @@ var CommonFlags = []FlagSpec{
 	{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"},
 	{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 when an unacknowledged cannot_fail finding is present"},
 	{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"},
+	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
+	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
+	{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"},
 	{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"},
 	{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"},
 	{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"},
@@ -57,6 +60,12 @@ var Commands = []CommandSpec{
 		Name:     "explain",
 		Synopsis: "thinmint explain [options] FINDING_ID",
 		Formats:  ScanFormats,
+		Flags:    CommonFlags,
+	},
+	{
+		Name:     "facts",
+		Synopsis: "thinmint facts [options] PATH::TEST",
+		Formats:  []string{"text", "json"},
 		Flags:    CommonFlags,
 	},
 	{
