@@ -31,13 +31,15 @@ type instruction struct {
 type route struct {
 	failed bool
 	Path
-	exit            string
-	thrownKind      throwKind
-	thrown          *Value
-	activeThrowKind throwKind
-	activeThrown    *Value
-	guards          map[*Value]bool
-	defers          [][]instruction
+	exit             string
+	thrownKind       throwKind
+	thrown           *Value
+	thrownCheck      *Check
+	activeThrowKind  throwKind
+	activeThrown     *Value
+	activeThrowCheck *Check
+	guards           map[*Value]bool
+	defers           [][]instruction
 }
 
 func (r route) fork() route {
@@ -122,7 +124,8 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 						if i.throws {
 							r.exit = "throw"
 							r.thrownKind = throwAssertion
-							r.Exits = append(r.Exits, &Exit{Kind: "throw", Region: i.region, Span: i.at})
+							r.thrownCheck = i.check
+							r.Exits = append(r.Exits, &Exit{Kind: "throw", Check: i.check, Region: i.region, Span: i.at})
 						} else {
 							r.failed = true
 							r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
@@ -135,7 +138,8 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					if failed, ok := w.fork(r); ok {
 						failed.exit = "throw"
 						failed.thrownKind = throwAssertion
-						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Region: i.region, Span: i.at})
+						failed.thrownCheck = i.check
+						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Check: i.check, Region: i.region, Span: i.at})
 						next = append(next, failed)
 					}
 				}
@@ -148,9 +152,16 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					if i.throwKind == throwRethrow {
 						r.thrownKind = r.activeThrowKind
 						r.thrown = r.activeThrown
+						r.thrownCheck = r.activeThrowCheck
+						if r.activeThrowCheck != nil && len(r.Exits) > 0 {
+							cp := *r.Exits[len(r.Exits)-1]
+							cp.Check = r.activeThrowCheck
+							r.Exits[len(r.Exits)-1] = &cp
+						}
 					} else {
 						r.thrownKind = i.throwKind
 						r.thrown = i.guard
+						r.thrownCheck = nil
 					}
 				}
 			case "defer":
@@ -265,17 +276,20 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 						if i.otherRegion != nil {
 							branch.Regions = append(branch.Regions, i.otherRegion)
 						}
-						prevKind, prevThrown := branch.activeThrowKind, branch.activeThrown
+						prevKind, prevThrown, prevCheck := branch.activeThrowKind, branch.activeThrown, branch.activeThrowCheck
 						branch.activeThrowKind = branch.thrownKind
 						branch.activeThrown = branch.thrown
+						branch.activeThrowCheck = branch.thrownCheck
 						branch.exit = ""
 						branch.thrownKind = throwUnknown
 						branch.thrown = nil
+						branch.thrownCheck = nil
 						before := len(branch.Checks)
 						branches = w.execute(i.other, []route{branch}, catch)
 						for k := range branches {
 							branches[k].activeThrowKind = prevKind
 							branches[k].activeThrown = prevThrown
+							branches[k].activeThrowCheck = prevCheck
 						}
 						if isSentinel && i.guard != nil {
 							for k := range branches {

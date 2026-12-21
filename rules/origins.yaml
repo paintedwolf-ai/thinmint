@@ -1963,26 +1963,8 @@ rules:
     as: item
     where:
       all:
-      - call: [path.caught_failure, item]
+      - call: [path.caught_assertion, item]
       - call: [path.successful, test, item]
-      - exists:
-          from: item.exits
-          as: ex
-          where:
-            all:
-            - fact: [exit_kind, ex, throw]
-            - fact: [exit_caught, ex]
-            - any:
-              - exists:
-                  from: item.checks
-                  as: c
-                  where:
-                    fact: [region_encloses, ex.region, c]
-              - every:
-                  from: test.checks
-                  as: c
-                  where:
-                    call: [path.bypasses, item, c]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
@@ -2216,6 +2198,25 @@ rules:
             }
           }
         }
+  - name: cs_setup_throw_with_passing_check
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using System;
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void SetupThrowWithPassingCheck() {
+            Exception caught = null;
+            try {
+              Assert.True(true);
+              throw new InvalidOperationException("boom");
+            } catch (Exception ex) {
+              caught = ex;
+            }
+            Assert.Equal("boom", format(caught));
+          }
+        }
   - name: rb_match
     surface: rb
     expect: match
@@ -2279,53 +2280,39 @@ rules:
             }
           }
         }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: caught_test.cpp:3
-    witness_type: "feasible_path"
-    witness_value: "caught failure, 0 checks executed"
-    files:
-      caught_test.cpp: |
-        #include <gtest/gtest.h>
-        #include <stdexcept>
-        TEST(Caught, SwallowedThrow) {
-            try {
-                throw std::runtime_error("boom");
-            } catch (...) {
-            }
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      caught_test.cpp: |
-        #include <gtest/gtest.h>
-        TEST(Caught, RecordingOnlyExpect) {
-            try {
-                EXPECT_EQ(1, 2);
-            } catch (...) {
-            }
-        }
   - name: swift_match
     surface: swift
     expect: match
-    span: CaughtTests.swift:4
+    span: CaughtTests.swift:3
     witness_type: "feasible_path"
-    witness_value: "caught failure, 0 checks executed"
+    witness_value: "caught failure, 1 checks executed"
     files:
       CaughtTests.swift: |
         import XCTest
-        enum SampleError: Error { case boom }
         final class CaughtTests: XCTestCase {
-            func testSwallowedThrow() {
+            func testSwallowedUnwrap() {
                 do {
-                    throw SampleError.boom
+                    _ = try XCTUnwrap(compute())
                 } catch {
                 }
             }
         }
   - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        final class CaughtTests: XCTestCase {
+            func testRethrownUnwrap() throws {
+                do {
+                    _ = try XCTUnwrap(compute())
+                } catch {
+                    throw error
+                }
+            }
+        }
+  - name: swift_recording_control
     surface: swift
     expect: clear
     files:

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -90,8 +92,9 @@ func TestT621ConstantRangeBound(t *testing.T) {
 }
 
 // A sentinel throw inside try whose catch block refutes the sentinel message
-// does not end in success, so T624 does not fire. An empty catch or a check
-// that accepts the sentinel still reports T624.
+// does not end in success on the graph path. An empty catch or a check that
+// accepts the sentinel still leaves a successful caught-throw path (while T624
+// itself requires a swallowed assertion failure).
 func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
 	const tmpl = `import { test, expect } from "vitest";
 test("throws", () => {
@@ -105,16 +108,26 @@ test("throws", () => {
 `
 	for _, tc := range []struct {
 		name, catchBody string
-		want            bool
+		wantCaughtPath  bool
 	}{
 		{"message includes", `expect(e.message.includes("expected")).toBe(true);`, false},
 		{"JSON.parse message", `expect(JSON.parse(e.message)).toEqual([]);`, false},
 		{"empty catch", ``, true},
 		{"toBeDefined accepts sentinel", `expect(e).toBeDefined();`, true},
 	} {
-		r := lossScan(t, nil, map[string]string{"sentinel.test.ts": fmt.Sprintf(tmpl, tc.catchBody)})
-		if got := hasRule(r, "T624"); got != tc.want {
-			t.Fatalf("%s: T624=%v, want %v", tc.name, got, tc.want)
+		src := fmt.Sprintf(tmpl, tc.catchBody)
+		gt, err := graph.Analyze(map[string][]byte{"sentinel.test.ts": []byte(src)}, frameworks.Builtin())
+		if err != nil || len(gt) != 1 {
+			t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
+		}
+		saw := false
+		for _, p := range gt[0].Paths {
+			if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if saw != tc.wantCaughtPath {
+			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
 		}
 	}
 }

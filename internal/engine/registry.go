@@ -42,7 +42,7 @@ func Registry() query.Registry {
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
-			"Exit":                  {"region": "Region"},
+			"Exit":                  {"region": "Region", "check": "Check"},
 			"FlowEdge":              {"from": "Value", "to": "Value"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},

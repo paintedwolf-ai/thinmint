@@ -119,6 +119,18 @@ predicates:
         all:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
+- name: path.caught_assertion
+  params:
+  - route: Path
+  where:
+    exists:
+      from: route.exits
+      as: ex
+      where:
+        all:
+        - fact: [exit_kind, ex, throw]
+        - fact: [exit_caught, ex]
+        - fact: [contains, route.checks, ex.check]
 - name: path.successful
   params:
   - t: Test

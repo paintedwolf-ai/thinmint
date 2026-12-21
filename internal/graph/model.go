@@ -58,6 +58,7 @@ type Region struct {
 type Exit struct {
 	Kind          string // return, throw, fail, skip, break, continue
 	Region        *Region
+	Check         *Check // originating check for a synthesized assertion-failure throw
 	Span          Span
 	Order         int
 	Unconditional bool

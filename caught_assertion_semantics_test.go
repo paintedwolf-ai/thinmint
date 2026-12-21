@@ -115,16 +115,17 @@ TEST_CASE("recording only check") {
 		})
 	}
 
-	// Grounded throwing positives on the same surfaces still trigger T624:
-	// explicit C++/Swift throw, Swift XCTUnwrap, and Swift Testing #require.
-	positives := []struct {
-		name  string
-		files map[string]string
+	// Grounded explicit throws on C++/Swift still produce a successful caught
+	// path in the graph, while T624 requires a swallowed assertion failure.
+	explicitThrows := []struct {
+		name string
+		path string
+		src  string
 	}{
 		{
 			name: "cpp_explicit_throw_caught",
-			files: map[string]string{
-				"cpp_throw_test.cpp": `#include <gtest/gtest.h>
+			path: "cpp_throw_test.cpp",
+			src: `#include <gtest/gtest.h>
 #include <stdexcept>
 TEST(Throw, ExplicitCaught) {
     try {
@@ -133,12 +134,11 @@ TEST(Throw, ExplicitCaught) {
     }
 }
 `,
-			},
 		},
 		{
 			name: "swift_explicit_throw_caught",
-			files: map[string]string{
-				"SwiftThrowTests.swift": `import XCTest
+			path: "SwiftThrowTests.swift",
+			src: `import XCTest
 enum SampleError: Error { case boom }
 final class SwiftThrowTests: XCTestCase {
     func testExplicitThrow() {
@@ -149,8 +149,37 @@ final class SwiftThrowTests: XCTestCase {
     }
 }
 `,
-			},
 		},
+	}
+
+	for _, tc := range explicitThrows {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{tc.path: tc.src})
+			requireSingleTest(t, tc.name, rep, false)
+			if hasRule(rep, "T624") {
+				t.Errorf("%s: explicit throw alone must not trigger T624, groups=%+v", tc.name, rep.Groups)
+			}
+			gt, err := graph.Analyze(map[string][]byte{tc.path: []byte(tc.src)}, frameworks.Builtin())
+			if err != nil || len(gt) != 1 {
+				t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
+			}
+			saw := false
+			for _, p := range gt[0].Paths {
+				if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+					saw = true
+				}
+			}
+			if !saw {
+				t.Errorf("%s: explicit throw caught by broad handler must still produce a successful caught path", tc.name)
+			}
+		})
+	}
+
+	// Grounded throwing assertions on Swift (XCTUnwrap and Swift Testing #require) trigger T624.
+	positives := []struct {
+		name  string
+		files map[string]string
+	}{
 		{
 			name: "swift_testing_require_caught",
 			files: map[string]string{
@@ -241,18 +270,32 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		}
 	})
 
-	t.Run("explicit_raise_caught_by_exception_preserved", func(t *testing.T) {
-		rep := scanBundledForCaught(t, map[string]string{
-			"test_py_explicit_raise.py": `def test_explicit_raise_swallowed():
+	t.Run("explicit_raise_caught_by_exception_graph_only", func(t *testing.T) {
+		src := `def test_explicit_raise_swallowed():
     try:
         raise RuntimeError("boom")
     except Exception:
         pass
-`,
+`
+		rep := scanBundledForCaught(t, map[string]string{
+			"test_py_explicit_raise.py": src,
 		})
 		requireSingleTest(t, "py/explicit_raise", rep, false)
-		if !hasRule(rep, "T624") {
-			t.Errorf("explicit raise swallowed by except Exception must preserve T624, groups=%+v", rep.Groups)
+		if hasRule(rep, "T624") {
+			t.Errorf("explicit raise alone must not trigger T624, groups=%+v", rep.Groups)
+		}
+		gt, err := graph.Analyze(map[string][]byte{"test_py_explicit_raise.py": []byte(src)}, frameworks.Builtin())
+		if err != nil || len(gt) != 1 {
+			t.Fatalf("Analyze failed: tests=%d err=%v", len(gt), err)
+		}
+		saw := false
+		for _, p := range gt[0].Paths {
+			if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if !saw {
+			t.Errorf("explicit raise swallowed by except Exception must still produce a successful caught path")
 		}
 	})
 }
@@ -580,8 +623,8 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 `
 		rep := scanBundledForCaught(t, map[string]string{"test_ex.py": src})
 		requireSingleTest(t, "raise_ve/exception", rep, false)
-		if !hasRule(rep, "T624") {
-			t.Errorf("except Exception catching raise ValueError() must trigger T624, groups=%+v", rep.Groups)
+		if hasRule(rep, "T624") {
+			t.Errorf("explicit raise ValueError() alone must not trigger T624, groups=%+v", rep.Groups)
 		}
 		gt := lowerSingle(t, "test_ex.py", src)
 		sawCaughtSuccess := false
@@ -741,8 +784,8 @@ class ImportedCustomTest {
 `
 		rep := scanBundledForCaught(t, map[string]string{"test_sysexit_base.py": src})
 		requireSingleTest(t, "sysexit/base_exception", rep, false)
-		if !hasRule(rep, "T624") {
-			t.Errorf("except BaseException catching raise SystemExit(1) must trigger T624, groups=%+v", rep.Groups)
+		if hasRule(rep, "T624") {
+			t.Errorf("explicit raise SystemExit(1) alone must not trigger T624, groups=%+v", rep.Groups)
 		}
 		gt := lowerSingle(t, "test_sysexit_base.py", src)
 		saw := false
@@ -1024,4 +1067,113 @@ end
 			t.Errorf("Ruby rescue ::Exception must produce a successful caught path")
 		}
 	})
+}
+
+func TestT624SetupThrowVsSwallowedAssertion(t *testing.T) {
+	cases := []struct {
+		name           string
+		src            string
+		wantT624       bool
+		wantCaughtPath bool
+	}{
+		{
+			name: "setup_throw_post_assert_clears",
+			src: `using System;
+using Xunit;
+public class SetupTests {
+    [Fact]
+    public void SetupThrowPostAssert() {
+        Exception caught = null;
+        try {
+            throw new InvalidOperationException("boom");
+        } catch (Exception ex) {
+            caught = ex;
+        }
+        Assert.Equal("boom", format(caught));
+    }
+}
+`,
+			wantT624:       false,
+			wantCaughtPath: true,
+		},
+		{
+			name: "setup_throw_with_unrelated_passing_check_in_try_clears",
+			src: `using System;
+using Xunit;
+public class SetupTests {
+    [Fact]
+    public void SetupThrowWithPassingCheck() {
+        Exception caught = null;
+        try {
+            Assert.True(true);
+            throw new InvalidOperationException("boom");
+        } catch (Exception ex) {
+            caught = ex;
+        }
+        Assert.Equal("boom", format(caught));
+    }
+}
+`,
+			wantT624:       false,
+			wantCaughtPath: true,
+		},
+		{
+			name: "swallowed_throwing_assertion_matches",
+			src: `using System;
+using Xunit;
+public class SetupTests {
+    [Fact]
+    public void SwallowedAssertion() {
+        try {
+            Assert.Equal(expected, actual);
+        } catch (Exception) {
+        }
+    }
+}
+`,
+			wantT624:       true,
+			wantCaughtPath: true,
+		},
+		{
+			name: "rethrown_throwing_assertion_clears",
+			src: `using System;
+using Xunit;
+public class SetupTests {
+    [Fact]
+    public void RethrownAssertion() {
+        try {
+            Assert.Equal(expected, actual);
+        } catch (Exception) {
+            throw;
+        }
+    }
+}
+`,
+			wantT624:       false,
+			wantCaughtPath: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{"SetupTests.cs": tc.src})
+			requireSingleTest(t, tc.name, rep, false)
+			if got := hasRule(rep, "T624"); got != tc.wantT624 {
+				t.Errorf("%s: T624=%v, want %v (groups=%+v)", tc.name, got, tc.wantT624, rep.Groups)
+			}
+			gt, err := graph.Analyze(map[string][]byte{"SetupTests.cs": []byte(tc.src)}, frameworks.Builtin())
+			if err != nil || len(gt) != 1 {
+				t.Fatalf("%s: Analyze failed: tests=%d err=%v", tc.name, len(gt), err)
+			}
+			saw := false
+			for _, p := range gt[0].Paths {
+				if gt[0].IsPathSuccessful(p) && p.HasCaughtFailure() {
+					saw = true
+				}
+			}
+			if saw != tc.wantCaughtPath {
+				t.Errorf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
+			}
+		})
+	}
 }

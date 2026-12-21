@@ -209,6 +209,7 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
+		a.field(n, "check", v.Check)
 	case *graph.FlowEdge:
 		if v == nil {
 			return nil

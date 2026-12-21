@@ -58,7 +58,7 @@ func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
 	if kind(expr) == "call" {
 		typeNode = field(expr, "function")
 	}
-	builtin, _, ok := b.pythonBuiltinIdentity(typeNode)
+	builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(typeNode)
 	if !ok {
 		return false
 	}
@@ -80,7 +80,7 @@ func pythonCatchClause(b *builder, c *node) (string, catchScope) {
 		param = b.text(first.NamedChild(1))
 	}
 	classify := func(n *node) catchScope {
-		builtin, _, ok := b.pythonBuiltinIdentity(n)
+		builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(n)
 		if !ok {
 			return catchNarrow
 		}
