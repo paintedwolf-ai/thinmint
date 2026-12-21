@@ -66,6 +66,7 @@ type Run struct {
 }
 type Group struct {
 	Change      string `json:"change,omitempty"`
+	Incomplete  bool   `json:"incomplete,omitempty"`
 	trace       *operationTrace
 	ID          string     `json:"id"`
 	Test        string     `json:"test"`

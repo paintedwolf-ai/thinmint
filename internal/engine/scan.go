@@ -155,6 +155,15 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.analyzeFiles(p, o, current, old)
 	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
 		if o.OrderByClaim {
+			if o.Base != "" {
+				na, nb := r.groupHasNewFinding(a), r.groupHasNewFinding(b)
+				if na != nb {
+					if na {
+						return -1
+					}
+					return 1
+				}
+			}
 			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
 				return ra - rb
 			}
@@ -475,7 +484,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}

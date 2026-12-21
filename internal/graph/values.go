@@ -343,6 +343,7 @@ func (f *frame) call(v *Value) {
 	f.project(target, v)
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
+	o.StableTarget = f.stableTargetID(target)
 	o.Production = !target.helper && !TestFile(target.Path) || adapterFor(target.lang).inlineTests
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
@@ -1143,4 +1144,30 @@ func (f *frame) receiverTypeTracked(rv *Value) bool {
 		}
 	}
 	return false
+}
+
+// stableTargetID returns a byte-offset-free identity for a resolved unit that
+// survives line shifts while distinguishing distinct same-named declarations
+// in one file (by owner, scope, receiver, arity, and declaration order).
+func (f *frame) stableTargetID(target *unit) string {
+	if target == nil {
+		return ""
+	}
+	base := target.Path + "#" + target.owner + "#" + target.scope + "#" + target.receiver + "#" + target.name + "/" + strconv.Itoa(len(target.params))
+	if f == nil || f.p == nil {
+		return base
+	}
+	ord := 1
+	for _, u := range f.p.defs {
+		if u == nil || u == target {
+			continue
+		}
+		if u.Path == target.Path && u.owner == target.owner && u.scope == target.scope && u.receiver == target.receiver && u.name == target.name && len(u.params) == len(target.params) && u.Start < target.Start {
+			ord++
+		}
+	}
+	if ord > 1 {
+		return base + "#" + strconv.Itoa(ord)
+	}
+	return base
 }

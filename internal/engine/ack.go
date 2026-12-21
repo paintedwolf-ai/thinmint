@@ -160,7 +160,10 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 
 // GateFindings returns findings that fail an opt-in --gate check:
 // rule declares gate: true, claim class is cannot_fail, finding is not
-// acknowledged, and under --changed BASE its identity was absent at the base.
+// acknowledged, the owning declaration is complete (unresolved declarations
+// never fail the gate even when independent local findings are reported), and
+// under --changed BASE the declaration has a valid base pairing and the
+// finding identity was absent at the base.
 // When Scan computed the full-selection gate set prior to --limit truncation,
 // that full set is returned so --limit cannot hide a gating finding.
 func (r *Report) GateFindings(changedOnly bool) []Finding {
@@ -172,6 +175,12 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 	}
 	var out []Finding
 	for _, g := range r.Groups {
+		if g.Incomplete {
+			continue
+		}
+		if changedOnly && unpairedChange(g) {
+			continue
+		}
 		for _, f := range g.Findings {
 			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" {
 				if changedOnly && r.baseFindingIDs[f.ID] {
@@ -184,14 +193,34 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 	return out
 }
 
+func unpairedChange(g *Group) bool {
+	if g == nil {
+		return false
+	}
+	return g.Change == "ambiguous" || slices.Contains(g.Reasons, "unpaired declaration")
+}
+
 // IsNewFinding reports whether a finding ID was newly introduced relative to
-// the base revision in --changed mode (absent from baseFindingIDs). Returns
-// false for full (non-change) scans or findings already present at the base.
-func (r *Report) IsNewFinding(id string) bool {
-	if r == nil || r.Run.Base == "" {
+// the base revision in --changed mode (absent from baseFindingIDs and not on
+// an unpaired/ambiguous declaration). Returns false for full (non-change)
+// scans or findings already present at the base.
+func (r *Report) IsNewFinding(g *Group, id string) bool {
+	if r == nil || r.Run.Base == "" || unpairedChange(g) {
 		return false
 	}
 	return !r.baseFindingIDs[id]
+}
+
+func (r *Report) groupHasNewFinding(g *Group) bool {
+	if g == nil {
+		return false
+	}
+	for _, f := range g.Findings {
+		if r.IsNewFinding(g, f.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // FormatAckSummary formats a short summary line when acknowledgements are active.

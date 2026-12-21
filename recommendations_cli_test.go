@@ -1371,7 +1371,7 @@ public class BoxTest {
 				if f.ID != baseID {
 					t.Fatalf("T601 Finding.ID drifted across byte shift: base=%s after=%s", baseID, f.ID)
 				}
-				if chgRep.IsNewFinding(f.ID) {
+				if chgRep.IsNewFinding(g, f.ID) {
 					t.Fatalf("shifted pre-existing T601 finding must NOT be marked new")
 				}
 			}
@@ -1389,8 +1389,8 @@ public class BoxTest {
 	if strings.Contains(md, "### New findings") {
 		t.Fatalf("shifted pre-existing finding must NOT appear under ### New findings:\n%s", md)
 	}
-	if !strings.Contains(md, "### Pre-existing findings in scope") {
-		t.Fatalf("expected shifted pre-existing finding under ### Pre-existing findings in scope:\n%s", md)
+	if !strings.Contains(md, "No new findings.") || !strings.Contains(md, "pre-existing finding(s) in unchanged context omitted") {
+		t.Fatalf("expected focused change summary omitting unchanged context rows:\n%s", md)
 	}
 
 	// Scan WITH --direct: unchanged testSharedHash is excluded completely.
@@ -1400,5 +1400,166 @@ public class BoxTest {
 	}
 	if len(dirRep.Groups) != 0 || len(dirRep.Resolved) != 0 {
 		t.Fatalf("--direct scan on clean addition + shifted test expected 0 groups/resolved, got groups=%d resolved=%d", len(dirRep.Groups), len(dirRep.Resolved))
+	}
+
+	// Distinct same-named declarations in ONE file must NOT collapse Finding.ID
+	// when a test rebinds from Box.hashOf to OtherBox.hashOf.
+	prodV3 := `package demo;
+public class Box {
+    public int hashOf(int x) { return x * 31; }
+}
+class OtherBox {
+    public int hashOf(int x) { return x * 17; }
+}
+`
+	testV3 := `package demo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+
+public class BoxTest {
+    @Test
+    public void testSharedHash() {
+        OtherBox a = new OtherBox();
+        OtherBox b = new OtherBox();
+        assertEquals(a.hashOf(1), b.hashOf(1));
+    }
+}
+`
+	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV3), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV3), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reboundRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reboundID string
+	for _, g := range reboundRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T601" {
+				reboundID = f.ID
+			}
+		}
+	}
+	if reboundID == "" {
+		t.Fatalf("expected T601 finding after rebinding to OtherBox.hashOf")
+	}
+	if reboundID == baseID {
+		t.Fatalf("distinct same-named targets Box.hashOf and OtherBox.hashOf in one file MUST NOT share Finding.ID (%s)", baseID)
+	}
+}
+
+// TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence verifies 086-rm09-unresolved.md:
+// an unresolved declaration (e.g. dynamic call alongside assert True) preserves its
+// local cannot_fail finding in the report while NEVER failing --gate, whereas a
+// resolved declaration with the same opted-in rule fails --gate with exit code 1.
+func TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence(t *testing.T) {
+	rulesDir := t.TempDir()
+	gatingRule := `schema: thinmint.rules/v1
+rules:
+- id: G405
+  title: True constant
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [positive_constant, c]
+  message: Constant check cannot fail.
+  advice: Replace with a real assertion.
+`
+	rulesPath := filepath.Join(rulesDir, "g405.yaml")
+	if err := os.WriteFile(rulesPath, []byte(gatingRule), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compile(rulesPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repo := t.TempDir()
+	pyBase := `def test_unresolved_with_true():
+    assert 1 == 1
+
+def test_becomes_unresolved():
+    x = 2
+    assert x == 2
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_si08.py"), []byte(pyBase), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "test_si08.py")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+
+	// (1) Unresolved declaration with assert True (SI08) + newly unresolved edit:
+	// preserves local G405 evidence in report, but --gate MUST pass (exit 0) and
+	// SARIF level MUST be warning (not error).
+	pyUnresolved := `def test_unresolved_with_true():
+    eval("1")
+    assert True
+
+def test_becomes_unresolved():
+    eval("2")
+    assert True
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_si08.py"), []byte(pyUnresolved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "test_si08.py")
+	runGit(t, repo, "commit", "-q", "-m", "unresolved with assert true")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(plan, engine.Options{Base: baseSHA, Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Groups) == 0 {
+		t.Fatalf("expected independent local G405 evidence to be preserved on unresolved declarations")
+	}
+	for _, g := range rep.Groups {
+		if !g.Incomplete {
+			t.Fatalf("expected %s to be marked Incomplete", g.Test)
+		}
+	}
+	if got := rep.GateFindings(true); len(got) != 0 {
+		t.Fatalf("unresolved declarations must NEVER fail --gate, got %+v", got)
+	}
+	if len(rep.NewlyUnresolved) == 0 {
+		t.Fatalf("expected newly unresolved declaration to be recorded in NewlyUnresolved")
+	}
+	if err := run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--gate", "--format", "sarif", "."}); err != nil {
+		t.Fatalf("expected --gate exit 0 for unresolved declarations, got %v", err)
+	}
+
+	// (2) Resolved positive: add a complete test with assert True -> --gate MUST fail (exit 1)!
+	pyResolved := pyUnresolved + `
+def test_resolved_positive():
+    assert True
+`
+	if err := os.WriteFile(filepath.Join(repo, "test_si08.py"), []byte(pyResolved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "test_si08.py")
+	runGit(t, repo, "commit", "-q", "-m", "add resolved positive")
+
+	err = run([]string{"scan", "--rules-file", rulesPath, "--changed", baseSHA, "--gate", "--format", "sarif", "."})
+	var ge gateError
+	if !errors.As(err, &ge) || ge.count != 1 {
+		t.Fatalf("expected --gate exit 1 with count=1 for resolved positive only, got %v", err)
 	}
 }

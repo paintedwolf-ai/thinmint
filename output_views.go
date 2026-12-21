@@ -237,14 +237,14 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
 		})
-		writeTable := func(heading string, filter func(f engine.Finding) bool) {
+		writeTable := func(heading string, filter func(g *engine.Group, f engine.Finding) bool) {
 			var rows []struct {
 				g *engine.Group
 				f engine.Finding
 			}
 			for _, g := range ordered {
 				for _, f := range g.Findings {
-					if filter(f) {
+					if filter(g, f) {
 						rows = append(rows, struct {
 							g *engine.Group
 							f engine.Finding
@@ -272,10 +272,33 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			}
 		}
 		if r.Run.Base != "" {
-			writeTable("New findings", func(f engine.Finding) bool { return r.IsNewFinding(f.ID) })
-			writeTable("Pre-existing findings in scope", func(f engine.Finding) bool { return !r.IsNewFinding(f.ID) })
+			var newRows []struct {
+				g *engine.Group
+				f engine.Finding
+			}
+			preExisting := 0
+			for _, g := range ordered {
+				for _, f := range g.Findings {
+					if r.IsNewFinding(g, f.ID) {
+						newRows = append(newRows, struct {
+							g *engine.Group
+							f engine.Finding
+						}{g, f})
+					} else {
+						preExisting++
+					}
+				}
+			}
+			if len(newRows) == 0 {
+				fmt.Fprintln(w, "\nNo new findings.")
+			} else {
+				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool { return r.IsNewFinding(g, f.ID) })
+			}
+			if preExisting > 0 {
+				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in unchanged context omitted from change table._\n", preExisting)
+			}
 		} else {
-			writeTable("Findings", func(engine.Finding) bool { return true })
+			writeTable("Findings", func(*engine.Group, engine.Finding) bool { return true })
 		}
 		if r.Run.OmittedGroups > 0 {
 			fmt.Fprintf(w, "\n_%d more finding group(s) omitted by `--limit`._\n", r.Run.OmittedGroups)
