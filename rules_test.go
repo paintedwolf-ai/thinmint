@@ -290,3 +290,131 @@ def enable(obj):
 		}
 	}
 }
+
+func TestScalarRulesAdmitsPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `def tag(text):
+    return str(text + "!")
+`,
+		"test_scalar_admits.py": `from prod import tag
+
+def test_t306_pos():
+    out = tag("a")
+    assert "bad" not in out
+
+def test_t306_ctrl_exact():
+    out = tag("a")
+    assert "bad" not in out
+    assert "a" in out
+
+def test_t306_unknown_helper():
+    out = tag("a")
+    assert "bad" not in out
+    unknown_check(out)
+
+def test_t301_pos():
+    assert "red" in tag("red")
+
+def test_t301_ctrl_transformed():
+    assert "red!" in tag("red")
+
+def test_t301_unknown_dynamic(x):
+    assert "red" in tag(x)
+
+def test_t307_pos():
+    assert "re" in tag("red")
+
+def test_t307_ctrl_transformed():
+    assert "ed!" in tag("red")
+
+def test_t307_ctrl_multi_subject():
+    assert "re" in tag("red")
+    assert tag("blue") == "blue!"
+
+def test_t307_unknown_helper():
+    out = tag("red")
+    assert "re" in out
+    unknown_check(out)
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T301", "T306", "T307"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 10 {
+		t.Fatalf("expected 10 discovered tests, got %d", r.Run.Tests)
+	}
+
+	type wantHit struct {
+		rule  string
+		wType string
+		wVal  string
+		line  int
+	}
+	expectedHits := map[string]wantHit{
+		"test_t306_pos": {"T306", "text", "", 5},
+		"test_t301_pos": {"T301", "text", "red", 18},
+		"test_t307_pos": {"T307", "text", "red", 27},
+	}
+	seen := map[string]int{}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			want, ok := expectedHits[g.Test]
+			if !ok || f.Rule.ID != want.rule {
+				t.Fatalf("unexpected finding %s on %s: %+v", f.Rule.ID, g.Test, f)
+			}
+			if f.Witness == nil || f.Witness.Type != want.wType || f.Witness.Value != want.wVal {
+				t.Fatalf("%s (%s): got witness %+v, want {%s %q}", g.Test, f.Rule.ID, f.Witness, want.wType, want.wVal)
+			}
+			if f.Span.Path != "test_scalar_admits.py" || f.Span.Line != want.line {
+				t.Fatalf("%s (%s): got span %s:%d, want test_scalar_admits.py:%d", g.Test, f.Rule.ID, f.Span.Path, f.Span.Line, want.line)
+			}
+			seen[g.Test]++
+		}
+	}
+	for name := range expectedHits {
+		if seen[name] != 1 {
+			t.Fatalf("expected exactly 1 finding for %s, got %d", name, seen[name])
+		}
+	}
+
+	checks := []struct {
+		rule string
+		test string
+		want query.Truth
+	}{
+		{"T306", "test_t306_pos", query.True},
+		{"T306", "test_t306_ctrl_exact", query.False},
+		{"T306", "test_t306_unknown_helper", query.Unknown},
+		{"T301", "test_t301_pos", query.True},
+		{"T301", "test_t301_ctrl_transformed", query.False},
+		{"T301", "test_t301_unknown_dynamic", query.Unknown},
+		{"T307", "test_t307_pos", query.True},
+		{"T307", "test_t307_ctrl_transformed", query.False},
+		{"T307", "test_t307_ctrl_multi_subject", query.False},
+		{"T307", "test_t307_unknown_helper", query.Unknown},
+	}
+	for _, tc := range checks {
+		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, tc.rule, "test_scalar_admits.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.rule, tc.test, err)
+		}
+		if len(why.Bindings) == 0 {
+			t.Fatalf("%s/%s: no bindings", tc.rule, tc.test)
+		}
+		got := why.Bindings[0].Truth
+		for _, b := range why.Bindings[1:] {
+			if b.Truth == query.True || (got == query.False && b.Truth == query.Unknown) {
+				got = b.Truth
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s/%s: got truth=%s (bindings=%+v), want %s", tc.rule, tc.test, got, why.Bindings, tc.want)
+		}
+	}
+}

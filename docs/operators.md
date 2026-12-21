@@ -48,12 +48,10 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `ObservationSubstitute(membership, duplicate, reversed, constant)`
 - `PairSubstitute(constant, swapped)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked)`
-- `ScalarSubstitute(argument, constant, empty, success)`
 - `UnknownExtent(call, variable, construct, declaration)`
 
 ## Native facts
 
-- `accepts(Test, Value, ScalarSubstitute)` — Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success). (unknown when: candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `accepts_comparison(Test, Check, ComparisonSubstitute)` — Comparison check still passes when both operands are missing/null. (unknown when: comparison operands cannot be replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

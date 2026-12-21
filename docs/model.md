@@ -126,7 +126,7 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 
 | Fact | Signature | Unknown & Definite-False Semantics |
 | --- | --- | --- |
-| `accepts` | `(Test, Value, ScalarSubstitute)` | For exhaustive finite modes (`argument` with `<=256` literal args, `success` on boolean results, `empty` via `emptyCandidate`), returns `true` if a candidate passes, definite `false` when every in-domain candidate is definitively rejected (or `success` on non-boolean result), and `unknown` if any candidate is non-literal, unavailable, unmodeled, or exceeds budget (`>4096` bytes). For non-exhaustive `constant`, returns `true` if a candidate passes and `unknown` otherwise. |
+| `admits` | `(Observation, CandidateKind)` | For exhaustive finite generators (`empty`, `zero`, `one`, `false`, `argument_echo` with `<=256` literal call arguments), returns `true` when a typed candidate passes every modeled check on an isolated observation, definite `false` when every in-domain candidate is definitively rejected, and `unknown` when the observation is not isolated, subject type is unresolved/incompatible, a check is unmodeled, or the candidate search is empty, non-exhaustive, or budget-bounded (`>4096` bytes). |
 | `accepts_observation` | `(Observation, ObservationSubstitute)` | `true` when substitute satisfies observation group; `unknown` otherwise |
 | `accepts_iteration` | `(Test, Loop)` | `true` when constant-iteration proof succeeds; `unknown` otherwise |
 | `accepts_sequence` | `(Test, Value)` | `true` when sequence replacement passes all checks; `unknown` otherwise |

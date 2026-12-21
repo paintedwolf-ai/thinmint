@@ -122,30 +122,6 @@
           "oneOf": [
             {
               "items": false,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "const": "accepts"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "argument",
-                    "constant",
-                    "empty",
-                    "success"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {

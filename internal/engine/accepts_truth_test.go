@@ -19,12 +19,12 @@ rules:
     severity: low
     claim: cannot_fail
     select:
-      from: test.subjects
-      as: item
+      from: test.observations
+      as: group
       where:
         not:
-          fact: [accepts, test, item, empty]
-    witness: source_span
+          fact: [admits, group, empty]
+    witness: typed_value
     risk: Test risk.
     advice: Test advice.
   - id: NegArg
@@ -33,12 +33,12 @@ rules:
     severity: low
     claim: cannot_fail
     select:
-      from: test.subjects
-      as: item
+      from: test.observations
+      as: group
       where:
         not:
-          fact: [accepts, test, item, argument]
-    witness: source_span
+          fact: [admits, group, argument_echo]
+    witness: typed_value
     risk: Test risk.
     advice: Test advice.
   - id: NegConst
@@ -47,12 +47,12 @@ rules:
     severity: low
     claim: cannot_fail
     select:
-      from: test.subjects
-      as: item
+      from: test.observations
+      as: group
       where:
         not:
-          fact: [accepts, test, item, constant]
-    witness: source_span
+          fact: [accepts_observation, group, constant]
+    witness: typed_value
     risk: Test risk.
     advice: Test advice.
 `
@@ -186,10 +186,10 @@ rules:
     severity: medium
     claim: admits
     select:
-      from: test.subjects
-      as: item
+      from: test.observations
+      as: group
       where:
-        fact: [accepts, test, item, empty]
+        fact: [admits, group, empty]
     witness: typed_value
     risk: Empty value satisfies modeled checks.
     advice: Assert non-empty content.

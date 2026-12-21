@@ -7,12 +7,13 @@ rules:
   severity: medium
   claim: admits
   select:
-    from: test.subjects
-    as: result
+    from: test.observations
+    as: group
     where:
       all:
-      - call: [value.exclusions_only, test, result]
-      - fact: [accepts, test, result, empty]
+      - call: [value.exclusions_only, test, group.result]
+      - fact: [isolated_result, group]
+      - fact: [admits, group, empty]
   witness: typed_value
   risk: All relevant exclusions still hold when the content disappears.
   advice: Check whether required content survives.

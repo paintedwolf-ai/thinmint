@@ -6,8 +6,8 @@ rules:
   severity: medium
   claim: admits
   select:
-    from: test.subjects
-    as: item
+    from: test.observations
+    as: group
     where:
       all:
       - exists:
@@ -21,7 +21,7 @@ rules:
             as: c
             where:
               call: [check.echo, c]
-      - call: [value.input, test, item]
+      - call: [observation.input, test, group]
   witness: typed_value
   risk: Returning a supplied argument passes.
   advice: Check selection or transformation.

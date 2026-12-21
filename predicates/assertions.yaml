@@ -60,16 +60,17 @@ predicates:
     - fact: [membership, c]
     - not:
         fact: [excludes, c]
-- name: value.input
-  params: [{t: Test}, {v: Value}]
+- name: observation.input
+  params: [{t: Test}, {group: Observation}]
   where:
     all:
-    - exists:
+    - every:
         from: t.checks
         as: c
         where:
-          fact: [same, c.subject, v]
-    - fact: [accepts, t, v, argument]
+          fact: [same, c.subject, group.result]
+    - fact: [isolated_result, group]
+    - fact: [admits, group, argument_echo]
 - name: path.any_bypass
   params: [{t: Test}]
   where:

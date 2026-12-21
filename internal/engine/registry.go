@@ -25,7 +25,6 @@ func Registry() query.Registry {
 		Choices: map[string][]string{
 			"ObservationKind":       {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
 			"ObservationSubstitute": {"membership", "duplicate", "reversed", "constant"},
-			"ScalarSubstitute":      {"argument", "constant", "empty", "success"},
 			"FamilySubstitute":      {"argument", "constant", "empty", "success"},
 			"PairSubstitute":        {"constant", "swapped"},
 			"EffectSubstitute":      {"omit_write"},
@@ -148,7 +147,6 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "same_shape same_setup same_slice same_expression same_operation distinct_inputs", "Case", "Case")
 
 	// Replay facts (static witness replay and alternative-answer simulation).
-	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
 	add(FactClassReplay, "accepts_observation", "Observation", "ObservationSubstitute")
 	add(FactClassReplay, "admits", "Observation", "CandidateKind")
 	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
@@ -345,7 +343,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("unknown_reaches", qUnknown, "value_flow", "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 
 	// What alternative answers pass
-	doc("accepts", qAlt, "checks", "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
 	doc("accepts_observation", qAlt, "checks", "All checks in the observation group still pass under the named substitute.", "observation checks cannot be lowered or replayed")
 	doc("admits", qAlt, "checks", "All modeled checks on the isolated observation accept a typed candidate from the named generator.", "observation is not isolated, subject type is unresolved or incompatible, a check is unmodeled, or the candidate search is non-exhaustive or empty")
 	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")

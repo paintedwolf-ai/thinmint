@@ -110,8 +110,8 @@ rules:
   severity: high
   claim: admits
   select:
-    from: test.subjects
-    as: item
+    from: test.observations
+    as: group
     where:
       all:
       - every:
@@ -119,7 +119,7 @@ rules:
           as: c
           where:
             call: [check.echo, c]
-      - call: [value.input, test, item]
+      - call: [observation.input, test, group]
   witness: typed_value
   risk: One supplied argument can pass unchanged.
   advice: Verify the required transformation.
