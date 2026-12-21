@@ -706,7 +706,7 @@ it("unresolvedLength",()=>{const value=render(1); expect(value).toEqual("ab")})`
 			"matcher.test.js": `it("toHaveLength",()=>{const value=render(1); expect(value).toHaveLength(2)})
 it("unresolvedLength",()=>{const value=render(1); expect(value.length).toBe(2)})`,
 		}
-		rep := scanRevisions(t, base, now, "T653", "T654")
+		rep := scanRevisions(t, base, now, "T501", "T654")
 		fired := map[string]map[string]bool{}
 		for _, g := range rep.Groups {
 			if fired[g.Test] == nil {
@@ -716,10 +716,10 @@ it("unresolvedLength",()=>{const value=render(1); expect(value.length).toBe(2)})
 				fired[g.Test][f.Rule.ID] = true
 			}
 		}
-		if !fired["toHaveLength"]["T653"] {
-			t.Errorf("toHaveLength expected T653 to fire, got %v", fired["toHaveLength"])
+		if !fired["toHaveLength"]["T501"] {
+			t.Errorf("toHaveLength expected T501 to fire, got %v", fired["toHaveLength"])
 		}
-		if fired["unresolvedLength"]["T653"] || fired["unresolvedLength"]["T654"] {
+		if fired["unresolvedLength"]["T501"] || fired["unresolvedLength"]["T654"] {
 			t.Errorf("unresolvedLength expected abstention, got %v", fired["unresolvedLength"])
 		}
 	})
