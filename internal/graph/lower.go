@@ -1080,7 +1080,7 @@ func isClosureScope(n *node) bool {
 	return false
 }
 
-func (b *builder) walkClosureParams(n *node, inner map[string]bool, add func(event)) {
+func (b *builder) walkClosureParams(n *node, inner, allowed map[string]bool, add func(event)) {
 	if n == nil {
 		return
 	}
@@ -1105,14 +1105,14 @@ func (b *builder) walkClosureParams(n *node, inner map[string]bool, add func(eve
 			addIdent(p)
 		case "assignment_pattern":
 			if def := field(p, "right"); def != nil {
-				b.walkCapturedWrites(def, inner, add)
+				b.walkCapturedWrites(def, inner, allowed, add)
 			}
 			walkParam(field(p, "left"))
 		case "parameter", "required_parameter", "optional_parameter", "typed_parameter", "default_parameter", "simple_parameter", "parameter_declaration", "implicit_parameter":
 			if def := field(p, "value"); def != nil {
-				b.walkCapturedWrites(def, inner, add)
+				b.walkCapturedWrites(def, inner, allowed, add)
 			} else if def := field(p, "default_value"); def != nil {
-				b.walkCapturedWrites(def, inner, add)
+				b.walkCapturedWrites(def, inner, allowed, add)
 			}
 			if name := field(p, "name"); name != nil {
 				addIdent(name)
@@ -1152,6 +1152,28 @@ func (b *builder) walkClosureParams(n *node, inner map[string]bool, add func(eve
 	}
 }
 
+func (b *builder) phpByRefCaptures(fn *node, outerAllowed map[string]bool) map[string]bool {
+	allowed := map[string]bool{}
+	for _, ch := range children(fn) {
+		if kind(ch) != "anonymous_function_use_clause" {
+			continue
+		}
+		for _, uc := range children(ch) {
+			if kind(uc) != "by_ref" {
+				continue
+			}
+			for _, vc := range children(uc) {
+				if kind(vc) == "variable_name" {
+					if name := b.text(vc); name != "" && (outerAllowed == nil || outerAllowed[name]) {
+						allowed[name] = true
+					}
+				}
+			}
+		}
+	}
+	return allowed
+}
+
 func (b *builder) collectDeclNames(n *node, dst map[string]bool) {
 	l := field(n, "left")
 	if l == nil {
@@ -1187,10 +1209,10 @@ func (b *builder) collectDeclNames(n *node, dst map[string]bool) {
 }
 
 func (b *builder) invalidateCapturedWrites(root *node, add func(event)) {
-	b.walkCapturedWrites(root, nil, add)
+	b.walkCapturedWrites(root, nil, nil, add)
 }
 
-func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func(event)) {
+func (b *builder) walkCapturedWrites(n *node, shadowed, allowed map[string]bool, add func(event)) {
 	if n == nil {
 		return
 	}
@@ -1199,20 +1221,29 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func
 		if inner == nil {
 			inner = map[string]bool{}
 		}
-		b.walkClosureParams(n, inner, add)
+		b.walkClosureParams(n, inner, allowed, add)
+		bodyAllowed := allowed
+		if b.lang == "php" {
+			switch kind(n) {
+			case "anonymous_function":
+				bodyAllowed = b.phpByRefCaptures(n, allowed)
+			case "arrow_function":
+				bodyAllowed = map[string]bool{}
+			}
+		}
 		if body := field(n, "body"); body != nil {
-			b.walkCapturedWrites(body, inner, add)
+			b.walkCapturedWrites(body, inner, bodyAllowed, add)
 			return
 		}
 		for _, ch := range children(n) {
 			switch kind(ch) {
-			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
+			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "anonymous_function_use_clause":
 				continue
 			}
 			if p := field(n, "parameter"); p != nil && ch.Id() == p.Id() {
 				continue
 			}
-			b.walkCapturedWrites(ch, inner, add)
+			b.walkCapturedWrites(ch, inner, bodyAllowed, add)
 		}
 		return
 	}
@@ -1225,16 +1256,16 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func
 			inner = map[string]bool{}
 		}
 		for _, ch := range children(n) {
-			b.walkCapturedWrites(ch, inner, add)
+			b.walkCapturedWrites(ch, inner, allowed, add)
 		}
 		return
 	case "variable_declarator", "let_declaration", "const_item", "short_var_declaration", "var_spec", "init_declarator", "property_declaration":
 		if r := field(n, "value"); r != nil {
-			b.walkCapturedWrites(r, shadowed, add)
+			b.walkCapturedWrites(r, shadowed, allowed, add)
 		} else if r := field(n, "right"); r != nil {
-			b.walkCapturedWrites(r, shadowed, add)
+			b.walkCapturedWrites(r, shadowed, allowed, add)
 		} else if kind(n) == "variable_declarator" && n.NamedChildCount() >= 2 {
-			b.walkCapturedWrites(n.NamedChild(n.NamedChildCount()-1), shadowed, add)
+			b.walkCapturedWrites(n.NamedChild(n.NamedChildCount()-1), shadowed, allowed, add)
 		}
 		if shadowed != nil {
 			b.collectDeclNames(n, shadowed)
@@ -1242,30 +1273,34 @@ func (b *builder) walkCapturedWrites(n *node, shadowed map[string]bool, add func
 		return
 	case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
 		if n.NamedChildCount() > 0 {
-			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, add)
+			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, allowed, add)
 		}
 	case "postfix_unary_expression", "prefix_unary_expression":
 		if b.hasIncDecToken(n) && n.NamedChildCount() > 0 {
-			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, add)
+			b.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, allowed, add)
 		}
 	}
 	for _, ch := range children(n) {
-		b.walkCapturedWrites(ch, shadowed, add)
+		b.walkCapturedWrites(ch, shadowed, allowed, add)
 	}
 }
 
-func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed map[string]bool, add func(event)) {
+func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed, allowed map[string]bool, add func(event)) {
 	if lhs == nil {
 		return
 	}
 	t := b.term(lhs, 0)
-	if shadowed != nil {
-		if t.kind == "id" && shadowed[t.raw] {
-			return
-		}
-		if t.receiver != "" && shadowed[t.receiver] {
-			return
-		}
+	rootName := ""
+	if t.kind == "id" {
+		rootName = t.raw
+	} else if t.receiver != "" {
+		rootName = t.receiver
+	}
+	if shadowed != nil && rootName != "" && shadowed[rootName] {
+		return
+	}
+	if allowed != nil && !allowed[rootName] {
+		return
 	}
 	add(event{op: "invalidate", args: []term{t}})
 }
@@ -1273,7 +1308,7 @@ func (b *builder) emitInvalidateIfUnshadowed(lhs *node, shadowed map[string]bool
 func (b *builder) invalidateClosureWrites(call *node, add func(event)) {
 	traverse(call, func(c *node) bool {
 		if isClosureScope(c) {
-			b.walkCapturedWrites(c, nil, add)
+			b.walkCapturedWrites(c, nil, nil, add)
 			return false
 		}
 		return true

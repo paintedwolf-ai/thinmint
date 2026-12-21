@@ -853,9 +853,42 @@ test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
   expect(count).toBe(0);
 });
 `
+	phpSrc := `<?php
+use PHPUnit\Framework\TestCase;
+
+final class PhpClosureCaptureTest extends TestCase {
+    public function testLocalClosureVarKeepsOuterStable(): void {
+        $x = 0;
+        register(function () {
+            $x++;
+        });
+        $this->assertSame(0, $x);
+        $this->assertSame(0, $x);
+    }
+
+    public function testByValueUseKeepsOuterStable(): void {
+        $x = 0;
+        register(function () use ($x) {
+            $x++;
+        });
+        $this->assertSame(0, $x);
+        $this->assertSame(0, $x);
+    }
+
+    public function testByRefUseWithholdsOuterPair(): void {
+        $x = 0;
+        register(function () use (&$x) {
+            $x++;
+        });
+        $this->assertSame(0, $x);
+        $this->assertSame(0, $x);
+    }
+}
+`
 	initFactTestRepo(t, map[string]string{
-		"CapturedStateTests.cs": csSrc,
-		"ambiguity.test.tsx":    tsAmbiguous,
+		"CapturedStateTests.cs":     csSrc,
+		"ambiguity.test.tsx":        tsAmbiguous,
+		"PhpClosureCaptureTest.php": phpSrc,
 	})
 
 	plan, err := compile("", false)
@@ -880,6 +913,9 @@ test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
 		"ambiguity.test.tsx::default_param_read_keeps_outer_stable",
 		"ambiguity.test.tsx::loop_local_shadow_does_not_hide_trailing_outer_write",
 		"ambiguity.test.tsx::loop_local_shadow_without_trailing_write_keeps_outer_stable",
+		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testLocalClosureVarKeepsOuterStable",
+		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueUseKeepsOuterStable",
+		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByRefUseWithholdsOuterPair",
 	}
 	if rep.Run.Tests != len(wantTests) {
 		t.Fatalf("expected exactly %d test declarations discovered, got %d", len(wantTests), rep.Run.Tests)
@@ -945,5 +981,14 @@ test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
 	}
 	if !hasRule("loop_local_shadow_without_trailing_write_keeps_outer_stable", "T631") {
 		t.Fatalf("expected T631 when only a loop-local binding is mutated inside the callback; groups=%+v", rep.Groups)
+	}
+	if !hasRule("testLocalClosureVarKeepsOuterStable", "T631") {
+		t.Fatalf("expected T631 when PHP anonymous_function writes an uncaptured local $x; groups=%+v", rep.Groups)
+	}
+	if !hasRule("testByValueUseKeepsOuterStable", "T631") {
+		t.Fatalf("expected T631 when PHP anonymous_function captures $x by value; groups=%+v", rep.Groups)
+	}
+	if hasRule("testByRefUseWithholdsOuterPair", "T631") {
+		t.Fatalf("T631 must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
 	}
 }
