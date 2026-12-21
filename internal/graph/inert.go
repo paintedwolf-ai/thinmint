@@ -35,7 +35,14 @@ func allOutputEvents(events []event) bool {
 	return true
 }
 
-func (b *builder) comparisonOperands(n *node) ([]term, bool) {
+// inertLowerer lowers discarded comparisons, uncompleted check builders, and
+// short-circuit failure expressions into inert or failure check events.
+type inertLowerer struct {
+	b *builder
+}
+
+func (il inertLowerer) comparisonOperands(n *node) ([]term, bool) {
+	b := il.b
 	for kind(n) == "parenthesized_expression" || kind(n) == "parenthesized_statements" {
 		n = n.NamedChild(0)
 	}
@@ -77,7 +84,8 @@ func (b *builder) comparisonOperands(n *node) ([]term, bool) {
 // framework builder wraps an active check (such as expect(expect(x).toBe(false))),
 // it preserves all lowered argument events (inner active checks and any
 // additional arguments/effects) instead of reporting the outer expression as inert.
-func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+	b := il.b
 	if !u.test || b.inExpectedFailure || n == nil {
 		return nil, false
 	}
@@ -88,7 +96,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 	if expr == nil {
 		return nil, false
 	}
-	if args := b.boundUncompletedBuilderArgs(expr); len(args) > 0 {
+	if args := il.boundUncompletedBuilderArgs(expr); len(args) > 0 {
 		var allInner []event
 		for _, arg := range args {
 			allInner = append(allInner, b.block(u, arg, depth+1)...)
@@ -97,7 +105,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 			return allInner, true
 		}
 	}
-	if ev, ok := b.inertExpression(u, expr); ok {
+	if ev, ok := il.inertExpression(u, expr); ok {
 		return []event{ev}, true
 	}
 	return nil, false
@@ -118,7 +126,8 @@ func hasActiveCheck(evs []event) bool {
 // boundUncompletedBuilderArgs returns the argument nodes when n is a resolved,
 // unshadowed framework check builder with no completed matcher (or an uncalled
 // web matcher on a bound expect). User-defined or shadowed calls return nil.
-func (b *builder) boundUncompletedBuilderArgs(n *node) []*node {
+func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
+	b := il.b
 	switch kind(n) {
 	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
 		// JS/TS/TSX bare expect(x) resolved via web bindings (checks imports/shadowing).
@@ -213,7 +222,8 @@ func (b *builder) boundUncompletedBuilderArgs(n *node) []*node {
 // inertExpression returns an inert check event when an expression statement
 // evaluates a comparison or uncompleted check builder whose outcome cannot
 // fail the test.
-func (b *builder) inertExpression(u *unit, n *node) (event, bool) {
+func (il inertLowerer) inertExpression(u *unit, n *node) (event, bool) {
+	b := il.b
 	if !u.test || b.inExpectedFailure || n == nil {
 		return event{}, false
 	}
@@ -224,29 +234,30 @@ func (b *builder) inertExpression(u *unit, n *node) (event, bool) {
 	if expr == nil {
 		return event{}, false
 	}
-	if ev, ok := b.shortCircuitFailure(u, expr); ok {
+	if ev, ok := il.shortCircuitFailure(u, expr); ok {
 		return ev, true
 	}
-	if args, ok := b.comparisonOperands(expr); ok {
+	if args, ok := il.comparisonOperands(expr); ok {
 		return event{at: b.span(expr), op: "check", name: "inert", variant: "discarded", expr: b.text(expr), args: args}, true
 	}
 	switch kind(expr) {
 	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
-		if ev, ok := b.inertComparisonCall(expr); ok {
+		if ev, ok := il.inertComparisonCall(expr); ok {
 			return ev, true
 		}
-		if ev, ok := b.inertUncompletedBuilder(expr); ok {
+		if ev, ok := il.inertUncompletedBuilder(expr); ok {
 			return ev, true
 		}
 	case "member_expression":
-		if ev, ok := b.inertUncalledWebMatcher(expr); ok {
+		if ev, ok := il.inertUncalledWebMatcher(expr); ok {
 			return ev, true
 		}
 	}
 	return event{}, false
 }
 
-func (b *builder) inertComparisonCall(n *node) (event, bool) {
+func (il inertLowerer) inertComparisonCall(n *node) (event, bool) {
+	b := il.b
 	v := b.term(n, 0)
 	if v.kind != "call" {
 		return event{}, false
@@ -263,14 +274,16 @@ func (b *builder) inertComparisonCall(n *node) (event, bool) {
 	return event{}, false
 }
 
-func (b *builder) inertUncompletedBuilder(n *node) (event, bool) {
-	if args := b.boundUncompletedBuilderArgs(n); len(args) >= 1 {
+func (il inertLowerer) inertUncompletedBuilder(n *node) (event, bool) {
+	b := il.b
+	if args := il.boundUncompletedBuilderArgs(n); len(args) >= 1 {
 		return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
 	}
 	return event{}, false
 }
 
-func (b *builder) inertUncalledWebMatcher(n *node) (event, bool) {
+func (il inertLowerer) inertUncalledWebMatcher(n *node) (event, bool) {
+	b := il.b
 	if b.bindings == nil || b.bindings.web == nil {
 		return event{}, false
 	}
@@ -304,7 +317,8 @@ func (b *builder) inertUncalledWebMatcher(n *node) (event, bool) {
 	return event{}, false
 }
 
-func (b *builder) shortCircuitFailure(u *unit, expr *node) (event, bool) {
+func (il inertLowerer) shortCircuitFailure(u *unit, expr *node) (event, bool) {
+	b := il.b
 	if expr == nil {
 		return event{}, false
 	}
@@ -337,19 +351,20 @@ func (b *builder) shortCircuitFailure(u *unit, expr *node) (event, bool) {
 	if left == nil || right == nil || (op != "or" && op != "||" && op != "?:") {
 		return event{}, false
 	}
-	if b.isShortCircuitFailureCall(u, right) {
+	if il.isShortCircuitFailureCall(u, right) {
 		ev := b.predicate(left, false)
 		ev.at = b.span(expr)
 		ev.expr = b.text(expr)
 		return ev, true
 	}
-	if args, ok := b.comparisonOperands(left); ok {
+	if args, ok := il.comparisonOperands(left); ok {
 		return event{at: b.span(expr), op: "check", name: "inert", variant: "discarded", expr: b.text(expr), args: args}, true
 	}
 	return event{}, false
 }
 
-func (b *builder) isShortCircuitFailureCall(u *unit, n *node) bool {
+func (il inertLowerer) isShortCircuitFailureCall(u *unit, n *node) bool {
+	b := il.b
 	if n == nil {
 		return false
 	}

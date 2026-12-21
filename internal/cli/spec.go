@@ -29,6 +29,9 @@ var CommonFlags = []FlagSpec{
 	{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"},
 	{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"},
 	{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
+	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
+	{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"},
 	{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"},
 	{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"},
 	{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"},
@@ -53,8 +56,14 @@ var Commands = []CommandSpec{
 	},
 	{
 		Name:     "explain",
-		Synopsis: "thinmint explain [options] FINDING_ID",
+		Synopsis: "thinmint explain [options] (FINDING_ID | --rule ID PATH::TEST)",
 		Formats:  ScanFormats,
+		Flags:    CommonFlags,
+	},
+	{
+		Name:     "facts",
+		Synopsis: "thinmint facts [options] PATH::TEST",
+		Formats:  []string{"text", "json"},
 		Flags:    CommonFlags,
 	},
 	{
