@@ -890,7 +890,7 @@ func (f *frame) run(events []event) {
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
-			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys})
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)

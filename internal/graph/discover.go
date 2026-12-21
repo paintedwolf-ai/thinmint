@@ -69,22 +69,23 @@ type builder struct {
 	goPackages           map[string]string
 	wrappers             map[string]rustForward
 	source
-	tests              bool
-	scope              string
-	result             []unit
-	shadow             map[string]bool
-	count              int
-	inKnownSetupHook   bool
-	inExpectedFailure  bool
-	usedLocals         map[string]bool
-	goSyncScope        map[string]goSyncBinding
-	goSyncReassigned   map[string]bool
-	goChanInfo         map[uintptr]*goChanUseInfo
-	goSyncNextID       int
-	webAsyncFuncs      map[string]bool
-	webShadowedGlobals map[string]bool
-	webPromiseVars     map[string]bool
-	webReassigned      map[string]bool
+	tests               bool
+	scope               string
+	result              []unit
+	shadow              map[string]bool
+	count               int
+	inKnownSetupHook    bool
+	inExpectedFailure   bool
+	usedLocals          map[string]bool
+	goSyncScope         map[string]goSyncBinding
+	goSyncReassigned    map[string]bool
+	goChanInfo          map[uintptr]*goChanUseInfo
+	goChanAuditExceeded bool
+	goSyncNextID        int
+	webAsyncFuncs       map[string]bool
+	webShadowedGlobals  map[string]bool
+	webPromiseVars      map[string]bool
+	webReassigned       map[string]bool
 }
 
 func (s source) discover(root *node) []unit {
@@ -175,18 +176,19 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevWebProm, prevWebReassigned, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.webPromiseVars, b.webReassigned, b.count
+	prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevGoChanEx, prevWebProm, prevWebReassigned, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.goChanAuditExceeded, b.webPromiseVars, b.webReassigned, b.count
 	b.count = 0
 	if test {
 		b.usedLocals = b.usedLocalNames(body)
 		if b.lang == "go" {
 			b.goSyncScope = map[string]goSyncBinding{}
 			b.goSyncReassigned = map[string]bool{}
-			b.goChanInfo = b.goAuditChanUses(body)
+			b.goChanInfo, b.goChanAuditExceeded = b.goAuditChanUses(body)
 		} else {
 			b.goSyncScope = nil
 			b.goSyncReassigned = nil
 			b.goChanInfo = nil
+			b.goChanAuditExceeded = false
 		}
 		if b.bindings != nil && b.bindings.web != nil {
 			b.webPromiseVars = map[string]bool{}
@@ -200,6 +202,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.goSyncScope = nil
 		b.goSyncReassigned = nil
 		b.goChanInfo = nil
+		b.goChanAuditExceeded = false
 		b.webPromiseVars = nil
 		b.webReassigned = nil
 	}
@@ -329,7 +332,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.webPromiseVars, b.webReassigned, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevWebProm, prevWebReassigned, count
+	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goChanInfo, b.goChanAuditExceeded, b.webPromiseVars, b.webReassigned, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoChanInfo, prevGoChanEx, prevWebProm, prevWebReassigned, count
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

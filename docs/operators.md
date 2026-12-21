@@ -160,7 +160,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_view(Value, Value)` — Both values represent the same projection or view of an underlying value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `scalar_projection(Operation, Value)` — Value is a scalar projection of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `settled(Region)` — Detached region is explicitly awaited, joined, or settled before the test exits. (unknown when: never) [surfaces: go, js, ts, tsx]
+- `settled(Region)` — Detached region is explicitly awaited, joined, or settled before the test exits. (unknown when: channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles) [surfaces: go, js, ts, tsx]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `strict_subset(Case, Case)` — First case's accepted answer set is a strict subset of the second case's. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]

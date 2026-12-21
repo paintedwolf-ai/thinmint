@@ -100,6 +100,7 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
 		b.flag(&x.hasMsg, write)
+		b.flag(&x.settledUnknown, write)
 		if x.hasMsg {
 			ms := []term{x.msg}
 			b.terms(&ms, path, write)

@@ -26,9 +26,9 @@ const goChanAuditNodeLimit = 4096
 // uses (its own declaration, direct send, direct close, direct receive). Any
 // other reference (aliasing, call argument, composite element, etc.) or budget
 // exhaustion marks that channel binding explicitly unknown.
-func (b *builder) goAuditChanUses(body *node) map[uintptr]*goChanUseInfo {
+func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool) {
 	if body == nil {
-		return nil
+		return nil, false
 	}
 	infos := map[uintptr]*goChanUseInfo{}
 	visited := 0
@@ -194,7 +194,7 @@ func (b *builder) goAuditChanUses(body *node) map[uintptr]*goChanUseInfo {
 			info.unknown = true
 		}
 	}
-	return infos
+	return infos, exceeded
 }
 
 // indexWebPromises records only direct top-level async function declarations
@@ -600,25 +600,34 @@ func (b *builder) goSettleKeysFromDecl(n *node) []string {
 	return keys
 }
 
-// goStatementSignalKey returns the proven completion signal key for a single
-// straight-line statement (or deferred call) inside a goroutine body.
-func (b *builder) goStatementSignalKey(stmt *node, shadowed map[string]bool) string {
+// goStatementSignal returns the proven completion signal key (if any) and
+// whether the signal references an uncertain/aliased channel binding.
+func (b *builder) goStatementSignal(stmt *node, shadowed map[string]bool) (string, bool) {
 	if stmt == nil {
-		return ""
+		return "", false
 	}
 	if kind(stmt) == "expression_statement" && stmt.NamedChildCount() == 1 {
 		stmt = stmt.NamedChild(0)
+	}
+	checkChan := func(name string) (string, bool) {
+		if shadowed[name] {
+			return "", false
+		}
+		bind, ok := b.goSyncScope[name]
+		if !ok || bind.kind != "chan" {
+			return "", false
+		}
+		info := b.goChanInfo[bind.declID]
+		if info == nil || info.unknown {
+			return "", true
+		}
+		return fmt.Sprintf("chan:%d", bind.id), false
 	}
 	switch kind(stmt) {
 	case "send_statement":
 		ch := field(stmt, "channel")
 		if kind(ch) == "identifier" {
-			name := b.text(ch)
-			if !shadowed[name] {
-				if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
-					return fmt.Sprintf("chan:%d", bind.id)
-				}
-			}
+			return checkChan(b.text(ch))
 		}
 	case "call_expression":
 		fn := field(stmt, "function")
@@ -630,22 +639,17 @@ func (b *builder) goStatementSignalKey(stmt *node, shadowed map[string]bool) str
 				name := b.text(op)
 				if !shadowed[name] {
 					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "waitgroup" && bind.added {
-						return fmt.Sprintf("waitgroup:%d", bind.id)
+						return fmt.Sprintf("waitgroup:%d", bind.id), false
 					}
 				}
 			}
 		case "identifier":
 			if b.text(fn) == "close" && !shadowed["close"] && len(args) == 1 && kind(args[0]) == "identifier" {
-				name := b.text(args[0])
-				if !shadowed[name] {
-					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "chan" {
-						return fmt.Sprintf("chan:%d", bind.id)
-					}
-				}
+				return checkChan(b.text(args[0]))
 			}
 		}
 	}
-	return ""
+	return "", false
 }
 
 func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool) {
@@ -675,7 +679,9 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	}
 
 	var deferKeys []string
+	deferUnknown := b.goChanAuditExceeded
 	directSignal := make([]string, len(stmts))
+	directUnknown := make([]bool, len(stmts))
 	for i, stmt := range stmts {
 		switch kind(stmt) {
 		case "short_var_declaration":
@@ -696,12 +702,16 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 			}
 		case "defer_statement":
 			if stmt.NamedChildCount() == 1 {
-				if k := b.goStatementSignalKey(stmt.NamedChild(0), shadowed); k != "" && !slices.Contains(deferKeys, k) {
+				k, unk := b.goStatementSignal(stmt.NamedChild(0), shadowed)
+				if unk {
+					deferUnknown = true
+				}
+				if k != "" && !slices.Contains(deferKeys, k) {
 					deferKeys = append(deferKeys, k)
 				}
 			}
 		default:
-			directSignal[i] = b.goStatementSignalKey(stmt, shadowed)
+			directSignal[i], directUnknown[i] = b.goStatementSignal(stmt, shadowed)
 		}
 	}
 
@@ -718,19 +728,24 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 		}()
 	}
 	type segment struct {
-		events []event
-		keys   []string
+		events  []event
+		keys    []string
+		unknown bool
 	}
 	var segments []segment
 	var cur []event
-	keysAfter := func(idx int) []string {
+	keysAfter := func(idx int) ([]string, bool) {
 		keys := slices.Clone(deferKeys)
+		unk := deferUnknown
 		for j := idx + 1; j < len(directSignal); j++ {
+			if directUnknown[j] {
+				unk = true
+			}
 			if directSignal[j] != "" && !slices.Contains(keys, directSignal[j]) {
 				keys = append(keys, directSignal[j])
 			}
 		}
-		return keys
+		return keys, unk
 	}
 	hasAnyChecks := false
 	for i, stmt := range stmts {
@@ -739,13 +754,14 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 			hasAnyChecks = true
 		}
 		cur = append(cur, ev...)
-		if directSignal[i] != "" && hasAnyCheckEvent(cur) {
-			segments = append(segments, segment{events: cur, keys: keysAfter(i - 1)})
+		if (directSignal[i] != "" || directUnknown[i]) && hasAnyCheckEvent(cur) {
+			keys, unk := keysAfter(i - 1)
+			segments = append(segments, segment{events: cur, keys: keys, unknown: unk})
 			cur = nil
 		}
 	}
 	if len(cur) > 0 && hasAnyCheckEvent(cur) {
-		segments = append(segments, segment{events: cur, keys: slices.Clone(deferKeys)})
+		segments = append(segments, segment{events: cur, keys: slices.Clone(deferKeys), unknown: deferUnknown})
 	}
 	if !hasAnyChecks || len(segments) == 0 {
 		return nil, false
@@ -753,12 +769,13 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	out := make([]event, 0, len(segments))
 	for _, seg := range segments {
 		out = append(out, event{
-			op:         "region",
-			expr:       "detached",
-			variant:    "goroutine",
-			at:         b.span(n),
-			body:       seg.events,
-			settleKeys: seg.keys,
+			op:             "region",
+			expr:           "detached",
+			variant:        "goroutine",
+			at:             b.span(n),
+			body:           seg.events,
+			settleKeys:     seg.keys,
+			settledUnknown: seg.unknown,
 		})
 	}
 	return out, true

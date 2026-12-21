@@ -34,3 +34,81 @@ func TestReviewRespectsEvaluatedIdentity(t *testing.T) {
 		t.Fatalf("lost distinct proof: %+v", rows)
 	}
 }
+
+func TestSettledFactThreeValued(t *testing.T) {
+	w := &world{test: &graph.Test{}}
+	joined := &graph.Region{Kind: "detached", Settled: true}
+	unsettled := &graph.Region{Kind: "detached", Settled: false}
+	uncertain := &graph.Region{Kind: "detached", Settled: false, SettledUnknown: true}
+
+	if got := w.Fact("settled", joined); got != query.True {
+		t.Fatalf("settled(joined) = %v, want True", got)
+	}
+	if got := w.Fact("settled", unsettled); got != query.False {
+		t.Fatalf("settled(unsettled) = %v, want False", got)
+	}
+	if got := w.Fact("settled", uncertain); got != query.Unknown {
+		t.Fatalf("settled(uncertain) = %v, want Unknown", got)
+	}
+
+	plan, err := query.Compile(Registry(), []query.Document{{
+		Path: "settled_probe.yaml",
+		Data: []byte(`rules:
+- id: P_POS
+  title: settled positive
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.regions
+    as: r
+    where:
+      fact: [settled, r]
+  witness: source_span
+  risk: probe
+  advice: probe
+- id: P_NEG
+  title: settled negated
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.regions
+    as: r
+    where:
+      not:
+        fact: [settled, r]
+  witness: source_span
+  risk: probe
+  advice: probe
+`),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evalOne := func(r *graph.Region) (pos, neg bool) {
+		gt := &graph.Test{Regions: []*graph.Region{r}}
+		w := &world{test: gt}
+		res := plan.Eval("test", map[string]any{"test": gt}, func(name string, args []any) query.Truth {
+			return w.Fact(name, args...)
+		})
+		for _, m := range res.Matches {
+			if m.Rule.ID == "P_POS" {
+				pos = true
+			}
+			if m.Rule.ID == "P_NEG" {
+				neg = true
+			}
+		}
+		return pos, neg
+	}
+	if pos, neg := evalOne(joined); !pos || neg {
+		t.Fatalf("joined: pos=%v neg=%v, want true/false", pos, neg)
+	}
+	if pos, neg := evalOne(unsettled); pos || !neg {
+		t.Fatalf("unsettled: pos=%v neg=%v, want false/true", pos, neg)
+	}
+	if pos, neg := evalOne(uncertain); pos || neg {
+		t.Fatalf("uncertain: pos=%v neg=%v, want false/false (abstain under both polarities)", pos, neg)
+	}
+}

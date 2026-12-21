@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"strings"
 	"testing"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -312,13 +313,25 @@ func TestChecklessSenderGoroutineCompetes(t *testing.T) {
 	<-done
 }
 
-func TestAliasedChannelDoesNotSettle(t *testing.T) {
+func TestAliasedChannelJoinAbstains(t *testing.T) {
+	ch := make(chan int)
+	alias := ch
+	go func() {
+		if f(1) != 3 {
+			t.Errorf("aliased join")
+		}
+		ch <- 1
+	}()
+	<-alias
+}
+
+func TestAliasedChannelPreloadedAbstains(t *testing.T) {
 	ch := make(chan int, 1)
 	alias := ch
 	alias <- 1
 	go func() {
 		if f(1) != 3 {
-			t.Errorf("aliased")
+			t.Errorf("aliased preloaded")
 		}
 		ch <- 2
 	}()
@@ -354,12 +367,49 @@ func TestAliasedChannelDoesNotSettle(t *testing.T) {
 		"TestBlockLocalChannelDoesNotJoinOuter",
 		"TestPreloadedBufferedChannelDoesNotSettle",
 		"TestChecklessSenderGoroutineCompetes",
-		"TestAliasedChannelDoesNotSettle",
 	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || !u.IsUnsettled(u.Checks[0]) {
 			t.Fatalf("%s: expected check to remain unsettled, got %+v", name, u)
 		}
+	}
+	for _, name := range []string{
+		"TestAliasedChannelJoinAbstains",
+		"TestAliasedChannelPreloadedAbstains",
+	} {
+		u := goByName[name]
+		if u == nil || len(u.Checks) != 1 || u.IsUnsettled(u.Checks[0]) {
+			t.Fatalf("%s: expected uncertain settlement to abstain, got %+v", name, u)
+		}
+		hasUnknownRegion := false
+		for _, r := range u.Regions {
+			if r.Kind == "detached" && !r.Settled && r.SettledUnknown {
+				hasUnknownRegion = true
+			}
+		}
+		if !hasUnknownRegion {
+			t.Fatalf("%s: expected detached region with SettledUnknown=true, got %+v", name, u.Regions)
+		}
+	}
+	// Audit-budget exhaustion on a valid direct join must also abstain (SettledUnknown=true).
+	var pad strings.Builder
+	pad.WriteString("package p\nimport \"testing\"\nfunc TestBudgetExhaustedJoinAbstains(t *testing.T) {\n")
+	for i := 0; i < 1200; i++ {
+		pad.WriteString("\t_ = 1 + 2\n")
+	}
+	pad.WriteString("\tdone := make(chan struct{})\n\tgo func() {\n\t\tif f(1) != 3 {\n\t\t\tt.Errorf(\"budget\")\n\t\t}\n\t\tclose(done)\n\t}()\n\t<-done\n}\n")
+	budgetTests := withTables(t, fw.Builtin(), map[string]string{"budget_test.go": pad.String()})
+	if len(budgetTests) != 1 || len(budgetTests[0].Checks) != 1 || budgetTests[0].IsUnsettled(budgetTests[0].Checks[0]) {
+		t.Fatalf("TestBudgetExhaustedJoinAbstains: expected budget exhaustion to abstain, got %+v", budgetTests)
+	}
+	budgetUnknown := false
+	for _, r := range budgetTests[0].Regions {
+		if r.Kind == "detached" && !r.Settled && r.SettledUnknown {
+			budgetUnknown = true
+		}
+	}
+	if !budgetUnknown {
+		t.Fatalf("TestBudgetExhaustedJoinAbstains: expected SettledUnknown=true, got %+v", budgetTests[0].Regions)
 	}
 	shared := goByName["TestTwoProducersSharedChannelOneReceive"]
 	if shared == nil || len(shared.Checks) != 2 || !shared.IsUnsettled(shared.Checks[0]) || !shared.IsUnsettled(shared.Checks[1]) {

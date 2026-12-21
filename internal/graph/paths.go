@@ -10,21 +10,21 @@ import (
 // enumeration records a concrete path for each modeled transfer. A symbolic
 // iteration represents the first iteration only.
 type instruction struct {
-	at                   Span
-	op                   string
-	expr                 string
-	guard                *Value
-	check                *Check
-	operation            *Operation
-	loop                 *Loop
-	region               *Region
-	otherRegion          *Region
-	cleanupRegion        *Region
-	exitObj              *Exit
-	body, other, cleanup []instruction
-	settleKeys           []string
-	catches, unknown     bool
-	settled              bool
+	at                      Span
+	op                      string
+	expr                    string
+	guard                   *Value
+	check                   *Check
+	operation               *Operation
+	loop                    *Loop
+	region                  *Region
+	otherRegion             *Region
+	cleanupRegion           *Region
+	exitObj                 *Exit
+	body, other, cleanup    []instruction
+	settleKeys              []string
+	catches, unknown        bool
+	settled, settledUnknown bool
 }
 type route struct {
 	failed bool
@@ -376,7 +376,7 @@ func (t *Test) buildRegions(block []instruction) {
 				t.Regions = append(t.Regions, ef)
 				walk(ef, i.body, unconditional)
 			case "detached":
-				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, Parent: reg, Span: i.at, Order: order}
+				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, SettledUnknown: i.settledUnknown, Parent: reg, Span: i.at, Order: order}
 				order++
 				i.region = dt
 				t.Regions = append(t.Regions, dt)
