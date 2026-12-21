@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
@@ -926,6 +927,76 @@ def test_known_narrow():
 			})
 		}
 	})
+}
+
+func TestT626AboutCheckIndependentVsUnresolvedOperand(t *testing.T) {
+	// 1. Resolved competing operations that can genuinely throw, alongside an
+	// unrelated unknown on a separate binding -> T626 fires.
+	resolved := lossScan(t, nil, map[string]string{
+		"competing.test.ts": `import { expect, test } from "vitest";
+
+function stepA(x: number) {
+  if (x < 0) throw new Error("a");
+  return x;
+}
+function stepB(x: number) {
+  if (x < 0) throw new Error("b");
+  return x;
+}
+
+test("resolved competitors survive unrelated unknown", () => {
+  const unrelated = opaqueHelper();
+  expect(() => stepB(stepA(-1))).toThrow(Error);
+});
+`,
+	})
+	if !hasRule(resolved, "T626") {
+		t.Fatalf("expected T626 on resolved competing operations despite unrelated unknown, got groups=%+v", resolved.Groups)
+	}
+
+	// 2. Paired control: the same calls with the modeled unknown reaching an
+	// operand of the check itself -> T626 abstains as Unknown caused by unknown_reaches.
+	const unresolvedSrc = `import { expect, test } from "vitest";
+
+function stepA(x: number) {
+  if (x < 0) throw new Error("a");
+  return x;
+}
+function stepB(x: number) {
+  if (x < 0) throw new Error("b");
+  return x;
+}
+
+test("unknown reaching check operand abstains", () => {
+  opaqueMutate(Error);
+  expect(() => stepB(stepA(-1))).toThrow(Error);
+});
+`
+	unresolved := lossScan(t, nil, map[string]string{
+		"competing.test.ts": unresolvedSrc,
+	})
+	if hasRule(unresolved, "T626") {
+		t.Fatalf("expected T626 to abstain when unknown reaches check operand under about:check, got groups=%+v", unresolved.Groups)
+	}
+	repo := initIdentityRepo(t, map[string]string{
+		"competing.test.ts": unresolvedSrc,
+	})
+	orig, _ := os.Getwd()
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown reaching check operand abstains")
+	if err != nil {
+		t.Fatalf("ExplainRule(T626): %v", err)
+	}
+	if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Decisive == nil || why.Bindings[0].Decisive.Op != "unknown_reaches" {
+		t.Fatalf("expected single Unknown binding caused by unknown_reaches, got %+v", why.Bindings)
+	}
 }
 
 func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
