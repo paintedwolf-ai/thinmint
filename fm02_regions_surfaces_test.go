@@ -701,24 +701,23 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 	buildSingleGraphTest := func(t *testing.T, name string, files map[string]string) *graph.Test {
 		t.Helper()
-		dir := t.TempDir()
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		tracked := map[string]bool{}
 		for rel, content := range files {
-			full := filepath.Join(dir, rel)
-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			if err := idx.Add(rel, []byte(content)); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			tracked[rel] = true
 		}
-		res, err := graph.Analyze(dir, graph.Options{Frameworks: frameworks.Builtin()})
-		if err != nil {
-			t.Fatal(err)
+		lower := idx.Lowerer(tracked)
+		var tests []*graph.Test
+		for rel := range files {
+			tests = append(tests, lower(rel)...)
 		}
-		if len(res.Tests) != 1 {
-			t.Fatalf("%s: expected 1 graph test, got %d", name, len(res.Tests))
+		if len(tests) != 1 {
+			t.Fatalf("%s: expected 1 graph test, got %d", name, len(tests))
 		}
-		return res.Tests[0]
+		return tests[0]
 	}
 
 	// 1. Check nested in a branch within an uninvoked callback vs invoked & opaque controls.
