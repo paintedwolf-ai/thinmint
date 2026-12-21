@@ -1060,16 +1060,12 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "test_late.py"), []byte(src), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"test_late.py": src})
 		plan, err := compile("", false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		opts := engine.Options{
-			Paths:       []string{dir},
 			Severity:    "low",
 			Workers:     1,
 			Diagnostics: true,

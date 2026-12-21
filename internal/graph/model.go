@@ -37,7 +37,6 @@ type Test struct {
 	Exits                             []*Exit
 	Parameters                        []*Value
 	checkOrder                        map[*Check]int
-	checkRegion                       map[*Check]*Region
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -149,15 +148,10 @@ func (t *Test) EnclosingRegions(c *Check) []*Region {
 		return nil
 	}
 	var start *Region
-	if t.checkRegion != nil {
-		start = t.checkRegion[c]
-	}
-	if start == nil {
-		for _, r := range t.Regions {
-			if slices.Contains(r.Checks, c) {
-				start = r
-				break
-			}
+	for _, r := range t.Regions {
+		if slices.Contains(r.Checks, c) {
+			start = r
+			break
 		}
 	}
 	if start == nil {

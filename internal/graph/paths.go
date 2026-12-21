@@ -280,9 +280,6 @@ func (t *Test) buildRegions(block []instruction) {
 	if t.checkOrder == nil {
 		t.checkOrder = map[*Check]int{}
 	}
-	if t.checkRegion == nil {
-		t.checkRegion = map[*Check]*Region{}
-	}
 	root := &Region{Kind: "body", Span: t.Span, Order: order}
 	order++
 	t.Regions = append(t.Regions, root)
@@ -299,7 +296,6 @@ func (t *Test) buildRegions(block []instruction) {
 			case "check":
 				if i.check != nil {
 					t.checkOrder[i.check] = order
-					t.checkRegion[i.check] = reg
 					order++
 					reg.Checks = append(reg.Checks, i.check)
 				}
