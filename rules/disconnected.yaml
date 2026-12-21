@@ -53,3 +53,449 @@ rules:
             mid = step_a(1)
             got = step_b(mid)
             assert got == 4
+  - name: go_match
+    surface: go
+    expect: match
+    span: disc_test.go:4
+    witness_type: "effect_trace"
+    witness_value: "stepA(1)"
+    files:
+      prod.go: |
+        package demo
+        func stepA(x int) int { return x + 1 }
+        func stepB(x int) int { return x * 2 }
+      disc_test.go: |
+        package demo
+        import "testing"
+        func TestUnused(t *testing.T) {
+            _ = stepA(1)
+            got := stepB(2)
+            if got != 4 { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func stepA(x int) int { return x + 1 }
+        func stepB(x int) int { return x * 2 }
+      disc_test.go: |
+        package demo
+        import "testing"
+        func TestUsed(t *testing.T) {
+            mid := stepA(1)
+            got := stepB(mid)
+            if got != 4 { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: disc.test.js:3
+    witness_type: "effect_trace"
+    witness_value: "stepA(1)"
+    files:
+      prod.js: |
+        export function stepA(x) { return x + 1; }
+        export function stepB(x) { return x * 2; }
+      disc.test.js: |
+        import { stepA, stepB } from "./prod.js";
+        test("unused", () => {
+          const unused = stepA(1);
+          const got = stepB(2);
+          expect(got).toBe(4);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function stepA(x) { return x + 1; }
+        export function stepB(x) { return x * 2; }
+      disc.test.js: |
+        import { stepA, stepB } from "./prod.js";
+        test("used", () => {
+          const mid = stepA(1);
+          const got = stepB(mid);
+          expect(got).toBe(4);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: disc.test.ts:3
+    witness_type: "effect_trace"
+    witness_value: "stepA(1)"
+    files:
+      prod.ts: |
+        export function stepA(x: number): number { return x + 1; }
+        export function stepB(x: number): number { return x * 2; }
+      disc.test.ts: |
+        import { stepA, stepB } from "./prod";
+        test("unused", () => {
+          const unused = stepA(1);
+          const got = stepB(2);
+          expect(got).toBe(4);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function stepA(x: number): number { return x + 1; }
+        export function stepB(x: number): number { return x * 2; }
+      disc.test.ts: |
+        import { stepA, stepB } from "./prod";
+        test("used", () => {
+          const mid = stepA(1);
+          const got = stepB(mid);
+          expect(got).toBe(4);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: disc.test.tsx:3
+    witness_type: "effect_trace"
+    witness_value: "stepA(1)"
+    files:
+      prod.ts: |
+        export function stepA(x: number): number { return x + 1; }
+        export function stepB(x: number): number { return x * 2; }
+      disc.test.tsx: |
+        import { stepA, stepB } from "./prod";
+        test("unused", () => {
+          const unused = stepA(1);
+          const got = stepB(2);
+          expect(got).toBe(4);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function stepA(x: number): number { return x + 1; }
+        export function stepB(x: number): number { return x * 2; }
+      disc.test.tsx: |
+        import { stepA, stepB } from "./prod";
+        test("used", () => {
+          const mid = stepA(1);
+          const got = stepB(mid);
+          expect(got).toBe(4);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: disc.rs:5
+    witness_type: "effect_trace"
+    witness_value: "step_a(1)"
+    files:
+      disc.rs: |
+        fn step_a(x: i32) -> i32 { x + 1 }
+        fn step_b(x: i32) -> i32 { x * 2 }
+        #[test]
+        fn unused() {
+            let _unused = step_a(1);
+            let got = step_b(2);
+            assert_eq!(got, 4);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      disc.rs: |
+        fn step_a(x: i32) -> i32 { x + 1 }
+        fn step_b(x: i32) -> i32 { x * 2 }
+        #[test]
+        fn used() {
+            let mid = step_a(1);
+            let got = step_b(mid);
+            assert_eq!(got, 4);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: DiscTest.java:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.stepA(1)"
+    files:
+      Prod.java: |
+        class Prod {
+          static int stepA(int x) { return x + 1; }
+          static int stepB(int x) { return x * 2; }
+        }
+      DiscTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class DiscTest {
+          @Test void unused() {
+            int unused = Prod.stepA(1);
+            int got = Prod.stepB(2);
+            assertEquals(4, got);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int stepA(int x) { return x + 1; }
+          static int stepB(int x) { return x * 2; }
+        }
+      DiscTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class DiscTest {
+          @Test void used() {
+            int mid = Prod.stepA(1);
+            int got = Prod.stepB(mid);
+            assertEquals(4, got);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/DiscTest.kt:6
+    witness_type: "effect_trace"
+    witness_value: "Calc.stepA(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun stepA(x: Int): Int { return x + 1 }
+          fun stepB(x: Int): Int { return x * 2 }
+        }
+      src/test/kotlin/DiscTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class DiscTest {
+          @Test fun unused() {
+            val unused = Calc.stepA(1)
+            val got = Calc.stepB(2)
+            assertEquals(4, got)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun stepA(x: Int): Int { return x + 1 }
+          fun stepB(x: Int): Int { return x * 2 }
+        }
+      src/test/kotlin/DiscTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class DiscTest {
+          @Test fun used() {
+            val mid = Calc.stepA(1)
+            val got = Calc.stepB(mid)
+            assertEquals(4, got)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: DiscTests.cs:4
+    witness_type: "effect_trace"
+    witness_value: "Prod.StepA(1)"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int StepA(int x) { return x + 1; }
+          public static int StepB(int x) { return x * 2; }
+        }
+      DiscTests.cs: |
+        using Xunit;
+        public class DiscTests {
+          [Fact] public void Unused() {
+            int unused = Prod.StepA(1);
+            int got = Prod.StepB(2);
+            Assert.Equal(4, got);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int StepA(int x) { return x + 1; }
+          public static int StepB(int x) { return x * 2; }
+        }
+      DiscTests.cs: |
+        using Xunit;
+        public class DiscTests {
+          [Fact] public void Used() {
+            int mid = Prod.StepA(1);
+            int got = Prod.StepB(mid);
+            Assert.Equal(4, got);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: disc_spec.rb:4
+    witness_type: "effect_trace"
+    witness_value: "step_a(1)"
+    files:
+      prod.rb: |
+        def step_a(x)
+          x + 1
+        end
+        def step_b(x)
+          x * 2
+        end
+      disc_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'disc' do
+          it 'unused' do
+            unused = step_a(1)
+            got = step_b(2)
+            expect(got).to eq(4)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def step_a(x)
+          x + 1
+        end
+        def step_b(x)
+          x * 2
+        end
+      disc_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'disc' do
+          it 'used' do
+            mid = step_a(1)
+            got = step_b(mid)
+            expect(got).to eq(4)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/DiscTest.php:6
+    witness_type: "effect_trace"
+    witness_value: "Calc::stepA(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function stepA(int $x): int { return $x + 1; }
+          public static function stepB(int $x): int { return $x * 2; }
+        }
+      tests/DiscTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class DiscTest extends TestCase {
+          public function testUnused(): void {
+            $unused = Calc::stepA(1);
+            $got = Calc::stepB(2);
+            $this->assertEquals(4, $got);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function stepA(int $x): int { return $x + 1; }
+          public static function stepB(int $x): int { return $x * 2; }
+        }
+      tests/DiscTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class DiscTest extends TestCase {
+          public function testUsed(): void {
+            $mid = Calc::stepA(1);
+            $got = Calc::stepB($mid);
+            $this->assertEquals(4, $got);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/DiscTests.swift:5
+    witness_type: "effect_trace"
+    witness_value: "Calc.stepA(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func stepA(_ x: Int) -> Int { return x + 1 }
+          public static func stepB(_ x: Int) -> Int { return x * 2 }
+        }
+      Tests/ShopTests/DiscTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class DiscTests: XCTestCase {
+          func testUnused() {
+            let unused = Calc.stepA(1)
+            let got = Calc.stepB(2)
+            XCTAssertEqual(got, 4)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func stepA(_ x: Int) -> Int { return x + 1 }
+          public static func stepB(_ x: Int) -> Int { return x * 2 }
+        }
+      Tests/ShopTests/DiscTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class DiscTests: XCTestCase {
+          func testUsed() {
+            let mid = Calc.stepA(1)
+            let got = Calc.stepB(mid)
+            XCTAssertEqual(got, 4)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: disc_test.cc:4
+    witness_type: "effect_trace"
+    witness_value: "stepA(1)"
+    files:
+      prod.h: |
+        inline int stepA(int x) { return x + 1; }
+        inline int stepB(int x) { return x * 2; }
+      disc_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(DiscSuite, Unused) {
+          int unused = stepA(1);
+          int got = stepB(2);
+          EXPECT_EQ(got, 4);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int stepA(int x) { return x + 1; }
+        inline int stepB(int x) { return x * 2; }
+      disc_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(DiscSuite, Used) {
+          int mid = stepA(1);
+          int got = stepB(mid);
+          EXPECT_EQ(got, 4);
+        }
