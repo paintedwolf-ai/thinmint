@@ -469,69 +469,69 @@ rules:
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old: String = Prod.render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
     files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
-        import kotlin.test.assertEquals
+        import kotlin.test.assertNotNull
         class RenderTest {
           @Test fun renderCase() {
-            val value: String = Prod.render(1)
-            assertEquals(2, value.length)
+            val value: String = render(1)
+            assertNotNull(value)
           }
         }
   - name: kt_control
     surface: kt
     expect: clear
     before:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
-        import kotlin.test.assertEquals
+        import kotlin.test.assertNotNull
         class RenderTest {
           @Test fun renderCase() {
-            val value: String = Prod.render(1)
-            assertEquals(2, value.length)
+            val value: String = render(1)
+            assertNotNull(value)
           }
         }
     files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old: String = Prod.render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
@@ -539,95 +539,83 @@ rules:
     surface: kt
     expect: unknown
     before:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class RenderTest {
           @Test fun renderCase() {
-            val old: String = Prod.render(1)
+            val old: String = render(1)
             assertEquals("ab", old)
           }
         }
     files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun render(x: Int): String { return "ab" }
+      src/main/kotlin/Render.kt: |
+        package demo
+        fun render(x: Int): String {
+          return "ab"
         }
       src/test/kotlin/RenderTest.kt: |
-        package shop
+        package demo
         import kotlin.test.Test
-        import kotlin.test.assertEquals
+        import kotlin.test.assertNotNull
         class RenderTest {
           @Test fun renderCase() {
-            val value: String = Prod.render(2)
-            assertEquals(2, value.length)
+            val value: String = render(2)
+            assertNotNull(value)
           }
         }
   - name: cs_match
     surface: cs
     expect: match
-    span: RenderTests.cs:5
+    span: RenderTests.cs:6
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string old = Prod.Render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
     files:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string value = Prod.Render(1);
-            Assert.Equal(2, value.Length);
+            string value = render(1);
+            Assert.NotNull(value);
           }
         }
   - name: cs_control
     surface: cs
     expect: clear
     before:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string value = Prod.Render(1);
-            Assert.Equal(2, value.Length);
+            string value = render(1);
+            Assert.NotNull(value);
           }
         }
     files:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string old = Prod.Render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
@@ -635,29 +623,23 @@ rules:
     surface: cs
     expect: unknown
     before:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string old = Prod.Render(1);
+            string old = render(1);
             Assert.Equal("ab", old);
           }
         }
     files:
-      Prod.cs: |
-        public static class Prod {
-          public static string Render(int x) { return "ab"; }
-        }
       RenderTests.cs: |
         using Xunit;
         public class RenderTests {
+          static string render(int x) { return "ab"; }
           [Fact] public void RenderCase() {
-            string value = Prod.Render(2);
-            Assert.Equal(2, value.Length);
+            string value = render(2);
+            Assert.NotNull(value);
           }
         }
   - name: rb_match
@@ -825,61 +807,57 @@ rules:
   - name: swift_match
     surface: swift
     expect: match
-    span: RenderTests.swift:5
+    span: Tests/ShopTests/RenderTests.swift:6
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old: String = Prod.render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
     files:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value: String = Prod.render(1)
-            XCTAssertEqual(value.count, 2)
+            let value: String = render(1)
+            XCTAssertNotNil(value)
           }
         }
   - name: swift_control
     surface: swift
     expect: clear
     before:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value: String = Prod.render(1)
-            XCTAssertEqual(value.count, 2)
+            let value: String = render(1)
+            XCTAssertNotNil(value)
           }
         }
     files:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old: String = Prod.render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
@@ -887,29 +865,27 @@ rules:
     surface: swift
     expect: unknown
     before:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let old: String = Prod.render(1)
+            let old: String = render(1)
             XCTAssertEqual(old, "ab")
           }
         }
     files:
-      Prod.swift: |
-        enum Prod {
-          static func render(_ x: Int) -> String { return "ab" }
-        }
-      RenderTests.swift: |
+      Sources/Shop/Render.swift: |
+        func render(_ x: Int) -> String { return "ab" }
+      Tests/ShopTests/RenderTests.swift: |
         import XCTest
+        @testable import Shop
         final class RenderTests: XCTestCase {
           func testRender() {
-            let value: String = Prod.render(2)
-            XCTAssertEqual(value.count, 2)
+            let value: String = render(2)
+            XCTAssertNotNil(value)
           }
         }
   - name: cpp_match
