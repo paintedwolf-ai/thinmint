@@ -66,23 +66,79 @@ const (
 	ApproxUnknown
 )
 
+// LookupKind classifies whether a call has proven nullable-lookup semantics.
+type LookupKind uint8
+
+const (
+	LookupNone LookupKind = iota
+	LookupNullable
+	LookupUnknown
+)
+
+// SizeKind classifies whether an expression has proven standard size semantics.
+type SizeKind uint8
+
+const (
+	SizeNone SizeKind = iota
+	SizeStandard
+	SizeUnknown
+)
+
+// StdKind classifies positive standard-library receiver identity established
+// by language syntax or adapter-level binding evidence.
+type StdKind uint8
+
+const (
+	StdNone StdKind = iota
+	StdArray
+	StdCollection
+	StdText
+	StdMapping
+	StdDOM
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
 	Source string
 }
+
+// IteratorKind classifies how an iterable value behaves when one of its
+// source iterables is empty. Emitted by adapters from parsed syntax and
+// binding certainty.
+type IteratorKind uint8
+
+const (
+	IteratorNone IteratorKind = iota
+	IteratorPreserving
+	IteratorShortest
+	IteratorStrictZip
+	IteratorUnknown
+)
+
+// ValueSemantics classifies static shape, standard-library, lookup, size, and
+// approximate-equality semantics attached to a Value.
+type ValueSemantics struct {
+	ShapeKind  ShapeKind
+	ApproxKind ApproxKind
+	LookupKind LookupKind
+	SizeKind   SizeKind
+	StdKind    StdKind
+}
+
 type Value struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	addressed      *Value
 	testingHandle  bool
-	ShapeKind      ShapeKind
-	ApproxKind     ApproxKind
+	ValueSemantics
 	MemberCall     bool
 	textView       bool
 	epoch          int
 	iterationBound cardinality
+	IterKind       IteratorKind
+	IterSources    []*Value
 	Reads          []Read
 	Span
 	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
@@ -123,7 +179,7 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target, PatchTarget                                           string
+	Name, Target, StableTarget, PatchTarget                             string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool

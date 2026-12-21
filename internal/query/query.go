@@ -29,15 +29,17 @@ type Span struct {
 }
 
 type Rule struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Scope    string `json:"scope"`
-	Severity string `json:"severity"`
-	Claim    string `json:"claim"`
-	Risk     string `json:"risk"`
-	Advice   string `json:"advice"`
-	Witness  string `json:"witness"`
-	Span     Span   `json:"span"`
+	ID             string            `json:"id"`
+	Title          string            `json:"title"`
+	Scope          string            `json:"scope"`
+	Severity       string            `json:"severity"`
+	Claim          string            `json:"claim"`
+	Gate           bool              `json:"gate,omitempty"`
+	Risk           string            `json:"risk"`
+	Advice         string            `json:"advice"`
+	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
+	Witness        string            `json:"witness"`
+	Span           Span              `json:"span"`
 }
 type Predicate struct {
 	Name   string   `json:"name"`

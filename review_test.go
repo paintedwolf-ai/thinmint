@@ -10,20 +10,50 @@ import (
 	"unicode"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
+
+func trackedReadProbePlan(t *testing.T) *query.Plan {
+	t.Helper()
+	p, err := query.Compile([]query.Source{{Name: "tracked-read.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: XTrackedRead
+  title: Tracked read check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - any:
+        - fact: [membership, item]
+        - fact: [pattern, item]
+      - fact: [tracked_read, item.subject]
+  witness: source_span
+  risk: Tracked read probe
+  advice: Probe only
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
 
 func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
 	files := map[string]string{
 		"test_read.py": "def test_read():\n    assert 'ready' in Path('notes.md').read_text()\n",
 		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
 	}
-	r := scanRevisions(t, files, map[string]string{"notes.md": "ready"})
-	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "T101") {
-		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
-	}
-	p, err := compile("", false)
+	scanRevisions(t, files, map[string]string{"notes.md": "ready"})
+	p := trackedReadProbePlan(t)
+	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "XTrackedRead") {
+		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
 	}
 	before, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
@@ -142,15 +172,12 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
 		t.Fatal(err)
 	}
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := trackedReadProbePlan(t)
 	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 || hasRule(r, "T101") {
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 || hasRule(r, "XTrackedRead") {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }

@@ -30,7 +30,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		return event{}, false
 	}
 	target := field(obj, "function")
-	role := s.webRole(target, 0)
+	role := (webBindingIndex{s}).role(target, 0)
 	if role != "expect" && role != "chai-expect" {
 		if len(chain) <= 2 && s.text(target) == "expect" {
 			return event{op: "unknown", name: "shadowed matcher"}, true
@@ -146,7 +146,7 @@ func (s source) webExpect(n *node) (event, bool) {
 
 func (s source) webExpectAssertions(n *node) (event, bool) {
 	fn := field(n, "function")
-	if kind(fn) != "member_expression" || s.webRole(field(fn, "object"), 0) != "expect" {
+	if kind(fn) != "member_expression" || (webBindingIndex{s}).role(field(fn, "object"), 0) != "expect" {
 		return event{}, false
 	}
 	prop := s.text(field(fn, "property"))
@@ -162,10 +162,10 @@ func (s source) webAssert(n *node) (event, bool) {
 	var role, method string
 	switch {
 	case kind(fn) == "member_expression":
-		role = s.webRole(field(fn, "object"), 0)
+		role = (webBindingIndex{s}).role(field(fn, "object"), 0)
 		method = s.text(field(fn, "property"))
 	default:
-		role = s.webRole(fn, 0)
+		role = (webBindingIndex{s}).role(fn, 0)
 		method = "assert"
 	}
 	if role != "chai-assert" && role != "node-assert" {
@@ -190,7 +190,7 @@ func (s source) webExpectTypeOf(n *node) bool {
 		switch kind(cur) {
 		case "call_expression":
 			fn := field(cur, "function")
-			if s.webRole(fn, 0) == "expect-type" {
+			if (webBindingIndex{s}).role(fn, 0) == "expect-type" {
 				return true
 			}
 			cur = fn
@@ -205,7 +205,7 @@ func (s source) webExpectTypeOf(n *node) bool {
 
 func (s source) tapeCall(n *node) (event, bool) {
 	fn := field(n, "function")
-	if kind(fn) != "member_expression" || s.webRole(field(fn, "object"), 0) != "tape-handle" {
+	if kind(fn) != "member_expression" || (webBindingIndex{s}).role(field(fn, "object"), 0) != "tape-handle" {
 		return event{}, false
 	}
 	method := s.text(field(fn, "property"))
@@ -288,7 +288,7 @@ const renderedView = "#render"
 func (b *builder) webObjectPattern(pattern, init *node, add func(event)) {
 	id := term{kind: "id", raw: "#object" + strconv.Itoa(b.span(pattern).Start), at: b.span(pattern)}
 	add(event{op: "bind", declare: true, names: []string{id.raw}, args: []term{b.term(init, 0)}})
-	if kind(init) == "call_expression" && b.webRole(field(init, "function"), 0) == "render" {
+	if kind(init) == "call_expression" && (webBindingIndex{b.source}).role(field(init, "function"), 0) == "render" {
 		add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{id}})
 	}
 	e := event{op: "bind", declare: true}

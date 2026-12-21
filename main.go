@@ -16,6 +16,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 var usage = cli.Usage()
@@ -33,10 +34,20 @@ func terminal(text string) string {
 	return b.String()
 }
 
+type gateError struct{ count int }
+
+func (e gateError) Error() string {
+	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
+		var ge gateError
+		if errors.As(err, &ge) {
+			os.Exit(1)
+		}
 		os.Exit(2)
 	}
 }
@@ -65,7 +76,12 @@ func run(args []string) error {
 	var o engine.Options
 	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
 	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
+	ackPath := fs.String("acknowledged", "", cli.FlagUsage("acknowledged"))
+	gate := fs.Bool("gate", false, cli.FlagUsage("gate"))
 	format := fs.String("format", "text", cli.FlagUsage("format"))
+	entityFilter := fs.String("entity", "", cli.FlagUsage("entity"))
+	factFilter := fs.String("fact", "", cli.FlagUsage("fact"))
+	diffMode := fs.Bool("diff", false, cli.FlagUsage("diff"))
 	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
 	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
 	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
@@ -88,6 +104,40 @@ func run(args []string) error {
 			return errors.New(usage)
 		}
 		fmt.Print(describeFrameworks(conventions))
+		return nil
+	}
+	if cmd == "facts" {
+		o.Frameworks = conventions
+		if *diffMode {
+			if len(rest) != 2 {
+				return errors.New("facts --diff requires two PATH::TEST arguments")
+			}
+			left, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			right, err := engine.InspectFacts(o, rest[1], *entityFilter, *factFilter)
+			if err != nil {
+				return err
+			}
+			diff := engine.DiffFacts(left, right)
+			if *format == "json" {
+				return json.NewEncoder(os.Stdout).Encode(diff)
+			}
+			writeFactDiff(os.Stdout, diff)
+			return nil
+		}
+		if len(rest) != 1 {
+			return errors.New("facts requires one PATH::TEST argument")
+		}
+		rep, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+		if err != nil {
+			return err
+		}
+		if *format == "json" {
+			return json.NewEncoder(os.Stdout).Encode(rep)
+		}
+		writeFactReport(os.Stdout, rep)
 		return nil
 	}
 	if cmd == "languages" {
@@ -146,7 +196,18 @@ func run(args []string) error {
 	}
 	if cmd == "explain" {
 		if len(rest) < 1 {
-			return errors.New("expected a finding ID")
+			return errors.New("expected a finding ID or PATH::TEST with --rule")
+		}
+		if len(o.Rules) == 1 && strings.Contains(rest[0], "::") {
+			rep, err := engine.ExplainRule(plan, o, o.Rules[0], rest[0])
+			if err != nil {
+				return err
+			}
+			if *format == "json" {
+				return json.NewEncoder(os.Stdout).Encode(rep)
+			}
+			writeWhyNot(os.Stdout, rep)
+			return nil
 		}
 		o.Explain = rest[0]
 		rest = rest[1:]
@@ -154,36 +215,85 @@ func run(args []string) error {
 	if !spec.SupportsFormat(*format) {
 		return fmt.Errorf("invalid format")
 	}
+	var acks map[string]string
+	var baseAcks map[string]string
+	if *ackPath != "" {
+		ackSources, err := query.Load(*ackPath)
+		if err != nil {
+			return err
+		}
+		acks, err = engine.DecodeAcknowledgements(ackSources)
+		if err != nil {
+			return err
+		}
+		if o.Base != "" {
+			if rawBase, ok := engine.ReadRevisionFile(o.Base, *ackPath); ok {
+				if parsed, err := engine.DecodeAcknowledgements([]query.Source{{Name: *ackPath, Data: rawBase}}); err == nil {
+					baseAcks = parsed
+				}
+			} else {
+				baseAcks = map[string]string{}
+			}
+		}
+	}
 	o.Diagnostics = *format == "json"
+	o.OrderByClaim = *format == "text" || *format == "markdown"
 	o.Paths = rest
+	o.Acknowledgements = acks
+	o.BaseAcknowledgements = baseAcks
 	r, err := engine.Scan(plan, o)
 	if err != nil {
 		return err
 	}
+	gated := map[string]bool{}
+	var gatedList []engine.Finding
+	if *gate {
+		gatedList = r.GateFindings(o.Base != "")
+		for _, f := range gatedList {
+			gated[f.ID] = true
+		}
+	}
 	enc := json.NewEncoder(os.Stdout)
-	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings, showing %d groups\n", r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), len(r.Groups))
+	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
+		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), engine.FormatAckSummary(r.Run.Acknowledged), len(r.Groups))
 	switch *format {
 	case "json":
 		b := r.Breakdown()
 		r.DiagnosticsSummary = &b
-		return enc.Encode(r)
+		err = enc.Encode(r)
 	case "sarif":
-		return sarif(r)
+		err = sarif(r, gated)
+	case "markdown":
+		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
 	default:
-		writeText(os.Stdout, r, o.Explain != "")
+		writeText(os.Stdout, r, o.Explain != "", gated)
+	}
+	if err != nil {
+		return err
+	}
+	if *gate && len(gated) > 0 {
+		return gateError{count: len(gated)}
 	}
 	return nil
 }
 
-func writeText(w io.Writer, r *engine.Report, explain bool) {
-	for _, g := range r.Groups {
+func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+	ordered := slices.Clone(r.Groups)
+	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
+		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
+	})
+	for _, g := range ordered {
 		label := g.Severity
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
-			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), f.Rule.Claim, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			claimLabel := f.Rule.Claim
+			if gated[f.ID] {
+				claimLabel += ", gate"
+			}
+			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}
@@ -204,6 +314,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
 				}
 			}
+			if f.Recommendation != "" {
+				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
+			}
 			if explain {
 				fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
 				for _, s := range f.Proof {
@@ -218,6 +331,65 @@ func writeText(w io.Writer, r *engine.Report, explain bool) {
 			fmt.Fprintln(w, "   ", terminal(reason))
 		}
 	}
+	if r.Run.Acknowledged > 0 {
+		if r.Run.AcknowledgedCertain > 0 {
+			fmt.Fprintf(w, "Acknowledged: %d finding(s) (%d cannot_fail).\n", r.Run.Acknowledged, r.Run.AcknowledgedCertain)
+		} else {
+			fmt.Fprintf(w, "Acknowledged: %d finding(s).\n", r.Run.Acknowledged)
+		}
+	}
+	if len(r.StaleAcknowledgements) > 0 {
+		ids := make([]string, len(r.StaleAcknowledgements))
+		for i, a := range r.StaleAcknowledgements {
+			ids[i] = a.ID
+		}
+		fmt.Fprintf(w, "Stale acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
+	}
+	if len(r.AddedAcknowledgements) > 0 {
+		ids := make([]string, len(r.AddedAcknowledgements))
+		for i, a := range r.AddedAcknowledgements {
+			ids[i] = a.ID
+		}
+		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
+	}
+	if r.Run.Unresolved > 0 {
+		line := fmt.Sprintf("Not analyzed: %d of %d tests.", r.Run.Unresolved, r.Run.Tests)
+		if top := topUnknownCauses(r.Run.Unknowns.Causes, 3); top != "" {
+			line += " Top causes: " + top + "."
+		}
+		fmt.Fprintln(w, line)
+	}
+	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
+		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
+	}
+}
+
+func topUnknownCauses(causes map[string]int, limit int) string {
+	if len(causes) == 0 {
+		return ""
+	}
+	type pair struct {
+		cause string
+		count int
+	}
+	items := make([]pair, 0, len(causes))
+	for k, v := range causes {
+		items = append(items, pair{cause: k, count: v})
+	}
+	slices.SortFunc(items, func(a, b pair) int {
+		if a.count != b.count {
+			return b.count - a.count
+		}
+		return strings.Compare(a.cause, b.cause)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	parts := make([]string, len(items))
+	for i, it := range items {
+		parts[i] = fmt.Sprintf("%s (%d)", terminal(it.cause), it.count)
+	}
+	return strings.Join(parts, ", ")
 }
 func init() {
 	if info, ok := debug.ReadBuildInfo(); ok {
@@ -266,4 +438,125 @@ func describeFrameworks(s *frameworks.Set) string {
 		}
 	}
 	return b.String()
+}
+
+func writeFactReport(w io.Writer, rep *engine.FactReport) {
+	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
+	for _, e := range rep.Entities {
+		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), terminal(e.Span.Path), e.Span.Line)
+		if e.Truncated {
+			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
+		}
+		for _, u := range e.Unknowns {
+			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+		}
+		for _, f := range e.Facts {
+			if f.Arg != "" {
+				fmt.Fprintf(w, "  %s(%s) = %s\n", f.Name, f.Arg, f.Truth)
+			} else {
+				fmt.Fprintf(w, "  %s = %s\n", f.Name, f.Truth)
+			}
+		}
+	}
+	if len(rep.Warnings) > 0 {
+		fmt.Fprintln(w, "\nWarnings:")
+		for _, warn := range rep.Warnings {
+			fmt.Fprintf(w, "  %s\n", terminal(warn))
+		}
+	}
+	if len(rep.Unknowns) > 0 {
+		fmt.Fprintln(w, "\nUnknowns:")
+		for _, u := range rep.Unknowns {
+			if u.Extent != "" {
+				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+			}
+		}
+	}
+}
+
+func writeFactDiff(w io.Writer, d *engine.FactDiff) {
+	fmt.Fprintf(w, "diff %s vs %s\n", terminal(d.Left), terminal(d.Right))
+	for _, warn := range d.Warnings {
+		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
+	}
+	for _, u := range d.Unmatched {
+		fmt.Fprintf(w, "  unmatched (%s): %s#%d %s\n", u.Side, u.Kind, u.Index, terminal(u.Label))
+	}
+	for _, row := range d.Diffs {
+		name := row.Fact
+		if row.Arg != "" {
+			name += "(" + row.Arg + ")"
+		}
+		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
+		if row.Shifted {
+			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
+		}
+		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
+	}
+}
+
+func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
+	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, terminal(rep.Path), terminal(rep.Test))
+	if rep.Skipped {
+		fmt.Fprint(w, " (skipped test)")
+	}
+	if rep.Incomplete {
+		fmt.Fprint(w, " (incomplete selector)")
+	}
+	if rep.BindingsTruncated {
+		fmt.Fprint(w, " (bindings display limit reached)")
+	}
+	if rep.BudgetExhausted {
+		fmt.Fprint(w, " (evaluation budget exhausted)")
+	}
+	fmt.Fprintln(w)
+	for _, b := range rep.Bindings {
+		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, terminal(b.Span.Path), b.Span.Line, b.Truth)
+		if b.ProofTruncated {
+			fmt.Fprint(w, " [proof display truncated]")
+		}
+		if b.BudgetExhausted {
+			fmt.Fprint(w, " [evaluation budget exhausted]")
+		}
+		fmt.Fprintln(w)
+		if b.Truth == query.True {
+			for _, s := range b.Steps {
+				fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+			}
+			if b.ProofTruncated {
+				fmt.Fprintln(w, "    [proof display limit reached]")
+			}
+		} else {
+			if b.Decisive != nil {
+				if b.Decisive.Op == "ref" {
+					fmt.Fprintf(w, "    decisive: %s:%d missing reference %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				} else {
+					fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", terminal(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+				}
+			}
+			for _, u := range b.Blocking {
+				if u.Call != "" {
+					fmt.Fprintf(w, "    blocked by: %s (%s:%d) %s\n", terminal(u.Call), terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				} else {
+					fmt.Fprintf(w, "    blocked by: %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
+				}
+			}
+		}
+	}
+	if len(rep.Unknowns) > 0 {
+		fmt.Fprintln(w, "  unknowns:")
+		for _, u := range rep.Unknowns {
+			call := ""
+			if u.Call != "" {
+				call = " " + terminal(u.Call)
+			}
+			if u.Extent != "" {
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
+			} else {
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
+			}
+		}
+	}
 }

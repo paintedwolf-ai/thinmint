@@ -69,17 +69,33 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.text(&x.iterSource, write)
 		if write {
 			b.count(int(x.iterBound))
+			b.count(int(x.iterKind))
+			b.count(len(x.iterArgIndices))
+			for _, idx := range x.iterArgIndices {
+				b.count(idx)
+			}
 		} else {
 			x.iterBound = cardinality(b.number())
+			x.iterKind = IteratorKind(b.number())
+			if n := b.number(); n != 0 {
+				x.iterArgIndices = make([]int, n)
+				for j := range x.iterArgIndices {
+					x.iterArgIndices[j] = b.number()
+				}
+			}
 		}
 		b.flag(&x.memberCall, write)
 		b.flag(&x.awaited, write)
 		if write {
 			b.count(int(x.shape))
 			b.count(int(x.approxKind))
+			b.count(int(x.stdKind))
+			b.count(int(x.lookupKind))
 		} else {
 			x.shape = ShapeKind(b.number())
 			x.approxKind = ApproxKind(b.number())
+			x.stdKind = StdKind(b.number())
+			x.lookupKind = LookupKind(b.number())
 		}
 		b.text(&x.typ, write)
 		b.text(&x.ctorType, write)

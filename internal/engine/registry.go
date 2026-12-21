@@ -61,6 +61,7 @@ func Registry() query.Registry {
 	}
 	add("accepts_iteration", "Test", "Loop")
 	add("accepts_sequence", "Test", "Value")
+	add("accepts_empty_collection", "Test", "Value")
 	add("check_kind", "Check", "ObservationKind")
 	add("establishes", "ConstraintObservation", "ObservationKind")
 	add("direct_observation independent_expectation", "ConstraintObservation")
@@ -71,6 +72,7 @@ func Registry() query.Registry {
 	add("member_call size", "Value")
 	add("isolated_result", "Observation")
 	add("accepts_observation", "Observation", "ObservationSubstitute")
+	add("rejecting_kind", "Observation", "ObservationKind")
 	add("accepts_literal complementary", "Check", "Value")
 	add("call_free", "Slice")
 	add("returned_expression configured_value", "Operation", "Value")

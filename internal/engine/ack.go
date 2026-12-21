@@ -1,0 +1,245 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+const AckSchemaVersion = "thinmint.ack/v1"
+
+// Acknowledgement records an operator-approved finding ID and its reason.
+type Acknowledgement struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+// AcknowledgedFinding pairs a suppressed finding with the operator's reason.
+type AcknowledgedFinding struct {
+	ID      string     `json:"id"`
+	RuleID  string     `json:"rule_id"`
+	Claim   string     `json:"claim,omitempty"`
+	Test    string     `json:"test"`
+	Span    graph.Span `json:"span,omitempty"`
+	Reason  string     `json:"reason"`
+	Finding *Finding   `json:"-"`
+	Group   *Group     `json:"-"`
+}
+
+// DecodeAcknowledgements parses explicit operator-supplied YAML or JSON
+// acknowledgement sources. Acknowledgements are never auto-loaded from a
+// scanned checkout; callers load them from an explicit CLI path.
+func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	acks := map[string]string{}
+	for _, src := range sources {
+		doc, err := query.Decode(src)
+		if err != nil {
+			return nil, err
+		}
+		if !doc.IsObject() {
+			return nil, doc.Errorf("acknowledgement file must be a mapping")
+		}
+		schemaDoc, ok := doc.Field("schema")
+		if !ok {
+			return nil, doc.Errorf("missing schema")
+		}
+		schema, ok := schemaDoc.Text()
+		if !ok || schema != AckSchemaVersion {
+			return nil, schemaDoc.Errorf("expected schema %s", AckSchemaVersion)
+		}
+		listDoc, ok := doc.Field("acknowledged")
+		if !ok || !listDoc.IsList() {
+			return nil, doc.Errorf("missing acknowledged list")
+		}
+		for _, k := range doc.Keys() {
+			if k != "schema" && k != "acknowledged" {
+				v, _ := doc.Field(k)
+				return nil, v.Errorf("unknown field %q", k)
+			}
+		}
+		for _, item := range listDoc.Items() {
+			if !item.IsObject() {
+				return nil, item.Errorf("acknowledgement entry must be a mapping")
+			}
+			idDoc, ok := item.Field("id")
+			if !ok {
+				return nil, item.Errorf("missing id")
+			}
+			id, ok := idDoc.Text()
+			if !ok || strings.TrimSpace(id) == "" {
+				return nil, idDoc.Errorf("id must be non-empty text")
+			}
+			reasonDoc, ok := item.Field("reason")
+			if !ok {
+				return nil, item.Errorf("missing reason")
+			}
+			reason, ok := reasonDoc.Text()
+			if !ok || strings.TrimSpace(reason) == "" {
+				return nil, reasonDoc.Errorf("reason must be non-empty text")
+			}
+			for _, k := range item.Keys() {
+				if k != "id" && k != "reason" {
+					v, _ := item.Field(k)
+					return nil, v.Errorf("unknown field %q", k)
+				}
+			}
+			if _, dup := acks[id]; dup {
+				return nil, idDoc.Errorf("duplicate acknowledgement for %q", id)
+			}
+			acks[id] = strings.TrimSpace(reason)
+		}
+	}
+	return acks, nil
+}
+
+// ApplyAcknowledgements suppresses findings whose stable ID appears in acks,
+// recording matched entries, stale entries, and (when baseAcks is non-nil)
+// entries newly added relative to the base revision.
+func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string) {
+	if r == nil || len(acks) == 0 {
+		return
+	}
+	matched := map[string]bool{}
+	kept := make([]*Group, 0, len(r.Groups))
+	for _, g := range r.Groups {
+		var remaining []Finding
+		for i := range g.Findings {
+			f := g.Findings[i]
+			if reason, ok := acks[f.ID]; ok {
+				matched[f.ID] = true
+				fCopy := f
+				r.Acknowledged = append(r.Acknowledged, AcknowledgedFinding{
+					ID:      f.ID,
+					RuleID:  f.Rule.ID,
+					Claim:   f.Rule.Claim,
+					Test:    g.Test,
+					Span:    f.Span,
+					Reason:  reason,
+					Finding: &fCopy,
+					Group:   g,
+				})
+				if f.Rule.Claim == "cannot_fail" {
+					r.Run.AcknowledgedCertain++
+				}
+				continue
+			}
+			remaining = append(remaining, f)
+		}
+		if len(remaining) > 0 {
+			g.Findings = remaining
+			kept = append(kept, g)
+		}
+	}
+	r.Groups = kept
+	r.Run.Acknowledged = len(r.Acknowledged)
+
+	for id, reason := range acks {
+		if !matched[id] {
+			r.StaleAcknowledgements = append(r.StaleAcknowledgements, Acknowledgement{ID: id, Reason: reason})
+		}
+		if baseAcks != nil {
+			if _, existed := baseAcks[id]; !existed {
+				r.AddedAcknowledgements = append(r.AddedAcknowledgements, Acknowledgement{ID: id, Reason: reason})
+			}
+		}
+	}
+	slices.SortFunc(r.StaleAcknowledgements, func(a, b Acknowledgement) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+	slices.SortFunc(r.AddedAcknowledgements, func(a, b Acknowledgement) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+	r.Run.StaleAcknowledgements = len(r.StaleAcknowledgements)
+}
+
+// GateFindings returns findings that fail an opt-in --gate check:
+// rule declares gate: true, claim class is cannot_fail, finding is not
+// acknowledged, the owning declaration is complete (unresolved declarations
+// never fail the gate even when independent local findings are reported), and
+// under --changed BASE the declaration has a valid base pairing and the
+// finding identity was absent at the base.
+// When Scan computed the full-selection gate set prior to --limit truncation,
+// that full set is returned so --limit cannot hide a gating finding.
+func (r *Report) GateFindings(changedOnly bool) []Finding {
+	if r == nil {
+		return nil
+	}
+	if r.fullGatedSet {
+		return slices.Clone(r.fullGated)
+	}
+	var out []Finding
+	for _, g := range r.Groups {
+		if g.Incomplete {
+			continue
+		}
+		if changedOnly && unpairedChange(g) {
+			continue
+		}
+		for _, f := range g.Findings {
+			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" {
+				if changedOnly && r.baseFindingIDs[f.ID] {
+					continue
+				}
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+func unpairedChange(g *Group) bool {
+	return g != nil && g.AmbiguousBase
+}
+
+// IsEditedDeclaration reports whether g was directly added, modified, moved,
+// or had its snapshot expectation rewritten relative to the base revision.
+func IsEditedDeclaration(g *Group) bool {
+	if g == nil {
+		return false
+	}
+	switch g.Change {
+	case "added", "modified", "moved", "expectation rewritten":
+		return true
+	}
+	return false
+}
+
+// IsNewFinding reports whether a finding ID was newly introduced relative to
+// the base revision in --changed mode (absent from baseFindingIDs and not on
+// an unpaired/ambiguous declaration). Returns false for full (non-change)
+// scans or findings already present at the base.
+func (r *Report) IsNewFinding(g *Group, id string) bool {
+	if r == nil || r.Run.Base == "" || unpairedChange(g) {
+		return false
+	}
+	return !r.baseFindingIDs[id]
+}
+
+func (r *Report) groupChangeTier(g *Group) int {
+	if g == nil {
+		return 2
+	}
+	for _, f := range g.Findings {
+		if r.IsNewFinding(g, f.ID) {
+			return 0
+		}
+	}
+	if IsEditedDeclaration(g) || g.AmbiguousBase {
+		return 1
+	}
+	return 2
+}
+
+// FormatAckSummary formats a short summary line when acknowledgements are active.
+func FormatAckSummary(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d acknowledged", n)
+}

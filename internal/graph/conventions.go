@@ -41,25 +41,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			return s.failureExit(args[0])
 		}
 	}
-	need := 0
-	var actual, expected, tolerance *node
-	for i, r := range e.Roles {
-		switch r {
-		case fw.Actual:
-			actual, need = args[min(i, len(args)-1)], i+1
-		case fw.Expected:
-			expected, need = args[min(i, len(args)-1)], i+1
-		case fw.Tolerance:
-			if i < len(args) {
-				tolerance = args[i]
-			}
-		case fw.Message:
-			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
-				x.hasMsg = true
-				x.msg = s.term(args[i], 0)
-			}
-		}
-	}
+	actual, expected, tolerance, need := selectApplyRoles(s, e, args, &x)
 	if len(args) < need {
 		if e.Literal == "unknown" && actual != nil {
 			expected = nil
@@ -249,4 +231,25 @@ func (s source) role(role, method string) (fw.Entry, bool) {
 func (b *builder) registersTest(u *unit, name string) bool {
 	e, ok := b.named(u, name)
 	return ok && e.Registration == "test"
+}
+
+func selectApplyRoles(s source, e fw.Entry, args []*node, x *event) (actual, expected, tolerance *node, need int) {
+	for i, r := range e.Roles {
+		switch r {
+		case fw.Actual:
+			actual, need = args[min(i, len(args)-1)], i+1
+		case fw.Expected:
+			expected, need = args[min(i, len(args)-1)], i+1
+		case fw.Tolerance:
+			if i < len(args) {
+				tolerance = args[i]
+			}
+		case fw.Message:
+			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
+				x.hasMsg = true
+				x.msg = s.term(args[i], 0)
+			}
+		}
+	}
+	return actual, expected, tolerance, need
 }

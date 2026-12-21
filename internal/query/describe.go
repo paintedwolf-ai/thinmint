@@ -74,6 +74,7 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 			fmt.Fprintf(&buf, "%s  [%s %s] %q  %q:%d:%d\n", id, r.Severity, r.Claim, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
 			if name != "" {
 				fmt.Fprintf(&buf, "  claim: %s\n", r.Claim)
+				fmt.Fprintf(&buf, "  gate: %t\n", r.Gate)
 			}
 		}
 		list := func(label string, values []string) {
@@ -171,8 +172,11 @@ func (r Registry) Schema() []byte {
 	selector := mapping(obj{"from": ref("path"), "as": ref("variable"), "where": ref("expression")}, "from", "as", "where")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
-		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "risk": ref("text"), "advice": ref("text"), "select": ref("selector"),
-		"witness": enum(slices.Sorted(maps.Keys(r.Witnesses))...),
+		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "gate": obj{"type": "boolean"},
+		"risk": ref("text"), "advice": ref("text"),
+		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
+		"select":          ref("selector"),
+		"witness":         enum(slices.Sorted(maps.Keys(r.Witnesses))...),
 	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")
 	param := obj{"type": "object", "propertyNames": ref("variable"), "minProperties": 1, "maxProperties": 1, "additionalProperties": enum(types...)}

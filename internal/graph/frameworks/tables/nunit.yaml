@@ -46,7 +46,7 @@ names:
   IsNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   NotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   IsEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  IsNotEmpty: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  IsNotEmpty: {effect: check, kind: nonempty, operands: {actual: 0, message: 1}, fatal: true}
   Greater: {effect: check, kind: gt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   GreaterOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   Less: {effect: check, kind: lt, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
