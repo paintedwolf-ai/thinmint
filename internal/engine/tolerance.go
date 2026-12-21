@@ -181,7 +181,10 @@ func normalizedEquality(t *graph.Test, c *graph.Check) query.Truth {
 	if inner == nil {
 		return query.False
 	}
-	if inner.Origin == nil || !inner.Origin.Production || inner.Unknown {
+	if inner.Unknown || (inner.Origin != nil && inner.Origin.Unknown) {
+		return query.Unknown
+	}
+	if inner.Origin == nil || !inner.Origin.Production {
 		return query.False
 	}
 	// Withhold when the production function's resolved return is itself a set or unordered map.
