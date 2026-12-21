@@ -132,6 +132,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `pure(Operation)`
 - `reachable(Check)`
 - `reached(Test, Value)`
+- `rejecting_kind(Observation, ObservationKind)`
 - `replaces(Operation, Operation)`
 - `resolved_output(Output)`
 - `returned_expression(Operation, Value)`

@@ -71,6 +71,7 @@ func Registry() query.Registry {
 	add("member_call size", "Value")
 	add("isolated_result", "Observation")
 	add("accepts_observation", "Observation", "ObservationSubstitute")
+	add("rejecting_kind", "Observation", "ObservationKind")
 	add("accepts_literal complementary", "Check", "Value")
 	add("call_free", "Slice")
 	add("returned_expression configured_value", "Operation", "Value")
