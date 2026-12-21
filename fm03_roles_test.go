@@ -822,6 +822,42 @@ test("pkg error", () => {
 				wantRoot:    false,
 				wantNotRoot: false,
 			},
+			{
+				name: "predicate-only manager pytest.raises(check=...) preserves unknown",
+				files: map[string]string{"test_check_only.py": `import pytest
+def test_check_only():
+    with pytest.raises(check=lambda e: True):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+			{
+				name: "root with filtering predicate pytest.raises(Exception, check=...) does not fire T626",
+				files: map[string]string{"test_root_check.py": `import pytest
+def test_root_check():
+    with pytest.raises(Exception, check=lambda e: "boom" in str(e)):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: false,
+			},
+			{
+				name: "keyword-bound narrow type pytest.raises(expected_exception=ValueError) is narrow",
+				files: map[string]string{"test_kw_narrow.py": `import pytest
+def test_kw_narrow():
+    with pytest.raises(expected_exception=ValueError):
+        prep()
+        work()
+`},
+				wantT626:    false,
+				wantRoot:    false,
+				wantNotRoot: true,
+			},
 		}
 
 		for _, tc := range cases {
@@ -835,6 +871,57 @@ test("pkg error", () => {
 				}
 				if got := hasRule(probe, "P_NOT_ROOT"); got != tc.wantNotRoot {
 					t.Errorf("P_NOT_ROOT (not root_failure) = %v, want %v", got, tc.wantNotRoot)
+				}
+			})
+		}
+	})
+
+	t.Run("post-call check inside expected_failure block requires positive narrow builtin evidence", func(t *testing.T) {
+		idleCases := []struct {
+			name     string
+			src      string
+			wantT409 bool
+		}{
+			{
+				name: "alias of builtins.Exception does not mark following assertion idle",
+				src: `import pytest
+from builtins import Exception as E
+
+def test_alias_root():
+    with pytest.raises(E):
+        res = work()
+        assert res == 1
+`,
+				wantT409: false,
+			},
+			{
+				name: "unresolved exception type does not mark following assertion idle",
+				src: `import pytest
+
+def test_unresolved_exc():
+    with pytest.raises(CustomError):
+        res = work()
+        assert res == 1
+`,
+				wantT409: false,
+			},
+			{
+				name: "known narrow builtin ValueError marks following assertion idle (T409)",
+				src: `import pytest
+
+def test_known_narrow():
+    with pytest.raises(ValueError):
+        res = work()
+        assert res == 1
+`,
+				wantT409: true,
+			},
+		}
+		for _, tc := range idleCases {
+			t.Run(tc.name, func(t *testing.T) {
+				rep := lossScan(t, nil, map[string]string{"test_idle_raises.py": tc.src})
+				if got := hasRule(rep, "T409"); got != tc.wantT409 {
+					t.Errorf("T409 = %v, want %v (groups=%+v)", got, tc.wantT409, rep.Groups)
 				}
 			})
 		}

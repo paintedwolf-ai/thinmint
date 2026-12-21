@@ -498,7 +498,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
-		if info.effect == fw.ExpectedFailure && pythonRaisesNarrowType(b.source, info.mgr) {
+		if info.effect == fw.ExpectedFailure && b.pythonRaisesExcludesAssertionError(info.mgr) {
 			bodyEvents = markPostCallIdle(bodyEvents)
 			break
 		}
