@@ -21,7 +21,8 @@ def test_configured_double():
     assert m() == 1
 `,
 			"test_lookalike.py": `class MagicMock:
-    pass
+    def __call__(self):
+        return 1
 
 def test_unbound_lookalike():
     m = MagicMock()
