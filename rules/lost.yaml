@@ -885,11 +885,15 @@ rules:
   - name: cpp_match
     surface: cpp
     expect: match
-    span: render_test.cc:5
+    span: render_test.cc:6
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
@@ -897,7 +901,11 @@ rules:
           EXPECT_EQ(old, "ab");
         }
     files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
@@ -908,7 +916,11 @@ rules:
     surface: cpp
     expect: clear
     before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
@@ -916,7 +928,11 @@ rules:
           EXPECT_EQ(value.size(), 2);
         }
     files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
@@ -927,7 +943,11 @@ rules:
     surface: cpp
     expect: unknown
     before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
@@ -935,7 +955,11 @@ rules:
           EXPECT_EQ(old, "ab");
         }
     files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
       render_test.cc: |
+        #include "prod.h"
         #include <string>
         #include <gtest/gtest.h>
         TEST(RenderSuite, Render) {
