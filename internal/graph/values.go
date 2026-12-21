@@ -64,6 +64,12 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
+	for _, c := range t.Checks {
+		if c.Kind == "throws" && c.Expr == "should_panic" {
+			f.steps = []instruction{{op: "expected_failure", expr: "attribute", at: c.Span, body: f.steps}}
+			break
+		}
+	}
 	t.markTruncatingLoops()
 	t.routes(f.steps)
 	for _, c := range t.Checks {

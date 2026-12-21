@@ -244,8 +244,8 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "competing_failure_site" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
+			if step.Op == "check.competing_failure" && len(step.Args) == 2 {
+				if c, ok := a.byID[step.Args[1]].Data.(*graph.Check); ok {
 					if owner := a.checkOwner[c]; owner != nil {
 						if comp, label := owner.CompetingFailure(c); comp != nil {
 							related(*comp)

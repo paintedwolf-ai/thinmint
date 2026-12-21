@@ -49,10 +49,71 @@ predicates:
                     - fact: [fallible, op2]
                     - not:
                         fact: [same, op1, op2]
+- name: operation.has_competing_exit
+  params: [{t: Test}, {op: Operation}]
+  where:
+    any:
+    - fact: [multi_failure_exit, op]
+    - exists:
+        from: t.operations
+        as: inner
+        where:
+          all:
+          - fact: [fallible, inner]
+          - not:
+              fact: [same, inner, op]
+          - exists:
+              from: op.arguments
+              as: arg
+              where:
+                exists:
+                  from: inner.results
+                  as: res
+                  where:
+                    fact: [depends_on, arg, res]
 - name: check.competing_failure
   params: [{t: Test}, {c: Check}]
   where:
-    fact: [competing_failure_site, c]
+    any:
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
+                - any:
+                  - call: [operation.has_competing_exit, t, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
+    - exists:
+        from: t.operations
+        as: op
+        where:
+          all:
+          - fact: [fallible, op]
+          - exists:
+              from: c.operands
+              as: operand
+              where:
+                exists:
+                  from: op.results
+                  as: res
+                  where:
+                    fact: [depends_on, operand, res]
+          - call: [operation.has_competing_exit, t, op]
 - name: constraint.dominates
   params: [{t: Test}, {c: Check}]
   where:

@@ -299,12 +299,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return query.False
-		case "competing_failure_site":
-			if owner := a.checkOwner[v]; owner != nil {
-				comp, _ := owner.CompetingFailure(v)
-				return truth(comp != nil)
-			}
-			return query.False
 		case "tracked_expectation":
 			return trackedSnapshotExpectation(a.tracked, v)
 		case "implies":
@@ -333,7 +327,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "mock_setup":
 			return truth(v.MockSetup)
 		case "fallible":
-			return truth(!v.Total && !v.Pure && !v.MockSetup)
+			return truth(!v.Total && !v.MockSetup)
+		case "multi_failure_exit":
+			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
 			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":

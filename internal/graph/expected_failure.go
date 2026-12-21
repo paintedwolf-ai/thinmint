@@ -210,7 +210,7 @@ func findCompetingInValue(v *Value, root *Operation) (Span, string, bool) {
 			return Span{}, "", false
 		}
 		seen[cur] = true
-		if cur.Origin != nil && cur.Origin != root && !cur.Origin.Total && !cur.Origin.Pure && !cur.Origin.MockSetup {
+		if cur.Origin != nil && cur.Origin != root && !cur.Origin.Total && !cur.Origin.MockSetup {
 			return cur.Origin.Span, cur.Origin.Name, true
 		}
 		for _, arg := range cur.Args {
@@ -236,7 +236,7 @@ func findCompetingInOperation(op *Operation) (Span, string, bool) {
 		if arg == nil {
 			continue
 		}
-		if arg.Origin != nil && arg.Origin != op && !arg.Origin.Total && !arg.Origin.Pure && !arg.Origin.MockSetup {
+		if arg.Origin != nil && arg.Origin != op && !arg.Origin.Total && !arg.Origin.MockSetup {
 			return arg.Origin.Span, arg.Origin.Name, true
 		}
 		if sp, lbl, ok := findCompetingInValue(arg, op); ok {
@@ -263,7 +263,7 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 		}
 		var mayFail []*Operation
 		for _, op := range r.Operations {
-			if !op.Total && !op.Pure && !op.MockSetup {
+			if !op.Total && !op.MockSetup {
 				mayFail = append(mayFail, op)
 			}
 		}
@@ -277,26 +277,7 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 			}
 		}
 	}
-	// 2. Attribute-level expected panic covers the test body's operations.
-	if c.Expr == "should_panic" {
-		var mayFail []*Operation
-		for _, op := range t.Operations {
-			if !op.Total && !op.Pure && !op.MockSetup {
-				mayFail = append(mayFail, op)
-			}
-		}
-		if len(mayFail) >= 2 {
-			sp := mayFail[1].Span
-			return &sp, mayFail[1].Name
-		}
-		if len(mayFail) == 1 {
-			if sp, lbl, ok := findCompetingInOperation(mayFail[0]); ok {
-				return &sp, lbl
-			}
-		}
-		return nil, ""
-	}
-	// 3. Direct operand call with nested fallible argument or multi-exit callee.
+	// 2. Direct operand call with nested fallible argument or multi-exit callee.
 	for _, operand := range c.Operands {
 		if operand == nil {
 			continue
