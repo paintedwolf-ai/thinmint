@@ -27,6 +27,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Put paths after flags to restrict reported declarations. thinmint still reads support definitions. By default it reads tracked working files, including staged additions, subject to [directory and file exclusions](internal/engine/repository.go). Use a stable checkout.
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
+- Set parser concurrency with `--workers` (1–6, zero for automatic).
 - Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector

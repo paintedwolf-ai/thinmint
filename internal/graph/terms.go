@@ -610,6 +610,18 @@ func (s source) term(n *node, d int) term {
 	}
 	return t
 }
+func collectionAlwaysTruthy(lang string, n *node) bool {
+	if lang != "py" {
+		return n.NamedChildCount() > 0
+	}
+	for _, c := range children(n) {
+		if c.IsError() || c.IsMissing() || kind(c) == "list_splat" {
+			continue
+		}
+		return true
+	}
+	return false
+}
 func (s source) predicate(n *node, neg bool) event {
 	plain := event{op: "check", name: "condition"}
 	if n == nil {
@@ -641,7 +653,7 @@ func (s source) predicate(n *node, neg bool) event {
 	}
 	switch kind(n) {
 	case "tuple", "list", "array", "array_expression", "array_literal":
-		if n.NamedChildCount() > 0 {
+		if collectionAlwaysTruthy(s.lang, n) {
 			plain.name = "constant"
 			plain.variant = "always_true"
 			if neg {
