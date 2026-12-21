@@ -893,7 +893,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.name = "unsupported control: " + kind(n)
 	case "expression_switch_statement":
 		if b.lang == "go" {
-			return b.goSwitch(u, n, depth)
+			return (goSwitchLowerer{b}).lower(u, n, depth)
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
