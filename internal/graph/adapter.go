@@ -39,6 +39,7 @@ type adapterFlags struct {
 	receiverMethods     bool // resolves methods on locally constructed project receivers
 	expectedFailures    bool // lowers root failure types into broad expected-failure checks
 	settlement          bool // models detached execution and unsettled checks
+	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
 }
 
 // moduleHooks groups optional module indexing, discovery, and test-scoping hooks.

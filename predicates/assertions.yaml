@@ -32,18 +32,6 @@ predicates:
       as: arg
       where:
         fact: [literal, arg]
-- name: check.on_result
-  params: [{c: Check}, {v: Value}]
-  where:
-    any:
-    - fact: [same, c.subject, v]
-    - fact: [projects_from, c.subject, v]
-- name: check.guard
-  params: [{c: Check}, {v: Value}]
-  where:
-    all:
-    - call: [check.present, c]
-    - fact: [same, c.subject, v]
 - name: check.equal_constant
   params: [{c: Check}]
   where:
@@ -60,6 +48,18 @@ predicates:
     - fact: [membership, c]
     - not:
         fact: [excludes, c]
+- name: value.reflexive
+  params: [{v: Value}]
+  where:
+    all:
+    - fact: [immutable, v]
+    - any:
+      - fact: [text, v]
+      - fact: [boolean, v]
+      - fact: [size, v]
+      - all:
+        - fact: [literal, v]
+        - fact: [number, v]
 - name: value.input
   params: [{t: Test}, {v: Value}]
   where:
@@ -208,31 +208,3 @@ predicates:
     all:
     - call: [family.compatible, p]
     - fact: [accepts_pair, p, swapped]
-- name: check.guarded_message
-  params: [{t: Test}, {c: Check}]
-  where:
-    all:
-    - exists:
-        from: c.controls
-        as: guard
-        where:
-          exists:
-            from: c.subject.dependencies
-            as: source
-            where:
-              all:
-              - fact: [message_of, c.subject, source]
-              - fact: [depends_on, guard, source]
-    - exists:
-        from: t.paths
-        as: path
-        where:
-          fact: [successful, path]
-    - every:
-        from: t.paths
-        as: path
-        where:
-          any:
-          - not:
-              fact: [successful, path]
-          - fact: [contains, path.checks, c]
