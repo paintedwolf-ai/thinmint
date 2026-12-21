@@ -252,27 +252,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "accepts_observation"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "membership",
-                    "duplicate",
-                    "reversed",
-                    "constant"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "accepts_pair"
                 },
                 {
@@ -319,7 +298,11 @@
                     "zero",
                     "one",
                     "false",
-                    "argument_echo"
+                    "argument_echo",
+                    "constant",
+                    "membership",
+                    "duplicate",
+                    "reversed"
                   ]
                 }
               ],

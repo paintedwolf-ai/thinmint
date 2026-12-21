@@ -8,8 +8,7 @@ The [shared rules](../rules/substitutions.yaml) select a strategy for each fact.
 
 | Fact | Strategies | Question |
 | --- | --- | --- |
-| `accepts_observation(group, …)` | constant, membership, duplicate, reversed | Which [alternatives](counterexamples.md) pass the checks on [one output](observations.md)? |
-| `admits(group, …)` | empty, zero, one, false, argument_echo | Does a typed candidate from the named generator pass every modeled check on [one output](observations.md)? |
+| `admits(group, …)` | empty, zero, one, false, argument_echo, constant, membership, duplicate, reversed | Does a typed candidate from the named generator pass every modeled check on [one output](observations.md)? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 | `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
 | `accepts_pair(pair, …)` | constant, swapped | Can two cases share an answer or exchange answers? |

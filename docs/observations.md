@@ -10,7 +10,7 @@ The [rules](../rules/observations.yaml) combine [named predicates](../predicates
 
 `isolated_result` checks for a joint execution path and rejects known or ambiguous indirect constraints, including a result used on the expected side or through a parser. An earlier check cannot read the result of a later invocation. Independent checks retain their original answers. The partition is bounded to 256 checks per declaration. Graph identity and effect tracking do not resolve every alias or implicit dependency.
 
-`accepts_observation` replays all direct checks after testing isolation. It supports the scalar strategies in [static replacements](substitutions.md) as well as [text replacements](counterexamples.md) and the following strategies.
+`admits` replays all direct checks after testing isolation. It supports the typed candidate generators in [static replacements](substitutions.md) as well as [text replacements](counterexamples.md) and the following strategies.
 
 - **Membership** constructs a text candidate satisfying literal inclusions and exclusions. For an untyped call it also requires a sequence of elements satisfying those checks. The report shows both alternatives. Standard substring or sequence semantics are assumed. Neither example promises a valid serialization. T670 requires a separate operation observed by a non-search check. A field of an aggregate or an unresolved method on an object is insufficient.
 - **Zero size** requires both zero and one to satisfy the modeled bounds. T671 excludes direct literals and requires ordering checks. A lower bound requiring a positive size or a check of an element defeats the substitution. The claim concerns size and leaves the purpose of the bound to the reviewer.

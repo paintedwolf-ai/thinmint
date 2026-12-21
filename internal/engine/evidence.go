@@ -295,33 +295,26 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				key := step.Op + ":" + step.Args[0] + step.Args[1]
 				if x, ok := a.answers[key]; ok {
 					assump := "Replayed only the modeled checks on this result with a validated typed candidate."
-					if step.Args[1] == "argument_echo" && x.Kind == "text" {
-						assump += " Assume standard string operations on a text result."
-					}
-					if sp, ok := a.answerSpans[key]; ok {
-						related(sp)
-					}
-					proven = append(proven, provenAnswer{
-						op:         step.Op,
-						obsID:      step.Args[0],
-						mode:       step.Args[1],
-						ans:        x,
-						assumption: assump,
-					})
-				}
-			}
-			if step.Op == "accepts_observation" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					assump := "Replay only the checks on this result, holding independent results fixed."
 					switch step.Args[1] {
+					case "argument_echo":
+						if x.Kind == "text" {
+							assump += " Assume standard string operations on a text result."
+						}
 					case "duplicate", "reversed":
 						assump += " Assume standard string operations on a text result."
-						for _, arg := range a.byID[step.Args[0]].Data.(*observation).result.Args {
-							related(arg.Span)
+						if n := a.byID[step.Args[0]]; n != nil {
+							if obs, ok := n.Data.(*observation); ok && obs.result != nil {
+								for _, arg := range obs.result.Args {
+									related(arg.Span)
+								}
+							}
 						}
 					}
 					if x.Kind == "membership" {
 						assump += " The result type is unresolved. The alternatives assume standard substring or sequence membership."
+					}
+					if sp, ok := a.answerSpans[key]; ok {
+						related(sp)
 					}
 					proven = append(proven, provenAnswer{
 						op:         step.Op,

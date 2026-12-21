@@ -422,10 +422,10 @@ func TestProvenAnswerWitnessOrderingAndLimits(t *testing.T) {
 		t.Fatalf("expected order-independent {number 0} witness, got w1=%+v w2=%+v", w1, w2)
 	}
 
-	// Mixed admits + accepts_observation preserves both in alternatives (never drops either).
+	// Mixed ops preserve both in alternatives (never drops either).
 	mixed, ok := provenAnswerWitness([]provenAnswer{
 		aZero,
-		{op: "accepts_observation", obsID: "obs1", mode: "reversed", ans: answer{"text", "ba"}, assumption: "b"},
+		{op: "other", obsID: "obs1", mode: "reversed", ans: answer{"text", "ba"}, assumption: "b"},
 	})
 	if !ok || mixed == nil || mixed.Type != "alternatives" {
 		t.Fatalf("expected alternatives for mixed evidence, got %+v (ok=%v)", mixed, ok)

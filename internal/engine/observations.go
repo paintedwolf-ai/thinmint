@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"fmt"
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -107,44 +105,4 @@ func (a *arena) isolatedResult(o *observation) query.Truth {
 		}
 	}
 	return query.True
-}
-
-func (a *arena) observe(o *observation, mode string) (answer, bool) {
-	if a.isolatedResult(o) != query.True {
-		return answer{}, false
-	}
-	v := o.result
-	switch mode {
-	case "duplicate", "reversed":
-		return textReplacement(o, mode)
-	}
-	var projected graph.Test
-	for _, c := range o.checks {
-		copy := *c
-		copy.Operands = append([]*graph.Value{v}, c.Operands[1:]...)
-		projected.Checks = append(projected.Checks, &copy)
-	}
-	switch mode {
-	case "membership":
-		if v.Type != "" && v.Type != "text" || v.Type == "" && (v.Kind != "call" || v.Origin == nil) {
-			return answer{}, false
-		}
-		d, ok := requirementsWithType(&projected, "text")
-		if !ok || d.subject != v {
-			return answer{}, false
-		}
-		text, ok := commonAnswer([]domain{d})
-		if !ok || v.Type == "text" {
-			return text, ok
-		}
-		// For untyped membership, require a witness under both common
-		// interpretations. A substring need not be a complete element.
-		d.kind = "collection"
-		elements, ok := commonAnswer([]domain{d})
-		if !ok || len(text.Raw)+len(elements.Raw) > 4000 {
-			return answer{}, false
-		}
-		return answer{"membership", fmt.Sprintf("text %q or sequence %s", text.Raw, elements.Raw)}, true
-	}
-	return replacement(&projected, v, mode)
 }

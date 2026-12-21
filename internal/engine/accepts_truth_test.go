@@ -51,7 +51,7 @@ rules:
       as: group
       where:
         not:
-          fact: [accepts_observation, group, constant]
+          fact: [admits, group, constant]
     witness: typed_value
     risk: Test risk.
     advice: Test advice.

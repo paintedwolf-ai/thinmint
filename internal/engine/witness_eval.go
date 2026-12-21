@@ -2,6 +2,8 @@ package engine
 
 import (
 	"cmp"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,9 +72,128 @@ func admitsCandidates(mode string, d domain) (values []admitsCandidate, exhausti
 			return nil, false
 		}
 		return out, exhaustive
+	case "constant":
+		raw := candidates(d)
+		if raw == nil {
+			return nil, false
+		}
+		out := make([]admitsCandidate, 0, len(raw))
+		for _, x := range raw {
+			if x.Kind == d.kind {
+				out = append(out, admitsCandidate{ans: x})
+			}
+		}
+		return out, false
 	default:
 		return nil, false
 	}
+}
+
+// evalAdmitsMembership handles the membership generator for typed text or
+// untyped call observations. For untyped calls, both substring and sequence
+// interpretations must pass before emitting a dual membership witness.
+func evalAdmitsMembership(obs *observation, projected *graph.Test) (answer, query.Truth) {
+	v := obs.result
+	if v.Type != "" && v.Type != "text" || v.Type == "" && (v.Kind != "call" || v.Origin == nil) {
+		return answer{}, query.Unknown
+	}
+	d, ok := requirementsWithType(projected, "text")
+	if !ok || d.subject != v {
+		return answer{}, query.Unknown
+	}
+	text, ok := commonAnswer([]domain{d})
+	if !ok {
+		return answer{}, query.Unknown
+	}
+	if v.Type == "text" {
+		return text, query.True
+	}
+	d.kind = "collection"
+	elements, ok := commonAnswer([]domain{d})
+	if !ok || len(text.Raw)+len(elements.Raw) > 4000 {
+		return answer{}, query.Unknown
+	}
+	return answer{"membership", fmt.Sprintf("text %q or sequence %s", text.Raw, elements.Raw)}, query.True
+}
+
+// evalAdmitsTextOrder handles reversed and duplicate fragment generators derived
+// solely from concrete literal contains checks on obs.
+func evalAdmitsTextOrder(obs *observation, mode string) (answer, query.Truth) {
+	v := obs.result
+	if v.Unknown || v.Killed || v.Origin == nil || (v.Type != "" && v.Type != "text") {
+		return answer{}, query.Unknown
+	}
+	var checks []constraint
+	var parts []string
+	size := 0
+	for _, c := range obs.checks {
+		_, p, ok := lower(c)
+		if !ok {
+			return answer{}, query.Unknown
+		}
+		if p.op == "contains" && p.want.Kind == "text" && p.want.Raw != "" {
+			size += len(p.want.Raw) + 1
+			if size > 2048 {
+				return answer{}, query.Unknown
+			}
+			parts = append(parts, p.want.Raw)
+		}
+		checks = append(checks, p)
+	}
+	if len(parts) < 2 || parts[0] == parts[len(parts)-1] {
+		return answer{}, query.Unknown
+	}
+	replay := func(s string) (answer, query.Truth) {
+		x := answer{"text", s}
+		if len(s) > 4096 {
+			return answer{}, query.Unknown
+		}
+		sawUnknown := false
+		for _, p := range checks {
+			switch p.eval(x) {
+			case query.False:
+				return answer{}, query.False
+			case query.Unknown:
+				sawUnknown = true
+			}
+		}
+		if sawUnknown {
+			return answer{}, query.Unknown
+		}
+		return x, query.True
+	}
+	initial := strings.Join(parts, "\n")
+	if _, tr := replay(initial); tr != query.True {
+		return answer{}, query.Unknown
+	}
+	if mode == "duplicate" {
+		parts = append(parts, parts...)
+	} else {
+		for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+			parts[i], parts[j] = parts[j], parts[i]
+		}
+	}
+	changed := strings.Join(parts, "\n")
+	if changed == initial {
+		return answer{}, query.Unknown
+	}
+	x, tr := replay(changed)
+	if v.Type == "text" {
+		return x, tr
+	}
+	if tr != query.True {
+		return answer{}, query.Unknown
+	}
+	encoded, err := json.Marshal(parts)
+	candidate := answer{"collection", string(encoded)}
+	if err != nil || (domain{kind: "collection", checks: checks}).replay(candidate) != query.True {
+		return answer{}, query.Unknown
+	}
+	value := fmt.Sprintf("text %q or sequence %s", changed, encoded)
+	if len(value) > 4096 {
+		return answer{}, query.Unknown
+	}
+	return answer{"membership", value}, query.True
 }
 
 // evalAdmits replays typed candidates from mode against every check in obs
@@ -96,6 +217,10 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, gr
 			return answer{}, graph.Span{}, query.Unknown
 		}
 	}
+	if mode == "duplicate" || mode == "reversed" {
+		ans, tr := evalAdmitsTextOrder(obs, mode)
+		return ans, graph.Span{}, tr
+	}
 	projected := graph.Test{
 		Checks: make([]*graph.Check, 0, len(obs.checks)),
 	}
@@ -103,6 +228,10 @@ func evalAdmits(isolated query.Truth, obs *observation, mode string) (answer, gr
 		cp := *c
 		cp.Operands = append([]*graph.Value{obs.result}, c.Operands[1:]...)
 		projected.Checks = append(projected.Checks, &cp)
+	}
+	if mode == "membership" {
+		ans, tr := evalAdmitsMembership(obs, &projected)
+		return ans, graph.Span{}, tr
 	}
 	d, ok := requirements(&projected)
 	if !ok || d.subject != obs.result || d.kind == "" {

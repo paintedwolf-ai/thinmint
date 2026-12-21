@@ -24,7 +24,7 @@ rules:
       - not:
           call: [slice.fragment_only, test, group.result]
       - fact: [isolated_result, group]
-      - fact: [accepts_observation, group, membership]
+      - fact: [admits, group, membership]
   witness: typed_value
   risk: Independent checks leave this output constrained only by literal membership. The example passes those searches without requiring the rest of the output.
   advice: Check the parsed result or the association between the fragments on this output.

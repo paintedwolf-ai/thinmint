@@ -242,3 +242,251 @@ rules:
 		t.Fatalf("expected exactly 1 reversed T671 finding, got %d", len(revHits))
 	}
 }
+
+func TestObservationRulesAdmitsPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `def tag(text):
+    return str(text + "!")
+
+def render():
+    return str("red blue")
+
+def emit(n):
+    return str("alpha")
+
+def parse(n):
+    return n * 2
+`,
+		"test_obs_admits.py": `from prod import tag, render, emit, parse
+
+def test_t203_pos():
+    assert "a" in tag("a")
+
+def test_t203_ctrl_exact():
+    out = tag("a")
+    assert "a" in out
+    assert out == "a!"
+
+def test_t203_unknown_helper():
+    out = tag("a")
+    assert "a" in out
+    unknown_check(out)
+
+def test_t670_pos_with_unrelated_assertion():
+    assert parse(2) == 4
+    assert "alpha" in emit(2)
+
+def test_t670_ctrl_same_val_exact():
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    assert out == "alpha"
+
+def test_t670_unknown_helper():
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    unknown_check(out)
+
+def test_t690_pos():
+    out = render()
+    assert "red" in out
+    assert "blue" in out
+
+def test_t690_pos_with_unrelated_assertion():
+    assert parse(2) == 4
+    out = render()
+    assert "red" in out
+    assert "blue" in out
+
+def test_t690_ctrl_same_val_exact():
+    out = render()
+    assert "red" in out
+    assert "blue" in out
+    assert out == "red blue"
+
+def test_t690_unknown_helper():
+    out = render()
+    assert "red" in out
+    assert "blue" in out
+    unknown_check(out)
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T203", "T670", "T690"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 10 {
+		t.Fatalf("expected 10 discovered tests, got %d", r.Run.Tests)
+	}
+
+	gotRules := map[string]map[string]engine.Finding{}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if gotRules[g.Test] == nil {
+				gotRules[g.Test] = map[string]engine.Finding{}
+			}
+			gotRules[g.Test][f.Rule.ID] = f
+		}
+	}
+
+	if f, ok := gotRules["test_t203_pos"]["T203"]; !ok || f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value == "" || f.Span.Line != 4 {
+		t.Fatalf("T203 positive mismatch: got=%+v ok=%v", f, ok)
+	}
+	if f, ok := gotRules["test_t670_pos_with_unrelated_assertion"]["T670"]; !ok || f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value == "" || f.Span.Line != 18 {
+		t.Fatalf("T670 positive mismatch: got=%+v ok=%v", f, ok)
+	}
+	for _, name := range []string{"test_t690_pos", "test_t690_pos_with_unrelated_assertion"} {
+		f, ok := gotRules[name]["T690"]
+		if !ok || f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value == "" {
+			t.Fatalf("T690 positive mismatch on %s: got=%+v ok=%v", name, f, ok)
+		}
+	}
+	for _, ctrl := range []struct{ test, rule string }{
+		{"test_t203_ctrl_exact", "T203"},
+		{"test_t203_unknown_helper", "T203"},
+		{"test_t670_ctrl_same_val_exact", "T670"},
+		{"test_t670_unknown_helper", "T670"},
+		{"test_t690_ctrl_same_val_exact", "T690"},
+		{"test_t690_unknown_helper", "T690"},
+	} {
+		if f, ok := gotRules[ctrl.test][ctrl.rule]; ok {
+			t.Fatalf("unexpected %s on %s: %+v", ctrl.rule, ctrl.test, f)
+		}
+	}
+
+	for _, tc := range []struct {
+		rule string
+		test string
+		want query.Truth
+	}{
+		{"T203", "test_t203_pos", query.True},
+		{"T203", "test_t203_ctrl_exact", query.False},
+		{"T203", "test_t203_unknown_helper", query.Unknown},
+		{"T670", "test_t670_pos_with_unrelated_assertion", query.True},
+		{"T670", "test_t670_ctrl_same_val_exact", query.False},
+		{"T670", "test_t670_unknown_helper", query.Unknown},
+		{"T690", "test_t690_pos", query.True},
+		{"T690", "test_t690_pos_with_unrelated_assertion", query.True},
+		{"T690", "test_t690_ctrl_same_val_exact", query.False},
+		{"T690", "test_t690_unknown_helper", query.Unknown},
+	} {
+		why, err := engine.ExplainRule(p, engine.Options{Workers: 1}, tc.rule, "test_obs_admits.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.rule, tc.test, err)
+		}
+		if len(why.Bindings) == 0 {
+			t.Fatalf("%s/%s: no bindings", tc.rule, tc.test)
+		}
+		got := why.Bindings[0].Truth
+		for _, b := range why.Bindings[1:] {
+			if b.Truth == query.True || (got == query.False && b.Truth == query.Unknown) {
+				got = b.Truth
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s/%s: got truth=%s (bindings=%+v), want %s", tc.rule, tc.test, got, why.Bindings, tc.want)
+		}
+	}
+
+	// Verify negated polarity preserves Unknown on unresolved helpers across all four modes.
+	const negProbes = `schema: thinmint.rules/v1
+rules:
+- id: NEG_CONST
+  title: Negated constant
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, constant]
+  witness: typed_value
+  risk: probe
+  advice: probe
+- id: NEG_MEMB
+  title: Negated membership
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, membership]
+  witness: typed_value
+  risk: probe
+  advice: probe
+- id: NEG_REV
+  title: Negated reversed
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, reversed]
+  witness: typed_value
+  risk: probe
+  advice: probe
+- id: NEG_DUP
+  title: Negated duplicate
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, duplicate]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`
+	negPlan, err := query.Compile([]query.Source{{Name: "neg_obs.yaml", Data: []byte(negProbes)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile neg probes: %v", err)
+	}
+	for _, tc := range []struct {
+		rule string
+		test string
+		want query.Truth
+	}{
+		{"NEG_CONST", "test_t203_unknown_helper", query.Unknown},
+		{"NEG_MEMB", "test_t670_unknown_helper", query.Unknown},
+		{"NEG_REV", "test_t690_unknown_helper", query.Unknown},
+		{"NEG_DUP", "test_t690_unknown_helper", query.Unknown},
+		{"NEG_REV", "test_t690_pos", query.False},
+		{"NEG_DUP", "test_t690_pos", query.False},
+		{"NEG_REV", "test_t690_ctrl_same_val_exact", query.True},
+		{"NEG_DUP", "test_t690_ctrl_same_val_exact", query.True},
+	} {
+		why, err := engine.ExplainRule(negPlan, engine.Options{Workers: 1}, tc.rule, "test_obs_admits.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.rule, tc.test, err)
+		}
+		if len(why.Bindings) == 0 {
+			t.Fatalf("%s/%s: no bindings", tc.rule, tc.test)
+		}
+		got := why.Bindings[0].Truth
+		for _, b := range why.Bindings[1:] {
+			if b.Truth == query.True || (got == query.False && b.Truth == query.Unknown) {
+				got = b.Truth
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s/%s: got truth=%s (bindings=%+v), want %s", tc.rule, tc.test, got, why.Bindings, tc.want)
+		}
+	}
+}

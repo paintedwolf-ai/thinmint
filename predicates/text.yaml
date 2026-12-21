@@ -12,5 +12,5 @@ predicates:
   params: [{group: Observation}]
   where:
     all:
-    - fact: [accepts_observation, group, reversed]
-    - fact: [accepts_observation, group, duplicate]
+    - fact: [admits, group, reversed]
+    - fact: [admits, group, duplicate]

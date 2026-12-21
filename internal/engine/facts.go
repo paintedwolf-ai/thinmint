@@ -132,11 +132,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return t
 		}
-		mode := x[1].(string)
-		if ans, ok := a.observe(v, mode); ok {
-			a.answers[name+":"+n.ID+mode] = ans
-			return query.True
-		}
 		return query.Unknown
 	case *projection:
 		if len(n.Fields["operations"].([]*node)) > 0 {
