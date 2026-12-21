@@ -668,13 +668,24 @@ func TestCapabilityMatrixFrameworksExercised(t *testing.T) {
 
 func TestConstructConformanceFailsClosed(t *testing.T) {
 	conventions := fw.Builtin()
-	for _, construct := range []string{"truncating_loop", "parameter_uses", "handlers"} {
-		stBySurf, err := EvaluateConstructConformance(construct, conventions)
+	for _, tc := range []struct {
+		construct string
+		sample    string
+	}{
+		{"truncating_loop", "py"},
+		{"parameter_uses", "py"},
+		{"handlers", "py"},
+		{"sequence_literals", "py"},
+		{"normalized_equality", "py"},
+		{"typed_observations", "js"},
+		{"configured_doubles", "py"},
+	} {
+		stBySurf, err := EvaluateConstructConformance(tc.construct, conventions)
 		if err != nil {
-			t.Fatalf("EvaluateConstructConformance(%q) failed: %v", construct, err)
+			t.Fatalf("EvaluateConstructConformance(%q) failed: %v", tc.construct, err)
 		}
-		if !stBySurf["py"].Supported {
-			t.Errorf("%s on py should be supported, got %+v", construct, stBySurf["py"])
+		if !stBySurf[tc.sample].Supported {
+			t.Errorf("%s on %s should be supported, got %+v", tc.construct, tc.sample, stBySurf[tc.sample])
 		}
 	}
 

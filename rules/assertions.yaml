@@ -355,6 +355,70 @@ rules:
             XCTAssertEqual(Prod.tag("a"), "a!")
           }
         }
+  - name: go_match
+    surface: go
+    expect: match
+    span: pres_test.go:7
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.go: |
+        package demo
+        func tag(x string) string { return "red!" }
+      pres_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestPresence(t *testing.T) {
+          assert.NotNil(t, tag("a"))
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func tag(x string) string { return "red!" }
+      pres_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestValue(t *testing.T) {
+          assert.Equal(t, "a!", tag("a"))
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: pres_test.cc:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.h: |
+        #include <string>
+        std::string tag(std::string x) { return "red!"; }
+      pres_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(PresSuite, Presence) {
+          EXPECT_NE(tag("a"), nullptr);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        std::string tag(std::string x) { return "red!"; }
+      pres_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(PresSuite, Value) {
+          EXPECT_EQ(tag("a"), "a!");
+        }
 - id: T301
   title: Input echo
   scope: test

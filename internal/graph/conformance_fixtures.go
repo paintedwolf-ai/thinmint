@@ -469,6 +469,41 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"sequence_literals": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, v := range x.Values {
+				if v.ShapeKind == SequenceLiteral {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"normalized_equality": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "equal" && len(c.Operands) == 2 &&
+					c.Operands[0].Kind == "call" && c.Operands[0].Name == "set" &&
+					c.Operands[1].Kind == "call" && c.Operands[1].Name == "set" {
+					return true
+				}
+			}
+		}
+		return false
+	},
+	"typed_observations": func(tests []*Test) bool {
+		return hasAnyCheckOfKind(tests, "type")
+	},
+	"configured_doubles": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.Configuration != nil {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -550,6 +585,18 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) >= 2 && len(tests[0].Parameters) >= 2 && len(tests[0].Operations) >= 1 && len(tests[0].Checks) >= 1
 	},
 	"handlers": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"sequence_literals": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"normalized_equality": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"typed_observations": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"configured_doubles": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 }
@@ -1768,6 +1815,49 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 				Control:  "#include <gtest/gtest.h>\nTEST(HSuite, H) { EXPECT_EQ(f(1), 3); }\n",
 			},
 		},
+		"sequence_literals": {
+			"py": {
+				Path:     "test_seq.py",
+				Positive: "def test_s():\n    assert f([1, 2]) == [1, 2]\n",
+				Control:  "def test_s():\n    assert f(1) == 2\n",
+			},
+			"go": {
+				Path:     "seq_test.go",
+				Positive: "package p\nimport \"testing\"\nfunc TestS(t *testing.T) { xs := []int{1, 2}; if len(xs) != 2 { t.Fatal() } }\n",
+				Control:  "package p\nimport \"testing\"\nfunc TestS(t *testing.T) { if f(1) != 2 { t.Fatal() } }\n",
+			},
+			"rs": {
+				Path:     "seq.rs",
+				Positive: "#[test]\nfn seq() { let xs = [1, 2]; assert_eq!(xs.len(), 2); }\n",
+				Control:  "#[test]\nfn seq() { assert_eq!(f(1), 2); }\n",
+			},
+			"rb": {
+				Path:     "seq_spec.rb",
+				Positive: "RSpec.describe 's' do\n  it 'checks' do\n    xs = [1, 2]\n    expect(xs.length).to eq(2)\n  end\nend\n",
+				Control:  "RSpec.describe 's' do\n  it 'checks' do\n    expect(f(1)).to eq(2)\n  end\nend\n",
+			},
+		},
+		"normalized_equality": {
+			"py": {
+				Path:     "test_norm.py",
+				Positive: "def test_n():\n    assert set(f()) == set([1, 2])\n",
+				Control:  "def test_n():\n    assert f() == [1, 2]\n",
+			},
+		},
+		"typed_observations": {
+			"php": {
+				Path:     "TypesTest.php",
+				Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TypesTest extends TestCase {\n  public function testT(): void { $p = f(1); $this->assertIsString($p); }\n}\n",
+				Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass TypesTest extends TestCase {\n  public function testT(): void { $p = f(1); $this->assertEquals('ok', $p); }\n}\n",
+			},
+		},
+		"configured_doubles": {
+			"py": {
+				Path:     "test_cfg.py",
+				Positive: "from unittest.mock import MagicMock\ndef test_c():\n    m = MagicMock()\n    m.fetch.return_value = 3\n    assert m.fetch() == 3\n",
+				Control:  "def test_c():\n    assert f(1) == 3\n",
+			},
+		},
 	}
 	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
 		out["parameter_uses"][spec.surface] = ConformanceCell{
@@ -1779,6 +1869,21 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 			Path:     "handler.test." + spec.ext,
 			Positive: "test(\"h\", () => { try { f(1) } catch (e) { expect(e).toBeDefined() } })\n",
 			Control:  "test(\"h\", () => { expect(f(1)).toBe(3) })\n",
+		}
+		out["sequence_literals"][spec.surface] = ConformanceCell{
+			Path:     "seq.test." + spec.ext,
+			Positive: "test(\"s\", () => { const xs = [1, 2]; expect(xs.length).toBe(2) })\n",
+			Control:  "test(\"s\", () => { expect(f(1)).toBe(2) })\n",
+		}
+		out["typed_observations"][spec.surface] = ConformanceCell{
+			Path:     "types.test." + spec.ext,
+			Positive: "test(\"t\", () => { const p = f(1); expect(typeof p).toBe(\"string\") })\n",
+			Control:  "test(\"t\", () => { const p = f(1); expect(p).toBe(\"ok\") })\n",
+		}
+		out["configured_doubles"][spec.surface] = ConformanceCell{
+			Path:     "cfg.test." + spec.ext,
+			Positive: "test(\"c\", () => { const m = vi.fn().mockReturnValue(3); expect(m()).toBe(3) })\n",
+			Control:  "test(\"c\", () => { expect(f(1)).toBe(3) })\n",
 		}
 	}
 	for _, a := range adapterOrder {
@@ -1794,6 +1899,18 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 		}
 		if _, ok := out["handlers"][a.name]; !ok {
 			out["handlers"][a.name] = ConformanceCell{Unsupported: "no try/catch exception handler syntax on " + a.name}
+		}
+		if _, ok := out["sequence_literals"][a.name]; !ok {
+			out["sequence_literals"][a.name] = ConformanceCell{Unsupported: "sequence literal lowering in sequence.go currently covers py, go, rs, js, ts, tsx, rb only"}
+		}
+		if _, ok := out["normalized_equality"][a.name]; !ok {
+			out["normalized_equality"][a.name] = ConformanceCell{Unsupported: "set/sort normalization in tolerance.go currently lowers on py only"}
+		}
+		if _, ok := out["typed_observations"][a.name]; !ok {
+			out["typed_observations"][a.name] = ConformanceCell{Unsupported: "typed assertion lowering currently covers js, ts, tsx, php only"}
+		}
+		if _, ok := out["configured_doubles"][a.name]; !ok {
+			out["configured_doubles"][a.name] = ConformanceCell{Unsupported: "mock return-value configuration lowering currently covers py, js, ts, tsx only"}
 		}
 	}
 	return out

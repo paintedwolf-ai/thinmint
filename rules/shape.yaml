@@ -365,6 +365,76 @@ rules:
             XCTAssertNotNil(Calc.parse("b"))
           }
         }
+  - name: go_match
+    surface: go
+    expect: match
+    span: parse_test.go:7
+    witness_type: "observation_trace"
+    files:
+      prod.go: |
+        package demo
+        func parse(x string) string { return x }
+      parse_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestDistinct(t *testing.T) {
+          assert.NotNil(t, parse("a"))
+          assert.NotNil(t, parse("b"))
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func parse(x string) string { return x }
+      parse_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestContent(t *testing.T) {
+          x := parse("a")
+          assert.NotNil(t, x)
+          assert.Equal(t, "a", x)
+          assert.NotNil(t, parse("b"))
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: parse_test.cc:4
+    witness_type: "observation_trace"
+    files:
+      prod.h: |
+        #include <string>
+        std::string parse(std::string x) { return x; }
+      parse_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(ParseSuite, Distinct) {
+          EXPECT_NE(parse("a"), nullptr);
+          EXPECT_NE(parse("b"), nullptr);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        std::string parse(std::string x) { return x; }
+      parse_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(ParseSuite, Content) {
+          auto x = parse("a");
+          EXPECT_NE(x, nullptr);
+          EXPECT_EQ(x, "a");
+          EXPECT_NE(parse("b"), nullptr);
+        }
 - id: T701
   title: Result and fields checked only by type
   scope: test

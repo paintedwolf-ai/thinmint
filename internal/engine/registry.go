@@ -397,6 +397,10 @@ var narrowConstructBindings = []narrowConstructBinding{
 	{key: "field:parameters", parentCap: "declared_rows", construct: "parameter_uses"},
 	{key: "exit_caught", parentCap: "branches_and_loops", construct: "handlers"},
 	{key: "region_kind:handler", parentCap: "branches_and_loops", construct: "handlers"},
+	{key: "accepts_sequence", parentCap: "checks", construct: "sequence_literals"},
+	{key: "normalized_equality", parentCap: "checks", construct: "normalized_equality"},
+	{key: "establishes:type", parentCap: "checks", construct: "typed_observations"},
+	{key: "configured_value", parentCap: "interactions", construct: "configured_doubles"},
 }
 
 // factEligibility computes supported surfaces and per-surface exclusion reasons
