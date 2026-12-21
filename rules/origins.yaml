@@ -3100,6 +3100,118 @@ rules:
             verify(store).put("a")
           }
         }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: wild_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(store).to have_received(:put).with(anything, anything)"
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'any' do
+            store = double('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with(anything, anything)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'concrete' do
+            store = double('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with('a', anything)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: WildTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$store->expects($this->once())->method('put')->with($this->anything(), $this->anything())"
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testAny(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testConcrete(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with('a', $this->anything());
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: WildTests.cs:7
+    witness_type: "paired_slice"
+    witness_value: "store.Verify(s => s.Put(It.IsAny<string>(), It.IsAny<int>()))"
+    files:
+      WildTests.cs: |
+        using Moq;
+        using Xunit;
+        public class WildTests {
+          [Fact] public void Any() {
+            var store = new Mock<IStore>();
+            store.Object.Put("a", 1);
+            store.Verify(s => s.Put(It.IsAny<string>(), It.IsAny<int>()));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      WildTests.cs: |
+        using Moq;
+        using Xunit;
+        public class WildTests {
+          [Fact] public void Concrete() {
+            var store = new Mock<IStore>();
+            store.Object.Put("a", 1);
+            store.Verify(s => s.Put("a", It.IsAny<int>()));
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: wild_test.cc:5
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_CALL(store, put(testing::_, testing::_))"
+    files:
+      wild_test.cc: |
+        #include <gmock/gmock.h>
+        #include <gtest/gtest.h>
+        TEST(WildSuite, Any) {
+          MockStore store;
+          EXPECT_CALL(store, put(testing::_, testing::_));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      wild_test.cc: |
+        #include <gmock/gmock.h>
+        #include <gtest/gtest.h>
+        TEST(WildSuite, Concrete) {
+          MockStore store;
+          EXPECT_CALL(store, put("a", testing::_));
+        }
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
@@ -3234,6 +3346,39 @@ rules:
             cfg = parse_cfg("x")
             with pytest.raises(ValueError):
                 work(cfg)
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: ef_test.rs:2
+    witness_type: "source_span"
+    witness_value: "make_item"
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic(expected = "negative input")]
+        fn panics_expected() {
+            work(make_item(), -1);
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      ef_test.rs: |
+        #[test]
+        #[should_panic(expected = MSG)]
+        fn panics_const() {
+            work(make_item(), -1);
+        }
 - id: T628
   title: A successful path skips every check
   scope: test

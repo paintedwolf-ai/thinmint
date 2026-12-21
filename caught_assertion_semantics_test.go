@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -1189,5 +1192,50 @@ public class SetupTests {
 				t.Errorf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
 			}
 		})
+	}
+}
+
+func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
+	plan, err := bundledPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Built-in conventions: C++ has no failure_mode: throw check entries, so T624
+	// excludes cpp with a grounded framework-contract reason while keeping all 10
+	// throwing surfaces supported.
+	supported, unsupported := engine.RuleSurfaceSupport(plan, "T624", frameworks.Builtin())
+	if slices.Contains(supported, "cpp") {
+		t.Fatalf("expected built-in T624 to exclude cpp, got supported=%v", supported)
+	}
+	if reason := unsupported["cpp"]; !strings.Contains(reason, "failure_mode: throw") {
+		t.Fatalf("expected grounded framework-contract reason for cpp, got %q", reason)
+	}
+	for _, want := range []string{"py", "js", "ts", "tsx", "java", "kt", "cs", "rb", "php", "swift"} {
+		if !slices.Contains(supported, want) {
+			t.Errorf("expected T624 to include throwing surface %q, got supported=%v", want, supported)
+		}
+	}
+
+	// Custom conventions adding a throwing C++ assertion framework must include cpp
+	// without bypassing it.
+	customTable := `framework: custom-cpp-throw
+failure_mode: throw
+surfaces: [cpp]
+bind:
+  - import: custom_throw.hpp
+names:
+  REQUIRE_THROW: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+`
+	tablePath := filepath.Join(t.TempDir(), "custom-cpp-throw.yaml")
+	if err := os.WriteFile(tablePath, []byte(customTable), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	customSet, err := frameworks.Load(tablePath)
+	if err != nil {
+		t.Fatalf("load custom framework table: %v", err)
+	}
+	supportedCustom, _ := engine.RuleSurfaceSupport(plan, "T624", customSet)
+	if !slices.Contains(supportedCustom, "cpp") {
+		t.Fatalf("expected custom throwing C++ table to make cpp eligible for T624, got supported=%v", supportedCustom)
 	}
 }

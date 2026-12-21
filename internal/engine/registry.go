@@ -449,5 +449,35 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 			factReasons[b.key] = reasons
 		}
 	}
+	// exit_check requires exception handlers plus a throwing assertion contract
+	// from the supplied framework tables (or Python's built-in assert statement).
+	handlerSurfs := graph.ConstructSupport("handlers", conventions)
+	var throwSurfs []string
+	throwReasons := map[string]string{}
+	hasThrowingCheck := func(surface string) bool {
+		if surface == "py" {
+			return true
+		}
+		return conventions.HasEntry(surface, func(e frameworks.Entry) bool {
+			return e.Effect == frameworks.Check && e.FailureMode == frameworks.FailureThrow
+		})
+	}
+	for _, s := range allSurfaces {
+		if hst, ok := handlerSurfs[s.Name]; !ok || !hst.Supported {
+			if hst.Reason != "" {
+				throwReasons[s.Name] = hst.Reason
+			}
+			continue
+		}
+		if !hasThrowingCheck(s.Name) {
+			throwReasons[s.Name] = "no registered " + s.Name + " test framework declares throwing assertions (failure_mode: throw)"
+			continue
+		}
+		throwSurfs = append(throwSurfs, s.Name)
+	}
+	factSurfaces["exit_check"] = throwSurfs
+	if len(throwReasons) > 0 {
+		factReasons["exit_check"] = throwReasons
+	}
 	return factSurfaces, factReasons
 }
