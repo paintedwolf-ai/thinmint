@@ -138,7 +138,7 @@ func (s source) webExpect(n *node) (event, bool) {
 							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
 							return
 						}
-						for i := 0; i < int(c.NamedChildCount()); i++ {
+						for i := uint(0); i < c.NamedChildCount(); i++ {
 							walkCalls(c.NamedChild(i))
 						}
 					}
