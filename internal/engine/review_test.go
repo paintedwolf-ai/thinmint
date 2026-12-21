@@ -52,7 +52,7 @@ func TestSettledFactThreeValued(t *testing.T) {
 	}
 
 	plan, err := query.Compile([]query.Source{{
-		Path: "settled_probe.yaml",
+		Name: "settled_probe.yaml",
 		Data: []byte(`rules:
 - id: P_POS
   title: settled positive
