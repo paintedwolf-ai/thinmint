@@ -380,6 +380,13 @@ func pythonAdapter() *adapter {
 
 		onCallValue: func(f *frame, v *Value, x term) {
 			f.pythonIteration(v, x)
+			if (v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") && len(v.Args) == 1 {
+				_, defined := f.p.defs[f.u.scope+"\x00"+v.Name]
+				_, imported := f.p.files[f.u.Path].imports[v.Name]
+				if !defined && (imported || f.vars[v.Name] != nil) {
+					v.Unknown = true
+				}
+			}
 		},
 
 		callCardinality: func(v *Value) (cardinality, bool) {

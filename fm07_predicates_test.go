@@ -8,34 +8,68 @@ import (
 )
 
 func TestFM07Phase1MigratedPredicates(t *testing.T) {
-	t.Run("value.double_derived paired positive, configured control, and unbound lookalike", func(t *testing.T) {
+	t.Run("double_derived paired positive, configured control, and unbound lookalike with fixed expression", func(t *testing.T) {
 		files := map[string]string{
 			"test_double.py": `from unittest.mock import MagicMock
 
 def test_unconfigured_double():
     m = MagicMock()
-    assert m.result == 1
+    assert m() == 1
 
 def test_configured_double():
     m = MagicMock(return_value=1)
     assert m() == 1
 `,
+			"test_lookalike.py": `class MagicMock:
+    pass
+
+def test_unbound_lookalike():
+    m = MagicMock()
+    assert m() == 1
+`,
 		}
-		rep := scanTempFiles(t, files, "T608")
-		fired := map[string]map[string]bool{}
+		initFactTestRepo(t, files)
+		plan, err := compile("", false)
+		if err != nil {
+			t.Fatalf("compile bundled plan: %v", err)
+		}
+		rep, err := engine.Scan(plan, engine.Options{Rules: []string{"T608"}, Severity: "low", Workers: 1, Diagnostics: true})
+		if err != nil {
+			t.Fatalf("scan T608: %v", err)
+		}
+		fired := map[string]bool{}
 		for _, g := range rep.Groups {
-			if fired[g.Test] == nil {
-				fired[g.Test] = map[string]bool{}
-			}
 			for _, f := range g.Findings {
-				fired[g.Test][f.Rule.ID] = true
+				if f.Rule.ID == "T608" {
+					fired[g.Test] = true
+				}
 			}
 		}
-		if !fired["test_unconfigured_double"]["T608"] {
-			t.Errorf("expected T608 on unconfigured MagicMock auto-member, got %v", fired["test_unconfigured_double"])
+		if !fired["test_unconfigured_double"] {
+			t.Errorf("expected T608 on unconfigured MagicMock call, got %v", fired)
 		}
-		if fired["test_configured_double"]["T608"] {
-			t.Errorf("expected configured MagicMock to clear T608, got %v", fired["test_configured_double"])
+		if fired["test_configured_double"] {
+			t.Errorf("expected configured MagicMock to clear T608, got %v", fired)
+		}
+		if fired["test_unbound_lookalike"] {
+			t.Errorf("expected unbound local MagicMock lookalike to clear T608, got %v", fired)
+		}
+		want := []struct {
+			target string
+			truth  query.Truth
+		}{
+			{"test_double.py::test_unconfigured_double", query.True},
+			{"test_double.py::test_configured_double", query.False},
+			{"test_lookalike.py::test_unbound_lookalike", query.False},
+		}
+		for _, tc := range want {
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "T608", tc.target)
+			if err != nil {
+				t.Fatalf("ExplainRule(T608, %s): %v", tc.target, err)
+			}
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.truth {
+				t.Errorf("ExplainRule(T608, %s): want 1 binding with truth %s, got %+v", tc.target, tc.truth, why.Bindings)
+			}
 		}
 	})
 
@@ -344,26 +378,75 @@ def test_configured_non_literal():
 		}
 	})
 
-	t.Run("normalized_equality rejects locally shadowed set() definition", func(t *testing.T) {
+	t.Run("T682 normalized_equality positive, locally shadowed, unresolved import, and parameter rebinding controls", func(t *testing.T) {
 		files := map[string]string{
-			"prod.py": `def compute(x):
-    return [x, x + 1]
+			"norm.py": `def normalize(xs):
+    return [x.lower() for x in xs]
 `,
-			"test_norm.py": `from prod import compute
+			"test_builtin.py": `from norm import normalize
+
+def test_builtin_set():
+    assert set(normalize(['A', 'B'])) == {'a', 'b'}
+
+def test_param_rebound_set(set):
+    assert set(normalize(['A', 'B'])) == {'a', 'b'}
+`,
+			"test_shadowed.py": `from norm import normalize
 
 def set(xs):
     return xs
 
 def test_shadowed_set():
-    assert set(compute(1)) == [1, 2]
+    assert set(normalize(['A', 'B'])) == {'a', 'b'}
+`,
+			"test_imported.py": `from norm import normalize
+from custom_pkg import set
+
+def test_imported_set():
+    assert set(normalize(['A', 'B'])) == {'a', 'b'}
 `,
 		}
-		rep := scanTempFiles(t, files, "T641")
+		initFactTestRepo(t, files)
+		plan, err := compile("", false)
+		if err != nil {
+			t.Fatalf("compile bundled plan: %v", err)
+		}
+		rep, err := engine.Scan(plan, engine.Options{Rules: []string{"T682"}, Severity: "low", Workers: 1, Diagnostics: true})
+		if err != nil {
+			t.Fatalf("scan T682: %v", err)
+		}
+		fired := map[string]bool{}
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
-				if f.Rule.ID == "T641" && g.Test == "test_shadowed_set" {
-					t.Errorf("locally shadowed def set(xs) must not trigger T641 normalized_equality")
+				if f.Rule.ID == "T682" {
+					fired[g.Test] = true
 				}
+			}
+		}
+		if !fired["test_builtin_set"] {
+			t.Errorf("expected T682 on builtin set(normalize(...)), got %v", fired)
+		}
+		for _, name := range []string{"test_shadowed_set", "test_imported_set", "test_param_rebound_set"} {
+			if fired[name] {
+				t.Errorf("%s must NOT fire T682, got %v", name, fired)
+			}
+		}
+		want := []struct {
+			target string
+			truth  query.Truth
+		}{
+			{"test_builtin.py::test_builtin_set", query.True},
+			{"test_shadowed.py::test_shadowed_set", query.False},
+			{"test_imported.py::test_imported_set", query.Unknown},
+			{"test_builtin.py::test_param_rebound_set", query.Unknown},
+		}
+		for _, tc := range want {
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "T682", tc.target)
+			if err != nil {
+				t.Fatalf("ExplainRule(T682, %s): %v", tc.target, err)
+			}
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.truth {
+				t.Errorf("ExplainRule(T682, %s): want 1 binding with truth %s, got %+v", tc.target, tc.truth, why.Bindings)
 			}
 		}
 	})

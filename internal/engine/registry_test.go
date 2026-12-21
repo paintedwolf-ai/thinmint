@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -66,5 +67,77 @@ func TestValidateRegistryClassesRejectsUnclassified(t *testing.T) {
 	}
 	if err := ValidateRegistryClasses(reg2); err == nil || !strings.Contains(err.Error(), "orphan_fact") {
 		t.Fatalf("expected error naming orphan_fact, got %v", err)
+	}
+}
+
+func TestDoubleDerivedUnresolvedOriginPolarity(t *testing.T) {
+	const rulesYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_DD_POS
+  title: Positive double_derived
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [double_derived, c.subject]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
+- id: P_DD_NEG
+  title: Negated double_derived
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [double_derived, c.subject]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
+`
+	plan, err := query.Compile([]query.Source{{Name: "dd_probe.yaml", Data: []byte(rulesYAML)}}, Registry())
+	if err != nil {
+		t.Fatalf("compile probe: %v", err)
+	}
+	cfgOp := &graph.Operation{Name: "cfg", MockSetup: true}
+	cases := []struct {
+		name    string
+		origin  *graph.Operation
+		posWant query.Truth
+		negWant query.Truth
+	}{
+		{"missing_origin_attr", nil, query.True, query.False},
+		{"configured_origin", &graph.Operation{Name: "m", Configuration: cfgOp}, query.False, query.True},
+		{"unresolved_origin", &graph.Operation{Name: "m", Unknown: true}, query.Unknown, query.Unknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			subj := &graph.Value{Kind: "call", Name: "m", Double: true, DoubleAutoMembers: true, Origin: tc.origin}
+			chk := &graph.Check{Kind: "equal", Operands: []*graph.Value{subj, {Kind: "number", Raw: "1"}}}
+			tst := &graph.Test{Name: tc.name, Checks: []*graph.Check{chk}}
+			a := newArena()
+			root := a.wrap(tst)
+			for _, pair := range []struct {
+				id   string
+				want query.Truth
+			}{
+				{"P_DD_POS", tc.posWant},
+				{"P_DD_NEG", tc.negWant},
+			} {
+				tr, err := plan.TraceRule(pair.id, "test", fields{"test": root}, a.fact)
+				if err != nil {
+					t.Fatalf("TraceRule(%s): %v", pair.id, err)
+				}
+				if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != pair.want {
+					t.Errorf("%s (%s): want 1 binding with truth %s, got %+v", pair.id, tc.name, pair.want, tr.Bindings)
+				}
+			}
+		})
 	}
 }
