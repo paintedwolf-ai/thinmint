@@ -16,12 +16,24 @@ type ConformanceKey struct {
 // one (capability, surface) cell, or the recorded unsupported reason matching
 // the adapter's registration.
 type ConformanceCell struct {
-	Unsupported string
-	Support     map[string]string
-	Path        string
-	Positive    string
-	Control     string
-	Verify      func(tests []*Test) bool
+	Unsupported   string
+	Support       map[string]string
+	Path          string
+	Positive      string
+	Control       string
+	Verify        func(tests []*Test) bool
+	VerifyControl func(tests []*Test) bool
+}
+
+func hasAnyCheckOfKind(tests []*Test, kind string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind == kind {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
@@ -202,6 +214,66 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 			}
 		}
 		return false
+	},
+}
+
+// defaultConformanceControlVerifier requires every control fixture to prove
+// test discovery and expected control rows or explicit unknowns rather than
+// passing vacuously when a declaration or check is lost.
+var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
+	"declarations": func(tests []*Test) bool {
+		return len(tests) == 1 && tests[0].Skipped
+	},
+	"checks": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) == 0 && len(tests[0].Unknowns) > 0
+	},
+	"fatality": func(tests []*Test) bool {
+		return len(tests) == 1 && hasPathWithEqualCheck(tests)
+	},
+	"setup_scope": func(tests []*Test) bool {
+		return len(tests) >= 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"declared_rows": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "2")
+	},
+	"branches_and_loops": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Paths) > 0 && len(tests[0].Checks) >= 1 && !hasUncheckedPassingPath(tests)
+	},
+	"value_flow": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"interactions": func(tests []*Test) bool {
+		return len(tests) == 1 && (len(tests[0].Checks) >= 1 || len(tests[0].Operations) >= 1) && !hasInteractionCheck(tests)
+	},
+	"receiver_methods": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"expected_failures": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "throws")
+	},
+	"settlement": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"snapshots": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"tolerances": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"lenient_marks": func(tests []*Test) bool {
+		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3") && !tests[0].LenientMark
+	},
+	"ambient_reads": func(tests []*Test) bool {
+		return len(tests) >= 1 && len(tests[0].Checks) >= 1
+	},
+	"regions_and_exits": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Regions) >= 1 && hasAnyCheckOfKind(tests, "equal")
+	},
+	"unknowns": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1 && len(tests[0].Unknowns) == 0
+	},
+	"projections": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
 	},
 }
 

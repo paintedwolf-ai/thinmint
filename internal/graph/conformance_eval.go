@@ -17,7 +17,10 @@ type ConformanceResult struct {
 	Status     CapabilityStatus
 }
 
-var conformanceCache sync.Map // map[*fw.Set]map[string]map[string]CapabilityStatus
+var (
+	builtinConformanceOnce sync.Once
+	builtinConformanceCaps map[string]map[string]CapabilityStatus
+)
 
 func lowerConformance(conventions *fw.Set, path, src string, support map[string]string) ([]*Test, error) {
 	idx := &Index{Frameworks: conventions}
@@ -37,7 +40,9 @@ func lowerConformance(conventions *fw.Set, path, src string, support map[string]
 }
 
 // EvaluateConformanceCell executes one conformance cell against conventions
-// and returns its derived CapabilityStatus.
+// and returns its derived CapabilityStatus. Both positive and control fixtures
+// must be discovered and satisfy their explicit verifiers so missing
+// declarations, lost checks, or unrelated parse losses cannot pass a control.
 func EvaluateConformanceCell(capID string, cell ConformanceCell, conventions *fw.Set) CapabilityStatus {
 	if conventions == nil {
 		conventions = fw.Builtin()
@@ -55,6 +60,13 @@ func EvaluateConformanceCell(capID string, cell ConformanceCell, conventions *fw
 	if verify == nil {
 		return unsupportedCapability("no conformance verifier registered for " + capID)
 	}
+	verifyControl := cell.VerifyControl
+	if verifyControl == nil {
+		verifyControl = defaultConformanceControlVerifier[capID]
+	}
+	if verifyControl == nil {
+		return unsupportedCapability("no conformance control verifier registered for " + capID)
+	}
 	pos, err := lowerConformance(conventions, cell.Path, cell.Positive, cell.Support)
 	if err != nil {
 		return unsupportedCapability(fmt.Sprintf("conformance positive parse error (%s): %v", cell.Path, err))
@@ -68,6 +80,9 @@ func EvaluateConformanceCell(capID string, cell ConformanceCell, conventions *fw
 	}
 	if verify(ctrl) {
 		return unsupportedCapability(fmt.Sprintf("conformance control fixture falsely satisfied verifier (%s)", cell.Path))
+	}
+	if !verifyControl(ctrl) {
+		return unsupportedCapability(fmt.Sprintf("conformance control fixture failed explicit control check (%s)", cell.Path))
 	}
 	return supportedCapability()
 }
@@ -95,9 +110,16 @@ func EvaluateConformance(conventions *fw.Set) []ConformanceResult {
 }
 
 func conformanceCapabilities(conventions *fw.Set) map[string]map[string]CapabilityStatus {
-	if cached, ok := conformanceCache.Load(conventions); ok {
-		return cached.(map[string]map[string]CapabilityStatus)
+	if conventions == nil || conventions == fw.Builtin() {
+		builtinConformanceOnce.Do(func() {
+			builtinConformanceCaps = computeConformanceCapabilities(fw.Builtin())
+		})
+		return builtinConformanceCaps
 	}
+	return computeConformanceCapabilities(conventions)
+}
+
+func computeConformanceCapabilities(conventions *fw.Set) map[string]map[string]CapabilityStatus {
 	cells := ConformanceFixtures(conventions)
 	caps := Capabilities()
 	out := make(map[string]map[string]CapabilityStatus, len(adapterOrder))
@@ -113,7 +135,6 @@ func conformanceCapabilities(conventions *fw.Set) map[string]map[string]Capabili
 		}
 		out[a.name] = perCap
 	}
-	conformanceCache.Store(conventions, out)
 	return out
 }
 

@@ -84,6 +84,36 @@ func TestConformanceDetectsDroppedCapability(t *testing.T) {
 	if !strings.Contains(stCtrl.Reason, "regions_ctrl.py") {
 		t.Errorf("unsupported reason %q must cite failing control fixture path", stCtrl.Reason)
 	}
+
+	// A control fixture with a missing declaration (0 tests discovered) must NOT
+	// pass merely because !verify(ctrl) holds.
+	missingDeclCtrl := graph.ConformanceCell{
+		Path:     "missing_decl.py",
+		Positive: "def test_r(flag):\n    if flag:\n        return\n    assert f(1) == 3\n",
+		Control:  "def helper_not_a_test():\n    return 1\n",
+	}
+	stMissing := graph.EvaluateConformanceCell("regions_and_exits", missingDeclCtrl, fw.Builtin())
+	if stMissing.Supported {
+		t.Fatalf("control with missing test declaration must NOT pass conformance")
+	}
+	if !strings.Contains(stMissing.Reason, "missing_decl.py") {
+		t.Errorf("unsupported reason %q must cite missing-declaration control path", stMissing.Reason)
+	}
+
+	// A control fixture with a lost check (test discovered but check dropped)
+	// must NOT pass projections conformance.
+	lostCheckCtrl := graph.ConformanceCell{
+		Path:     "lost_check.py",
+		Positive: "def test_p():\n    xs = f(1)\n    assert len(xs) == 2\n",
+		Control:  "def test_p():\n    xs = f(1)\n    custom(xs)\n",
+	}
+	stLost := graph.EvaluateConformanceCell("projections", lostCheckCtrl, fw.Builtin())
+	if stLost.Supported {
+		t.Fatalf("control with lost check must NOT pass conformance")
+	}
+	if !strings.Contains(stLost.Reason, "lost_check.py") {
+		t.Errorf("unsupported reason %q must cite lost-check control path", stLost.Reason)
+	}
 }
 
 func TestNoHandDeclaredAdapterCapabilities(t *testing.T) {
@@ -151,7 +181,11 @@ func scanProbe(t *testing.T, rulesYAML string, files map[string]string) *engine.
 	if err := os.WriteFile(ruleFile, []byte(rulesYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := query.LoadFile(engine.Registry(), ruleFile)
+	src, err := query.Load(ruleFile)
+	if err != nil {
+		t.Fatalf("load probe rules: %v", err)
+	}
+	plan, err := query.Compile(src, engine.Registry())
 	if err != nil {
 		t.Fatalf("compile probe rules: %v", err)
 	}
@@ -311,6 +345,60 @@ rules:
 		})
 		if hasProbeRule(ctrl, "P_LOOKUP") || !hasProbeRule(ctrl, "P_NOT_LOOKUP") {
 			t.Errorf("expected m.compute('k') to satisfy P_NOT_LOOKUP only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_LOOKUP"), hasProbeRule(ctrl, "P_NOT_LOOKUP"))
+		}
+	})
+
+	// Probe message_of positive vs unrelated projection vs negated.
+	msgProbe := `schema: thinmint.rules/v1
+rules:
+- id: P_MSG
+  title: Positive message_of
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      exists:
+        from: test.values
+        as: v
+        where:
+          fact: [message_of, c.subject, v]
+  witness: paired_slice
+  risk: Probe positive message_of.
+  advice: Probe only.
+- id: P_NOT_MSG
+  title: Negated message_of
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        exists:
+          from: test.values
+          as: v
+          where:
+            fact: [message_of, c.subject, v]
+  witness: paired_slice
+  risk: Probe negated message_of.
+  advice: Probe only.
+`
+	t.Run("py str(err) message_of vs unrelated call", func(t *testing.T) {
+		pos := scanProbe(t, msgProbe, map[string]string{
+			"test_msg.py": "def test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
+		})
+		if !hasProbeRule(pos, "P_MSG") || hasProbeRule(pos, "P_NOT_MSG") {
+			t.Errorf("expected str(err) to satisfy P_MSG only, got pos=%v neg=%v", hasProbeRule(pos, "P_MSG"), hasProbeRule(pos, "P_NOT_MSG"))
+		}
+		ctrl := scanProbe(t, msgProbe, map[string]string{
+			"test_msg.py": "def test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
+		})
+		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
+			t.Errorf("expected fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
 		}
 	})
 }

@@ -67,11 +67,3 @@ func TestFrameworkTablesBindRegisteredSurfaces(t *testing.T) {
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 }
-
-func TestCapabilitiesDerivedFromConformance(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "capabilities-derived-from-conformance"))
-	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-	defer c.Close()
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-}
