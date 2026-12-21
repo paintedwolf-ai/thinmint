@@ -1643,7 +1643,7 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 			},
 			"go": {
 				Path:     "params_test.go",
-				Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tcases := []struct{ a, b int }{{1, 2}, {3, 4}}\n\tfor _, tc := range cases {\n\t\tif f(tc.a) != tc.b { t.Fatal() }\n\t}\n}\n",
+				Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tcases := []struct{ name string; a, b int }{{name: \"x\", a: 1, b: 2}, {name: \"y\", a: 3, b: 4}}\n\tfor _, tc := range cases {\n\t\tt.Run(tc.name, func(t *testing.T) {\n\t\t\tif f(tc.a) != tc.b { t.Fatal() }\n\t\t})\n\t}\n}\n",
 				Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tif f(1) != 2 { t.Fatal() }\n}\n",
 			},
 		},
