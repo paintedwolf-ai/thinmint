@@ -385,9 +385,18 @@ rules:
 		gt.Checks = []*graph.Check{{Kind: "equal", Operands: []*graph.Value{subj}}}
 		ar := newArena()
 		tn := ar.wrap(gt)
-		tr := plan.TraceRule("X990", map[string]any{"test": tn}, ar.fact)
+		tr, err := plan.TraceRule("X990", "test", map[string]any{"test": tn}, ar.fact)
+		if err != nil {
+			t.Fatalf("%s: TraceRule failed: %v", gt.Name, err)
+		}
+		if tr.BudgetExhausted {
+			t.Fatalf("%s: unexpected TraceRule budget exhaustion", gt.Name)
+		}
 		if len(tr.Bindings) != 1 {
 			t.Fatalf("%s: expected 1 binding, got %d", gt.Name, len(tr.Bindings))
+		}
+		if tr.Bindings[0].BudgetExhausted {
+			t.Fatalf("%s: unexpected binding budget exhaustion", gt.Name)
 		}
 		return tr.Bindings[0].Truth
 	}
