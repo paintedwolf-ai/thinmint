@@ -1451,7 +1451,7 @@ public class BoxTest {
 	}
 }
 
-// TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence verifies 086-rm09-unresolved.md:
+// TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence verifies that:
 // an unresolved declaration (e.g. dynamic call alongside assert True) preserves its
 // local cannot_fail finding in the report while NEVER failing --gate, whereas a
 // resolved declaration with the same opted-in rule fails --gate with exit code 1.
@@ -1627,7 +1627,7 @@ def test_resolved_positive():
 	}
 }
 
-// TestMarkdownChangeAttributionAndLimit verifies 093-cli-summary.md:
+// TestMarkdownChangeAttributionAndLimit verifies that:
 // (a) an edited test retaining an old finding alongside a new one separates
 //
 //	"### New findings" from "### Existing findings on edited declarations"
@@ -1793,7 +1793,7 @@ def test_edited():
 	}
 }
 
-// TestTransferCollectionPurityAndMixedTypeControls verifies 293-handler-binding-and-coverage.md:
+// TestTransferCollectionPurityAndMixedTypeControls verifies that:
 // 1. A pure collection-returning branched function produces a validated T703 collection witness.
 // 2. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
 // 3. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
@@ -1893,7 +1893,7 @@ def test_impure_collection_size_only():
 	}
 }
 
-// TestEndToEndJSHoistedLocalFunctionShadowAbstains verifies 297-integration-and-binding.md:
+// TestEndToEndJSHoistedLocalFunctionShadowAbstains verifies that
 // a JS local function declaration shadows an imported helper even when called
 // BEFORE its declaration (hoisted), as well as after it, so it must NEVER ground
 // a sibling recommendation from the imported helper.

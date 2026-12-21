@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -139,4 +140,89 @@ func (s source) call(n *node, add func(event)) bool {
 		}
 	}
 	return true
+}
+
+// checkRecorder records assertion checks and idle checks onto a test frame.
+type checkRecorder struct {
+	f *frame
+}
+
+func (cr checkRecorder) check(e event) {
+	f := cr.f
+	if e.name == "chain" {
+		f.chainedChecks(e)
+		return
+	}
+	var ops []*Value
+	for _, arg := range e.args {
+		ops = append(ops, f.resolve(arg))
+	}
+	cr.recordCheck(e, ops)
+}
+
+func (cr checkRecorder) recordCheck(e event, ops []*Value) {
+	f := cr.f
+	if ad := adapterFor(f.u.lang); ad.validateCheck != nil {
+		if reason, invalid := ad.validateCheck(f, e); invalid {
+			f.test.declarationUnknown(reason, e.at)
+			return
+		}
+	}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
+	if e.competingFailure.Path != "" {
+		sp := e.competingFailure
+		c.CompetingFailure = &sp
+		c.CompetingFailureLabel = e.competingFailureLabel
+	}
+	if len(e.names) == 1 && e.names[0] != "" {
+		c.Caught = f.vars[e.names[0]]
+	}
+	if len(ops) >= 2 && ops[0] != nil && ops[1] != nil {
+		if isValueCheckKind(c.Kind) && ops[1].Wildcard {
+			c.Kind = "present"
+			c.Variant = "wildcard"
+		} else if c.Kind == "equal" && ops[0].Wildcard && !ops[1].Wildcard {
+			c.Kind = "present"
+			c.Variant = "wildcard"
+			c.Operands = []*Value{ops[1], ops[0]}
+		} else if c.Kind == "subset" && c.Variant == "object" && ops[1].Kind == "collection" && len(ops[1].Args) == 0 {
+			c.Kind = "present"
+			c.Variant = "empty_pattern"
+		}
+	}
+	if e.hasMsg {
+		c.Message = f.resolve(e.msg)
+	}
+	if f.caller != nil {
+		c.CallSite = f.caller.Span
+	}
+	if e.fatal {
+		c.Fatal = true
+	}
+	for _, arg := range e.args {
+		c.Original = append(c.Original, arg.raw)
+	}
+	if e.name == "condition" {
+		f.test.callUnknown("unmodeled assertion", e.at, nil, ops)
+	}
+	c.State = f.state
+	f.test.Checks = append(f.test.Checks, c)
+	if !e.idle {
+		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
+	}
+}
+
+func (cr checkRecorder) recordIdleChecks(events []event) {
+	for _, e := range events {
+		if e.op == "check" && e.name != "inert" {
+			e.idle = true
+			cr.check(e)
+		}
+		if len(e.body) > 0 {
+			cr.recordIdleChecks(e.body)
+		}
+		if len(e.other) > 0 {
+			cr.recordIdleChecks(e.other)
+		}
+	}
 }

@@ -215,33 +215,6 @@ func allTotalExprs(args []term) bool {
 	return true
 }
 
-func receiverTypeTracked(f *frame, rv *Value) bool {
-	if rv == nil {
-		return false
-	}
-	if rv.Origin != nil && (rv.Origin.Production || rv.Origin.Summary != nil) {
-		return true
-	}
-	name := strings.TrimPrefix(rv.Name, "new ")
-	name = strings.TrimSuffix(name, ".new")
-	name = strings.TrimSuffix(name, "::new")
-	name = strings.TrimPrefix(name, "&")
-	name = strings.TrimSuffix(name, "{}")
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return false
-	}
-	if f.p.resolve(f.u, name) != nil {
-		return true
-	}
-	for _, u := range f.p.defs {
-		if u != nil && (strings.HasPrefix(u.name, name+".") || strings.HasPrefix(u.name, name+"::") || strings.HasPrefix(u.name, "(*"+name+").") || strings.HasPrefix(u.name, "("+name+").")) {
-			return true
-		}
-	}
-	return false
-}
-
 // stableTargetID returns a byte-offset-free identity for a resolved unit that
 // survives line shifts while distinguishing distinct same-named declarations
 // in one file (by owner, scope, receiver, arity, and declaration order).

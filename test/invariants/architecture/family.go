@@ -4,6 +4,7 @@ package architecture
 
 import (
 	"go/ast"
+	"go/types"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -206,5 +207,117 @@ var Family = invariants.Family{
 				}
 			},
 		},
+		{
+			Name: "single-owner-parser-and-yaml-imports",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/graph"),
+				invariants.Package("internal/query"),
+				invariants.Package("internal/engine"),
+			},
+			Check: func(r *invariants.Run) {
+				checkedFiles := 0
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
+					checkedFiles++
+					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
+					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
+					for _, imp := range f.Syntax().Imports {
+						path := strings.Trim(imp.Path.Value, `"`)
+						if isYAMLModule(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
+							r.ReportAt(imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+						}
+						if isTreeSitterModule(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
+							r.ReportAt(imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+						}
+					}
+				}
+				r.Expect(checkedFiles, "production Go files checked for module ownership")
+			},
+		},
+		{
+			Name: "single-owner-registry-construction",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/query"),
+				invariants.Package("internal/engine"),
+			},
+			Check: func(r *invariants.Run) {
+				queryPkg := r.Go().Pkg("internal/query")
+				enginePkg := r.Go().Pkg("internal/engine")
+				pkgs := r.TypedPackages(".")
+				examinedConsumers := 0
+				for _, pkg := range pkgs {
+					if pkg.Path == enginePkg {
+						continue
+					}
+					for i, f := range pkg.Files {
+						if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
+							continue
+						}
+						fileConsumesRegistry := false
+						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
+							if expr, ok := n.(ast.Expr); ok && isQueryRegistry(pkg.Info.TypeOf(expr), queryPkg, true) {
+								fileConsumesRegistry = true
+							}
+							switch node := n.(type) {
+							case *ast.CompositeLit:
+								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+									r.ReportAt(node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+								}
+							case *ast.CallExpr:
+								if id, ok := node.Fun.(*ast.Ident); ok {
+									if b, ok := pkg.Info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
+										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+											r.ReportAt(node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
+										}
+									}
+								}
+							case *ast.ValueSpec:
+								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
+									r.ReportAt(node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+								}
+							}
+							return true
+						})
+						if fileConsumesRegistry {
+							examinedConsumers++
+						}
+					}
+				}
+				r.Expect(examinedConsumers, "product files consuming query.Registry")
+			},
+		},
 	},
+}
+
+func isQueryRegistry(t types.Type, queryPkg string, allowPointer bool) bool {
+	if t == nil {
+		return false
+	}
+	u := types.Unalias(t)
+	if allowPointer {
+		if ptr, ok := u.(*types.Pointer); ok {
+			u = types.Unalias(ptr.Elem())
+		}
+	}
+	named, ok := u.(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	return named.Obj().Pkg().Path() == queryPkg && named.Obj().Name() == "Registry"
+}
+
+func isYAMLModule(path string) bool {
+	return path == "go.yaml.in/yaml/v4" || strings.HasPrefix(path, "go.yaml.in/yaml/v4/") ||
+		path == "gopkg.in/yaml.v3" || strings.HasPrefix(path, "gopkg.in/yaml.v3/")
+}
+
+func isTreeSitterModule(path string) bool {
+	return path == "github.com/tree-sitter/go-tree-sitter" ||
+		strings.HasPrefix(path, "github.com/tree-sitter/") ||
+		strings.HasPrefix(path, "github.com/tree-sitter-grammars/") ||
+		strings.HasPrefix(path, "github.com/alex-pinkus/tree-sitter-swift/") ||
+		path == "github.com/smacker/go-tree-sitter" ||
+		strings.HasPrefix(path, "github.com/smacker/go-tree-sitter/")
 }

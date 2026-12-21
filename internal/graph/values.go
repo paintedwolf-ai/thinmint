@@ -586,121 +586,6 @@ func (f *frame) write(e event) {
 	}
 }
 
-func (f *frame) check(e event) {
-	if e.name == "chain" {
-		f.chainedChecks(e)
-		return
-	}
-	var ops []*Value
-	for _, arg := range e.args {
-		ops = append(ops, f.resolve(arg))
-	}
-	f.recordCheck(e, ops)
-}
-func (f *frame) recordCheck(e event, ops []*Value) {
-	if ad := adapterFor(f.u.lang); ad.validateCheck != nil {
-		if reason, invalid := ad.validateCheck(f, e); invalid {
-			f.test.declarationUnknown(reason, e.at)
-			return
-		}
-	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
-	if e.competingFailure.Path != "" {
-		sp := e.competingFailure
-		c.CompetingFailure = &sp
-		c.CompetingFailureLabel = e.competingFailureLabel
-	}
-	if len(e.names) == 1 && e.names[0] != "" {
-		c.Caught = f.vars[e.names[0]]
-	}
-	if len(ops) >= 2 && ops[0] != nil && ops[1] != nil {
-		if isValueCheckKind(c.Kind) && ops[1].Wildcard {
-			c.Kind = "present"
-			c.Variant = "wildcard"
-		} else if c.Kind == "equal" && ops[0].Wildcard && !ops[1].Wildcard {
-			c.Kind = "present"
-			c.Variant = "wildcard"
-			c.Operands = []*Value{ops[1], ops[0]}
-		} else if c.Kind == "subset" && c.Variant == "object" && ops[1].Kind == "collection" && len(ops[1].Args) == 0 {
-			c.Kind = "present"
-			c.Variant = "empty_pattern"
-		}
-	}
-	if e.hasMsg {
-		c.Message = f.resolve(e.msg)
-	}
-	if f.caller != nil {
-		c.CallSite = f.caller.Span
-	}
-	if e.fatal {
-		c.Fatal = true
-	}
-	for _, arg := range e.args {
-		c.Original = append(c.Original, arg.raw)
-	}
-	if e.name == "condition" {
-		f.test.callUnknown("unmodeled assertion", e.at, nil, ops)
-	}
-	c.State = f.state
-	f.test.Checks = append(f.test.Checks, c)
-	if !e.idle {
-		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
-	}
-}
-
-func (f *frame) branch(body []event, guard *Value, binding string, element *Value) *frame {
-	b := *f
-	b.steps = nil
-	b.vars = maps.Clone(f.vars)
-	b.mocks = maps.Clone(f.mocks)
-	b.reassigned = maps.Clone(f.reassigned)
-	b.configuredDoubles = maps.Clone(f.configuredDoubles)
-	b.configuredMockOps = maps.Clone(f.configuredMockOps)
-	if guard != nil {
-		b.controls = append(slices.Clone(f.controls), guard)
-	}
-	if binding != "" {
-		b.vars[binding] = element
-	}
-	b.run(body)
-	// A block-local declaration shadows the outer binding only inside the
-	// branch. Function-scoped languages (such as Python) keep bindings across branches.
-	if !adapterFor(f.u.lang).functionScopedBind {
-		for _, e := range body {
-			if e.declare {
-				for _, name := range e.names {
-					b.vars[name] = f.vars[name]
-				}
-			}
-		}
-		if binding != "" {
-			b.vars[binding] = f.vars[binding]
-		}
-	}
-	return &b
-}
-
-func (f *frame) join(left, right *frame) {
-	// Preserve the same visitation order when multiple names need joins.
-	for _, key := range slices.Sorted(maps.Keys(f.vars)) {
-		old := f.vars[key]
-		a, b := left.vars[key], right.vars[key]
-		if a == old && b == old {
-			continue
-		}
-		if a == b {
-			f.vars[key] = a
-			continue
-		}
-		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
-	}
-	for receiver, original := range f.mocks {
-		if left.mocks[receiver] != original || right.mocks[receiver] != original {
-			delete(f.mocks, receiver)
-		}
-	}
-}
-
 func (f *frame) run(events []event) {
 	for idx, e := range events {
 		f.budget--
@@ -799,7 +684,7 @@ func (f *frame) run(events []event) {
 							f.test.constructUnknown(c.name, c.at)
 							f.steps = append(f.steps, instruction{op: "unknown", at: c.at, unknown: true})
 						} else {
-							f.check(c)
+							(checkRecorder{f}).check(c)
 						}
 						continue
 					case fw.None:
@@ -814,11 +699,11 @@ func (f *frame) run(events []event) {
 					f.writeState++
 				}
 				if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && strings.Contains(v.Name, ".") && f.caller == nil {
-					f.recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})
+					(checkRecorder{f}).recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})
 					continue
 				}
 			}
-			if f.confineReceiverStateChange(e, v) {
+			if (callConfinement{f}).confineReceiverStateChange(e, v) {
 				continue
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
@@ -846,11 +731,11 @@ func (f *frame) run(events []event) {
 						}
 					}
 				}
-				f.test.callUnknownWithShape(reason, e.at, v.Origin, reach, f.callShape(v, e.args[0], true))
+				f.test.callUnknownWithShape(reason, e.at, v.Origin, reach, (callConfinement{f}).callShape(v, e.args[0], true))
 			}
 			continue
 		case "check":
-			f.check(e)
+			(checkRecorder{f}).check(e)
 			continue
 		case "return":
 			for _, x := range e.args {
@@ -865,9 +750,10 @@ func (f *frame) run(events []event) {
 			if f.caller != nil {
 				f.caller.Summary.Guards = append(f.caller.Summary.Guards, inst.guard)
 			}
-			left, right := f.branch(e.body, inst.guard, "", nil), f.branch(e.other, inst.guard, "", nil)
+			cf := frameControlFlow{f}
+			left, right := cf.branch(e.body, inst.guard, "", nil), cf.branch(e.other, inst.guard, "", nil)
 			inst.body, inst.other = left.steps, right.steps
-			f.join(left, right)
+			cf.join(left, right)
 		case "loop":
 			inst.guard = f.resolve(e.args[0])
 			l := &Loop{Items: e.expr == "items" && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
@@ -875,25 +761,27 @@ func (f *frame) run(events []event) {
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
 			n := len(f.test.Checks)
-			child := f.branch(e.body, inst.guard, e.name, l.Element)
+			cf := frameControlFlow{f}
+			child := cf.branch(e.body, inst.guard, e.name, l.Element)
 			inst.body = child.steps
 			l.Checks = f.test.Checks[n:]
-			f.join(child, f)
+			cf.join(child, f)
 			inst.unknown = e.variant != ""
 		case "try", "defer":
-			inst.body = f.branch(e.body, nil, "", nil).steps
+			cf := frameControlFlow{f}
+			inst.body = cf.branch(e.body, nil, "", nil).steps
 			var caught *Value
 			if e.op == "try" && e.expr != "" {
 				caught = f.add(&Value{Span: e.at, Kind: "caught", Raw: e.expr})
 				inst.guard = caught
 			}
-			inst.other = f.branch(e.other, nil, e.expr, caught).steps
-			inst.cleanup = f.branch(e.cleanup, nil, "", nil).steps
+			inst.other = cf.branch(e.other, nil, e.expr, caught).steps
+			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
 			inst.catches = e.name == "catch"
 			inst.unknown = e.variant != ""
 		case "with_expected":
 			checkIdx := len(f.test.Checks)
-			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
+			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
 			opStart := len(f.test.Operations)
 			f.run(e.body)
 			var mayFail []*Operation
@@ -938,7 +826,7 @@ func (f *frame) run(events []event) {
 			}
 			if unknownCount > 0 || expectedCount > 1 {
 				if expectedCount > 0 {
-					f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
+					(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
 				}
 				f.test.constructUnknown("context manager", e.at)
 				f.steps = append(f.steps, instruction{op: "unknown", at: e.at, unknown: true})
@@ -951,10 +839,10 @@ func (f *frame) run(events []event) {
 				continue
 			}
 			if len(e.other) == 1 {
-				f.check(e.other[0])
+				(checkRecorder{f}).check(e.other[0])
 				continue
 			}
-			f.check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
+			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
 			f.run(e.body)
 			continue
 		case "unknown":
@@ -964,145 +852,9 @@ func (f *frame) run(events []event) {
 		f.steps = append(f.steps, inst)
 		if strings.Contains(" return throw skip fail break continue ", " "+e.op+" ") {
 			if f.caller == nil && idx+1 < len(events) {
-				f.recordIdleChecks(events[idx+1:])
+				(checkRecorder{f}).recordIdleChecks(events[idx+1:])
 			}
 			return
 		}
 	}
-}
-
-func (f *frame) recordIdleChecks(events []event) {
-	for _, e := range events {
-		if e.op == "check" && e.name != "inert" {
-			e.idle = true
-			f.check(e)
-		}
-		if len(e.body) > 0 {
-			f.recordIdleChecks(e.body)
-		}
-		if len(e.other) > 0 {
-			f.recordIdleChecks(e.other)
-		}
-	}
-}
-
-func (f *frame) callShape(v *Value, x term, discarded bool) *CallShape {
-	shape := &CallShape{
-		Result: "used",
-	}
-	if discarded {
-		shape.Result = "discarded"
-	}
-	if v == nil {
-		shape.Receiver = "none"
-		return shape
-	}
-	if v.Origin != nil {
-		shape.TargetResolved = v.Origin.Target != ""
-		shape.CalleeTracked = v.Origin.Production || v.Origin.Summary != nil
-	}
-	recvName := x.receiver
-	if recvName == "" {
-		if i := strings.Index(v.Name, "->"); i > 0 {
-			recvName = v.Name[:i]
-		} else if i := strings.IndexByte(v.Name, '.'); i > 0 {
-			recvName = v.Name[:i]
-		} else if i := strings.Index(v.Name, "::"); i > 0 {
-			recvName = v.Name[:i]
-		}
-	}
-	if recvName == "" {
-		shape.Receiver = "none"
-		return shape
-	}
-	if rv := f.vars[recvName]; rv != nil {
-		switch {
-		case slices.Contains(f.test.Parameters, rv):
-			shape.Receiver = "parameter"
-		case rv.Kind == "collection" || rv.Kind == "object" || rv.Kind == "literal" ||
-			(rv.Kind == "op" && rv.Name == "&") ||
-			strings.HasPrefix(rv.Name, "new ") ||
-			strings.HasSuffix(rv.Name, ".new") ||
-			strings.HasSuffix(rv.Name, "::new") ||
-			(rv.Origin != nil && (!rv.Origin.Unknown || rv.Origin.Production)):
-			shape.Receiver = "local"
-			if !shape.CalleeTracked && f.receiverTypeTracked(rv) {
-				shape.CalleeTracked = true
-			}
-		case rv.Kind == "call" && f.receiverTypeTracked(rv):
-			shape.Receiver = "local"
-			shape.CalleeTracked = true
-		default:
-			shape.Receiver = "fixture"
-		}
-		return shape
-	}
-	if recvName == "self" || recvName == "this" {
-		shape.Receiver = "fixture"
-		return shape
-	}
-	if slices.Contains(f.u.params, recvName) {
-		shape.Receiver = "parameter"
-		return shape
-	}
-	shape.Receiver = "module"
-	if !shape.CalleeTracked && f.p.resolve(f.u, recvName) != nil {
-		shape.CalleeTracked = true
-	}
-	return shape
-}
-
-// confineReceiverStateChange records a resolved discarded production call on a
-// locally constructed receiver as a receiver-scoped write effect instead of a
-// declaration-wide unknown (RC05, D7/D8).
-func (f *frame) confineReceiverStateChange(e event, v *Value) bool {
-	if f.caller != nil || v == nil {
-		return false
-	}
-	targetVal := v
-	if (targetVal.Name == ".unwrap" || targetVal.Name == ".expect") && len(targetVal.Args) >= 1 && targetVal.Args[0] != nil {
-		targetVal = targetVal.Args[0]
-	}
-	if targetVal.Origin == nil || targetVal.Origin.Target == "" || !targetVal.Origin.Production {
-		return false
-	}
-	alias, _, ok := splitMemberCall(targetVal.Name)
-	if !ok || alias == "" || f.invalid[alias] || f.reassigned[alias] {
-		return false
-	}
-	rv := f.vars[alias]
-	if rv == nil || rv.Unknown || rv.Killed || f.mocks[rv] != nil || slices.Contains(f.test.Parameters, rv) {
-		return false
-	}
-	ctor := constructedTypeName(f.u.lang, rv)
-	if ctor == "" {
-		return false
-	}
-	// Record the write effect on the receiver and on any locally constructed
-	// mutable argument passed to the call.
-	targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: rv})
-	for _, arg := range targetVal.Origin.Arguments {
-		if arg != nil && !literal(arg) && arg != rv && constructedTypeName(f.u.lang, arg) != "" {
-			targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: arg})
-		}
-	}
-	// Advance the receiver binding while preserving its constructed type so
-	// subsequent method calls still resolve and depend on this production write.
-	next := f.add(&Value{
-		Span:        e.at,
-		Kind:        rv.Kind,
-		Name:        rv.Name,
-		Raw:         rv.Raw,
-		Constructed: ctor,
-		Origin:      targetVal.Origin,
-		Deps:        []*Value{rv, targetVal},
-	})
-	f.vars[alias] = next
-	clear(f.mocks)
-	f.state++
-	return true
-}
-
-func (f *frame) receiverTypeTracked(rv *Value) bool {
-	return receiverTypeTracked(f, rv)
 }
