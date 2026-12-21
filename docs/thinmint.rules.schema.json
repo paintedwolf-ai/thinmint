@@ -1832,6 +1832,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "throws"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "total"
                 },
                 {

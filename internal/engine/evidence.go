@@ -386,7 +386,11 @@ func canonicalBinding(s string) string {
 func bindingKey(data any, f Finding) string {
 	switch v := data.(type) {
 	case *graph.Check:
-		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
+		variant := v.Variant
+		if v.Kind == "throws" && variant == "root_failure" {
+			variant = ""
+		}
+		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
 	case *graph.Path:
 		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {

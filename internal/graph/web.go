@@ -123,15 +123,26 @@ func (s source) webExpect(n *node) (event, bool) {
 			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
 				body := field(actual, "body")
 				if body != nil {
-					traverse(body, func(c *node) bool {
+					var walkCalls func(*node)
+					walkCalls = func(c *node) {
+						if c == nil {
+							return
+						}
 						if c != body && (kind(c) == "arrow_function" || kind(c) == "function_expression") {
-							return false
+							return
 						}
 						if kind(c) == "call_expression" {
-							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", at: s.span(c), args: []term{s.term(c, 0)}})
+							// Descend into chained receiver calls (s.term does not walk
+							// the function object), but not arguments (s.term walks them).
+							walkCalls(field(c, "function"))
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
+							return
 						}
-						return true
-					})
+						for i := 0; i < int(c.NamedChildCount()); i++ {
+							walkCalls(c.NamedChild(i))
+						}
+					}
+					walkCalls(body)
 				}
 			}
 		}

@@ -162,6 +162,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `strict_subset(Case, Case)` — First case's accepted answer set is a strict subset of the second case's. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `summarized(Summary)` — Operation has a complete structural summary of its body. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `text(Value)` — Value has statically established text/string type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `throws(Check)` — Check asserts that an expression or region raises, throws, or panics. (unknown when: never) [surfaces: py, js, ts, tsx]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `tracked_expectation(Check)` — Snapshot check has a tracked snapshot expectation file in the repository. (unknown when: never) [surfaces: js, ts, tsx]
 - `tracked_read(Value)` — Value is read directly from a tracked source file in the repository. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

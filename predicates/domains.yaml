@@ -27,46 +27,22 @@ predicates:
 - name: check.ambiguous_failure
   params: [{t: Test}, {c: Check}]
   where:
-    exists:
-      from: t.regions
-      as: r
-      where:
-        all:
-        - fact: [region_kind, r, expected_failure]
-        - fact: [block_region, r]
-        - fact: [contains, r.checks, c]
-        - exists:
-            from: r.operations
-            as: op1
-            where:
-              all:
-              - fact: [fallible, op1]
-              - exists:
-                  from: r.operations
-                  as: op2
-                  where:
-                    all:
-                    - fact: [fallible, op2]
-                    - not:
-                        fact: [same, op1, op2]
-- name: check.competing_failure
-  params: [{t: Test}, {c: Check}]
-  where:
-    exists:
-      from: t.regions
-      as: r
-      where:
-        all:
-        - fact: [region_kind, r, expected_failure]
-        - fact: [contains, r.checks, c]
-        - exists:
-            from: r.operations
-            as: op1
-            where:
-              all:
-              - fact: [fallible, op1]
-              - any:
-                - fact: [multi_failure_exit, op1]
+    all:
+    - fact: [throws, c]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [block_region, r]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
                 - exists:
                     from: r.operations
                     as: op2
@@ -75,6 +51,34 @@ predicates:
                       - fact: [fallible, op2]
                       - not:
                           fact: [same, op1, op2]
+- name: check.competing_failure
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - fact: [throws, c]
+    - exists:
+        from: t.regions
+        as: r
+        where:
+          all:
+          - fact: [region_kind, r, expected_failure]
+          - fact: [contains, r.checks, c]
+          - exists:
+              from: r.operations
+              as: op1
+              where:
+                all:
+                - fact: [fallible, op1]
+                - any:
+                  - fact: [multi_failure_exit, op1]
+                  - exists:
+                      from: r.operations
+                      as: op2
+                      where:
+                        all:
+                        - fact: [fallible, op2]
+                        - not:
+                            fact: [same, op1, op2]
 - name: constraint.dominates
   params: [{t: Test}, {c: Check}]
   where:

@@ -183,6 +183,52 @@ def test_unbound():
 			t.Fatalf("unbound local raises(Exception) without framework import must not bind expected_failure role; got groups=%+v", unbound.Groups)
 		}
 	})
+
+	t.Run("non-throws check inside expected_failure block does not fire T627", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"test_inner_assert.py": `import pytest
+
+def test_inner_check():
+    with pytest.raises(ValueError):
+        x = prep()
+        assert x == 1
+        work(x)
+`,
+		})
+		var t627Count int
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T627" {
+					t627Count++
+					if f.Span.Line != 4 {
+						t.Fatalf("T627 must fire only on the throws check at line 4, got line %d (%s)", f.Span.Line, f.Evidence)
+					}
+				}
+			}
+		}
+		if t627Count != 1 {
+			t.Fatalf("expected exactly 1 T627 finding on pytest.raises, got %d", t627Count)
+		}
+	})
+
+	t.Run("js expected_failure closure stays resolved and avoids duplicate ops", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"schema.test.ts": `import { expect, test } from "vitest";
+import { z } from "zod";
+
+test("nested call in toThrow closure", () => {
+  expect(() => z.string().parse(buildInput())).toThrow();
+});
+`,
+		})
+		if rep.Run.UnresolvedTests != 0 {
+			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.UnresolvedTests)
+		}
+		f := findRuleFinding(rep, "T626")
+		if f == nil {
+			t.Fatalf("expected T626 on nested calls inside toThrow closure")
+		}
+	})
 }
 
 func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
