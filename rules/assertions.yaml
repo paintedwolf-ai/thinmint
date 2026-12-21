@@ -20,6 +20,7 @@ rules:
 - id: T103
   title: Presence on literal input
   scope: test
+  about: declaration
   severity: low
   claim: cannot_fail
   select:
@@ -41,6 +42,7 @@ rules:
 - id: T201
   title: Literal membership
   scope: test
+  about: declaration
   severity: low
   claim: cannot_fail
   select:
@@ -64,6 +66,7 @@ rules:
 - id: T202
   title: Presence and wording
   scope: test
+  about: declaration
   severity: low
   claim: cannot_fail
   select:
@@ -103,6 +106,7 @@ rules:
 - id: T301
   title: Input echo
   scope: test
+  about: declaration
   severity: high
   claim: admits
   select:
@@ -122,6 +126,7 @@ rules:
 - id: T302
   title: Repeated computation
   scope: test
+  about: declaration
   severity: low
   claim: cannot_fail
   select:

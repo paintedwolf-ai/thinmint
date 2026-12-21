@@ -99,6 +99,7 @@ rules:
 - id: T641
   title: Unused parameter
   scope: test
+  about: declaration
   severity: medium
   claim: cannot_fail
   select:

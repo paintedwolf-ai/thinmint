@@ -245,6 +245,206 @@ rules:
 	}
 }
 
+func TestDeclarationWideUniversalScopeEnforcement(t *testing.T) {
+	rejected := map[string]struct {
+		src     string
+		wantSub string
+	}{
+		"direct about:check with none over test.checks": {
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_DIRECT_NONE
+    title: Direct none over test.checks
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - fact: [weak, c]
+          - none:
+              from: test.checks
+              as: other
+              where: { not: { fact: [weak, other] } }
+`,
+			wantSub: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		"direct about:check with negated exists over test.checks": {
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_NEG_EXISTS
+    title: Negated exists over test.checks
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - fact: [weak, c]
+          - not:
+              exists:
+                from: test.checks
+                as: other
+                where: { not: { fact: [weak, other] } }
+`,
+			wantSub: "declaration-wide negated exists over Test.checks cannot be guarded by about: check",
+		},
+		"nested predicate none over test.checks with about:check": {
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: local.no_strong_checks
+    params: [{t: Test}]
+    where:
+      none:
+        from: t.checks
+        as: other
+        where: { not: { fact: [weak, other] } }
+rules:
+  - id: R_NESTED_PRED
+    title: Nested none over test.checks
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - fact: [weak, c]
+          - call: [local.no_strong_checks, test]
+`,
+			wantSub: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		"omitted about with direct none over test.checks": {
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_OMIT_DIRECT
+    title: Omitted about with none
+    scope: test
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        none:
+          from: test.checks
+          as: other
+          where: { not: { fact: [weak, other] } }
+`,
+			wantSub: "declaration-wide none over Test.checks requires about: declaration",
+		},
+		"omitted about with nested predicate negated exists over test.checks": {
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: local.has_strong_check
+    params: [{t: Test}]
+    where:
+      exists:
+        from: t.checks
+        as: other
+        where: { not: { fact: [weak, other] } }
+rules:
+  - id: R_OMIT_NESTED
+    title: Omitted about with nested negated exists
+    scope: test
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        not:
+          call: [local.has_strong_check, test]
+`,
+			wantSub: "declaration-wide negated exists over Test.checks requires about: declaration",
+		},
+	}
+	for name, tc := range rejected {
+		t.Run(name, func(t *testing.T) {
+			_, err := Compile([]Source{{Name: "scope.yaml", Data: []byte(tc.src)}}, aboutCompletenessRegistry())
+			if err == nil {
+				t.Fatalf("expected compile error containing %q, got nil", tc.wantSub)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) || !strings.Contains(err.Error(), "scope.yaml:") {
+				t.Fatalf("error = %q, want substring %q with source location", err.Error(), tc.wantSub)
+			}
+		})
+	}
+
+	// Safely scoped about: declaration with none over test.checks compiles cleanly.
+	safeDecl := `schema: thinmint.rules/v1
+rules:
+  - id: R_SAFE_DECL
+    title: Safe declaration-wide check
+    scope: test
+    about: declaration
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        none:
+          from: test.checks
+          as: other
+          where: { not: { fact: [weak, other] } }
+`
+	if _, err := Compile([]Source{{Name: "safe.yaml", Data: []byte(safeDecl)}}, aboutCompletenessRegistry()); err != nil {
+		t.Fatalf("safe about:declaration rejected: %v", err)
+	}
+
+	// Independent local claim: about: check with none over c.operands compiles cleanly.
+	safeLocal := `schema: thinmint.rules/v1
+rules:
+  - id: R_SAFE_LOCAL
+    title: Safe local operand check
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        none:
+          from: c.operands
+          as: op
+          where: { fact: [checked, op] }
+`
+	if _, err := Compile([]Source{{Name: "local.yaml", Data: []byte(safeLocal)}}, aboutCompletenessRegistry()); err != nil {
+		t.Fatalf("safe local about:check rejected: %v", err)
+	}
+}
+
 func TestCompilerRejectsUnsupportedDeclarationsAndNoFuzzySuggestions(t *testing.T) {
 	cases := map[string]struct {
 		src     string

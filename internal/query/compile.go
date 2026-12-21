@@ -151,10 +151,8 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 			if !slices.Contains(reg.Witnesses[r.Witness], typ) {
 				s.fail("invalid witness %s for %s", r.Witness, typ)
 			}
-			if r.About != "" {
-				if guard := buildAboutGuard(&b, s.object["about"], r, sel, typ); guard != nil {
-					sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{guard, sel.args[1]}}
-				}
+			if guard := compileCompleteness(&b, s.object["about"], r, sel, typ); guard != nil {
+				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{guard, sel.args[1]}}
 			}
 			p.rules[r.ID] = sel
 		})
