@@ -518,8 +518,11 @@ TEST(SampleSuite, Basic) {
 			if rep.Language != s.lang {
 				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
 			}
-			if tr, ok := findEntityFact(rep, "Test", "closed_checks", ""); !ok || tr != query.True {
-				t.Fatalf("%s: expected closed_checks=true, got %q (%v)", s.lang, tr, ok)
+			if len(rep.Unknowns) != 0 {
+				t.Fatalf("%s: expected 0 unknowns, got %+v", s.lang, rep.Unknowns)
+			}
+			if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
+				t.Fatalf("%s: expected skipped=false, got %q (%v)", s.lang, tr, ok)
 			}
 			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
 				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
@@ -1091,8 +1094,8 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 		seenDesc[meta.Description] = name
 	}
-	if reg.FactDocs["closed_checks"].UnknownWhen != "never" {
-		t.Errorf("two-valued closed_checks must report unknown_when='never', got %q", reg.FactDocs["closed_checks"].UnknownWhen)
+	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
+		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
 	}
 	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
@@ -1253,7 +1256,7 @@ rules:
         all:
           - fact: [production, op]
           - fact: [observations_complete, op]
-          - fact: [closed_checks, test]
+          - call: [test.closed_checks, test]
     witness: source_span
     risk: Risk.
     advice: Advice.
