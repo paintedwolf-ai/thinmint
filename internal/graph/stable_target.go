@@ -82,7 +82,7 @@ func receiverTypeTracked(f *frame, rv *Value) bool {
 // stableTargetID returns a byte-offset-free identity for a resolved unit that
 // survives line shifts while distinguishing distinct same-named declarations
 // in one file (by owner, scope, receiver, arity, and declaration order).
-func stableTargetID(p *project, target *unit) string {
+func stableTargetID(p *program, target *unit) string {
 	if target == nil {
 		return ""
 	}
