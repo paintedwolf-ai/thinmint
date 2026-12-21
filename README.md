@@ -28,7 +28,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Set parser concurrency with `--workers` (1–6, zero for automatic).
-- Exit status 0 includes findings and partial scans. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
+- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present (and 0 otherwise). Fatal requests exit 2. See [docs/ci.md](docs/ci.md) for the pipeline contract, stderr summary, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 

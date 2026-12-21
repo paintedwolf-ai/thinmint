@@ -63,4 +63,6 @@ rules:
       - call: [observation.strongest_weak, link.operation]
   witness: observation_trace
   risk: Every modeled check on this result establishes only presence, type or size, so another value of the same shape still passes.
-  advice: If the contract includes content, check a value or element property of the result.
+  advice: If the contents are part of the contract, add a {check_kind} check that rejects {witness}.
+  advice_variants:
+    no_witness: If the contract includes content, check a value or element property of the result (no concrete counterexample could be built).

@@ -46,6 +46,46 @@ func (s *syntax) str() string {
 	}
 	return v
 }
+func (s *syntax) flag() bool {
+	v, ok := s.scalar.(bool)
+	if !ok {
+		s.fail("expected boolean")
+	}
+	return v
+}
+
+func validateAdviceTemplate(s *syntax, tmpl, witness string) {
+	for i := 0; i < len(tmpl); i++ {
+		switch tmpl[i] {
+		case '{':
+			end := strings.IndexByte(tmpl[i+1:], '}')
+			if end < 0 {
+				s.fail("unclosed advice placeholder")
+			}
+			field := tmpl[i+1 : i+1+end]
+			if field == "" {
+				s.fail("empty advice placeholder")
+			}
+			switch field {
+			case "evidence", "span", "call", "cause":
+				// Available on all witness kinds.
+			case "second_site":
+				if witness != "source_span" {
+					s.fail("placeholder {%s} is not available for witness %s", field, witness)
+				}
+			case "witness", "check_kind":
+				if witness == "source_span" {
+					s.fail("placeholder {%s} is not available for witness %s", field, witness)
+				}
+			default:
+				s.fail("unknown advice placeholder {%s}", field)
+			}
+			i += end + 1
+		case '}':
+			s.fail("unexpected '}' in advice template")
+		}
+	}
+}
 func (s *syntax) single() (string, *syntax) {
 	if len(s.object) != 1 {
 		s.fail("expected single field")
@@ -184,7 +224,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity claim risk advice select witness")
+		s.keys("id title scope severity claim gate risk advice advice_variants select witness")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -196,11 +236,36 @@ func (c *compiler) define(s *syntax, kind string) {
 		if claim != "cannot_fail" && claim != "admits" {
 			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
 		}
+		gate := false
+		if gs := s.object["gate"]; gs != nil {
+			gate = gs.flag()
+			if gate && claim != "cannot_fail" {
+				gs.fail("gate: true is only allowed on cannot_fail rules (%s has claim %s)", name, claim)
+			}
+		}
 		witness := s.get("witness").str()
 		if claim == "admits" && witness == "source_span" {
 			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
+		adviceNode := s.get("advice")
+		advice := adviceNode.str()
+		validateAdviceTemplate(adviceNode, advice, witness)
+		var variants map[string]string
+		if vs := s.object["advice_variants"]; vs != nil {
+			if vs.object == nil || len(vs.object) == 0 {
+				vs.fail("advice_variants must be a nonempty mapping")
+			}
+			variants = make(map[string]string, len(vs.object))
+			for _, k := range slices.Sorted(maps.Keys(vs.object)) {
+				if strings.TrimSpace(k) == "" {
+					vs.object[k].fail("advice_variants key must be nonempty")
+				}
+				v := vs.object[k].str()
+				validateAdviceTemplate(vs.object[k], v, witness)
+				variants[k] = v
+			}
+		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
 		if !slices.Contains([]string{"low", "medium", "high"}, r.Severity) || c.reg.Scopes[r.Scope] == nil {
 			s.fail("invalid severity or scope in %s", name)
 		}

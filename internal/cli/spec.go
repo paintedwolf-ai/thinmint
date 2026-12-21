@@ -28,7 +28,9 @@ type CommandSpec struct {
 var CommonFlags = []FlagSpec{
 	{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"},
 	{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"},
-	{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+	{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"},
+	{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 when an unacknowledged cannot_fail finding is present"},
+	{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"},
 	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
 	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
 	{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"},
@@ -41,7 +43,7 @@ var CommonFlags = []FlagSpec{
 }
 
 // ScanFormats are the output formats supported by scan and explain.
-var ScanFormats = []string{"text", "json", "sarif"}
+var ScanFormats = []string{"text", "json", "sarif", "markdown"}
 
 // LanguageFormats are the output formats supported by languages.
 var LanguageFormats = []string{"text", "markdown"}

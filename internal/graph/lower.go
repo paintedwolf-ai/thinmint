@@ -55,10 +55,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_item":
 		return nil
 	case "function_definition", "function_declaration":
-		if u.test && b.usedLocals != nil {
-			if name := b.text(field(n, "name")); name != "" && !b.usedLocals[name] {
-				return b.collectIdleChecks(u, field(n, "body"), depth)
-			}
+		name := b.text(field(n, "name"))
+		if u.test && b.usedLocals != nil && name != "" && !b.usedLocals[name] {
+			return b.collectIdleChecks(u, field(n, "body"), depth)
+		}
+		if name != "" {
+			return []event{{op: "bind", declare: true, names: []string{name}, args: []term{{at: b.span(n), kind: "closure", raw: name}}}}
 		}
 		return nil
 	case "block", "statement_block", "statement_list", "statements", "compound_statement", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "declaration", "local_declaration_statement", "arrow_expression_clause", "using_statement", "lock_statement", "checked_statement", "fixed_statement", "unsafe_statement", "function_body", "lambda_literal", "else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block", "await_expression", "parenthesized_expression", "body_statement", "block_body", "then", "do", "else", "ensure", "parenthesized_statements":

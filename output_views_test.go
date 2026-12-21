@@ -47,7 +47,7 @@ func TestRemovedFormatsRejected(t *testing.T) {
 func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 	var out bytes.Buffer
 	report := exampleReport("bad #1?%.go")
-	if err := writeSARIF(&out, report); err != nil {
+	if err := writeSARIF(&out, report, nil); err != nil {
 		t.Fatal(err)
 	}
 	var s struct {
