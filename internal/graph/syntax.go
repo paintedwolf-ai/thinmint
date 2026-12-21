@@ -17,6 +17,8 @@ type term struct {
 	iterSource                               string
 	iterBound                                cardinality
 	shape                                    ShapeKind
+	stdKind                                  StdKind
+	lookupKind                               LookupKind
 	memberCall, awaited                      bool
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string

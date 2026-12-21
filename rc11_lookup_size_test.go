@@ -267,6 +267,122 @@ def test_unknown():
 			t.Fatalf("test_unknown expected both withheld (Unknown), got %v", fired["test_unknown"])
 		}
 	})
+
+	t.Run("module_level_shadowing_of_dict_and_document", func(t *testing.T) {
+		policyDir := t.TempDir()
+		policyPath := filepath.Join(policyDir, "lookup_truth.yaml")
+		if err := os.WriteFile(policyPath, []byte(`schema: thinmint.rules/v1
+rules:
+  - id: E650_POS
+    title: Nullable lookup true
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [nullable_lookup, item.subject]
+    witness: source_span
+    risk: Subject is nullable lookup.
+    advice: Check presence.
+  - id: E650_NEG
+    title: Nullable lookup false
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        not:
+          fact: [nullable_lookup, item.subject]
+    witness: source_span
+    risk: Subject is not nullable lookup.
+    advice: None.
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		files := map[string]string{
+			"test_shadow_dict_def.py": `def dict(**kw):
+    return make_store(kw)
+
+def test_module_def_dict():
+    d = dict(a=1)
+    first = d.get("missing")
+    assert d.get("missing") == first
+`,
+			"test_shadow_dict_assign.py": `dict = make_store
+
+def test_module_assign_dict():
+    d = dict(a=1)
+    first = d.get("missing")
+    assert d.get("missing") == first
+`,
+			"test_shadow_dict_import.py": `from custom_store import dict
+
+def test_module_import_dict():
+    d = dict(a=1)
+    first = d.get("missing")
+    assert d.get("missing") == first
+`,
+			"shadow_doc_const.test.ts": `const document = makeFakeDoc();
+
+test("module const document abstains", () => {
+  const a = document.querySelector("a");
+  expect(document.querySelector("a")).toBe(a);
+});
+`,
+			"shadow_doc_import.test.ts": `import document from "./fake-doc";
+
+test("module import document abstains", () => {
+  const a = document.querySelector("a");
+  expect(document.querySelector("a")).toBe(a);
+});
+`,
+		}
+
+		// Bundled T650 must abstain on every module-shadowed case.
+		bundled := scanRC11Fixture(t, "", files)
+		for _, g := range bundled.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T650" {
+					t.Errorf("module-shadowed %s unexpectedly fired T650", g.Test)
+				}
+			}
+		}
+
+		// Three-valued probe: both positive and negated rules must abstain (Unknown).
+		rep := scanRC11Fixture(t, policyPath, files)
+		discovered := map[string]bool{}
+		for _, d := range rep.Diagnostics {
+			discovered[d.Test] = true
+		}
+		fired := map[string]map[string]bool{}
+		for _, g := range rep.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+		for _, name := range []string{
+			"test_module_def_dict",
+			"test_module_assign_dict",
+			"test_module_import_dict",
+			"module const document abstains",
+			"module import document abstains",
+		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if fired[name]["E650_POS"] || fired[name]["E650_NEG"] {
+				t.Errorf("%s expected Unknown (both withheld), got %v", name, fired[name])
+			}
+		}
+	})
 }
 
 func TestRC11SizeOfContract(t *testing.T) {
@@ -360,6 +476,118 @@ public class SizeTest {
 		}
 	})
 
+	t.Run("java_import_binding_and_factory_controls", func(t *testing.T) {
+		rep := scanRC11Fixture(t, policyPath, map[string]string{
+			"src/test/java/StdImportTest.java": `import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class StdImportTest {
+  @Test
+  public void importedJavaUtilListType() {
+    List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+
+  @Test
+  public void importedJavaUtilListFactory() {
+    var items = List.of("a", "b");
+    assertEquals(2, items.size());
+  }
+}
+`,
+			"src/test/java/CustomImportTest.java": `import custom.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class CustomImportTest {
+  @Test
+  public void customListImportAbstains() {
+    List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+
+  @Test
+  public void customListFactoryAbstains() {
+    var items = List.of("a", "b");
+    assertEquals(2, items.size());
+  }
+
+  @Test
+  public void explicitCustomQualifiedAbstains() {
+    custom.List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+
+  @Test
+  public void explicitJavaUtilQualifiedMatches() {
+    java.util.List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+}
+`,
+			"src/test/java/UnimportedFactoryTest.java": `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class UnimportedFactoryTest {
+  @Test
+  public void unimportedListFactoryAbstains() {
+    var items = List.of("a", "b");
+    assertEquals(2, items.size());
+  }
+
+  @Test
+  public void unimportedListTypeAbstains() {
+    List<String> items = fetch();
+    assertEquals(2, items.size());
+  }
+}
+`,
+		})
+
+		discovered := map[string]bool{}
+		for _, d := range rep.Diagnostics {
+			discovered[d.Test] = true
+		}
+		fired := map[string]map[string]bool{}
+		for _, g := range rep.Groups {
+			if fired[g.Test] == nil {
+				fired[g.Test] = map[string]bool{}
+			}
+			for _, f := range g.Findings {
+				fired[g.Test][f.Rule.ID] = true
+			}
+		}
+
+		for _, name := range []string{
+			"StdImportTest.importedJavaUtilListType",
+			"StdImportTest.importedJavaUtilListFactory",
+			"CustomImportTest.explicitJavaUtilQualifiedMatches",
+		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if !fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected POS=true NEG=false, got %v", name, fired[name])
+			}
+		}
+
+		for _, name := range []string{
+			"CustomImportTest.customListImportAbstains",
+			"CustomImportTest.customListFactoryAbstains",
+			"CustomImportTest.explicitCustomQualifiedAbstains",
+			"UnimportedFactoryTest.unimportedListFactoryAbstains",
+			"UnimportedFactoryTest.unimportedListTypeAbstains",
+		} {
+			if !discovered[name] {
+				t.Fatalf("test %s not discovered", name)
+			}
+			if fired[name]["ESIZE_POS"] || fired[name]["ESIZE_NEG"] {
+				t.Errorf("%s expected Unknown (both withheld), got %v", name, fired[name])
+			}
+		}
+	})
+
 	t.Run("python_builtin_len_vs_shadowed_len", func(t *testing.T) {
 		rep := scanRC11Fixture(t, policyPath, map[string]string{
 			"test_len.py": `def test_builtin_len():
@@ -367,6 +595,19 @@ public class SizeTest {
     assert len(xs) == 2
 
 def test_param_shadowed_len(len):
+    xs = fetch()
+    assert len(xs) == 2
+`,
+			"test_module_shadow_len.py": `def len(x):
+    return 1
+
+def test_module_def_shadowed_len():
+    xs = fetch()
+    assert len(xs) == 2
+`,
+			"test_module_import_len.py": `from custom_len import len
+
+def test_module_import_shadowed_len():
     xs = fetch()
     assert len(xs) == 2
 `,
@@ -385,6 +626,12 @@ def test_param_shadowed_len(len):
 		}
 		if fired["test_param_shadowed_len"]["ESIZE_POS"] || fired["test_param_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_param_shadowed_len expected both withheld (Unknown), got %v", fired["test_param_shadowed_len"])
+		}
+		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || !fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_def_shadowed_len expected POS=false NEG=true (resolved local def), got %v", fired["test_module_def_shadowed_len"])
+		}
+		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])
 		}
 	})
 }

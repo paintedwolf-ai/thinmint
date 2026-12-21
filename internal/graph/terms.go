@@ -125,6 +125,9 @@ func (s source) term(n *node, d int) term {
 			t.ctorType = s.text(n.NamedChild(0))
 			t.args = s.terms(phpCallArgs(n), d+1)
 		}
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "implicit_object_creation_expression":
 		t.kind = "call"
 		t.name = "new"
@@ -264,6 +267,9 @@ func (s source) term(n *node, d int) term {
 					t.args[0].raw = s.targetReceiver
 				}
 			}
+		}
+		if s.adapter.normalizeMember != nil {
+			s.adapter.normalizeMember(s, n, &t)
 		}
 	case "navigation_expression":
 		if target := field(n, "target"); target != nil {
@@ -509,12 +515,19 @@ func (s source) term(n *node, d int) term {
 					return args[0]
 				}
 			}
+			if name == "vec" || name == "std::vec" || name == "alloc::vec" {
+				t.kind = "collection"
+				t.stdKind = StdCollection
+			}
 		}
 	case "new_expression":
 		t.kind = "new"
 		t.name = s.text(field(n, "constructor"))
 		t.ctorType = t.name
 		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if fn == nil && n.NamedChildCount() >= 2 && kind(n.NamedChild(1)) == "call_suffix" {

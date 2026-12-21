@@ -99,6 +99,8 @@ type adapter struct {
 	binaryPath                 func(s source, n *node, d int) (term, bool)
 	sliceExpr                  func(s source, n *node, d int) (term, bool)
 	normalizeCall              func(s source, n, fn *node, t *term, d int)
+	normalizeMember            func(s source, n *node, t *term)
+	stdType                    func(s source, n *node, raw string) StdKind
 	predicateCall              func(s source, n *node, v term, neg bool) (event, bool)
 	textBoundary               func(v term, neg bool) (event, bool)
 	projectedType              func(s source, x, y *node, negative bool) (event, bool)
@@ -114,6 +116,8 @@ type adapter struct {
 	isReversible          func(v *Value) bool
 	onCallValue           func(f *frame, v *Value, x term)
 	onCallOp              func(f *frame, v *Value, o *Operation)
+	classifyValue         func(f *frame, v *Value, x term)
+	isBuiltinShadowed     func(f *frame, name string) bool
 	isTextView            func(f *frame, v *Value) bool
 	validateCheck         func(f *frame, e event) (reason string, invalid bool)
 	collectionCardinality func(v *Value) (cardinality, bool)

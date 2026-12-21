@@ -297,6 +297,10 @@ func rustAdapter() *adapter {
 			return 0, false
 		},
 
+		stdType: func(s source, n *node, raw string) StdKind {
+			return rustStandardType(s, n, raw)
+		},
+
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && v.Name == ".len" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -311,4 +315,75 @@ func rustAdapter() *adapter {
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
+}
+
+func rustShadowsPrelude(s source, n *node, name string) bool {
+	if n == nil {
+		return false
+	}
+	root := n
+	for root.Parent() != nil {
+		root = root.Parent()
+	}
+	for _, stmt := range children(root) {
+		switch kind(stmt) {
+		case "struct_item", "enum_item", "type_item", "trait_item":
+			if s.text(field(stmt, "name")) == name {
+				return true
+			}
+		case "use_declaration":
+			txt := s.text(stmt)
+			if strings.Contains(txt, "::"+name) || strings.Contains(txt, "as "+name) {
+				if !strings.Contains(txt, "std::string::String") && !strings.Contains(txt, "std::vec::Vec") && !strings.Contains(txt, "alloc::string::String") && !strings.Contains(txt, "alloc::vec::Vec") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func rustStandardType(s source, n *node, raw string) StdKind {
+	t := strings.TrimSpace(raw)
+	for {
+		if strings.HasPrefix(t, "&") {
+			t = strings.TrimSpace(strings.TrimPrefix(t, "&"))
+			if strings.HasPrefix(t, "'") {
+				if sp := strings.IndexByte(t, ' '); sp > 0 {
+					t = strings.TrimSpace(t[sp+1:])
+				}
+			}
+			t = strings.TrimSpace(strings.TrimPrefix(t, "mut "))
+			continue
+		}
+		break
+	}
+	if t == "" {
+		return StdNone
+	}
+	if t == "str" {
+		return StdText
+	}
+	if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+		return StdCollection
+	}
+	base := stripTypeGenerics(strings.TrimPrefix(t, "::"))
+	switch base {
+	case "std::string::String", "alloc::string::String":
+		return StdText
+	case "std::vec::Vec", "alloc::vec::Vec",
+		"std::collections::HashMap", "std::collections::HashSet",
+		"std::collections::BTreeMap", "std::collections::BTreeSet",
+		"std::collections::VecDeque", "std::collections::LinkedList", "std::collections::BinaryHeap":
+		return StdCollection
+	case "String":
+		if !rustShadowsPrelude(s, n, "String") {
+			return StdText
+		}
+	case "Vec":
+		if !rustShadowsPrelude(s, n, "Vec") {
+			return StdCollection
+		}
+	}
+	return StdNone
 }

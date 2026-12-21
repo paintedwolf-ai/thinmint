@@ -75,6 +75,18 @@ const (
 	SizeUnknown
 )
 
+// StdKind classifies positive standard-library receiver identity established
+// by language syntax or adapter-level binding evidence.
+type StdKind uint8
+
+const (
+	StdNone StdKind = iota
+	StdCollection
+	StdText
+	StdMapping
+	StdDOM
+)
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
@@ -89,6 +101,7 @@ type Value struct {
 	ShapeKind      ShapeKind
 	LookupKind     LookupKind
 	SizeKind       SizeKind
+	StdKind        StdKind
 	MemberCall     bool
 	textView       bool
 	epoch          int

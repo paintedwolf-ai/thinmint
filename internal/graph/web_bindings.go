@@ -159,6 +159,10 @@ func (s source) webIndex(root *node) {
 				}
 				declare(n, p, webBinding{})
 			}
+		case "class_declaration", "interface_declaration", "type_alias_declaration":
+			if name := field(n, "name"); name != nil {
+				declare(webScope(n.Parent()), name, webBinding{})
+			}
 		case "assignment_expression", "augmented_assignment_expression", "update_expression":
 			if lhs := n.NamedChild(0); kind(lhs) == "identifier" {
 				writes = append(writes, lhs)
@@ -232,6 +236,18 @@ func (s source) webLookup(n *node) (webKey, webBinding, bool) {
 		}
 	}
 	return webKey{}, webBinding{}, false
+}
+
+func (s source) webIsBound(n *node, name string) bool {
+	if s.bindings == nil || s.bindings.web == nil || n == nil || name == "" {
+		return false
+	}
+	for p := webScope(n); p != nil; p = webScope(p.Parent()) {
+		if _, ok := s.bindings.web.names[webKey{p.Id(), name}]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (s source) webRequireModule(n *node, depth int) (string, bool) {
