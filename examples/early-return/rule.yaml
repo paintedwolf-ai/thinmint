@@ -3,6 +3,7 @@ rules:
   - id: Study01
     title: Early exit skips an item check
     scope: test
+    about: checks
     severity: medium
     claim: admits
     select:

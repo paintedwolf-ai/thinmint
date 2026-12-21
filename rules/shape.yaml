@@ -35,7 +35,7 @@ rules:
 - id: T702
   title: Only execution is checked
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: cannot_fail
   select:

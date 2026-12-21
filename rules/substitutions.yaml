@@ -33,7 +33,7 @@ rules:
 - id: T649
   title: Parameter cannot influence the checked return
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: admits
   select:

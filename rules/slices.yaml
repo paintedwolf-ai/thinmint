@@ -3,7 +3,7 @@ rules:
 - id: T203
   title: Fragment-only output
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: admits
   select:
@@ -91,7 +91,7 @@ rules:
 - id: T614
   title: Only the input is asserted
   scope: test
-  about: declaration
+  about: checks
   severity: medium
   claim: admits
   select:

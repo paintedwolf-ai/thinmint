@@ -15,8 +15,8 @@ func aboutCompletenessRegistry() Registry {
 			"UnknownExtent": {"call", "variable", "construct", "declaration"},
 		},
 		Fields: map[string]map[string]string{
-			"Test":    {"values": "[]Value", "checks": "[]Check", "unknowns": "[]Unknown"},
-			"Value":   {},
+			"Test":    {"values": "[]Value", "checks": "[]Check", "operations": "[]Value", "unknowns": "[]Unknown"},
+			"Value":   {"dependencies": "[]Value"},
 			"Check":   {"operands": "[]Value"},
 			"Unknown": {"reach": "[]Value"},
 		},
@@ -28,6 +28,7 @@ func aboutCompletenessRegistry() Registry {
 			"weak":            {"Check"},
 			"unknown_reaches": {"Unknown", "Value"},
 			"unknown_extent":  {"Unknown", "UnknownExtent"},
+			"testing_handle":  {"Value"},
 		},
 		Witnesses: map[string][]string{
 			"source_span": {"Value", "Check"},
@@ -36,8 +37,8 @@ func aboutCompletenessRegistry() Registry {
 }
 
 func TestAboutResultTraceRulePreservesUnknownVsFalseUnderNegationAndUniversal(t *testing.T) {
-	// Rule uses BOTH negation (`not: checked`) and a universal (`every:`) with NO
-	// manual completeness guard — the compiler derives it from `about: result`.
+	// Rule uses BOTH negation (`not: checked`) and a local universal (`every:` over
+	// `v.dependencies`) with NO manual completeness guard — derived from `about: result`.
 	src := `schema: thinmint.rules/v1
 rules:
   - id: RL_ABOUT_RESULT
@@ -57,10 +58,11 @@ rules:
           - not:
               fact: [checked, v]
           - every:
-              from: test.checks
-              as: c
+              from: v.dependencies
+              as: dep
               where:
-                fact: [weak, c]
+                not:
+                  fact: [checked, dep]
 `
 	plan, err := Compile([]Source{{Name: "about.yaml", Data: []byte(src)}}, aboutCompletenessRegistry())
 	if err != nil {
@@ -70,31 +72,25 @@ rules:
 		t.Fatalf("About = %q, want result", plan.Rules[0].About)
 	}
 
-	target := &Node{ID: "v1", Type: "Value", Fields: map[string]any{}}
-	chk := &Node{ID: "c1", Type: "Check", Fields: map[string]any{"operands": []*Node{target}}}
+	dep := &Node{ID: "d1", Type: "Value", Fields: map[string]any{"dependencies": []*Node{}}}
+	target := &Node{ID: "v1", Type: "Value", Fields: map[string]any{"dependencies": []*Node{dep}}}
 	u := &Node{ID: "u1", Type: "Unknown", Fields: map[string]any{}}
 
 	rootWithUnknown := &Node{ID: "t1", Type: "Test", Fields: map[string]any{
 		"values":   []*Node{target},
-		"checks":   []*Node{chk},
 		"unknowns": []*Node{u},
 	}}
 	rootComplete := &Node{ID: "t_clean", Type: "Test", Fields: map[string]any{
 		"values":   []*Node{target},
-		"checks":   []*Node{chk},
 		"unknowns": []*Node{},
 	}}
 
 	// 1. Definite False control (checked == True) -> Truth == False (NOT Unknown).
 	trFalse, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
-		switch name {
-		case "checked":
+		if name == "checked" {
 			return True
-		case "weak":
-			return True
-		default:
-			return False
 		}
+		return False
 	})
 	if err != nil || len(trFalse.Bindings) != 1 || trFalse.Bindings[0].Truth != False {
 		t.Fatalf("definite false control: err=%v bindings=%+v", err, trFalse.Bindings)
@@ -102,9 +98,6 @@ rules:
 
 	// 2. Complete input -> Truth == True.
 	trComplete, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootComplete}, func(name string, args []any) Truth {
-		if name == "weak" {
-			return True
-		}
 		return False
 	})
 	if err != nil || len(trComplete.Bindings) != 1 || trComplete.Bindings[0].Truth != True {
@@ -113,9 +106,6 @@ rules:
 
 	// 3. Independent unknown (unknown_reaches == False) -> Truth == True.
 	trIndep, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
-		if name == "weak" {
-			return True
-		}
 		return False
 	})
 	if err != nil || len(trIndep.Bindings) != 1 || trIndep.Bindings[0].Truth != True {
@@ -124,12 +114,10 @@ rules:
 
 	// 4. Relevant unknown (unknown_reaches == True) -> Truth == Unknown (NOT False!) with unknown_reaches cause.
 	trRel, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
-		switch name {
-		case "weak", "unknown_reaches":
+		if name == "unknown_reaches" {
 			return True
-		default:
-			return False
 		}
+		return False
 	})
 	if err != nil || len(trRel.Bindings) != 1 {
 		t.Fatalf("relevant unknown trace failed: err=%v bindings=%+v", err, trRel.Bindings)
@@ -141,14 +129,10 @@ rules:
 
 	// 5. Uncertain reach (unknown_reaches == Unknown) -> Truth == Unknown with unknown_reaches decisive step.
 	trUnc, err := plan.TraceRule("RL_ABOUT_RESULT", "test", map[string]any{"test": rootWithUnknown}, func(name string, args []any) Truth {
-		switch name {
-		case "weak":
-			return True
-		case "unknown_reaches":
+		if name == "unknown_reaches" {
 			return Unknown
-		default:
-			return False
 		}
+		return False
 	})
 	if err != nil || len(trUnc.Bindings) != 1 {
 		t.Fatalf("uncertain reach trace failed: err=%v bindings=%+v", err, trUnc.Bindings)
@@ -351,7 +335,30 @@ rules:
           as: other
           where: { not: { fact: [weak, other] } }
 `,
-			wantSub: "declaration-wide none over Test.checks requires about: declaration",
+			wantSub: "declaration-wide none over Test.checks requires about: checks or about: declaration",
+		},
+		"about:checks rejects uncovered test.operations": {
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_CHECKS_ON_OPS
+    title: Checks scope on operations
+    scope: test
+    about: checks
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        none:
+          from: test.operations
+          as: op
+          where: { fact: [checked, op] }
+`,
+			wantSub: "declaration-wide none over Test.operations cannot be guarded by about: checks; use about: declaration",
 		},
 		"omitted about with nested predicate negated exists over test.checks": {
 			src: `schema: thinmint.rules/v1
@@ -379,7 +386,7 @@ rules:
         not:
           call: [local.has_strong_check, test]
 `,
-			wantSub: "declaration-wide negated exists over Test.checks requires about: declaration",
+			wantSub: "declaration-wide negated exists over Test.checks requires about: checks or about: declaration",
 		},
 	}
 	for name, tc := range rejected {

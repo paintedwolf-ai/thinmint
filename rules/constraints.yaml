@@ -141,7 +141,7 @@ rules:
 - id: T633
   title: Degenerate result
   scope: test
-  about: declaration
+  about: checks
   severity: medium
   claim: admits
   select:

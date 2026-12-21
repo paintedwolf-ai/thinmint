@@ -3,7 +3,7 @@ rules:
 - id: T621
   title: Checks depend on a nonempty iteration
   scope: test
-  about: declaration
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -129,7 +129,7 @@ rules:
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: cannot_fail
   select:
@@ -168,7 +168,7 @@ rules:
 - id: T636
   title: Ambient switch skips every check
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: admits
   select:
@@ -290,7 +290,7 @@ rules:
 - id: T639
   title: Checks hold for an empty result
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: admits
   select:

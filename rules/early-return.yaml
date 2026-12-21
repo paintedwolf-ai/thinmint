@@ -3,7 +3,7 @@ rules:
 - id: T623
   title: A result can bypass its own equality check
   scope: test
-  about: declaration
+  about: checks
   severity: low
   claim: admits
   select:
