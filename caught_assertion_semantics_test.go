@@ -475,6 +475,23 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 `,
 			want: false,
 		},
+		{
+			name: "nested_handler_restores_prior_context_for_outer_rethrow",
+			src: `def test_nested_handler_restores_prior_context():
+    try:
+        try:
+            assert False
+        except AssertionError:
+            try:
+                raise ValueError("inner")
+            except Exception:
+                pass
+            raise
+    except AssertionError:
+        pass
+`,
+			want: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanBundledForCaught(t, map[string]string{"test_nested_broad.py": tc.src})
@@ -484,6 +501,36 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("nested_inner_fresh_exception_escapes_outer_assertion_handler", func(t *testing.T) {
+		src := `def test_inner_fresh_exception_escapes_outer_assertion_handler():
+    try:
+        try:
+            assert False
+        except AssertionError:
+            raise ValueError("fresh")
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_fresh_escape.py": src})
+		requireSingleTest(t, "nested_inner_fresh_exception_escapes_outer_assertion_handler", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("fresh ValueError raised inside inner handler must escape outer AssertionError handler (no T624), groups=%+v", rep.Groups)
+		}
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		if err := idx.Add("test_fresh_escape.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Lowerer(map[string]bool{"test_fresh_escape.py": true})("test_fresh_escape.py")
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		for _, p := range tests[0].Paths {
+			if tests[0].IsPathSuccessful(p) {
+				t.Errorf("fresh ValueError raised inside inner handler must not yield a successful path under outer AssertionError handler")
+			}
+		}
+	})
 }
 
 func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {

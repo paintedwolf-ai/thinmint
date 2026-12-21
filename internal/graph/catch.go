@@ -17,6 +17,7 @@ const (
 	throwUnknown   throwKind = iota // explicit throw whose compatibility with non-root handlers is unproven
 	throwException                  // explicit throw proven to be a standard Exception subclass
 	throwAssertion                  // assertion-synthesized throw
+	throwRethrow                    // bare rethrow of the enclosing handler's active exception
 )
 
 func catchScopeVariant(s catchScope) string {

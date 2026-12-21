@@ -851,8 +851,11 @@ func (f *frame) run(events []event) {
 				f.ret = append(f.ret, f.resolve(x))
 			}
 		case "throw":
-			if e.variant == "exception" {
+			switch e.variant {
+			case "exception":
 				inst.throwKind = throwException
+			case "rethrow":
+				inst.throwKind = throwRethrow
 			}
 			if len(e.args) > 0 {
 				inst.guard = f.resolve(e.args[0])
