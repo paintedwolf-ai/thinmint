@@ -1496,34 +1496,31 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	}
 	reg := Registry()
 	allSurfaces := graph.SurfacesWith(conventions)
+	allSurfaceNames := make([]string, 0, len(allSurfaces))
 	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
 	for _, s := range allSurfaces {
+		allSurfaceNames = append(allSurfaceNames, s.Name)
 		surfaceCaps[s.Name] = s.Capabilities
+	}
+	factSurfaces := make(map[string][]string, len(reg.FactDocs))
+	for name, meta := range reg.FactDocs {
+		if meta.Capability == "" {
+			continue
+		}
+		var surfs []string
+		for _, s := range allSurfaces {
+			if st, exists := s.Capabilities[meta.Capability]; !exists || st.Supported {
+				surfs = append(surfs, s.Name)
+			}
+		}
+		factSurfaces[name] = surfs
 	}
 	rep := &ExampleTestReport{}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
 		}
-		reqCaps := map[string]bool{}
-		for _, f := range p.RulePositiveFacts(rule.ID) {
-			if meta, ok := reg.FactDocs[f]; ok && meta.Capability != "" {
-				reqCaps[meta.Capability] = true
-			}
-		}
-		var supportedSurfaces []string
-		for _, s := range allSurfaces {
-			ok := true
-			for capID := range reqCaps {
-				if st, exists := s.Capabilities[capID]; exists && !st.Supported {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				supportedSurfaces = append(supportedSurfaces, s.Name)
-			}
-		}
+		supportedSurfaces := p.RuleSupportedSurfaces(rule.ID, allSurfaceNames, factSurfaces)
 		cov := RuleExampleCoverage{
 			RuleID:            rule.ID,
 			Scope:             rule.Scope,
@@ -1589,9 +1586,18 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				tracked := map[string]bool{}
 				paths := make([]string, 0, len(raw))
 				norm := make(map[string]string, len(raw))
-				for rawPath, body := range raw {
-					fpath := filepath.ToSlash(filepath.Clean(rawPath))
-					norm[fpath] = body
+				rawKeys := make([]string, 0, len(raw))
+				for k := range raw {
+					rawKeys = append(rawKeys, k)
+				}
+				slices.Sort(rawKeys)
+				for _, rawPath := range rawKeys {
+					fpath := query.NormalizeExamplePath(rawPath)
+					if _, dup := norm[fpath]; dup {
+						fail("error", fmt.Sprintf("duplicate normalized example path %q", fpath))
+						return nil, nil, nil, false
+					}
+					norm[fpath] = raw[rawPath]
 					tracked[fpath] = true
 					paths = append(paths, fpath)
 				}

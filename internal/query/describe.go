@@ -121,6 +121,87 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
+// RuleSupportedSurfaces returns the sorted surfaces that can satisfy rule id
+// given the full surface list and the supported surfaces per native fact.
+// Conjunctions intersect supported surface sets, disjunctions union them, and
+// negations or universal quantifiers impose no positive surface restriction.
+func (p *Plan) RuleSupportedSurfaces(id string, allSurfaces []string, factSurfaces map[string][]string) []string {
+	root := p.rules[id]
+	if root == nil {
+		return nil
+	}
+	allSet := make(map[string]bool, len(allSurfaces))
+	for _, s := range allSurfaces {
+		allSet[s] = true
+	}
+	cloneAll := func() map[string]bool {
+		out := make(map[string]bool, len(allSet))
+		for s := range allSet {
+			out[s] = true
+		}
+		return out
+	}
+	visiting := map[string]bool{}
+	var eval func(*expression) map[string]bool
+	eval = func(e *expression) map[string]bool {
+		if e == nil {
+			return cloneAll()
+		}
+		switch e.op {
+		case "not", "none", "every":
+			return cloneAll()
+		case "fact":
+			surfs, ok := factSurfaces[e.name]
+			if !ok {
+				return cloneAll()
+			}
+			out := make(map[string]bool, len(surfs))
+			for _, s := range surfs {
+				if allSet[s] {
+					out[s] = true
+				}
+			}
+			return out
+		case "call":
+			if visiting[e.name] {
+				return cloneAll()
+			}
+			visiting[e.name] = true
+			out := eval(p.predicates[e.name])
+			delete(visiting, e.name)
+			return out
+		case "select", "exists":
+			if len(e.args) > 1 {
+				return eval(e.args[1])
+			}
+			return cloneAll()
+		case "any":
+			if len(e.args) == 0 {
+				return cloneAll()
+			}
+			out := map[string]bool{}
+			for _, a := range e.args {
+				for s := range eval(a) {
+					out[s] = true
+				}
+			}
+			return out
+		default:
+			out := cloneAll()
+			for _, a := range e.args {
+				branch := eval(a)
+				for s := range out {
+					if !branch[s] {
+						delete(out, s)
+					}
+				}
+			}
+			return out
+		}
+	}
+	return slices.Sorted(maps.Keys(eval(root)))
+}
+
 // RulePositiveFacts returns the sorted native facts necessarily required in
 // positive polarity to satisfy rule id (conjunctions take the union;
 // disjunctions take the intersection; negations and universal quantifiers

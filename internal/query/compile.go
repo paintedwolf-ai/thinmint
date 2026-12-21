@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -222,21 +223,9 @@ func (c *compiler) define(s *syntax, kind string) {
 					item.get("expect").fail("example expect must be match, clear, or unknown")
 				}
 				if beforeNode := item.object["before"]; beforeNode != nil {
-					if len(beforeNode.object) == 0 {
-						beforeNode.fail("example before must be a non-empty map")
-					}
-					ex.Before = map[string]string{}
-					for fpath, bodyNode := range beforeNode.object {
-						ex.Before[fpath] = bodyNode.str()
-					}
+					ex.Before = compileExampleFiles(beforeNode, "before")
 				}
-				filesNode := item.get("files")
-				if len(filesNode.object) == 0 {
-					filesNode.fail("example files must be a non-empty map")
-				}
-				for fpath, bodyNode := range filesNode.object {
-					ex.Files[fpath] = bodyNode.str()
-				}
+				ex.Files = compileExampleFiles(item.get("files"), "files")
 				if tgt := item.object["target"]; tgt != nil {
 					ex.Target = tgt.str()
 				}
@@ -480,4 +469,28 @@ func (c *compiler) checkDAG() {
 	for _, r := range c.plan.Rules {
 		c.attempt(r.ID, func() { measure(c.plan.rules[r.ID]) })
 	}
+}
+
+// NormalizeExamplePath canonicalizes an inline example file path identically
+// across YAML and JSON rule bundles.
+func NormalizeExamplePath(raw string) string {
+	return path.Clean(strings.ReplaceAll(raw, "\\", "/"))
+}
+
+func compileExampleFiles(node *syntax, fieldName string) map[string]string {
+	if len(node.object) == 0 {
+		node.fail("example %s must be a non-empty map", fieldName)
+	}
+	out := make(map[string]string, len(node.object))
+	orig := make(map[string]string, len(node.object))
+	for _, rawPath := range slices.Sorted(maps.Keys(node.object)) {
+		bodyNode := node.object[rawPath]
+		norm := NormalizeExamplePath(rawPath)
+		if prev, dup := orig[norm]; dup {
+			bodyNode.fail("example %s has colliding normalized path %q (from %q and %q)", fieldName, norm, prev, rawPath)
+		}
+		orig[norm] = rawPath
+		out[norm] = bodyNode.str()
+	}
+	return out
 }

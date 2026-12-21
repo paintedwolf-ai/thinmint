@@ -46,3 +46,5 @@ jobs:
           go run . rules reference > "$RUNNER_TEMP/operators.md"
           diff -u docs/thinmint.rules.schema.json "$RUNNER_TEMP/thinmint.rules.schema.json"
           diff -u docs/operators.md "$RUNNER_TEMP/operators.md"
+      - name: Bundled rule examples
+        run: go run . rules test rules/
