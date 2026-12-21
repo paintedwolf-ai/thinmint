@@ -354,7 +354,7 @@ func TestUnknownReachUncertaintyAndSupportsSafety(t *testing.T) {
 	//    on unresolved dependencies and 4100-node exhausted traversals, while evaluating to
 	//    True for an independent known value and False on a definite hit.
 	plan, err := query.Compile([]query.Source{{
-		Path: "neg.yaml",
+		Name: "neg.yaml",
 		Data: []byte(`schema: thinmint.rules/v1
 rules:
   - id: X990
