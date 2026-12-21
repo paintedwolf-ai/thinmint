@@ -792,7 +792,7 @@ fn modeled_empty_array_loop_fires() {
 
 #[test]
 fn typed_vec_size_without_cardinality() {
-    let cases: Vec<i32> = vec![1, 2];
+    let cases: Vec<i32> = load_cases();
     assert_eq!(cases.len(), 2);
 }
 `,
