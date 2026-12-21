@@ -19,6 +19,24 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_t602.py: |
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "ready"
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t602.py: |
+        def test_mock_interaction():
+            mock.return_value = "ready"
+            assert mock() == "ready"
+            mock.assert_called_once()
 - id: T603
   title: Fixture field
   scope: test
@@ -39,6 +57,25 @@ rules:
   witness: paired_slice
   risk: The fixture already supplies this field.
   advice: Verify a computed property.
+  examples:
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      field.test.ts: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(x.id).toBe(3);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      field.test.ts: |
+        test("a", () => {
+          const x = { id: 3 };
+          expect(x.id).toBe(ref.id);
+        });
 - id: T604
   title: Self-derived answer
   scope: test
@@ -56,6 +93,33 @@ rules:
   witness: paired_slice
   risk: The expected operand reproduces the observed value.
   advice: Compute an independent expectation.
+  examples:
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      id_test.go: |
+        package p
+        import "testing"
+        func TestID(t *testing.T) {
+            x := "x"
+            if x != string([]byte(x)) {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      id_test.go: |
+        package p
+        import "testing"
+        func TestID(t *testing.T) {
+            x := "x"
+            if x != string([]byte("y")) {
+                t.Fatal()
+            }
+        }
 - id: T605
   title: Copied oracle
   scope: test
@@ -69,6 +133,29 @@ rules:
   witness: paired_slice
   risk: Both answers use the same pure implementation.
   advice: Use a separate reference or an invariant.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) == bump(1)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_expected():
+            assert bump(1) == 2
 - id: T612
   title: Overwritten result
   scope: test
@@ -86,6 +173,33 @@ rules:
   witness: effect_trace
   risk: The checked value has replaced the operation result.
   advice: Observe the result before overwriting it.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t612.py: |
+        from lib import bump
+        def test_overwritten():
+            x = bump(1)
+            x = 2
+            assert x == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t612.py: |
+        from lib import bump
+        def test_observed_first():
+            x = bump(1)
+            assert x == 2
+            x = 2
 - id: T613
   title: Unchecked write
   scope: test
@@ -117,6 +231,32 @@ rules:
   witness: effect_trace
   risk: The return status can pass without the expected write.
   advice: Read back the affected state.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def enable(obj):
+            obj.active = True
+            return True
+      test_t613.py: |
+        from lib import enable
+        def test_unchecked_write():
+            assert enable(obj) == True
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def enable(obj):
+            obj.active = True
+            return True
+      test_t613.py: |
+        from lib import enable
+        def test_checked_write():
+            assert enable(obj) == True
+            assert obj.active == True
 - id: T622
   title: Conditional bypass
   scope: test
@@ -149,6 +289,25 @@ rules:
   witness: feasible_path
   risk: A successful branch avoids every assertion.
   advice: Check the fallback branch.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_t622.py: |
+        def test_conditional():
+            if ready:
+                assert status
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t622.py: |
+        def test_both_branches():
+            if ready:
+                assert status
+            else:
+                assert blocked
 - id: T624
   title: Caught failure
   scope: test
@@ -164,6 +323,27 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_t624.py: |
+        def test_swallowed():
+            try:
+                assert False
+            except AssertionError:
+                pass
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t624.py: |
+        def test_rethrown():
+            try:
+                assert False
+            except AssertionError:
+                raise
 - id: T409
   title: Check runs on no successful path
   scope: test
@@ -186,6 +366,48 @@ rules:
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_idle.py: |
+        import pytest
+        def test_raises():
+            with pytest.raises(ValueError):
+                add_item(-1)
+                assert items == []
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_idle.py: |
+        import pytest
+        def test_warns():
+            with pytest.warns(RuntimeWarning):
+                x = calc(1)
+                assert x == 2
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      idle.test.ts: |
+        import { test, expect } from "vitest";
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      idle.test.ts: |
+        import { test, expect } from "vitest";
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
 - id: T608
   title: Checked value comes from an unconfigured double
   scope: test
@@ -203,6 +425,26 @@ rules:
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_unconfigured():
+            cart = MagicMock()
+            assert cart.total()
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_configured():
+            cart = MagicMock()
+            cart.total.return_value = 5
+            assert cart.total() == 5
 - id: T609
   title: Subject is replaced by a double
   scope: test
@@ -222,6 +464,37 @@ rules:
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      shop.py: |
+        def price(x):
+            return x * 2
+        def tax(x):
+            return x * 0.1
+      test_shop.py: |
+        from unittest.mock import patch
+        import shop
+        def test_subject_patched():
+            with patch("shop.price", return_value=10):
+                assert shop.price(5) == 10
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      shop.py: |
+        def price(x):
+            return x * 2
+        def tax(x):
+            return x * 0.1
+      test_shop.py: |
+        from unittest.mock import patch
+        import shop
+        def test_collab_patched():
+            with patch("shop.tax", return_value=1):
+                assert shop.price(5) == 10
 - id: T610
   title: Interaction accepts any arguments
   scope: test
@@ -248,6 +521,47 @@ rules:
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_w.py: |
+        from unittest.mock import MagicMock, ANY
+        def test_any():
+            store = MagicMock()
+            store.put("a", 1)
+            store.put.assert_called_once_with(ANY, ANY)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_w.py: |
+        from unittest.mock import MagicMock, ANY
+        def test_concrete():
+            store = MagicMock()
+            store.put("a", 1)
+            store.put.assert_called_once_with(ANY, 1)
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      w.test.ts: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      w.test.ts: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
@@ -264,6 +578,25 @@ rules:
   witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_ef.py: |
+        import pytest
+        def test_broad():
+            with pytest.raises(Exception):
+                work(make_item(), -1)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        import pytest
+        def test_narrow():
+            with pytest.raises(ValueError):
+                work(make_item(), -1)
 - id: T627
   title: Expected failure does not say which call fails
   scope: test
@@ -279,6 +612,27 @@ rules:
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_ef.py: |
+        import pytest
+        def test_multi():
+            with pytest.raises(ValueError):
+                cfg = parse_cfg("x")
+                work(cfg)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        import pytest
+        def test_single():
+            cfg = parse_cfg("x")
+            with pytest.raises(ValueError):
+                work(cfg)
 - id: T628
   title: Checks run only when a failure is caught
   scope: test
@@ -307,6 +661,32 @@ rules:
   witness: feasible_path
   risk: Every check sits inside a failure handler, so if the guarded block completes without throwing, the test passes without running any check.
   advice: Fail explicitly after the guarded call, or use the framework's expected-failure assertion.
+  examples:
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      ef.test.ts: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ef.test.ts: |
+        test("fail after", () => {
+          try {
+            parse("{");
+            throw new Error("expected failure");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
 - id: T629
   title: Check is not settled before the test returns
   scope: test

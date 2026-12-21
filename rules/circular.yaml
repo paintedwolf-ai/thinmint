@@ -26,6 +26,62 @@ rules:
   witness: paired_slice
   risk: The predicate consults the collection that supplies every checked example. Removing an entry can remove its test input too.
   advice: Derive cases independently and include an input that must be rejected.
+  examples:
+  - name: rs_match
+    surface: rs
+    expect: match
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in IDS {
+                assert!(selected(key));
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in [2, 3] {
+                assert!(selected(key));
+            }
+        }
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { ids as keys, member } from "./registry";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { others, member } from "./registry";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBe(true);
+          }
+        });
 - id: T661
   title: Membership in the iterated collection
   scope: test
@@ -54,3 +110,23 @@ rules:
   witness: paired_slice
   risk: The collection supplies both the element and its membership check. Missing entries never reach this assertion.
   advice: Compare with independently derived expected members.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      test_items.py: |
+        def test_items():
+            source = [2, 3]
+            for key in source:
+                assert key in source
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_items.py: |
+        def test_items():
+            source = [2, 3]
+            expected = [2, 3]
+            for key in source:
+                assert key in expected

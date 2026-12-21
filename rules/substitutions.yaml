@@ -15,6 +15,33 @@ rules:
   witness: case_matrix
   risk: A fixed true value passes these tests of distinct inputs.
   advice: Include a case that should reject if rejection is part of the contract.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def allowed(n):
+            return n != 0
+      test_t647.py: |
+        from lib import allowed
+        def test_a():
+            assert allowed(2) == True
+        def test_b():
+            assert allowed(3) == True
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def allowed(n):
+            return n != 0
+      test_t647.py: |
+        from lib import allowed
+        def test_a():
+            assert allowed(2) == True
+        def test_b():
+            assert allowed(0) == False
 - id: T648
   title: Same argument passes every case
   scope: family
@@ -30,6 +57,33 @@ rules:
   witness: case_matrix
   risk: Returning the same argument position without a transformation satisfies this family.
   advice: Use a case whose required output differs from the argument.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t648.py: |
+        from lib import bump
+        def test_a():
+            assert bump(2) > 0
+        def test_b():
+            assert bump(3) > 0
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t648.py: |
+        from lib import bump
+        def test_a():
+            assert bump(2) > 0
+        def test_b():
+            assert bump(3) == 4
 - id: T649
   title: Parameter cannot influence the checked return
   scope: test
@@ -57,6 +111,33 @@ rules:
   witness: paired_slice
   risk: The parameter reaches a pure call but none of its returned values depend on that input.
   advice: Verify whether independence is intentional or the parameter should change the outcome.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      lib.py: |
+        def choose(a, b):
+            return a
+      test_ignored.py: |
+        import pytest
+        from lib import choose
+        @pytest.mark.parametrize("a", [2, 3])
+        def test_ignored(a):
+            assert choose(1, a) == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def choose(a, b):
+            return a
+      test_ignored.py: |
+        import pytest
+        from lib import choose
+        @pytest.mark.parametrize("a", [2, 3])
+        def test_ignored(a):
+            assert choose(a, 1) == a
 - id: T650
   title: Two absent lookups compare equal
   scope: test
@@ -74,3 +155,23 @@ rules:
   witness: typed_value
   risk: If neither lookup finds an object, equality still holds.
   advice: Check presence independently when the same object must survive a change.
+  examples:
+  - name: ts_match
+    surface: ts
+    expect: match
+    files:
+      lookup.test.ts: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(root.querySelector("a")).toBe(a);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      lookup.test.ts: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(a).not.toBeNull();
+          expect(root.querySelector("a")).toBe(a);
+        });

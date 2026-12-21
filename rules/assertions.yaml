@@ -350,6 +350,160 @@ rules:
                 t.Fatal("wrong")
             }
         }
+  - name: java_match
+    surface: java
+    expect: match
+    files:
+      ConstTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ConstTest {
+          @Test void alwaysTrue() {
+            assertTrue(true);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      ConstTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ConstTest {
+          @Test void computed() {
+            assertEquals(2, compute());
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    files:
+      ConstTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class ConstTest {
+          @Test fun alwaysTrue() {
+            assertTrue(true)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      ConstTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ConstTest {
+          @Test fun computed() {
+            assertEquals(2, compute())
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    files:
+      ConstTests.cs: |
+        using Xunit;
+        public class ConstTests {
+          [Fact] public void AlwaysTrue() {
+            Assert.True(true);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      ConstTests.cs: |
+        using Xunit;
+        public class ConstTests {
+          [Fact] public void Computed() {
+            Assert.Equal(2, Compute());
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    files:
+      const_spec.rb: |
+        RSpec.describe 'const' do
+          it 'always true' do
+            expect(true).to be_truthy
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      const_spec.rb: |
+        RSpec.describe 'const' do
+          it 'computed' do
+            expect(compute()).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    files:
+      ConstTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ConstTest extends TestCase {
+          public function testAlwaysTrue(): void {
+            $this->assertTrue(true);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      ConstTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ConstTest extends TestCase {
+          public function testComputed(): void {
+            $this->assertSame(2, compute());
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    files:
+      ConstTests.swift: |
+        import XCTest
+        final class ConstTests: XCTestCase {
+          func testAlwaysTrue() {
+            XCTAssertTrue(true)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      ConstTests.swift: |
+        import XCTest
+        final class ConstTests: XCTestCase {
+          func testComputed() {
+            XCTAssertEqual(compute(), 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    files:
+      const_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(ConstSuite, AlwaysTrue) {
+          EXPECT_TRUE(true);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      const_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(ConstSuite, Computed) {
+          EXPECT_EQ(compute(), 2);
+        }
 - id: T406
   title: Shared result binding
   scope: test

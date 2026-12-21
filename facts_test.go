@@ -1128,13 +1128,22 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
+	// Rules retired in RM01 (#106) or unbundled in RC15 (#105).
+	retiredRules := map[string]bool{
+		"T101": true, "T201": true, "T202": true, "T302": true,
+		"T410": true, "T629": true, "T639": true, "T641": true, "T691": true,
+	}
 	coveredSurfaces := map[string]bool{}
 	migratedRules, unknownRules := 0, 0
 	for _, cov := range bundledRep.Coverage {
 		if len(cov.SupportedSurfaces) == 0 {
 			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
 		}
+		if retiredRules[cov.RuleID] {
+			continue
+		}
 		if cov.Examples == 0 {
+			t.Errorf("surviving bundled rule %s has no inline examples", cov.RuleID)
 			continue
 		}
 		migratedRules++
@@ -1148,7 +1157,13 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 			coveredSurfaces[s] = true
 		}
 	}
-	if migratedRules == 0 || unknownRules == 0 || len(coveredSurfaces) < 6 {
+	wantSurfaces := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
+	for _, s := range wantSurfaces {
+		if !coveredSurfaces[s] {
+			t.Errorf("registered surface %q has no passing positive+control inline example pair", s)
+		}
+	}
+	if migratedRules == 0 || unknownRules == 0 {
 		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
