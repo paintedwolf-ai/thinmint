@@ -420,9 +420,18 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		return false
 	},
 	"parameter_uses": func(tests []*Test) bool {
+		if len(tests) < 2 {
+			return false
+		}
 		for _, x := range tests {
-			if len(x.Parameters) >= 2 && !x.Parameters[0].Unknown && !x.Parameters[1].Unknown {
-				return true
+			for _, op := range x.Operations {
+				for _, arg := range op.Arguments {
+					for _, p := range x.Parameters {
+						if p == arg && !p.Unknown {
+							return true
+						}
+					}
+				}
 			}
 		}
 		return false
@@ -499,7 +508,7 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && len(tests[0].Loops) >= 1 && !tests[0].Loops[0].Truncating
 	},
 	"parameter_uses": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Parameters) == 0 && len(tests[0].Checks) >= 1
+		return len(tests) >= 2 && len(tests[0].Parameters) >= 2 && len(tests[0].Operations) >= 1 && len(tests[0].Checks) >= 1
 	},
 }
 
@@ -1639,12 +1648,12 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 			"py": {
 				Path:     "test_params.py",
 				Positive: "import pytest\n@pytest.mark.parametrize('a,b', [(1, 2), (3, 4)])\ndef test_p(a, b):\n    assert f(a) == b\n",
-				Control:  "def test_p():\n    assert f(1) == 2\n",
+				Control:  "import pytest\n@pytest.mark.parametrize('a,b', [(1, 2), (3, 4)])\ndef test_p(a, b):\n    assert f(1) == b\n",
 			},
 			"go": {
 				Path:     "params_test.go",
-				Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tcases := []struct{ name string; a, b int }{{name: \"x\", a: 1, b: 2}, {name: \"y\", a: 3, b: 4}}\n\tfor _, tc := range cases {\n\t\tt.Run(tc.name, func(t *testing.T) {\n\t\t\tif f(tc.a) != tc.b { t.Fatal() }\n\t\t})\n\t}\n}\n",
-				Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tif f(1) != 2 { t.Fatal() }\n}\n",
+				Positive: "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tfor _, r := range []struct{ name string; input, want int }{{name: \"first\", input: 1, want: 2}, {name: \"second\", input: 3, want: 4}} {\n\t\tt.Run(r.name, func(t *testing.T) {\n\t\t\tif f(r.input) != r.want { t.Fatal() }\n\t\t})\n\t}\n}\n",
+				Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tfor _, r := range []struct{ name string; input, want int }{{name: \"first\", input: 1, want: 2}, {name: \"second\", input: 3, want: 4}} {\n\t\tt.Run(r.name, func(t *testing.T) {\n\t\t\tif f(1) != r.want { t.Fatal() }\n\t\t})\n\t}\n}\n",
 			},
 		},
 	}
@@ -1652,7 +1661,7 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 		out["parameter_uses"][spec.surface] = ConformanceCell{
 			Path:     "params.test." + spec.ext,
 			Positive: "test.each([[1, 2], [3, 4]])(\"row\", (a, b) => { expect(f(a)).toBe(b) })\n",
-			Control:  "test(\"row\", () => { expect(f(1)).toBe(2) })\n",
+			Control:  "test.each([[1, 2], [3, 4]])(\"row\", (a, b) => { expect(f(1)).toBe(b) })\n",
 		}
 	}
 	for _, a := range adapterOrder {
