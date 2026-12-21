@@ -71,6 +71,7 @@ var Commands = []CommandSpec{
 		Name:        "rules",
 		Synopsis:    "thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]",
 		Subcommands: []string{"show", "validate", "test", "schema", "reference"},
+		Formats:     []string{"text", "json"},
 		Flags:       CommonFlags,
 	},
 	{

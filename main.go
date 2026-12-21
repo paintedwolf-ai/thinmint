@@ -177,12 +177,15 @@ func run(args []string) error {
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
 		sub := flag.NewFlagSet("rules test", flag.ContinueOnError)
 		subFormat := sub.String("format", *format, "text or json")
-		subRules := sub.String("rules", *path, "rule file or directory")
+		subRulesFile := sub.String("rules-file", *path, "YAML/JSON bundle path")
 		if err := sub.Parse(rest[1:]); err != nil {
 			return err
 		}
 		*format = *subFormat
-		testPath := *subRules
+		if !spec.SupportsFormat(*format) {
+			return fmt.Errorf("invalid format %q", *format)
+		}
+		testPath := *subRulesFile
 		subRest := sub.Args()
 		if len(subRest) == 1 {
 			testPath = subRest[0]

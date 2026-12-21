@@ -1846,6 +1846,23 @@ rules:
 			t.Fatalf("expected Python-only project pack to pass CLI rules test, err=%v out=%s", err, out)
 		}
 
+		// Verify format validation and text/json/rules-file handling via CLI contract:
+		// --format bogus and undeclared --rules alias must fail; --format text and --rules-file must pass.
+		packDir := t.TempDir()
+		packFile := filepath.Join(packDir, "pack.yaml")
+		if err := os.WriteFile(packFile, []byte(pyProjectPack), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run([]string{"rules", "test", "--format", "bogus", packFile}); err == nil || !strings.Contains(err.Error(), "invalid format") {
+			t.Fatalf("expected --format bogus to fail with invalid format, got err=%v", err)
+		}
+		if err := run([]string{"rules", "test", "--rules", packFile}); err == nil {
+			t.Fatalf("expected undeclared --rules alias to fail")
+		}
+		if err := run([]string{"rules", "test", "--format", "text", "--rules-file", packFile}); err != nil {
+			t.Fatalf("expected --format text --rules-file to pass, got err=%v", err)
+		}
+
 		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
 		// tracked_expectation supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
 		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
