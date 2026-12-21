@@ -652,7 +652,7 @@ var Family = invariants.Family{
 				cmds := invariants.Commands(r.Corpus)
 				r.Expect(len(cmds), "CLI commands")
 				bin := invariants.Binary(r.Corpus)
-				wantFormats := []string{"text", "json", "sarif"}
+				wantFormats := []string{"text", "json", "sarif", "markdown"}
 				specByCmd := map[string][]cli.FlagSpec{}
 				helpByCmd := map[string]map[string]string{}
 				for _, cmd := range cmds {

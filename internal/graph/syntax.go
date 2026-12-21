@@ -1,5 +1,10 @@
 package graph
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Syntax is immutable after parsing. A statement owns its branches, so lexical
 // scope, handler boundaries and success transfers survive parser disposal.
 type event struct {
@@ -52,4 +57,22 @@ type unit struct {
 	rows         [][]term
 	failureExits []Span
 	paramUses    []paramUse
+}
+
+func isNonZeroNumber(raw string) bool {
+	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
+	if s == "" {
+		return false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return err == nil && f != 0
+}
+
+func exprOperatorText(s source, n *node) string {
+	for _, key := range []string{"operator", "op", "operation"} {
+		if text := s.text(field(n, key)); text != "" {
+			return text
+		}
+	}
+	return ""
 }
