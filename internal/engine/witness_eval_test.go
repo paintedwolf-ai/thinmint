@@ -215,7 +215,7 @@ rules:
     from: test.observations
     as: group
     where:
-      fact: [admits, group, false]
+      fact: [admits, group, "false"]
   witness: typed_value
   risk: false passes
   advice: strengthen check
@@ -271,7 +271,7 @@ rules:
     as: group
     where:
       not:
-        fact: [admits, group, false]
+        fact: [admits, group, "false"]
   witness: typed_value
   risk: probe
   advice: probe
