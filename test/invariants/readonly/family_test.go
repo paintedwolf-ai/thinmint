@@ -30,6 +30,7 @@ func listTracked() (string, error) {
 	"internal/query/load.go": `package query
 
 func Load(path string) error { return nil }
+func LoadPack(path string) error { return nil }
 `,
 	"internal/graph/frameworks/load.go": `package frameworks
 
@@ -168,6 +169,20 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		if !strings.Contains(res.Violations[0], "internal/engine/autoload.go:5:") {
 			t.Fatalf("expected violation at internal/engine/autoload.go:5, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("engine calling query.LoadPack fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/autopack.go": "package engine\n\nimport \"example.com/fixture/internal/query\"\n\nfunc autopack() { _ = query.LoadPack(\".thinmint-pack\") }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0], "internal/engine/autopack.go:5:") {
+			t.Fatalf("expected violation at internal/engine/autopack.go:5, got %q", res.Violations[0])
 		}
 	})
 }

@@ -1,13 +1,34 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
+
+func runCapturingStdout(t *testing.T, args []string) ([]byte, error) {
+	t.Helper()
+	origStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	runErr := run(args)
+	_ = w.Close()
+	os.Stdout = origStdout
+	out, readErr := io.ReadAll(r)
+	_ = r.Close()
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	return out, runErr
+}
 
 func TestExplicitPackSelectionThroughCLI(t *testing.T) {
 	packDir := t.TempDir()
@@ -16,9 +37,7 @@ predicates:
   - name: custom.always_const
     params: [{c: Check}]
     where:
-      all:
-        - fact: [constant, c]
-        - fact: [always_true, c]
+      fact: [positive_constant, c]
 `
 	jsonRule := `{
   "schema": "thinmint.rules/v1",
@@ -55,14 +74,14 @@ predicates:
 	}
 
 	// 1. Validate explicit pack through the real CLI path.
-	if err := run([]string{"rules", "validate", "--rules-file", packDir}); err != nil {
-		t.Fatalf("rules validate --rules-file pack failed: %v", err)
+	if _, err := runCapturingStdout(t, []string{"rules", "validate", packDir}); err != nil {
+		t.Fatalf("rules validate pack failed: %v", err)
 	}
 
-	// 2. Scan a repo using the explicit pack, and confirm a pack.yaml inside the
-	// scanned checkout itself is never auto-loaded.
+	// 2. Repo with one positive (`test_triv`), one meaningful control (`test_real`),
+	// and a hostile pack.yaml inside the scanned checkout that must never auto-load.
 	repo := initIdentityRepo(t, map[string]string{
-		"test_pack.py": "def test_triv():\n    assert True\n",
+		"test_pack.py": "def test_triv():\n    assert True\n\ndef test_real():\n    x = compute()\n    assert x\n",
 		"pack.yaml":    "schema: thinmint.pack/v1\nname: evil\nvocabulary: thinmint.vocab/v0\nmodules:\n  - missing.yaml\n",
 	})
 	orig, _ := os.Getwd()
@@ -71,31 +90,49 @@ predicates:
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	// Default scan must ignore pack.yaml inside the scanned checkout.
-	plan, err := compile("", false)
+	// 3. Explicit pack scan via real CLI decodes JSON report and verifies PACK_CONST
+	// fires on test_triv ONLY and clears on test_real.
+	packOut, err := runCapturingStdout(t, []string{"scan", "--rules-file", packDir, "--format", "json"})
 	if err != nil {
-		t.Fatalf("default compile failed: %v", err)
+		t.Fatalf("scan --rules-file pack failed: %v", err)
 	}
-	for _, r := range plan.Rules {
-		if r.ID == "PACK_CONST" {
-			t.Fatal("pack rule unexpectedly present in default catalog")
+	var packRep engine.Report
+	if err := json.Unmarshal(packOut, &packRep); err != nil {
+		t.Fatalf("decode pack CLI JSON: %v\n%s", err, string(packOut))
+	}
+	if packRep.Run.Tests != 2 {
+		t.Fatalf("pack scan discovered %d tests, want 2", packRep.Run.Tests)
+	}
+	packHits := map[string][]string{}
+	for _, g := range packRep.Groups {
+		for _, f := range g.Findings {
+			packHits[g.Test] = append(packHits[g.Test], f.Rule.ID)
 		}
 	}
+	if len(packHits["test_triv"]) != 1 || packHits["test_triv"][0] != "PACK_CONST" {
+		t.Fatalf("test_triv findings = %v, want [PACK_CONST]", packHits["test_triv"])
+	}
+	if len(packHits["test_real"]) != 0 {
+		t.Fatalf("control test_real unexpectedly flagged: %v", packHits["test_real"])
+	}
 
-	// Explicit pack compile loads ONLY the pack's declared modules.
-	packPlan, err := compile(packDir, false)
+	// 4. Default scan via the same CLI path ignores checkout pack.yaml and never runs PACK_CONST.
+	defOut, err := runCapturingStdout(t, []string{"scan", "--format", "json"})
 	if err != nil {
-		t.Fatalf("compile(packDir) failed: %v", err)
+		t.Fatalf("default scan failed (must ignore checkout pack.yaml): %v", err)
 	}
-	if len(packPlan.Rules) != 1 || packPlan.Rules[0].ID != "PACK_CONST" {
-		t.Fatalf("expected 1 rule PACK_CONST, got %+v", packPlan.Rules)
+	var defRep engine.Report
+	if err := json.Unmarshal(defOut, &defRep); err != nil {
+		t.Fatalf("decode default CLI JSON: %v\n%s", err, string(defOut))
 	}
-
-	// Verify real CLI scan with --rules-file <packDir> succeeds.
-	if err := run([]string{"scan", "--rules-file", packDir, "--format", "json"}); err != nil {
-		// Exit-code errors are not returned for findings; run() returns nil on findings.
-		if !strings.Contains(err.Error(), "exit") {
-			t.Fatalf("scan --rules-file pack failed: %v", err)
+	if defRep.Run.Tests != 2 {
+		t.Fatalf("default scan discovered %d tests, want 2", defRep.Run.Tests)
+	}
+	for _, g := range defRep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "PACK_CONST" {
+				t.Fatalf("default scan unexpectedly emitted pack rule PACK_CONST on %s", g.Test)
+			}
 		}
 	}
 }
