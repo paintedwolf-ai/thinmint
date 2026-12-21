@@ -157,7 +157,7 @@ rules:
   risk: probe
   advice: probe
 `
-	plan, err := query.Compile(Registry(), []query.Document{{Path: "probe.yaml", Data: []byte(probeRules)}})
+	plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(probeRules)}}, Registry())
 	if err != nil {
 		t.Fatalf("compile probe rules: %v", err)
 	}
