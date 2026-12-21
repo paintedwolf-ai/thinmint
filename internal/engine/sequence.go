@@ -9,10 +9,23 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func sequenceResultEstablished(v *graph.Value) bool {
+	if v == nil || v.Origin == nil {
+		return false
+	}
+	if graph.GoResult(v) == "slice" {
+		return true
+	}
+	if r := v.Origin.Returned; r != nil && !r.Unknown && r.ShapeKind == graph.SequenceLiteral {
+		return true
+	}
+	return false
+}
+
 // Build both an accepted reference and a distinct accepted replacement.
 // Neither value is a prediction of the real implementation's output.
 func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
-	if v.Kind != "call" || v.Unknown || v.Killed || v.Origin == nil || v.Type != "" && v.Type != "collection" {
+	if v.Kind != "call" || v.Unknown || v.Killed || v.Origin == nil || !sequenceResultEstablished(v) {
 		return answer{}, query.Unknown
 	}
 	typ := graph.GoResult(v)
