@@ -29,6 +29,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: feasible_path
     files:
       prod.py: |
         def compute(x):

@@ -23,6 +23,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_t602.py: |
         def test_mock_echo():
@@ -61,6 +62,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: paired_slice
     files:
       field.test.ts: |
         test("a", () => {
@@ -97,6 +99,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    witness_type: paired_slice
     files:
       id_test.go: |
         package p
@@ -137,6 +140,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       lib.py: |
         def bump(n):
@@ -179,6 +183,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: effect_trace
     files:
       lib.py: |
         def bump(n):
@@ -237,6 +242,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: effect_trace
     files:
       lib.py: |
         def enable(obj):
@@ -295,6 +301,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: feasible_path
     files:
       test_t622.py: |
         def test_conditional():
@@ -329,6 +336,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: feasible_path
     files:
       test_t624.py: |
         def test_swallowed():
@@ -372,6 +380,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     files:
       test_idle.py: |
         import pytest
@@ -392,6 +401,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: source_span
     files:
       idle.test.ts: |
         import { test, expect } from "vitest";
@@ -431,6 +441,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_m.py: |
         from unittest.mock import MagicMock
@@ -470,6 +481,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       shop.py: |
         def price(x):
@@ -527,6 +539,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_w.py: |
         from unittest.mock import MagicMock, ANY
@@ -547,6 +560,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: paired_slice
     files:
       w.test.ts: |
         test("wild", () => {
@@ -584,6 +598,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_ef.py: |
         import pytest
@@ -618,6 +633,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_ef.py: |
         import pytest
@@ -667,6 +683,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: feasible_path
     files:
       ef.test.ts: |
         test("catch only", () => {

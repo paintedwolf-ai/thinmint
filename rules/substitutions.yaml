@@ -141,6 +141,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       lib.py: |
         def choose(a, b):

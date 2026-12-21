@@ -30,6 +30,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: feasible_path
     files:
       test_loop.py: |
         def test_items():
@@ -47,6 +48,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    witness_type: feasible_path
     files:
       rows_test.go: |
         package p
@@ -80,6 +82,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: feasible_path
     files:
       rows_loop.test.ts: |
         test("rows", () => {
@@ -103,6 +106,7 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
+    witness_type: feasible_path
     files:
       lib.rs: |
         #[test]
@@ -149,6 +153,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     files:
       test_univ.py: |
         def test_all_pos():
@@ -184,6 +189,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: feasible_path
     files:
       test_env.py: |
         import os
@@ -221,6 +227,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_xfail.py: |
         import pytest
@@ -261,6 +268,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       prod.py: |
         def collect(x):

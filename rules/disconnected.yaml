@@ -23,6 +23,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: effect_trace
     files:
       prod.py: |
         def step_a(x):

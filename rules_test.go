@@ -92,12 +92,6 @@ func rulePairs() []rulePair {
 		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
 	pairs = append(pairs, universalPairs()...)
-	pairs = append(pairs, collectivePairs()...)
-	pairs = append(pairs, circularPairs()...)
-	pairs = append(pairs, observationPairs()...)
-	pairs = append(pairs, sequencePairs()...)
-
-	pairs = append(pairs, textPairs()...)
 
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {

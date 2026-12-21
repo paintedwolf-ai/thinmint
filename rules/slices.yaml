@@ -69,6 +69,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_t607.py: |
         def test_fixture_member():
@@ -117,6 +118,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: effect_trace
     files:
       prod.py: |
         def bump(n):

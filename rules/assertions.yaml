@@ -239,6 +239,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     span: test_reflexive.py:4
     files:
       prod.py: |
@@ -264,6 +265,8 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    span: const_test.go:4
+    witness_type: source_span
     files:
       prod.go: |
         package p
@@ -329,6 +332,8 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    span: const_test.go:4
+    witness_type: source_span
     files:
       const_test.go: |
         package p
@@ -353,6 +358,8 @@ rules:
   - name: java_match
     surface: java
     expect: match
+    span: ConstTest.java:5
+    witness_type: source_span
     files:
       ConstTest.java: |
         import org.junit.jupiter.api.Test;
@@ -377,6 +384,8 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
+    span: ConstTest.kt:5
+    witness_type: source_span
     files:
       ConstTest.kt: |
         import kotlin.test.Test
@@ -401,6 +410,8 @@ rules:
   - name: cs_match
     surface: cs
     expect: match
+    span: ConstTests.cs:4
+    witness_type: source_span
     files:
       ConstTests.cs: |
         using Xunit;
@@ -423,6 +434,8 @@ rules:
   - name: rb_match
     surface: rb
     expect: match
+    span: const_spec.rb:3
+    witness_type: source_span
     files:
       const_spec.rb: |
         RSpec.describe 'const' do
@@ -443,6 +456,8 @@ rules:
   - name: php_match
     surface: php
     expect: match
+    span: ConstTest.php:5
+    witness_type: source_span
     files:
       ConstTest.php: |
         <?php
@@ -467,6 +482,8 @@ rules:
   - name: swift_match
     surface: swift
     expect: match
+    span: ConstTests.swift:4
+    witness_type: source_span
     files:
       ConstTests.swift: |
         import XCTest
@@ -489,6 +506,8 @@ rules:
   - name: cpp_match
     surface: cpp
     expect: match
+    span: const_test.cc:3
+    witness_type: source_span
     files:
       const_test.cc: |
         #include <gtest/gtest.h>
@@ -526,6 +545,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     span: test_alias.py:5
     files:
       prod.py: |
@@ -571,6 +591,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     span: test_empty.py:3
     files:
       test_empty.py: |
@@ -602,6 +623,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     span: test_inert.py:2
     files:
       test_inert.py: |
@@ -650,6 +672,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: source_span
     files:
       prod.py: |
         def bump(n):
@@ -695,6 +718,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: paired_slice
     files:
       ui.test.ts: |
         test('snap', () => {

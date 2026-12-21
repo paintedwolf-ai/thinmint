@@ -33,6 +33,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       prod.py: |
         def bump(x):

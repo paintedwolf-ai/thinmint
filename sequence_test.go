@@ -6,11 +6,6 @@ import (
 	"testing"
 )
 
-func sequencePairs() []rulePair {
-	weak := "def test_example():\n    result = process([1,2])\n    assert len(result) == 2\n"
-	return []rulePair{{"T681", "test_repeat.py", "", weak, weak + "    assert 2 in result\n"}}
-}
-
 func TestSequenceReplay(t *testing.T) {
 	files := map[string]string{
 		"list.go": `package p

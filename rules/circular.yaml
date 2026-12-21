@@ -30,6 +30,7 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
+    witness_type: paired_slice
     files:
       items.rs: |
         const IDS: [i32; 2] = [2, 3];
@@ -70,6 +71,7 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    witness_type: paired_slice
     files:
       registry.ts: |
         export const ids = ["x", "y"];
@@ -128,6 +130,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    witness_type: paired_slice
     files:
       test_items.py: |
         def test_items():
