@@ -1,10 +1,11 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestTF11UnsettledChecks(t *testing.T) {
@@ -78,7 +79,8 @@ func TestTF11UnsettledChecks(t *testing.T) {
 		},
 	}
 
-	probe, err := query.Compile([]query.Source{{Name: "unsettled-probe.yaml", Data: []byte(`schema: thinmint.rules/v1
+	probePath := filepath.Join(t.TempDir(), "unsettled-probe.yaml")
+	if err := os.WriteFile(probePath, []byte(`schema: thinmint.rules/v1
 rules:
 - id: XUnsettled
   title: Unsettled check probe
@@ -90,12 +92,15 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
-      - fact: [unsettled, item]
+      - call: [check.reachable, test, item]
+      - call: [check.unsettled, test, item]
   witness: source_span
   risk: Probe
   advice: Probe
-`)}}, engine.Registry())
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probe, err := compile(probePath, false)
 	if err != nil {
 		t.Fatal(err)
 	}

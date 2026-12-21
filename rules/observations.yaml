@@ -634,7 +634,7 @@ rules:
     witness_value: "0"
     files:
       prod.js: |
-        export function fetch() { return [1, 2]; }
+        export function fetch() { return "ab"; }
       bound.test.js: |
         import { fetch } from "./prod.js";
         test("bound", () => {
@@ -646,19 +646,19 @@ rules:
     expect: clear
     files:
       prod.js: |
-        export function fetch() { return [1, 2]; }
+        export function fetch() { return "ab"; }
       bound.test.js: |
         import { fetch } from "./prod.js";
         test("exact", () => {
           const rows = fetch();
-          expect(rows).toEqual([1, 2]);
+          expect(rows).toEqual("ab");
         });
   - name: js_order_unknown
     surface: js
     expect: unknown
     files:
       prod.js: |
-        export function fetch() { return [1, 2]; }
+        export function fetch() { return "ab"; }
       bound.test.js: |
         import { fetch } from "./prod.js";
         test("positive", () => {
@@ -829,16 +829,22 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
-    span: BoundTest.kt:6
+    span: src/test/kotlin/BoundTest.kt:7
     witness_type: "number"
     witness_value: "0"
     files:
-      BoundTest.kt: |
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun fetch(): String { return "ab" }
+        }
+      src/test/kotlin/BoundTest.kt: |
+        package shop
         import kotlin.test.Test
         import kotlin.test.assertTrue
         class BoundTest {
           @Test fun bound() {
-            val rows: String = fetch()
+            val rows: String = Prod.fetch()
             assertTrue(rows.length < 4)
           }
         }
@@ -846,12 +852,18 @@ rules:
     surface: kt
     expect: clear
     files:
-      BoundTest.kt: |
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun fetch(): String { return "ab" }
+        }
+      src/test/kotlin/BoundTest.kt: |
+        package shop
         import kotlin.test.Test
         import kotlin.test.assertEquals
         class BoundTest {
           @Test fun exact() {
-            val rows: String = fetch()
+            val rows: String = Prod.fetch()
             assertEquals("ab", rows)
           }
         }
@@ -859,12 +871,18 @@ rules:
     surface: kt
     expect: unknown
     files:
-      BoundTest.kt: |
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun fetch(): String { return "ab" }
+        }
+      src/test/kotlin/BoundTest.kt: |
+        package shop
         import kotlin.test.Test
         import kotlin.test.assertTrue
         class BoundTest {
           @Test fun positive() {
-            val rows: String = fetch()
+            val rows: String = Prod.fetch()
             assertTrue(rows.length < 4)
             assertTrue(rows.length > 0)
           }
@@ -876,11 +894,15 @@ rules:
     witness_type: "number"
     witness_value: "0"
     files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Fetch() { return "ab"; }
+        }
       BoundTests.cs: |
         using Xunit;
         public class BoundTests {
           [Fact] public void Bound() {
-            string rows = fetch();
+            string rows = Prod.Fetch();
             Assert.True(rows.Length < 4);
           }
         }
@@ -888,11 +910,15 @@ rules:
     surface: cs
     expect: clear
     files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Fetch() { return "ab"; }
+        }
       BoundTests.cs: |
         using Xunit;
         public class BoundTests {
           [Fact] public void Exact() {
-            string rows = fetch();
+            string rows = Prod.Fetch();
             Assert.Equal("ab", rows);
           }
         }
@@ -900,11 +926,15 @@ rules:
     surface: cs
     expect: unknown
     files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Fetch() { return "ab"; }
+        }
       BoundTests.cs: |
         using Xunit;
         public class BoundTests {
           [Fact] public void Positive() {
-            string rows = fetch();
+            string rows = Prod.Fetch();
             Assert.True(rows.Length < 4);
             Assert.True(rows.Length > 0);
           }
@@ -1011,11 +1041,15 @@ rules:
     witness_type: "number"
     witness_value: "0"
     files:
+      Prod.swift: |
+        enum Prod {
+          static func fetch() -> String { return "ab" }
+        }
       BoundTests.swift: |
         import XCTest
         final class BoundTests: XCTestCase {
           func testBound() {
-            let rows: String = fetch()
+            let rows: String = Prod.fetch()
             XCTAssertLessThan(rows.count, 4)
           }
         }
@@ -1023,11 +1057,15 @@ rules:
     surface: swift
     expect: clear
     files:
+      Prod.swift: |
+        enum Prod {
+          static func fetch() -> String { return "ab" }
+        }
       BoundTests.swift: |
         import XCTest
         final class BoundTests: XCTestCase {
           func testExact() {
-            let rows: String = fetch()
+            let rows: String = Prod.fetch()
             XCTAssertEqual(rows, "ab")
           }
         }
@@ -1035,11 +1073,15 @@ rules:
     surface: swift
     expect: unknown
     files:
+      Prod.swift: |
+        enum Prod {
+          static func fetch() -> String { return "ab" }
+        }
       BoundTests.swift: |
         import XCTest
         final class BoundTests: XCTestCase {
           func testPositive() {
-            let rows: String = fetch()
+            let rows: String = Prod.fetch()
             XCTAssertLessThan(rows.count, 4)
             XCTAssertGreaterThan(rows.count, 0)
           }
