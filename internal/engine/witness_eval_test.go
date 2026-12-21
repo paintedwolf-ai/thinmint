@@ -550,6 +550,31 @@ rules:
 			t.Fatalf("%s: expected compile error for mismatched subject/mode, got nil", tc.name)
 		}
 	}
+	// Missing subject mapping in ChoiceSubjects must fail closed at compile time and in ValidateRegistryClasses.
+	brokenReg := Registry()
+	delete(brokenReg.ChoiceSubjects["admits"], "empty")
+	if err := ValidateRegistryClasses(brokenReg); err == nil {
+		t.Fatalf("expected ValidateRegistryClasses to fail when ChoiceSubjects is missing a choice")
+	}
+	const validEmptyRule = `schema: thinmint.rules/v1
+rules:
+- id: MISSING_SUBJECT_MAP
+  title: Missing subject map
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, empty]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`
+	if _, err := query.Compile([]query.Source{{Name: "missing.yaml", Data: []byte(validEmptyRule)}}, brokenReg); err == nil {
+		t.Fatalf("expected compile error when ChoiceSubjects omits a choice mapping")
+	}
 
 	// Valid CasePair swapped rules (both positive and negated polarity) compile and preserve Unknown.
 	const pairRules = `schema: thinmint.rules/v1

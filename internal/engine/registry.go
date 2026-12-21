@@ -20,7 +20,31 @@ const (
 	FactClassReplay    = "replay"
 )
 
+type candidateModeSpec struct {
+	name     string
+	subjects []string
+}
+
+var candidateModeSpecs = []candidateModeSpec{
+	{"empty", []string{"Observation"}},
+	{"zero", []string{"Observation"}},
+	{"one", []string{"Observation"}},
+	{"false", []string{"Observation"}},
+	{"argument_echo", []string{"Observation"}},
+	{"constant", []string{"Observation"}},
+	{"membership", []string{"Observation"}},
+	{"duplicate", []string{"Observation"}},
+	{"reversed", []string{"Observation"}},
+	{"swapped", []string{"CasePair"}},
+}
+
 func Registry() query.Registry {
+	candidateChoices := make([]string, 0, len(candidateModeSpecs))
+	admitsSubjects := make(map[string][]string, len(candidateModeSpecs))
+	for _, spec := range candidateModeSpecs {
+		candidateChoices = append(candidateChoices, spec.name)
+		admitsSubjects[spec.name] = slices.Clone(spec.subjects)
+	}
 	r := query.Registry{
 		Choices: map[string][]string{
 			"ObservationKind":      {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
@@ -31,21 +55,10 @@ func Registry() query.Registry {
 			"ExitKind":             {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":             {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":        {"call", "variable", "construct", "declaration"},
-			"CandidateKind":        {"empty", "zero", "one", "false", "argument_echo", "constant", "membership", "duplicate", "reversed", "swapped"},
+			"CandidateKind":        candidateChoices,
 		},
 		ChoiceSubjects: map[string]map[string][]string{
-			"admits": {
-				"empty":         {"Observation"},
-				"zero":          {"Observation"},
-				"one":           {"Observation"},
-				"false":         {"Observation"},
-				"argument_echo": {"Observation"},
-				"constant":      {"Observation"},
-				"membership":    {"Observation"},
-				"duplicate":     {"Observation"},
-				"reversed":      {"Observation"},
-				"swapped":       {"CasePair"},
-			},
+			"admits": admitsSubjects,
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -194,6 +207,28 @@ func ValidateRegistryClasses(r query.Registry) error {
 	for _, name := range slices.Sorted(mapsKeys(r.FactDocs)) {
 		if _, ok := r.Facts[name]; !ok {
 			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
+		}
+	}
+	for _, factName := range slices.Sorted(mapsKeys(r.ChoiceSubjects)) {
+		byChoice := r.ChoiceSubjects[factName]
+		sig, ok := r.Facts[factName]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("ChoiceSubjects entry %q is not registered in Facts", factName))
+			continue
+		}
+		for _, typ := range sig {
+			if choices, isChoice := r.Choices[typ]; isChoice {
+				for _, ch := range choices {
+					if len(byChoice[ch]) == 0 {
+						problems = append(problems, fmt.Sprintf("ChoiceSubjects[%q][%q] is missing subject types", factName, ch))
+					}
+				}
+				for _, ch := range slices.Sorted(mapsKeys(byChoice)) {
+					if !slices.Contains(choices, ch) {
+						problems = append(problems, fmt.Sprintf("ChoiceSubjects[%q] contains unknown choice %q", factName, ch))
+					}
+				}
+			}
 		}
 	}
 	if len(problems) > 0 {

@@ -469,7 +469,11 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		}
 		if subArg != nil && generic != "" {
 			if byChoice := b.c.reg.ChoiceSubjects[e.name]; byChoice != nil {
-				if allowed := byChoice[subName]; len(allowed) > 0 && !slices.Contains(allowed, generic) {
+				allowed := byChoice[subName]
+				if len(allowed) == 0 {
+					subArg.fail("%s with %s has no registered subject types", e.name, subName)
+				}
+				if !slices.Contains(allowed, generic) {
 					subArg.fail("%s with %s requires %s, got %s", e.name, subName, strings.Join(allowed, " or "), generic)
 				}
 			}
