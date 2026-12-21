@@ -51,7 +51,7 @@ func TestSettledFactThreeValued(t *testing.T) {
 		t.Fatalf("settled(uncertain) = %v, want Unknown", got)
 	}
 
-	plan, err := query.Compile(Registry(), []query.Document{{
+	plan, err := query.Compile([]query.Source{{
 		Path: "settled_probe.yaml",
 		Data: []byte(`rules:
 - id: P_POS
@@ -82,7 +82,7 @@ func TestSettledFactThreeValued(t *testing.T) {
   risk: probe
   advice: probe
 `),
-	}})
+	}}, Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
