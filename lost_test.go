@@ -28,12 +28,14 @@ func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		file := "render.test." + ext
-		base[file] = `it("render",()=>{const old=render(1); expect(old).toEqual("ab")})
-it("changed",()=>{const old=render(1); expect(old).toEqual("ab")})`
 		if ext == "js" {
-			now[file] = `it("render",()=>{const value=render(1); expect(value).toHaveLength(2)})
-it("changed",()=>{const value=render(2); expect(value).toHaveLength(2)})`
+			base[file] = `it("render",()=>{const old=String(1); expect(old).toEqual("ab")})
+it("changed",()=>{const old=String(1); expect(old).toEqual("ab")})`
+			now[file] = `it("render",()=>{const value=String(1); expect(value.length).toBe(2)})
+it("changed",()=>{const value=String(2); expect(value.length).toBe(2)})`
 		} else {
+			base[file] = `it("render",()=>{const old=render(1); expect(old).toEqual("ab")})
+it("changed",()=>{const old=render(1); expect(old).toEqual("ab")})`
 			now[file] = `it("render",()=>{const value: string = render(1); expect(value.length).toBe(2)})
 it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)})`
 		}

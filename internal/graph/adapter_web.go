@@ -501,8 +501,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			switch v.Name {
 			case "length":
-				return target.Kind == "collection" || target.Kind == "text" ||
-					target.Type == "collection" || target.Type == "text" || target.Type == "array" ||
+				return target.Kind == "text" ||
+					target.Type == "text" || target.Type == "array" ||
 					target.ShapeKind == SequenceLiteral ||
 					target.StdKind == StdCollection || target.StdKind == StdText
 			case "size":
