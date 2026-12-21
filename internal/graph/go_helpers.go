@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"fmt"
 	"go/token"
 	"path"
 	"slices"

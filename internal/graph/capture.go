@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"maps"
-	"strings"
-)
+import "maps"
 
 // captureInvalidator walks closure bodies to invalidate outer lexical bindings
 // written inside callbacks or lambdas without crossing shadowed parameters.
