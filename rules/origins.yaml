@@ -242,7 +242,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: effect_trace
+    span: test_t613.py:3
+    witness_type: omitted write
+    witness_value: 'omit write at line 2 and return bool "true"'
     files:
       lib.py: |
         def enable(obj):
@@ -598,7 +600,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: paired_slice
+    span: test_ef.py:3
+    witness_type: source_span
+    witness_value: make_item
     files:
       test_ef.py: |
         import pytest

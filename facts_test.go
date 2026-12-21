@@ -1083,7 +1083,7 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// WB06: every registered fact has a distinct description, actual unknown condition,
+	// Every registered fact has a distinct description, actual unknown condition,
 	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
 	seenDesc := map[string]string{}
@@ -1114,7 +1114,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 	}
 
-	// WB05: derive example obligations from the live catalog and capability matrix.
+	// Derive example obligations from the live catalog and capability matrix.
 	bundled, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
@@ -1129,7 +1129,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
-	// Rules retired in RM01 (#106) or unbundled in RC15 (#105).
+	// Rules scheduled for retirement or unbundling do not require inline examples here.
 	retiredRules := map[string]bool{
 		"T101": true, "T201": true, "T202": true, "T302": true,
 		"T410": true, "T629": true, "T639": true, "T641": true, "T691": true,
@@ -1755,7 +1755,7 @@ rules:
 		}
 	})
 
-	// Real CLI `thinmint rules test` enforcement (090-wb05-qualification.md):
+	// Real CLI `thinmint rules test` enforcement:
 	// (a) rule with 0 examples fails,
 	// (b) per-rule supported-surface obligation fails even when another rule covers that surface,
 	// (c) removing a rule condition fails its control and names it,
@@ -1805,7 +1805,7 @@ rules:
 			t.Fatalf("expected CLI rules test to fail with no_examples, err=%v out=%s", err, out)
 		}
 
-		// (b) Project-pack workflow (091-wb05-project-scope.md): a Python-only custom rule pack
+		// (b) Project-pack workflow: a Python-only custom rule pack
 		// using a cross-surface fact (positive_constant) MUST PASS `thinmint rules test <path>`
 		// with Python examples only (not forced to supply Go/Rust/Java/etc. examples).
 		pyProjectPack := `schema: thinmint.rules/v1
