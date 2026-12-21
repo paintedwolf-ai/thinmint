@@ -25,10 +25,6 @@ func cppAdapter() *adapter {
 		},
 		grammar:          cpp.Language,
 		defaultFramework: "gtest",
-		hasAddressOf:     true,
-		unwrapCast:       true,
-		skipDirectCall:   true,
-
 		params: func(s source, n *node) []string {
 			fd := cppFunctionDeclarator(n)
 			if fd == nil {
@@ -48,70 +44,8 @@ func cppAdapter() *adapter {
 			}
 			return args
 		},
-
 		function: cppFunction,
-
-		imports: cppImports,
-
-		frameworkLabels: cppFrameworkLabels,
-
-		ignoreLoss: cppIgnoreLoss,
-
-		initBuilder: func(b *builder, root *node) {
-			b.cppImports = b.buildCppImports(root)
-			if b.tests {
-				b.cppClasses = b.cppClassSetupIndex(root)
-			}
-		},
-
-		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-			b.cppPrepareTest(u, n)
-		},
-
-		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
-			return b.cppDeclaredRows(u, n)
-		},
-
-		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
-			return b.cppSetupScope(u, n)
-		},
-
-		enterScope: func(b *builder, _ *node) {
-			b.localShadow = b.shadow
-		},
-
-		leaveScope: func(b *builder, prev map[string]bool) {
-			b.localShadow = prev
-		},
-
-		loopParts: func(_ *builder, n *node) (*node, *node) {
-			if kind(n) == "for_range_loop" {
-				return cppDeclaratorIdent(field(n, "declarator")), field(n, "right")
-			}
-			return nil, nil
-		},
-
-		loopIteratesItems: func(_ source, n *node) bool {
-			return kind(n) == "for_range_loop"
-		},
-
-		lowerBlock: func(b *builder, u *unit, n *node, depth int) ([]event, bool) {
-			return b.cppLowerBlock(u, n, depth)
-		},
-
-		catchClause: cppCatchClause,
-		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-			return b.cppLowerCall(u, n, add)
-		},
-
-		normalizeCall: func(_ source, _ *node, fn *node, t *term, _ int) {
-			if kind(fn) == "identifier" && t.name == "GetParam" && len(t.args) == 0 {
-				t.kind = "id"
-				t.name = ""
-				t.raw = "GetParam"
-			}
-		},
-
+		imports:  cppImports,
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -144,16 +78,69 @@ func cppAdapter() *adapter {
 			}
 			return nil
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && (strings.HasSuffix(v.Name, ".size") || strings.HasSuffix(v.Name, "->size") || strings.HasSuffix(v.Name, ".length") || strings.HasSuffix(v.Name, "->length")) && len(v.Args) == 0 && len(v.Deps) == 1 {
 				return v.Deps[0]
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".what") || strings.HasSuffix(v.Name, "->what") || strings.HasSuffix(v.Name, ".c_str") || strings.HasSuffix(v.Name, ".str")) && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+		adapterFlags: adapterFlags{
+			hasAddressOf:   true,
+			unwrapCast:     true,
+			skipDirectCall: true,
+		},
+		moduleHooks: moduleHooks{
+			frameworkLabels: cppFrameworkLabels,
+			ignoreLoss:      cppIgnoreLoss,
+			initBuilder: func(b *builder, root *node) {
+				b.cppImports = b.buildCppImports(root)
+				if b.tests {
+					b.cppClasses = b.cppClassSetupIndex(root)
+				}
+			},
+			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+				b.cppPrepareTest(u, n)
+			},
+			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+				return b.cppDeclaredRows(u, n)
+			},
+			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+				return b.cppSetupScope(u, n)
+			},
+			enterScope: func(b *builder, _ *node) {
+				b.localShadow = b.shadow
+			},
+			leaveScope: func(b *builder, prev map[string]bool) {
+				b.localShadow = prev
+			},
+		},
+		loweringHooks: loweringHooks{
+			loopParts: func(_ *builder, n *node) (*node, *node) {
+				if kind(n) == "for_range_loop" {
+					return cppDeclaratorIdent(field(n, "declarator")), field(n, "right")
+				}
+				return nil, nil
+			},
+			loopIteratesItems: func(_ source, n *node) bool {
+				return kind(n) == "for_range_loop"
+			},
+			lowerBlock: func(b *builder, u *unit, n *node, depth int) ([]event, bool) {
+				return b.cppLowerBlock(u, n, depth)
+			},
+			catchClause: cppCatchClause,
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				return b.cppLowerCall(u, n, add)
+			},
+			normalizeCall: func(_ source, _ *node, fn *node, t *term, _ int) {
+				if kind(fn) == "identifier" && t.name == "GetParam" && len(t.args) == 0 {
+					t.kind = "id"
+					t.name = ""
+					t.raw = "GetParam"
+				}
+			},
 		},
 	}
 }

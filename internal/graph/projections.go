@@ -76,8 +76,8 @@ func (vc valueClassifier) isShadowedIdent(name string) bool {
 		return false
 	}
 	f := vc.f
-	if ad := adapterFor(f.u.lang); ad != nil && ad.semantics.isBuiltinShadowed != nil {
-		return ad.semantics.isBuiltinShadowed(f, name)
+	if ad := adapterFor(f.u.lang); ad != nil && ad.isBuiltinShadowed != nil {
+		return ad.isBuiltinShadowed(f, name)
 	}
 	if slices.Contains(f.u.params, name) || f.vars[name] != nil {
 		return true
@@ -96,8 +96,8 @@ func (vc valueClassifier) classifyValueSemantics(v *Value, x term) {
 		return
 	}
 	f := vc.f
-	if ad := adapterFor(f.u.lang); ad != nil && ad.semantics.classifyValue != nil {
-		ad.semantics.classifyValue(f, v, x)
+	if ad := adapterFor(f.u.lang); ad != nil && ad.classifyValue != nil {
+		ad.classifyValue(f, v, x)
 	}
 	vc.classifySize(v)
 }
@@ -126,8 +126,8 @@ func (vc valueClassifier) classifySize(v *Value) {
 	}
 	// Member/method size projections require positive standard collection/text
 	// identity matching the specific size operation.
-	if ad.semantics.validSizeReceiver != nil {
-		if ad.semantics.validSizeReceiver(v, target) {
+	if ad.validSizeReceiver != nil {
+		if ad.validSizeReceiver(v, target) {
 			v.SizeKind = SizeStandard
 			return
 		}

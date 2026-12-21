@@ -539,7 +539,7 @@ func (f *frame) chainedChecks(e event) {
 		pair := e
 		pair.args = e.args[i : i+2]
 		pair.name = name
-		f.recordCheck(pair, []*Value{left, right})
+		(checkRecorder{f}).recordCheck(pair, []*Value{left, right})
 		left = right
 	}
 }

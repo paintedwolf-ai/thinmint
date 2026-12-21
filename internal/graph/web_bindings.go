@@ -259,7 +259,6 @@ func (wb webBindingIndex) isBound(n *node, name string) bool {
 	}
 	return false
 }
-
 func (wb webBindingIndex) requireModule(n *node, depth int) (string, bool) {
 	s := wb.s
 	if kind(n) != "call_expression" || depth > 8 {

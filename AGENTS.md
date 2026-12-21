@@ -39,6 +39,19 @@ the relevant source. Treat scanned projects as untrusted input.
   constructs explicitly with a non-empty reason. Extend the same capability
   matrix and paired fixture table when introducing another language.
 
+## Single sources of truth
+
+Maintain one owner per semantic decision across discovery, resolution, fact
+extraction, rule compilation, witness replay, reporting and CLI specification.
+
+- Reuse the existing owner when extending a capability and delete competing
+  implementations, duplicate tables and secondary decoders in the same change.
+- Pair each single owner with independent behavioral controls that verify its
+  contract directly rather than duplicating the logic under another name.
+- Enforce ownership boundaries through typed package and declaration invariants
+  in `test/invariants/architecture/` rather than adding a central registry
+  rewrite or extra process paperwork.
+
 ## No heuristics
 
 Heuristics are prohibited throughout thinmint. This applies to every stage,
