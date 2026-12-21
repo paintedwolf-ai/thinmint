@@ -84,7 +84,8 @@ func (il inertLowerer) comparisonOperands(n *node) ([]term, bool) {
 // framework builder wraps an active check (such as expect(expect(x).toBe(false))),
 // it preserves all lowered argument events (inner active checks and any
 // additional arguments/effects) instead of reporting the outer expression as inert.
-func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]event, bool) {
+	b := il.b
 	if !u.test || b.inExpectedFailure || n == nil {
 		return nil, false
 	}
@@ -95,7 +96,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 	if expr == nil {
 		return nil, false
 	}
-	if args := b.boundUncompletedBuilderArgs(expr); len(args) > 0 {
+	if args := il.boundUncompletedBuilderArgs(expr); len(args) > 0 {
 		var allInner []event
 		for _, arg := range args {
 			allInner = append(allInner, b.block(u, arg, depth+1)...)
@@ -104,7 +105,7 @@ func (b *builder) inertStatementEvents(u *unit, n *node, depth int) ([]event, bo
 			return allInner, true
 		}
 	}
-	if ev, ok := (inertLowerer{b}).inertExpression(u, expr); ok {
+	if ev, ok := il.inertExpression(u, expr); ok {
 		return []event{ev}, true
 	}
 	return nil, false
@@ -125,7 +126,8 @@ func hasActiveCheck(evs []event) bool {
 // boundUncompletedBuilderArgs returns the argument nodes when n is a resolved,
 // unshadowed framework check builder with no completed matcher (or an uncalled
 // web matcher on a bound expect). User-defined or shadowed calls return nil.
-func (b *builder) boundUncompletedBuilderArgs(n *node) []*node {
+func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
+	b := il.b
 	switch kind(n) {
 	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
 		// JS/TS/TSX bare expect(x) resolved via web bindings (checks imports/shadowing).
@@ -274,7 +276,7 @@ func (il inertLowerer) inertComparisonCall(n *node) (event, bool) {
 
 func (il inertLowerer) inertUncompletedBuilder(n *node) (event, bool) {
 	b := il.b
-	if args := b.boundUncompletedBuilderArgs(n); len(args) >= 1 {
+	if args := il.boundUncompletedBuilderArgs(n); len(args) >= 1 {
 		return event{at: b.span(n), op: "check", name: "inert", variant: "uncompleted", expr: b.text(n), args: []term{b.term(args[0], 0)}}, true
 	}
 	return event{}, false

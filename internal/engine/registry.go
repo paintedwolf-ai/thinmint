@@ -152,6 +152,7 @@ func Registry() query.Registry {
 	// Replay facts (static witness replay and alternative-answer simulation).
 	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
 	add(FactClassReplay, "accepts_observation", "Observation", "ObservationSubstitute")
+	add(FactClassReplay, "rejecting_kind", "Observation", "ObservationKind")
 	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
 	add(FactClassReplay, "accepts_sequence", "Test", "Value")
 	add(FactClassReplay, "accepts_empty_collection", "Test", "Value")
@@ -330,6 +331,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What alternative answers pass
 	doc("accepts", qAlt, "checks", "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
 	doc("accepts_observation", qAlt, "checks", "All checks in the observation group still pass under the named substitute.", "observation checks cannot be lowered or replayed")
+	doc("rejecting_kind", qAlt, "checks", "An additional check of the named observation kind would reject the replayed counterexample.", "counterexample cannot be replayed or no modeled check kind rejects it")
 	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
 	doc("accepts_sequence", qAlt, "checks", "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
 	doc("accepts_empty_collection", qAlt, "checks", "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")

@@ -20,10 +20,15 @@ type Options struct {
 	Diagnostics             bool
 	RequireExamples         bool
 	RequireSurfaces         bool
+	OrderByClaim            bool
 	Paths                   []string
 	Workers, Limit          int
 	Base, Severity, Explain string
 	Rules                   []string
+	// Acknowledgements and BaseAcknowledgements are explicit operator-supplied
+	// finding ID -> reason maps decoded by the CLI. Never auto-loaded by Scan.
+	Acknowledgements     map[string]string
+	BaseAcknowledgements map[string]string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -67,7 +72,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{baseFindingIDs: map[string]bool{}, Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
 	if base != "" && o.Direct {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
@@ -137,8 +142,30 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
+	if base == "" {
+		if head, err := commitRevision("HEAD"); err == nil && head != "" {
+			if headOIDs, headBad, err := baseTreeOIDs(head); err == nil {
+				for p := range current.files {
+					if graph.TestFile(p) && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
+						r.Run.UncommittedTestChanges = true
+						break
+					}
+				}
+			}
+		}
+	}
 	r.analyzeFiles(p, o, current, old)
 	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if o.OrderByClaim {
+			if o.Base != "" {
+				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
+					return ta - tb
+				}
+			}
+			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
+				return ra - rb
+			}
+		}
 		if a.Severity != b.Severity {
 			return levels[b.Severity] - levels[a.Severity]
 		}
@@ -147,7 +174,34 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 		return a.Declaration.Start - b.Declaration.Start
 	})
+	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
+		if a.Span.Path != b.Span.Path {
+			return strings.Compare(a.Span.Path, b.Span.Path)
+		}
+		if a.Span.Line != b.Span.Line {
+			return a.Span.Line - b.Span.Line
+		}
+		if a.RuleID != b.RuleID {
+			return strings.Compare(a.RuleID, b.RuleID)
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	slices.SortFunc(r.NewlyUnresolved, func(a, b UnresolvedChange) int {
+		if a.Span.Path != b.Span.Path {
+			return strings.Compare(a.Span.Path, b.Span.Path)
+		}
+		if a.Span.Line != b.Span.Line {
+			return a.Span.Line - b.Span.Line
+		}
+		return strings.Compare(a.Test, b.Test)
+	})
+	// Compute acknowledgements and gate verdict over the full selection BEFORE
+	// applying --limit presentation truncation.
+	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements)
+	r.fullGated = r.GateFindings(o.Base != "")
+	r.fullGatedSet = true
 	if o.Limit > 0 && len(r.Groups) > o.Limit {
+		r.Run.OmittedGroups = len(r.Groups) - o.Limit
 		r.Groups = r.Groups[:o.Limit]
 	}
 	for _, g := range r.Groups {
@@ -247,7 +301,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						}
 					}
 				}
-				part := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				part := &Report{baseFindingIDs: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
 				reports[i] = part
 			}
@@ -286,6 +340,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		r.Diagnostics = append(r.Diagnostics, part.Diagnostics...)
 		r.Groups = append(r.Groups, part.Groups...)
+		r.Resolved = append(r.Resolved, part.Resolved...)
+		r.NewlyUnresolved = append(r.NewlyUnresolved, part.NewlyUnresolved...)
+		for id := range part.baseFindingIDs {
+			r.baseFindingIDs[id] = true
+		}
 	}
 	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
 		if current.parsed != nil {
@@ -359,7 +418,7 @@ type selectedTest struct {
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
-	r.evaluateTests(p, o, current, old, tests, selected, groups, families)
+	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families)
 	return r.collectGroups(o, old, selected)
 }
 
@@ -423,20 +482,31 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
 	return selected, groups, families
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
 	domains := fileDomains(tests)
+	var prevDomains map[string][]domain
+	if old != nil && len(previous) > 0 {
+		prevDomains = fileDomains(previous)
+	}
+	type baseEval struct {
+		test      *graph.Test
+		group     *Group
+		prevGroup *Group
+	}
+	var baseEvals []baseEval
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
+			a.fileTests = tests
 			a.tracked = current.tracked
 			root := a.wrap(t)
 			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
@@ -459,6 +529,29 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			}
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if !prev.Incomplete() && t.Incomplete() {
+				r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
+					Test:    g.Test,
+					Span:    g.Declaration,
+					Reasons: slices.Clone(t.Reasons),
+				})
+			}
+			if !prev.Skipped {
+				prevGroup := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
+				prevRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				pa := newArena()
+				pa.domains = prevDomains
+				pa.fileTests = previous
+				pa.tracked = old.tracked
+				proot := pa.wrap(prev)
+				prevRep.collect(prevGroup, pa, p.Eval("test", fields{"test": proot}, pa.fact))
+				for _, c := range prev.Checks {
+					check := pa.wrap(c)
+					roots := fields{"test": proot, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
+					prevRep.collect(prevGroup, pa, p.Eval("assertion", roots, pa.fact))
+				}
+				baseEvals = append(baseEvals, baseEval{test: t, group: g, prevGroup: prevGroup})
+			}
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
 			}
@@ -472,13 +565,47 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					r.cut(g, "revision slice limit")
 				}
 			}
-		} else if old != nil {
+		} else if old != nil && g.AmbiguousBase {
 			g.Reasons = append(g.Reasons, "unpaired declaration")
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
 	}
 	r.compareFamilies(p, families, groups, false)
 	r.compareRows(p, tests, groups)
+
+	// Reconcile base findings and resolved findings AFTER family/row evaluation.
+	// Never report a finding as Resolved if the declaration became unresolved.
+	for _, be := range baseEvals {
+		assignFindingOrdinals(be.prevGroup.Findings)
+		curIDs := map[string]bool{}
+		curCopy := slices.Clone(be.group.Findings)
+		assignFindingOrdinals(curCopy)
+		for _, f := range curCopy {
+			curIDs[f.ID] = true
+		}
+		for _, pf := range be.prevGroup.Findings {
+			r.baseFindingIDs[pf.ID] = true
+			if be.test.Incomplete() {
+				continue
+			}
+			if len(o.Rules) != 0 && !slices.Contains(o.Rules, pf.Rule.ID) {
+				continue
+			}
+			if levels[pf.Rule.Severity] < levels[o.Severity] {
+				continue
+			}
+			if !curIDs[pf.ID] {
+				r.Resolved = append(r.Resolved, ResolvedFinding{
+					ID:     pf.ID,
+					RuleID: pf.Rule.ID,
+					Title:  pf.Rule.Title,
+					Claim:  pf.Rule.Claim,
+					Test:   be.group.Test,
+					Span:   pf.Span,
+				})
+			}
+		}
+	}
 }
 
 func (r *Report) collectGroups(o Options, old *snapshot, selected []selectedTest) []pendingCase {
@@ -501,10 +628,8 @@ func (r *Report) cut(g *Group, reason string) {
 	g.Reasons = append(g.Reasons, reason)
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
-func (r *Report) include(g *Group, o Options) {
-	// Assign deterministic source-order ordinals when a declaration has multiple
-	// findings of the same rule with identical binding keys.
-	slices.SortStableFunc(g.Findings, func(a, b Finding) int {
+func assignFindingOrdinals(findings []Finding) {
+	slices.SortStableFunc(findings, func(a, b Finding) int {
 		if a.Rule.ID != b.Rule.ID {
 			return strings.Compare(a.Rule.ID, b.Rule.ID)
 		}
@@ -520,14 +645,20 @@ func (r *Report) include(g *Group, o Options) {
 		return strings.Compare(a.Evidence, b.Evidence)
 	})
 	seenID := map[string]int{}
-	for i := range g.Findings {
-		base := g.Findings[i].ID
+	for i := range findings {
+		base := findings[i].ID
 		ord := seenID[base]
 		seenID[base] = ord + 1
 		if ord > 0 {
-			g.Findings[i].ID = digest(base, fmt.Sprintf("#%d", ord))
+			findings[i].ID = digest(base, fmt.Sprintf("#%d", ord))
 		}
 	}
+}
+
+func (r *Report) include(g *Group, o Options) {
+	// Assign deterministic source-order ordinals when a declaration has multiple
+	// findings of the same rule with identical binding keys.
+	assignFindingOrdinals(g.Findings)
 
 	var before string
 	keep := g.Findings[:0]
@@ -547,6 +678,9 @@ func (r *Report) include(g *Group, o Options) {
 	}
 	if before != "" {
 		r.Run.Before[before]++
+	}
+	for i := range keep {
+		populateRecommendation(&keep[i])
 	}
 	g.Findings = keep
 	if g.Severity == "" || levels[g.Severity] < levels[o.Severity] {

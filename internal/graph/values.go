@@ -106,15 +106,14 @@ func (f *frame) resolve(x term) *Value {
 		return f.mapRead(x)
 	}
 	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
-	if v.Type == "" && slices.Contains([]string{"text", "collection", "number", "bool"}, x.kind) {
-		v.Type = x.kind
-	}
+	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {
 			break
 		}
 		v.Args = append(v.Args, f.resolve(arg))
 	}
+	assignBinaryNumericType(v, x)
 	if f.budget < 0 {
 		v.Unknown = true
 		return f.add(v)
@@ -315,6 +314,7 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
+		assignUnresolvedBuiltinType(f, v)
 		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
 			if typeFile, _, owner := f.p.resolveTrackedType(f.u, v.Name); owner != "" && !f.p.classHasTruthHook(typeFile, owner) {
 				v.AlwaysTruthy = true
@@ -339,6 +339,7 @@ func (f *frame) call(v *Value) {
 	f.project(target, v)
 	f.rememberReads(v)
 	o.Target = target.Path + ":" + strconv.Itoa(target.Start)
+	o.StableTarget = stableTargetID(f.p, target)
 	o.Production = !target.test && !target.helper && !target.testOnly
 	if target.returnsArray && v.Type == "" {
 		v.Type = "array"
@@ -480,6 +481,8 @@ func totalExpr(t term) bool {
 	switch t.kind {
 	case "number", "id", "text", "bool", "null":
 		return true
+	case "collection":
+		return allTotalExprs(t.args)
 	case "expression":
 		switch t.name {
 		case "+", "-", "*", "==", "!=":

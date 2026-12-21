@@ -1284,7 +1284,17 @@ rules:
       - call: [check.positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
-  advice: Check the computed result.
+  advice: Replace the constant condition with a check on the computed result.
+  advice_variants:
+    tuple_literal: Remove the parentheses so the comparison is the assertion condition instead of a non-empty tuple.
+    unawaited_call: Await {call} before asserting its result.
+    method_reference: Call the referenced function or method before asserting its result.
+    empty_affix: Assert a non-empty expected prefix, suffix, or substring.
+    disjunction: Remove the constant truthy branch so the condition can fail.
+    string_literal: Replace the constant string literal with a check on the computed result.
+    number_literal: Replace the constant number literal with a check on the computed result.
+    boolean_literal: Replace the constant boolean literal with a check on the computed result.
+    constant_condition: Replace the constant condition with a check on the computed result.
   examples:
   - name: py_match
     surface: py

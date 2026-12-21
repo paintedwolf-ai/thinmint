@@ -122,6 +122,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if name == "isolated_result" {
 			return a.isolatedResult(v)
 		}
+		if name == "rejecting_kind" {
+			want := x[1].(string)
+			kind, status := a.rejectingKindForObservation(v)
+			if status == query.Unknown {
+				return query.Unknown
+			}
+			if status == query.False || kind == "" {
+				return query.False
+			}
+			return truth(kind == want)
+		}
 		mode := x[1].(string)
 		if ans, ok := a.observe(v, mode); ok {
 			a.answers[name+":"+n.ID+mode] = ans

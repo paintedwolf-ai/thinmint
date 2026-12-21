@@ -203,6 +203,14 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					(body != nil && strings.Contains(b.text(body), "@ts-expect-error")) {
 					*setup = append(*setup, event{op: "check", name: "type", variant: "type_test", at: u.Span, expr: "typecheck"})
 				}
+				// JS/TS function declarations are hoisted to the enclosing function scope.
+				for _, stmt := range children(body) {
+					if kind(stmt) == "function_declaration" {
+						if name := b.text(field(stmt, "name")); name != "" && (b.usedLocals == nil || b.usedLocals[name]) {
+							*setup = append(*setup, event{op: "bind", declare: true, names: []string{name}, args: []term{{at: b.span(stmt), kind: "closure", raw: name}}})
+						}
+					}
+				}
 			},
 		},
 		loweringHooks: loweringHooks{
