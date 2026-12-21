@@ -807,13 +807,19 @@ rules:
 	facts := func(name string, args ...any) Truth {
 		switch name {
 		case "weak":
-			return Bool(args[0].(*Node) == chkWeak)
+			if args[0].(*Node) == chkWeak {
+				return True
+			}
+			return False
 		case "checked":
 			return False
 		case "testing_handle":
 			return False
 		case "unknown_extent":
-			return Bool(args[1].(string) == "call")
+			if args[1].(string) == "call" {
+				return True
+			}
+			return False
 		}
 		return False
 	}
@@ -899,6 +905,169 @@ predicates:
 		t.Run(bad.name, func(t *testing.T) {
 			if _, err := Compile([]Source{{Name: "missing.yaml", Data: []byte(bad.src)}}, bad.reg); err == nil || !strings.Contains(err.Error(), bad.wantSub) {
 				t.Fatalf("Compile(%s) err = %v, want substring %q", bad.name, err, bad.wantSub)
+			}
+		})
+	}
+
+	// 4. Local `complete` discharge must bind the exact Test owner and reject
+	// mismatched subjects, disjunctions, negations, and uncovered collections.
+	for _, tc := range []struct {
+		name    string
+		src     string
+		wantErr string
+	}{
+		{
+			name: "mismatched Test owner rejected",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.mismatch
+    params: [{t1: Test}, {t2: Test}]
+    where:
+      all:
+        - complete: [checks, t2]
+        - none:
+            from: t1.checks
+            as: c
+            where: { fact: [weak, c] }
+rules:
+  - id: R_MISMATCH
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where: { call: [p.mismatch, test, test] }
+`,
+			wantErr: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "disjunction cannot discharge universal",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_DISJ
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        any:
+          - complete: [checks, test]
+          - none:
+              from: test.checks
+              as: other
+              where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide none over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "negation cannot discharge universal",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_NEG
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        not:
+          all:
+            - complete: [checks, test]
+            - exists:
+                from: test.checks
+                as: other
+                where: { fact: [weak, other] }
+`,
+			wantErr: "declaration-wide negated exists over Test.checks cannot be guarded by about: check",
+		},
+		{
+			name: "uncovered collection cannot be discharged by checks",
+			src: `schema: thinmint.rules/v1
+rules:
+  - id: R_UNCOVERED
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        all:
+          - complete: [checks, test]
+          - none:
+              from: test.operations
+              as: op
+              where: { fact: [checked, op] }
+`,
+			wantErr: "declaration-wide none over Test.operations cannot be guarded by about: check",
+		},
+		{
+			name: "matching Test owner in positive all accepted",
+			src: `schema: thinmint.rules/v1
+predicates:
+  - name: p.branch_local
+    params: [{t: Test}, {c: Check}]
+    where:
+      any:
+        - fact: [weak, c]
+        - all:
+            - complete: [checks, t]
+            - not:
+                exists:
+                  from: t.checks
+                  as: other
+                  where: { fact: [weak, other] }
+rules:
+  - id: R_MATCHING
+    title: t
+    scope: test
+    about: check
+    severity: high
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where: { call: [p.branch_local, test, c] }
+`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Compile([]Source{{Name: "discharge.yaml", Data: []byte(tc.src)}}, aboutCompletenessRegistry())
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Compile(%s) unexpected error: %v", tc.name, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Compile(%s) err = %v, want substring %q", tc.name, err, tc.wantErr)
 			}
 		})
 	}

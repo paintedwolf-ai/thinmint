@@ -1,6 +1,7 @@
 package query
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -12,6 +13,7 @@ type declUniversal struct {
 	op      string
 	negated bool
 	field   string
+	owner   string
 }
 
 var checkClosureFields = map[string]bool{
@@ -63,23 +65,29 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 	var out []declUniversal
 	switch e.op {
 	case "all":
-		hasChecksGuard := false
-		hasDeclGuard := false
+		var checksGuarded, declGuarded map[string]bool
 		if !neg {
 			for _, a := range e.args {
-				if a != nil {
-					switch a.completeScope {
-					case "checks":
-						hasChecksGuard = true
-					case "declaration":
-						hasDeclGuard = true
+				if a == nil || a.completeOwner == "" {
+					continue
+				}
+				switch a.completeScope {
+				case "checks":
+					if checksGuarded == nil {
+						checksGuarded = map[string]bool{}
 					}
+					checksGuarded[a.completeOwner] = true
+				case "declaration":
+					if declGuarded == nil {
+						declGuarded = map[string]bool{}
+					}
+					declGuarded[a.completeOwner] = true
 				}
 			}
 		}
 		for _, a := range e.args {
 			for _, u := range findDeclarationUniversals(c, rootTypes, slotTypes, a, neg, seen) {
-				if hasDeclGuard || (hasChecksGuard && checkClosureFields[u.field]) {
+				if declGuarded[u.owner] || (checksGuarded[u.owner] && checkClosureFields[u.field]) {
 					continue
 				}
 				out = append(out, u)
@@ -108,7 +116,8 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		if rootType == "Test" && len(from.fields) >= 1 && from.fields[0] != "unknowns" {
 			isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
 			if isUniv {
-				out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: from.fields[0]})
+				owner := refOwnerKey(&expression{op: "ref", name: from.name, slot: from.slot})
+				out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: from.fields[0], owner: owner})
 			}
 		}
 		// Recurse into quantifier body with item binding type.
@@ -146,6 +155,23 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		}
 	}
 	return out
+}
+
+func refOwnerKey(e *expression) string {
+	if e == nil || e.op != "ref" {
+		return ""
+	}
+	var b strings.Builder
+	if e.slot >= 0 {
+		fmt.Fprintf(&b, "#%d", e.slot)
+	} else {
+		b.WriteString(e.name)
+	}
+	for _, f := range e.fields {
+		b.WriteByte('.')
+		b.WriteString(f)
+	}
+	return b.String()
 }
 
 func refRootType(rootTypes map[string]string, slotTypes []string, ref *expression) string {
@@ -218,6 +244,7 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 			op:            "none",
 			name:          "$u",
 			completeScope: "checks",
+			completeOwner: refOwnerKey(testRef),
 			span:          sp,
 			slot:          uSlot,
 			args: []*expression{
@@ -248,6 +275,7 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 			op:            "none",
 			name:          "$u",
 			completeScope: "declaration",
+			completeOwner: refOwnerKey(testRef),
 			span:          sp,
 			slot:          uSlot,
 			args:          []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
