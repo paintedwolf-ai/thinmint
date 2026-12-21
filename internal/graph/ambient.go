@@ -48,18 +48,21 @@ func isTruncatingZip(guard *Value) (*Value, bool) {
 	if guard == nil || guard.IterKind != IteratorShortest || len(guard.IterSources) < 2 {
 		return nil, false
 	}
-	var dyn, lit *Value
+	var dyns []*Value
+	var lit *Value
 	for _, arg := range guard.IterSources {
-		if (arg.ShapeKind == SequenceLiteral || arg.Kind == "collection") && len(arg.Args) >= 2 {
-			lit = arg
-		} else {
-			dyn = arg
+		if arg.ShapeKind == SequenceLiteral || arg.Kind == "collection" {
+			if len(arg.Args) >= 2 {
+				lit = arg
+			}
+			continue
 		}
+		dyns = append(dyns, arg)
 	}
-	if dyn == nil || lit == nil {
+	if len(dyns) != 1 || lit == nil {
 		return nil, false
 	}
-	return dyn, true
+	return dyns[0], true
 }
 
 func (t *Test) markTruncatingLoops() {
