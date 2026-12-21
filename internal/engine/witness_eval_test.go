@@ -50,6 +50,9 @@ func TestAdmitsTypedReplayAndUnknownPreservation(t *testing.T) {
 	if _, got := evalAdmits(query.True, strObs, "zero"); got != query.Unknown {
 		t.Fatalf("text zero: got %s, want Unknown", got)
 	}
+	if _, got := evalAdmits(query.True, strObs, "false"); got != query.Unknown {
+		t.Fatalf("text false: got %s, want Unknown", got)
+	}
 
 	// Untyped subject with presence-only check stays Unknown.
 	untypedSubj := &graph.Value{Kind: "call", Name: "f", Raw: "f()"}
@@ -93,11 +96,22 @@ def get_list() -> list:
 def get_text() -> str:
     return "ok"
 
+def get_num() -> int:
+    return 5
+
+def get_flag() -> bool:
+    return True
+
+def echo_num(x: int) -> int:
+    return x + 1
+
+def echo_pair(x: int, y: int) -> int:
+    return x + y
+
 def get_opaque():
     return object()
 `,
-		"test_admits.py": `
-from prod import get_list, get_text, get_opaque
+		"test_admits.py": `from prod import get_list, get_text, get_num, get_flag, echo_num, echo_pair, get_opaque
 
 def test_known_list_presence():
     xs = get_list()
@@ -120,6 +134,35 @@ def test_unresolved_helper():
 def test_untyped_presence():
     x = get_opaque()
     assert x is not None
+
+def test_zero_accept():
+    n = get_num()
+    assert n >= 0
+
+def test_zero_reject():
+    n = get_num()
+    assert n > 0
+
+def test_false_accept():
+    flag = get_flag()
+    assert flag is not None
+
+def test_false_reject():
+    flag = get_flag()
+    assert flag == True
+
+def test_echo_accept():
+    res = echo_num(7)
+    assert res > 0
+
+def test_echo_reject_second_check():
+    res = echo_num(7)
+    assert res > 0
+    assert res == 10
+
+def test_echo_unresolved_arg():
+    res = echo_pair(7, unknown_val())
+    assert res == 10
 `,
 	}
 	for name, body := range files {
@@ -135,9 +178,9 @@ def test_untyped_presence():
 		}
 	}
 
-	const posRule = `schema: thinmint.rules/v1
+	const posRules = `schema: thinmint.rules/v1
 rules:
-- id: WE_POS
+- id: WE_EMPTY_POS
   title: Observation admits empty
   scope: test
   severity: low
@@ -150,8 +193,47 @@ rules:
   witness: typed_value
   risk: empty passes
   advice: strengthen check
+- id: WE_ZERO_POS
+  title: Observation admits zero
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, zero]
+  witness: typed_value
+  risk: zero passes
+  advice: strengthen check
+- id: WE_FALSE_POS
+  title: Observation admits false
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, false]
+  witness: typed_value
+  risk: false passes
+  advice: strengthen check
+- id: WE_ECHO_POS
+  title: Observation admits argument echo
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, argument_echo]
+  witness: typed_value
+  risk: argument echo passes
+  advice: strengthen check
 `
-	const bothRules = posRule + `- id: WE_NEG
+	const bothRules = posRules + `- id: WE_EMPTY_NEG
   title: Observation rejects empty
   scope: test
   severity: low
@@ -165,10 +247,52 @@ rules:
   witness: typed_value
   risk: probe
   advice: probe
+- id: WE_ZERO_NEG
+  title: Observation rejects zero
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, zero]
+  witness: typed_value
+  risk: probe
+  advice: probe
+- id: WE_FALSE_NEG
+  title: Observation rejects false
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, false]
+  witness: typed_value
+  risk: probe
+  advice: probe
+- id: WE_ECHO_NEG
+  title: Observation rejects argument echo
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      not:
+        fact: [admits, group, argument_echo]
+  witness: typed_value
+  risk: probe
+  advice: probe
 `
-	posPlan, err := query.Compile([]query.Source{{Name: "pos.yaml", Data: []byte(posRule)}}, Registry())
+	posPlan, err := query.Compile([]query.Source{{Name: "pos.yaml", Data: []byte(posRules)}}, Registry())
 	if err != nil {
-		t.Fatalf("compile pos rule: %v", err)
+		t.Fatalf("compile pos rules: %v", err)
 	}
 	bothPlan, err := query.Compile([]query.Source{{Name: "both.yaml", Data: []byte(bothRules)}}, Registry())
 	if err != nil {
@@ -183,13 +307,13 @@ rules:
 	}
 	t.Cleanup(func() { _ = os.Chdir(wd) })
 
-	// 1. Positive scan: verify validated typed witnesses without fabricating any witness for rejections.
+	// 1. Positive scan: verify validated typed witnesses and decisive check spans across all 4 modes.
 	rep, err := Scan(posPlan, Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if rep.Run.Tests != 5 {
-		t.Fatalf("expected 5 discovered tests, got %d", rep.Run.Tests)
+	if rep.Run.Tests != 12 {
+		t.Fatalf("expected 12 discovered tests, got %d", rep.Run.Tests)
 	}
 
 	byTest := map[string]map[string]Finding{}
@@ -202,58 +326,85 @@ rules:
 		}
 	}
 
-	// Known list -> WE_POS fires with typed collection witness "[]", not "".
-	fList, ok := byTest["test_known_list_presence"]["WE_POS"]
-	if !ok {
-		t.Fatalf("expected WE_POS on test_known_list_presence, got %+v", byTest["test_known_list_presence"])
+	wantPos := []struct {
+		test     string
+		ruleID   string
+		wantType string
+		wantVal  string
+		wantLine int
+	}{
+		{"test_known_list_presence", "WE_EMPTY_POS", "collection", "[]", 5},
+		{"test_known_text_presence", "WE_EMPTY_POS", "text", "", 9},
+		{"test_zero_accept", "WE_ZERO_POS", "number", "0", 27},
+		{"test_false_accept", "WE_FALSE_POS", "bool", "false", 35},
+		{"test_echo_accept", "WE_ECHO_POS", "number", "7", 43},
 	}
-	if fList.Witness == nil || fList.Witness.Type != "collection" || fList.Witness.Value != "[]" || fList.Evidence == "" || fList.Span.Line == 0 {
-		t.Fatalf("expected collection [] witness and evidence on known list, got witness=%+v evidence=%q span=%+v", fList.Witness, fList.Evidence, fList.Span)
-	}
-
-	// Known text -> WE_POS fires with typed text witness "".
-	fText, ok := byTest["test_known_text_presence"]["WE_POS"]
-	if !ok {
-		t.Fatalf("expected WE_POS on test_known_text_presence, got %+v", byTest["test_known_text_presence"])
-	}
-	if fText.Witness == nil || fText.Witness.Type != "text" || fText.Witness.Value != "" || fText.Evidence == "" || fText.Span.Line == 0 {
-		t.Fatalf("expected text \"\" witness and evidence on known text, got witness=%+v evidence=%q span=%+v", fText.Witness, fText.Evidence, fText.Span)
+	for _, tc := range wantPos {
+		f, ok := byTest[tc.test][tc.ruleID]
+		if !ok {
+			t.Fatalf("expected %s on %s, got %+v", tc.ruleID, tc.test, byTest[tc.test])
+		}
+		if f.Witness == nil || f.Witness.Type != tc.wantType || f.Witness.Value != tc.wantVal {
+			t.Fatalf("%s/%s witness = %+v, want {%s %q}", tc.test, tc.ruleID, f.Witness, tc.wantType, tc.wantVal)
+		}
+		if f.Evidence == "" || f.Span.Path != "test_admits.py" || f.Span.Line != tc.wantLine {
+			t.Fatalf("%s/%s span/evidence = (%s:%d, %q), want (test_admits.py:%d, non-empty)", tc.test, tc.ruleID, f.Span.Path, f.Span.Line, f.Evidence, tc.wantLine)
+		}
 	}
 
 	// Rejected, unresolved, and untyped cases emit no positive scan finding.
-	for _, name := range []string{"test_known_text_rejected", "test_unresolved_helper", "test_untyped_presence"} {
+	for _, name := range []string{
+		"test_known_text_rejected",
+		"test_unresolved_helper",
+		"test_untyped_presence",
+		"test_zero_reject",
+		"test_false_reject",
+		"test_echo_reject_second_check",
+		"test_echo_unresolved_arg",
+	} {
 		if len(byTest[name]) != 0 {
 			t.Fatalf("expected no positive scan finding for %s, got %+v", name, byTest[name])
 		}
 	}
 
-	// 2. ExplainRule under both polarities: verify exact three-valued truth (True / False / Unknown).
+	// 2. ExplainRule under both polarities across every retained mode.
 	wantPolarity := []struct {
-		test string
-		pos  query.Truth
-		neg  query.Truth
+		test    string
+		posRule string
+		negRule string
+		pos     query.Truth
+		neg     query.Truth
 	}{
-		{"test_known_list_presence", query.True, query.False},
-		{"test_known_text_presence", query.True, query.False},
-		{"test_known_text_rejected", query.False, query.True},
-		{"test_unresolved_helper", query.Unknown, query.Unknown},
-		{"test_untyped_presence", query.Unknown, query.Unknown},
+		{"test_known_list_presence", "WE_EMPTY_POS", "WE_EMPTY_NEG", query.True, query.False},
+		{"test_known_text_presence", "WE_EMPTY_POS", "WE_EMPTY_NEG", query.True, query.False},
+		{"test_known_text_rejected", "WE_EMPTY_POS", "WE_EMPTY_NEG", query.False, query.True},
+		{"test_unresolved_helper", "WE_EMPTY_POS", "WE_EMPTY_NEG", query.Unknown, query.Unknown},
+		{"test_untyped_presence", "WE_EMPTY_POS", "WE_EMPTY_NEG", query.Unknown, query.Unknown},
+		{"test_zero_accept", "WE_ZERO_POS", "WE_ZERO_NEG", query.True, query.False},
+		{"test_zero_reject", "WE_ZERO_POS", "WE_ZERO_NEG", query.False, query.True},
+		{"test_known_text_presence", "WE_ZERO_POS", "WE_ZERO_NEG", query.Unknown, query.Unknown},
+		{"test_false_accept", "WE_FALSE_POS", "WE_FALSE_NEG", query.True, query.False},
+		{"test_false_reject", "WE_FALSE_POS", "WE_FALSE_NEG", query.False, query.True},
+		{"test_known_text_presence", "WE_FALSE_POS", "WE_FALSE_NEG", query.Unknown, query.Unknown},
+		{"test_echo_accept", "WE_ECHO_POS", "WE_ECHO_NEG", query.True, query.False},
+		{"test_echo_reject_second_check", "WE_ECHO_POS", "WE_ECHO_NEG", query.False, query.True},
+		{"test_echo_unresolved_arg", "WE_ECHO_POS", "WE_ECHO_NEG", query.Unknown, query.Unknown},
 	}
 	for _, tc := range wantPolarity {
 		target := "test_admits.py::" + tc.test
-		posWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, "WE_POS", target)
+		posWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, tc.posRule, target)
 		if err != nil {
-			t.Fatalf("ExplainRule(WE_POS, %s): %v", target, err)
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.posRule, target, err)
 		}
 		if len(posWhy.Bindings) == 0 || posWhy.Bindings[0].Truth != tc.pos {
-			t.Fatalf("%s WE_POS: got bindings=%+v, want truth=%s", tc.test, posWhy.Bindings, tc.pos)
+			t.Fatalf("%s %s: got bindings=%+v, want truth=%s", tc.test, tc.posRule, posWhy.Bindings, tc.pos)
 		}
-		negWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, "WE_NEG", target)
+		negWhy, err := ExplainRule(bothPlan, Options{Workers: 1}, tc.negRule, target)
 		if err != nil {
-			t.Fatalf("ExplainRule(WE_NEG, %s): %v", target, err)
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.negRule, target, err)
 		}
 		if len(negWhy.Bindings) == 0 || negWhy.Bindings[0].Truth != tc.neg {
-			t.Fatalf("%s WE_NEG: got bindings=%+v, want truth=%s", tc.test, negWhy.Bindings, tc.neg)
+			t.Fatalf("%s %s: got bindings=%+v, want truth=%s", tc.test, tc.negRule, negWhy.Bindings, tc.neg)
 		}
 	}
 }

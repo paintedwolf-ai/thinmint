@@ -34,7 +34,7 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
-			"CandidateKind":         {"empty", "zero", "false", "different_constant", "argument_echo"},
+			"CandidateKind":         {"empty", "zero", "false", "argument_echo"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},

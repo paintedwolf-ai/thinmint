@@ -30,18 +30,6 @@ func admitsCandidates(mode string, d domain) (values []answer, exhaustive bool) 
 			return nil, false
 		}
 		return []answer{{"bool", "false"}}, true
-	case "different_constant":
-		all := candidates(d)
-		if all == nil {
-			return nil, false
-		}
-		var out []answer
-		for _, x := range all {
-			if x.Kind == d.kind {
-				out = append(out, x)
-			}
-		}
-		return out, false
 	case "argument_echo":
 		if d.subject == nil || len(d.subject.Args) > 256 {
 			return nil, false

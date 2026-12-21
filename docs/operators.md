@@ -38,7 +38,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
-- `CandidateKind(empty, zero, false, different_constant, argument_echo)`
+- `CandidateKind(empty, zero, false, argument_echo)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`

@@ -347,7 +347,6 @@
                     "empty",
                     "zero",
                     "false",
-                    "different_constant",
                     "argument_echo"
                   ]
                 }
