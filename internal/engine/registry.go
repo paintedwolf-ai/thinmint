@@ -34,6 +34,7 @@ func Registry() query.Registry {
 			"ExitKind":              {"return", "throw", "fail", "skip", "break", "continue"},
 			"FlowKind":              {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":         {"call", "variable", "construct", "declaration"},
+			"CheckVariant":          {"snapshot", "inline", "reference", "defined", "empty", "negated", "typed"},
 		},
 		Fields: map[string]map[string]string{
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
@@ -105,6 +106,7 @@ func Registry() query.Registry {
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
+	add(FactClassPrimitive, "check_variant", "Check", "CheckVariant")
 	add(FactClassPrimitive, "direct_operands same_spelling throws root_failure binds_caught", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "positive_constant universal empty_input", "Check")
@@ -236,6 +238,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
+	doc("check_variant", qCheck, "checks", "Check carries the named framework convention variant (snapshot, inline, reference, defined, empty, negated, typed).", "never")
 	doc("establishes", qCheck, "checks", "Constraint observation establishes the named observation kind on its target operation.", "never")
 	doc("equality", qCheck, "checks", "Check asserts equality between two operands.", "never")
 	doc("presence", qCheck, "checks", "Check asserts only presence or non-nullness of its subject.", "never")
@@ -285,7 +288,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
-	doc("double_derived", qValue, "interactions", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
+	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member of a test double or mock.", "never")
 	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "never")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "never")
@@ -318,7 +321,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("equivalent", qEffect, "value_flow", "Two operations are pure calls to the same target with equivalent inputs and state.", "target, inputs, or state equivalence is unknown")
-	doc("replaces", qEffect, "interactions", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
+	doc("replaces", qEffect, "target_patching", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
 	doc("overwrites", qEffect, "value_flow", "Operation overwrites or mutates the given value binding.", "never")
 	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
 	doc("observable", qEffect, "value_flow", "Side effect writes to state that could be observed by a check.", "never")
@@ -392,33 +395,40 @@ var narrowConstructBindings = []narrowConstructBinding{
 	{key: "truncating_loop", parentCap: "branches_and_loops", construct: "truncating_loop"},
 	{key: "varying_input", parentCap: "declared_rows", construct: "parameter_uses"},
 	{key: "field:parameters", parentCap: "declared_rows", construct: "parameter_uses"},
+	{key: "exit_caught", parentCap: "branches_and_loops", construct: "handlers"},
+	{key: "region_kind:handler", parentCap: "branches_and_loops", construct: "handlers"},
 }
 
 // factEligibility computes supported surfaces and per-surface exclusion reasons
-// for every registered fact (plus field:parameters) under conventions,
-// intersecting narrow construct conformance with the parent capability.
+// for every registered fact (plus field:parameters and variant/kind-qualified
+// facts) under conventions, intersecting narrow construct conformance with the
+// parent capability.
 func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set) (map[string][]string, map[string]map[string]string) {
 	allSurfaces := graph.SurfacesWith(conventions)
-	factSurfaces := make(map[string][]string, len(docs)+1)
-	factReasons := make(map[string]map[string]string, len(docs)+1)
-	for name, meta := range docs {
-		if meta.Capability == "" {
-			continue
-		}
+	factSurfaces := make(map[string][]string, len(docs)+4)
+	factReasons := make(map[string]map[string]string, len(docs)+4)
+	bindCap := func(key, capID string) {
 		var surfs []string
 		reasons := map[string]string{}
 		for _, s := range allSurfaces {
-			if st, exists := s.Capabilities[meta.Capability]; !exists || st.Supported {
+			if st, exists := s.Capabilities[capID]; !exists || st.Supported {
 				surfs = append(surfs, s.Name)
 			} else if st.Reason != "" {
 				reasons[s.Name] = st.Reason
 			}
 		}
-		factSurfaces[name] = surfs
+		factSurfaces[key] = surfs
 		if len(reasons) > 0 {
-			factReasons[name] = reasons
+			factReasons[key] = reasons
 		}
 	}
+	for name, meta := range docs {
+		if meta.Capability == "" {
+			continue
+		}
+		bindCap(name, meta.Capability)
+	}
+	bindCap("check_variant:snapshot", "snapshots")
 	for _, b := range narrowConstructBindings {
 		stBySurf := graph.ConstructSupport(b.construct, conventions)
 		var surfs []string

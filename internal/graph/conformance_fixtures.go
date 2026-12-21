@@ -369,6 +369,29 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"auto_member_doubles": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if len(c.Operands) > 0 {
+					v := c.Operands[0]
+					if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && (v.Origin == nil || v.Origin.Configuration == nil) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
+	"target_patching": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, op := range x.Operations {
+				if op.PatchTarget != "" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 	"reversible_projections": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, v := range x.Values {
@@ -436,6 +459,16 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"handlers": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, r := range x.Regions {
+				if r.Kind == "handler" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -492,6 +525,12 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"size_projections":    verifyProjectionControl("xs.custom"),
 	"message_projections": verifyMessageControl("err.custom", `"boom"`),
 	"nullable_lookups":    verifyLookupControl("document.custom", "1"),
+	"auto_member_doubles": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"target_patching": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
 	"reversible_projections": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
@@ -509,6 +548,9 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	},
 	"parameter_uses": func(tests []*Test) bool {
 		return len(tests) >= 2 && len(tests[0].Parameters) >= 2 && len(tests[0].Operations) >= 1 && len(tests[0].Checks) >= 1
+	},
+	"handlers": func(tests []*Test) bool {
+		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 }
 
@@ -1468,6 +1510,32 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:  "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.custom(), \"boom\"); }\n",
 	}
 
+	// Auto-member doubles and target patching restored via FM06 paired evidence.
+	cells[ConformanceKey{"auto_member_doubles", "py"}] = ConformanceCell{
+		Path:     "test_auto_double.py",
+		Positive: "from unittest.mock import MagicMock\ndef test_auto():\n    m = MagicMock()\n    assert m.total()\n",
+		Control:  "from unittest.mock import MagicMock\ndef test_configured():\n    m = MagicMock()\n    m.total.return_value = 3\n    assert m.total() == 3\n",
+	}
+	cells[ConformanceKey{"auto_member_doubles", "rb"}] = ConformanceCell{
+		Path:     "auto_double_spec.rb",
+		Positive: "RSpec.describe 'auto' do\n  it 'uses spy' do\n    s = spy('cart')\n    expect(s.total).to be_truthy\n  end\nend\n",
+		Control:  "RSpec.describe 'auto' do\n  it 'uses real' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+	}
+	cells[ConformanceKey{"target_patching", "py"}] = ConformanceCell{
+		Support:  map[string]string{"shop.py": "def price(x):\n    return x * 2\n"},
+		Path:     "test_patch.py",
+		Positive: "from unittest.mock import patch\nimport shop\ndef test_patched():\n    with patch('shop.price', return_value=10):\n        assert shop.price(5) == 10\n",
+		Control:  "import shop\ndef test_plain():\n    assert shop.price(5) == 10\n",
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		cells[ConformanceKey{"target_patching", spec.surface}] = ConformanceCell{
+			Support:  map[string]string{"shop." + spec.ext: `export function price(x) { return x * 2; }`},
+			Path:     "patch.test." + spec.ext,
+			Positive: `import * as shop from "./shop"; test("patch", () => { vi.spyOn(shop, "price"); expect(shop.price(5)).toBe(10); })`,
+			Control:  `import * as shop from "./shop"; test("plain", () => { expect(shop.price(5)).toBe(10); })`,
+		}
+	}
+
 	// Hook-backed capabilities derived from existing adapter registrations.
 	cells[ConformanceKey{"reversible_projections", "go"}] = ConformanceCell{
 		Path:     "rev_test.go",
@@ -1621,6 +1689,8 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 			"lenient_marks":          "no lenient mark conventions in " + fwSuffix,
 			"ambient_reads":          "no ambient read convention registered on " + a.name,
 			"nullable_lookups":       "no nullable lookup contract registered on " + a.name,
+			"auto_member_doubles":    "no auto-member double conventions in " + fwSuffix,
+			"target_patching":        "no target patching conventions on " + a.name,
 			"reversible_projections": "no reversible projection hook registered on " + a.name,
 			"universal_quantifiers":  "no universal quantifier hook registered on " + a.name,
 			"membership_probes":      "no membership probe hook registered on " + a.name,
@@ -1656,12 +1726,59 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 				Control:  "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\tfor _, r := range []struct{ name string; input, want int }{{name: \"first\", input: 1, want: 2}, {name: \"second\", input: 3, want: 4}} {\n\t\tt.Run(r.name, func(t *testing.T) {\n\t\t\tif f(1) != r.want { t.Fatal() }\n\t\t})\n\t}\n}\n",
 			},
 		},
+		"handlers": {
+			"py": {
+				Path:     "test_handler.py",
+				Positive: "def test_h():\n    try:\n        f(1)\n    except Exception:\n        assert True\n",
+				Control:  "def test_h():\n    assert f(1) == 3\n",
+			},
+			"java": {
+				Path:     "HandlerTest.java",
+				Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass HandlerTest {\n  @Test void h() { try { f(1); } catch (Exception e) { assertNotNull(e); } }\n}\n",
+				Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass HandlerTest {\n  @Test void h() { assertEquals(3, f(1)); }\n}\n",
+			},
+			"kt": {
+				Path:     "HandlerTest.kt",
+				Positive: "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nclass HandlerTest {\n  @Test fun h() { try { f(1) } catch (e: Exception) { assertNotNull(e) } }\n}\n",
+				Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass HandlerTest {\n  @Test fun h() { assertEquals(3, f(1)) }\n}\n",
+			},
+			"cs": {
+				Path:     "HandlerTests.cs",
+				Positive: "using System;\nusing Xunit;\npublic class HandlerTests {\n  [Fact] public void H() { try { f(1); } catch (Exception e) { Assert.NotNull(e); } }\n}\n",
+				Control:  "using Xunit;\npublic class HandlerTests {\n  [Fact] public void H() { Assert.Equal(3, f(1)); }\n}\n",
+			},
+			"rb": {
+				Path:     "handler_spec.rb",
+				Positive: "RSpec.describe 'h' do\n  it 'catches' do\n    begin\n      f(1)\n    rescue => e\n      expect(e).not_to be_nil\n    end\n  end\nend\n",
+				Control:  "RSpec.describe 'h' do\n  it 'checks' do\n    expect(f(1)).to eq(3)\n  end\nend\n",
+			},
+			"php": {
+				Path:     "HandlerTest.php",
+				Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass HandlerTest extends TestCase {\n  public function testH(): void { try { f(1); } catch (\\Exception $e) { $this->assertNotNull($e); } }\n}\n",
+				Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass HandlerTest extends TestCase {\n  public function testH(): void { $this->assertEquals(3, f(1)); }\n}\n",
+			},
+			"swift": {
+				Path:     "HandlerTests.swift",
+				Positive: "import XCTest\nfinal class HandlerTests: XCTestCase {\n  func testH() { do { try f(1) } catch { XCTAssertNotNil(error) } }\n}\n",
+				Control:  "import XCTest\nfinal class HandlerTests: XCTestCase {\n  func testH() { XCTAssertEqual(f(1), 3) }\n}\n",
+			},
+			"cpp": {
+				Path:     "handler_test.cc",
+				Positive: "#include <gtest/gtest.h>\nTEST(HSuite, H) { try { f(1); } catch (...) { EXPECT_TRUE(true); } }\n",
+				Control:  "#include <gtest/gtest.h>\nTEST(HSuite, H) { EXPECT_EQ(f(1), 3); }\n",
+			},
+		},
 	}
 	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
 		out["parameter_uses"][spec.surface] = ConformanceCell{
 			Path:     "params.test." + spec.ext,
 			Positive: "test.each([[1, 2], [3, 4]])(\"row\", (a, b) => { expect(f(a)).toBe(b) })\n",
 			Control:  "test.each([[1, 2], [3, 4]])(\"row\", (a, b) => { expect(f(1)).toBe(b) })\n",
+		}
+		out["handlers"][spec.surface] = ConformanceCell{
+			Path:     "handler.test." + spec.ext,
+			Positive: "test(\"h\", () => { try { f(1) } catch (e) { expect(e).toBeDefined() } })\n",
+			Control:  "test(\"h\", () => { expect(f(1)).toBe(3) })\n",
 		}
 	}
 	for _, a := range adapterOrder {
@@ -1674,6 +1791,9 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 				reason = "standard #[test] functions have no built-in parametrized row attribute"
 			}
 			out["parameter_uses"][a.name] = ConformanceCell{Unsupported: reason}
+		}
+		if _, ok := out["handlers"][a.name]; !ok {
+			out["handlers"][a.name] = ConformanceCell{Unsupported: "no try/catch exception handler syntax on " + a.name}
 		}
 	}
 	return out

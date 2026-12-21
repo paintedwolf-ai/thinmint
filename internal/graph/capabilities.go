@@ -52,6 +52,8 @@ var sharedCapabilities = []CapabilityInfo{
 	{ID: "size_projections", Name: "Size projections", Description: "Demonstrated standard size projection (SizeOf) on a proven receiver (does not certify unmodeled collection constructors or opaque producers)"},
 	{ID: "message_projections", Name: "Message projections", Description: "Error and value message projections (MessageOf)"},
 	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Standard nullable lookup contracts (NullableLookup)"},
+	{ID: "auto_member_doubles", Name: "Auto-member doubles", Description: "Unconfigured auto-member test double derivation"},
+	{ID: "target_patching", Name: "Target patching", Description: "Mock patching or spying on a named production target"},
 	{ID: "reversible_projections", Name: "Reversible projections", Description: "Reversible encoding/conversion projection detection"},
 	{ID: "universal_quantifiers", Name: "Universal quantifiers", Description: "Universal quantifier (all/every) check lowering"},
 	{ID: "membership_probes", Name: "Membership probes", Description: "Loop-iterated membership probe lowering"},

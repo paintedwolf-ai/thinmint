@@ -26,7 +26,7 @@ func expectedSnapshotPath(testPath string) string {
 
 func trackedSnapshotExpectation(tracked map[string]bool, c *graph.Check) query.Truth {
 	if c == nil || c.Variant != "snapshot" {
-		return query.True
+		return query.False
 	}
 	if tracked == nil {
 		return query.Unknown

@@ -668,7 +668,7 @@ func TestCapabilityMatrixFrameworksExercised(t *testing.T) {
 
 func TestConstructConformanceFailsClosed(t *testing.T) {
 	conventions := fw.Builtin()
-	for _, construct := range []string{"truncating_loop", "parameter_uses"} {
+	for _, construct := range []string{"truncating_loop", "parameter_uses", "handlers"} {
 		stBySurf, err := EvaluateConstructConformance(construct, conventions)
 		if err != nil {
 			t.Fatalf("EvaluateConstructConformance(%q) failed: %v", construct, err)

@@ -470,6 +470,30 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "check_variant"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "snapshot",
+                    "inline",
+                    "reference",
+                    "defined",
+                    "empty",
+                    "negated",
+                    "typed"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {

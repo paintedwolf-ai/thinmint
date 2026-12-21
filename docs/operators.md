@@ -38,6 +38,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 
 ## Operand choices
 
+- `CheckVariant(snapshot, inline, reference, defined, empty, negated, typed)`
 - `ComparisonSubstitute(both_missing)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
@@ -73,6 +74,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `boundary(Check)` — Check asserts a prefix or suffix boundary on text. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs]
 - `call_free(Slice)` — Value slice contains no function or method calls. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_variant(Check, CheckVariant)` — Check carries the named framework convention variant (snapshot, inline, reference, defined, empty, negated, typed). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value has statically established collection/list/array type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `complementary(Check, Value)` — Check asserts the logical complement of another check on the same value. (unknown when: either check cannot be lowered to a scalar constraint) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
@@ -81,7 +83,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
-- `double_derived(Value)` — Value originates from an unconfigured auto-member of a test double or mock. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `double_derived(Value)` — Value originates from an unconfigured auto-member of a test double or mock. (unknown when: never) [surfaces: py, rb]
 - `empty_input(Check)` — Universal check is applied to an explicitly empty input collection. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs]
 - `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `equality(Check)` — Check asserts equality between two operands. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -92,7 +94,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `excludes(Check)` — Check asserts negative membership (does not contain). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -144,7 +146,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
+- `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx]
 - `resolved_output(Output)` — Summary output resolves cleanly to a modeled return expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [surfaces: py, js, ts, tsx, rs]

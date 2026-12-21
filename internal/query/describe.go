@@ -170,6 +170,11 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 		case "not", "none", "every":
 			return nil
 		case "fact":
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				if excl := exclFor(e.name + ":" + e.args[1].name); excl != nil {
+					return excl
+				}
+			}
 			return exclFor(e.name)
 		case "call":
 			if visiting[e.name] {

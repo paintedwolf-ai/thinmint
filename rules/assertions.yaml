@@ -2999,6 +2999,7 @@ rules:
     as: item
     where:
       all:
+      - fact: [check_variant, item, snapshot]
       - not:
           fact: [tracked_expectation, item]
       - call: [check.reachable, test, item]
@@ -3027,6 +3028,14 @@ rules:
         });
       __snapshots__/ui.test.ts.snap: |
         exports[`snap 1`] = `"ok"`;
+  - name: ts_nonsnapshot_control
+    surface: ts
+    expect: clear
+    files:
+      ui.test.ts: |
+        test('plain', () => {
+          expect(render()).toBe('ok');
+        });
   - name: js_match
     surface: js
     expect: match
