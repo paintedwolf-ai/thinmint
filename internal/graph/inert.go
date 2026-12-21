@@ -132,7 +132,7 @@ func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
 	case "call_expression", "call", "method_invocation", "invocation_expression", "function_call_expression":
 		// JS/TS/TSX bare expect(x) resolved via web bindings (checks imports/shadowing).
 		if b.bindings != nil && b.bindings.web != nil && kind(n) == "call_expression" {
-			if b.webRole(field(n, "function"), 0) == "expect" {
+			if (webBindingIndex{b.source}).role(field(n, "function"), 0) == "expect" {
 				if args := children(field(n, "arguments")); len(args) >= 1 {
 					return args
 				}
@@ -206,7 +206,7 @@ func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
 		for kind(cur) == "member_expression" {
 			cur = field(cur, "object")
 		}
-		if kind(cur) == "call_expression" && b.webRole(field(cur, "function"), 0) == "expect" {
+		if kind(cur) == "call_expression" && (webBindingIndex{b.source}).role(field(cur, "function"), 0) == "expect" {
 			if t, _, ok := b.fw.Bound(b.lang, "global", "expect"); ok {
 				if _, listed := t.Names[prop]; listed && !slices.Contains([]string{"not", "resolves", "rejects"}, prop) {
 					if args := children(field(cur, "arguments")); len(args) >= 1 {
@@ -300,7 +300,7 @@ func (il inertLowerer) inertUncalledWebMatcher(n *node) (event, bool) {
 	for kind(cur) == "member_expression" {
 		cur = field(cur, "object")
 	}
-	if kind(cur) != "call_expression" || b.webRole(field(cur, "function"), 0) != "expect" {
+	if kind(cur) != "call_expression" || (webBindingIndex{b.source}).role(field(cur, "function"), 0) != "expect" {
 		return event{}, false
 	}
 	// Only treat as uncalled matcher if prop is a known callable matcher in the bound expect table.

@@ -1916,12 +1916,12 @@ test("sibling exact", () => {
 
 test("positive imported totals", () => {
   const got = totals(1);
-  expect(got.length).toBe(2);
+  expect(got).toHaveLength(2);
 });
 
 test("hoisted local shadow before declaration", () => {
   const got = totals(1);
-  expect(got.length).toBe(2);
+  expect(got).toHaveLength(2);
   function totals(c) {
     return ["x", "y"];
   }
@@ -1932,7 +1932,7 @@ test("local shadow after declaration", () => {
     return ["x", "y"];
   }
   const got = totals(1);
-  expect(got.length).toBe(2);
+  expect(got).toHaveLength(2);
 });
 `
 	if err := os.WriteFile(filepath.Join(repo, "cart.js"), []byte(cartJS), 0o600); err != nil {

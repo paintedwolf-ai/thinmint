@@ -857,15 +857,6 @@ func unquoteSimpleString(raw string) (string, bool) {
 	return body, true
 }
 
-func isNonZeroNumber(raw string) bool {
-	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
-	if s == "" {
-		return false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	return err == nil && f != 0
-}
-
 // Separate conjuncts only when every operand must hold for success.
 // A failure on (A || B) requires both !A and !B to pass.
 func (s source) predicates(n *node, neg bool, add func(event)) {
@@ -887,13 +878,4 @@ func (s source) predicates(n *node, neg bool, add func(event)) {
 		return
 	}
 	add(s.predicate(n, neg))
-}
-
-func exprOperatorText(s source, n *node) string {
-	for _, key := range []string{"operator", "op", "operation"} {
-		if text := s.text(field(n, key)); text != "" {
-			return text
-		}
-	}
-	return ""
 }
