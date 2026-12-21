@@ -275,13 +275,17 @@ fn test_lookalike_panic() {
 		}
 
 		// Real unqualified #[ignore] sets Skipped=true; qualified lookalike #[other::ignore] must NOT skip.
-		lowerOne := func(src string) *graph.Test {
+		lowerAll := func(src string) []*graph.Test {
 			t.Helper()
 			idx := &graph.Index{Frameworks: frameworks.Builtin()}
 			if err := idx.Add("lib.rs", []byte(src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
+			return idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
+		}
+		lowerOne := func(src string) *graph.Test {
+			t.Helper()
+			tests := lowerAll(src)
 			if len(tests) != 1 {
 				t.Fatalf("expected 1 lowered test, got %d", len(tests))
 			}
@@ -307,21 +311,44 @@ fn test_lookalike_ignore() {
 			t.Fatalf("qualified lookalike #[other::ignore] must not set Test.Skipped=true")
 		}
 
-		// Supported qualified quickcheck forms clear T702; unrelated #[other::quickcheck] must NOT bind.
-		for _, attr := range []string{"#[quickcheck_macros::quickcheck]", "#[quickcheck::quickcheck]"} {
-			qc := lossScan(t, nil, map[string]string{
-				"lib.rs": "pub fn total(x: i32) -> i32 { x + 1 }\n" + attr + "\nfn prop_total(x: i32) -> bool { total(x) > x }\n",
-			})
+		// Supported framework quickcheck forms MUST both discover the test AND bind property_verdict (clearing T702).
+		for _, attr := range []string{"#[quickcheck]", "#[quickcheck_macros::quickcheck]", "#[quickcheck::quickcheck]"} {
+			src := "pub fn total(x: i32) -> i32 { x + 1 }\n" + attr + "\nfn prop_total(x: i32) -> bool { total(x) > x }\n"
+			gt := lowerOne(src)
+			if len(gt.Checks) != 1 || gt.Checks[0].Variant != "property_verdict" {
+				t.Fatalf("supported framework attribute %s must discover test and bind property_verdict check, got checks=%+v", attr, gt.Checks)
+			}
+			qc := lossScan(t, nil, map[string]string{"lib.rs": src})
 			if hasRule(qc, "T702") {
-				t.Fatalf("supported framework attribute %s must bind property_verdict and clear T702", attr)
+				t.Fatalf("supported framework attribute %s must clear T702", attr)
 			}
 		}
 
-		lookalikeQC := lossScan(t, nil, map[string]string{
-			"lib.rs": "pub fn total(x: i32) -> i32 { x + 1 }\n#[test]\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n",
+		// Qualified lookalike #[other::quickcheck] WITHOUT #[test] must NOT manufacture a test.
+		if tests := lowerAll("pub fn total(x: i32) -> i32 { x + 1 }\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n"); len(tests) != 0 {
+			t.Fatalf("qualified lookalike #[other::quickcheck] alone must not discover a test, got %d", len(tests))
+		}
+
+		// Explicit #[test] control: #[other::quickcheck] WITH #[test] discovers the test but must NOT bind property_verdict.
+		lookalikeQC := lowerOne("pub fn total(x: i32) -> i32 { x + 1 }\n#[test]\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n")
+		if len(lookalikeQC.Checks) != 0 {
+			t.Fatalf("qualified lookalike #[other::quickcheck] with #[test] must not bind property_verdict, got checks=%+v", lookalikeQC.Checks)
+		}
+	})
+
+	t.Run("caught-detail inspection clears T626 via check.reachable", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"test_caught_detail.py": `import pytest
+
+def test_caught_detail():
+    with pytest.raises(Exception) as exc:
+        prep()
+        work(-1)
+    assert "boom" in str(exc.value)
+`,
 		})
-		if !hasRule(lookalikeQC, "T702") {
-			t.Fatalf("qualified lookalike #[other::quickcheck] must not bind quickcheck property_verdict")
+		if hasRule(rep, "T626") {
+			t.Fatalf("reachable inspection of caught exception value must clear T626, got groups=%+v", rep.Groups)
 		}
 	})
 }

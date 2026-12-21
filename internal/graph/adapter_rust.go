@@ -43,7 +43,7 @@ func rustAdapter() *adapter {
 
 		function: func(s source, n *node) (string, *node, bool) {
 			if n.Kind() == "function_item" {
-				return s.text(field(n, "name")), field(n, "body"), testAttr.MatchString(s.preceding(n))
+				return s.text(field(n, "name")), field(n, "body"), rustIsTest(s, n)
 			}
 			return "", nil, false
 		},
@@ -87,15 +87,7 @@ func rustAdapter() *adapter {
 				}
 				// External framework attributes require an explicit table binding
 				// (no arbitrary suffix stripping of qualified paths).
-				var entry fw.Entry
-				var bound bool
-				if i := strings.LastIndex(attrName, "::"); i >= 0 {
-					qual, name := attrName[:i], attrName[i+2:]
-					_, _, entry, bound = b.fw.Name("rs", fw.Qualifier, qual, name)
-				} else {
-					_, _, entry, bound = b.fw.Name("rs", fw.Macro, attrName, attrName)
-				}
-				if bound && entry.Effect == fw.Check && entry.Variant == "property_verdict" && field(n, "return_type") != nil {
+				if entry, bound := rustAttrBinding(b.fw, attrName); bound && entry.Effect == fw.Check && entry.Variant == "property_verdict" && field(n, "return_type") != nil {
 					*setup = append(*setup, event{op: "check", name: entry.Kind, variant: entry.Variant, at: u.Span, expr: attrName})
 				}
 			}
@@ -368,4 +360,38 @@ func rustAdapter() *adapter {
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 	}
+}
+
+func rustAttrBinding(set *fw.Set, attrName string) (fw.Entry, bool) {
+	if set == nil || attrName == "" {
+		return fw.Entry{}, false
+	}
+	if i := strings.LastIndex(attrName, "::"); i >= 0 {
+		qual, name := attrName[:i], attrName[i+2:]
+		_, _, entry, bound := set.Name("rs", fw.Qualifier, qual, name)
+		return entry, bound
+	}
+	_, _, entry, bound := set.Name("rs", fw.Macro, attrName, attrName)
+	return entry, bound
+}
+
+func rustIsTest(s source, n *node) bool {
+	for p := n.PrevNamedSibling(); p != nil && kind(p) == "attribute_item"; p = p.PrevNamedSibling() {
+		attr := p.NamedChild(0)
+		if attr == nil {
+			continue
+		}
+		nameNode := attr.NamedChild(0)
+		if nameNode == nil {
+			continue
+		}
+		attrName := s.text(nameNode)
+		if attrName == "test" || attrName == "rstest" || strings.HasSuffix(attrName, "::test") || strings.HasSuffix(attrName, "::rstest") {
+			return true
+		}
+		if entry, bound := rustAttrBinding(s.fw, attrName); bound && entry.Effect == fw.Check && entry.Variant == "property_verdict" {
+			return true
+		}
+	}
+	return false
 }
