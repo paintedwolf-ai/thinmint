@@ -1887,6 +1887,18 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				})
 			}
 		}
+		if o.RequireSurfaces {
+			for _, surf := range cov.MissingSurfaces {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID:  rule.ID,
+					Surface: surf,
+					Expect:  "match+clear",
+					Got:     "missing_surface",
+					Detail:  fmt.Sprintf("supported surface %q lacks a passing match+clear pair", surf),
+				})
+			}
+		}
 		rep.Coverage = append(rep.Coverage, cov)
 	}
 	return rep, nil

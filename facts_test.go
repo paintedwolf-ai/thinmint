@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1751,6 +1752,190 @@ rules:
 		}
 		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
 			t.Fatalf("expected pytest.skip ambient control to be discovered, skipped, and suppressed (1 test, 1 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
+		}
+	})
+
+	// Real CLI `thinmint rules test` enforcement (090-wb05-qualification.md):
+	// (a) rule with 0 examples fails,
+	// (b) per-rule supported-surface obligation fails even when another rule covers that surface,
+	// (c) removing a rule condition fails its control and names it,
+	// (d) complete bundle covering every supported surface passes.
+	t.Run("real_cli_rules_test_enforcement", func(t *testing.T) {
+		runCLI := func(yamlText string) (string, error) {
+			t.Helper()
+			dir := t.TempDir()
+			bundle := filepath.Join(dir, "bundle.yaml")
+			if err := os.WriteFile(bundle, []byte(yamlText), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Capture JSON output by running via run() with --format json.
+			oldStdout := os.Stdout
+			rPipe, wPipe, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Stdout = wPipe
+			runErr := run([]string{"rules", "test", "--format", "json", bundle})
+			_ = wPipe.Close()
+			os.Stdout = oldStdout
+			var buf bytes.Buffer
+			_, _ = buf.ReadFrom(rPipe)
+			_ = rPipe.Close()
+			return buf.String(), runErr
+		}
+
+		// (a) Zero examples must fail via real CLI.
+		out, err := runCLI(`schema: thinmint.rules/v1
+rules:
+  - id: CliZero
+    title: Zero examples
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+`)
+		if err == nil || !strings.Contains(out, `"got":"no_examples"`) {
+			t.Fatalf("expected CLI rules test to fail with no_examples, err=%v out=%s", err, out)
+		}
+
+		// (b) Per-rule supported-surface obligation: tracked_expectation supports [js, ts, tsx].
+		// SnapFull covers js, ts, tsx; SnapMissingTsx covers only js, ts.
+		// CLI MUST fail SnapMissingTsx on tsx even though SnapFull covers tsx!
+		mkPositiveSnapRule := func(id string, includeTSX bool) string {
+			ex := `      - name: js_match
+        surface: js
+        expect: match
+        files:
+          ui.test.js: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.js.snap: |
+            exports["snap 1"] = "ok";
+      - name: js_control
+        surface: js
+        expect: clear
+        files:
+          ui.test.js: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+      - name: ts_match
+        surface: ts
+        expect: match
+        files:
+          ui.test.ts: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.ts.snap: |
+            exports["snap 1"] = "ok";
+      - name: ts_control
+        surface: ts
+        expect: clear
+        files:
+          ui.test.ts: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+`
+			if includeTSX {
+				ex += `      - name: tsx_match
+        surface: tsx
+        expect: match
+        files:
+          ui.test.tsx: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.tsx.snap: |
+            exports["snap 1"] = "ok";
+      - name: tsx_control
+        surface: tsx
+        expect: clear
+        files:
+          ui.test.tsx: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+`
+			}
+			return `  - id: ` + id + `
+    title: Tracked snapshot check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [tracked_expectation, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+` + ex
+		}
+
+		// Complete bundle with SnapFull (js, ts, tsx) passes CLI!
+		out, err = runCLI("schema: thinmint.rules/v1\nrules:\n" + mkPositiveSnapRule("SnapFull", true))
+		if err != nil {
+			t.Fatalf("expected complete bundle to pass CLI rules test, err=%v out=%s", err, out)
+		}
+
+		// Bundle where SnapFull covers tsx but SnapMissingTsx lacks tsx MUST FAIL SnapMissingTsx on tsx!
+		out, err = runCLI("schema: thinmint.rules/v1\nrules:\n" + mkPositiveSnapRule("SnapFull", true) + mkPositiveSnapRule("SnapMissingTsx", false))
+		if err == nil || !strings.Contains(out, `"rule_id":"SnapMissingTsx"`) || !strings.Contains(out, `"surface":"tsx"`) || !strings.Contains(out, `"got":"missing_surface"`) {
+			t.Fatalf("expected CLI rules test to fail SnapMissingTsx on tsx with missing_surface, err=%v out=%s", err, out)
+		}
+
+		// (c) Removing a condition from a rule breaks its control and names the failing control!
+		brokenYAML := `schema: thinmint.rules/v1
+rules:
+  - id: LenientBroken
+    title: Lenient mark without condition
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        files:
+          test_x.py: |
+            import pytest
+            @pytest.mark.xfail
+            def test_x():
+                assert compute() == 1
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_x.py: |
+            import pytest
+            @pytest.mark.xfail
+            def test_x():
+                assert compute() == 1
+`
+		out, err = runCLI(brokenYAML)
+		if err == nil || !strings.Contains(out, `"rule_id":"LenientBroken"`) || !strings.Contains(out, `"example":"py_control"`) || !strings.Contains(out, `"got":"match"`) {
+			t.Fatalf("expected CLI rules test to fail LenientBroken/py_control with got=match, err=%v out=%s", err, out)
 		}
 	})
 }
