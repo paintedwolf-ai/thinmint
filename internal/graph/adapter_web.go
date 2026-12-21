@@ -143,7 +143,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		initBuilder: func(b *builder, root *node) {
 			if b.tests {
 				b.webIndex(root)
-				b.indexWebPromises(root)
+				b.webPromises = newWebPromiseTracker(b.source, root)
 			}
 		},
 

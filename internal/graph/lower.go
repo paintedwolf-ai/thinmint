@@ -75,21 +75,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
-		scopedGo := b.lang == "go" && kind(n) == "block" && depth > 0 && b.goSyncScope != nil
-		var savedGoSync map[string]goSyncBinding
-		var savedGoReassigned map[string]bool
-		if scopedGo {
-			savedGoSync = maps.Clone(b.goSyncScope)
-			savedGoReassigned = b.goSyncReassigned
-			b.goSyncReassigned = map[string]bool{}
+		var savedGoSync goSyncBlockScope
+		if b.goSync != nil && kind(n) == "block" && depth > 0 {
+			savedGoSync = b.goSync.enterBlock()
 		}
-		scopedWeb := b.bindings != nil && b.bindings.web != nil && kind(n) == "statement_block" && depth > 0 && b.webPromiseVars != nil
-		var savedWebProm map[string]bool
-		var savedWebReassigned map[string]bool
-		if scopedWeb {
-			savedWebProm = maps.Clone(b.webPromiseVars)
-			savedWebReassigned = b.webReassigned
-			b.webReassigned = map[string]bool{}
+		var savedWebProm webPromiseScope
+		if b.webPromises != nil && kind(n) == "statement_block" && depth > 0 {
+			savedWebProm = b.webPromises.enterBlock()
 		}
 		for _, c := range children(n) {
 			if b.count > 20000 {
@@ -117,41 +109,25 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			events = append(events, sub(c)...)
 		}
-		if scopedGo {
-			innerReassigned := b.goSyncReassigned
-			b.goSyncScope = savedGoSync
-			b.goSyncReassigned = savedGoReassigned
-			for name := range innerReassigned {
-				delete(b.goSyncScope, name)
-				if b.goSyncReassigned != nil {
-					b.goSyncReassigned[name] = true
-				}
-			}
+		if savedGoSync.active {
+			b.goSync.leaveBlock(savedGoSync)
 		}
-		if scopedWeb {
-			innerReassigned := b.webReassigned
-			b.webPromiseVars = savedWebProm
-			b.webReassigned = savedWebReassigned
-			for name := range innerReassigned {
-				delete(b.webPromiseVars, name)
-				if b.webReassigned != nil {
-					b.webReassigned[name] = true
-				}
-			}
+		if savedWebProm.active {
+			b.webPromises.leaveBlock(savedWebProm)
 		}
 		return events
 	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "init_declarator", "var_spec", "let_declaration", "property_declaration", "augmented_assignment", "augmented_assignment_expression", "operator_assignment":
-		if b.lang == "go" && b.goSyncScope != nil {
-			b.goTrackSyncDecl(n)
-			if keys := b.goSettleKeysFromDecl(n); len(keys) > 0 {
+		if b.goSync.active() {
+			b.goSync.trackDecl(n)
+			if keys := b.goSync.settleKeysFromDecl(n); len(keys) > 0 {
 				e.settleKeys = keys
 			}
 		}
-		if b.bindings != nil && b.bindings.web != nil && b.webPromiseVars != nil {
-			b.webTrackPromiseDecl(u, n)
+		if b.webPromises.active() {
+			b.webPromises.trackDecl(u, b.shadow, n)
 		}
 		if kind(n) == "property_declaration" && b.lang == "kt" {
 			var lhs, rhs *node
@@ -737,8 +713,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
-			if ev, ok := b.webUnsettledThen(u, n, sub); ok {
-				return ev
+			if b.webPromises != nil {
+				if ev, ok := b.webPromises.unsettledThen(u, b.shadow, n, sub); ok {
+					return ev
+				}
 			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
@@ -758,9 +736,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
-		if b.lang == "go" && b.goSyncScope != nil {
-			b.goTrackWaitGroupAdd(n)
-			if keys := b.goWaitSettleKeys(n); len(keys) > 0 {
+		if b.goSync.active() {
+			b.goSync.trackWaitGroupAdd(n)
+			if keys := b.goSync.waitSettleKeys(n); len(keys) > 0 {
 				e.settleKeys = keys
 			}
 		}
@@ -892,8 +870,10 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "go_statement":
-		if ev, ok := b.goUnsettledGo(n, sub); ok {
-			return ev
+		if b.goSync != nil {
+			if ev, ok := b.goSync.unsettledGo(n, sub); ok {
+				return ev
+			}
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
@@ -901,9 +881,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "unary_expression":
-		if b.lang == "go" && goIsReceiveExpr(b.source, n) {
+		if b.goSync != nil && goIsReceiveExpr(b.source, n) {
 			ev := event{op: "eval", at: at, args: []term{b.term(n, 0)}}
-			if keys := b.goReceiveSettleKeys(n); len(keys) > 0 {
+			if keys := b.goSync.receiveSettleKeys(n); len(keys) > 0 {
 				ev.settleKeys = keys
 			}
 			return []event{ev}

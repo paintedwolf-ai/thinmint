@@ -116,6 +116,7 @@ func goAdapter() *adapter {
 
 		initBuilder: func(b *builder, root *node) {
 			b.goPackages = b.goImports(root)
+			b.goSync = newGoSyncTracker(b.source, b.goPackages)
 			for _, c := range children(root) {
 				if kind(c) == "package_clause" {
 					b.scope = filepath.Dir(b.path) + ":" + b.text(c)

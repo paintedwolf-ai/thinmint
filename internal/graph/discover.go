@@ -76,16 +76,9 @@ type builder struct {
 	count               int
 	inKnownSetupHook    bool
 	inExpectedFailure   bool
-	usedLocals          map[string]bool
-	goSyncScope         map[string]goSyncBinding
-	goSyncReassigned    map[string]bool
-	goSyncInfo          map[uintptr]*goSyncUseInfo
-	goSyncAuditExceeded bool
-	goSyncNextID        int
-	webAsyncFuncs       map[string]bool
-	webShadowedGlobals  map[string]bool
-	webPromiseVars      map[string]bool
-	webReassigned       map[string]bool
+	usedLocals  map[string]bool
+	goSync      *goSyncTracker
+	webPromises *webPromiseTracker
 }
 
 func (s source) discover(root *node) []unit {
@@ -176,35 +169,24 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.result = append(b.result, u)
 		return
 	}
-	prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoSyncInfo, prevGoSyncEx, prevWebProm, prevWebReassigned, count := b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goSyncInfo, b.goSyncAuditExceeded, b.webPromiseVars, b.webReassigned, b.count
+	prev, prevAssigned, prevUsed, count := b.shadow, b.pyAssigned, b.usedLocals, b.count
 	b.count = 0
 	if test {
 		b.usedLocals = b.usedLocalNames(body)
-		if b.lang == "go" {
-			b.goSyncScope = map[string]goSyncBinding{}
-			b.goSyncReassigned = map[string]bool{}
-			b.goSyncInfo, b.goSyncAuditExceeded = b.goAuditSyncUses(body)
-		} else {
-			b.goSyncScope = nil
-			b.goSyncReassigned = nil
-			b.goSyncInfo = nil
-			b.goSyncAuditExceeded = false
-		}
-		if b.bindings != nil && b.bindings.web != nil {
-			b.webPromiseVars = map[string]bool{}
-			b.webReassigned = map[string]bool{}
-		} else {
-			b.webPromiseVars = nil
-			b.webReassigned = nil
-		}
 	} else {
 		b.usedLocals = nil
-		b.goSyncScope = nil
-		b.goSyncReassigned = nil
-		b.goSyncInfo = nil
-		b.goSyncAuditExceeded = false
-		b.webPromiseVars = nil
-		b.webReassigned = nil
+	}
+	var prevGoSync goSyncUnitScope
+	if b.goSync != nil {
+		if test {
+			prevGoSync = b.goSync.enterUnit(body)
+		} else {
+			prevGoSync = b.goSync.enterUnit(nil)
+		}
+	}
+	var prevWebProm webPromiseScope
+	if b.webPromises != nil {
+		prevWebProm = b.webPromises.enterUnit(test)
 	}
 	if test {
 		fn := field(n, "function")
@@ -332,7 +314,13 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if b.count > 20000 {
 		u.unknown = true
 	}
-	b.shadow, b.pyAssigned, b.usedLocals, b.goSyncScope, b.goSyncReassigned, b.goSyncInfo, b.goSyncAuditExceeded, b.webPromiseVars, b.webReassigned, b.count = prev, prevAssigned, prevUsed, prevGoSync, prevGoReassigned, prevGoSyncInfo, prevGoSyncEx, prevWebProm, prevWebReassigned, count
+	b.shadow, b.pyAssigned, b.usedLocals, b.count = prev, prevAssigned, prevUsed, count
+	if b.goSync != nil {
+		b.goSync.leaveUnit(prevGoSync)
+	}
+	if b.webPromises != nil {
+		b.webPromises.leaveUnit(prevWebProm)
+	}
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}
