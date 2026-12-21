@@ -41,6 +41,19 @@ rules:
         def test_a():
             assert allowed(2) == True
         def test_b():
+            assert allowed(2) == True
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      lib.py: |
+        def allowed(n):
+            return n != 0
+      test_t647.py: |
+        from lib import allowed
+        def test_a():
+            assert allowed(2) == True
+        def test_b():
             assert allowed(0) == False
 - id: T648
   title: Same argument passes every case
@@ -74,6 +87,19 @@ rules:
   - name: py_control
     surface: py
     expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t648.py: |
+        from lib import bump
+        def test_a():
+            assert bump(2) == 3
+        def test_b():
+            assert bump(2) == 3
+  - name: py_unknown
+    surface: py
+    expect: unknown
     files:
       lib.py: |
         def bump(n):
@@ -168,6 +194,15 @@ rules:
   - name: ts_control
     surface: ts
     expect: clear
+    files:
+      lookup.test.ts: |
+        test("same", () => {
+          const a = root.querySelector("a");
+          expect(a).toBe("ok");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
     files:
       lookup.test.ts: |
         test("same", () => {

@@ -427,7 +427,7 @@ rules:
       const_spec.rb: |
         RSpec.describe 'const' do
           it 'always true' do
-            expect(true).to be_truthy
+            expect(1).to eq(1)
           end
         end
   - name: rb_control

@@ -46,6 +46,20 @@ rules:
     files:
       items.rs: |
         const IDS: [i32; 2] = [2, 3];
+        const OTHERS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in OTHERS {
+                assert!(selected(key));
+            }
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
         fn selected(n: i32) -> bool { IDS.contains(&n) }
         #[test]
         fn marks() {

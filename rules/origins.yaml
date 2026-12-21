@@ -74,7 +74,7 @@ rules:
       field.test.ts: |
         test("a", () => {
           const x = { id: 3 };
-          expect(x.id).toBe(ref.id);
+          expect(compute(x)).toBe(3);
         });
 - id: T604
   title: Self-derived answer
@@ -152,10 +152,12 @@ rules:
       lib.py: |
         def bump(n):
             return n + 1
+        def other(n):
+            return n + 2
       test_t605.py: |
-        from lib import bump
+        from lib import bump, other
         def test_expected():
-            assert bump(1) == 2
+            assert bump(1) == other(1)
 - id: T612
   title: Overwritten result
   scope: test
