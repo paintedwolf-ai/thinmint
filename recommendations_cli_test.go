@@ -1892,3 +1892,90 @@ def test_impure_collection_size_only():
 		}
 	}
 }
+
+// TestEndToEndJSHoistedLocalFunctionShadowAbstains verifies 297-integration-and-binding.md:
+// a JS local function declaration shadows an imported helper even when called
+// BEFORE its declaration (hoisted), as well as after it, so it must NEVER ground
+// a sibling recommendation from the imported helper.
+func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
+	bundledPlan, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	cartJS := `export function totals(c) {
+  return ["a", "b"];
+}
+`
+	testJS := `import { test, expect } from "vitest";
+import { totals } from "./cart.js";
+
+test("sibling exact", () => {
+  expect(totals(1)).toEqual(["a", "b"]);
+});
+
+test("positive imported totals", () => {
+  const got = totals(1);
+  expect(got.length).toBe(2);
+});
+
+test("hoisted local shadow before declaration", () => {
+  const got = totals(1);
+  expect(got.length).toBe(2);
+  function totals(c) {
+    return ["x", "y"];
+  }
+});
+
+test("local shadow after declaration", () => {
+  function totals(c) {
+    return ["x", "y"];
+  }
+  const got = totals(1);
+  expect(got.length).toBe(2);
+});
+`
+	if err := os.WriteFile(filepath.Join(repo, "cart.js"), []byte(cartJS), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "cart.test.js"), []byte(testJS), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "cart.js", "cart.test.js")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	positiveGrounded := false
+	for _, g := range rep.Groups {
+		switch g.Test {
+		case "positive imported totals":
+			for _, f := range g.Findings {
+				if f.RecommendedCheck != "" && f.Witness != nil && f.Witness.GroundSite != "" {
+					positiveGrounded = true
+				}
+			}
+		case "hoisted local shadow before declaration", "local shadow after declaration":
+			for _, f := range g.Findings {
+				if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+					t.Fatalf("JS local function shadow (%s) must NEVER ground sibling recommendation from imported totals: %+v", g.Test, f)
+				}
+			}
+		}
+	}
+	if !positiveGrounded {
+		t.Fatalf("expected positive imported totals test to ground a sibling recommendation (non-vacuous control); groups=%+v", rep.Groups)
+	}
+}
