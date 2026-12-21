@@ -1472,6 +1472,7 @@ rules:
       fact: [positive_constant, c]
   risk: Constant check cannot fail.
   advice: Replace with a real assertion.
+  witness: source_span
 `
 	rulesPath := filepath.Join(rulesDir, "g405.yaml")
 	if err := os.WriteFile(rulesPath, []byte(gatingRule), 0o600); err != nil {
