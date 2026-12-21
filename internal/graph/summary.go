@@ -67,7 +67,7 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 			if strings.Contains(x.raw, "${") || len(x.raw) == 0 || !strings.ContainsRune("'\x22`", rune(x.raw[0])) {
 				return -1
 			}
-		case "number", "bool", "null":
+		case "collection", "number", "bool", "null":
 		default:
 			return -1
 		}
