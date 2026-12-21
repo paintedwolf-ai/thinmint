@@ -2,8 +2,6 @@ package main
 
 import (
 	"testing"
-
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestTF10ExpectedFailure(t *testing.T) {
@@ -177,12 +175,6 @@ func TestTF10ExpectedFailure(t *testing.T) {
 // discovery and the specific missing relation or region variant so a lost or
 // unparsed test cannot pass silently.
 func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
-	lowerProbe := func(t *testing.T, path, body string) []*graph.Test {
-		t.Helper()
-		idx := graph.NewIndex()
-		idx.Add(path, []byte(body))
-		return idx.Lowerer(nil)(path)
-	}
 	assertDiscovered := func(t *testing.T, files map[string]string, rule string) {
 		t.Helper()
 		r := lossScan(t, nil, files)
@@ -227,11 +219,8 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 	}
 	for _, tc := range wildcardProbes {
 		t.Run(tc.name, func(t *testing.T) {
-			tests := lowerProbe(t, tc.path, tc.probe)
-			if len(tests) != 1 {
-				t.Fatalf("expected 1 lowered test in %s, got %d", tc.path, len(tests))
-			}
-			for _, c := range tests[0].Checks {
+			test := lowerSingleTest(t, tc.path, tc.probe)
+			for _, c := range test.Checks {
 				if c.Kind == "interaction" {
 					for _, op := range c.Operands {
 						if op != nil && op.Wildcard {
@@ -283,12 +272,9 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 	}
 	for _, tc := range blockProbes {
 		t.Run(tc.name, func(t *testing.T) {
-			tests := lowerProbe(t, tc.path, tc.probe)
-			if len(tests) != 1 {
-				t.Fatalf("expected 1 lowered test in %s, got %d", tc.path, len(tests))
-			}
+			test := lowerSingleTest(t, tc.path, tc.probe)
 			sawExpectedVariant := false
-			for _, reg := range tests[0].Regions {
+			for _, reg := range test.Regions {
 				if reg.Kind == "expected_failure" {
 					if reg.Variant == "block" {
 						t.Fatalf("expected_failure region now lowers as block on %s; promote to rules/origins.yaml", tc.path)
@@ -299,7 +285,7 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 				}
 			}
 			if !sawExpectedVariant {
-				t.Fatalf("expected an expected_failure region with variant %q in %s, got %+v", tc.wantVariant, tc.path, tests[0].Regions)
+				t.Fatalf("expected an expected_failure region with variant %q in %s, got %+v", tc.wantVariant, tc.path, test.Regions)
 			}
 			assertDiscovered(t, map[string]string{tc.path: tc.probe}, "T627")
 			assertDiscovered(t, map[string]string{tc.path: tc.control}, "T627")

@@ -150,7 +150,6 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
-	constructs := graph.EvaluateConstructConformance(conventions)
 	seenKeys := map[string]bool{}
 	for _, b := range narrowConstructBindings {
 		if seenKeys[b.key] {
@@ -169,7 +168,7 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 		if _, ok := surfaces[0].Capabilities[b.parentCap]; !ok {
 			t.Errorf("narrowConstructBindings key %q references unknown parent capability %q", b.key, b.parentCap)
 		}
-		if _, ok := constructs[b.construct]; !ok {
+		if res := graph.EvaluateConstructConformance(b.construct, conventions); len(res) == 0 {
 			t.Errorf("narrowConstructBindings key %q references unknown construct %q", b.key, b.construct)
 		}
 	}
