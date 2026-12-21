@@ -2229,7 +2229,7 @@ rules:
           it 'swallow' do
             begin
               expect(compute()).to eq(1)
-            rescue Exception
+            rescue ::Exception
             end
           end
         end
@@ -2242,7 +2242,7 @@ rules:
           it 'rethrow' do
             begin
               expect(compute()).to eq(1)
-            rescue Exception => e
+            rescue ::Exception => e
               raise e
             end
           end
@@ -2283,7 +2283,7 @@ rules:
   - name: swift_match
     surface: swift
     expect: match
-    span: CaughtTests.swift:3
+    span: CaughtTests.swift:4
     witness_type: "feasible_path"
     witness_value: "caught failure, 1 checks executed"
     files:
@@ -3527,7 +3527,7 @@ rules:
           it 'catch only' do
             begin
               parse('{')
-            rescue Exception => e
+            rescue ::Exception => e
               expect(e).not_to be_nil
             end
           end
@@ -3562,7 +3562,7 @@ rules:
           public function testCatchOnly(): void {
             try {
               parse('{');
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
               $this->assertNotNull($e);
             }
           }
@@ -3633,8 +3633,8 @@ rules:
         TEST(EfSuite, CatchOnly) {
           try {
             parse("{");
-          } catch (const std::exception& e) {
-            EXPECT_NE(e.what(), nullptr);
+          } catch (...) {
+            EXPECT_TRUE(true);
           }
         }
   - name: cpp_control

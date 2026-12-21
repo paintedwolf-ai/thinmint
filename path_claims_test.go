@@ -225,10 +225,10 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "cpp broad catch ellipsis",
+			name: "cpp broad catch ellipsis explicit throw clears T624",
 			path: "catch_test.cc",
 			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
-			want: true,
+			want: false,
 		},
 		{
 			name: "cpp narrow runtime_error",

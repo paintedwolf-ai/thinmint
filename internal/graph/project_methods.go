@@ -470,3 +470,77 @@ func isAsyncNode(s source, n *node) bool {
 	}
 	return false
 }
+
+// confineReceiverStateChange records a resolved discarded production call on a
+// locally constructed receiver as a receiver-scoped write effect instead of a
+// declaration-wide unknown.
+func confineReceiverStateChange(f *frame, e event, v *Value) bool {
+	if f.caller != nil || v == nil {
+		return false
+	}
+	targetVal := v
+	if (targetVal.Name == ".unwrap" || targetVal.Name == ".expect") && len(targetVal.Args) >= 1 && targetVal.Args[0] != nil {
+		targetVal = targetVal.Args[0]
+	}
+	if targetVal.Origin == nil || targetVal.Origin.Target == "" || !targetVal.Origin.Production {
+		return false
+	}
+	alias, _, ok := splitMemberCall(targetVal.Name)
+	if !ok || alias == "" || f.invalid[alias] || f.reassigned[alias] {
+		return false
+	}
+	rv := f.vars[alias]
+	if rv == nil || rv.Unknown || rv.Killed || f.mocks[rv] != nil || slices.Contains(f.test.Parameters, rv) {
+		return false
+	}
+	ctor := constructedTypeName(f.u.lang, rv)
+	if ctor == "" {
+		return false
+	}
+	targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: rv})
+	for _, arg := range targetVal.Origin.Arguments {
+		if arg != nil && !literal(arg) && arg != rv && constructedTypeName(f.u.lang, arg) != "" {
+			targetVal.Origin.Effects = append(targetVal.Origin.Effects, &Effect{Span: e.at, Kind: "write", Subject: arg})
+		}
+	}
+	next := f.add(&Value{
+		Span:        e.at,
+		Kind:        rv.Kind,
+		Name:        rv.Name,
+		Raw:         rv.Raw,
+		Constructed: ctor,
+		Origin:      targetVal.Origin,
+		Deps:        []*Value{rv, targetVal},
+	})
+	f.vars[alias] = next
+	clear(f.mocks)
+	f.state++
+	return true
+}
+
+func receiverTypeTracked(f *frame, rv *Value) bool {
+	if rv == nil {
+		return false
+	}
+	if rv.Origin != nil && (rv.Origin.Production || rv.Origin.Summary != nil) {
+		return true
+	}
+	name := strings.TrimPrefix(rv.Name, "new ")
+	name = strings.TrimSuffix(name, ".new")
+	name = strings.TrimSuffix(name, "::new")
+	name = strings.TrimPrefix(name, "&")
+	name = strings.TrimSuffix(name, "{}")
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	if f.p.resolve(f.u, name) != nil {
+		return true
+	}
+	for _, u := range f.p.defs {
+		if u != nil && (strings.HasPrefix(u.name, name+".") || strings.HasPrefix(u.name, name+"::") || strings.HasPrefix(u.name, "(*"+name+").") || strings.HasPrefix(u.name, "("+name+").")) {
+			return true
+		}
+	}
+	return false
+}

@@ -1565,7 +1565,7 @@ rules:
       all:
       - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
-      - fact: [immutable, item.subject]
+      - call: [value.reflexive, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span
@@ -1994,7 +1994,7 @@ rules:
     expect: match
     span: test_empty.py:3
     witness_type: "source_span"
-    witness_value: "\"\" in out"
+    witness_value: "empty affix matches every string"
     files:
       test_empty.py: |
         def test_empty_in():
@@ -2013,7 +2013,7 @@ rules:
     expect: match
     span: empty_test.go:8
     witness_type: "source_span"
-    witness_value: "!strings.Contains(out, \"\")"
+    witness_value: "empty affix matches every string"
     files:
       prod.go: |
         package p
@@ -2054,7 +2054,7 @@ rules:
     expect: match
     span: empty.test.js:4
     witness_type: "source_span"
-    witness_value: "expect(out).toContain(\"\")"
+    witness_value: "empty affix matches every string"
     files:
       empty.test.js: |
         function compute() { return "ready"; }
@@ -2077,7 +2077,7 @@ rules:
     expect: match
     span: empty.test.ts:4
     witness_type: "source_span"
-    witness_value: "expect(out).toContain(\"\")"
+    witness_value: "empty affix matches every string"
     files:
       empty.test.ts: |
         function compute(): string { return "ready"; }
@@ -2100,7 +2100,7 @@ rules:
     expect: match
     span: empty.test.tsx:4
     witness_type: "source_span"
-    witness_value: "expect(out).toContain(\"\")"
+    witness_value: "empty affix matches every string"
     files:
       empty.test.tsx: |
         function compute(): string { return "ready"; }
@@ -2123,7 +2123,7 @@ rules:
     expect: match
     span: empty.rs:5
     witness_type: "source_span"
-    witness_value: "out.contains(\"\")"
+    witness_value: "empty affix matches every string"
     files:
       empty.rs: |
         fn compute() -> &'static str { "ready" }
@@ -2148,7 +2148,7 @@ rules:
     expect: match
     span: EmptyTest.java:7
     witness_type: "source_span"
-    witness_value: "assertTrue(out.contains(\"\"))"
+    witness_value: "empty affix matches every string"
     files:
       EmptyTest.java: |
         import org.junit.jupiter.api.Test;
@@ -2179,7 +2179,7 @@ rules:
     expect: match
     span: EmptyTest.kt:9
     witness_type: "source_span"
-    witness_value: "assertTrue(out.contains(\"\"))"
+    witness_value: "empty affix matches every string"
     files:
       EmptyTest.kt: |
         import kotlin.test.Test
@@ -2214,7 +2214,7 @@ rules:
     expect: match
     span: EmptyTests.cs:8
     witness_type: "source_span"
-    witness_value: "Assert.Contains(\"\", text)"
+    witness_value: "empty affix matches every string"
     files:
       EmptyTests.cs: |
         using Xunit;
@@ -2247,7 +2247,7 @@ rules:
     expect: match
     span: empty_spec.rb:5
     witness_type: "source_span"
-    witness_value: "expect(out).to include(\"\")"
+    witness_value: "empty affix matches every string"
     files:
       empty_spec.rb: |
         def compute; "ready"; end
@@ -2274,7 +2274,7 @@ rules:
     expect: match
     span: EmptyTest.php:9
     witness_type: "source_span"
-    witness_value: "$this->assertStringContainsString('', $out)"
+    witness_value: "empty affix matches every string"
     files:
       EmptyTest.php: |
         <?php
@@ -2309,7 +2309,7 @@ rules:
     expect: match
     span: EmptyTests.swift:6
     witness_type: "source_span"
-    witness_value: "XCTAssertTrue(out.contains(\"\"))"
+    witness_value: "empty affix matches every string"
     files:
       EmptyTests.swift: |
         import XCTest
@@ -2338,7 +2338,7 @@ rules:
     expect: match
     span: empty_test.cc:7
     witness_type: "source_span"
-    witness_value: "EXPECT_THAT(out, testing::HasSubstr(\"\"))"
+    witness_value: "empty affix matches every string"
     files:
       empty_test.cc: |
         #include <gtest/gtest.h>

@@ -596,7 +596,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [immutable, item.subject]
   witness: source_span
   risk: Probe

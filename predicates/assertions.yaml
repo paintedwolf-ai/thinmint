@@ -107,7 +107,9 @@ predicates:
       - any:
         - fact: [check_operator, c, prefix]
         - fact: [check_operator, c, suffix]
-        - fact: [check_operator, c, contains]
+        - all:
+          - fact: [check_operator, c, contains]
+          - fact: [text, c.subject]
       - fact: [binary_operands, c]
       - fact: [text, c.expected]
       - fact: [empty_value, c.expected]

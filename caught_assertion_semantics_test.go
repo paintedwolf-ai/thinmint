@@ -901,8 +901,18 @@ class PhpRootCatchTest extends TestCase {
 `
 		repRoot := scanBundledForCaught(t, map[string]string{"PhpRootCatchTest.php": rootSrc})
 		requireSingleTest(t, "php/throwable_on_error", repRoot, false)
-		if !hasRule(repRoot, "T624") {
-			t.Errorf("PHP catch (\\Throwable) must catch \\Error and trigger T624, groups=%+v", repRoot.Groups)
+		if hasRule(repRoot, "T624") {
+			t.Errorf("explicit throw new \\Error alone must not trigger T624, groups=%+v", repRoot.Groups)
+		}
+		gtRoot := lowerSingle(t, "PhpRootCatchTest.php", rootSrc)
+		sawRoot := false
+		for _, p := range gtRoot.Paths {
+			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				sawRoot = true
+			}
+		}
+		if !sawRoot {
+			t.Errorf("PHP catch (\\Throwable) must catch \\Error and produce a successful caught path")
 		}
 	})
 
@@ -950,8 +960,8 @@ public class SystemCatchTests {
 `
 		repSys := scanBundledForCaught(t, map[string]string{"SystemCatchTests.cs": systemSrc})
 		requireSingleTest(t, "cs/system_exception_root", repSys, false)
-		if !hasRule(repSys, "T624") {
-			t.Errorf("C# using System; catch (Exception) must catch System.Exception and trigger T624, groups=%+v", repSys.Groups)
+		if hasRule(repSys, "T624") {
+			t.Errorf("explicit throw new System.Exception alone must not trigger T624, groups=%+v", repSys.Groups)
 		}
 		gtSys := lowerSingle(t, "SystemCatchTests.cs", systemSrc)
 		saw := false
@@ -1007,8 +1017,8 @@ class NamespacedRootThrowableTest extends TestCase {
 `
 		repRoot := scanBundledForCaught(t, map[string]string{"NamespacedRootThrowableTest.php": rootSrc})
 		requireSingleTest(t, "php/ns_root_throwable", repRoot, false)
-		if !hasRule(repRoot, "T624") {
-			t.Errorf("PHP namespace Demo; catch (\\Throwable) must catch \\Error and trigger T624, groups=%+v", repRoot.Groups)
+		if hasRule(repRoot, "T624") {
+			t.Errorf("explicit throw new \\Error alone must not trigger T624, groups=%+v", repRoot.Groups)
 		}
 		gtRoot := lowerSingle(t, "NamespacedRootThrowableTest.php", rootSrc)
 		saw := false

@@ -28,7 +28,7 @@ rules:
     where:
       all:
       - any:
-        - fact: [membership, item]
+        - fact: [check_operator, item, contains]
         - fact: [pattern, item]
       - fact: [tracked_read, item.subject]
   witness: source_span

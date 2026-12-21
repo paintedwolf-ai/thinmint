@@ -1617,7 +1617,7 @@ rules:
       as: item
       where:
         all:
-          - fact: [equality, item]
+          - fact: [check_operator, item, equal]
           - fact: [literal, item.subject]
           - fact: [literal, item.expected]
           - not:

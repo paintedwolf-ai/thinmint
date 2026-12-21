@@ -68,7 +68,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [pattern_message, item]
+      fact: [check_variant, item, pattern_message]
   witness: source_span
   risk: Probe
   advice: Probe

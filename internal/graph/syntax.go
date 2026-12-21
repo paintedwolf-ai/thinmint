@@ -26,23 +26,27 @@ type term struct {
 	kind, raw, name, receiver, typ, ctorType string
 	args                                     []term
 }
-type unit struct {
-	fingerprint       [32]byte
-	trailingMessages  bool
-	rebound           bool
-	goResults         []string
-	captured          map[string]term
-	projection        *readProjection
-	probe             *probe
+type unitTestingHandle struct {
 	testingParam      string
 	testingParamIndex int
 	variadic          bool
-	receiver          string
-	transfer          func() *transfer
-	helper            bool
-	testOnly          bool
-	returnsArray      bool
-	body              packed
+}
+
+type unit struct {
+	fingerprint      [32]byte
+	trailingMessages bool
+	rebound          bool
+	goResults        []string
+	captured         map[string]term
+	projection       *readProjection
+	probe            *probe
+	unitTestingHandle
+	receiver     string
+	transfer     func() *transfer
+	helper       bool
+	testOnly     bool
+	returnsArray bool
+	body         packed
 	Span
 	name, lang, scope, owner                                             string
 	params                                                               []string

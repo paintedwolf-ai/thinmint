@@ -219,7 +219,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return tr
 		case "accepts_empty_collection":
-			ans, res := a.acceptsEmptyCollection(v, other.(*graph.Value))
+			ans, res := acceptsEmptyCollection(a, v, other.(*graph.Value))
 			if res == query.True {
 				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
 			}
@@ -412,6 +412,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Unconditional)
 		case "exit_caught":
 			return truth(v.Caught)
+		case "exit_check":
+			chk := other.(*graph.Check)
+			return truth(v.Check != nil && v.Check == chk)
 		case "precedes_in_region":
 			chk := other.(*graph.Check)
 			if v.Region == nil || chk == nil {

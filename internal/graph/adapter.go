@@ -126,7 +126,6 @@ type adapter struct {
 	validateCheck         func(f *frame, e event) (reason string, invalid bool)
 	collectionCardinality func(v *Value) (cardinality, bool)
 	callCardinality       func(v *Value) (cardinality, bool)
-	targetPatching        bool
 }
 
 var (

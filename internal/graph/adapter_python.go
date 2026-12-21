@@ -507,8 +507,6 @@ func pythonAdapter() *adapter {
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == source
 		},
-
-		targetPatching: true,
 	}
 }
 

@@ -42,7 +42,7 @@ func Registry() query.Registry {
 			"Observation":           {"result": "Value", "checks": "[]Check", "others": "[]Check"},
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "observations": "[]Observation", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "values": "[]Value", "parameters": "[]Value", "pairs": "[]CheckPair"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
-			"Exit":                  {"region": "Region", "check": "Check"},
+			"Exit":                  {"region": "Region"},
 			"FlowEdge":              {"from": "Value", "to": "Value"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
@@ -92,7 +92,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "region_encloses", "Region", "Check")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
-	add(FactClassPrimitive, "precedes_in_region", "Exit", "Check")
+	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
@@ -232,6 +232,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("exit_kind", qEarly, "fatality", "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("unconditional_exit", qEarly, "fatality", "Control-flow exit executes unconditionally within its enclosing region.", "never")
 	doc("exit_caught", qEarly, "branches_and_loops", "Throw exit is intercepted by a matching exception handler region.", "never")
+	doc("exit_check", qEarly, "fatality", "Throw exit originated from the given assertion check.", "never")
 	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
 	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, or any path is unknown")
