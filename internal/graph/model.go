@@ -93,6 +93,20 @@ type Read struct {
 	At     Span
 	Source string
 }
+
+// IteratorKind classifies how an iterable value behaves when one of its
+// source iterables is empty. Emitted by adapters from parsed syntax and
+// binding certainty.
+type IteratorKind uint8
+
+const (
+	IteratorNone IteratorKind = iota
+	IteratorPreserving
+	IteratorShortest
+	IteratorStrictZip
+	IteratorUnknown
+)
+
 type Value struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
@@ -107,6 +121,8 @@ type Value struct {
 	textView       bool
 	epoch          int
 	iterationBound cardinality
+	IterKind       IteratorKind
+	IterSources    []*Value
 	Reads          []Read
 	Span
 	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string

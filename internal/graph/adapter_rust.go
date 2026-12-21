@@ -73,12 +73,16 @@ func rustAdapter() *adapter {
 		moduleHooks: moduleHooks{
 
 			indexModule: func(_ *Index, s source, root *node, m *module) {
-				s.rustScopes(root, m)
+				rustScopes(s, root, m)
 				m.rustMacros = s.rustWrappers(root)
 			},
 
 			initBuilder: func(b *builder, root *node) {
 				b.wrappers = b.rustWrappers(root)
+			},
+
+			enrichUnit: func(b *builder, u *unit, n, _ *node) {
+				u.testOnly = rustInCfgTest(b.source, n)
 			},
 
 			declHead: func(_ source, n *node) int {
@@ -323,6 +327,110 @@ func rustAdapter() *adapter {
 			},
 		},
 	}
+}
+
+func rustInCfgTest(s source, n *node) bool {
+	for cur := n; cur != nil; cur = cur.Parent() {
+		for p := cur.PrevNamedSibling(); p != nil; p = p.PrevNamedSibling() {
+			switch kind(p) {
+			case "attribute_item":
+				if isCfgTestAttrNode(s, p) {
+					return true
+				}
+			case "line_comment", "block_comment":
+				continue
+			default:
+				p = nil
+			}
+			if p == nil {
+				break
+			}
+		}
+		var container *node
+		switch kind(cur) {
+		case "mod_item":
+			container = field(cur, "body")
+		case "source_file":
+			container = cur
+		}
+		if container != nil {
+			for _, child := range children(container) {
+				if kind(child) == "inner_attribute_item" && isCfgTestAttrNode(s, child) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func rustTokenTreeSegments(s source, tree *node) ([][]*node, bool) {
+	if kind(tree) != "token_tree" {
+		return nil, false
+	}
+	n := tree.ChildCount()
+	if n < 2 || s.text(tree.Child(0)) != "(" || s.text(tree.Child(n-1)) != ")" {
+		return nil, false
+	}
+	var segs [][]*node
+	var cur []*node
+	for i := uint(1); i < n-1; i++ {
+		ch := tree.Child(i)
+		switch kind(ch) {
+		case "line_comment", "block_comment":
+			continue
+		}
+		if !ch.IsNamed() && s.text(ch) == "," {
+			segs = append(segs, cur)
+			cur = nil
+			continue
+		}
+		cur = append(cur, ch)
+	}
+	if len(cur) > 0 {
+		segs = append(segs, cur)
+	}
+	return segs, true
+}
+
+func isCfgTestAttrNode(s source, item *node) bool {
+	if item == nil {
+		return false
+	}
+	var attr *node
+	for _, ch := range children(item) {
+		if kind(ch) == "attribute" {
+			attr = ch
+			break
+		}
+	}
+	if attr == nil {
+		return false
+	}
+	path := attr.NamedChild(0)
+	if kind(path) != "identifier" || s.text(path) != "cfg" {
+		return false
+	}
+	segs, ok := rustTokenTreeSegments(s, field(attr, "arguments"))
+	if !ok || len(segs) != 1 {
+		return false
+	}
+	seg := segs[0]
+	if len(seg) == 1 && kind(seg[0]) == "identifier" && s.text(seg[0]) == "test" {
+		return true
+	}
+	if len(seg) == 2 && kind(seg[0]) == "identifier" && s.text(seg[0]) == "all" {
+		innerSegs, ok := rustTokenTreeSegments(s, seg[1])
+		if !ok {
+			return false
+		}
+		for _, part := range innerSegs {
+			if len(part) == 1 && kind(part[0]) == "identifier" && s.text(part[0]) == "test" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func rustShadowsPrelude(s source, n *node, name string) bool {

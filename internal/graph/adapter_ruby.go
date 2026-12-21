@@ -74,7 +74,20 @@ func rubyAdapter() *adapter {
 					}
 				}
 			}
-			return nil
+			var found *unit
+			for _, ref := range p.files[caller.Path].imports {
+				targetPath, ok := strings.CutSuffix(ref, "\x00*")
+				if !ok {
+					continue
+				}
+				if u := p.defs[targetPath+"\x00"+name]; u != nil {
+					if found != nil && found != u {
+						return nil
+					}
+					found = u
+				}
+			}
+			return found
 		},
 
 		sizeOf: func(v *Value) *Value {
