@@ -567,7 +567,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					r.cut(g, "revision slice limit")
 				}
 			}
-		} else if old != nil {
+		} else if old != nil && g.AmbiguousBase {
 			g.Reasons = append(g.Reasons, "unpaired declaration")
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
