@@ -186,6 +186,13 @@ func TestTF11UnsettledChecks(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "go escaped WaitGroup pointer wait abstains on T629",
+			files: map[string]string{
+				"u_test.go": "package p\nimport (\"sync\"; \"testing\")\nfunc TestGoEscapedWG(t *testing.T) {\n\tvar wg sync.WaitGroup\n\tp := &wg\n\twg.Add(1)\n\tgo func() {\n\t\tdefer wg.Done()\n\t\tif work() != 1 {\n\t\t\tt.Errorf(\"bad\")\n\t\t}\n\t}()\n\tp.Wait()\n}\n",
+			},
+			want: false,
+		},
+		{
 			name: "ts earlier sync thenable is not detached by later Promise.resolve rebind",
 			files: map[string]string{
 				"u.test.ts": "test('sync then rebind', () => {\n  let p: any = { then(cb: (v: number) => void) { cb(1); } };\n  p.then((x: number) => { expect(x).toBe(1); });\n  p = Promise.resolve(2);\n});\n",

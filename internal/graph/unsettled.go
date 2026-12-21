@@ -10,27 +10,29 @@ import (
 type goSyncBinding struct {
 	kind   string // "waitgroup" or "chan"
 	id     int
-	declID uintptr // AST node ID of declaring identifier for chan use audit
+	declID uintptr // AST node ID of declaring identifier for sync use audit
 	added  bool    // for waitgroup: wg.Add(k>0) observed before goroutine launch
 }
 
-type goChanUseInfo struct {
+type goSyncUseInfo struct {
+	kind    string // "waitgroup" or "chan"
 	signals int
 	unknown bool
 }
 
-const goChanAuditNodeLimit = 4096
+const goSyncAuditNodeLimit = 4096
 
-// goAuditChanUses performs one bounded lexical pass over a Go test body to
-// verify that each channel binding appears only in the closed set of supported
-// uses (its own declaration, direct send, direct close, direct receive). Any
-// other reference (aliasing, call argument, composite element, etc.) or budget
-// exhaustion marks that channel binding explicitly unknown.
-func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool) {
+// goAuditSyncUses performs one bounded lexical pass over a Go test body to
+// verify that each channel and WaitGroup binding appears only in the closed set
+// of supported uses (declaration, direct send/close/receive for channels;
+// declaration and direct Add/Done/Wait calls for WaitGroups). Any other
+// reference (aliasing, &wg, call argument, composite element, etc.) or budget
+// exhaustion marks that binding explicitly unknown.
+func (b *builder) goAuditSyncUses(body *node) (map[uintptr]*goSyncUseInfo, bool) {
 	if body == nil {
 		return nil, false
 	}
-	infos := map[uintptr]*goChanUseInfo{}
+	infos := map[uintptr]*goSyncUseInfo{}
 	visited := 0
 	exceeded := false
 
@@ -48,7 +50,7 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 			return
 		}
 		visited++
-		if visited > goChanAuditNodeLimit {
+		if visited > goSyncAuditNodeLimit {
 			exceeded = true
 			return
 		}
@@ -87,9 +89,9 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 				if name == "close" {
 					closeShadowed = true
 				}
-				if syncKind == "chan" {
+				if syncKind == "chan" || syncKind == "waitgroup" {
 					id := c.Id()
-					infos[id] = &goChanUseInfo{}
+					infos[id] = &goSyncUseInfo{kind: syncKind}
 					scope[name] = id
 				} else {
 					delete(scope, name)
@@ -110,13 +112,15 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 				if name == "close" {
 					closeShadowed = true
 				}
-				if i < len(rhs) && b.goExprSyncKind(rhs[i]) == "chan" {
-					id := l.Id()
-					infos[id] = &goChanUseInfo{}
-					scope[name] = id
-				} else {
-					delete(scope, name)
+				if i < len(rhs) {
+					if sk := b.goExprSyncKind(rhs[i]); sk == "chan" || sk == "waitgroup" {
+						id := l.Id()
+						infos[id] = &goSyncUseInfo{kind: sk}
+						scope[name] = id
+						continue
+					}
 				}
+				delete(scope, name)
 			}
 			return
 		case "assignment_statement":
@@ -140,8 +144,10 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 		case "send_statement":
 			ch := field(n, "channel")
 			if kind(ch) == "identifier" {
-				if id, ok := scope[b.text(ch)]; ok {
+				if id, ok := scope[b.text(ch)]; ok && infos[id].kind == "chan" {
 					infos[id].signals++
+				} else if ok {
+					infos[id].unknown = true
 				}
 			} else {
 				walk(ch, scope, closeShadowed)
@@ -155,7 +161,10 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 					operand = n.NamedChild(0)
 				}
 				if kind(operand) == "identifier" {
-					if _, ok := scope[b.text(operand)]; ok {
+					if id, ok := scope[b.text(operand)]; ok {
+						if infos[id].kind != "chan" {
+							infos[id].unknown = true
+						}
 						return
 					}
 				}
@@ -164,11 +173,22 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 			}
 		case "call_expression":
 			fn := field(n, "function")
-			args := children(field(n, "arguments"))
+			argsNode := field(n, "arguments")
+			args := children(argsNode)
 			if kind(fn) == "identifier" && b.text(fn) == "close" && !closeShadowed && len(args) == 1 && kind(args[0]) == "identifier" {
-				if id, ok := scope[b.text(args[0])]; ok {
+				if id, ok := scope[b.text(args[0])]; ok && infos[id].kind == "chan" {
 					infos[id].signals++
 					return
+				}
+			}
+			if kind(fn) == "selector_expression" {
+				op := field(fn, "operand")
+				sel := b.text(field(fn, "field"))
+				if kind(op) == "identifier" && (sel == "Add" || sel == "Done" || sel == "Wait") {
+					if id, ok := scope[b.text(op)]; ok && infos[id].kind == "waitgroup" {
+						walk(argsNode, scope, closeShadowed)
+						return
+					}
 				}
 			}
 		case "selector_expression":
@@ -178,7 +198,7 @@ func (b *builder) goAuditChanUses(body *node) (map[uintptr]*goChanUseInfo, bool)
 		case "identifier":
 			if id, ok := scope[b.text(n)]; ok {
 				// Any identifier reference reaching here is outside the closed set
-				// of supported channel uses (e.g., aliasing, call argument, composite).
+				// of supported uses (e.g., aliasing, &wg, call argument, composite).
 				infos[id].unknown = true
 			}
 			return
@@ -551,6 +571,10 @@ func (b *builder) goWaitSettleKeys(n *node) []string {
 		return nil
 	}
 	if bind, ok := b.goSyncScope[b.text(op)]; ok && bind.kind == "waitgroup" {
+		info := b.goSyncInfo[bind.declID]
+		if info == nil || info.unknown {
+			return nil
+		}
 		return []string{fmt.Sprintf("waitgroup:%d", bind.id)}
 	}
 	return nil
@@ -568,7 +592,7 @@ func (b *builder) goReceiveSettleKeys(n *node) []string {
 		return nil
 	}
 	if bind, ok := b.goSyncScope[b.text(operand)]; ok && bind.kind == "chan" {
-		info := b.goChanInfo[bind.declID]
+		info := b.goSyncInfo[bind.declID]
 		if info == nil || info.unknown || info.signals != 1 {
 			return nil
 		}
@@ -617,7 +641,7 @@ func (b *builder) goStatementSignal(stmt *node, shadowed map[string]bool) (strin
 		if !ok || bind.kind != "chan" {
 			return "", false
 		}
-		info := b.goChanInfo[bind.declID]
+		info := b.goSyncInfo[bind.declID]
 		if info == nil || info.unknown {
 			return "", true
 		}
@@ -638,8 +662,14 @@ func (b *builder) goStatementSignal(stmt *node, shadowed map[string]bool) (strin
 			if kind(op) == "identifier" && b.text(field(fn, "field")) == "Done" && len(args) == 0 {
 				name := b.text(op)
 				if !shadowed[name] {
-					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "waitgroup" && bind.added {
-						return fmt.Sprintf("waitgroup:%d", bind.id), false
+					if bind, ok := b.goSyncScope[name]; ok && bind.kind == "waitgroup" {
+						info := b.goSyncInfo[bind.declID]
+						if info == nil || info.unknown {
+							return "", true
+						}
+						if bind.added {
+							return fmt.Sprintf("waitgroup:%d", bind.id), false
+						}
 					}
 				}
 			}
@@ -679,7 +709,7 @@ func (b *builder) goUnsettledGo(n *node, sub func(*node) []event) ([]event, bool
 	}
 
 	var deferKeys []string
-	deferUnknown := b.goChanAuditExceeded
+	deferUnknown := b.goSyncAuditExceeded
 	directSignal := make([]string, len(stmts))
 	directUnknown := make([]bool, len(stmts))
 	for i, stmt := range stmts {

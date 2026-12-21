@@ -337,6 +337,19 @@ func TestAliasedChannelPreloadedAbstains(t *testing.T) {
 	}()
 	<-ch
 }
+
+func TestWaitGroupEscapeAbstains(t *testing.T) {
+	var wg sync.WaitGroup
+	p := &wg
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if f(1) != 3 {
+			t.Errorf("escaped wg")
+		}
+	}()
+	p.Wait()
+}
 `,
 	})
 	goByName := map[string]*Test{}
@@ -376,6 +389,7 @@ func TestAliasedChannelPreloadedAbstains(t *testing.T) {
 	for _, name := range []string{
 		"TestAliasedChannelJoinAbstains",
 		"TestAliasedChannelPreloadedAbstains",
+		"TestWaitGroupEscapeAbstains",
 	} {
 		u := goByName[name]
 		if u == nil || len(u.Checks) != 1 || u.IsUnsettled(u.Checks[0]) {
