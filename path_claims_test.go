@@ -219,13 +219,13 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "cpp broad catch ellipsis",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (...) {} }\n",
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
 			want: true,
 		},
 		{
 			name: "cpp narrow runtime_error",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (const std::runtime_error& e) {} }\n",
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (const std::runtime_error& e) {} }\n",
 			want: false,
 		},
 		{

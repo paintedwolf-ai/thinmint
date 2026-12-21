@@ -111,18 +111,24 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if !r.Construct {
 					r.Checks = append(r.Checks, i.check)
 				}
-				if i.throws {
-					if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
-						if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
+				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
+					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
+						if i.throws {
 							r.exit = "throw"
 							r.Exits = append(r.Exits, &Exit{Kind: "throw", Span: i.at})
+						} else {
+							r.failed = true
+							r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
+							if i.check.Fatal {
+								r.exit = "fail"
+							}
 						}
-					} else if catch {
-						if failed, ok := w.fork(r); ok {
-							failed.exit = "throw"
-							failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
-							next = append(next, failed)
-						}
+					}
+				} else if catch && i.throws {
+					if failed, ok := w.fork(r); ok {
+						failed.exit = "throw"
+						failed.Exits = append(failed.Exits, &Exit{Kind: "throw", Span: i.at})
+						next = append(next, failed)
 					}
 				}
 			case "return", "fail", "skip", "throw", "break", "continue":

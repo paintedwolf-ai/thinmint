@@ -144,11 +144,15 @@ names:
 func TestFailureModeContractAndValidation(t *testing.T) {
 	b := Builtin()
 	// Grounded recording-only vs throwing checks across built-in tables.
-	if _, _, e, ok := b.Name("cpp", Global, "", "EXPECT_EQ"); !ok || e.FailureMode != FailureRecord {
-		t.Fatalf("gtest EXPECT_EQ: got ok=%v mode=%q, want %q", ok, e.FailureMode, FailureRecord)
-	}
-	if _, _, e, ok := b.Name("cpp", Global, "", "ASSERT_EQ"); !ok || e.FailureMode != FailureRecord {
-		t.Fatalf("gtest ASSERT_EQ: got ok=%v mode=%q, want %q", ok, e.FailureMode, FailureRecord)
+	if tab, _, ok := b.Bound("cpp", Import, "gtest/gtest.h"); !ok {
+		t.Fatal("gtest table not bound")
+	} else {
+		if e := tab.Names["EXPECT_EQ"]; e.FailureMode != FailureRecord {
+			t.Fatalf("gtest EXPECT_EQ mode=%q, want %q", e.FailureMode, FailureRecord)
+		}
+		if e := tab.Names["ASSERT_EQ"]; e.FailureMode != FailureRecord {
+			t.Fatalf("gtest ASSERT_EQ mode=%q, want %q", e.FailureMode, FailureRecord)
+		}
 	}
 	if tab, _, ok := b.Bound("swift", Import, "XCTest"); !ok {
 		t.Fatal("xctest table not bound")

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
@@ -289,4 +290,198 @@ TEST(HandlerConsumer, RecordingCheckInTry) {
 			t.Errorf("recording check inside try must clear both T624 and T628, groups=%+v", rep.Groups)
 		}
 	})
+}
+
+func TestRecordingOnlyFailedAssertionNotSuccessfulPath(t *testing.T) {
+	// A recording-only failed constant assertion (EXPECT_TRUE(false), ASSERT_TRUE(false),
+	// XCTAssertTrue(false), #expect(false)) must NOT become a successful path merely
+	// because it does not throw, and must NOT be intercepted by catch/do-catch.
+	cases := []struct {
+		name string
+		path string
+		src  string
+	}{
+		{
+			name: "gtest_expect_true_false",
+			path: "expect_false_test.cpp",
+			src: `#include <gtest/gtest.h>
+TEST(RecordingFail, ExpectFalse) {
+    try {
+        EXPECT_TRUE(false);
+    } catch (...) {
+    }
+}
+`,
+		},
+		{
+			name: "gtest_assert_true_false",
+			path: "assert_false_test.cpp",
+			src: `#include <gtest/gtest.h>
+TEST(RecordingFail, AssertFalse) {
+    try {
+        ASSERT_TRUE(false);
+    } catch (...) {
+    }
+}
+`,
+		},
+		{
+			name: "xctest_assert_true_false",
+			path: "XCTestFalseTests.swift",
+			src: `import XCTest
+final class XCTestFalseTests: XCTestCase {
+    func testFalse() {
+        do {
+            XCTAssertTrue(false)
+        } catch {
+        }
+    }
+}
+`,
+		},
+		{
+			name: "swift_testing_expect_false",
+			path: "SwiftTestingFalseTests.swift",
+			src: `import Testing
+@Test func expectFalse() {
+    do {
+        #expect(false)
+    } catch {
+    }
+}
+`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{tc.path: tc.src})
+			requireSingleTest(t, tc.name, rep, true)
+			if hasRule(rep, "T624") {
+				t.Errorf("%s: recording-only failed assertion must not trigger T624, groups=%+v", tc.name, rep.Groups)
+			}
+			idx := &graph.Index{Frameworks: frameworks.Builtin()}
+			if err := idx.Add(tc.path, []byte(tc.src)); err != nil {
+				t.Fatal(err)
+			}
+			tests := idx.Lowerer(map[string]bool{tc.path: true})(tc.path)
+			if len(tests) != 1 || len(tests[0].Paths) == 0 {
+				t.Fatalf("%s: expected 1 test with >=1 path, got %d tests", tc.name, len(tests))
+			}
+			for _, p := range tests[0].Paths {
+				if tests[0].IsPathSuccessful(p) {
+					t.Errorf("%s: recording-only failed assertion produced a successful path: %+v", tc.name, p.Exits)
+				}
+				if p.HasCaughtFailure() {
+					t.Errorf("%s: recording-only failed assertion must not produce a caught failure", tc.name)
+				}
+			}
+		})
+	}
+}
+
+func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
+	// 1. Explicit matching vs mismatching non-assertion throws preserve narrow-handler uncertainty.
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "explicit_matching_narrow_value_error",
+			src: `def test_matching_narrow():
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        pass
+`,
+		},
+		{
+			name: "explicit_mismatching_narrow_key_error",
+			src: `def test_mismatching_narrow():
+    try:
+        raise ValueError("boom")
+    except KeyError:
+        pass
+`,
+		},
+		{
+			name: "nested_inner_mismatch_outer_match_preserves_unknown",
+			src: `def test_nested_narrow_then_broad():
+    try:
+        try:
+            assert False
+        except ValueError:
+            pass
+    except AssertionError:
+        pass
+`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{"test_nested.py": tc.src})
+			d := requireSingleTest(t, tc.name, rep, false)
+			if hasRule(rep, "T624") {
+				t.Errorf("%s: narrow handler must stay unknown and not claim T624, groups=%+v", tc.name, rep.Groups)
+			}
+			if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
+				t.Errorf("%s: expected narrow exception handler unknown, got Unresolved=%v causes=%+v", tc.name, d.Unresolved, d.Causes)
+			}
+		})
+	}
+
+	// 2. Nested broad handlers: inner rethrow caught by outer swallow -> T624;
+	// inner swallow before outer rethrow -> T624; both rethrow -> clears T624.
+	for _, tc := range []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{
+			name: "nested_inner_rethrow_outer_swallow",
+			src: `def test_inner_rethrow_outer_swallow():
+    try:
+        try:
+            assert False
+        except AssertionError:
+            raise
+    except Exception:
+        pass
+`,
+			want: true,
+		},
+		{
+			name: "nested_inner_swallow_outer_rethrow",
+			src: `def test_inner_swallow_outer_rethrow():
+    try:
+        try:
+            assert False
+        except AssertionError:
+            pass
+    except Exception:
+        raise
+`,
+			want: true,
+		},
+		{
+			name: "nested_both_rethrow_clears",
+			src: `def test_both_rethrow():
+    try:
+        try:
+            assert False
+        except AssertionError:
+            raise
+    except Exception:
+        raise
+`,
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{"test_nested_broad.py": tc.src})
+			requireSingleTest(t, tc.name, rep, true)
+			if got := hasRule(rep, "T624"); got != tc.want {
+				t.Errorf("%s: T624=%v, want %v (groups=%+v)", tc.name, got, tc.want, rep.Groups)
+			}
+		})
+	}
 }
