@@ -200,6 +200,10 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 			continue
 		}
 		stepArgs := phpCallArgs(step)
+		if name == "not" && len(stepArgs) == 0 {
+			neg = !neg
+			continue
+		}
 		if name == "each" {
 			add(event{
 				op:   "check",
