@@ -16,15 +16,6 @@ predicates:
             - not:
                 fact: [literal, b]
             - fact: [same, a.origin, b.origin]
-            - exists:
-                from: a.origin.results
-                as: only
-                where:
-                  every:
-                    from: a.origin.results
-                    as: r
-                    where:
-                      fact: [same, r, only]
 
   - name: value.observes
     params: [{check: Check}, {value: Value}]

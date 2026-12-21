@@ -1490,7 +1490,7 @@ rules:
             assert_eq!(compute(), 2);
         }
 - id: T406
-  title: Shared result binding
+  title: Identical alias comparison
   scope: test
   severity: medium
   claim: cannot_fail
@@ -1500,13 +1500,13 @@ rules:
     where:
       all:
       - fact: [equality, item]
-      - call: [value.same_origin, item.subject, item.expected]
+      - fact: [same, item.subject, item.expected]
       - call: [value.reflexive, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span
-  risk: The values share a producer.
-  advice: Check whether the aliases diverge.
+  risk: Both operands refer to the same value binding.
+  advice: Compare the result against an independent expected value.
   examples:
   - name: py_match
     surface: py
