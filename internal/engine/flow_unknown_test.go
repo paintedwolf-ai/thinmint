@@ -577,6 +577,7 @@ func TestPHPClosureCaptureSemantics(t *testing.T) {
 	cases := []struct {
 		name               string
 		src                string
+		wantChecks         int
 		wantCapturedAssign bool
 		wantReachSubject   bool
 	}{
@@ -587,11 +588,13 @@ use PHPUnit\Framework\TestCase;
 final class T extends TestCase {
     public function testCase(): void {
         $x = 0;
-        $runner->run(function () { $x++; });
+        $fn = function () { $x++; };
+        $fn();
         $this->assertEquals(0, $x);
     }
 }
 `,
+			wantChecks:         1,
 			wantCapturedAssign: false,
 			wantReachSubject:   false,
 		},
@@ -602,11 +605,13 @@ use PHPUnit\Framework\TestCase;
 final class T extends TestCase {
     public function testCase(): void {
         $x = 0;
-        $runner->run(function () use ($x) { $x++; });
+        $fn = function () use ($x) { $x++; };
+        $fn();
         $this->assertEquals(0, $x);
     }
 }
 `,
+			wantChecks:         1,
 			wantCapturedAssign: false,
 			wantReachSubject:   false,
 		},
@@ -617,11 +622,13 @@ use PHPUnit\Framework\TestCase;
 final class T extends TestCase {
     public function testCase(): void {
         $x = 0;
-        $runner->run(function () use (&$x) { $x++; });
+        $fn = function () use (&$x) { $x++; };
+        $fn();
         $this->assertEquals(0, $x);
     }
 }
 `,
+			wantChecks:         1,
 			wantCapturedAssign: true,
 			wantReachSubject:   true,
 		},
@@ -634,11 +641,12 @@ final class T extends TestCase {
         $box = makeBox();
         $fn = function () use ($box) { $box->count++; };
         $this->assertEquals(0, $box->count);
-        $runner->run($fn);
+        $fn();
         $this->assertEquals(0, $box->count);
     }
 }
 `,
+			wantChecks:         2,
 			wantCapturedAssign: true,
 			wantReachSubject:   true,
 		},
@@ -651,11 +659,12 @@ final class T extends TestCase {
         $box = makeBox();
         $fn = function () use ($box) { return $box->count; };
         $this->assertEquals(0, $box->count);
-        $runner->run($fn);
+        $fn();
         $this->assertEquals(0, $box->count);
     }
 }
 `,
+			wantChecks:         2,
 			wantCapturedAssign: false,
 			wantReachSubject:   false,
 		},
@@ -668,14 +677,15 @@ final class T extends TestCase {
         $box = makeBox();
         $outer = function () use ($box) {
             $inner = function () use (&$box) { $box->count++; };
-            $runner->run($inner);
+            $inner();
         };
         $this->assertEquals(0, $box->count);
-        $runner->run($outer);
+        $outer();
         $this->assertEquals(0, $box->count);
     }
 }
 `,
+			wantChecks:         2,
 			wantCapturedAssign: true,
 			wantReachSubject:   true,
 		},
@@ -684,8 +694,13 @@ final class T extends TestCase {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, test := traceTest(t, tc.name+"Test.php", tc.src)
-			if len(test.Checks) == 0 || len(test.Checks[0].Operands) < 2 {
-				t.Fatalf("expected at least 1 check with 2 operands, got %d", len(test.Checks))
+			if len(test.Checks) != tc.wantChecks {
+				t.Fatalf("expected %d checks, got %d", tc.wantChecks, len(test.Checks))
+			}
+			for i, c := range test.Checks {
+				if len(c.Operands) < 2 {
+					t.Fatalf("check[%d] expected at least 2 operands, got %d", i, len(c.Operands))
+				}
 			}
 			gotCap := hasCapturedAssign(test)
 			if gotCap != tc.wantCapturedAssign {
