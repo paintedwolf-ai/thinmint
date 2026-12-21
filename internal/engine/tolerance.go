@@ -181,7 +181,7 @@ func normalizedEquality(t *graph.Test, c *graph.Check) query.Truth {
 	if inner == nil {
 		return query.False
 	}
-	if inner.Unknown || (inner.Origin != nil && inner.Origin.Unknown) {
+	if inner.Unknown || (inner.Origin != nil && inner.Origin.Target == "" && inner.Origin.Unknown) {
 		return query.Unknown
 	}
 	if inner.Origin == nil || !inner.Origin.Production {
