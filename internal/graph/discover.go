@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
 var (
@@ -76,6 +78,8 @@ type builder struct {
 	inKnownSetupHook  bool
 	inExpectedFailure bool
 	usedLocals        map[string]bool
+	goSync            *settlement.GoSyncTracker
+	webPromises       *settlement.WebPromiseTracker
 }
 
 func (s source) discover(root *node) []unit {
@@ -172,6 +176,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.usedLocals = b.usedLocalNames(body)
 	} else {
 		b.usedLocals = nil
+	}
+	var prevGoSync settlement.GoSyncUnitScope
+	if b.goSync != nil {
+		if test {
+			prevGoSync = b.goSync.EnterUnit(body)
+		} else {
+			prevGoSync = b.goSync.EnterUnit(nil)
+		}
+	}
+	var prevWebProm settlement.WebPromiseScope
+	if b.webPromises != nil {
+		prevWebProm = b.webPromises.EnterUnit(test)
 	}
 	if test {
 		fn := field(n, "function")
@@ -300,6 +316,12 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.unknown = true
 	}
 	b.shadow, b.pyAssigned, b.usedLocals, b.count = prev, prevAssigned, prevUsed, count
+	if b.goSync != nil {
+		b.goSync.LeaveUnit(prevGoSync)
+	}
+	if b.webPromises != nil {
+		b.webPromises.LeaveUnit(prevWebProm)
+	}
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

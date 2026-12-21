@@ -706,8 +706,8 @@ func (f *frame) run(events []event) {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
 		}
-		if isGoSettleEvent(e) {
-			settleDetachedSteps(f.steps, "goroutine")
+		if e.op != "region" && len(e.settleKeys) > 0 {
+			settleDetachedSteps(f.steps, "goroutine", e.settleKeys)
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -893,7 +893,7 @@ func (f *frame) run(events []event) {
 			}
 		case "region":
 			child := f.branch(e.body, nil, "", nil)
-			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps})
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)
@@ -969,20 +969,52 @@ func (f *frame) recordIdleChecks(events []event) {
 	}
 }
 
-func settleDetachedSteps(steps []instruction, variant string) {
+func countMatchingUnsettled(steps []instruction, variant, key string) int {
+	n := 0
 	for i := range steps {
-		if steps[i].op == "detached" && steps[i].expr == variant {
+		if steps[i].op == "detached" && steps[i].expr == variant && !steps[i].settled && slices.Contains(steps[i].settleKeys, key) {
+			n++
+		}
+		if len(steps[i].body) > 0 {
+			n += countMatchingUnsettled(steps[i].body, variant, key)
+		}
+		if len(steps[i].other) > 0 {
+			n += countMatchingUnsettled(steps[i].other, variant, key)
+		}
+		if len(steps[i].cleanup) > 0 {
+			n += countMatchingUnsettled(steps[i].cleanup, variant, key)
+		}
+	}
+	return n
+}
+
+func settleDetachedKey(steps []instruction, variant, key string) {
+	for i := range steps {
+		if steps[i].op == "detached" && steps[i].expr == variant && slices.Contains(steps[i].settleKeys, key) {
 			steps[i].settled = true
 		}
 		if len(steps[i].body) > 0 {
-			settleDetachedSteps(steps[i].body, variant)
+			settleDetachedKey(steps[i].body, variant, key)
 		}
 		if len(steps[i].other) > 0 {
-			settleDetachedSteps(steps[i].other, variant)
+			settleDetachedKey(steps[i].other, variant, key)
 		}
 		if len(steps[i].cleanup) > 0 {
-			settleDetachedSteps(steps[i].cleanup, variant)
+			settleDetachedKey(steps[i].cleanup, variant, key)
 		}
+	}
+}
+
+func settleDetachedSteps(steps []instruction, variant string, keys []string) {
+	for _, key := range keys {
+		if strings.HasPrefix(key, "chan:") {
+			// A single channel receive can only settle one unambiguous producer.
+			if countMatchingUnsettled(steps, variant, key) == 1 {
+				settleDetachedKey(steps, variant, key)
+			}
+			continue
+		}
+		settleDetachedKey(steps, variant, key)
 	}
 }
 

@@ -42,15 +42,16 @@ type Test struct {
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
-	Variant    string
-	Settled    bool
-	Parent     *Region
-	Span       Span
-	Order      int
-	Checks     []*Check
-	Operations []*Operation
-	Exits      []*Exit
+	Kind           string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant        string
+	Settled        bool
+	SettledUnknown bool
+	Parent         *Region
+	Span           Span
+	Order          int
+	Checks         []*Check
+	Operations     []*Operation
+	Exits          []*Exit
 }
 
 // Exit is a control transfer leaving a region.
@@ -240,7 +241,7 @@ func (t *Test) IsUnsettled(c *Check) bool {
 		return false
 	}
 	for _, r := range t.Regions {
-		if r.Kind == "detached" && !r.Settled && t.RegionEncloses(r, c) {
+		if r.Kind == "detached" && !r.Settled && !r.SettledUnknown && t.RegionEncloses(r, c) {
 			return true
 		}
 	}

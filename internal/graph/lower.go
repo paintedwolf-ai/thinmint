@@ -7,7 +7,17 @@ import (
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
+
+func hasAnyCheckEvent(events []event) bool {
+	for _, e := range events {
+		if e.op == "check" || hasAnyCheckEvent(e.body) || hasAnyCheckEvent(e.other) || hasAnyCheckEvent(e.cleanup) {
+			return true
+		}
+	}
+	return false
+}
 
 func unpack(n *node) []*node {
 	if n == nil {
@@ -75,6 +85,14 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
+		var savedGoSync settlement.GoSyncBlockScope
+		if b.goSync != nil && kind(n) == "block" && depth > 0 {
+			savedGoSync = b.goSync.EnterBlock()
+		}
+		var savedWebProm settlement.WebPromiseScope
+		if b.webPromises != nil && kind(n) == "statement_block" && depth > 0 {
+			savedWebProm = b.webPromises.EnterBlock()
+		}
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -101,11 +119,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 			events = append(events, sub(c)...)
 		}
+		if savedGoSync.Active {
+			b.goSync.LeaveBlock(savedGoSync)
+		}
+		if savedWebProm.Active {
+			b.webPromises.LeaveBlock(savedWebProm)
+		}
 		return events
 	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "init_declarator", "var_spec", "let_declaration", "property_declaration", "augmented_assignment", "augmented_assignment_expression", "operator_assignment":
+		if b.goSync.Active() {
+			b.goSync.TrackDecl(n)
+			if keys := b.goSync.SettleKeysFromDecl(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
+		if b.webPromises.Active() {
+			b.webPromises.TrackDecl(u.params, b.shadow, n)
+		}
 		if kind(n) == "property_declaration" && b.lang == "kt" {
 			var lhs, rhs *node
 			for _, c := range children(n) {
@@ -696,8 +729,24 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(check)
 				return events
 			}
-			if ev, ok := b.webUnsettledThen(u, n, sub); ok {
-				return ev
+			if b.webPromises != nil {
+				if cbs := b.webPromises.UnsettledThenCallbacks(u.test, u.params, b.shadow, n); len(cbs) > 0 {
+					var out []event
+					for _, cb := range cbs {
+						if lowered := sub(cb.Body); len(lowered) > 0 {
+							out = append(out, event{
+								op:      "region",
+								expr:    "detached",
+								variant: "promise_callback",
+								at:      b.span(cb.Arg),
+								body:    lowered,
+							})
+						}
+					}
+					if len(out) > 0 {
+						return out
+					}
+				}
 			}
 			if check, ok := b.tapeCall(n); ok {
 				add(check)
@@ -717,6 +766,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
+		if b.goSync.Active() {
+			b.goSync.TrackWaitGroupAdd(n)
+			if keys := b.goSync.WaitSettleKeys(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
 		if b.adapter.importedCall != nil {
 			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
 				for _, ev := range evs {
@@ -845,8 +900,23 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "go_statement":
-		if ev, ok := b.goUnsettledGo(n, sub); ok {
-			return ev
+		if b.goSync != nil {
+			if ev, ok := settlement.LowerGoStatement(b.goSync, n, func(stmt *node) ([]event, bool) {
+				lowered := sub(stmt)
+				return lowered, hasAnyCheckEvent(lowered)
+			}, func(body []event, keys []string, unknown bool) event {
+				return event{
+					op:             "region",
+					expr:           "detached",
+					variant:        "goroutine",
+					at:             b.span(n),
+					body:           body,
+					settleKeys:     keys,
+					settledUnknown: unknown,
+				}
+			}); ok {
+				return ev
+			}
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
@@ -854,8 +924,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "unary_expression":
-		if b.lang == "go" && strings.HasPrefix(strings.TrimSpace(b.text(n)), "<-") {
-			return []event{{op: "eval", at: at, args: []term{b.term(n, 0)}}}
+		if b.goSync != nil && settlement.IsGoReceiveExpr(b.data, n) {
+			ev := event{op: "eval", at: at, args: []term{b.term(n, 0)}}
+			if keys := b.goSync.ReceiveSettleKeys(n); len(keys) > 0 {
+				ev.settleKeys = keys
+			}
+			return []event{ev}
 		}
 		return nil
 	default:

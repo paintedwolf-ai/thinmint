@@ -368,6 +368,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "region_kind":
 			return truth(v.Kind == x[1].(string))
 		case "settled":
+			if v.SettledUnknown {
+				return query.Unknown
+			}
 			return truth(v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 	js "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
@@ -130,6 +131,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		initBuilder: func(b *builder, root *node) {
 			if b.tests {
 				b.webIndex(root)
+				b.webPromises = settlement.NewWebPromiseTracker(b.data, root)
 			}
 		},
 
