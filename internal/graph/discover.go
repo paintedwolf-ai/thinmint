@@ -165,7 +165,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	if !test && u.loss == nil {
 		u.failureExits, u.failureTypes, u.alwaysThrows = collectFailureExitInfo(b, n, u.params, body)
-		u.cannotThrow = b.provesNoThrow(n, u.params, body)
+		u.cannotThrow = provesNoThrow(b.source, n, u.params, body)
 		u.generator = !u.async && isAsyncOrGeneratorDecl(b.source, n, body)
 	}
 	// Complex production control remains opaque until its full effects can

@@ -714,148 +714,6 @@ func markCaughtThrow(r *route, at Span) {
 	r.Exits = append(r.Exits, &Exit{Kind: "throw", Caught: true, Span: at})
 }
 
-// sentinelErrorMessage extracts the literal message of a directly constructed
-// sentinel error such as `new Error()` or `AssertionError("boom")`.
-func sentinelErrorMessage(v *Value) (string, bool) {
-	if v == nil || v.Unknown {
-		return "", false
-	}
-	if v.Kind != "new" && v.Kind != "call" {
-		return "", false
-	}
-	switch v.Name {
-	case "Error", "TypeError", "RangeError", "AssertionError", "Exception", "RuntimeError", "ValueError":
-	default:
-		return "", false
-	}
-	if len(v.Args) == 0 {
-		return "", true
-	}
-	if len(v.Args) == 1 {
-		return v.Args[0].StringValue()
-	}
-	return "", false
-}
-
-// sentinelRefuted reports whether any check in a catch block cannot pass for
-// a caught sentinel error with the given literal message.
-func sentinelRefuted(checks []*Check, caught *Value, msg string) bool {
-	isCaughtMsg := func(v *Value) bool {
-		if v == nil {
-			return false
-		}
-		if v.Kind == "member" && v.Name == "message" && len(v.Args) > 0 && v.Args[0] == caught {
-			return true
-		}
-		if v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == caught {
-			return true
-		}
-		return false
-	}
-	isJSONParseOfCaughtMsg := func(v *Value) bool {
-		return v != nil && v.Kind == "call" && v.Name == "JSON.parse" && len(v.Args) == 1 && isCaughtMsg(v.Args[0])
-	}
-	isCustomPropOfCaught := func(v *Value) bool {
-		if v == nil || v.Kind != "member" || len(v.Args) == 0 || v.Args[0] != caught {
-			return false
-		}
-		switch v.Name {
-		case "message", "name", "stack", "cause", "toString":
-			return false
-		}
-		return v.Name != ""
-	}
-	// Match `e.message.includes("x")`, `startsWith`, `endsWith` when checked true.
-	refutesStringCall := func(v *Value) bool {
-		if v == nil || v.Kind != "call" {
-			return false
-		}
-		var recv, arg *Value
-		var method string
-		if strings.HasPrefix(v.Name, ".") && len(v.Args) == 2 {
-			method, recv, arg = v.Name[1:], v.Args[0], v.Args[1]
-		} else if i := strings.LastIndex(v.Name, "."); i >= 0 && len(v.Args) == 1 && len(v.Deps) >= 2 {
-			method, recv, arg = v.Name[i+1:], v.Deps[len(v.Deps)-1], v.Args[0]
-		} else {
-			return false
-		}
-		if !isCaughtMsg(recv) {
-			return false
-		}
-		want, ok := arg.StringValue()
-		if !ok {
-			return false
-		}
-		switch method {
-		case "includes", "contains":
-			return !strings.Contains(msg, want)
-		case "startsWith", "startswith":
-			return !strings.HasPrefix(msg, want)
-		case "endsWith", "endswith":
-			return !strings.HasSuffix(msg, want)
-		}
-		return false
-	}
-	for _, c := range checks {
-		if len(c.Operands) == 0 {
-			continue
-		}
-		subj := c.Operands[0]
-		if msg == "" && isJSONParseOfCaughtMsg(subj) {
-			return true
-		}
-		if isCustomPropOfCaught(subj) {
-			switch c.Kind {
-			case "truthy", "present", "nonempty", "contains", "pattern":
-				return true
-			case "equal":
-				if len(c.Operands) >= 2 && c.Operands[1].Kind != "null" {
-					return true
-				}
-			}
-		}
-		if refutesStringCall(subj) {
-			if c.Kind == "truthy" || (c.Kind == "equal" && len(c.Operands) >= 2 && c.Operands[1].Kind == "bool" && strings.EqualFold(c.Operands[1].Raw, "true")) {
-				return true
-			}
-		}
-		if !isCaughtMsg(subj) {
-			continue
-		}
-		switch c.Kind {
-		case "truthy":
-			if msg == "" {
-				return true
-			}
-		case "contains":
-			if len(c.Operands) >= 2 {
-				if want, ok := c.Operands[1].StringValue(); ok && !strings.Contains(msg, want) {
-					return true
-				}
-			}
-		case "prefix":
-			if len(c.Operands) >= 2 {
-				if want, ok := c.Operands[1].StringValue(); ok && !strings.HasPrefix(msg, want) {
-					return true
-				}
-			}
-		case "suffix":
-			if len(c.Operands) >= 2 {
-				if want, ok := c.Operands[1].StringValue(); ok && !strings.HasSuffix(msg, want) {
-					return true
-				}
-			}
-		case "equal":
-			if len(c.Operands) >= 2 {
-				if want, ok := c.Operands[1].StringValue(); ok && msg != want {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 func countMatchingUnsettled(steps []instruction, variant, key string) int {
 	n := 0
 	for i := range steps {
@@ -973,4 +831,111 @@ func (fc frameControlFlow) join(left, right *frame) {
 			delete(f.mocks, receiver)
 		}
 	}
+}
+
+// throwState identifies what a handler could observe about the route that
+// enters it. Two throws from one route with equal states reach the same
+// handlers with the same checks, guards and exits, so one path covers both.
+type throwState struct {
+	scope                                            int
+	checks, guards, visits, regions, exits, nonempty int
+	defers                                           int
+	unknown, construct, failed                       bool
+}
+
+func (r *route) throwState(scope int) throwState {
+	return throwState{
+		scope: scope, checks: len(r.Checks), guards: len(r.guards), visits: len(r.Visits), regions: len(r.Regions),
+		exits: len(r.Exits), nonempty: len(r.loopNonempty), defers: len(r.defers),
+		unknown: r.Unknown, construct: r.Construct, failed: r.failed,
+	}
+}
+
+// forkThrow splits off the route on which the site at span throws. A later
+// site with an unchanged throwState adds no observable path.
+func (w *walker) forkThrow(r *route, at Span) []route {
+	r.throwSites++
+	if w.throwScope == 0 {
+		return nil
+	}
+	state := r.throwState(w.throwScope)
+	if r.forkedAt == state {
+		return nil
+	}
+	thrown, ok := w.fork(*r)
+	if !ok {
+		return nil
+	}
+	r.forkedAt = state
+	thrown.exit, thrown.thrownAt = "call_throw", at
+	return []route{thrown}
+}
+
+// mergeOpaque folds together routes that already passed a construct unknown and
+// that agree on every recorded check, exit, visit, region kind and exception.
+// Such a route records no further check and can never prove success, so the
+// survivor carries the same uncertainty. Guards on which the routes disagree
+// return to unassumed, which keeps every later branch open.
+func (w *walker) mergeOpaque(states []route) []route {
+	out := states[:0:0]
+	for _, r := range states {
+		at := slices.IndexFunc(out, func(kept route) bool { return sameOpaque(&kept, &r) })
+		if at < 0 {
+			out = append(out, r)
+			continue
+		}
+		kept := &out[at]
+		for g, taken := range kept.guards {
+			if other, ok := r.guards[g]; !ok || other != taken {
+				delete(kept.guards, g)
+				kept.mergedGuards = true
+			}
+		}
+		kept.mergedGuards = kept.mergedGuards || r.mergedGuards || len(r.guards) != len(kept.guards)
+		kept.loopNonempty = nil
+		kept.throwSites = max(kept.throwSites, r.throwSites)
+		w.slots++
+	}
+	return out
+}
+
+func sameOpaque(a, b *route) bool {
+	return a.Construct && b.Construct && a.exit == b.exit && a.failed == b.failed &&
+		a.thrown == b.thrown && a.thrownKind == b.thrownKind && a.thrownBuiltin == b.thrownBuiltin && a.thrownCheck == b.thrownCheck &&
+		len(a.defers) == 0 && len(b.defers) == 0 &&
+		a.activeThrown == b.activeThrown && a.activeThrowKind == b.activeThrowKind && a.activeThrowCheck == b.activeThrowCheck &&
+		slices.Equal(a.Checks, b.Checks) &&
+		slices.EqualFunc(a.Exits, b.Exits, func(x, y *Exit) bool { return *x == *y }) &&
+		slices.EqualFunc(a.Visits, b.Visits, func(x, y *Visit) bool { return *x == *y }) &&
+		slices.Equal(regionKinds(a.Regions), regionKinds(b.Regions))
+}
+
+// sameOpaqueFailure reports whether two finished paths are both uncertain and
+// both end at the same uncaught failure after the same checks. Neither can be
+// successful, so the loop iterations that separate them support no claim.
+func sameOpaqueFailure(a, b *Path) bool {
+	fails := func(ex *Exit) bool { return (ex.Kind == "throw" || ex.Kind == "fail") && !ex.Caught }
+	return a.Construct && b.Construct && slices.ContainsFunc(a.Exits, fails) && slices.Equal(a.Checks, b.Checks) &&
+		slices.EqualFunc(a.Exits, b.Exits, func(x, y *Exit) bool { return *x == *y }) &&
+		slices.Equal(regionKinds(a.Regions), regionKinds(b.Regions))
+}
+
+func regionKinds(regions []*Region) []string {
+	var kinds []string
+	for _, r := range regions {
+		if !slices.Contains(kinds, r.Kind) {
+			kinds = append(kinds, r.Kind)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
+}
+
+// discardThrow marks the exception in flight before a cleanup block, which is
+// the last of the first n exits, as swallowed.
+func discardThrow(r *route, n int) {
+	head := *r
+	head.Exits = slices.Clone(r.Exits[:n])
+	markCaughtThrow(&head, Span{})
+	r.Exits = append(head.Exits, r.Exits[n:]...)
 }
