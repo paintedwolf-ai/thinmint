@@ -1,0 +1,45 @@
+obligation: "A bare member read can fail on a missing element"
+pairs:
+- surface: js
+  rule: T703
+  target: "shape.test.js::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/prod.js --
+export function compute(x) { return "ok"; }
+-- js/positive/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  r[0].length;
+});
+-- js/control/prod.js --
+export function compute(x) { return "ok"; }
+-- js/control/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  const s = "ok";
+  s[0].length;
+});
+-- js/unknown/prod.js --
+export function compute(x) { return "ok"; }
+-- js/unknown/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  pick_elsewhere(r)[0].length;
+});

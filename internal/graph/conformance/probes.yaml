@@ -119,50 +119,6 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
-- id: equivalent
-  title: Two checks accept the same values
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      exists:
-        from: test.checks
-        as: d
-        where:
-          all:
-          - not:
-              fact: [same, c, d]
-          - fact: [implies, c, d]
-          - fact: [implies, d, c]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
-- id: equivalent_equal
-  title: Two equality checks accept the same values
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      exists:
-        from: test.checks
-        as: d
-        where:
-          all:
-          - not:
-              fact: [same, c, d]
-          - fact: [check_operator, c, equal]
-          - fact: [check_operator, d, equal]
-          - fact: [implies, c, d]
-          - fact: [implies, d, c]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
 - id: accepts_first
   title: A check accepts the value that a check of the whole value names
   scope: test
