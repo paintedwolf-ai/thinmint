@@ -1,0 +1,10 @@
+# The macros of the crate assert_matches. An arm after the pattern is not modeled.
+framework: assert_matches
+surfaces: [rs]
+bind:
+- {import: assert_matches, space: macro}
+failure: throw
+throws: std::any::Any
+names:
+  assert_matches: {effect: check, kind: variant, subject: {argument: 0}, operands: [{expected: 1, pattern: true}, {message: {rest: 2}}]}
+  debug_assert_matches: assert_matches

@@ -1,7 +1,9 @@
 framework: rspec
 surfaces: [rb]
 bind: [{chain: rspec-expect}]
+failure: throw
+throws: "::RSpec::Expectations::ExpectationNotMetError"
 names:
-  to: {effect: check, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}
-  not_to: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}
-  to_not: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}
+  to: {effect: check, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing}
+  not_to: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing}
+  to_not: not_to

@@ -4,41 +4,43 @@ surfaces: [py]
 bind:
 - base: unittest.TestCase
 - base: unittest.IsolatedAsyncioTestCase
+failure: throw
+throws: builtins.AssertionError
 names:
-  assertTrue: {effect: check, kind: truthy, subject: [{argument: 0}, {argument: expr}], operands: [{message: [1, msg]}], failure: throw}
-  assertFalse: {effect: check, kind: falsy, subject: [{argument: 0}, {argument: expr}], operands: [{message: [1, msg]}], failure: throw}
-  assertIsNone: {effect: check, kind: absent, subject: [{argument: 0}, {argument: obj}], operands: [{message: [1, msg]}], failure: throw}
-  assertIsNotNone: {effect: check, kind: present, subject: [{argument: 0}, {argument: obj}], operands: [{message: [1, msg]}], failure: throw}
-  assertEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}], failure: throw}
-  assertNotEqual: {effect: check, kind: not_equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}], failure: throw}
-  assertIs: {effect: check, kind: identity, subject: [{argument: 0}, {argument: expr1}], operands: [{expected: [1, expr2]}, {message: [2, msg]}], failure: throw}
-  assertIsNot: {effect: check, kind: nonidentity, subject: [{argument: 0}, {argument: expr1}], operands: [{expected: [1, expr2]}, {message: [2, msg]}], failure: throw}
-  assertLess: {effect: check, kind: lt, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}], failure: throw}
-  assertLessEqual: {effect: check, kind: le, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}], failure: throw}
-  assertGreater: {effect: check, kind: gt, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}], failure: throw}
-  assertGreaterEqual: {effect: check, kind: ge, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}], failure: throw}
+  assertTrue: {effect: check, kind: truthy, subject: [{argument: 0}, {argument: expr}], operands: [{message: [1, msg]}]}
+  assertFalse: {effect: check, kind: falsy, subject: [{argument: 0}, {argument: expr}], operands: [{message: [1, msg]}]}
+  assertIsNone: {effect: check, kind: absent, subject: [{argument: 0}, {argument: obj}], operands: [{message: [1, msg]}]}
+  assertIsNotNone: {effect: check, kind: present, subject: [{argument: 0}, {argument: obj}], operands: [{message: [1, msg]}]}
+  assertEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}]}
+  assertNotEqual: {effect: check, kind: not_equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}]}
+  assertIs: {effect: check, kind: identity, subject: [{argument: 0}, {argument: expr1}], operands: [{expected: [1, expr2]}, {message: [2, msg]}]}
+  assertIsNot: {effect: check, kind: nonidentity, subject: [{argument: 0}, {argument: expr1}], operands: [{expected: [1, expr2]}, {message: [2, msg]}]}
+  assertLess: {effect: check, kind: lt, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}]}
+  assertLessEqual: {effect: check, kind: le, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}]}
+  assertGreater: {effect: check, kind: gt, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}]}
+  assertGreaterEqual: {effect: check, kind: ge, subject: [{argument: 0}, {argument: a}], operands: [{bound: [1, b]}, {message: [2, msg]}]}
   # The container is the subject. The member stands first.
-  assertIn: {effect: check, kind: contains, subject: [{argument: 1}, {argument: container}], operands: [{expected: [0, member]}, {message: [2, msg]}], failure: throw}
-  assertNotIn: {effect: check, kind: excludes, subject: [{argument: 1}, {argument: container}], operands: [{expected: [0, member]}, {message: [2, msg]}], failure: throw}
+  assertIn: {effect: check, kind: contains, subject: [{argument: 1}, {argument: container}], operands: [{expected: [0, member]}, {message: [2, msg]}]}
+  assertNotIn: {effect: check, kind: excludes, subject: [{argument: 1}, {argument: container}], operands: [{expected: [0, member]}, {message: [2, msg]}]}
   # These also require a type, so they accept no more than equality does.
-  assertListEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: list1}], operands: [{expected: [1, list2]}, {message: [2, msg]}], failure: throw}
-  assertTupleEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: tuple1}], operands: [{expected: [1, tuple2]}, {message: [2, msg]}], failure: throw}
-  assertSetEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: set1}], operands: [{expected: [1, set2]}, {message: [2, msg]}], failure: throw}
-  assertDictEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: d1}], operands: [{expected: [1, d2]}, {message: [2, msg]}], failure: throw}
-  assertMultiLineEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}], failure: throw}
+  assertListEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: list1}], operands: [{expected: [1, list2]}, {message: [2, msg]}]}
+  assertTupleEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: tuple1}], operands: [{expected: [1, tuple2]}, {message: [2, msg]}]}
+  assertSetEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: set1}], operands: [{expected: [1, set2]}, {message: [2, msg]}]}
+  assertDictEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: d1}], operands: [{expected: [1, d2]}, {message: [2, msg]}]}
+  assertMultiLineEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}]}
   # Elements are compared, and a list can equal a tuple.
-  assertSequenceEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: seq1}], operands: [{expected: [1, seq2]}, {message: [2, msg]}], compares: [loose], failure: throw}
+  assertSequenceEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: seq1}], operands: [{expected: [1, seq2]}, {message: [2, msg]}], compares: [loose]}
   # The same elements the same number of times, in any order.
-  assertCountEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}], compares: [ignores_order], failure: throw}
-  assertIsInstance: {effect: check, kind: type, subject: [{argument: 0}, {argument: obj}], operands: [{expected: [1, cls]}, {message: [2, msg]}], accepts_type: subtype, failure: throw}
-  assertNotIsInstance: {effect: check, kind: type, subject: [{argument: 0}, {argument: obj}], operands: [{expected: [1, cls]}, {message: [2, msg]}], accepts_type: subtype, negates: next, failure: throw}
+  assertCountEqual: {effect: check, kind: equal, subject: [{argument: 0}, {argument: first}], operands: [{expected: [1, second]}, {message: [2, msg]}], compares: [ignores_order]}
+  assertIsInstance: {effect: check, kind: type, subject: [{argument: 0}, {argument: obj}], operands: [{expected: [1, cls]}, {message: [2, msg]}], accepts_type: subtype}
+  assertNotIsInstance: {effect: check, kind: type, subject: [{argument: 0}, {argument: obj}], operands: [{expected: [1, cls]}, {message: [2, msg]}], accepts_type: subtype, negates: next}
   # The pattern is searched for, not matched from the start.
-  assertRegex: {effect: check, kind: pattern, subject: [{argument: 0}, {argument: text}], operands: [{expected: [1, expected_regex]}, {message: [2, msg]}], syntax: regex, failure: throw}
-  assertNotRegex: {effect: check, kind: pattern, subject: [{argument: 0}, {argument: text}], operands: [{expected: [1, unexpected_regex]}, {message: [2, msg]}], syntax: regex, negates: next, failure: throw}
-  assertStartsWith: {effect: check, kind: prefix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, prefix]}, {message: [2, msg]}], failure: throw}
-  assertNotStartsWith: {effect: check, kind: prefix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, prefix]}, {message: [2, msg]}], negates: next, failure: throw}
-  assertEndsWith: {effect: check, kind: suffix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, suffix]}, {message: [2, msg]}], failure: throw}
-  assertNotEndsWith: {effect: check, kind: suffix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, suffix]}, {message: [2, msg]}], negates: next, failure: throw}
+  assertRegex: {effect: check, kind: pattern, subject: [{argument: 0}, {argument: text}], operands: [{expected: [1, expected_regex]}, {message: [2, msg]}], syntax: regex}
+  assertNotRegex: {effect: check, kind: pattern, subject: [{argument: 0}, {argument: text}], operands: [{expected: [1, unexpected_regex]}, {message: [2, msg]}], syntax: regex, negates: next}
+  assertStartsWith: {effect: check, kind: prefix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, prefix]}, {message: [2, msg]}]}
+  assertNotStartsWith: {effect: check, kind: prefix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, prefix]}, {message: [2, msg]}], negates: next}
+  assertEndsWith: {effect: check, kind: suffix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, suffix]}, {message: [2, msg]}]}
+  assertNotEndsWith: {effect: check, kind: suffix, subject: [{argument: 0}, {argument: s}], operands: [{expected: [1, suffix]}, {message: [2, msg]}], negates: next}
   # The difference is rounded to seven places, unless places or delta is given.
   assertAlmostEqual:
     effect: check
@@ -49,7 +51,6 @@ names:
     options:
     - at: {argument: delta}
       then: {operands: [{expected: [1, second]}, {tolerance: delta, unit: absolute}, {message: [3, msg]}]}
-    failure: throw
   assertNotAlmostEqual:
     effect: check
     kind: equal
@@ -60,14 +61,15 @@ names:
     options:
     - at: {argument: delta}
       then: {operands: [{expected: [1, second]}, {tolerance: delta, unit: absolute}, {message: [3, msg]}]}
-    failure: throw
   assertRaises:
     effect: check
     use: must_fail
     subject: [block, {argument: 1, applied: true}]
     operands: [{failure: [0, expected_exception]}, {message: msg}]
-    returns: failure
-    failure: throw
+    returns: holder
+    yields: unittest-raises
+    options:
+    - {at: {argument: 1}, then: {returns: nothing}} # with a callable it is no context
   assertRaisesRegex:
     effect: check
     kind: pattern
@@ -76,7 +78,19 @@ names:
     use: must_fail
     subject: [block, {argument: 2, applied: true}]
     operands: [{failure: [0, expected_exception]}, {expected: [1, expected_regex]}, {message: msg}]
-    returns: failure
-    failure: throw
-  fail: {effect: failure, operands: [{message: [0, msg]}], failure: throw}
+    returns: holder
+    yields: unittest-raises
+    options:
+    - {at: {argument: 2}, then: {returns: nothing}} # with a callable it is no context
+  assertWarns:
+    effect: check
+    use: must_have
+    has: warning
+    subject: [block, {argument: 1, applied: true}]
+    operands: [{expected: [0, expected_warning]}, {message: msg}]
+    returns: holder
+    yields: unittest-warns
+    options:
+    - {at: {argument: 1}, then: {returns: nothing}}
+  fail: {effect: failure, operands: [{message: [0, msg]}]}
   skipTest: {effect: skip, operands: [{message: [0, reason]}]}

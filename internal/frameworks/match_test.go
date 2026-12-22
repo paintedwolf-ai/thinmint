@@ -286,3 +286,22 @@ names:
 		}
 	}
 }
+
+func TestHandle(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.T}]\nnames:\n  Fail: {effect: failure}\n",
+		"checks/b.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.Out}]\nnames:\n  Text: {effect: output}\n  Skip: {effect: skip}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for provided, want := range map[string]bool{"a.T": true, "a.Out": false, "a.X": false, "": false} {
+		if s.Handle("go", provided) != want {
+			t.Errorf("%q: got %v", provided, !want)
+		}
+	}
+	if s.Handle("py", "a.T") {
+		t.Error("the table is of another surface")
+	}
+}
