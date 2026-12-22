@@ -995,6 +995,29 @@ describe.skip("not_a_suite", () => {
 		if f := scanSnippet(t, "wrong_role.test.js", wrongRole); !hasAdapterRule(f, "active_under_non_suite_role", "T405") {
 			t.Errorf("non-suite binding (expect as describe) must NOT inherit suite skip: %+v", f)
 		}
+
+		// Labeled non-runner module (chai) has no suite export, so importing describe from it must NOT inherit suite skip.
+		nonRunner := `import { describe as group } from "chai";
+group.skip("chai_has_no_suite_export", () => {
+  it("active_under_non_runner_module", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		if f := scanSnippet(t, "non_runner.test.js", nonRunner); !hasAdapterRule(f, "active_under_non_runner_module", "T405") {
+			t.Errorf("labeled non-runner module without suite export must NOT inherit suite skip: %+v", f)
+		}
+
+		aliasedSkip := `import { xdescribe as skippedGroup, it, expect } from "@jest/globals";
+skippedGroup("aliased_xdescribe", () => {
+  it("skipped_via_xdescribe_alias", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		if f := scanSnippet(t, "alias_xdescribe.test.js", aliasedSkip); hasAdapterRule(f, "skipped_via_xdescribe_alias", "T405") {
+			t.Errorf("aliased xdescribe from @jest/globals must inherit suite_skip role: %+v", f)
+		}
 	})
 
 	t.Run("python_unconditional_lenient_mark_controls", func(t *testing.T) {

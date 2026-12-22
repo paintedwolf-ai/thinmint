@@ -174,12 +174,7 @@ func (wb webBindingIndex) index(root *node) {
 					if local == nil {
 						local = name
 					}
-					orig := s.text(name)
-					role := s.fw.Export(s.lang, fw.Import, mod, orig)
-					if role == "" && s.fw.Label(s.lang, mod) != "" {
-						role = webSuiteExportRole(orig)
-					}
-					declare(root, local, webBinding{role: role})
+					declare(root, local, webBinding{role: s.fw.Export(s.lang, fw.Import, mod, s.text(name))})
 				case "identifier":
 					if kind(c.Parent()) == "import_clause" || kind(c.Parent()) == "namespace_import" {
 						role := s.fw.Export(s.lang, fw.Import, mod, "default")
@@ -354,27 +349,20 @@ func (wb webBindingIndex) isBound(n *node, name string) bool {
 	}
 	return false
 }
-func (wb webBindingIndex) isShadowed(n *node, name, allowedRole string) bool {
+func (wb webBindingIndex) isShadowedInEnclosingBlock(n *node, name, allowedRole string) bool {
 	s := wb.s
 	if s.bindings == nil || s.bindings.web == nil || n == nil || name == "" {
 		return false
 	}
 	for p, steps := webScope(n), 0; p != nil && steps < maxWebAncestorWalk; p, steps = wb.nextScope(p), steps+1 {
+		if kind(p) == "program" {
+			break
+		}
 		if b, ok := s.bindings.web.names[webKey{p.Id(), name}]; ok {
 			return allowedRole == "" || b.role != allowedRole
 		}
 	}
 	return false
-}
-
-func webSuiteExportRole(name string) string {
-	switch name {
-	case "describe", "suite", "context":
-		return "suite"
-	case "xdescribe", "xcontext":
-		return "suite_skip"
-	}
-	return ""
 }
 
 // webSuiteCallInfo describes a parsed JS/TS suite registration call.
@@ -516,13 +504,7 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 	if kind(n) == "member_expression" {
 		obj, prop := field(n, "object"), s.text(field(n, "property"))
 		if mod, ok := wb.requireModule(obj, depth+1); ok {
-			if role := s.fw.Export(s.lang, fw.Import, mod, prop); role != "" {
-				return role
-			}
-			if s.fw.Label(s.lang, mod) != "" {
-				return webSuiteExportRole(prop)
-			}
-			return ""
+			return s.fw.Export(s.lang, fw.Import, mod, prop)
 		}
 		if wb.role(obj, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", prop)
@@ -546,10 +528,7 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 		if s.text(n) == "require" {
 			return "require"
 		}
-		if role := s.fw.Export(s.lang, fw.Global, s.text(n), s.text(n)); role != "" {
-			return role
-		}
-		return webSuiteExportRole(s.text(n))
+		return s.fw.Export(s.lang, fw.Global, s.text(n), s.text(n))
 	}
 	if b.value == nil {
 		return b.role
@@ -559,13 +538,7 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 	}
 	if b.prop != "" {
 		if mod, ok := wb.requireModule(b.value, depth+1); ok {
-			if role := s.fw.Export(s.lang, fw.Import, mod, b.prop); role != "" {
-				return role
-			}
-			if s.fw.Label(s.lang, mod) != "" {
-				return webSuiteExportRole(b.prop)
-			}
-			return ""
+			return s.fw.Export(s.lang, fw.Import, mod, b.prop)
 		}
 		if wb.role(b.value, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", b.prop)

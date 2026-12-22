@@ -218,7 +218,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				} else if exhausted {
 					*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})
 				}
-				if (webBindingIndex{b.source}).isShadowed(n, "process", "node-process") {
+				if (webBindingIndex{b.source}).isShadowedInEnclosingBlock(n, "process", "node-process") {
 					*setup = append(*setup, event{op: "bind", declare: true, names: []string{"process"}, args: []term{{at: u.Span, kind: "unknown", raw: "process"}}})
 				}
 				if strings.HasSuffix(b.path, ".test-d.ts") || strings.HasSuffix(b.path, ".test-d.tsx") ||
