@@ -693,6 +693,37 @@ rules:
             Assert.Contains(1, xs);
           }
         }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: mem_test.cc:6
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_THAT(xs, Contains(1))"
+    files:
+      mem_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        using ::testing::Contains;
+        TEST(MemTest, Fixture) {
+          auto xs = {1, 2};
+          EXPECT_THAT(xs, Contains(1));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <vector>
+        inline std::vector<int> fetch() { return {1, 2}; }
+      mem_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        using ::testing::Contains;
+        TEST(MemTest, Fetched) {
+          auto xs = fetch();
+          EXPECT_THAT(xs, Contains(1));
+        }
 - id: T614
   title: Only the input is asserted
   scope: test
