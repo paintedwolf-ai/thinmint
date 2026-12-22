@@ -349,7 +349,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		if n.NamedChildCount() == 0 {
 			e.variant = "rethrow"
 		} else if b.lang == "py" {
-			if builtin, ok := b.pythonRaiseBuiltin(n.NamedChild(0)); ok {
+			if builtin, ok := (pythonExpectedFailure{b}).pythonRaiseBuiltin(n.NamedChild(0)); ok {
 				e.name = builtin
 			}
 			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
