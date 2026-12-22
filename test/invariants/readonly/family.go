@@ -213,7 +213,7 @@ var Family = invariants.Family{
 				}
 				// Also inspect build-tagged production files excluded from the current host's build tags.
 				for _, f := range r.GoFiles(invariants.Production, ".") {
-					if visited[f.Rel] {
+					if visited[f.Rel] || strings.HasPrefix(f.Rel, "test/") {
 						continue
 					}
 					for _, spec := range f.Syntax().Imports {

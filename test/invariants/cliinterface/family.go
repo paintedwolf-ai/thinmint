@@ -867,7 +867,7 @@ rules:
 				r.Must(os.WriteFile(advisoryPolicy, []byte(fmt.Sprintf(policyTemplate, "false")), 0o644))
 
 				// 1. Gated rule (gate: true) on a matching test exits 1.
-				gateFail := exec.Command(bin, "scan", "--rules", gatedPolicy, "--gate", "--format", "json")
+				gateFail := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
 				gateFail.Dir = dir
 				err = gateFail.Run()
 				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 1 {
@@ -875,7 +875,7 @@ rules:
 				}
 
 				// 2. Identical advisory control (gate: false) on the same test exits 0.
-				gateAdvisory := exec.Command(bin, "scan", "--rules", advisoryPolicy, "--gate", "--format", "json")
+				gateAdvisory := exec.Command(bin, "scan", "--rules-file", advisoryPolicy, "--gate", "--format", "json")
 				gateAdvisory.Dir = dir
 				if out, err := gateAdvisory.CombinedOutput(); err != nil {
 					r.Report("scan --gate with advisory (gate:false) rule failed: %v\n%s", err, string(out))
@@ -886,7 +886,7 @@ rules:
 					"prod.py":       targetProdPy,
 					"test_clean.py": "from prod import compute\ndef test_strong():\n    assert compute(1) == 2\n",
 				})
-				gateClean := exec.Command(bin, "scan", "--rules", gatedPolicy, "--gate", "--format", "json")
+				gateClean := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
 				gateClean.Dir = cleanDir
 				if out, err := gateClean.CombinedOutput(); err != nil {
 					r.Report("scan --gate on clean repo failed: %v\n%s", err, string(out))
@@ -894,7 +894,7 @@ rules:
 
 				// 4. --gate exits 2 on operational error (non-git directory).
 				nonGit := r.Scratch()
-				gateErr := exec.Command(bin, "scan", "--rules", gatedPolicy, "--gate", "--format", "json")
+				gateErr := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
 				gateErr.Dir = nonGit
 				err = gateErr.Run()
 				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
