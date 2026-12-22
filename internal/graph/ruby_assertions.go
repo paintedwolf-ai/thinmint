@@ -241,18 +241,26 @@ func rubyUnwrapMatcher(s source, n *node) (string, []*node) {
 	case "call":
 		// Walk down receiver chain (e.g. receive(:ping).with(1).once -> receive).
 		cur := n
-		var extraArgs []*node
+		var withArgs, otherArgs []*node
 		for depth := 0; depth < 8 && kind(cur) == "call" && field(cur, "receiver") != nil; depth++ {
-			extraArgs = append(extraArgs, children(field(cur, "arguments"))...)
+			stepArgs := children(field(cur, "arguments"))
+			if s.text(field(cur, "method")) == "with" {
+				withArgs = append(stepArgs, withArgs...)
+			} else {
+				otherArgs = append(stepArgs, otherArgs...)
+			}
 			cur = field(cur, "receiver")
 		}
 		if kind(cur) == "call" && field(cur, "receiver") == nil {
+			mName := s.text(field(cur, "method"))
+			if (mName == "receive" || mName == "have_received") && len(withArgs) > 0 {
+				return mName, withArgs
+			}
 			rootArgs := children(field(cur, "arguments"))
-			slices.Reverse(extraArgs)
-			return s.text(field(cur, "method")), append(rootArgs, extraArgs...)
+			return mName, append(rootArgs, append(withArgs, otherArgs...)...)
 		}
 		if kind(cur) == "identifier" {
-			return s.text(cur), extraArgs
+			return s.text(cur), append(withArgs, otherArgs...)
 		}
 	}
 	return "", nil

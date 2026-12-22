@@ -281,8 +281,18 @@ func (pl phpAssertionLowerer) phpLowerMockInteraction(u *unit, outer *node, add 
 	if rootObj := field(chain[0], "object"); rootObj != nil {
 		allArgs = append(allArgs, rootObj)
 	}
+	var withArgs []*node
 	for _, step := range chain {
-		allArgs = append(allArgs, phpCallArgs(step)...)
+		if b.text(field(step, "name")) == "with" {
+			withArgs = append(withArgs, phpCallArgs(step)...)
+		}
+	}
+	if len(withArgs) > 0 {
+		allArgs = append(allArgs, withArgs...)
+	} else {
+		for _, step := range chain {
+			allArgs = append(allArgs, phpCallArgs(step)...)
+		}
 	}
 	add(event{
 		op:   "check",

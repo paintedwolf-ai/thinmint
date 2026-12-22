@@ -2654,6 +2654,53 @@ rules:
         TEST(InertSuite, Asserted) {
           EXPECT_EQ(compute(), 1);
         }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: InertTest.kt:4
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
+    files:
+      InertTest.kt: |
+        import org.junit.jupiter.api.Test
+        class InertTest {
+          @Test fun bare() {
+            compute() == 1
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      InertTest.kt: |
+        import org.junit.jupiter.api.Test
+        import org.junit.jupiter.api.Assertions.assertEquals
+        class InertTest {
+          @Test fun asserted() {
+            assertEquals(1, compute())
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: InertTests.swift:3
+    witness_type: "source_span"
+    witness_value: "compute() == 1"
+    files:
+      InertTests.swift: |
+        import Testing
+        @Test func bare() {
+          compute() == 1
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      InertTests.swift: |
+        import Testing
+        @Test func asserted() {
+          #expect(compute() == 1)
+        }
 - id: T310
   title: Membership repeats an input
   scope: test

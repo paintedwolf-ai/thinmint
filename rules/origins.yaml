@@ -1540,6 +1540,41 @@ rules:
           EXPECT_EQ(enable(obj), true);
           EXPECT_EQ(obj.active, true);
         }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: write_spec.rb:4
+    witness_type: "omitted write"
+    files:
+      lib.rb: |
+        def enable(obj)
+          obj.active = true
+          true
+        end
+      write_spec.rb: |
+        require_relative 'lib'
+        RSpec.describe 'write' do
+          it 'unchecked' do
+            expect(enable(obj)).to eq(true)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      lib.rb: |
+        def enable(obj)
+          obj.active = true
+          true
+        end
+      write_spec.rb: |
+        require_relative 'lib'
+        RSpec.describe 'write' do
+          it 'checked' do
+            expect(enable(obj)).to eq(true)
+            expect(obj.active).to eq(true)
+          end
+        end
 - id: T622
   title: Conditional bypass
   scope: test
@@ -3098,6 +3133,62 @@ rules:
             val store = mock(Store::class.java)
             store.put("a")
             verify(store).put("a")
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: wild_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(store).to have_received(:put).with(anything, anything)"
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'any' do
+            store = spy('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with(anything, anything)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'concrete' do
+            store = spy('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with('a', anything)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: WildTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$store->expects($this->once())->method('put')->with($this->anything(), $this->anything())"
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testAny(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testConcrete(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with('a', $this->anything());
           }
         }
 - id: T626

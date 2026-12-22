@@ -1007,9 +1007,29 @@ def test_t637_ctrl():
 				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
 					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
 			}
-			if tc.rule == "T625" && !hasDiff(diff, "Check", "empty_input", "", query.True, query.Unknown) {
-				t.Fatalf("T625: expected Check.empty_input true->unknown alongside Check.universal; got diffs=%+v warnings=%+v",
-					diff.Diffs, diff.Warnings)
+			if tc.rule == "T625" {
+				anyFact := func(rep *engine.FactReport, kind, factName, arg string, want query.Truth) bool {
+					for _, e := range rep.Entities {
+						if e.Kind != kind {
+							continue
+						}
+						for _, f := range e.Facts {
+							if f.Name == factName && (arg == "" || f.Arg == arg) && f.Truth == want {
+								return true
+							}
+						}
+					}
+					return false
+				}
+				if !anyFact(posRep, "Value", "quantifier_kind", "all", query.True) {
+					t.Fatalf("T625: expected Value.quantifier_kind(all)=true in positive; got entities=%+v", posRep.Entities)
+				}
+				if anyFact(ctrlRep, "Value", "quantifier_kind", "all", query.True) {
+					t.Fatalf("T625: unexpected Value.quantifier_kind(all)=true in control; got entities=%+v", ctrlRep.Entities)
+				}
+				if !anyFact(posRep, "Value", "possibly_empty_iterable", "", query.True) {
+					t.Fatalf("T625: expected Value.possibly_empty_iterable=true in positive; got entities=%+v", posRep.Entities)
+				}
 			}
 		})
 	}

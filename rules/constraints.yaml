@@ -1896,3 +1896,183 @@ rules:
         from calc import price
         def test_tight():
             assert price(100, 0.2) == pytest.approx(120, abs=5)
+  - name: go_match
+    surface: go
+    expect: match
+    span: calc_test.go:7
+    witness_type: "paired_slice"
+    files:
+      calc.go: |
+        package calc
+        func price(amount, rate float64) float64 {
+            return amount * (1.0 + rate)
+        }
+      calc_test.go: |
+        package calc
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestWide(t *testing.T) {
+            assert.InDelta(t, 120.0, price(100, 0.2), 1000.0)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      calc.go: |
+        package calc
+        func price(amount, rate float64) float64 {
+            return amount * (1.0 + rate)
+        }
+      calc_test.go: |
+        package calc
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestTight(t *testing.T) {
+            assert.InDelta(t, 120.0, price(100, 0.2), 5.0)
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: calc.test.js:4
+    witness_type: "paired_slice"
+    files:
+      calc.js: |
+        export function price(amount, rate) { return amount * (1.0 + rate); }
+      calc.test.js: |
+        import { assert } from "chai";
+        import { price } from "./calc.js";
+        test("wide", () => {
+          assert.closeTo(price(100, 0.2), 120, 1000);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      calc.js: |
+        export function price(amount, rate) { return amount * (1.0 + rate); }
+      calc.test.js: |
+        import { assert } from "chai";
+        import { price } from "./calc.js";
+        test("tight", () => {
+          assert.closeTo(price(100, 0.2), 120, 5);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: calc.test.ts:4
+    witness_type: "paired_slice"
+    files:
+      calc.ts: |
+        export function price(amount: number, rate: number): number { return amount * (1.0 + rate); }
+      calc.test.ts: |
+        import { assert } from "chai";
+        import { price } from "./calc";
+        test("wide", () => {
+          assert.closeTo(price(100, 0.2), 120, 1000);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      calc.ts: |
+        export function price(amount: number, rate: number): number { return amount * (1.0 + rate); }
+      calc.test.ts: |
+        import { assert } from "chai";
+        import { price } from "./calc";
+        test("tight", () => {
+          assert.closeTo(price(100, 0.2), 120, 5);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: calc.test.tsx:4
+    witness_type: "paired_slice"
+    files:
+      calc.ts: |
+        export function price(amount: number, rate: number): number { return amount * (1.0 + rate); }
+      calc.test.tsx: |
+        import { assert } from "chai";
+        import { price } from "./calc";
+        test("wide", () => {
+          assert.closeTo(price(100, 0.2), 120, 1000);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      calc.ts: |
+        export function price(amount: number, rate: number): number { return amount * (1.0 + rate); }
+      calc.test.tsx: |
+        import { assert } from "chai";
+        import { price } from "./calc";
+        test("tight", () => {
+          assert.closeTo(price(100, 0.2), 120, 5);
+        });
+  - name: php_match
+    surface: php
+    expect: match
+    span: CalcTest.php:6
+    witness_type: "paired_slice"
+    files:
+      Calc.php: |
+        <?php
+        function price($amount, $rate) { return $amount * (1.0 + $rate); }
+      CalcTest.php: |
+        <?php
+        require_once __DIR__ . '/Calc.php';
+        use PHPUnit\Framework\TestCase;
+        class CalcTest extends TestCase {
+          public function testWide(): void {
+            $this->assertEqualsWithDelta(120.0, price(100, 0.2), 1000.0);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      Calc.php: |
+        <?php
+        function price($amount, $rate) { return $amount * (1.0 + $rate); }
+      CalcTest.php: |
+        <?php
+        require_once __DIR__ . '/Calc.php';
+        use PHPUnit\Framework\TestCase;
+        class CalcTest extends TestCase {
+          public function testTight(): void {
+            $this->assertEqualsWithDelta(120.0, price(100, 0.2), 5.0);
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: calc_test.cc:4
+    witness_type: "paired_slice"
+    files:
+      calc.h: |
+        inline double price(double amount, double rate) {
+          return amount * (1.0 + rate);
+        }
+      calc_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CalcSuite, Wide) {
+          EXPECT_NEAR(price(100, 0.2), 120.0, 1000.0);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      calc.h: |
+        inline double price(double amount, double rate) {
+          return amount * (1.0 + rate);
+        }
+      calc_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CalcSuite, Tight) {
+          EXPECT_NEAR(price(100, 0.2), 120.0, 5.0);
+        }

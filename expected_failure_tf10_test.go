@@ -187,26 +187,11 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 	}
 
 	wildcardProbes := []struct {
-		name              string
-		path              string
-		wantMixedOperands bool
-		probe             string
-		control           string
+		name    string
+		path    string
+		probe   string
+		control string
 	}{
-		{
-			name:              "T610 rb RSpec have_received.with mixes method symbol into operands",
-			path:              "wild_spec.rb",
-			wantMixedOperands: true,
-			probe:             "RSpec.describe 'wild' do\n  it 'any' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with(anything, anything)\n  end\nend\n",
-			control:           "RSpec.describe 'wild' do\n  it 'concrete' do\n    store = double('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with('a', anything)\n  end\nend\n",
-		},
-		{
-			name:              "T610 php PHPUnit expects-method-with mixes metadata into operands",
-			path:              "WildTest.php",
-			wantMixedOperands: true,
-			probe:             "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testAny(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());\n  }\n}\n",
-			control:           "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testConcrete(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->once())->method('put')->with('a', $this->anything());\n  }\n}\n",
-		},
 		{
 			name:    "T610 cs Moq Verify lambda matcher unmodeled",
 			path:    "WildTests.cs",
@@ -223,28 +208,15 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 	for _, tc := range wildcardProbes {
 		t.Run(tc.name, func(t *testing.T) {
 			test := lowerSingleTest(t, tc.path, tc.probe)
-			sawMixed := false
 			for _, c := range test.Checks {
-				if c.Kind != "interaction" || len(c.Operands) < 2 {
+				if c.Kind != "interaction" {
 					continue
 				}
-				anyWild, allWild := false, true
-				for _, op := range c.Operands[1:] {
+				for _, op := range c.Operands {
 					if op != nil && op.Wildcard {
-						anyWild = true
-					} else {
-						allWild = false
+						t.Fatalf("wildcard operand is now bound to interaction check on %s; promote to rules/origins.yaml", tc.path)
 					}
 				}
-				if allWild {
-					t.Fatalf("all non-subject operands are now wildcard on %s; promote to rules/origins.yaml", tc.path)
-				}
-				if anyWild {
-					sawMixed = true
-				}
-			}
-			if tc.wantMixedOperands && !sawMixed {
-				t.Fatalf("expected interaction check with mixed wildcard and metadata operands in %s, got %+v", tc.path, test.Checks)
 			}
 			assertDiscovered(t, map[string]string{tc.path: tc.probe}, "T610")
 			assertDiscovered(t, map[string]string{tc.path: tc.control}, "T610")
