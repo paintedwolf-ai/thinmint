@@ -73,7 +73,7 @@ rules:
         package p
         import "testing"
         func TestFull(t *testing.T) {
-            if tag("a") != "a!" {
+            if tag("a") != "red!" {
                 t.Fatal("bad")
             }
         }
@@ -100,7 +100,7 @@ rules:
       text.test.js: |
         import { tag } from "./prod.js";
         test("full", () => {
-          expect(tag("a")).toBe("a!");
+          expect(tag("a")).toBe("red!");
         });
   - name: ts_match
     surface: ts
@@ -125,7 +125,7 @@ rules:
       text.test.ts: |
         import { tag } from "./prod";
         test("full", () => {
-          expect(tag("a")).toBe("a!");
+          expect(tag("a")).toBe("red!");
         });
   - name: tsx_match
     surface: tsx
@@ -150,7 +150,7 @@ rules:
       text.test.tsx: |
         import { tag } from "./prod";
         test("full", () => {
-          expect(tag("a")).toBe("a!");
+          expect(tag("a")).toBe("red!");
         });
   - name: rs_match
     surface: rs
@@ -173,7 +173,7 @@ rules:
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
         fn full() {
-            assert_eq!(tag("a"), "a!");
+            assert_eq!(tag("a"), "red!");
         }
   - name: java_match
     surface: java
@@ -207,7 +207,7 @@ rules:
         import static org.junit.jupiter.api.Assertions.*;
         class TextTest {
           @Test void full() {
-            assertEquals("a!", Prod.tag("a"));
+            assertEquals("red!", Prod.tag("a"));
           }
         }
   - name: kt_match
@@ -246,7 +246,7 @@ rules:
         import kotlin.test.assertEquals
         class TextTest {
           @Test fun full() {
-            assertEquals("a!", Prod.tag("a"))
+            assertEquals("red!", Prod.tag("a"))
           }
         }
   - name: cs_match
@@ -279,7 +279,7 @@ rules:
         using Xunit;
         public class TextTests {
           [Fact] public void Full() {
-            Assert.Equal("a!", Prod.Tag("a"));
+            Assert.Equal("red!", Prod.Tag("a"));
           }
         }
   - name: rb_match
@@ -312,7 +312,7 @@ rules:
         require_relative 'prod'
         RSpec.describe 'text' do
           it 'full' do
-            expect(tag('a')).to eq('a!')
+            expect(tag('a')).to eq('red!')
           end
         end
   - name: php_match
@@ -353,7 +353,7 @@ rules:
         use Shop\Prod;
         class TextTest extends TestCase {
           public function testFull(): void {
-            $this->assertEquals('a!', Prod::tag('a'));
+            $this->assertEquals('red!', Prod::tag('a'));
           }
         }
   - name: swift_match
@@ -388,7 +388,7 @@ rules:
         @testable import Shop
         final class TextTests: XCTestCase {
           func testFull() {
-            XCTAssertEqual(Prod.tag("a"), "a!")
+            XCTAssertEqual(Prod.tag("a"), "red!")
           }
         }
   - name: cpp_match
@@ -419,7 +419,7 @@ rules:
         #include <gtest/gtest.h>
         #include "prod.h"
         TEST(TextSuite, Full) {
-          EXPECT_EQ(Prod::tag("a"), "a!");
+          EXPECT_EQ(Prod::tag("a"), "red!");
         }
 - id: T607
   title: Membership supplied by the fixture
