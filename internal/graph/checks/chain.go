@@ -94,6 +94,7 @@ type chain struct {
 	Chain   // without a name, no link can continue
 	subject Subject
 	ended   bool // a link has no row
+	expects int  // the place of the step that expects a call, counted from one
 }
 
 // read gives the meaning of an expression whose first name has rows in start.
@@ -135,6 +136,7 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		rest = rest[r.step(&c, rest, m, id.Assumed):]
 	}
+	c.expected()
 	return c.Expression, len(c.Steps)+len(c.Gaps) > 0 || c.Path != ""
 }
 

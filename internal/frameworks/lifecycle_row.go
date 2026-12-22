@@ -50,6 +50,7 @@ type Convention struct {
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
 	Base      string   `doc:"base"`
+	Escape    string   `doc:"escape"`  // a lifecycle escape of the syntax package: the check that the declaration carries
 	Without   []string `doc:"without"` // members that rule the declaration out
 }
 
