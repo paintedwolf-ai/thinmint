@@ -514,112 +514,34 @@ rules:
 	}
 }
 
-func TestRuleSurfaceSupportJointFactInvariance(t *testing.T) {
+func TestRuleSurfaceSupportDoesNotCoOccurAcrossUnrelatedSubjects(t *testing.T) {
 	reg := Registry{
-		Fields:    map[string]map[string]string{"Program": {"blocks": "[]Block"}, "Block": {}},
+		Choices:   map[string][]string{"Op": {"contains"}},
+		Fields:    map[string]map[string]string{"Program": {"checks": "[]Check", "values": "[]Value"}, "Check": {"subject": "Value"}, "Value": {}},
 		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
-		Facts:     map[string][]string{"alpha": {"Block"}, "beta": {"Block"}, "gamma": {"Block"}},
-		Witnesses: map[string][]string{"trace": {"Block"}},
+		Facts:     map[string][]string{"check_operator": {"Check", "Op"}, "collection": {"Value"}},
+		Witnesses: map[string][]string{"trace": {"Check"}},
 	}
 	src := Source{
-		Name: "joint.yaml",
+		Name: "unrelated.yaml",
 		Data: []byte(`schema: thinmint.rules/v1
-predicates:
-  - name: p.named_a
-    params: [{b: Block}]
-    where:
-      all:
-        - fact: [alpha, b]
-        - fact: [beta, b]
-  - name: p.renamed_b
-    params: [{b: Block}]
-    where:
-      all:
-        - fact: [beta, b]
-        - fact: [alpha, b]
 rules:
-  - id: R_INLINE
-    title: Inline
+  - id: R_UNRELATED
+    title: Contains on text A with unrelated collection B
     scope: unit
     severity: low
     claim: admits
     select:
-      from: program.blocks
-      as: b
+      from: program.checks
+      as: a
       where:
         all:
-          - fact: [alpha, b]
-          - fact: [beta, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_PRED_A
-    title: Named A
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        call: [p.named_a, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_PRED_B
-    title: Renamed B
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        call: [p.renamed_b, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_ALPHA_ONLY
-    title: Alpha only
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        fact: [alpha, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_NEGATED
-    title: Negated beta
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        all:
-          - fact: [alpha, b]
-          - not:
-              fact: [beta, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_ALT
-    title: Alternative
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        any:
-          - call: [p.named_a, b]
-          - fact: [gamma, b]
+          - fact: [check_operator, a, contains]
+          - exists:
+              from: program.values
+              as: b
+              where:
+                fact: [collection, b]
     witness: trace
     risk: Risk.
     advice: Advice.
@@ -631,28 +553,13 @@ rules:
 	}
 	all := []string{"go", "kt", "py", "rs"}
 	factSurfs := map[string][]string{
-		"alpha":      all,
-		"beta":       all,
-		"gamma":      all,
-		"alpha+beta": {"go", "py"},
+		"check_operator":          all,
+		"check_operator:contains": all,
+		"collection":              all,
 	}
-	factReasons := map[string]map[string]string{
-		"alpha+beta": {"kt": "no joint on kt", "rs": "no joint on rs"},
-	}
-	for _, id := range []string{"R_INLINE", "R_PRED_A", "R_PRED_B"} {
-		sup, excl := plan.RuleSurfaceSupport(id, all, factSurfs, factReasons)
-		if !slices.Equal(sup, []string{"go", "py"}) {
-			t.Fatalf("%s supported = %v, want [go py]", id, sup)
-		}
-		if excl["kt"] != "no joint on kt" || excl["rs"] != "no joint on rs" {
-			t.Fatalf("%s excluded = %v, want kt+rs reasons", id, excl)
-		}
-	}
-	for _, id := range []string{"R_ALPHA_ONLY", "R_NEGATED", "R_ALT"} {
-		sup, excl := plan.RuleSurfaceSupport(id, all, factSurfs, factReasons)
-		if !slices.Equal(sup, all) || len(excl) != 0 {
-			t.Fatalf("%s supported=%v excluded=%v, want all surfaces and no exclusions", id, sup, excl)
-		}
+	sup, excl := plan.RuleSurfaceSupport("R_UNRELATED", all, factSurfs, nil)
+	if !slices.Equal(sup, all) || len(excl) != 0 {
+		t.Fatalf("R_UNRELATED supported=%v excluded=%v, want all surfaces with no exclusions", sup, excl)
 	}
 }
 

@@ -156,11 +156,8 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
 		}
 		seenKeys[b.key] = true
-		for _, part := range strings.Split(b.key, "+") {
-			if part == "field:parameters" {
-				continue
-			}
-			base, _, _ := strings.Cut(part, ":")
+		if b.key != "field:parameters" {
+			base, _, _ := strings.Cut(b.key, ":")
 			if _, ok := reg.Facts[base]; !ok {
 				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)
 			}

@@ -486,3 +486,60 @@ func TestCollectionMembershipLimitationProbes(t *testing.T) {
 		}
 	})
 }
+
+// TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls verifies
+// that indexed-container stores are summarized as non-escaping local writes
+// only when the receiver is a proven plain container literal and the key is a
+// pure literal; arbitrary/unresolved receivers (which may overload []= or
+// __setitem__) and dynamic keys preserve escaping/unknown effects.
+func TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls(t *testing.T) {
+	cases := []struct {
+		name     string
+		files    map[string]string
+		wantT613 bool
+	}{
+		{
+			name: "plain hash literal with pure literal key triggers T613",
+			files: map[string]string{
+				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
+				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'plain' do\n    obj = {}\n    expect(enable(obj)).to eq(true)\n  end\nend\n",
+			},
+			wantT613: true,
+		},
+		{
+			name: "plain hash literal with read-back control clears T613",
+			files: map[string]string{
+				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
+				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'checked' do\n    obj = {}\n    expect(enable(obj)).to eq(true)\n    expect(obj[:active]).to eq(true)\n  end\nend\n",
+			},
+			wantT613: false,
+		},
+		{
+			name: "arbitrary unresolved receiver (possible overloaded []=) abstains",
+			files: map[string]string{
+				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
+				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'custom' do\n    obj = make_box()\n    expect(enable(obj)).to eq(true)\n  end\nend\n",
+			},
+			wantT613: false,
+		},
+		{
+			name: "dynamic key on plain hash literal abstains",
+			files: map[string]string{
+				"lib.rb":        "def enable(obj, key)\n  obj[key] = true\n  true\nend\n",
+				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'dynamic' do\n    obj = {}\n    expect(enable(obj, :active)).to eq(true)\n  end\nend\n",
+			},
+			wantT613: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if r.Run.Tests != 1 {
+				t.Fatalf("expected 1 discovered test, got %d", r.Run.Tests)
+			}
+			if got := hasRule(r, "T613"); got != tc.wantT613 {
+				t.Fatalf("hasRule(T613) = %v, want %v", got, tc.wantT613)
+			}
+		})
+	}
+}

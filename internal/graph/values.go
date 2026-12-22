@@ -385,6 +385,11 @@ func (f *frame) call(v *Value) {
 	if !target.variadic && target.transfer != nil {
 		plan = target.transfer()
 	}
+	if plan != nil && plan.write != nil && plan.write.args[0].kind == "expression" {
+		if recv := writeTargetReceiver(plan.write.args[0]); recv == "" || !isPlainContainer(child.vars[recv]) {
+			plan = nil
+		}
+	}
 	if plan != nil && f.budget <= len(plan.values)+len(plan.checks) {
 		o.Unknown = true
 		f.test.declarationUnknown("instruction budget", v.Span)
@@ -569,8 +574,12 @@ func (f *frame) write(e event) {
 	v := f.resolve(x)
 	if f.caller != nil {
 		target := v
-		if recv := writeTargetReceiver(x); recv != "" && f.vars[recv] != nil {
-			target = f.vars[recv]
+		if x.receiver != "" && f.vars[x.receiver] != nil {
+			target = f.vars[x.receiver]
+		} else if x.kind == "expression" {
+			if recv := writeTargetReceiver(x); recv != "" && isPlainContainer(f.vars[recv]) {
+				target = f.vars[recv]
+			}
 		}
 		local := slices.Contains(f.caller.Arguments, target)
 		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})

@@ -97,11 +97,11 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 		if e.op == "write" {
 			// Only an unconditional store through a formal receiver. No reads of
 			// mutable fields are permitted in a transfer.
-			recv := writeTargetReceiver(e.args[0])
-			if index != 0 || len(e.args) != 2 || recv == "" {
+			if index != 0 || len(e.args) != 2 {
 				return nil
 			}
-			if e.args[0].kind == "expression" && (len(e.args[0].args) != 2 || !isPureIndexKey(e.args[0].args[1])) {
+			recv := writeTargetReceiver(e.args[0])
+			if recv == "" {
 				return nil
 			}
 			if _, ok := names[recv]; !ok || bind(e.args[1]) < 0 {
@@ -270,10 +270,14 @@ func writeTargetReceiver(x term) string {
 	if x.kind == "member" && x.receiver != "" {
 		return x.receiver
 	}
-	if x.kind == "expression" && x.name == "index" && len(x.args) == 2 && x.args[0].kind == "id" && x.args[0].raw != "" {
+	if x.kind == "expression" && x.name == "index" && len(x.args) == 2 && x.args[0].kind == "id" && x.args[0].raw != "" && isPureIndexKey(x.args[1]) {
 		return x.args[0].raw
 	}
 	return ""
+}
+
+func isPlainContainer(v *Value) bool {
+	return v != nil && !v.Unknown && v.Kind == "collection" && v.Origin == nil
 }
 
 func isPureIndexKey(x term) bool {

@@ -161,82 +161,48 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 		}
 	}
-	type jointReq struct {
-		key   string
-		parts []string
-	}
-	var jointReqs []jointReq
-	for _, k := range slices.Sorted(maps.Keys(factSurfaces)) {
-		if strings.Contains(k, "+") {
-			jointReqs = append(jointReqs, jointReq{key: k, parts: strings.Split(k, "+")})
-		}
-	}
-	applyJoint := func(out map[string]string, present map[string]bool) {
-		for _, jr := range jointReqs {
-			matched := true
-			for _, part := range jr.parts {
-				if !present[part] {
-					matched = false
-					break
-				}
-			}
-			if matched {
-				mergeExcl(out, exclFor(jr.key))
-			}
-		}
-	}
 	visiting := map[string]bool{}
-	var eval func(*expression) (map[string]string, map[string]bool)
-	eval = func(e *expression) (map[string]string, map[string]bool) {
+	var eval func(*expression) map[string]string
+	eval = func(e *expression) map[string]string {
 		if e == nil {
-			return nil, nil
+			return nil
 		}
 		switch e.op {
 		case "not", "none", "every":
-			return nil, nil
+			return nil
 		case "fact":
-			present := map[string]bool{e.name: true}
 			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
-				qual := e.name + ":" + e.args[1].name
-				present[qual] = true
-				if excl := exclFor(qual); excl != nil {
-					return excl, present
+				if excl := exclFor(e.name + ":" + e.args[1].name); excl != nil {
+					return excl
 				}
 			}
-			return exclFor(e.name), present
+			return exclFor(e.name)
 		case "call":
 			if visiting[e.name] {
-				return nil, nil
+				return nil
 			}
 			visiting[e.name] = true
-			out, present := eval(p.predicates[e.name])
+			out := eval(p.predicates[e.name])
 			delete(visiting, e.name)
-			return out, present
+			return out
 		case "select", "exists":
 			out := map[string]string{}
-			present := map[string]bool{}
 			if len(e.args) > 0 && e.args[0] != nil {
 				for _, field := range e.args[0].fields {
-					fk := "field:" + field
-					present[fk] = true
-					mergeExcl(out, exclFor(fk))
+					mergeExcl(out, exclFor("field:"+field))
 				}
 			}
 			if len(e.args) > 1 {
-				subOut, subPresent := eval(e.args[1])
-				mergeExcl(out, subOut)
-				maps.Copy(present, subPresent)
+				mergeExcl(out, eval(e.args[1]))
 			}
-			applyJoint(out, present)
-			return out, present
+			return out
 		case "any":
 			if len(e.args) == 0 {
-				return nil, nil
+				return nil
 			}
 			branches := make([]map[string]string, len(e.args))
-			branchPresent := make([]map[string]bool, len(e.args))
 			for i, a := range e.args {
-				branches[i], branchPresent[i] = eval(a)
+				branches[i] = eval(a)
 			}
 			out := map[string]string{}
 			for _, s := range allSurfaces {
@@ -256,33 +222,16 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 					out[s] = strings.Join(reasons, "; ")
 				}
 			}
-			present := map[string]bool{}
-			for k := range branchPresent[0] {
-				allHave := true
-				for _, bp := range branchPresent[1:] {
-					if !bp[k] {
-						allHave = false
-						break
-					}
-				}
-				if allHave {
-					present[k] = true
-				}
-			}
-			return out, present
+			return out
 		default:
 			out := map[string]string{}
-			present := map[string]bool{}
 			for _, a := range e.args {
-				subOut, subPresent := eval(a)
-				mergeExcl(out, subOut)
-				maps.Copy(present, subPresent)
+				mergeExcl(out, eval(a))
 			}
-			applyJoint(out, present)
-			return out, present
+			return out
 		}
 	}
-	excluded, _ := eval(root)
+	excluded := eval(root)
 	var supported []string
 	for _, s := range allSurfaces {
 		if _, isExcl := excluded[s]; !isExcl {
