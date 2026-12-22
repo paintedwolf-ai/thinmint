@@ -313,6 +313,31 @@ func TestFirstHooksAndModifiers(t *testing.T) {
 			if b, a := names(tests[0].Before), names(tests[0].After); b != c.before || a != c.after {
 				t.Errorf("%s in %s: got %q before and %q after", name, surface, b, a)
 			}
+			for _, h := range slices.Concat(tests[0].Before, tests[0].After) {
+				if !h.Ordered {
+					t.Errorf("%s in %s: the place of %s is settled", name, surface, firstName(h.Body))
+				}
+			}
+		}
+	}
+}
+
+const sharedName = `framework: one
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+`
+
+// An annotation and a call with the same name each take their own row.
+func TestAnAnnotationAndACallOfOneName(t *testing.T) {
+	t.Parallel()
+	mark := strings.Replace(sharedName[:strings.Index(sharedName, "  test:")], "framework: one", "framework: two", 1) + "  test: {registers: test, by: annotation}\n"
+	for _, surface := range []string{"js", "py"} {
+		tree := st.File(t, st.Surface(t, surface), "a", with(st.Func("adds"), on(dotted("plugin.test"))), st.Call(dotted("plugin.test"), text("called"), arrow(nil)))
+		tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, sharedName, mark), nil, tree)
+		if got := summary(tests); got != "adds runs, called runs" || tests[0].Framework != "two" || tests[1].Framework != "one" {
+			t.Errorf("%s: got %q", surface, got)
 		}
 	}
 }
