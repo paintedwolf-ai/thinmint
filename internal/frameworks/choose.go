@@ -12,7 +12,8 @@ import (
 // Call is what the source says of the arguments of one call. The zero value is
 // a name without a call.
 type Call struct {
-	Count int                             // of the arguments, or -1 if it is not known
+	Count int                             // of the arguments without a trailing block, or -1 if it is not known
+	Block bool                            // a trailing block is there
 	Type  func(position int) ArgumentType // empty if it is not established
 	Value func(at Source) Value
 }
@@ -38,6 +39,7 @@ type Option[R any] struct {
 type Takes struct {
 	Count []int          `doc:"count"`
 	Types []ArgumentType `doc:"types"` // by position
+	Block *bool          `doc:"block"` // whether there is a trailing block
 }
 
 type answer uint8
@@ -51,6 +53,9 @@ const (
 func (t *Takes) fits(c Call) answer {
 	if t == nil {
 		return yes
+	}
+	if t.Block != nil && *t.Block != c.Block {
+		return no
 	}
 	out := yes
 	switch {
@@ -76,6 +81,30 @@ func (t *Takes) fits(c Call) answer {
 		}
 	}
 	return out
+}
+
+// beats reports whether t states a type at every place where o does, and at one
+// more where o takes anything. Both are alternatives that fit for certain.
+func (t *Takes) beats(o *Takes) bool {
+	if t == nil || o == nil {
+		return false
+	}
+	more := false
+	for i := range max(len(t.Types), len(o.Types)) {
+		mine, other := t.at(i), o.at(i)
+		if mine == AnyType && other != AnyType {
+			return false
+		}
+		more = more || mine != AnyType && other == AnyType
+	}
+	return more
+}
+
+func (t *Takes) at(position int) ArgumentType {
+	if position < len(t.Types) {
+		return t.Types[position]
+	}
+	return AnyType
 }
 
 func (o Option[R]) holds(c Call) answer {
@@ -115,12 +144,17 @@ type rowType[R any] interface {
 // is left and it only may fit, the call can be an overload that the table does
 // not list, and everything it says is unknown.
 func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
-	var fit []*R
+	var certain, fit []*R
 	open := map[string]bool{}
 	sure := false
 	for _, r := range rows {
+		if P(r).takes().fits(c) == yes {
+			certain = append(certain, r)
+		}
+	}
+	for _, r := range rows {
 		fits := P(r).takes().fits(c)
-		if fits == no {
+		if fits == no || fits == yes && slices.ContainsFunc(certain, func(o *R) bool { return P(o).takes().beats(P(r).takes()) }) {
 			continue
 		}
 		sure = sure || fits == yes

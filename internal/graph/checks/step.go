@@ -99,8 +99,11 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
-		if at.Called {
+		switch {
+		case at.Called:
 			out.Called = c.called(s, out.Node)
+		case at.From == "block":
+			out.Called = out.Use == "" || out.Use == "value"
 		}
 		return out
 	}
@@ -188,6 +191,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
+	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
+		s.gap(c.node, "the type is inferred, and not written")
 	}
 }
 
