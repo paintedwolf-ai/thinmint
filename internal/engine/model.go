@@ -162,6 +162,9 @@ func (a *arena) wrap(x any) *node {
 			n.Fields["regions"] = many(a, v.Regions)
 			n.Fields["exits"] = many(a, v.Exits)
 		}
+		if v.Merged {
+			incomplete(n, "operations", "assumptions", "visits", "regions")
+		}
 	case *graph.Visit:
 		n = a.make("LoopVisit", v)
 		a.field(n, "loop", v.Loop)

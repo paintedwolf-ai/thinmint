@@ -100,7 +100,9 @@ type watcher struct {
 // bounds counts what has a limit.
 type bounds struct {
 	nodes, frames int
-	most          int // the most paths at one point
+	most          int         // the most paths at one point
+	full          bool        // there were too many, and paths no longer split
+	reading       syntax.Node // the statement
 	reached       map[string]bool
 }
 

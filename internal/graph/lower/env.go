@@ -19,7 +19,8 @@ type slot struct {
 	object *graph.Value
 	member string
 
-	written bool // the walk has seen a write
+	first   *graph.Value // what it holds on a path that has not written it
+	written bool         // the walk has seen a write
 }
 
 // env is what the slots hold. A change is made in the newest layer, so that a
@@ -54,7 +55,7 @@ func (e *env) get(s *slot) *graph.Value {
 			return v
 		}
 	}
-	return nil
+	return s.first
 }
 
 func (e *env) set(s *slot, v *graph.Value) {
@@ -106,6 +107,17 @@ func (w *walker) slot(key slot) *slot {
 // is gone can be forgotten.
 func (w *walker) put(e *env, s *slot, v *graph.Value) {
 	e.set(s, v)
+	w.hold(holder{s, v}, v, 0)
+}
+
+// discover gives a slot the value of its first read. It had that value before
+// every branch, unless code may have changed the object.
+func (w *walker) discover(s *slot, v *graph.Value) {
+	if s.object != nil && s.object.Killed {
+		w.put(w.now.env, s, v)
+		return
+	}
+	s.first = v
 	w.hold(holder{s, v}, v, 0)
 }
 

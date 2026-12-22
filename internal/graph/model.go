@@ -122,7 +122,8 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 // AllPathsExitBefore reports whether every modeled path of t terminates via
 // return, fail, skip, or an uncaught throw with pre-order position before c.
 // Returns (false, false) when body/control-flow analysis is incomplete, no
-// paths were modeled, any path is unknown, or c has no recorded order.
+// paths were modeled, or c has no recorded order, and when a path is unknown
+// unless some path reaches c.
 func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -130,6 +131,9 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 	ord, hasOrd := t.checkOrder[c]
 	if !hasOrd {
 		return false, false
+	}
+	if slices.ContainsFunc(t.Paths, func(p *Path) bool { return slices.Contains(p.Checks, c) }) {
+		return false, true
 	}
 	for _, p := range t.Paths {
 		if p.Unknown || p.Construct {
@@ -443,7 +447,10 @@ type Path struct {
 	Regions    []*Region
 	Exits      []*Exit
 	Unknown    bool
-	Steps      []Span
+	// Merged marks paths that differ only in operations, regions and visits.
+	// Those that are listed happen on all of them, and others may on some.
+	Merged bool
+	Steps  []Span
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was

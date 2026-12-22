@@ -19,10 +19,37 @@ type path struct {
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
-// *graph.Region, *graph.Visit, *graph.Exit, a caught exit or a graph.Span.
+// *graph.Region, *graph.Visit, *graph.Exit, a caught exit, a graph.Span, or
+// what happened on either of two paths.
 type event struct {
 	before *event
+	depth  int
 	what   any
+}
+
+type either [2]*event
+
+func (e *event) then(what any) *event {
+	if e == nil {
+		return &event{what: what, depth: 1}
+	}
+	return &event{e, e.depth + 1, what}
+}
+
+// or is the history of two paths that became one, after what they share.
+func (e *event) or(o *event) *event {
+	if e == o {
+		return e
+	}
+	a, b := e, o
+	for a != b {
+		if b == nil || a != nil && a.depth >= b.depth {
+			a = a.before
+		} else {
+			b = b.before
+		}
+	}
+	return a.then(either{e, o})
 }
 
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
@@ -78,7 +105,7 @@ func (w *walker) record(what any) {
 }
 
 func (w *walker) recordOn(p *path, what any) {
-	p.last = &event{p.last, what}
+	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
@@ -112,39 +139,130 @@ func (p *path) choiceOf(v *graph.Value) *choice {
 	return nil
 }
 
-// merge keeps one of several paths that no fact and no later code can tell
-// apart. Without room for the rest, the paths become unknown.
+// likeness is all that a fact or later code can tell paths apart by.
+type likeness struct {
+	seen, known     int
+	defers          *deferred
+	pending         *leaving
+	unknown, failed bool
+}
+
+func (w *walker) likeness(p path, known int) likeness {
+	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed}
+}
+
+// merge keeps one of several paths that nothing can tell apart. Without room
+// for the rest, the paths become unknown.
 func (w *walker) merge(f flow) flow {
 	if len(f.paths) < 2 {
 		return f
 	}
-	type key struct {
-		seen, known     int
-		defers          *deferred
-		pending         *leaving
-		unknown, failed bool
-	}
-	at := map[key]int{}
+	at := map[likeness]int{}
 	out := f.paths[:0:0]
 	for _, p := range f.paths {
-		known := w.relevant(f.env, p.known)
-		k := key{p.seen, w.numberOf(known), p.defers, p.pending, p.unknown, p.failed}
+		p.known = w.relevant(f.env, p.known)
+		k := w.likeness(p, w.numberOf(p.known, nil))
 		if i, ok := at[k]; ok {
-			out[i].known = known
+			out[i].last = out[i].last.or(p.last)
 			continue
 		}
 		at[k] = len(out)
 		out = append(out, p)
 	}
+	for n := 0; n != len(out); {
+		n = len(out)
+		out = w.settle(out)
+	}
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
-		w.limit("path limit")
-		out = out[:maxPaths:maxPaths]
-		for i := range out {
-			out[i].unknown = true
-		}
+		w.full = true
+		w.unknown(unknown{reason: "path limit", at: w.reading, extent: graph.VariableExtent})
+	}
+	if w.full {
+		out = w.collapse(out)
 	}
 	return flow{out, f.env}
+}
+
+// collapse makes one path of all that can go on together. It holds what they
+// all did, and is unknown because each of them did more.
+func (w *walker) collapse(paths []path) []path {
+	type group struct {
+		defers  *deferred
+		pending *leaving
+	}
+	at := map[group]int{}
+	out := paths[:0:0]
+	for _, p := range paths {
+		k := group{p.defers, p.pending}
+		i, ok := at[k]
+		if !ok {
+			at[k] = len(out)
+			out = append(out, p)
+			continue
+		}
+		o := &out[i]
+		if o.seen != p.seen {
+			o.unknown = true
+			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
+		}
+		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
+		o.unknown, o.failed = o.unknown || p.unknown, o.failed && p.failed
+	}
+	return out
+}
+
+// shared keeps the choices that two paths have in common.
+func shared(a, b *choice) *choice {
+	if a == nil || a == b {
+		return a
+	}
+	rest := shared(a.before, b)
+	for c := b; c != nil; c = c.before {
+		if c.of == a.of && c.is == a.is && c.truth == a.truth {
+			return &choice{rest, a.of, a.is, a.truth}
+		}
+	}
+	return rest
+}
+
+// settle makes one path of two that differ only in the truth of one condition.
+// Together they say nothing about it.
+func (w *walker) settle(paths []path) []path {
+	at := map[likeness]int{}
+	out := paths[:0:0]
+next:
+	for _, p := range paths {
+		keys := []likeness{}
+		for c := p.known; c != nil; c = c.before {
+			if c.is != nil || c.join() {
+				continue
+			}
+			k := w.likeness(p, w.numberOf(p.known, c))
+			if i, ok := at[k]; ok {
+				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
+					out[i].known = without(out[i].known, o)
+					out[i].last = out[i].last.or(p.last)
+					continue next
+				}
+			}
+			keys = append(keys, k)
+		}
+		for _, k := range keys {
+			at[k] = len(out)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func (c *choice) join() bool { return c.of != nil && c.of.Kind == joinKind }
+
+func without(c, drop *choice) *choice {
+	if c == drop {
+		return c.before
+	}
+	return &choice{without(c.before, drop), c.of, c.is, c.truth}
 }
 
 // relevant drops the choices about values that nothing holds any more.
@@ -168,15 +286,20 @@ func (w *walker) relevant(e *env, c *choice) *choice {
 	return out
 }
 
-// numberOf gives equal lists of choices the same number.
-func (w *walker) numberOf(c *choice) int {
+// numberOf gives equal lists of choices the same number. The truth of open is
+// left out.
+func (w *walker) numberOf(c, open *choice) int {
 	n := 0
 	var list []*choice
 	for ; c != nil; c = c.before {
 		list = append(list, c)
 	}
 	for _, x := range slices.Backward(list) {
-		n = w.choices.after(n, [3]any{x.of, x.is, x.truth})
+		if x == open {
+			n = w.choices.after(n, x.of)
+		} else {
+			n = w.choices.after(n, [3]any{x.of, x.is, x.truth})
+		}
 	}
 	return n
 }

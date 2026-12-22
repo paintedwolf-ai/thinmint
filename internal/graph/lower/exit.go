@@ -97,7 +97,7 @@ func (w *walker) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	l.flow = flow{slices.Clone(w.now.paths), w.now.env}
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]
-		p.last = &event{p.last, l.exit}
+		p.last = p.last.then(l.exit)
 		p.seen = w.history.after(p.seen, l.exit)
 	}
 	w.out = append(w.out, l)

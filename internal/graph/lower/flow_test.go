@@ -1,0 +1,197 @@
+package lower
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+func each(over string, body ...draft) draft {
+	return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, st.Name(over)), st.P(syntax.PartTarget, st.Name("item")), st.P(syntax.PartBody, st.Block(body...)))
+}
+
+func over(count int, body ...draft) draft {
+	var entries []draft
+	for range count {
+		entries = append(entries, st.N(syntax.Entry, st.P(syntax.PartValue, st.Lit("number", "1"))))
+	}
+	list := st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
+	return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, list), st.P(syntax.PartTarget, st.Name("item")), st.P(syntax.PartBody, st.Block(body...)))
+}
+
+func lambda(body ...draft) draft {
+	return st.N(syntax.Lambda, st.A(syntax.AttrValue, "explicit"), st.P(syntax.PartBody, st.Block(body...)))
+}
+
+func jump(form string) draft { return st.N(syntax.Exit, st.A(syntax.AttrForm, form)) }
+
+func opaque(flags ...syntax.Flag) draft {
+	return st.N(syntax.Opaque, st.A(syntax.AttrReason, "new syntax"), st.F(flags...), st.P(syntax.PartInside, st.Name("x")))
+}
+
+func TestUnresolvedCall(t *testing.T) {
+	body := func(rest ...func() draft) func() []draft {
+		return test(func() drafts {
+			d := drafts{on("other", "x")}
+			for _, r := range rest {
+				d = append(d, r())
+			}
+			return d
+		})
+	}
+	// A call that may leave does not make the code after it unknown.
+	expect(t, body(func() draft { return on("check", "a") }), "truthy a")
+	w := lowered(t, "py", body()()...)
+	if u := w.test.Unknowns; len(u) != 1 || !u[0].MayCheck || !u[0].MayExit || u[0].Jumps {
+		t.Errorf("an unresolved call may check and leave, but not jump: %+v", u)
+	}
+}
+
+func TestOpaque(t *testing.T) {
+	with := func(flags ...syntax.Flag) func() []draft {
+		return test(func() drafts { return drafts{on("check", "a"), opaque(flags...), on("check", "b")} })
+	}
+	expect(t, with(syntax.IsComplete), "truthy a; truthy b")
+	expect(t, with(syntax.IsComplete, syntax.IsJumps), "truthy a; truthy b; unknown")
+	expect(t, with(), "truthy a; truthy b; unknown")
+	expect(t, test(func() drafts { return drafts{returns(), opaque()} }), "return")
+}
+
+func TestHandlerOfUnresolvedCall(t *testing.T) {
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("other")), handler(st.Block(on("check", "a")))), on("check", "b")}
+	}), "truthy b", "caught throw; truthy a; truthy b")
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("size", "x")), handler(st.Block(on("check", "a")))), on("check", "b")}
+	}), "truthy b")
+}
+
+func TestHandlerOfFailedCheck(t *testing.T) {
+	// A throw leaves through the handler. A verdict that ends the test does not.
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("check", "a")), handler(st.Block())), on("check", "b")}
+	}), "truthy a; truthy b", "caught throw; truthy a; truthy b")
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("stop")), handler(st.Block())), on("check", "b")}
+	}), "fail")
+}
+
+func TestCleanupReplacesExit(t *testing.T) {
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(throws("TypeError")), st.P(syntax.PartFinally, st.Block(returns()))), on("check", "b")}
+	}), "caught throw; return")
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("skip")), st.P(syntax.PartFinally, st.Block(on("check", "a"))))}
+	}), "skip; truthy a")
+}
+
+func TestLoops(t *testing.T) {
+	expect(t, test(func() drafts { return drafts{over(0, on("check", "a")), on("check", "b")} }), "truthy b")
+	expect(t, test(func() drafts { return drafts{over(2, on("check", "a")), on("check", "b")} }), "truthy a; truthy b")
+	expect(t, test(func() drafts { return drafts{over(2, on("check", "a"), jump("break")), on("check", "b")} }), "truthy a; truthy b")
+	expect(t, test(func() drafts { return drafts{over(2, jump("continue"), on("check", "a")), on("check", "b")} }), "truthy b")
+	expect(t, test(func() drafts { return drafts{over(2, returns()), on("check", "b")} }), "return")
+	expect(t, test(func() drafts { return drafts{each("xs", on("check", "a")), on("check", "b")} }), "truthy a; truthy b", "truthy b")
+}
+
+func TestExpectedFailure(t *testing.T) {
+	raising := func(kind string, body func() draft) func() []draft {
+		return test(func() drafts {
+			return drafts{st.Call(st.Name("raises"), st.Name(kind), lambda(body())), on("check", "b")}
+		})
+	}
+	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw;  TypeError; truthy b")
+	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
+	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
+}
+
+func TestClosures(t *testing.T) {
+	// A function that nothing can run holds checks on no path.
+	expect(t, test(func() drafts { return drafts{st.Let("f", lambda(on("check", "a"))), on("check", "b")} }), "truthy b")
+	w := lowered(t, "js", test(func() drafts { return drafts{st.Let("f", lambda(on("check", "a")))} })()...)
+	if len(w.test.Checks) != 1 || w.test.Regions[len(w.test.Regions)-1].Kind != "uninvoked" {
+		t.Errorf("the check of a function that does not run is missing")
+	}
+	expect(t, test(func() drafts {
+		return drafts{st.Let("f", lambda(on("check", "a"))), st.Call(st.Name("f")), on("check", "b")}
+	}), "truthy a; truthy b")
+	// Given to unknown code, it may run.
+	expect(t, test(func() drafts {
+		return drafts{st.Let("f", lambda(on("check", "a"))), on("other", "f"), on("check", "b")}
+	}), "truthy b")
+	w = lowered(t, "py", test(func() drafts { return drafts{on("other", "f"), st.Let("f", lambda(on("check", "a")))} })()...)
+	if got := shown(w); !slices.Equal(got, []string{""}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestHelperGetsTestValues(t *testing.T) {
+	expect(t, func() []draft {
+		return drafts{
+			st.Func("test", st.Call(st.Name("help"), st.Name("a"), lambda(on("check", "c")))),
+			st.N(syntax.Function, st.A(syntax.AttrName, "help"),
+				st.P(syntax.PartParameters, parameter("p"), parameter("q")),
+				st.P(syntax.PartBody, st.Block(on("check", "p"), st.Call(st.Name("q"))))),
+		}
+	}, "truthy a; truthy c")
+}
+
+func parameter(name string) draft {
+	return st.N(syntax.Parameter, st.P(syntax.PartTarget, st.Name(name)))
+}
+
+func TestBranchRemembersCondition(t *testing.T) {
+	expect(t, test(func() drafts {
+		return drafts{when(arm(st.Block(on("check", "a")), "x")), when(arm(st.Block(on("check", "b")), "x"))}
+	}), "truthy a; truthy b", "")
+	expect(t, test(func() drafts {
+		return drafts{when(arm(st.Block(on("check", "a")), "x")), when(arm(st.Block(on("check", "b")), "y"))}
+	}), "truthy a; truthy b", "truthy a", "truthy b", "")
+}
+
+func branches(n int, body func(name string) draft) func() drafts {
+	return func() drafts {
+		items := drafts{on("check", "first")}
+		for i := range n {
+			name := string(rune('a' + i))
+			items = append(items, when(arm(st.Block(body(name)), "x"+name)))
+		}
+		return append(items, on("check", "last"))
+	}
+}
+
+func TestPathLimit(t *testing.T) {
+	w := lowered(t, "js", test(branches(12, func(name string) draft { return on("check", name) }))()...)
+	// What is certain stays so, and only the checks in the branches are open.
+	if got := shown(w); !slices.Equal(got, []string{"truthy first; truthy last; unknown"}) {
+		t.Errorf("got %d paths: %q", len(got), got[0])
+	}
+	first := w.test.Checks[0]
+	if on, known := w.test.OnModeledPath(first); !on || !known {
+		t.Error("the check before the branches lost its answer")
+	}
+	if exited, known := w.test.AllPathsExitBefore(first); exited || !known {
+		t.Error("no path leaves before the first check")
+	}
+	if !w.test.ChecksClosed() || !slices.Contains(w.test.Reasons, "path limit") {
+		t.Error("the limit hides no check, and is reported")
+	}
+}
+
+func TestPathsThatBecomeOne(t *testing.T) {
+	// Branches that nothing can tell apart are one path again. It is certain
+	// only of what every one of them did.
+	w := lowered(t, "js", test(branches(12, func(name string) draft { return on("size", name) }))()...)
+	if got := shown(w); !slices.Equal(got, []string{"truthy first; truthy last"}) || w.full {
+		t.Fatalf("got %d paths: %q", len(got), got[0])
+	}
+	if p := w.test.Paths[0]; !p.Merged || len(p.Operations) != 0 {
+		t.Errorf("the calls in the branches are not certain: %d, merged %v", len(p.Operations), p.Merged)
+	}
+	always := func() drafts { return drafts{on("size", "a"), when(arm(st.Block(st.Lit("null", "")), "x"))} }
+	if p := lowered(t, "py", test(always)()...).test.Paths[0]; len(p.Operations) != 1 {
+		t.Errorf("a call on both ways is certain")
+	}
+}

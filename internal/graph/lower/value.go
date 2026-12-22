@@ -21,6 +21,7 @@ const (
 // run evaluates a statement.
 func (w *walker) run(n syntax.Node) *graph.Value {
 	before := len(w.temps)
+	w.reading = n
 	v := w.eval(n)
 	for _, s := range w.temps[before:] {
 		w.now.env.set(s, nil)
@@ -214,7 +215,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 		return v
 	}
 	v := w.first(n, id)
-	w.put(w.now.env, s, v)
+	w.discover(s, v)
 	return v
 }
 
@@ -312,7 +313,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	if n.Kind() == syntax.Member {
 		w.declared(v, w.memberIdentity(n, object), object)
 	}
-	w.put(w.now.env, s, v)
+	w.discover(s, v)
 	return v
 }
 
@@ -336,7 +337,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	w.fails("key", n)
 	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
 	if ok {
-		w.put(w.now.env, w.memberSlot(object, name), v)
+		w.discover(w.memberSlot(object, name), v)
 	}
 	return v
 }
