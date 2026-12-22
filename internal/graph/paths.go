@@ -39,6 +39,7 @@ type route struct {
 	activeThrown     *Value
 	activeThrowCheck *Check
 	guards           map[*Value]bool
+	loopNonempty     map[*Value]bool
 	defers           [][]instruction
 }
 
@@ -51,6 +52,7 @@ func (r route) fork() route {
 	r.Regions = slices.Clone(r.Regions)
 	r.Exits = slices.Clone(r.Exits)
 	r.guards = maps.Clone(r.guards)
+	r.loopNonempty = maps.Clone(r.loopNonempty)
 	r.defers = slices.Clone(r.defers)
 	return r
 }
@@ -104,6 +106,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			r.Construct = r.Construct || i.unknown
 			if i.operation != nil {
 				r.Operations = append(r.Operations, i.operation)
+				if !i.operation.Pure {
+					r.loopNonempty = nil
+				}
 				if w.assumed[i.operation] {
 					r.Assumptions = append(r.Assumptions, i.operation)
 				}
@@ -223,13 +228,29 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				bound := iterations(i.guard)
 				r.Unknown = r.Unknown || bound == opaque
-				if bound != once && bound != multiple {
+				knownNonempty, hasKnown := false, false
+				if i.guard != nil && r.loopNonempty != nil {
+					knownNonempty, hasKnown = r.loopNonempty[i.guard]
+				}
+				if bound != once && bound != multiple && (!hasKnown || !knownNonempty) {
 					if empty, ok := w.fork(r); ok {
+						if i.guard != nil {
+							if empty.loopNonempty == nil {
+								empty.loopNonempty = map[*Value]bool{}
+							}
+							empty.loopNonempty[i.guard] = false
+						}
 						empty.Visits = append(empty.Visits, &Visit{Loop: i.loop})
 						next = append(next, empty)
 					}
 				}
-				if bound != empty {
+				if bound != empty && (!hasKnown || knownNonempty) {
+					if i.guard != nil {
+						if r.loopNonempty == nil {
+							r.loopNonempty = map[*Value]bool{}
+						}
+						r.loopNonempty[i.guard] = true
+					}
 					r.Visits = append(r.Visits, &Visit{Loop: i.loop, Iterations: 1})
 					if bound == multiple {
 						r.Unknown = true

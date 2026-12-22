@@ -312,6 +312,9 @@ func iterations(v *Value) cardinality {
 				return c
 			}
 		}
+		if isOpaqueConstructorCall(v) {
+			return opaque
+		}
 		return dynamic
 	case "id":
 		if v.Name == "captured" {
@@ -320,6 +323,27 @@ func iterations(v *Value) cardinality {
 		return dynamic
 	}
 	return opaque
+}
+
+// isOpaqueConstructorCall reports whether an unresolved call takes a nonempty
+// literal collection argument without dynamic call inputs. Its output size is
+// unknown rather than assumed empty-capable or equal to the argument length.
+func isOpaqueConstructorCall(v *Value) bool {
+	hasNonemptyLit := false
+	for _, arg := range v.Args {
+		if arg == nil {
+			continue
+		}
+		if arg.Kind == "call" {
+			return false
+		}
+		if arg.Kind == "collection" {
+			if c := iterations(arg); c == once || c == multiple {
+				hasNonemptyLit = true
+			}
+		}
+	}
+	return hasNonemptyLit
 }
 
 // A captured array declaration is outside the callback's local flow graph.

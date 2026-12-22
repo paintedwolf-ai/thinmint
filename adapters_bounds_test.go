@@ -1265,4 +1265,48 @@ def test_unchecked_middle_elif_with_else_fires(x):
 			t.Errorf("unchecked middle elif branch with else check must fire T622: %+v", findings)
 		}
 	})
+
+	t.Run("loop_consistency_and_opaque_constructor_controls", func(t *testing.T) {
+		src := `def test_opaque_constructor_withheld():
+    items = make_vec([1, 2, 3])
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_dynamic_nested_same_binding_no_contradiction():
+    items = fetch()
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_empty_literal_ctor_still_fires():
+    items = make_vec([])
+    for i in items:
+        assert i >= 0
+
+def test_dynamic_call_arg_still_fires():
+    items = filter_items(fetch(), [1, 2, 3])
+    for i in items:
+        assert i >= 0
+`
+		findings := scanSnippet(t, "test_loop_consistency.py", src)
+		if hasAdapterRule(findings, "test_opaque_constructor_withheld", "T621") {
+			t.Errorf("opaque constructor over nonempty literal must NOT fire T621: %+v", findings)
+		}
+		var dynT621 []Finding
+		for _, f := range findings {
+			if f.Test == "test_dynamic_nested_same_binding_no_contradiction" && f.RuleID == "T621" {
+				dynT621 = append(dynT621, f)
+			}
+		}
+		if len(dynT621) != 1 {
+			t.Errorf("dynamic nested loops over same unmodified binding must emit exactly 1 non-contradictory T621 (not 2), got %d: %+v", len(dynT621), dynT621)
+		}
+		if !hasAdapterRule(findings, "test_empty_literal_ctor_still_fires", "T621") {
+			t.Errorf("empty literal constructor argument must still fire T621: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_dynamic_call_arg_still_fires", "T621") {
+			t.Errorf("call with dynamic call argument must still fire T621: %+v", findings)
+		}
+	})
 }
