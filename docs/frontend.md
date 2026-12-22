@@ -1044,7 +1044,8 @@ each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
-Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
+Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
+the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
 members, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
@@ -1052,6 +1053,11 @@ may be one, and a list is none of these. If only one alternative is left and it 
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
+
+Of two alternatives that both fit for certain, one takes the place of the other if it
+states a type wherever the other does, and at one more place. This is how a language
+chooses an overload. If the more exact one only may fit, both stay. Between two tables
+that have the name, both always stay.
 
 `options` says what an argument changes:
 
