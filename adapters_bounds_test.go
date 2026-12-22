@@ -42,6 +42,15 @@ func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
 	return false
 }
 
+func scanSnippet(t *testing.T, path, src string) engine.Report {
+	t.Helper()
+	return scanBundledAdapters(t, map[string]string{path: src})
+}
+
+func hasRule(rep engine.Report, testSubstr, ruleID string) bool {
+	return hasRuleForTest(rep, ruleID, testSubstr)
+}
+
 func diagForTest(rep engine.Report, testSubstr string) (engine.Diagnostic, bool) {
 	for _, d := range rep.Diagnostics {
 		if strings.Contains(d.Test, testSubstr) {
