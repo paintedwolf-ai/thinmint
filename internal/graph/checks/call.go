@@ -20,6 +20,10 @@ type call struct {
 	opened   map[syntax.Node]bool // the arguments of which the row asks for a member
 }
 
+func newCall(r *reader, l link) *call {
+	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
+}
+
 // found is what a source holds. If open is set, something there cannot be
 // placed.
 type found struct {
@@ -225,7 +229,7 @@ func (c *call) facts() frameworks.Call {
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
-					v.Known, v.Text = true, k.Literal.Value
+					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
 			}
 			return v

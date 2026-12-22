@@ -27,7 +27,7 @@ func TestLoad(t *testing.T) {
 		{"unknown kind", head + "  eq: {effect: check, kind: equals}", "", `"equals" is not one of equal`},
 		{"lifecycle field in a check table", head + "  eq: {effect: check, kind: equal, registers: test}", "", `unknown key "registers"`},
 		{"two roles", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, message: 1}]}", "", "an operand has one role"},
-		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {handler: 1, refers: declaration}, {message: 2, format: go_string}]}", "", ""},
+		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {predicate: 1, refers: declaration}, {message: 2, format: go_string}]}", "", ""},
 		{"range", head + "  in: {effect: check, kind: within, operands: [{bound: 1, included: true}, {bound: 2, included: false}]}", "", ""},
 		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
 		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, delta], unit: places, default: 7}]}", "", ""},
@@ -35,7 +35,7 @@ func TestLoad(t *testing.T) {
 		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
 		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
 		{"option that breaks the row", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {kind: equals}}]}", "", `"equals" is not one of`},
-		{"option in an option", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {options: []}}]}", "", "cannot change options"},
+		{"option in an option", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {options: [x]}}]}", "", "cannot change options"},
 		{"macros", strings.Replace(head, "{import: m}", "{import: m, space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
 		{"space alone", strings.Replace(head, "{import: m}", "{space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
 		{"order of a test", "", head + "  T: {registers: test, by: call, order: written}", "only a hook has an order"},
@@ -46,7 +46,7 @@ func TestLoad(t *testing.T) {
 		{"equality without matchers", strings.Replace(head, "{import: m}", "{import: m, equality: true}", 1) + "  eq: {effect: check, kind: equal}", "", "equality belongs to a matcher"},
 		{"unknown codec", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: printf}]}", "", `no codec "printf"`},
 		{"applied rest", head + "  eq: {effect: check, use: must_fail, subject: {rest: 1, applied: true}}", "", "only an argument can be applied"},
-		{"member of an argument", "", head + "  T: {registers: test, by: call, skip_when: \"true\", condition: {argument: 1, member: skip}}", ""},
+		{"member of an argument", "", head + "  T: {registers: test, by: call, modifies: [skip], skip_when: \"true\", condition: {argument: 1, member: skip}}", ""},
 		{"member of a link", head + "  eq: {effect: check, kind: equal, operands: [{expected: {link: x, member: skip}}]}", "", "or have a member"},
 		{"another name in a lifecycle table", "", head + "  T: {registers: test, by: call}\n  U: T", ""},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
@@ -62,7 +62,37 @@ func TestLoad(t *testing.T) {
 		{"runner of an import", strings.Replace(head, "{import: m}", "{import: m, from: [a]}", 1) + "  eq: {effect: check, kind: equal}", "", "from belongs to ambient"},
 		{"no names", strings.Replace(head, "names:\n", "", 1), "", "a table needs names"},
 		{"failure of a lifecycle table", "", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  T: {registers: test, by: call}", "are about checks"},
-		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no table before this one describes "b"`},
+		{"no alternatives", head + "  eq: []", "", "this is empty"},
+		{"option that changes nothing", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: ignores_case}]}", "", "then holds the fields"},
+		{"option for no value", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, is: [], then: {proper: true}}]}", "", "this is empty"},
+		{"alternative that takes anything", head + "  eq: {takes: {}, effect: check, kind: equal}", "", "this is empty"},
+		{"more types than arguments", head + "  eq: {takes: {count: [1], types: [any, text]}, effect: check, kind: equal}", "", "types for more arguments"},
+		{"no way to reach it", strings.Replace(head, "{import: m}", "{ambient: false}", 1) + "  eq: {effect: check, kind: equal}", "", "does not say so"},
+		{"module without a name", strings.Replace(head, "{import: m}", "{import: \"\"}", 1) + "  eq: {effect: check, kind: equal}", "", "this text is empty"},
+		{"empty text as a value", head + "  eq: {effect: check, kind: equal, operands: [{expected: {value: \"\"}}]}", "", ""},
+		{"proper equality", head + "  eq: {effect: check, kind: equal, proper: true}", "", "proper belongs to"},
+		{"nulls of an equality", head + "  eq: {effect: check, kind: equal, nulls: [\"null\"]}", "", "nulls belongs to"},
+		{"comparison of a truth", head + "  eq: {effect: check, kind: truthy, compares: [loose]}", "", "compares belongs to"},
+		{"skip of a check", head + "  eq: {effect: check, kind: equal, skip_when: unknown}", "", "skip_when belongs to"},
+		{"skip without its condition", head + "  eq: {effect: skip, skip_when: \"true\"}", "", "need a condition"},
+		{"condition that nothing asks", head + "  eq: {effect: skip, operands: [{condition: 0}]}", "", "nothing asks the condition"},
+		{"call when nothing says", head + "  eq: {effect: none, calls_back: when}", "", "calls_back: when needs"},
+		{"rows from nowhere", "", head + "  T: {registers: rows, by: call}", "needs rows"},
+		{"unknown skip in a lifecycle table", "", head + "  T: {modifies: [skip], skip_when: unknown, by: call}", ""},
+		{"skip of nothing", "", head + "  T: {registers: test, by: call, skip_when: unknown}", "belong to a skip"},
+		{"codec of a number", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: go_number}]}", "", "no codec"},
+		{"tolerance that is no number", head + "  eq: {effect: check, kind: equal, operands: [{tolerance: 2, default: small}]}", "", "is a number"},
+		{"comparison", head + "  eq: {effect: comparison, kind: equal, returns: difference}", "", ""},
+		{"comparison that says nothing", head + "  eq: {effect: comparison, kind: equal}", "", "returns passed or difference"},
+		{"comparison without a kind", head + "  eq: {effect: comparison, returns: passed}", "", "a comparison needs a kind"},
+		{"comparison that fails", head + "  eq: {effect: comparison, kind: equal, returns: passed, failure: throw}", "", "only a check or a failure fails"},
+		{"check that returns whether it held", head + "  eq: {effect: check, kind: equal, returns: passed}", "", ""},
+		{"check that returns a difference", head + "  eq: {effect: check, kind: equal, returns: difference}", "", "returns a difference"},
+		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
+		{"number of checks", head + "  plan: {effect: check, constrains: count, operands: [{count: 0}]}", "", ""},
+		{"number of checks without one", head + "  plan: {effect: check, constrains: count}", "", "needs a count"},
+		{"count of an equality", head + "  eq: {effect: check, kind: equal, operands: [{count: 0}]}", "", "count belongs to"},
+		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -157,5 +187,18 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 		if r := s.Tables()[c.table].Checks[c.name][0]; r.Failure != c.failure || r.Throws != c.throws {
 			t.Errorf("%+v: got %q and %q", c, r.Failure, r.Throws)
 		}
+	}
+}
+
+func TestEveryFileReportsItsError(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
+	_, err := load(tables(map[string]string{
+		"checks/a.yaml":    head + "  eq: {effect: check}\n",
+		"checks/b.yaml":    head + "  eq: {effect: check, kind: equal}\n",
+		"lifecycle/c.yaml": head + "  T: {registers: rows, by: call}\n",
+	}), ".")
+	if err == nil || !strings.Contains(err.Error(), "checks/a.yaml") || !strings.Contains(err.Error(), "lifecycle/c.yaml") || strings.Contains(err.Error(), "checks/b.yaml") {
+		t.Errorf("got %v", err)
 	}
 }

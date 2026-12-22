@@ -129,20 +129,24 @@ names:
     - {at: {argument: legacy}, then: {each: test, when: after}}
 `)
 	m, _ := s.Row("py", external("m", "fixture"))
-	is := func(text string) Value { return Value{Present: true, Known: true, Text: text} }
+	is := func(form, text string) Value {
+		return Value{Present: true, Known: true, Constant: Constant{form, text}}
+	}
 	for name, c := range map[string]struct {
 		values     map[string]Value
 		when, each string
 		unknown    string
 	}{
-		"nothing given":           {nil, "before", "test", ""},
-		"selected":                {map[string]Value{"autouse": is("true")}, "around", "test", ""},
-		"another value":           {map[string]Value{"autouse": is("false")}, "before", "test", ""},
-		"two that differ in keys": {map[string]Value{"autouse": is("true"), "scope": is("module")}, "around", "scope", ""},
-		"not constant":            {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
-		"present is enough":       {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
-		"perhaps present":         {map[string]Value{"legacy": {}}, "", "test", "when"},
-		"two that disagree":       {map[string]Value{"autouse": is("true"), "legacy": is("1")}, "", "test", "when"},
+		"nothing given":            {nil, "before", "test", ""},
+		"selected":                 {map[string]Value{"autouse": is("bool", "true")}, "around", "test", ""},
+		"another value":            {map[string]Value{"autouse": is("bool", "false")}, "before", "test", ""},
+		"two that differ in keys":  {map[string]Value{"autouse": is("bool", "true"), "scope": is("text", "module")}, "around", "scope", ""},
+		"text of the same letters": {map[string]Value{"autouse": is("text", "true")}, "before", "test", ""},
+		"symbol":                   {map[string]Value{"scope": is("symbol", "module")}, "before", "scope", ""},
+		"not constant":             {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
+		"present is enough":        {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
+		"perhaps present":          {map[string]Value{"legacy": {}}, "", "test", "when"},
+		"two that disagree":        {map[string]Value{"autouse": is("bool", "true"), "legacy": is("number", "1")}, "", "test", "when"},
 	} {
 		r, unknown := m.Lifecycle(Call{Count: len(c.values), Value: func(at Source) Value {
 			if v, ok := c.values[at.Label]; ok {

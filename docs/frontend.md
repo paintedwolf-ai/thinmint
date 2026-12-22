@@ -921,6 +921,13 @@ was written.
 An identity or an operator can hold on an assumption. The assumption has a
 reason, a name and a span, and belongs to the check or operation that relies on
 it. A report shows it, and a finding that relies on one cannot fail a build.
+
+An operand that a check would ask if it were a matcher holds on an assumption too,
+when nothing shows what it is: "no matcher is passed here". It needs none if it, the
+constant it names or its value in the activation is a matcher, or is known to be of
+another type. It is not made, and the check is unknown, if the value comes from a
+call that a table says returns a matcher, or from the package of the matchers.
+
 Nothing else in the front end may assume.
 
 An identity is never established by spelling, letter case, file name or the
@@ -968,8 +975,8 @@ A binding of macros has `space: macro` beside it. A macro needs no assumption th
 nothing else declares the name.
 
 A row belongs to one identity. The same method name on `Assert` and on
-`StringAssert` has two rows. A table may take the rows of another with `like`
-and restate the ones that differ, which is how the snapshot rows of Jest and
+`StringAssert` has two rows. A table may take the rows of another with `like`,
+which names the file of an earlier table without its ending, and restate the ones that differ, which is how the snapshot rows of Jest and
 Vitest differ only in `failure`. `failure` and `throws` in the header hold for the
 rows of checks that do not say, so a table can be `like` another with nothing but its
 header changed. A row that is only a text, as in `Equalf: Equal`, is another name of
@@ -996,6 +1003,12 @@ fixture:
 The fields in `then` replace those of the row if the place in `at` holds one of the
 values in `is`, or holds anything if there is no `is`. They are unknown if that
 cannot be decided, or if two options that apply disagree.
+
+A key, a list or a text that says nothing where it stands does not load.
+
+A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
+the source is written as text. The default of a tolerance is a number, written as text
+if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
 flag such as `ignoreCase` is never overlooked.
@@ -1040,9 +1053,10 @@ The kinds are closed. A check rejects every value its kind does not accept.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
-`normalized`, `deep`, `ignores_absent` and `same_type`. Without it the match is exact,
+`normalized`, `deep`, `partial`, `ignores_absent` and `same_type`. Without it the match is exact,
 by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
-with objects. With `ignores_absent`, a key that holds the absent value of the language
+with objects. With `partial`, on a `superset`,
+nested members are compared as `superset` too. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
 the model proves that one implies the other. A length check is `equal` with
@@ -1098,7 +1112,7 @@ not leave it.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
-`predicate`, `arguments`, `call`, `handle`, `key`, `count` and `position`. The sources
+`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position` and `limit`. The sources
 are:
 
 | Source | Example |
@@ -1125,7 +1139,9 @@ are:
   the effect.
 - A `key` is compared for its presence, beside an `expected` value for what it holds.
   With `path: true` it is a text that names a key inside a key.
+- A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
+  With `constrains: count`, `count` is the number of checks.
 - `group` on a `matcher` names the group of matchers that it can be.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
@@ -1139,7 +1155,7 @@ are:
   operand, and `is(m)` is a row with a `matcher` operand and no kind of its own.
   When an operand can be a matcher or a value, it is a matcher if it is a call
   with a matcher row, and a value if its type is established as something else.
-  Otherwise the check is unknown.
+  Otherwise it is a value on an [assumption](#assumptions).
 - An `operator` operand is a symbol, text or operator object that names one of
   the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
 - `predicate` with `arguments` is the check that the call of the predicate with
@@ -1180,7 +1196,7 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, or `passed`: whether the check held |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, or `difference`: a value that is empty if it held |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1192,7 +1208,8 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
-tolerance. `negated: each` on a `contains` row says that its negation finds none of
+tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, unless
+the subject is known to be an integer or text, since NaN is on neither side. `negated: each` on a `contains` row says that its negation finds none of
 several values, and not only that one is missing.
 
 **A link without a row makes the check unknown from that link on.** Checks
@@ -1205,6 +1222,10 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 `to`, `be` and `have`, passes the subject on.
 
 ### Effects that are not checks
+
+**`comparison`** has the fields of a check and fails nothing. It `returns` whether it
+`passed`, or the `difference`. A branch on that value which fails the test is a check
+with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
 
 `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,

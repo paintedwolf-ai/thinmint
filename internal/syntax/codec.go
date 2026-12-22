@@ -50,7 +50,7 @@ var codecs = map[string]codec{
 }
 
 // IsCodec reports whether a table can name a codec to read a format text.
-func IsCodec(name string) bool { return codecs[name].read != nil }
+func IsCodec(name string) bool { return codecs[name].form == "text" }
 
 func goText(l literal) ([]piece, bool) {
 	s, err := strconv.Unquote(l.text)

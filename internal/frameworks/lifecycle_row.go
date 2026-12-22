@@ -66,17 +66,24 @@ func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
 
 func (r *LifecycleRow) validate(n *docload.Node) error {
-	switch {
-	case r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "":
-		return n.Errorf("a lifecycle row registers, modifies or provides something")
-	case (r.By == "convention") != (r.Convention != nil):
-		return n.Errorf("by: convention needs a convention, and nothing else takes one")
-	case r.Registers == "hook" && r.When == "", r.When != "" && r.Registers != "hook" && (r.Registers != "provider" || r.When != "before"):
-		return n.Errorf("a hook needs when, and only a provider that runs unasked has when: before")
-	case r.Order != "" && r.Registers != "hook":
-		return n.Errorf("only a hook has an order")
-	case r.Composed && r.By != "annotation":
-		return n.Errorf("only an annotation can be composed")
+	unasked := r.Registers == "provider" && r.When == "before"
+	for _, f := range []fault{
+		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "", "a lifecycle row registers, modifies or provides something"},
+		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
+		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
+		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
+		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
+		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
+		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},
+		{(r.SkipWhen == "true" || r.SkipWhen == "false") && r.Condition == nil, "skip_when: true and false need a condition"},
+		{(r.SkipWhen != "" || r.Condition != nil) && r.Registers != "skip" && r.Modifies == nil, "skip_when and condition belong to a skip, or to what a row modifies"},
+		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
+		{r.Searched != nil && r.Matched != "name", "searched needs matched: name"},
+		{r.Shared && r.Registers != "provider", "only a provider is shared"},
+	} {
+		if f.found {
+			return n.Errorf("%s", f.says)
+		}
 	}
 	return nil
 }
@@ -103,6 +110,9 @@ func (b *Binding) DecodeDoc(n *docload.Node) error {
 	type fields Binding
 	if err := docload.Into(n, (*fields)(b)); err != nil {
 		return err
+	}
+	if n.Object["ambient"] != nil && !b.Ambient {
+		return n.Errorf("a binding that is not ambient does not say so")
 	}
 	if b.Equality && b.Matcher == "" {
 		return n.Errorf("equality belongs to a matcher")

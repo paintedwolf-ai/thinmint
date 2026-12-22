@@ -1,7 +1,6 @@
 package frameworks
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -19,9 +18,9 @@ type Call struct {
 
 // Value is what a call holds in one place.
 type Value struct {
-	Present bool   // something is there
-	Known   bool   // that is all there is to know: Text is the value, or nothing is there
-	Text    string // a constant, written as in a table
+	Present  bool // something is there
+	Known    bool // that is all there is to know: Constant is the value, or nothing is there
+	Constant Constant
 }
 
 // Option changes fields of a row when a call holds something.
@@ -32,18 +31,6 @@ type Option[R any] struct {
 
 	row  *R       // the row with Then applied
 	sets []string // the keys in Then
-}
-
-// Constant is a value written in a table.
-type Constant string
-
-// DecodeDoc reads text, a number, true or false.
-func (c *Constant) DecodeDoc(n *docload.Node) error {
-	if !reflect.ValueOf(n.Scalar).IsValid() {
-		return n.Errorf("expected a constant")
-	}
-	*c = Constant(fmt.Sprint(n.Scalar))
-	return nil
 }
 
 // Takes is what an alternative needs of the arguments.
@@ -107,7 +94,7 @@ func (o Option[R]) holds(c Call) answer {
 		return yes
 	case !v.Known:
 		return maybe
-	case slices.Contains(o.Is, Constant(v.Text)):
+	case slices.ContainsFunc(o.Is, func(c Constant) bool { return c.is(v.Constant) }):
 		return yes
 	}
 	return no
@@ -218,6 +205,9 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 	if err := P(r).validate(n); err != nil {
 		return nil, err
 	}
+	if t := P(r).takes(); t != nil && t.Count != nil && slices.Max(t.Count) < len(t.Types) {
+		return nil, n.Errorf("takes has types for more arguments than it counts")
+	}
 	options := P(r).options()
 	plain := &docload.Node{Span: n.Span, Object: map[string]*docload.Node{}}
 	for key, v := range n.Object {
@@ -226,6 +216,9 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
+		if !o.Then.IsObject() {
+			return nil, o.Then.Errorf("then holds the fields that the option changes")
+		}
 		for _, key := range []string{"options", "takes"} {
 			if v, ok := o.Then.Field(key); ok {
 				return nil, v.Errorf("an option cannot change %s", key)
