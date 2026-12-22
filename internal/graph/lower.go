@@ -8,6 +8,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
+func rhsTerms(s source, targets int, r *node) []term {
+	if targets == 1 && kind(r) == "tuple" {
+		return []term{s.term(r, 0)}
+	}
+	return s.terms(unpack(r), 0)
+}
+
 func unpack(n *node) []*node {
 	if n == nil {
 		return nil
@@ -261,7 +268,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(lhs, 0), b.term(r, 0)}
 			return []event{e}
 		}
-		e.args = b.terms(unpack(r), 0)
+		e.args = rhsTerms(b.source, len(e.names), r)
 		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
 			if (webBindingIndex{b.source}).role(field(r, "function"), 0) == "render" && len(e.names) == 1 {
 				add(e)

@@ -1029,3 +1029,147 @@ func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 		})
 	}
 }
+
+func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
+	scanCases := []struct {
+		name     string
+		src      string
+		wantT621 bool
+	}{
+		{
+			name: "assigned tuple with opaque lambda element is nonempty",
+			src: `def test_case():
+    int_funcs = (int, lambda x: x.__int__())
+    for int_func in int_funcs:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "inline tuple with opaque lambda element is nonempty",
+			src: `def test_case():
+    for int_func in (int, lambda x: x.__int__()):
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "assigned list with opaque lambda element is nonempty",
+			src: `def test_case():
+    int_funcs = [int, lambda x: x.__int__()]
+    for int_func in int_funcs:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "inline list with opaque lambda element is nonempty",
+			src: `def test_case():
+    for int_func in [int, lambda x: x.__int__()]:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "assigned empty tuple fires T621",
+			src: `def test_case():
+    xs = ()
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "assigned empty list fires T621",
+			src: `def test_case():
+    xs = []
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "dynamic iterable fires T621",
+			src: `def test_case():
+    xs = load_funcs()
+    for fn in xs:
+        assert fn(0) == 0
+`,
+			wantT621: true,
+		},
+	}
+
+	for _, tc := range scanCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{"test_iter.py": tc.src})
+			if got := hasRule(rep, "T621"); got != tc.wantT621 {
+				t.Fatalf("Scan T621 = %v, want %v (groups=%+v)", got, tc.wantT621, rep.Groups)
+			}
+		})
+	}
+
+	// Verify starred expansions do NOT assume nonempty, while concrete elements do.
+	cardCases := []struct {
+		name         string
+		src          string
+		wantPossible bool
+		wantKnown    bool
+	}{
+		{
+			name:         "assigned starred tuple alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = (*items,)\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "assigned starred list alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = [*items]\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "starred tuple with concrete element is nonempty",
+			src:          "def test_case(items):\n    xs = (*items, int)\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    true,
+		},
+		{
+			name:         "assigned tuple with opaque lambda is nonempty",
+			src:          "def test_case():\n    xs = (int, lambda x: x.__int__())\n    for x in xs:\n        assert x(0) == 0\n",
+			wantPossible: false,
+			wantKnown:    true,
+		},
+	}
+	for _, tc := range cardCases {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := &graph.Index{}
+			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
+				t.Fatal(err)
+			}
+			tests := idx.Lowerer(nil)("test_card.py")
+			if len(tests) != 1 || len(tests[0].Loops) != 1 {
+				t.Fatalf("expected 1 test with 1 loop, got %d tests", len(tests))
+			}
+			possible, known := graph.EmptyIteration(tests[0].Loops[0].Guard)
+			if possible != tc.wantPossible || known != tc.wantKnown {
+				t.Fatalf("EmptyIteration = (possible=%v, known=%v), want (possible=%v, known=%v)", possible, known, tc.wantPossible, tc.wantKnown)
+			}
+		})
+	}
+
+	// Same-bound-result control for T670: binding the output once and asserting
+	// equality clears T670, whereas checking only membership on an unshared call fires.
+	t.Run("same_bound_result_control_clears_T670", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"test_bound.py": `def test_repr():
+    rs = make_gen()
+    out = repr(rs)
+    assert "Generator" in out
+    assert out == "Generator(PCG64)"
+`,
+		})
+		if hasRule(rep, "T670") {
+			t.Fatalf("same-bound-result equality check must clear T670, got groups=%+v", rep.Groups)
+		}
+	})
+}
