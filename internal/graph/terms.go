@@ -407,6 +407,7 @@ func (s source) term(n *node, d int) term {
 		if interp := extractInterpolations(n); len(interp) > 0 {
 			t.kind = "expression"
 			t.name = "interpolate"
+			t.typ = "text"
 			t.args = s.terms(interp, d+1)
 		} else {
 			t.kind = "text"

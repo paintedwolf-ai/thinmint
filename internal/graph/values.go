@@ -491,7 +491,7 @@ func totalExpr(t term) bool {
 		return allTotalExprs(t.args)
 	case "expression":
 		switch t.name {
-		case "+", "-", "*", "==", "!=":
+		case "+", "-", "*", "==", "!=", "interpolate":
 		default:
 			return false
 		}
