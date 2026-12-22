@@ -113,9 +113,7 @@ func TestNoNetworkImports(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0].Message, "internal/engine/fetch.go") {
-			t.Fatalf("expected violation at internal/engine/fetch.go, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "")
 	})
 }
 

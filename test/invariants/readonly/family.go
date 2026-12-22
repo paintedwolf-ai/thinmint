@@ -175,14 +175,17 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages(".")
 				for _, pkg := range pkgs {
-					for _, f := range pkg.Files {
+					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
-						for _, imp := range pkg.Types.Imports() {
-							p := imp.Path()
-							if isNetworkPackage(p) && f.Imports(p) && !r.Exempt(f.Rel+":"+p) {
-								r.Report("%s: imports network package %s", f.Rel, p)
+						for _, spec := range pkg.Syntax()[i].Imports {
+							p, err := strconv.Unquote(spec.Path.Value)
+							if err != nil {
+								continue
+							}
+							if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
+								r.ReportAt(spec.Pos(), "imports network package %s", p)
 							}
 						}
 					}
