@@ -44,7 +44,7 @@ names:
   EXPECT_PRED4: EXPECT_PRED1
   EXPECT_PRED5: EXPECT_PRED1
   # The function also gets the text of each argument.
-  EXPECT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: {rest: 0}}, {message: stream}]}
+  EXPECT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{predicate: 0}, {arguments: {rest: 1}}, {message: stream}]}
   EXPECT_PRED_FORMAT2: EXPECT_PRED_FORMAT1
   EXPECT_PRED_FORMAT3: EXPECT_PRED_FORMAT1
   EXPECT_PRED_FORMAT4: EXPECT_PRED_FORMAT1
