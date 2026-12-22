@@ -62,7 +62,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `unknown_reaches` | `(Unknown, Value)` | `true` if `Unknown.Reaches(value)` holds; `unknown` if `Unknown.Extent > VariableExtent` or reach traversal hits an unknown value or the 4096-node bound; `false` otherwise |
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
 | `has_subtests` | `(Test)` | Never `unknown` (structural discovery of nested subtests) |
-| `calls_resolved` | `(Test)` | `true` when no unknown has call extent; `unknown` otherwise; never `false` |
+| `calls_resolved` | `(Test)` | `true` when every operation is known and no unknown is wider than one variable or is a call; `unknown` otherwise; never `false` |
 | `explicit_failure` | `(Test)` | `true` if a modeled path ends in an uncaught `fail` or `throw` statement written in the test or a resolved helper, excluding a call that may throw; `unknown` if body control flow is incomplete or no paths are modeled |
 | `check_kind` | `(Check, ObservationKind)` | `unknown` if `Check.Kind == "condition"` |
 | `check_operator` | `(Check, OperatorKind)` | `unknown` if `Check.Kind == "condition"` (except `inert`, which is definite `false` on real conditions) |

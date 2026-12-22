@@ -212,6 +212,34 @@ rules:
         def test_checks_nothing():
             verify()
             compute(1)
+  - name: go_partly_resolved_verify
+    surface: go
+    expect: unknown
+    files:
+      recorder.go: |
+        package shop
+
+        import "testing"
+
+        type Recorder struct{ want, got int }
+
+        func (r *Recorder) Expect(n int) { r.want = n }
+
+        func (r *Recorder) Verify(t testing.TB) {
+          if r.got != r.want {
+            t.Errorf("got %d of %d", r.got, r.want)
+          }
+        }
+      recorder_test.go: |
+        package shop
+
+        import "testing"
+
+        func TestRecorder(t *testing.T) {
+          r := &Recorder{}
+          r.Expect(1)
+          r.Verify(t)
+        }
   - name: go_match
     surface: go
     expect: match
@@ -396,9 +424,27 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
-    span: src/test/kotlin/ExecTest.kt:7
+    span: src/test/kotlin/ExecTest.kt:6
     witness_type: "source_span"
-    witness_value: "c.compute(1)"
+    witness_value: "Calc.compute(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/ExecTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ExecTest {
+          @Test fun onlyRuns() {
+            Calc.compute(1)
+          }
+        }
+  - name: kt_unseen_constructor
+    surface: kt
+    expect: unknown
     files:
       src/main/kotlin/Calc.kt: |
         package shop
@@ -421,7 +467,7 @@ rules:
     files:
       src/main/kotlin/Calc.kt: |
         package shop
-        class Calc {
+        object Calc {
           fun compute(x: Int): Int { return x + 1 }
         }
       src/test/kotlin/ExecTest.kt: |
@@ -430,8 +476,7 @@ rules:
         import kotlin.test.assertEquals
         class ExecTest {
           @Test fun checks() {
-            val c = Calc()
-            assertEquals(2, c.compute(1))
+            assertEquals(2, Calc.compute(1))
           }
         }
   - name: cs_match
@@ -503,9 +548,28 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: tests/ExecTest.php:7
+    span: tests/ExecTest.php:6
     witness_type: "source_span"
-    witness_value: "$c->compute(1)"
+    witness_value: "Calc::compute(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(int $x): int { return $x + 1; }
+        }
+      tests/ExecTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ExecTest extends TestCase {
+          public function testOnlyRuns(): void {
+            Calc::compute(1);
+          }
+        }
+  - name: php_unseen_constructor
+    surface: php
+    expect: unknown
     files:
       src/Calc.php: |
         <?php
@@ -531,7 +595,7 @@ rules:
         <?php
         namespace Shop;
         class Calc {
-          public function compute(int $x): int { return $x + 1; }
+          public static function compute(int $x): int { return $x + 1; }
         }
       tests/ExecTest.php: |
         <?php
@@ -539,16 +603,31 @@ rules:
         use Shop\Calc;
         class ExecTest extends TestCase {
           public function testChecks(): void {
-            $c = new Calc();
-            $this->assertEquals(2, $c->compute(1));
+            $this->assertEquals(2, Calc::compute(1));
           }
         }
   - name: swift_match
     surface: swift
     expect: match
-    span: Tests/ShopTests/ExecTests.swift:6
+    span: Tests/ShopTests/ExecTests.swift:5
     witness_type: "source_span"
-    witness_value: "c.compute(1)"
+    witness_value: "Calc.compute(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/ExecTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ExecTests: XCTestCase {
+          func testOnlyRuns() {
+            Calc.compute(1)
+          }
+        }
+  - name: swift_unseen_constructor
+    surface: swift
+    expect: unknown
     files:
       Sources/Shop/Calc.swift: |
         public final class Calc {
@@ -569,17 +648,15 @@ rules:
     expect: clear
     files:
       Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> Int { return x + 1 }
+        public enum Calc {
+          public static func compute(_ x: Int) -> Int { return x + 1 }
         }
       Tests/ShopTests/ExecTests.swift: |
         import XCTest
         @testable import Shop
         final class ExecTests: XCTestCase {
           func testChecks() {
-            let c = Calc()
-            XCTAssertEqual(c.compute(1), 2)
+            XCTAssertEqual(Calc.compute(1), 2)
           }
         }
   - name: cpp_match

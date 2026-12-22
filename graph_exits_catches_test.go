@@ -578,7 +578,7 @@ def test_swallowed():
     val = compute(1)
     try:
         if val != 2:
-            raise AssertionError("bad")
+            raise AssertionError
     except Exception:
         pass
 `,

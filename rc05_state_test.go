@@ -3,16 +3,22 @@ package main
 import "testing"
 
 func TestRC05ReceiverStateConfinement(t *testing.T) {
-	t.Run("python stateful cart without assertion reports T702", func(t *testing.T) {
-		r := lossScan(t, nil, map[string]string{
-			"cart.py":      "class Cart:\n    def __init__(self):\n        self.items = []\n    def add(self, qty):\n        self.items.append(qty)\n    def total(self):\n        return sum(self.items)\n",
-			"test_cart.py": "from cart import Cart\n\ndef test_no_check():\n    c = Cart()\n    c.add(2)\n    c.total()\n",
-		})
-		if r.Run.Unresolved != 0 {
-			t.Fatalf("expected 0 unresolved tests, got %d (causes=%v)", r.Run.Unresolved, r.Run.Unknowns.Causes)
-		}
-		if !hasRule(r, "T702") {
-			t.Fatalf("expected T702 on execution-only stateful test, got groups=%d", len(r.Groups))
+	t.Run("python stateful counter without assertion reports T702", func(t *testing.T) {
+		for state, want := range map[string]bool{
+			"self.count = self.count + qty": true,
+			// append is not declared in the project, so what it does is unknown.
+			"self.count.append(qty)": false,
+		} {
+			r := lossScan(t, nil, map[string]string{
+				"cart.py":      "class Cart:\n    def __init__(self):\n        self.count = 0\n    def add(self, qty):\n        " + state + "\n    def total(self):\n        return self.count\n",
+				"test_cart.py": "from cart import Cart\n\ndef test_no_check():\n    c = Cart()\n    c.add(2)\n    c.total()\n",
+			})
+			if r.Run.Unresolved != 0 {
+				t.Fatalf("%s: expected 0 unresolved tests, got %d (causes=%v)", state, r.Run.Unresolved, r.Run.Unknowns.Causes)
+			}
+			if got := hasRule(r, "T702"); got != want {
+				t.Fatalf("%s: T702 = %v, want %v", state, got, want)
+			}
 		}
 	})
 

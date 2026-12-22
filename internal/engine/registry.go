@@ -306,7 +306,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "never")
 	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
-	doc("calls_resolved", qCompare, "declarations", "Every call the test makes is resolved, so none can hide a check.", "any call is unresolved, including one given only the testing handle or nothing")
+	doc("calls_resolved", qCompare, "declarations", "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
 	doc("explicit_failure", qCompare, "declarations", "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete or no paths are modeled")
 	doc("nonexact", qCompare, "declared_rows", "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
 	doc("same_setup", qCompare, "declared_rows", "Two cases share identical setup steps.", "never")
