@@ -46,11 +46,9 @@ func (e *engine) assemble(f *found) *Test {
 	for _, s := range scopes {
 		in.of(s.body, role{}, s.node, supplied) // a suite's own parameters have only rows
 	}
-	reads := f.role
-	if f.noRows {
-		reads = role{} // the rows may fill any of the parameters
-	}
-	t.Inputs = append(t.Inputs, in.of(f.body, reads, f.decl, supplied)...)
+	in.noRows = f.noRows
+	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
+	in.noRows = false
 	e.addHooks(t, f, scopes, in)
 	return t
 }
