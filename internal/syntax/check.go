@@ -14,6 +14,7 @@ type checker struct {
 	doc  *docload.Node
 	used map[string]bool // the unnamed tokens that some rule names
 	each []*rule         // the rules with every around this one, from the outside in
+	fold bool            // a fold with a start is around this one
 }
 
 var word = regexp.MustCompile(`^[A-Za-z_]+$`)
@@ -93,7 +94,7 @@ func (c *checker) use(name string) {
 // names checks grammar kinds, groups and tokens.
 func (c *checker) names(r *rule, names ...string) error {
 	for _, k := range names {
-		if k != "" && c.groups[k] == nil && !c.grammar.has(k) {
+		if k != "" && k != "ERROR" && c.groups[k] == nil && !c.grammar.has(k) {
 			return r.at.Errorf("the grammar has no kind %s", k)
 		}
 		c.use(k)
@@ -134,7 +135,7 @@ func (c *checker) entry(r *rule, isCase bool) error {
 	if err := c.ignores(r); err != nil {
 		return err
 	}
-	cases := r.Cases != nil && r.Every == nil
+	cases := r.Cases != nil && r.Every == nil && r.Start == nil
 	selects := r.finds() > 0 || r.makes()
 	if count(r.Transparent != "", r.Opaque != "", r.Escape != "", cases, selects) != 1 {
 		return r.at.Errorf("an entry takes one of is, a selector, transparent, opaque, cases and escape")
@@ -199,11 +200,11 @@ func (c *checker) cases(r *rule, each func(*rule) error) error {
 	return nil
 }
 
-func (r *rule) makes() bool { return r.Is != "" || r.Every != nil || r.Decode != "" }
+func (r *rule) makes() bool { return r.Is != "" || r.Every != nil || r.Decode != "" || r.Start != nil }
 
 // finds counts the ways r says what to find.
 func (r *rule) finds() int {
-	return count(r.Field != "", r.Child != nil, r.Leading != nil, r.Following != nil, r.Self, r.Item, r.In != nil, r.Any != nil, r.All != nil, r.Split != "")
+	return count(r.Field != "", r.Child != nil, r.Leading != nil, r.Following != nil, r.Self, r.Item, r.In != nil, r.Any != nil, r.All != nil, r.Split != "", r.Nested != nil, r.SoFar)
 }
 
 // use says where a selector stands.
@@ -219,6 +220,8 @@ func (r *rule) narrows() (form string, keys []string) {
 	switch {
 	case r.Item:
 		return "item", []string{"where"}
+	case r.SoFar:
+		return "so_far", nil
 	case r.Self:
 		return "self", []string{"after", "before", "where"} // they limit its children
 	case r.Leading != nil:
@@ -237,6 +240,8 @@ func (r *rule) narrows() (form string, keys []string) {
 		form = "any"
 	case r.All != nil:
 		form = "all"
+	case r.Nested != nil:
+		form = "nested"
 	}
 	return form, []string{"after", "before", "at", "where"}
 }
@@ -284,6 +289,9 @@ func (c *checker) still(r *rule) bool {
 
 // selector checks a rule that finds or makes something.
 func (c *checker) selector(r *rule, u use) error {
+	if r.Start != nil {
+		return c.folding(r, u)
+	}
 	node := r.Is != "" || r.Every != nil
 	n := r.finds() + count(node)
 	switch {
@@ -291,6 +299,8 @@ func (c *checker) selector(r *rule, u use) error {
 		return r.at.Errorf("a selector takes one of field, child, leading, following, self, item, in, any, all, split, is and every")
 	case u.found && (r.makes() || r.Set != nil || r.As != ""):
 		return r.at.Errorf("a node made here would be lost")
+	case r.SoFar && !c.fold:
+		return r.at.Errorf("so_far needs a fold with a start around it")
 	case r.Item && len(c.each) == 0:
 		return r.at.Errorf("item needs an every around it")
 	case !u.found && r.finds() > 0 && r.Decode == "" && c.still(r):
@@ -323,6 +333,11 @@ func (c *checker) selector(r *rule, u use) error {
 	if err := c.tests(r, r.Where); err != nil {
 		return err
 	}
+	if r.Nested != nil {
+		if err := c.selector(r.Nested, use{found: true, asks: u.asks}); err != nil {
+			return err
+		}
+	}
 	for _, x := range r.In {
 		if err := c.selector(x, use{found: true, asks: u.asks}); err != nil {
 			return err
@@ -351,6 +366,30 @@ func (c *checker) selector(r *rule, u use) error {
 		return err
 	}
 	return c.attributes(r, nil)
+}
+
+// folding checks a fold that begins with something. Its cases see the node they
+// are for as item and what was made before it as so_far.
+func (c *checker) folding(r *rule, u use) error {
+	if r.Fold == nil || r.Cases == nil || u.found {
+		return r.at.Errorf("start needs fold and cases, and makes nodes")
+	}
+	if err := r.only("start", "fold", "cases", "ignores", condition(u.isCase)); err != nil {
+		return err
+	}
+	if err := c.ignores(r); err != nil {
+		return err
+	}
+	if err := c.selector(r.Fold, use{found: true}); err != nil {
+		return err
+	}
+	if err := c.selector(r.Start, use{}); err != nil {
+		return err
+	}
+	outer := c.fold
+	c.each, c.fold = append(c.each, &rule{Every: r.Fold}), true
+	defer func() { c.each, c.fold = c.each[:len(c.each)-1], outer }()
+	return c.cases(r, func(x *rule) error { return c.selector(x, use{isCase: true}) })
 }
 
 // node checks a rule that makes a common node against the node set.
