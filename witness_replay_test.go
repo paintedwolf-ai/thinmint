@@ -102,18 +102,64 @@ def test_unresolved():
     r = ratio(1)
     assert isinstance(r, float)
     verify_elsewhere(r)
+
+def test_unresolved_other():
+    r = ratio(1)
+    assert isinstance(r, float)
+    x = derive_elsewhere(2)
+
+def test_unpack():
+    r = compute(1)
+    assert isinstance(r, str)
+    a, b = r
+
+def test_bitwise_float():
+    r = ratio(1)
+    assert isinstance(r, float)
+    n = r & 1
+
+def test_bitwise_text():
+    r = compute(1)
+    assert isinstance(r, str)
+    n = r & 1
+
+def test_bitwise_other():
+    r = ratio(1)
+    m = 3
+    assert isinstance(r, float)
+    n = m & 1
+
+def test_closure_argument():
+    r = compute(lambda: 1)
+    assert isinstance(r, str)
+
+def test_callback():
+    r = compute(1)
+    assert isinstance(r, str)
+    print(lambda: r[0])
 `,
-		"php/src/Calc.php": "<?php\nclass Calc { public static function raw(int $x) { return $x / 2; } }\n",
+		"php/src/Calc.php": `<?php
+class Calc {
+  public static function raw(int $x) { return $x / 2; }
+  public static function logged($x) { note(Level::class); return $x / 2; }
+  public static function first($x) { $n = $x[0]; return "ok"; }
+  public static function apply($x, $f) { note(Level::class); $f("ok"); return "ok"; }
+}
+`,
 		"php/tests/ShapeTest.php": `<?php
 use PHPUnit\Framework\TestCase;
 class ShapeTest extends TestCase {
   public function testFloat() { $r = Calc::raw(1); $this->assertIsFloat($r); }
+  public function testProducerUnknown() { $r = Calc::logged(1); $this->assertIsFloat($r); }
+  public function testOwnUnknown() { $r = Calc::raw(1); $this->assertIsFloat($r); $n = Level::class; }
+  public function testProducerCalledOnResult() { $r = Calc::first("ok"); $this->assertIsString($r); Calc::first($r); }
+  public function testProducerCalledOnOther() { $r = Calc::first("ok"); $this->assertIsString($r); }
   public function testInt() { $r = Calc::raw(1); $this->assertIsInt($r); }
   public function testIntAndFloat() { $r = Calc::raw(1); $this->assertIsInt($r); $this->assertIsFloat($r); }
   public function testUnresolved() { $r = Calc::raw(1); $this->assertIsFloat($r); verifyElsewhere($r); }
 }
 `,
-		"goshape/prod.go": "package goshape\n\nfunc items(x int) []string { return []string{\"a\", \"b\"} }\n",
+		"goshape/prod.go": "package goshape\n\nfunc items(x int) []string { return []string{\"a\", \"b\"} }\n\nfunc both(x int) ([]string, error) { return []string{\"a\"}, nil }\n",
 		"goshape/shape_test.go": `package goshape
 
 import "testing"
@@ -132,6 +178,13 @@ func TestIndexOther(t *testing.T) {
 		t.Fatal("bad")
 	}
 	_ = s[1]
+}
+func TestSecondResult(t *testing.T) {
+	r, err := both(1)
+	if r == nil {
+		t.Fatal("bad")
+	}
+	_ = err
 }
 func TestIndexUnresolved(t *testing.T) {
 	r := items(1)
@@ -156,12 +209,24 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_helper", shown: []string{""}},
 		{path: py, test: "test_helper_subscript", withheld: true},
 		{path: py, test: "test_unresolved"},
+		{path: py, test: "test_unresolved_other", shown: []string{"0.5"}},
+		{path: py, test: "test_unpack"},
+		{path: py, test: "test_bitwise_float", withheld: true},
+		{path: py, test: "test_bitwise_text", withheld: true},
+		{path: py, test: "test_bitwise_other", shown: []string{"0.5"}},
+		{path: py, test: "test_closure_argument", shown: []string{""}},
+		{path: py, test: "test_callback", withheld: true},
 		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
+		{path: php, test: "ShapeTest::testProducerUnknown", shown: []string{"0.5"}},
+		{path: php, test: "ShapeTest::testOwnUnknown", withheld: true},
+		{path: php, test: "ShapeTest::testProducerCalledOnResult", withheld: true},
+		{path: php, test: "ShapeTest::testProducerCalledOnOther", shown: []string{""}},
 		{path: php, test: "ShapeTest::testInt", shown: []string{"0"}},
 		{path: php, test: "ShapeTest::testIntAndFloat"},
 		{path: php, test: "ShapeTest::testUnresolved"},
 		{path: goTest, test: "TestIndex", withheld: true},
 		{path: goTest, test: "TestIndexOther", shown: []string{"[]"}},
+		{path: goTest, test: "TestSecondResult", shown: []string{"[]"}},
 		{path: goTest, test: "TestIndexUnresolved"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {

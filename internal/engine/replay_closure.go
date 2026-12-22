@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -13,7 +14,11 @@ type replayGap struct {
 	reason string
 }
 
-func (g replayGap) String() string {
+// describe names the place, with its file when that is not the test's own.
+func (g replayGap) describe(testPath string) string {
+	if g.at.Path != testPath {
+		return fmt.Sprintf("%s at %s:%d", g.reason, g.at.Path, g.at.Line)
+	}
 	return fmt.Sprintf("%s at line %d", g.reason, g.at.Line)
 }
 
@@ -27,14 +32,15 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 			checked[v] = true
 		}
 	}
+	producer := producerOf(t, subject)
 	for _, v := range t.Values {
-		if v == subject || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
+		if v == subject || producer.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
 			continue
 		}
 		return replayGap{v.Span, "an operation that may receive the result and could fail"}, true
 	}
 	for _, op := range t.Operations {
-		if len(op.Results) > 0 || inlinedHelper(op) {
+		if len(op.Results) > 0 || inlinedHelper(op) || producer.evaluated(op.Span) {
 			continue
 		}
 		for _, arg := range op.Arguments {
@@ -44,6 +50,65 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 		}
 	}
 	return replayGap{}, false
+}
+
+// producer identifies what ran during the call that computed a result. Such
+// values are finished before the result exists.
+type producer struct {
+	called   []graph.Span
+	finished map[graph.Span]bool
+}
+
+// producerOf follows the calls made while computing subject. Two activations
+// of one definition share their source, so a definition counts only when the
+// test calls it once.
+func producerOf(t *graph.Test, subject *graph.Value) producer {
+	p := producer{finished: map[graph.Span]bool{}}
+	if subject.Origin == nil || subject.Origin.Summary == nil {
+		return p
+	}
+	calls := map[string]int{}
+	for _, op := range t.Operations {
+		calls[op.Target]++
+		if op.Summary != nil && !slices.Contains(p.called, op.Summary.Span) {
+			p.called = append(p.called, op.Summary.Span)
+		}
+	}
+	todo := []*graph.Operation{subject.Origin}
+	for len(todo) > 0 {
+		op := todo[0]
+		todo = todo[1:]
+		if op.Target == "" || calls[op.Target] != 1 || p.finished[op.Summary.Span] {
+			continue
+		}
+		p.finished[op.Summary.Span] = true
+		for _, inner := range t.Operations {
+			if body, ok := p.body(inner.Span); inner.Summary != nil && ok && body == op.Summary.Span {
+				todo = append(todo, inner)
+			}
+		}
+	}
+	return p
+}
+
+// body returns the innermost called definition that contains s.
+func (p producer) body(s graph.Span) (graph.Span, bool) {
+	var found graph.Span
+	ok := false
+	for _, b := range p.called {
+		if b.Path == s.Path && b.Start <= s.Start && s.End <= b.End && (!ok || b.End-b.Start < found.End-found.Start) {
+			found, ok = b, true
+		}
+	}
+	return found, ok
+}
+
+func (p producer) evaluated(s graph.Span) bool {
+	if len(p.finished) == 0 {
+		return false
+	}
+	body, ok := p.body(s)
+	return ok && p.finished[body]
 }
 
 // mayReceive reports whether subject can reach v. An unknown route counts. A

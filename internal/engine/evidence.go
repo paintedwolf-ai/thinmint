@@ -112,7 +112,7 @@ func evidence(x any) string {
 // withhold reports a finding that has no validated witness because an
 // operation on the result could reject every candidate.
 func (r *Report) withhold(g *Group, rule string, gap replayGap) {
-	reason := rule + " withheld: " + gap.String()
+	reason := rule + " withheld: " + gap.describe(g.Declaration.Path)
 	if slices.Contains(g.Reasons, reason) {
 		return
 	}
