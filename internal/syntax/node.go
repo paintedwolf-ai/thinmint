@@ -18,6 +18,8 @@ type node struct {
 	line, column         uint32 // from 0
 	place, count         int32  // where it is among the children of parent, and how many it has
 	depth                int32
+	last                 int32 // the place of the last sibling that this one takes
+	reach                int32 // the last place that it or one that it takes has taken
 	extra, err, missing  bool
 	read, passed, listed bool            // see converter
 	claimed              *node           // the sibling that takes this node

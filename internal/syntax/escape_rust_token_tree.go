@@ -75,7 +75,7 @@ func (c *converter) again(before string, from, to int, after, kind string, read 
 	if root.HasError() || root.NamedChildCount() != 1 || n == nil || keyworded(root, text, len(before), len(text)-len(after)) {
 		return nil, false
 	}
-	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, left: c.left, depth: c.depth + 1}
+	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, left: c.left, depth: c.depth + 1, level: c.level}
 	sub.open(root)
 	out := read(sub, n)
 	if c.lines == nil {

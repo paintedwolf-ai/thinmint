@@ -19,6 +19,8 @@ type converter struct {
 	lines   []int    // where each line starts, for an escape that parses again
 	left    *int     // the work that parsing again may still take
 	item    *item    // what every is looking at
+	level   int      // how many nodes are being converted, one inside the other
+	steps   int      // how many nodes were compared or gone past, which tests bound
 	looking bool     // a condition is tested, which reads and takes nothing
 	soFar   []*Draft // what the fold being read has made
 	top     *rule    // the case of its entry that takes an error
@@ -86,16 +88,33 @@ func (c *converter) open(n *node) item {
 // claim finds the children that a sibling takes. The nearest sibling before a
 // node wins, so of two that take what follows, the inner one holds it.
 func (c *converter) claim(kids []kid) {
-	for i, k := range kids {
+	for i := len(kids) - 1; i >= 0; i-- {
+		k := kids[i]
 		if !c.claims[kindName(k.node)] {
 			continue
 		}
 		it := c.open(k.node)
 		r := c.resolve(it, c.kinds[kindName(k.node)])
 		before, after := c.reach(r, kids, i)
-		for _, s := range slices.Concat(before, after) {
-			s.node.claimed = k.node
+		for _, s := range before {
+			c.take(k.node, s.node)
 		}
+		for j := 0; j < len(after); j++ {
+			s := after[j].node
+			c.take(k.node, s)
+			// Those that it or a later one took are gone.
+			j += int(max(0, s.reach-s.place))
+		}
+	}
+}
+
+// take gives s to n, unless a later sibling has it.
+func (c *converter) take(n, s *node) {
+	c.steps++
+	if s.claimed == nil {
+		s.claimed = n
+		n.last = max(n.last, s.place)
+		n.reach = max(n.reach, s.place, s.reach)
 	}
 }
 
@@ -118,8 +137,10 @@ func (c *converter) run(r *rule, kids []kid, i int) (before, after []kid) {
 		}
 	}
 	if r.Following != nil {
-		every := slices.Equal(r.Following, []string{"any"})
-		for end < len(kids) && (every || between(kids[end].node) || c.is(kids[end].node, r.Following)) {
+		if slices.Equal(r.Following, []string{"any"}) {
+			end = len(kids)
+		}
+		for end < len(kids) && (between(kids[end].node) || c.is(kids[end].node, r.Following)) {
 			end++
 		}
 	}
@@ -153,6 +174,7 @@ func kindName(n *node) string { return n.symbol.name }
 
 // is reports whether n is one of the kinds, groups or tokens.
 func (c *converter) is(n *node, names []string) bool {
+	c.steps++
 	kind := kindName(n)
 	return slices.ContainsFunc(names, func(k string) bool { return k == kind || slices.Contains(c.groups[k], kind) })
 }
@@ -161,8 +183,10 @@ func (c *converter) is(n *node, names []string) bool {
 func (c *converter) convert(it item) []*Draft {
 	n := it.node
 	n.read = true
+	c.level++
+	defer func() { c.level-- }()
 	switch {
-	case n.depth > maxDepth:
+	case n.depth > maxDepth || c.level > maxDepth: // one that takes what follows holds it
 		return []*Draft{tooDeep(n.span(), n.HasError())}
 	case n.IsMissing():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
@@ -429,9 +453,15 @@ func (c *converter) siblings(it item, r *rule) []item {
 	kids := c.open(parent).kids
 	before, after := c.run(r, kids, int(it.node.place))
 	var out []item
-	for _, k := range slices.Concat(before, after) {
-		if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || k.node.claimed == it.node) {
-			out = append(out, c.open(k.node))
+	for _, some := range [][]kid{before, after} {
+		for _, k := range some {
+			c.steps++
+			if !c.looking && k.node.place > max(it.node.place, it.node.last) {
+				break
+			}
+			if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || k.node.claimed == it.node) {
+				out = append(out, c.open(k.node))
+			}
 		}
 	}
 	return out
