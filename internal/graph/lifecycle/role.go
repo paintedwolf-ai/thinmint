@@ -33,8 +33,8 @@ func (r role) registers(what string) bool { return r.row != nil && r.row.Registe
 
 // roleOf reads the rows of a name for one call, or for a name that nothing
 // calls.
-func (e *engine) roleOf(m frameworks.Match, at syntax.Node) role {
-	r := role{origin: m.From[0], at: at}
+func (e *engine) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity) role {
+	r := role{origin: m.From[0], at: at, id: id}
 	for _, o := range m.From {
 		if !slices.Contains(r.frameworks, o.Framework) {
 			r.frameworks = append(r.frameworks, o.Framework)
@@ -55,6 +55,9 @@ func (e *engine) roleOf(m frameworks.Match, at syntax.Node) role {
 }
 
 func (e *engine) constantText(n syntax.Node) (string, bool) {
+	if n.Kind() == syntax.Literal {
+		return n.Literal().Value, n.Literal().Complete
+	}
 	c, ok := e.Constant(n)
 	if !ok || c.Literal.Form == "" || !c.Literal.Complete {
 		return "", false
@@ -99,7 +102,7 @@ func (e *engine) roles(n syntax.Node, s *scope) []role {
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
 			continue
 		}
-		made := e.roleOf(r.Match, n)
+		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {
@@ -122,7 +125,7 @@ func (e *engine) annotation(value syntax.Node, depth int) []role {
 	}
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
-		return []role{e.roleOf(m, value)}
+		return []role{e.roleOf(m, value, id)}
 	}
 	if id.Outcome != resolve.Definite {
 		return []role{{at: name, id: id}}
@@ -153,6 +156,22 @@ func boundBases(bind []frameworks.Binding) []string {
 		}
 	}
 	return out
+}
+
+// evidence is the identity that a convention rests on: that of the parameter
+// type or of the base it asks for.
+func (e *engine) evidence(n syntax.Node, s *scope, r provision, bases []string) resolve.Identity {
+	if r.row.Convention.Parameter != "" {
+		return e.Identity(parameterType(n.All(syntax.PartParameters)[0]))
+	}
+	for _, c := range s.family() {
+		for _, b := range c.bases {
+			if slices.ContainsFunc(bases, func(name string) bool { return is(b.Identity, name) }) {
+				return b.Identity
+			}
+		}
+	}
+	return resolve.Identity{}
 }
 
 // conforms reports whether a declaration meets every part of a convention.

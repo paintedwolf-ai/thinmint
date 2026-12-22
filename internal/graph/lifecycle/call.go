@@ -95,7 +95,7 @@ func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax
 		if at < 0 {
 			return nil, open
 		}
-		return e.linkRoles(e.roleOf(m, chain[i+at].node), chain[i+1:])
+		return e.linkRoles(e.roleOf(m, chain[i+at].node, id), chain[i+1:])
 	}
 	return nil, open
 }
@@ -108,7 +108,7 @@ func (e *engine) linkRoles(start role, links []step) (roles []role, open syntax.
 		if !ok {
 			return roles, l.node
 		}
-		r := e.roleOf(m, l.node)
+		r := e.roleOf(m, l.node, resolve.Identity{})
 		roles = append(roles, r)
 		// A plain link goes on with the same chain. A call makes something new.
 		if next := yields(r); next != "" || l.name == called {
@@ -132,7 +132,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		return false
 	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
-	for i >= 0 && (roles[i].row == nil || roles[i].row.Registers == "" || roles[i].registers("rows")) {
+	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
 		i--
 	}
 	if i < 0 {

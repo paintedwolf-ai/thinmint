@@ -14,7 +14,8 @@ import (
 // double stands in for the resolver. A name is what the file declares first,
 // then an import, then a name that the runner supplies.
 type double struct {
-	imports map[string]string // name to module
+	assumed []resolve.Assumption // what every import stands on
+	imports map[string]string    // name to module
 	ambient []string
 	trees   map[string]*syntax.Tree
 }
@@ -40,7 +41,7 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
 		}
 		if module, ok := d.imports[n.Name()]; ok {
-			return resolve.Identity{Outcome: resolve.External, Module: module}
+			return resolve.Identity{Outcome: resolve.External, Module: module, Assumed: d.assumed}
 		}
 		for _, name := range d.ambient {
 			if name == n.Name() {

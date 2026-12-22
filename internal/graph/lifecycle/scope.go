@@ -118,7 +118,7 @@ func (e *engine) readBase(s *scope, base resolve.Base) {
 	m, listed := e.Row(surface(s.node), base.Identity)
 	var r role
 	if listed {
-		r = e.roleOf(m, base.At)
+		r = e.roleOf(m, base.At, base.Identity)
 	}
 	if r.row == nil {
 		s.gaps = append(s.gaps, Gap{At: base.At, Missing: base.Identity, Reason: "a base class is outside the tree"})
