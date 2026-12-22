@@ -49,7 +49,7 @@ const predJSON = `{
 }`
 
 func rule(where string) Source {
-	return Source{"rule.yaml", []byte(`schema: thinmint.rules/v1
+	return Source{Name: "rule.yaml", Data: []byte(`schema: thinmint.rules/v1
 rules:
   - id: Sample
     title: Find an active item
@@ -112,13 +112,13 @@ func outcome(r Result) Truth {
 
 func TestModuleEquivalence(t *testing.T) {
 	y := rule("{call: [scope.some, block]}")
-	j := Source{"unit.json", []byte(`{"schema":"thinmint.rules/v1","rules":[{
+	j := Source{Name: "unit.json", Data: []byte(`{"schema":"thinmint.rules/v1","rules":[{
  "id":"Sample","title":"Find an active item","scope":"unit","severity":"low","risk":"The block contains an active item.",
  "advice":"Inspect item state.","witness":"trace","claim":"cannot_fail",
  "select":{"from":"program.blocks","as":"block","where":{"call":["scope.some","block"]}}
  }]}`)}
 	var digest string
-	for _, pair := range [][]Source{{y, {"p.yml", []byte(predYAML)}}, {j, {"p.yml", []byte(predYAML)}}, {{"p.json", []byte(predJSON)}, y}, {{"p.json", []byte(predJSON)}, j}} {
+	for _, pair := range [][]Source{{y, {Name: "p.yml", Data: []byte(predYAML)}}, {j, {Name: "p.yml", Data: []byte(predYAML)}}, {{Name: "p.json", Data: []byte(predJSON)}, y}, {{Name: "p.json", Data: []byte(predJSON)}, j}} {
 		p := build(t, pair...)
 		if digest != "" && p.Digest != digest {
 			t.Fatal("equivalent plans hashed differently")
@@ -217,13 +217,13 @@ func TestRejection(t *testing.T) {
 		strings.Replace(predYAML, "fact: [active, value]", "not: {call: [scope.marked, value]}", 1),
 		strings.Replace(predYAML, "value: Item", "value: Ghost", 1),
 	} {
-		bad(Source{"bad.yml", []byte(s)})
+		bad(Source{Name: "bad.yml", Data: []byte(s)})
 	}
 	for _, s := range []string{
 		predJSON + "{}", strings.Replace(predJSON, `"schema"`, `"schema":"x","sch\u0065ma"`, 1),
 		strings.Replace(predJSON, "scope.some", `\ud800`, 1), strings.Replace(predJSON, "scope.some", `\udf00`, 1),
 	} {
-		bad(Source{"bad.json", []byte(s)})
+		bad(Source{Name: "bad.json", Data: []byte(s)})
 	}
 }
 func TestLoad(t *testing.T) {
@@ -233,7 +233,7 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sources, err := Load(d)
+	sources, err := LoadModules(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestLoad(t *testing.T) {
 	if err := os.Symlink(filepath.Join(d, "a.JSON"), filepath.Join(d, "alias.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = Load(d); err == nil {
+	if _, err = LoadModules(d); err == nil {
 		t.Fatal("accepted symlink")
 	}
 	if !json.Valid(toy.Schema()) || bytes.Equal(toy.Schema(), Registry{}.Schema()) {
@@ -263,7 +263,7 @@ func TestLimits(t *testing.T) {
 	}
 }
 func BenchmarkPredicates(b *testing.B) {
-	p := build(b, rule("{call: [scope.some, block]}"), Source{"p.yml", []byte(predYAML)})
+	p := build(b, rule("{call: [scope.some, block]}"), Source{Name: "p.yml", Data: []byte(predYAML)})
 	roots := graph(false, False, False, False, False)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -274,8 +274,8 @@ func BenchmarkPredicates(b *testing.B) {
 
 func TestCacheIndependentProofs(t *testing.T) {
 	selector := rule("{call: [scope.some, block]}")
-	second := Source{"second.yaml", bytes.Replace(selector.Data, []byte("Sample"), []byte("Other"), 1)}
-	p := build(t, Source{"library.yml", []byte(predYAML)}, selector, second)
+	second := Source{Name: "second.yaml", Data: bytes.Replace(selector.Data, []byte("Sample"), []byte("Other"), 1)}
+	p := build(t, Source{Name: "library.yml", Data: []byte(predYAML)}, selector, second)
 	statuses := make([]Truth, 600)
 	for i := range statuses {
 		statuses[i] = False
@@ -314,21 +314,21 @@ func TestTransitiveCostAndCycles(t *testing.T) {
 		fmt.Fprintf(&text, "- name: %s\n  params: [{item: Item}]\n  where: {all: [{call: [%s, item]}, {call: [%s, item]}]}\n", next, name, name)
 		name = next
 	}
-	if _, err := Compile([]Source{{"large.yml", []byte(text.String())}}, toy); err == nil {
+	if _, err := Compile([]Source{{Name: "large.yml", Data: []byte(text.String())}}, toy); err == nil {
 		t.Fatal("exponential expansion accepted")
 	}
 	for _, s := range []string{
 		strings.Replace(predYAML, "fact: [active, value]", "not: {call: [scope.marked, value]}", 1),
 		strings.Replace(predYAML, "value: Item", `"value:bad": Item`, 1),
 	} {
-		if _, err := Compile([]Source{{"cycle.yml", []byte(s)}}, toy); err == nil {
+		if _, err := Compile([]Source{{Name: "cycle.yml", Data: []byte(s)}}, toy); err == nil {
 			t.Fatal(s)
 		}
 	}
 }
 
 func TestCountArgumentAndMembership(t *testing.T) {
-	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{"count.yml", []byte(`schema: thinmint.rules/v1
+	p := build(t, rule("{call: [checks.two, block.limit]}"), Source{Name: "count.yml", Data: []byte(`schema: thinmint.rules/v1
 predicates:
   - name: checks.two
     params: [{total: Count}]
@@ -356,7 +356,7 @@ predicates:
 
 func TestSourceLocations(t *testing.T) {
 	s := strings.Replace(predJSON, "active", "unregistered", 1)
-	if _, err := Compile([]Source{{"a.json", []byte(s)}, {"b.yaml", rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:14:") {
+	if _, err := Compile([]Source{{Name: "a.json", Data: []byte(s)}, {Name: "b.yaml", Data: rule("{fact: [wrong, block]}").Data}}, toy); err == nil || !strings.Contains(err.Error(), "a.json:4:") || !strings.Contains(err.Error(), "b.yaml:14:") {
 		t.Fatal(err)
 	}
 }
@@ -380,16 +380,16 @@ rules:
     risk: Risk.
     advice: Advice.
 `
-	if _, err := Compile([]Source{{"missing.yaml", []byte(strings.ReplaceAll(base, "%s", "source_span"))}}, reg); err == nil {
+	if _, err := Compile([]Source{{Name: "missing.yaml", Data: []byte(strings.ReplaceAll(base, "%s", "source_span"))}}, reg); err == nil {
 		t.Fatal("expected missing claim to fail")
 	}
-	if _, err := Compile([]Source{{"obs.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: cannot_fail\n    observation: true\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
+	if _, err := Compile([]Source{{Name: "obs.yaml", Data: []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: cannot_fail\n    observation: true\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
 		t.Fatal("expected removed observation key to fail")
 	}
-	if _, err := Compile([]Source{{"bad_admits.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
+	if _, err := Compile([]Source{{Name: "bad_admits.yaml", Data: []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: source_span\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err == nil {
 		t.Fatal("expected admits with source_span witness to fail")
 	}
-	if _, err := Compile([]Source{{"ok_admits.yaml", []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: trace\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err != nil {
+	if _, err := Compile([]Source{{Name: "ok_admits.yaml", Data: []byte("schema: thinmint.rules/v1\nrules:\n  - id: R1\n    title: Sample\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: block\n      where: {fact: [same, block, block]}\n    witness: trace\n    risk: Risk.\n    advice: Advice.\n")}}, reg); err != nil {
 		t.Fatalf("expected admits with structured witness to pass, got: %v", err)
 	}
 }
@@ -586,7 +586,7 @@ rules:
           test_x.py: "def test_a(): pass\n"
           ./test_x.py: "def test_b(): pass\n"
 `
-	if _, err := Compile([]Source{{"clash.yaml", []byte(yamlCollisionFiles)}}, toy); err == nil {
+	if _, err := Compile([]Source{{Name: "clash.yaml", Data: []byte(yamlCollisionFiles)}}, toy); err == nil {
 		t.Fatal("expected normalized path collision in YAML files to fail")
 	} else if !strings.Contains(err.Error(), "clash.yaml:") || !strings.Contains(err.Error(), "test_x.py") {
 		t.Fatalf("expected located collision error, got: %v", err)
@@ -613,7 +613,7 @@ rules:
     }]
   }]
 }`
-	if _, err := Compile([]Source{{"clash.json", []byte(jsonCollisionBefore)}}, toy); err == nil {
+	if _, err := Compile([]Source{{Name: "clash.json", Data: []byte(jsonCollisionBefore)}}, toy); err == nil {
 		t.Fatal("expected normalized path collision in JSON before to fail")
 	} else if !strings.Contains(err.Error(), "clash.json:") || !strings.Contains(err.Error(), "test_x.py") {
 		t.Fatalf("expected located JSON collision error, got: %v", err)
@@ -642,7 +642,7 @@ rules:
         files:
           ./test_x.py: "def test_a(): assert 1 == 2\n"
 `
-	plan, err := Compile([]Source{{"ok.yaml", []byte(validAcrossMaps)}}, toy)
+	plan, err := Compile([]Source{{Name: "ok.yaml", Data: []byte(validAcrossMaps)}}, toy)
 	if err != nil {
 		t.Fatalf("same normalized path across before and files must succeed, got: %v", err)
 	}

@@ -241,6 +241,9 @@ func run(args []string) error {
 	}
 	if validate {
 		fmt.Printf("%d rules, %d predicates, digest %s\n", len(plan.Rules), len(plan.Predicates), plan.Digest)
+		if p := plan.Pack; p != nil {
+			fmt.Printf("pack %s, %d modules, vocabulary %s, digest %s\n", terminal(p.Name), len(p.Modules), p.Vocabulary, p.Digest)
+		}
 		return nil
 	}
 	if cmd == "rules" || cmd == "predicates" {
@@ -280,7 +283,7 @@ func run(args []string) error {
 	var acks map[string]string
 	var baseAcks map[string]string
 	if *ackPath != "" {
-		ackSources, err := query.Load(*ackPath)
+		ackSources, err := query.LoadModules(*ackPath)
 		if err != nil {
 			return err
 		}
@@ -309,6 +312,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	r.Run.Pack = plan.Pack
 	gated := map[string]bool{}
 	var gatedList []engine.Finding
 	if *gate {
