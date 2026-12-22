@@ -1,6 +1,9 @@
 package graph
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // usedLocalNames collects identifier names that are called, passed, returned,
 // or assigned to a non-blank target inside a test body, including transitive
@@ -12,7 +15,7 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		return used
 	}
 	edges := map[string][]string{}
-	declared := b.declaredNames(body)
+	declared := declaredNames(b, body)
 	var walk func(n *node, owner string)
 	walk = func(n *node, owner string) {
 		if n == nil {
@@ -70,7 +73,7 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 				return
 			}
 		}
-		if b.namesLocal(n) {
+		if namesLocal(b, n) {
 			name := b.text(n)
 			if owner == "" {
 				used[name] = true
@@ -104,7 +107,7 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 
 // namesLocal reports whether n can refer to a local function. PHP calls a
 // named function through a name node or a string.
-func (b *builder) namesLocal(n *node) bool {
+func namesLocal(b *builder, n *node) bool {
 	switch kind(n) {
 	case "identifier", "simple_identifier", "shorthand_property_identifier":
 		return true
@@ -115,7 +118,7 @@ func (b *builder) namesLocal(n *node) bool {
 }
 
 // declaredNames collects the names that body declares itself.
-func (b *builder) declaredNames(body *node) map[string]bool {
+func declaredNames(b *builder, body *node) map[string]bool {
 	declared := map[string]bool{}
 	traverse(body, func(n *node) bool {
 		switch kind(n) {
@@ -188,7 +191,10 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 	if body == nil || depth > 32 {
 		return nil
 	}
+	prevUninvoked := b.inUninvoked
+	b.inUninvoked = true
 	raw := b.block(u, body, depth+1)
+	b.inUninvoked = prevUninvoked
 	var harvest func([]event) []event
 	harvest = func(evs []event) []event {
 		var kept []event
@@ -242,4 +248,51 @@ func markPostCallIdle(evs []event) []event {
 		}
 	}
 	return evs
+}
+
+// detachStaticChecks takes checks that a compiler or type checker evaluates
+// off the runtime paths where reachability would misjudge them: in code that
+// never runs, or in a test whose checks are all static. Other static checks
+// keep their place, because they still say what their branch verifies.
+func detachStaticChecks(events []event) []event {
+	static, runtime := false, false
+	eachEvent(events, func(e event) {
+		if e.op == "check" && e.name != "inert" {
+			static, runtime = static || e.static, runtime || !e.static
+		}
+	})
+	if !static {
+		return events
+	}
+	var detached []event
+	kept := takeStaticChecks(events, !runtime, &detached)
+	return append(detached, kept...)
+}
+
+func takeStaticChecks(events []event, unreachable bool, detached *[]event) []event {
+	var kept []event
+	for _, e := range events {
+		if e.op == "check" && e.static && unreachable {
+			e.op = "static_check"
+			if !slices.ContainsFunc(*detached, func(d event) bool { return d.at == e.at }) {
+				*detached = append(*detached, e)
+			}
+			continue
+		}
+		skipped := unreachable || e.op == "region" && e.expr == "uninvoked"
+		e.body = takeStaticChecks(e.body, skipped, detached)
+		e.other = takeStaticChecks(e.other, skipped, detached)
+		e.cleanup = takeStaticChecks(e.cleanup, skipped, detached)
+		kept = append(kept, e)
+		unreachable = unreachable || alwaysExits(e)
+	}
+	return kept
+}
+
+// alwaysExits reports whether no path continues past e in its own block.
+func alwaysExits(e event) bool {
+	if e.op == "if" {
+		return slices.ContainsFunc(e.body, alwaysExits) && slices.ContainsFunc(e.other, alwaysExits)
+	}
+	return strings.Contains(" return throw skip fail break continue ", " "+e.op+" ")
 }

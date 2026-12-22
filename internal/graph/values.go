@@ -67,8 +67,8 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
-	t.markTruncatingLoops()
 	t.routes(f.steps)
+	t.markTruncatingLoops()
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, r := range t.Regions {
@@ -364,6 +364,7 @@ func (f *frame) call(v *Value) {
 	o.FailureExits = target.failureExits
 	o.FailureTypes = target.failureTypes
 	o.AlwaysThrows = target.alwaysThrows
+	o.cannotThrow = target.cannotThrow
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -425,7 +426,7 @@ func (f *frame) call(v *Value) {
 		captureLoopBound(v, child.ret, body)
 	}
 	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
-	if len(f.test.Checks) > checks || target.helper || (target.lang == "go" && !o.Production && len(f.test.Unknowns) > unknowns) {
+	if len(f.test.Checks) > checks || target.helper || (target.lang == "go" && !o.Production && len(f.test.Unknowns) > unknowns) || (!o.Production && target.runsWhenCalled(v) && hasFailureStep(child.steps)) {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}
@@ -739,7 +740,7 @@ func (f *frame) run(events []event) {
 					continue
 				}
 			}
-			if f.goMockVerification(e, v) || (callConfinement{f}).confineReceiverStateChange(e, v) {
+			if goMockVerification(f, e, v) || (callConfinement{f}).confineReceiverStateChange(e, v) {
 				continue
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
@@ -773,14 +774,17 @@ func (f *frame) run(events []event) {
 				f.test.callUnknownWithShape(reason, e.at, v.Origin, reach, (callConfinement{f}).callShape(v, e.args[0], true))
 			}
 			continue
-		case "check":
+		case "check", "static_check":
 			(checkRecorder{f}).check(e)
 			continue
 		case "return":
 			for _, x := range e.args {
 				f.ret = append(f.ret, f.resolve(x))
 			}
+		case "fail":
+			inst.throws = e.throws
 		case "throw":
+			inst.thrownBuiltin = e.name
 			switch e.variant {
 			case "exception":
 				inst.throwKind = throwException
@@ -788,7 +792,13 @@ func (f *frame) run(events []event) {
 				inst.throwKind = throwRethrow
 			}
 			if len(e.args) > 0 {
+				stepStart := len(f.steps)
 				inst.guard = f.resolve(e.args[0])
+				for k := stepStart; k < len(f.steps); k++ {
+					if f.steps[k].operation != nil {
+						f.steps[k].inThrowExpr = true
+					}
+				}
 			}
 		case "if":
 			inst.guard = f.resolve(e.args[0])
@@ -827,27 +837,10 @@ func (f *frame) run(events []event) {
 		case "try", "defer":
 			cf := frameControlFlow{f}
 			inst.body = cf.branch(e.body, nil, "", nil).steps
-			var caught *Value
-			if e.op == "try" && e.expr != "" {
-				caught = f.add(&Value{Span: e.at, Kind: "caught", Raw: e.expr})
-				inst.guard = caught
+			if e.op == "try" {
+				inst.clauses = cf.lowerTryClauses(e)
 			}
-			inst.other = cf.branch(e.other, nil, e.expr, caught).steps
 			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
-			if e.name == "catch" {
-				switch e.variant {
-				case "all":
-					inst.catchScope = catchAll
-				case "exception":
-					inst.catchScope = catchException
-				case "assertion":
-					inst.catchScope = catchAssertion
-				default:
-					inst.catchScope = catchNarrow
-					inst.unknown = true
-					f.test.constructUnknown("narrow exception handler", e.at)
-				}
-			}
 		case "region":
 			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
 			if e.expr == "expected_failure" && e.variant == "closure" {
@@ -860,7 +853,7 @@ func (f *frame) run(events []event) {
 			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names, expectedFailures: e.expectedFailures})
 			f.run(e.body)
 			bodySteps := slices.Clone(f.steps[stepStart:])
-			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", expectedVariant: e.variant, expectedFailures: e.expectedFailures, at: e.at, body: bodySteps})
 			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0

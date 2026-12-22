@@ -38,7 +38,7 @@ func (b *builder) cppSectionCall(stmt *node) (string, *node, bool) {
 // cppMacroBody lowers the block that follows a macro invocation. A macro that
 // stores the block in a function makes its return leave only the block, so a
 // macro without a table entry leaves the exit unknown.
-func (b *builder) cppMacroBody(u *unit, call, body *node, depth int) []event {
+func cppMacroBody(b *builder, u *unit, call, body *node, depth int) []event {
 	events := b.block(u, body, depth+1)
 	exits := false
 	eachEvent(events, func(e event) { exits = exits || e.op == "return" })
@@ -109,7 +109,7 @@ func (b *builder) cppLowerBlock(u *unit, n *node, depth int) ([]event, bool) {
 
 	lowerStmt := func(c *node) []event {
 		if call := macros[c.Id()]; call != nil {
-			return b.cppMacroBody(u, call, c, depth)
+			return cppMacroBody(b, u, call, c, depth)
 		}
 		if kind(c) == "expression_statement" && c.NamedChildCount() == 1 {
 			if inner := c.NamedChild(0); kind(inner) == "binary_expression" && b.text(field(inner, "operator")) == "<<" {
@@ -305,11 +305,7 @@ func (b *builder) cppLowerCall(u *unit, n *node, add func(event)) bool {
 		})
 		return true
 	case fw.Failure:
-		if entry.Fatal {
-			add(event{op: "fail", at: b.span(n)})
-		} else {
-			add(event{op: "nonfatal", at: b.span(n)})
-		}
+		add(failureEvent(b.span(n), entry))
 		return true
 	case fw.Skip:
 		u.skipped = true

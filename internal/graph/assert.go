@@ -202,7 +202,11 @@ func (cr checkRecorder) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c, throws: e.throws, detached: e.detached})
+	step := instruction{at: e.at, op: "check", check: c, throws: e.throws}
+	if e.op == "static_check" {
+		step.op = e.op
+	}
+	f.steps = append(f.steps, step)
 }
 
 func (cr checkRecorder) recordIdleChecks(events []event) {

@@ -16,7 +16,7 @@ type event struct {
 	settleKeys                                     []string
 	body, other, cleanup                           []event
 	declare, fatal, hasMsg, throws, settledUnknown bool
-	static, detached                               bool
+	static                                         bool
 	msg                                            term
 }
 type term struct {
@@ -43,6 +43,9 @@ type unitFailureInfo struct {
 	failureExits []Span
 	failureTypes []string
 	alwaysThrows bool
+	cannotThrow  bool
+	// generator marks a body that no plain call runs.
+	generator bool
 }
 
 type unit struct {

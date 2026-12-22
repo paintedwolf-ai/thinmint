@@ -362,11 +362,7 @@ func (b *builder) kotlinLowerCallExpr(u *unit, n *node, add func(event)) bool {
 		add(check)
 		return true
 	case fw.Failure:
-		if entry.Fatal {
-			add(event{op: "fail", at: b.span(n)})
-		} else {
-			add(event{op: "nonfatal", at: b.span(n)})
-		}
+		add(failureEvent(b.span(n), entry))
 		return true
 	case fw.Skip:
 		u.skipped = true
@@ -455,7 +451,7 @@ func (b *builder) kotlinLowerFluent(t *fw.Table, role string, chain []*node, out
 			add(event{op: "unknown", at: b.span(outer), name: "missing assertion operand"})
 			return true
 		}
-		return b.kotlinLowerAssertk(t, rootArgs[0], chain[1:], outer, add)
+		return kotlinLowerAssertk(b, t, rootArgs[0], chain[1:], outer, add)
 	}
 	return false
 }
@@ -463,7 +459,7 @@ func (b *builder) kotlinLowerFluent(t *fw.Table, role string, chain []*node, out
 // kotlinLowerAssertk lowers a chain of assertk extension matchers. A step that
 // is not one of them can replace the subject, so it and every later step stay
 // opaque conditions.
-func (b *builder) kotlinLowerAssertk(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+func kotlinLowerAssertk(b *builder, t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
 	matched := 0
 	if kind(actual) != "lambda_literal" && kind(actual) != "callable_reference" {
 		for _, step := range steps {

@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,7 +20,20 @@ func unpack(n *node) []*node {
 	return []*node{n}
 }
 
-func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
+// block lowers n. Inside a try or expected-failure body it first records a
+// throw that n's own syntax admits and that no operation or check represents.
+func (b *builder) block(u *unit, n *node, depth int) []event {
+	events := lowerStatement(b, u, n, depth)
+	if n != nil && (b.inTryDepth > 0 || b.inExpectedFailure) && implicitThrow(b, n) {
+		events = append([]event{{op: "may_throw", at: b.span(n)}}, events...)
+	}
+	if depth == 0 && u.test {
+		return (escapeIndex{b}).finish(u, n, events)
+	}
+	return events
+}
+
+func lowerStatement(b *builder, u *unit, n *node, depth int) []event {
 	if n == nil {
 		return nil
 	}
@@ -55,16 +69,8 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_item":
 		return nil
 	case "function_definition", "function_declaration", "generator_function_declaration", "local_function_statement":
-		if name := b.text(field(n, "name")); name != "" {
-			if u.test && b.usedLocals != nil && !b.usedLocals[name] {
-				return b.collectIdleChecks(u, functionBody(n), depth)
-			}
-			if u.test {
-				(captureInvalidator{b}).invalidateCapturedWrites(n, add)
-			}
-			add(event{op: "bind", declare: true, names: []string{name}, args: []term{{at: b.span(n), kind: "closure", raw: name}}})
-			return events
-		}
+		(captureInvalidator{b}).nestedFunction(u, n, depth, add)
+		return events
 	case "decorated_definition", "class_declaration", "class_definition":
 		if u.test {
 			(captureInvalidator{b}).invalidateClosureWrites(n, add)
@@ -287,80 +293,7 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 		}
 		annotateDeclaredType(b.source, n, at, &e)
 	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif":
-		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
-		if cons == nil {
-			cons = field(n, "body")
-		}
-		if cons == nil && kind(n) == "if_expression" {
-			ch := children(n)
-			if len(ch) >= 2 {
-				cons = ch[1]
-			}
-			if len(ch) >= 3 {
-				alt = ch[2]
-			}
-		}
-		init := field(n, "initializer")
-		if cons == nil {
-			// Swift if_statement uses positional statements/else/if_statement children.
-			seenElse := false
-			for _, c := range children(n) {
-				if kind(c) == "else" {
-					seenElse = true
-					continue
-				}
-				if kind(c) == "statements" || (seenElse && kind(c) == "if_statement") {
-					if !seenElse && cons == nil {
-						cons = c
-					} else if alt == nil {
-						alt = c
-					}
-				}
-			}
-		}
-		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
-			return events
-		}
-		if init != nil {
-			events = append(events, sub(init)...)
-		}
-		e.op = "if"
-		e.args = []term{b.term(cond, 0)}
-		e.body = sub(cons)
-		var alts []*node
-		for _, c := range children(n) {
-			if kind(c) == "else_if_clause" || kind(c) == "elif_clause" || kind(c) == "else_clause" {
-				alts = append(alts, c)
-			}
-		}
-		if len(alts) > 1 {
-			var chained []event
-			for i := len(alts) - 1; i >= 0; i-- {
-				a := alts[i]
-				if kind(a) == "else_clause" {
-					chained = sub(a)
-				} else {
-					chained = []event{{
-						op:    "if",
-						at:    b.span(a),
-						args:  []term{b.term(field(a, "condition"), 0)},
-						body:  sub(firstNode(field(a, "consequence"), field(a, "body"))),
-						other: chained,
-					}}
-				}
-			}
-			e.other = chained
-		} else {
-			e.other = sub(alt)
-		}
-		if b.adapter.lowerIfCond != nil {
-			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
-		}
-		if u.test && !b.inExpectedFailure && len(e.other) == 0 && allOutputEvents(e.body) {
-			if args, ok := (inertLowerer{b}).comparisonOperands(cond); ok {
-				add(event{at: b.span(cond), op: "check", name: "inert", variant: "output_only", expr: b.text(cond), args: args})
-			}
-		}
+		return (controlLowerer{b}).lowerIf(u, n, at, sub)
 	case "guard_statement":
 		var cond *node
 		var boundID string
@@ -397,190 +330,23 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 			e.body = []event{{op: "bind", declare: true, at: at, names: []string{boundID}, args: []term{b.term(cond, 0)}}}
 		}
 		e.other = sub(elseBody)
-	case "unless":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.body = sub(field(n, "alternative"))
-		e.other = sub(field(n, "consequence"))
-	case "if_modifier":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.body = sub(field(n, "body"))
-	case "unless_modifier":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.other = sub(field(n, "body"))
+	case "unless", "if_modifier", "unless_modifier":
+		return (controlLowerer{b}).lowerUnlessOrModifier(u, n, at, sub)
 	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_range_loop", "foreach_statement", "for_expression", "while_statement", "while_expression", "repeat_while_statement", "for", "while", "until":
-		if kind(n) == "for_statement" {
-			for i := uint(0); i < n.ChildCount(); i++ {
-				c := n.Child(i)
-				if !c.IsNamed() && b.text(c) == "await" {
-					add(event{op: "unknown", at: at, name: "async sequence"})
-					break
-				}
-			}
-		}
-		e.op = "loop"
-		var left, right *node
-		if b.adapter.loopParts != nil {
-			left, right = b.adapter.loopParts(b, n)
-		} else {
-			left, right = field(n, "left"), field(n, "right")
-		}
-		if kind := b.itemIterationKind(n, left); kind != "" {
-			e.expr = kind
-		}
-		names := unpack(left)
-		if len(names) > 0 {
-			e.name = b.text(names[len(names)-1])
-		}
-		if right == nil {
-			e.variant = "unknown"
-		}
-		input := b.term(right, 0)
-		if b.adapter.enrichLoopInput != nil {
-			b.adapter.enrichLoopInput(b, n, right, &input)
-		}
-		e.args = []term{input}
-		loopBody := field(n, "body")
-		if loopBody == nil {
-			for _, c := range children(n) {
-				if kind(c) == "statements" {
-					loopBody = c
-					break
-				}
-			}
-		}
-		if loopBody == nil && kind(n) == "for_statement" && n.NamedChildCount() >= 3 {
-			loopBody = n.NamedChild(n.NamedChildCount() - 1)
-		}
-		e.body = sub(loopBody)
+		return (controlLowerer{b}).lowerLoop(n, at, sub)
 	case "while_modifier", "until_modifier":
 		e.op = "loop"
 		e.variant = "unknown"
 		e.args = []term{{}}
 		e.body = sub(field(n, "body"))
 	case "do_statement":
-		e.op = "try"
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "statements":
-				if e.body == nil {
-					e.body = sub(c)
-				}
-			case "catch_block":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.name = "catch"
-				for _, cc := range children(c) {
-					if kind(cc) == "statements" {
-						e.other = append(e.other, sub(cc)...)
-					}
-				}
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerDo(n, at, sub)
 	case "begin":
-		e.op = "try"
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "rescue":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.other = append(e.other, sub(field(c, "body"))...)
-				e.name = "catch"
-			case "ensure":
-				e.cleanup = append(e.cleanup, sub(c)...)
-			case "else":
-				e.body = append(e.body, sub(c)...)
-			default:
-				e.body = append(e.body, sub(c)...)
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerBegin(n, at, sub)
 	case "try_statement", "try_with_resources_statement", "try_expression":
-		if kind(n) == "try_expression" && field(n, "body") == nil {
-			if b.lang == "swift" {
-				for _, c := range children(n) {
-					events = append(events, sub(c)...)
-				}
-				return events
-			}
-			// Distinguish Kotlin try-catch expression (which has a block child) from Rust '?' try_expression.
-			hasBlock := false
-			for _, c := range children(n) {
-				if kind(c) == "block" {
-					hasBlock = true
-					break
-				}
-			}
-			if !hasBlock {
-				return nil
-			}
-		}
-		if res := field(n, "resources"); res != nil {
-			for _, c := range children(res) {
-				if kind(c) == "resource" {
-					if name := field(c, "name"); kind(name) == "identifier" {
-						id := b.text(name)
-						b.shadow[id] = true
-						add(event{op: "bind", declare: true, at: b.span(c), names: []string{id}, args: []term{b.term(field(c, "value"), 0)}})
-					} else if val := field(c, "value"); val != nil {
-						add(event{op: "eval", at: b.span(c), args: []term{b.term(val, 0)}})
-					}
-				}
-			}
-		}
-		e.op = "try"
-		tryBody := field(n, "body")
-		if tryBody == nil {
-			for _, c := range children(n) {
-				if kind(c) == "block" {
-					tryBody = c
-					break
-				}
-			}
-		}
-		e.body = sub(tryBody)
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "except_clause", "catch_clause", "catch_block":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.other = append(e.other, sub(c)...)
-				e.name = "catch"
-			case "finally_clause", "finally_block":
-				e.cleanup = sub(c)
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerTry(n, at, sub)
+	case "labeled_statement":
+		return (controlLowerer{b}).lowerLabeled(n, at, sub)
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)
 	case "defer_statement":
@@ -591,22 +357,7 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 	case "continue_statement", "continue_expression", "next":
 		e.op = "continue"
 	case "return_statement", "return_expression", "return":
-		if u.test && b.bindings != nil && b.bindings.web != nil && n.NamedChildCount() == 1 {
-			result := n.NamedChild(0)
-			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
-				result = result.NamedChild(0)
-			}
-			if check, ok := (webAssertionLowerer{b.source}).webExpect(result); ok {
-				add(check)
-				add(event{op: "return"})
-				return events
-			}
-		}
-		e.op = "return"
-		e.args = b.terms(children(n), 0)
-		if len(e.args) == 1 && (kind(n.NamedChild(0)) == "expression_list" || kind(n.NamedChild(0)) == "argument_list") {
-			e.args = b.terms(children(n.NamedChild(0)), 0)
-		}
+		return (controlLowerer{b}).lowerReturn(u, n, at)
 	case "yield":
 		if b.lang == "py" {
 			e.op = "yield"
@@ -617,6 +368,9 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 		if n.NamedChildCount() == 0 {
 			e.variant = "rethrow"
 		} else if b.lang == "py" {
+			if builtin, ok := (pythonExpectedFailure{b}).pythonRaiseBuiltin(n.NamedChild(0)); ok {
+				e.name = builtin
+			}
 			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
 				e.variant = "exception"
 			}
@@ -779,10 +533,8 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 		case entry.Effect == fw.Skip:
 			u.skipped = true
 			e.op = "skip"
-		case entry.Effect == fw.Failure && !entry.Fatal:
-			e.op = "nonfatal"
 		case entry.Effect == fw.Failure:
-			e.op = "fail"
+			e = failureEvent(at, entry)
 		case u.testMethod(name) == "panic":
 			e.op = "throw"
 		case entry.Effect == fw.None:
@@ -820,7 +572,7 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 				(captureInvalidator{b}).invalidateClosureWrites(n, add)
 			}
 			e.op = "eval"
-			e.args = b.discardedCall(n)
+			e.args = discardedCall(b.source, n)
 			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
 				args := children(field(n, "arguments"))
 				e.name = name
@@ -846,7 +598,7 @@ func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 			(captureInvalidator{b}).invalidateClosureWrites(n, add)
 		}
 		e.op = "eval"
-		e.args = b.discardedCall(n)
+		e.args = discardedCall(b.source, n)
 	case "infix_expression":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
 			return events
@@ -917,4 +669,215 @@ func annotateDeclaredType(s source, n *node, at Span, e *event) {
 			e.args[0].stdKind = sk
 		}
 	}
+}
+
+// throwSyntax decides whether evaluating parsed syntax is proven not to raise
+// a catchable exception. Every node kind outside the listed ones may throw, so
+// indexing, division, attribute access, iteration, construction and imports
+// stay uncertain without a table of each language's failure modes.
+type throwSyntax struct {
+	source
+	// bound reports whether a name is a local binding of the scanned scope.
+	bound func(string) bool
+	// calls admits call syntax because its Operation accounts for the callee.
+	calls bool
+}
+
+// raisesOnlyByCall reports surfaces whose expressions cannot raise a value
+// that a modeled handler catches. Index and overflow failures there abort or
+// panic past every catch clause.
+func raisesOnlyByCall(lang string) bool {
+	return lang == "go" || lang == "rs" || lang == "swift"
+}
+
+// dynamicNames reports surfaces where reading an unbound name raises.
+func dynamicNames(lang string) bool {
+	switch lang {
+	case "py", "rb", "php", "js", "ts", "tsx":
+		return true
+	}
+	return false
+}
+
+func (ts throwSyntax) allInert(ns []*node) bool {
+	return !slices.ContainsFunc(ns, func(n *node) bool { return !ts.inert(n) })
+}
+
+// inert reports whether evaluating n is proven not to throw.
+func (ts throwSyntax) inert(n *node) bool {
+	if n == nil {
+		return true
+	}
+	switch kind(n) {
+	case "comment", "line_comment", "block_comment",
+		"true", "false", "none", "null", "nil", "undefined", "boolean", "boolean_literal", "null_literal", "nil_literal",
+		"integer", "float", "number", "integer_literal", "real_literal", "float_literal", "number_literal", "int_literal",
+		"decimal_integer_literal", "hex_integer_literal", "decimal_floating_point_literal", "character_literal", "char_literal",
+		"pass_statement", "empty_statement", "break_statement", "continue_statement",
+		"arrow_function", "function_expression", "func_literal", "lambda_literal", "anonymous_function",
+		"function_definition", "function_declaration":
+		return true
+	case "string", "string_literal", "template_string", "encapsed_string", "line_string_literal":
+		return len(extractInterpolations(n)) == 0
+	case "identifier", "simple_identifier", "variable_name":
+		return !dynamicNames(ts.lang) || ts.bound(ts.text(n))
+	case "parenthesized_expression", "expression_statement", "return_statement", "argument_list", "arguments", "argument",
+		"value_argument", "value_arguments", "expression_list", "list", "tuple", "array", "conditional_expression", "ternary_expression",
+		"block", "statement_block", "statement_list", "compound_statement", "body_statement", "function_body",
+		"lexical_declaration", "boolean_operator", "not_operator":
+		return ts.allInert(children(n))
+	case "unary_expression", "prefix_expression":
+		return ts.unaryNot(n) && ts.allInert(children(n))
+	case "binary_expression":
+		return ts.inertOperator(exprOperatorText(ts.source, n)) && ts.allInert(children(n))
+	case "object":
+		return !slices.ContainsFunc(children(n), func(c *node) bool {
+			return kind(c) != "pair" || kind(field(c, "key")) == "computed_property_name" || !ts.inert(field(c, "value"))
+		})
+	case "assignment", "assignment_expression":
+		return field(n, "right") != nil && ts.simpleTarget(field(n, "left")) && ts.inert(field(n, "right"))
+	case "variable_declarator":
+		value := field(n, "value")
+		if value == nil && n.NamedChildCount() == 2 {
+			value = n.NamedChild(1)
+		}
+		return ts.simpleTarget(firstNode(field(n, "name"), n.NamedChild(0))) && ts.inert(value)
+	case "local_variable_declaration":
+		return !slices.ContainsFunc(children(n), func(c *node) bool { return kind(c) == "variable_declarator" && !ts.inert(c) })
+	case "init_declarator":
+		return kind(field(n.Parent(), "type")) == "primitive_type" && ts.simpleTarget(field(n, "declarator")) && ts.inert(field(n, "value"))
+	case "call", "call_expression", "method_invocation", "invocation_expression", "function_call_expression", "member_call_expression", "scoped_call_expression":
+		return ts.calls && ts.inertCall(n)
+	}
+	return false
+}
+
+func (ts throwSyntax) unaryNot(n *node) bool {
+	return n.ChildCount() == 2 && ts.text(n.Child(0)) == "!"
+}
+
+func (ts throwSyntax) inertOperator(op string) bool {
+	switch op {
+	case "&&", "||", "===", "!==":
+		return true
+	case "==", "!=":
+		return ts.lang == "java"
+	}
+	return false
+}
+
+func (ts throwSyntax) simpleTarget(n *node) bool {
+	switch kind(n) {
+	case "identifier", "simple_identifier", "variable_name":
+		return true
+	}
+	return false
+}
+
+// inertCall covers argument evaluation and callee lookup. A callee reached
+// through anything but plain names or another call may fail before the call.
+func (ts throwSyntax) inertCall(n *node) bool {
+	for _, c := range children(n) {
+		switch kind(c) {
+		case "argument_list", "arguments", "value_arguments", "call_suffix":
+			if !ts.allInert(children(c)) {
+				return false
+			}
+		default:
+			if !ts.inertCallee(c) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (ts throwSyntax) inertCallee(n *node) bool {
+	switch kind(n) {
+	case "identifier", "simple_identifier", "property_identifier", "field_identifier", "variable_name", "name", "constant",
+		"this", "self", "this_expression", "scope_resolution", "qualified_identifier", "qualified_name", "type_arguments":
+		return true
+	case "attribute", "member_expression", "member_access_expression", "field_access", "field_expression", "navigation_expression", "navigation_suffix":
+		return !slices.ContainsFunc(children(n), func(c *node) bool { return !ts.inertCallee(c) })
+	case "call", "call_expression", "method_invocation", "invocation_expression", "function_call_expression", "member_call_expression", "scoped_call_expression":
+		return ts.inertCall(n)
+	}
+	return false
+}
+
+// implicitThrow reports whether the statement n can raise outside the
+// operations and checks that lowering records for it. Statements that own
+// other statements answer only for their own header.
+func implicitThrow(b *builder, n *node) bool {
+	if raisesOnlyByCall(b.lang) {
+		return false
+	}
+	ts := throwSyntax{source: b.source, bound: func(name string) bool { return b.shadow[name] }, calls: true}
+	switch kind(n) {
+	case "block", "statement_block", "statement_list", "statements", "compound_statement", "expression_statement",
+		"lexical_declaration", "variable_declaration", "local_variable_declaration", "declaration", "local_declaration_statement",
+		"parenthesized_expression", "parenthesized_statements", "function_body", "body_statement", "block_body", "then", "do", "else", "ensure",
+		"else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block",
+		"try_statement", "try_with_resources_statement", "try_expression", "begin", "labeled_statement",
+		"raise_statement", "throw_statement", "throw_expression", "function_definition", "function_declaration",
+		"type_identifier", "integral_type", "floating_point_type", "boolean_type", "primitive_type", "predefined_type", "implicit_type",
+		"generic_type", "array_type", "scoped_type_identifier", "modifiers", "modifier", "catch_formal_parameter", "catch_declaration":
+		return false
+	case "assert_statement":
+		return !ts.allInert(children(n))
+	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif", "unless", "if_modifier", "unless_modifier",
+		"while_statement", "while_expression", "while", "until", "do_statement":
+		return !ts.inert(firstNode(field(n, "condition"), n.NamedChild(0)))
+	}
+	return !ts.inert(n)
+}
+
+// provesNoThrow reports whether every invocation of a declaration completes
+// without raising. It rejects bodies that call anything, so the proof never
+// depends on a callee that lowering could not resolve.
+func provesNoThrow(s source, decl *node, params []string, body *node) bool {
+	if kind(decl.Parent()) == "decorated_definition" || kind(decl.PrevNamedSibling()) == "decorator" {
+		return false
+	}
+	for _, p := range children(field(decl, "parameters")) {
+		// Destructuring, evaluated defaults and PHP type coercion run on entry.
+		if s.lang != "py" && field(p, "value") != nil || kind(field(p, "pattern")) == "object_pattern" || kind(field(p, "pattern")) == "array_pattern" {
+			return false
+		}
+		switch kind(p) {
+		case "object_pattern", "array_pattern", "assignment_pattern", "decorator":
+			return false
+		}
+		if s.lang == "php" && field(p, "type") != nil {
+			return false
+		}
+	}
+	if s.lang == "php" && field(decl, "return_type") != nil {
+		return false
+	}
+	locals := slices.Clone(params)
+	ts := throwSyntax{source: s, bound: func(name string) bool { return slices.Contains(locals, name) }}
+	for _, st := range children(body) {
+		if !ts.inert(st) {
+			return false
+		}
+		if inner := st.NamedChild(0); kind(st) == "expression_statement" && kind(inner) == "assignment" {
+			locals = append(locals, s.text(field(inner, "left")))
+		} else if kind(st) == "lexical_declaration" {
+			for _, d := range children(st) {
+				locals = append(locals, s.text(field(d, "name")))
+			}
+		}
+	}
+	return true
+}
+
+// mayThrow reports whether the call is not proven to complete normally. A
+// purity or completeness summary is no such proof, because both admit
+// arithmetic and unresolved callees.
+func (o *Operation) mayThrow() bool {
+	if o.Summary == nil {
+		return !o.Total
+	}
+	return o.Unknown || !o.cannotThrow
 }
