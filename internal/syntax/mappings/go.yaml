@@ -472,8 +472,8 @@ kinds:
         parts:
           values: {in: [{field: right}, {child: [_expression]}]}
           targets: {in: [{field: left}, {child: [_expression]}]}
-  inc_statement: {is: binding, set: {op: add}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
-  dec_statement: {is: binding, set: {op: sub}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+  inc_statement: {is: binding, set: {op: add}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
+  dec_statement: {is: binding, set: {op: sub}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
   if_statement:
     cases:
       - when: [{has: {field: initializer}}]

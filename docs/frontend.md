@@ -310,7 +310,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
-| `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete` |
+| `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete`; `number`: integer, real, character, imaginary, decimal; `type` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread`: list, map; `by`: reference, copy |
@@ -556,9 +556,20 @@ grammars leave a hole such as Kotlin's `$name` inside plain text, and the codec
 splits it out. A literal with a hole is a `template`, and its parts keep their
 order. A codec can take a hole or a body from the nodes inside the literal or later
 in its statement, as for a Ruby heredoc, and never makes up a node. A literal
-without any piece makes no node. An imaginary number ends in `j` and a big integer in
-`n`, so `1n` never equals `1`. Text a codec
+without any piece makes no node. Text a codec
 cannot read is not `complete`.
+
+**Numbers.** `value` is the exact value the program has, in decimal digits without
+an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
+that the language holds in binary has the value after rounding, as `0.1f` in Java.
+`number` says which kind it is: `7` is an `integer`, `7.0` a `real`, `'a'` a
+`character` with the number of its character, `2i` `imaginary` with the value `2`,
+and a base-ten or rational number `decimal`. A language with one kind of number, such
+as JavaScript, leaves it out. `type` is the type that the source states, written as in
+`value.types`: `long` for Java's `1L`, and `bigint` with the kind `integer` for `1n`.
+Two literals that differ in the kind or the type are equal only if a language rule
+says so, and a computation follows the kind, so `7 / 2` is not `7.0 / 2`. A number
+longer than 10,000 characters, or one that the language cannot hold, is not `complete`.
 
 ### Conditions
 

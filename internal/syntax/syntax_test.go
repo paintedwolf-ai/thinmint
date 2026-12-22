@@ -22,9 +22,12 @@ func parse(t *testing.T, src string) *syntax.Tree {
 
 // Each source is read as the tree written beside it.
 func TestGoReadsAsTheCommonTree(t *testing.T) {
-	one := func() *syntax.Draft { return Lit("number", "1") }
+	one := func() *syntax.Draft { return Number("integer", "1") }
 	add := func(a, b *syntax.Draft) *syntax.Draft {
 		return N(syntax.OperatorNode, A(syntax.AttrOps, "add"), P(syntax.PartOperands, a, b))
+	}
+	div := func(a, b *syntax.Draft) *syntax.Draft {
+		return N(syntax.OperatorNode, A(syntax.AttrOps, "div"), P(syntax.PartOperands, a, b))
 	}
 	index := func(object, key *syntax.Draft) *syntax.Draft {
 		return N(syntax.Index, P(syntax.PartObject, object), P(syntax.PartKeys, key))
@@ -34,9 +37,12 @@ func TestGoReadsAsTheCommonTree(t *testing.T) {
 		body string
 		want []*syntax.Draft
 	}{
-		"call":             {`f(1, "a\n")`, []*syntax.Draft{Call(Name("f"), Lit("number", "1"), Lit("text", "a\n"))}},
+		"call":             {`f(1, "a\n")`, []*syntax.Draft{Call(Name("f"), Number("integer", "1"), Lit("text", "a\n"))}},
 		"parentheses":      {`((f))((1))`, []*syntax.Draft{Call(Name("f"), one())}},
 		"number":           {`f(0x1)`, []*syntax.Draft{Call(Name("f"), one())}},
+		"division":         {`f(7/2)`, []*syntax.Draft{Call(Name("f"), div(Number("integer", "7"), Number("integer", "2")))}},
+		"real division":    {`f(7.0/2)`, []*syntax.Draft{Call(Name("f"), div(Number("real", "7"), Number("integer", "2")))}},
+		"rune":             {`f('a')`, []*syntax.Draft{Call(Name("f"), Number("character", "97"))}},
 		"spread":           {`f(a...)`, []*syntax.Draft{Call(Name("f"), N(syntax.Argument, A(syntax.AttrSpread, "list"), P(syntax.PartValue, Name("a"))))}},
 		"member":           {`a.b.c()`, []*syntax.Draft{Call(Dot(Dot(Name("a"), "b"), "c"))}},
 		"index twice":      {`f(a[b.c][d.e])`, []*syntax.Draft{Call(Name("f"), index(index(Name("a"), Dot(Name("b"), "c")), Dot(Name("d"), "e")))}},

@@ -27,7 +27,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	if len(src) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
-	c := &converter{mapping: m, source: src, parser: ts.NewParser(), read: map[uintptr]bool{}, passed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, listed: map[uintptr]bool{}}
+	c := &converter{mapping: m, path: path, source: src, parser: ts.NewParser(), read: map[uintptr]bool{}, passed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, listed: map[uintptr]bool{}}
 	defer func() {
 		for _, t := range c.trees {
 			t.Close()

@@ -127,6 +127,8 @@ const (
 	AttrReturns  Attr = "returns"
 	AttrValue    Attr = "value"
 	AttrSpace    Attr = "space"
+	AttrNumber   Attr = "number"
+	AttrType     Attr = "type"
 	AttrVariadic Attr = "variadic"
 	AttrSpread   Attr = "spread"
 	AttrOthers   Attr = "others"

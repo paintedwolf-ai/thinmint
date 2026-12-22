@@ -127,7 +127,7 @@ rules:
     kotlin.Float: float
     kotlin.Double: float
     kotlin.Number: [integer, float]
-    kotlin.Char: text
+    kotlin.Char: integer
     kotlin.String: text
     kotlin.CharSequence: text
     kotlin.Array: list
