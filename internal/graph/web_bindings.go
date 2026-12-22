@@ -502,6 +502,9 @@ func (wb webBindingIndex) enclosingSuites(n *node) ([]webSuiteCallInfo, bool) {
 		}
 		if info, ok := wb.suiteCallInfo(p); ok {
 			suites = append(suites, info)
+		} else if args := field(p, "arguments"); args != nil && args.StartByte() <= n.StartByte() && n.EndByte() <= args.EndByte() {
+			// A callback of an unmodeled call is not at the top level.
+			suites = append(suites, webSuiteCallInfo{})
 		}
 	}
 	slices.Reverse(suites)

@@ -278,6 +278,19 @@ func (s source) phpPestTestChain(n *node) (title string, body *node, chain []*no
 	return trim(s.text(args[0])), b, chain, true
 }
 
+// phpSuiteLabel names a Pest describe() group. Any other call taking the
+// test as part of a callback leaves its container unresolved.
+func phpSuiteLabel(s source, n *node) string {
+	if kind(n) != "function_call_expression" {
+		return ""
+	}
+	fn := s.text(field(n, "function"))
+	if s.phpImports != nil && s.phpImports.localFuncs[fn] || s.fw.Export(s.lang, fw.Global, fn, fn) != "pest-suite" {
+		return unresolvedContainer
+	}
+	return suiteLabel(s, phpCallArgs(n))
+}
+
 func phpPestCallback(n *node) *node {
 	cur := n
 	for kind(cur) == "member_call_expression" {

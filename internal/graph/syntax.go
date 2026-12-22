@@ -47,6 +47,12 @@ type unitFailureInfo struct {
 	generator bool
 }
 
+// enclosure tells same-named tests in one file apart.
+type enclosure struct {
+	container []string
+	syntax    string // digest, set only when the container is shared too
+}
+
 type unit struct {
 	fingerprint      [32]byte
 	trailingMessages bool
@@ -63,7 +69,8 @@ type unit struct {
 	returnsArray bool
 	body         packed
 	Span
-	name, lang, scope, owner                                             string
+	name, lang, scope, owner string
+	enclosure
 	params                                                               []string
 	events                                                               []event
 	test, skipped, unknown, dynamicRows, async, lenientMark, hasSubtests bool

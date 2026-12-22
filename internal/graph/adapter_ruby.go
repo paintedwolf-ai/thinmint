@@ -99,6 +99,15 @@ func rubyAdapter() *adapter {
 			prepareTest: func(b *builder, u *unit, n, body *node, setup *[]event) {
 				b.rubyPrepareTest(u, n, body, setup)
 			},
+			suiteLabel: func(s source, p *node) string {
+				if kind(p) != "call" || field(p, "block") == nil {
+					return ""
+				}
+				if _, ok := rubyIsSuiteCall(s, p); !ok {
+					return unresolvedContainer
+				}
+				return suiteLabel(s, children(field(p, "arguments")))
+			},
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.rubyDeclaredRows(u, n)
 			},

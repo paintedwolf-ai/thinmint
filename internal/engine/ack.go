@@ -184,12 +184,9 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 		if g.Incomplete {
 			continue
 		}
-		if changedOnly && unpairedChange(g) {
-			continue
-		}
 		for _, f := range g.Findings {
 			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" {
-				if changedOnly && r.baseFindingIDs[f.ID] {
+				if changedOnly && !r.IsNewFinding(g, f.ID) {
 					continue
 				}
 				out = append(out, f)
@@ -217,14 +214,19 @@ func IsEditedDeclaration(g *Group) bool {
 }
 
 // IsNewFinding reports whether a finding ID was newly introduced relative to
-// the base revision in --changed mode (absent from baseFindingIDs and not on
-// an unpaired/ambiguous declaration). Returns false for full (non-change)
-// scans or findings already present at the base.
+// the base revision in --changed mode. Returns false for full scans, findings
+// already present at the base and findings with an unknown base state.
 func (r *Report) IsNewFinding(g *Group, id string) bool {
-	if r == nil || r.Run.Base == "" || unpairedChange(g) {
+	if r == nil || r.Run.Base == "" || r.BaseUnknown(g, id) {
 		return false
 	}
 	return !r.baseFindingIDs[id]
+}
+
+// BaseUnknown reports whether the base comparison could not establish if a
+// finding existed before the change.
+func (r *Report) BaseUnknown(g *Group, id string) bool {
+	return r != nil && (unpairedChange(g) || r.unprovenNew[id])
 }
 
 func (r *Report) groupChangeTier(g *Group) int {
