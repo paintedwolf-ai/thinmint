@@ -200,7 +200,8 @@ func (s *scope) annotate(e *engine, r role) {
 	if r.row == nil {
 		return
 	}
-	s.mark = s.mark.and(e.markOf(r))
+	m := e.markOf(r)
+	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
 	if r.row.Rows != nil || r.unknownField("rows") {
 		s.rows = append(s.rows, r)
 	}

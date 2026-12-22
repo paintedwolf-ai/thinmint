@@ -173,11 +173,19 @@ func openGaps(roles []role) ([]Gap, mark) {
 	return out, mark{unsure: out != nil}
 }
 
+func unsureGap(m mark, r role) []Gap {
+	if !m.unsure {
+		return nil
+	}
+	return []Gap{{At: r.at, Reason: "whether a mark keeps the test from running is not known"}}
+}
+
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
 	for _, r := range append([]role{f.role}, f.others...) {
 		if r.row != nil {
-			f.mark = f.mark.and(e.markOf(r))
+			m := e.markOf(r)
+			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
 	}
 	missing, unsure := openGaps(f.others)

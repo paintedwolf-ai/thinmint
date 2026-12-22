@@ -112,11 +112,14 @@ func TestASuiteThatACallRuns(t *testing.T) {
 		"another class":   {[]*syntax.Draft{suite("Shop", "plugin.Suite"), suite("Cart", "plugin.Suite"), run("Cart")}, nil, "Shop/TestShop unknown, Cart/TestCart runs"},
 		"a class from it": {[]*syntax.Draft{suite("Shop", "plugin.Suite"), suite("Cart", "Shop"), run("Cart")}, nil, "Shop/TestShop runs, Cart/TestCart runs"},
 		"no call":         {[]*syntax.Draft{suite("Shop", "plugin.Suite")}, nil, "Shop/TestShop unknown"},
+		"without a class": {[]*syntax.Draft{suite("Shop", "plugin.Suite"), st.Call(dotted("plugin.Run"), st.Name("t"))}, nil, "Shop/TestShop unknown"},
+		"in another file": {[]*syntax.Draft{suite("Shop", "plugin.Suite")}, []*syntax.Draft{run("Shop")}, "Shop/TestShop runs"},
 		"not known what":  {[]*syntax.Draft{suite("Shop", "plugin.Suite"), run("other")}, nil, "Shop/TestShop unknown"},
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.here...)
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), tree)
+			trees := map[string]*syntax.Tree{"a": tree, "b": st.File(t, st.Surface(t, surface), "b", c.there...)}
+			tests, _ := discover(&double{trees: trees, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q", name, surface, got)
 			}
@@ -240,6 +243,29 @@ func TestAnnotationsThatFillParameters(t *testing.T) {
 			if strings.Join(got, ", ") != c.want || gaps(tests[0]) != c.gaps || !tests[0].Runs.Runs {
 				t.Errorf("%s in %s: got %q, gaps %q, %+v", name, surface, got, gaps(tests[0]), tests[0].Runs)
 			}
+		}
+	}
+}
+
+// A test that is unknown always says why.
+func TestAMarkThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	spread := func() *syntax.Draft {
+		return st.Call(dotted("unittest.skipIf"), st.N(syntax.Argument, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, st.Name("condition"))))
+	}
+	const want = "whether a mark keeps the test from running is not known"
+	base := []*syntax.Draft{dotted("unittest.TestCase")}
+	for name, c := range map[string]struct {
+		class, method []*syntax.Draft
+		gaps          string
+	}{
+		"on the test":  {nil, []*syntax.Draft{spread()}, want},
+		"on the class": {[]*syntax.Draft{spread()}, nil, want},
+		"readable":     {nil, []*syntax.Draft{st.Call(dotted("unittest.skipIf"), flag("false"), text("why"))}, ""},
+	} {
+		tests, _ := run(t, "py", "test_a.py", with(class("Shop", base, with(st.Func("test_a"), takes("self"), on(c.method...))), on(c.class...)))
+		if got := gaps(tests[0]); got != c.gaps || tests[0].Runs.Runs != (c.gaps == "") {
+			t.Errorf("%s: got %+v, gaps %q", name, tests[0].Runs, got)
 		}
 	}
 }
