@@ -1150,7 +1150,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. |
-| `block` | the call's trailing block, or the body of the `resource` the call opens |
+| `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
 | `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
@@ -1206,7 +1206,7 @@ are:
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
-| `type_argument: n` | `Assert.Throws<E>(...)` |
+| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
 | `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
