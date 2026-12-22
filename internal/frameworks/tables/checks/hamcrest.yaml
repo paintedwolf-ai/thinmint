@@ -1,0 +1,65 @@
+# Hamcrest's matchers. Most take a value, compared by equals, or a matcher.
+framework: hamcrest
+surfaces: [java]
+bind: [{import: org.hamcrest.Matchers}, {import: org.hamcrest.CoreMatchers}, {matcher: hamcrest}]
+names:
+  # The elements of arrays are compared, and those of arrays inside.
+  equalTo: {effect: check, kind: equal, compares: [deep, method], operands: [{expected: 0}]}
+  equalToObject: equalTo
+  is: {effect: check, kind: equal, compares: [deep, method], operands: [{matcher: 0, group: hamcrest}, {expected: 0}]}
+  not: {effect: check, kind: not_equal, compares: [deep, method], operands: [{matcher: 0, group: hamcrest}, {expected: 0}]}
+  allOf: {effect: check, joins: and, operands: [{matcher: {rest: 0}, group: hamcrest}]}
+  anyOf: {effect: check, joins: or, operands: [{matcher: {rest: 0}, group: hamcrest}]}
+  describedAs: {effect: check, operands: [{message: 0}, {matcher: 1, group: hamcrest}, {message: {rest: 2}}]}
+  anything: {effect: wildcard, operands: [{message: 0}]}
+  nullValue: {takes: {count: [0]}, effect: check, kind: absent}
+  notNullValue: {takes: {count: [0]}, effect: check, kind: present}
+  sameInstance: {effect: check, kind: identity, operands: [{expected: 0}]}
+  theInstance: sameInstance
+  instanceOf: {effect: check, kind: type, accepts_type: subtype, boxes: true, operands: [{expected: 0}]}
+  isA: instanceOf
+  any: instanceOf
+  # By compareTo, which can accept two values that differ, such as 1.0 and 1.00.
+  comparesEqualTo: {effect: check, kind: equal, compares: [loose], operands: [{expected: 0}]}
+  greaterThan: {effect: check, kind: gt, operands: [{bound: 0}]}
+  greaterThanOrEqualTo: {effect: check, kind: ge, operands: [{bound: 0}]}
+  lessThan: {effect: check, kind: lt, operands: [{bound: 0}]}
+  lessThanOrEqualTo: {effect: check, kind: le, operands: [{bound: 0}]}
+  closeTo: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute}]}
+  containsString: {effect: check, kind: contains, operands: [{expected: 0}]}
+  containsStringIgnoringCase: {effect: check, kind: contains, compares: [ignores_case], operands: [{expected: 0}]}
+  startsWith: {effect: check, kind: prefix, operands: [{expected: 0}]}
+  startsWithIgnoringCase: {effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}]}
+  endsWith: {effect: check, kind: suffix, operands: [{expected: 0}]}
+  endsWithIgnoringCase: {effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}]}
+  equalToIgnoringCase: {effect: check, kind: equal, compares: [ignores_case], operands: [{expected: 0}]}
+  equalToCompressingWhiteSpace: {effect: check, kind: equal, compares: [ignores_space], operands: [{expected: 0}]}
+  equalToIgnoringWhiteSpace: equalToCompressingWhiteSpace
+  matchesPattern: {effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  matchesRegex: matchesPattern
+  emptyString: {effect: check, kind: empty}
+  isEmptyString: emptyString
+  empty: {effect: check, kind: empty}
+  emptyIterable: empty
+  emptyArray: empty
+  anEmptyMap: empty
+  hasSize: {effect: check, kind: equal, view: size, operands: [{matcher: 0, group: hamcrest}, {expected: 0}]}
+  hasLength: hasSize
+  iterableWithSize: hasSize
+  arrayWithSize: hasSize
+  aMapWithSize: hasSize
+  hasToString: {effect: check, kind: equal, view: text, operands: [{matcher: 0, group: hamcrest}, {expected: 0}]}
+  hasItem: {effect: check, kind: contains, compares: [deep, method], operands: [{matcher: 0, group: hamcrest}, {expected: 0}]}
+  hasItems: {effect: check, kind: contains, compares: [deep, method], operands: [{matcher: {rest: 0}, group: hamcrest}, {expected: {rest: 0}}]}
+  hasItemInArray: hasItem
+  everyItem: {effect: check, each: true, operands: [{matcher: 0, group: hamcrest}]}
+  # All elements, one for each argument.
+  contains: {effect: check, kind: equal, compares: [deep, method], operands: [{matcher: {rest: 0}, group: hamcrest}, {expected: {rest: 0}}]}
+  containsInAnyOrder: {effect: check, kind: equal, compares: [ignores_order, deep, method], operands: [{matcher: {rest: 0}, group: hamcrest}, {expected: {rest: 0}}]}
+  arrayContaining: contains
+  arrayContainingInAnyOrder: containsInAnyOrder
+  # A key can be a matcher too, so only a text is read as one.
+  hasKey: {effect: check, kind: has_key, operands: [{expected: 0, type: text}]}
+  hasEntry: {effect: check, kind: contains, compares: [deep, method], operands: [{key: 0, type: text}, {matcher: 1, group: hamcrest}, {expected: 1}]}
+  # Every property by equals, of an object that may be of a subclass.
+  samePropertyValuesAs: {takes: {count: [1]}, effect: check, kind: equal, compares: [own], operands: [{expected: 0}]}

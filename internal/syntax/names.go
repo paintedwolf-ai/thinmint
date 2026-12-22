@@ -154,6 +154,7 @@ const (
 	IsDeclares   Flag = "declares"
 	IsBreakable  Flag = "breakable"
 	IsMustMatch  Flag = "must_match"
+	IsCallable   Flag = "callable"
 	IsUnscoped   Flag = "unscoped"
 	IsFalls      Flag = "falls"
 	IsOptional   Flag = "optional"

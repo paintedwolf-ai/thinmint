@@ -58,7 +58,7 @@ type Chaining struct {
 	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result"`
 	Yields  string   `doc:"yields"`                     // the chain that continues here
 	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain
 	Words   []string `doc:"words"`                      // links that pass the subject on
@@ -140,7 +140,8 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
 		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
 		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
-		{r.Kind != Type && r.TypeMatch != "", "accepts_type belongs to kind: type"},
+		{r.Kind != Type && r.Use != "must_fail" && r.TypeMatch != "", "accepts_type belongs to kind: type or use: must_fail"},
+		{r.TypeMatch == "supertype" && r.Use == "must_fail", "a failure is of the class itself or of a subtype"},
 		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
 		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
@@ -176,6 +177,7 @@ func (r *CheckRow) chainFaults() []fault {
 		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
 		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
 		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
+		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_end", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
 		{r.Members != "" && r.Yields == "", "members needs yields"},
 		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
 	}

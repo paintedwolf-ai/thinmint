@@ -323,12 +323,13 @@ kinds:
     - {when: [{has: {self: true}}], use: chain}
     # Foo::class is the type. For a variable it is the type of its value.
     - {when: [{has: {child: ["'::'"]}}, {of: {child: [identifier], at: last}, word: [class]}], is: type, set: {form: named}, parts: {name: {use: first}}, ignores: {identifier: the kind says it}}
-    - {is: member, set: {optional: {has: {child: ["'?.'"]}}, closed: {has: {child: ["'?.'"]}}}, parts: {object: {use: first}, name: {child: [identifier], at: last}}}
+    - {is: member, set: {optional: {has: {child: ["'?.'"]}}, closed: {has: {child: ["'?.'"]}}, callable: {has: {child: ["'::'"]}}}, parts: {object: {use: first}, name: {child: [identifier], at: last}}}
   callable_reference:
     cases:
+    - {when: [{has: {child: ["'class'"]}}], child: [_type], ignores: {type_modifiers: about the type and no value}}
     - {when: [{of: {child: [identifier], after: "'::'"}, word: [class]}], child: [_type], ignores: {identifier: the kind says it, type_modifiers: about the type and no value}}
-    - {when: [{has: {child: [_type]}}], is: member, parts: {object: {child: [_type]}, name: {child: [identifier], after: "'::'"}}, ignores: {type_modifiers: about the type and no value}}
-    - {child: [identifier]}
+    - {when: [{has: {child: [_type]}}], is: member, set: {callable: true}, parts: {object: {child: [_type]}, name: {child: [identifier], after: "'::'"}}, ignores: {type_modifiers: about the type and no value}}
+    - {is: name, set: {text: {from: {child: [identifier]}, decode: kotlin_name}, callable: true}}
   index_expression:
     cases:
     - {when: [{has: {self: true}}], use: chain}
