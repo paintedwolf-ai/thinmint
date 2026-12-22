@@ -1,0 +1,10 @@
+# https://sinonjs.org/concepts/mocks/. verify also restores the methods.
+framework: sinon-mock
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-mock
+failure: throw
+names:
+  expects: {effect: double, replaces: {object: receiver, member: 0}, during: open, original: not_called, yields: sinon-expectation}
+  verify: {effect: check, kind: unknown}
+  restore: {effect: double, ends: this, returns: nothing}
