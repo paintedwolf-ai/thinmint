@@ -287,7 +287,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -322,7 +322,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `spawn` | body | |
 | **Shared** | | |
 | `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in, matches; `name` |
-| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, channel, union, intersection |
+| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, reference, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
 | `loss` | inside* | `form`: error, missing; never `complete` |
@@ -382,16 +382,20 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
-- **A class** holds in `bases` only what it inherits or embeds. `underlying` is the
-  type it is built on, which gives its values and fields but not its methods, as
-  in Go's `type ID int` or `enum E : byte`. `extends` is the type that an extension
-  adds to. A class without a name has `form: object`, and its base is the `call`
-  that makes it. A `parameter` with `member` is also a field of the class.
+- **A class** holds in `bases` only what it inherits or embeds. `underlying` is
+  the type it is built on, which gives its values and fields but not its
+  methods, as in Go's `type ID int` or `enum E : byte`. `extends` is the type
+  that an extension adds to. A class without a name has `form: object`, and its
+  base is the `call` that makes it. A `parameter` with `member` is also a field
+  of the class. The members of an `unscoped` class are also visible around it,
+  as those of `enum E {A}` in C++ are.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
-  keeps the exported name. `import a.b.C` is `whole` with the full path. A static
-  import has the type as its path, and without names it means every static member.
-  With `reexport` the file also exports the names, and without a path they are its
-  own. `export default x` is a constant binding named `default`.
+  keeps the exported name. `import a.b.C` is `whole` with the full path. A
+  static import has the type as its path, and without names it means every
+  static member. An entry has a `space` if the source says which names it means,
+  as `use function f` and `import type` do. With `reexport` the file also
+  exports the names, and without a path they are its own. `export default x` is
+  a constant binding named `default`.
 - **A name declared elsewhere**, as in `declare const x`, is a binding whose value
   is `opaque`.
 - **A `name` key in a collection built from a type** names a field if that type
@@ -403,13 +407,14 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   spreads the constructed value.
 - **A choice is a `branch`.** `if`, `unless`, a modifier, a ternary, `guard`,
   `switch`, `match` and `when` differ in their parts. Arms are tried in order.
-An arm without patterns or a test is the default and is tried last wherever it
-is written. With `order: any`, as in Go's `select`, any arm may be taken. A
-branch in an expression has the value of the arm taken. The subject or a test
-may be a `binding`, whose names the arm can use. With `binds_after` they also
-reach the rest of the block, as in Swift's `guard let` and C#'s `out var`. In a
-branch without a subject, a `value` pattern is a test. A group of `case` labels
-in C style   has `falls`, and its branch is `breakable`.
+  An arm without patterns or a test is the default and is tried last wherever it
+  is written. With `order: any`, as in Go's `select`, any arm may be taken. A
+  branch in an expression has the value of the arm taken. The subject or a test
+  may be a `binding`, whose names the arm can use. With `binds_after` they also
+  reach the rest of the block, as in Swift's `guard let` and C#'s `out var`. In
+  a branch without a subject, a `value` pattern is a test. A group of `case`
+  labels in C style has `falls`, and its branch is `breakable`. With
+  `must_match` a branch throws when no arm is taken.
 - **A `loop` declares the names in its `target`.** Looping over names that exist has
   a `binding` without `declares` there. Two loop names are one `entry` with key and
   value, and a `list` pattern takes the item apart.
@@ -470,7 +475,8 @@ in C style   has `falls`, and its branch is `breakable`.
   cast is `attempt` over a `checked` conversion, and Swift's `try!` is `present` over
   `attempt`.
 - **An argument passed by reference**, as with C#'s `ref` or Swift's `&x`, is the
-  operator `address`.
+  operator `address`. A name whose `type` is a `reference` is another
+  name for the same storage, so a write through either changes both.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
   `f[int](x)` and `T(x)` the resolver decides from the callee.
 - **Names keep what the language counts as part of them.** A PHP variable has its
