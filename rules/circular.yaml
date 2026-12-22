@@ -589,3 +589,31 @@ rules:
             EXPECT_THAT(expected, testing::Contains(key));
           }
         }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: items_test.rs:5
+    witness_type: "paired_slice"
+    witness_value: "source.contains(key)"
+    files:
+      items_test.rs: |
+        #[test]
+        fn items() {
+            let source = [2, 3];
+            for key in &source {
+                assert!(source.contains(key));
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      items_test.rs: |
+        #[test]
+        fn items() {
+            let source = [2, 3];
+            let expected = [2, 3];
+            for key in &source {
+                assert!(expected.contains(key));
+            }
+        }

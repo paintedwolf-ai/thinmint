@@ -789,7 +789,11 @@ func (f *frame) run(events []event) {
 				f.test.callUnknown("unverified forEach receiver", e.at, o, []*Value{inst.guard})
 				continue
 			}
-			l := &Loop{Items: e.expr == "items" || e.expr == "foreach", Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			iterSource := inst.guard
+			if e.expr == "items" {
+				iterSource = SharedReferenceTarget(inst.guard)
+			}
+			l := &Loop{Items: e.expr == "items" || e.expr == "foreach", Collection: f.iteration(e, iterSource), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{iterSource}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)

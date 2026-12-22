@@ -103,7 +103,11 @@ func (a *arena) wrap(x any) *node {
 			n.Fields["actual_slice"] = a.project(v, "subject", v.Operands[0:1])
 		}
 		if len(v.Operands) > 1 {
-			a.field(n, "expected", v.Operands[1])
+			expected := v.Operands[1]
+			if _, item := graph.MembershipOperands(v); item != nil {
+				expected = item
+			}
+			a.field(n, "expected", expected)
 			n.Fields["expected_slice"] = a.project(v, "expected", v.Operands[1:2])
 		}
 		if v.Message != nil {

@@ -52,6 +52,16 @@ func (s source) shape(n *node) ShapeKind {
 	return unknownShape
 }
 
+// SharedReferenceTarget projects a single-level proven shared borrow (&x) to
+// its referent while leaving mutable borrows, non-references, and deeper
+// indirection unchanged.
+func SharedReferenceTarget(v *Value) *Value {
+	if v != nil && v.ShapeKind == sharedReference && len(v.Args) == 1 {
+		return v.Args[0]
+	}
+	return v
+}
+
 // MembershipOperands normalizes the direction of a positive membership
 // check. A borrowed value in Rust still denotes the checked result.
 func MembershipOperands(c *Check) (container, item *Value) {
@@ -64,9 +74,7 @@ func MembershipOperands(c *Check) (container, item *Value) {
 			container, item = op.Arguments[0], op.Arguments[1]
 		}
 	}
-	if item != nil && item.ShapeKind == sharedReference && len(item.Args) == 1 {
-		item = item.Args[0]
-	}
+	item = SharedReferenceTarget(item)
 	return
 }
 
