@@ -124,6 +124,12 @@ func observationSites(o *constraintObservation, related func(graph.Span)) {
 }
 
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
+	r.collectOwned(g, g.ID, nil, a, result)
+}
+
+// collectOwned attaches findings to g under an identity that may span several
+// declarations. The cases are the declarations a family or table claim covers.
+func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
 	r.Run.Unknown += result.Unknown
 	for _, d := range result.Diagnostics {
 		r.cut(g, d)
@@ -466,7 +472,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
-		f.ID = digest(m.Rule.ID, g.ID, bindingKey(data, f))
+		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
+		f.key, f.cases = f.ID, cases
+		_, f.whole = data.(*[]*graph.Test)
 		g.Findings = append(g.Findings, f)
 	}
 }
@@ -475,7 +483,9 @@ func canonicalBinding(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-func bindingKey(data any, f Finding) string {
+// bindingKey identifies a claim's subject within its owner, without line
+// numbers. The path is the owner's own file.
+func bindingKey(data any, f Finding, path string) string {
 	switch v := data.(type) {
 	case *graph.Check:
 		variant := v.Variant
@@ -500,7 +510,7 @@ func bindingKey(data any, f Finding) string {
 		if target == "" {
 			target = v.Target
 		}
-		return digest("op", canonicalBinding(v.Name), target)
+		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:
@@ -525,7 +535,11 @@ func bindingKey(data any, f Finding) string {
 		}
 		return digest(parts...)
 	case *casePair:
-		return digest("casepair", v.a.Name, v.b.Name)
+		return digest("casepair")
+	case *[]*graph.Test:
+		return digest("cases")
+	case *graph.Test:
+		return digest("case")
 	case *loss:
 		parts := []string{"loss", canonicalBinding(v.candidate)}
 		if v.before != nil && v.before.operation != nil {

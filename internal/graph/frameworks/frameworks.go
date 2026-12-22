@@ -71,9 +71,36 @@ var registrations = []string{"test", "suite", "rows", "skip"}
 const (
 	FailureThrow  = "throw"
 	FailureRecord = "record"
+	// FailureRecordThrow marks the test failed and then throws, so a handler
+	// that catches the error does not rescue the test.
+	FailureRecordThrow = "record_throw"
 )
 
-var failureModes = []string{FailureThrow, FailureRecord}
+var failureModes = []string{FailureThrow, FailureRecord, FailureRecordThrow}
+
+// Meanings say what an argument beyond the compared values contributes.
+// A tolerance meaning is also the variant of the approximate check it makes.
+const (
+	Absolute       = "absolute"
+	Percent        = "percent"
+	DecimalPlaces  = "decimal_places"
+	SourceLocation = "source_location"
+)
+
+var (
+	toleranceMeanings = []string{Absolute, Percent, DecimalPlaces}
+	meanings          = append([]string{Message, SourceLocation}, toleranceMeanings...)
+)
+
+// Argument types select the overload an unlabeled trailing argument binds.
+const (
+	Text     = "text"
+	Integer  = "integer"
+	Real     = "real"
+	Callable = "callable"
+)
+
+var argumentTypes = []string{Text, Integer, Real, Callable}
 
 type Entry struct {
 	Effect, Kind, Variant, FailureMode string
@@ -81,6 +108,12 @@ type Entry struct {
 	// Rest takes every argument in order.
 	Roles []string
 	Rest  bool
+	// Trailing maps the static type of an argument after the compared values to
+	// its meaning. An argument of any other type leaves the check unmodeled.
+	Trailing map[string]string
+	// Labels maps argument names, or the link that completes a matcher, to a
+	// meaning. The table declares them once for all of its checks.
+	Labels map[string]string
 	// Literal is a fixed expected operand, null or undefined.
 	Literal                                          string
 	Negate, Fatal, Callable, Positional, AutoMembers bool
@@ -442,6 +475,35 @@ func (f *fields) close() error {
 	return nil
 }
 
+// meanings reads a map whose values are argument meanings.
+func (f *fields) meanings(key string, keys []string) (map[string]string, error) {
+	v, ok := f.get(key)
+	if !ok {
+		return nil, nil
+	}
+	if !v.IsObject() || len(v.Keys()) == 0 {
+		return nil, v.Errorf("%q maps arguments to meanings", key)
+	}
+	out := map[string]string{}
+	for _, k := range v.Keys() {
+		item, _ := v.Field(k)
+		if keys != nil {
+			if err := oneOf(item, "argument type", k, keys); err != nil {
+				return nil, err
+			}
+		}
+		meaning, ok := item.Text()
+		if !ok || meaning == "" {
+			return nil, item.Errorf("%q values must be non-empty text", key)
+		}
+		if err := oneOf(item, "meaning", meaning, meanings); err != nil {
+			return nil, err
+		}
+		out[k] = meaning
+	}
+	return out, nil
+}
+
 func oneOf(doc *docload.Node, key, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
 		return doc.Errorf("unknown %s %q", key, v)
@@ -481,7 +543,14 @@ func table(doc *docload.Node) (*Table, error) {
 		}
 		t.Bindings = append(t.Bindings, b)
 	}
-	applyDefaultMode := func(e *Entry) {
+	labels, err := f.meanings("labels", nil)
+	if err != nil {
+		return nil, err
+	}
+	applyDefaults := func(e *Entry) {
+		if e.Effect == Check || e.Effect == Interaction {
+			e.Labels = labels
+		}
 		if e.FailureMode == "" && t.FailureMode != "" && (e.Effect == Check || e.Effect == Interaction || e.Effect == Failure) {
 			e.FailureMode = t.FailureMode
 		}
@@ -491,7 +560,7 @@ func table(doc *docload.Node) (*Table, error) {
 		if err != nil {
 			return nil, err
 		}
-		applyDefaultMode(&e)
+		applyDefaults(&e)
 		t.Unlisted = &e
 	}
 	if names, ok := f.get("names"); ok {
@@ -504,7 +573,7 @@ func table(doc *docload.Node) (*Table, error) {
 			if err != nil {
 				return nil, err
 			}
-			applyDefaultMode(&e)
+			applyDefaults(&e)
 			t.Names[k] = e
 		}
 	}
@@ -619,6 +688,17 @@ func entry(doc *docload.Node) (Entry, error) {
 	}
 	if err := oneOf(doc, "kind", e.Kind, kinds); err != nil {
 		return e, err
+	}
+	if e.Trailing, err = f.meanings("trailing", argumentTypes); err != nil {
+		return e, err
+	}
+	if e.Trailing != nil && !slices.Contains(e.Roles, Expected) {
+		return e, doc.Errorf("%q follows an expected operand", "trailing")
+	}
+	if e.Kind == "allclose" {
+		if err := oneOf(doc, "allclose variant", e.Variant, toleranceMeanings); err != nil {
+			return e, err
+		}
 	}
 	if err := oneOf(doc, "literal", e.Literal, []string{"null", "undefined", "true", "false", "unknown"}); err != nil {
 		return e, err

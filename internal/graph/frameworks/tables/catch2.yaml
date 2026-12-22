@@ -1,5 +1,6 @@
 # Catch2 test registrations, sections, assertions, failures, and skips.
-# REQUIRE* checks are fatal; CHECK* checks are nonfatal.
+# Approx compares within a relative epsilon by default.
+# REQUIRE* checks record the failure, then throw; CHECK* checks only record it.
 framework: catch2
 surfaces: [cpp]
 bind:
@@ -28,6 +29,9 @@ bind:
   - import: catch2/generators/catch_generators_all.hpp
     label: catch2
 names:
+  Approx: {effect: none, variant: approximate}
+  "Catch::Approx": {effect: none, variant: approximate}
+
   TEST_CASE: {effect: registration, registration: test}
   TEST_CASE_METHOD: {effect: registration, registration: test, variant: fixture}
   TEST_CASE_PERSISTENT_FIXTURE: {effect: registration, registration: test, variant: fixture}
@@ -47,14 +51,14 @@ names:
   THEN: {effect: registration, registration: suite}
   AND_THEN: {effect: registration, registration: suite}
 
-  REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
-  REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
-  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
-  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
-  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
-  REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
-  REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
-  REQUIRE_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true}
+  REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true, failure_mode: record_throw}
+  REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true, failure_mode: record_throw}
+  REQUIRE_THROWS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception], failure_mode: record_throw}
+  REQUIRE_THROWS_AS: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception], failure_mode: record_throw}
+  REQUIRE_THROWS_WITH: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception], failure_mode: record_throw}
+  REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception], failure_mode: record_throw}
+  REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true, failure_mode: record_throw}
+  REQUIRE_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true, failure_mode: record_throw}
   STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
   STATIC_REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
 
@@ -70,7 +74,7 @@ names:
   STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
   STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
 
-  FAIL: {effect: failure, fatal: true}
+  FAIL: {effect: failure, fatal: true, failure_mode: record_throw}
   FAIL_CHECK: {effect: failure}
   SKIP: {effect: skip}
   SUCCEED: {effect: none}

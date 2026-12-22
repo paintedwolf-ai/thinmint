@@ -39,6 +39,8 @@ var allowedTestFields = map[string]bool{
 	"Span":            true,
 	"Name":            true,
 	"Lang":            true,
+	"Container":       true,
+	"Syntax":          true,
 	"Skipped":         true,
 	"HasSubtests":     true,
 	"Unknowns":        true,

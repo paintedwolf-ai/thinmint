@@ -119,6 +119,7 @@ func phpAdapter() *adapter {
 				}
 			},
 			frameworkLabels: phpFrameworkLabels,
+			suiteLabel:      phpSuiteLabel,
 			initBuilder: func(b *builder, root *node) {
 				b.phpImports = b.buildPHPImports(root)
 				if b.tests {

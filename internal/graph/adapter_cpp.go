@@ -101,6 +101,7 @@ func cppAdapter() *adapter {
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
 				b.cppPrepareTest(u, n)
 			},
+			suiteLabel: cppSuiteLabel,
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.cppDeclaredRows(u, n)
 			},
@@ -131,7 +132,10 @@ func cppAdapter() *adapter {
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return b.cppLowerCall(u, n, add)
 			},
-			normalizeCall: func(_ source, _ *node, fn *node, t *term, _ int) {
+			normalizeCall: func(s source, _ *node, fn *node, t *term, _ int) {
+				if s.cppImports.approximate(s, fn) {
+					t.approxKind = ApproxUnknown
+				}
 				if kind(fn) == "identifier" && t.name == "GetParam" && len(t.args) == 0 {
 					t.kind = "id"
 					t.name = ""

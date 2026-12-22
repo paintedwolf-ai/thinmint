@@ -410,12 +410,9 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 	handlerSurfs := graph.ConstructSupport("handlers", conventions)
 	var throwSurfs []string
 	throwReasons := map[string]string{}
-	hasThrowingCheck := func(surface string) bool {
-		if surface == "py" {
-			return true
-		}
+	hasCheckMode := func(surface, mode string) bool {
 		return conventions.HasEntry(surface, func(e frameworks.Entry) bool {
-			return e.Effect == frameworks.Check && e.FailureMode == frameworks.FailureThrow
+			return e.Effect == frameworks.Check && e.FailureMode == mode
 		})
 	}
 	for _, s := range allSurfaces {
@@ -425,7 +422,11 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 			}
 			continue
 		}
-		if !hasThrowingCheck(s.Name) {
+		if s.Name != "py" && !hasCheckMode(s.Name, frameworks.FailureThrow) {
+			if hasCheckMode(s.Name, frameworks.FailureRecordThrow) {
+				throwReasons[s.Name] = s.Name + " assertions record the failure before throwing, so a handler cannot rescue the test"
+				continue
+			}
 			throwReasons[s.Name] = "no registered " + s.Name + " test framework declares throwing assertions (failure_mode: throw)"
 			continue
 		}

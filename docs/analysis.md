@@ -33,18 +33,29 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 Use `thinmint scan --changed HEAD` for a working-tree review. Paths select literal files and directories in the working tree.
 
-[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations.
+[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out.
 
 | Reason | Selection |
 | --- | --- |
-| moved | A unique, byte-identical whole file moved and its original path disappeared. |
+| moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed bytes or skip state. Python decorators and Rust test attributes participate. Formatting edits inside a declaration count. |
-| ambiguous | Duplicate names, ambiguous file moves or parse loss prevent reliable pairing of an unmatched declaration. |
+| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
+
+### Finding identity
+
+A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
+
+- A declaration is its path, enclosing classes, namespaces and suites, name and row values. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
+- Declarations that share all of these are told apart by their syntax without comments and formatting. Editing one leaves the others in place. Identical copies are numbered in source order. Adding a second declaration changes the ID of the first, so its acknowledgement goes stale instead of covering the newcomer.
+- A pair claim belongs to both cases. A claim about a whole family belongs to the shared producer, and a table claim to its declaration, whichever cases were selected.
+- A suite with a computed label, an unmodeled wrapper and an unnamed namespace are recorded as such and never as the top level.
+
+With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved.
 
 ## Interpreting evidence
 
@@ -84,7 +95,9 @@ Rust reparses assertion operands without invoking the compiler. thinmint recogni
 
 See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
 
-**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python/Java `assert`). Recording-only checks under default framework behavior—such as GoogleTest `EXPECT_*`/`ASSERT_*` (`throw_on_failure` defaults to `false`), XCTest `XCTAssert*`, Swift Testing `#expect`, Catch2/doctest `CHECK*`, Go `testing`/Testify, and `tape`—never synthesize a caught throw; throwing assertions in mixed frameworks (`XCTUnwrap`, Swift Testing `#require`) and explicit `throw`/`raise` statements do. Catch2/doctest `REQUIRE*` throw an internal non-`std::exception` type and remain ungrounded rather than assuming `catch (const std::exception&)` catches them. A `try`/`do` handler intercepts a throw only when the handler is conservatively proven compatible (broad or assertion-matching); narrow handlers such as Python `except ValueError:` record a `narrow exception handler` construct unknown and never claim a caught assertion.
+**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python/Java `assert`). Recording-only checks under default framework behavior—such as GoogleTest `EXPECT_*`/`ASSERT_*` (`throw_on_failure` defaults to `false`), XCTest `XCTAssert*`, Swift Testing `#expect`, Catch2/doctest `CHECK*`, Go `testing`/Testify, and `tape`—never synthesize a caught throw; explicit `throw`/`raise` statements do. Some assertions record the failure and then throw (`failure_mode: record_throw`): NUnit, `XCTUnwrap`, Swift Testing `#require` and Catch2/doctest `REQUIRE*`. A handler that catches the exception does not rescue the test, so these never synthesize a caught throw either. A `try`/`do` handler intercepts a throw only when the handler is conservatively proven compatible (broad or assertion-matching); narrow handlers such as Python `except ValueError:` record a `narrow exception handler` construct unknown and never claim a caught assertion.
+
+**Tolerances.** An approximate equality keeps its actual value, expected value and tolerance, and the unit of the tolerance. The unit is a distance, a percentage of the expected value (RSpec `percent_of`, NUnit `.Percent`) or a number of decimal places (xUnit `Assert.Equal(double, double, int)`). Framework tables name the unit with `labels` for named arguments and `trailing` for overloads that differ by argument type. thinmint reads that type from literals and from declarations in the same file. When neither establishes the overload, the check is unmodeled rather than exact. A tolerance that is not a numeric literal leaves the width unknown. ULP and time-unit tolerances, custom comparers, rounding modes, negated tolerances and `Approx` from Catch2 and doctest are also unknown.
 
 ## Local evidence after opaque setup
 

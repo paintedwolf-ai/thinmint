@@ -1,8 +1,9 @@
 # Swift Testing attributes and expectation macros (import Testing).
-# #expect records a nonfatal failure; #require throws on failure and ends the test.
+# #expect records a nonfatal failure; #require records the failure, then throws to end the test.
 framework: swift-testing
 failure_mode: record
 surfaces: [swift]
+labels: {sourceLocation: source_location}
 bind:
   - import: Testing
     label: swift-testing
@@ -10,6 +11,6 @@ names:
   Test: {effect: registration, registration: test}
   Suite: {effect: registration, registration: suite}
   expect: {effect: check, kind: predicate, operands: {actual: 0, message: 1}}
-  require: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true, failure_mode: throw}
+  require: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true, failure_mode: record_throw}
   record: {effect: failure}
   withKnownIssue: {effect: expected_failure}

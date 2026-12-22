@@ -83,7 +83,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
-- `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift]
+- `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete or no paths are modeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]

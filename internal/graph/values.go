@@ -34,7 +34,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, HasSubtests: u.hasSubtests}
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Container: u.container, Syntax: u.syntax, Skipped: u.skipped, HasSubtests: u.hasSubtests}
 	if u.loss != nil {
 		t.lost = true
 		t.declarationUnknown("parse loss", *u.loss)
