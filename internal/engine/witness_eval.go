@@ -300,6 +300,40 @@ func evalAdmitsComparison(dep func(*graph.Value, *graph.Value) query.Truth, t *g
 	return answer{"missing pair", "null = null"}, query.True
 }
 
+// evalAdmitsEffect replays an Operation effect candidate mode using the shared
+// constraint domain. For omit_write, returns True when the literal returned
+// value satisfies every modeled check on the operation result, False when
+// definitively rejected, and Unknown whenever the path, summary, return value,
+// or checks are incomplete.
+func evalAdmitsEffect(t *graph.Test, op *graph.Operation, mode string) (answer, query.Truth) {
+	if t == nil || op == nil || mode != "omit_write" {
+		return answer{}, query.Unknown
+	}
+	if !jointPath(t) || op.Unknown || len(op.Effects) != 1 || len(op.Results) != 1 || len(t.Operations) != 1 {
+		return answer{}, query.Unknown
+	}
+	effect := op.Effects[0]
+	if effect.Kind != "write" || effect.Escapes || effect.Subject == nil || op.Summary == nil || !op.Summary.Complete {
+		return answer{}, query.Unknown
+	}
+	x, ok := literal(op.Returned)
+	if !ok {
+		return answer{}, query.Unknown
+	}
+	d, ok := requirements(t)
+	if !ok || d.subject != op.Results[0] {
+		return answer{}, query.Unknown
+	}
+	switch d.replay(x) {
+	case query.True:
+		return answer{"omitted write", fmt.Sprintf("omit write at line %d and return %s %q", effect.Line, x.Kind, x.Raw)}, query.True
+	case query.False:
+		return answer{}, query.False
+	default:
+		return answer{}, query.Unknown
+	}
+}
+
 type provenAnswer struct {
 	op         string
 	obsID      string

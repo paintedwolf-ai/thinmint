@@ -193,14 +193,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(wideTolerance(v, other.(*graph.Check)))
 		case "normalized_equality":
 			return truth(normalizedEquality(v, other.(*graph.Check)))
-		case "accepts_effect":
-			mode := x[2].(string)
-			ans, ok := omitWrite(v, other.(*graph.Operation))
-			if ok {
-				a.answers[name+":"+x[1].(*node).ID+mode] = ans
-				return query.True
-			}
-			return query.Unknown
 		case "accepts_iteration":
 			l := other.(*graph.Loop)
 			if proof, ok := a.constantIteration(v, l); ok {
@@ -335,6 +327,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(v.Subject != nil || v.Escapes)
 	case *graph.Operation:
 		switch name {
+		case "admits":
+			mode := x[1].(string)
+			ans, tr := evalAdmitsEffect(a.opOwner[v], v, mode)
+			if tr == query.True {
+				a.answers[name+":"+n.ID+mode] = ans
+			}
+			return tr
 		case "observations_complete":
 			if n.Incomplete["observations"] {
 				return query.Unknown

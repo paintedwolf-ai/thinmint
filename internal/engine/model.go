@@ -22,6 +22,7 @@ type arena struct {
 	nodes            map[any]*node
 	byID             map[string]*node
 	checkOwner       map[*graph.Check]*graph.Test
+	opOwner          map[*graph.Operation]*graph.Test
 	answers          map[string]answer
 	answerSpans      map[string]graph.Span
 	n                int
@@ -36,7 +37,7 @@ type change struct {
 }
 
 func newArena() *arena {
-	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, checkOwner: map[*graph.Check]*graph.Test{}, answers: map[string]answer{}}
+	return &arena{nodes: map[any]*node{}, byID: map[string]*node{}, checkOwner: map[*graph.Check]*graph.Test{}, opOwner: map[*graph.Operation]*graph.Test{}, answers: map[string]answer{}}
 }
 
 func (a *arena) make(kind string, x any) *node {
@@ -228,6 +229,9 @@ func (a *arena) wrap(x any) *node {
 		}
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
+		}
+		for _, op := range v.Operations {
+			a.opOwner[op] = v
 		}
 		if len(v.Flows) == 0 && len(v.Values) > 0 {
 			v.BuildFlows()

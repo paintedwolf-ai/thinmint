@@ -582,6 +582,44 @@ rules:
   advice: probe
 `,
 		},
+		{
+			name: "observation_with_omit_write",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_OBS_OMIT_WRITE
+  title: Invalid observation mode
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.observations
+    as: group
+    where:
+      fact: [admits, group, omit_write]
+  witness: typed_value
+  risk: probe
+  advice: probe
+`,
+		},
+		{
+			name: "operation_with_empty",
+			yaml: `schema: thinmint.rules/v1
+rules:
+- id: BAD_OP_EMPTY
+  title: Invalid operation mode
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.operations
+    as: item
+    where:
+      fact: [admits, item, empty]
+  witness: effect_trace
+  risk: probe
+  advice: probe
+`,
+		},
 	}
 	for _, tc := range invalidRules {
 		if _, err := query.Compile([]query.Source{{Name: tc.name + ".yaml", Data: []byte(tc.yaml)}}, reg); err == nil {

@@ -182,3 +182,116 @@ rules:
 		}
 	}
 }
+
+func TestT613AdmitsEffectPolarityAndControls(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `def enable(obj):
+    obj.active = True
+    return True
+`,
+		"test_t613.py": `from prod import enable
+
+def test_unchecked_write_pos(obj):
+    assert enable(obj) == True
+
+def test_checked_write_control(obj):
+    assert enable(obj) == True
+    assert obj.active == True
+
+def test_rejected_return_control(obj):
+    assert enable(obj) == False
+
+def test_unresolved_helper_unknown(obj):
+    assert enable(obj) == True
+    unknown_check(obj)
+`,
+	}
+	scanRevisions(t, files, files)
+	p, err := compile("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := engine.Scan(p, engine.Options{Rules: []string{"T613"}, Severity: "low", Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Run.Tests != 4 {
+		t.Fatalf("expected 4 discovered tests, got %d", r.Run.Tests)
+	}
+	var hits int
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T613" {
+				continue
+			}
+			if g.Test != "test_unchecked_write_pos" {
+				t.Fatalf("unexpected T613 on %s: %+v", g.Test, f)
+			}
+			if f.Witness == nil || f.Witness.Type != "omitted write" || f.Witness.Value == "" {
+				t.Fatalf("expected omitted write witness on T613, got %+v", f.Witness)
+			}
+			if f.Span.Path != "test_t613.py" || f.Span.Line != 4 {
+				t.Fatalf("expected decisive span test_t613.py:4, got %s:%d", f.Span.Path, f.Span.Line)
+			}
+			hits++
+		}
+	}
+	if hits != 1 {
+		t.Fatalf("expected exactly 1 T613 finding, got %d", hits)
+	}
+
+	const negProbe = `schema: thinmint.rules/v1
+rules:
+- id: NEG_OMIT_WRITE
+  title: Negated omit_write
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.operations
+    as: item
+    where:
+      all:
+      - fact: [production, item]
+      - not:
+          fact: [admits, item, omit_write]
+  witness: effect_trace
+  risk: probe
+  advice: probe
+`
+	negPlan, err := query.Compile([]query.Source{{Name: "neg_t613.yaml", Data: []byte(negProbe)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile neg probe: %v", err)
+	}
+	for _, tc := range []struct {
+		plan *query.Plan
+		rule string
+		test string
+		want query.Truth
+	}{
+		{p, "T613", "test_unchecked_write_pos", query.True},
+		{p, "T613", "test_checked_write_control", query.False},
+		{p, "T613", "test_rejected_return_control", query.False},
+		{p, "T613", "test_unresolved_helper_unknown", query.Unknown},
+		{negPlan, "NEG_OMIT_WRITE", "test_unchecked_write_pos", query.False},
+		{negPlan, "NEG_OMIT_WRITE", "test_rejected_return_control", query.True},
+		{negPlan, "NEG_OMIT_WRITE", "test_unresolved_helper_unknown", query.Unknown},
+	} {
+		why, err := engine.ExplainRule(tc.plan, engine.Options{Workers: 1}, tc.rule, "test_t613.py::"+tc.test)
+		if err != nil {
+			t.Fatalf("ExplainRule(%s, %s): %v", tc.rule, tc.test, err)
+		}
+		if len(why.Bindings) == 0 {
+			t.Fatalf("%s/%s: no bindings", tc.rule, tc.test)
+		}
+		got := why.Bindings[0].Truth
+		for _, b := range why.Bindings[1:] {
+			if b.Truth == query.True || (got == query.False && b.Truth == query.Unknown) {
+				got = b.Truth
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s/%s: got truth=%s (bindings=%+v), want %s", tc.rule, tc.test, got, why.Bindings, tc.want)
+		}
+	}
+}

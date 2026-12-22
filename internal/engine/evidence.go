@@ -300,6 +300,8 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						assump = "Replayed on supported predicates. Unknown behavior may add constraints."
 					case "both_missing":
 						assump = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
+					case "omit_write":
+						assump = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
 					case "argument_echo":
 						if x.Kind == "text" {
 							assump += " Assume standard string operations on a text result."
@@ -347,12 +349,6 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			if step.Op == "file_constant" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
-				}
-			}
-			if step.Op == "accepts_effect" && len(step.Args) >= 2 {
-				k := len(step.Args)
-				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Hold the returned value fixed and omit the recorded write. The witness covers this test only."}
 				}
 			}
 		}

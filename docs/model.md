@@ -122,15 +122,14 @@ Total live registered facts: **125** (`57` primitive + `54` derivable + `14` rep
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
-#### 2. Replay Facts (11)
+#### 2. Replay Facts (10)
 
 | Fact | Signature | Unknown & Definite-False Semantics |
 | --- | --- | --- |
-| `admits` | `(T, CandidateKind)` | For exhaustive finite `Observation` generators (`empty`, `zero`, `one`, `false`, `argument_echo` with `<=256` literal call arguments), returns `true` when a typed candidate passes every modeled check on an isolated observation, definite `false` when every in-domain candidate is definitively rejected, and `unknown` when the observation is not isolated, subject type is unresolved/incompatible, a check is unmodeled, or the candidate search is empty, non-exhaustive, or budget-bounded (`>4096` bytes). For non-exhaustive or untyped generators (`constant`, `membership`, `duplicate`, `reversed` on `Observation`, `swapped` on `CasePair`, and `both_missing` on `Check`), returns `true` when a candidate passes and `unknown` otherwise (or `false` for typed `duplicate`/`reversed` when `initial` passes and `changed` is definitively rejected). |
+| `admits` | `(T, CandidateKind)` | For exhaustive finite `Observation` generators (`empty`, `zero`, `one`, `false`, `argument_echo` with `<=256` literal call arguments) and `Operation` `omit_write`, returns `true` when a typed candidate passes every modeled check, definite `false` when every in-domain candidate is definitively rejected, and `unknown` when the subject is not isolated/supported, type is unresolved/incompatible, a check or summary is unmodeled, or the candidate search is empty, non-exhaustive, or budget-bounded (`>4096` bytes). For non-exhaustive or untyped generators (`constant`, `membership`, `duplicate`, `reversed` on `Observation`, `swapped` on `CasePair`, and `both_missing` on `Check`), returns `true` when a candidate passes and `unknown` otherwise (or `false` for typed `duplicate`/`reversed` when `initial` passes and `changed` is definitively rejected). |
 | `accepts_iteration` | `(Test, Loop)` | `true` when constant-iteration proof succeeds; `unknown` otherwise |
 | `accepts_sequence` | `(Test, Value)` | `true` when sequence replacement passes all checks; `unknown` otherwise |
 | `accepts_family` | `(Family, FamilySubstitute)` | `true` when family substitute satisfies all cases; `unknown` otherwise |
-| `accepts_effect` | `(Test, Operation, EffectSubstitute)` | `true` when omitting write passes all checks; `unknown` otherwise |
 | `accepts_literal` | `(Check, Value)` | `true`/`false` by replaying literal against lowered check predicate; `unknown` if check unsupported, candidate non-literal, or subject unknown/killed/type-mismatched |
 | `accepts_before` | `(Change, Value)` | `true`/`false` by replaying literal against `before` test requirements; `unknown` if value non-literal or prior requirements unavailable |
 | `accepts_after` | `(Change, Value)` | `true`/`false` by replaying literal against `after` test requirements; `unknown` if value non-literal, subject changed, or updated requirements unavailable |

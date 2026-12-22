@@ -118,7 +118,7 @@ rules:
                 fact: [same, c.subject, r]
       - not:
           call: [effect.verified_write, test, item]
-      - fact: [accepts_effect, test, item, omit_write]
+      - fact: [admits, item, omit_write]
   witness: effect_trace
   risk: The return status can pass without the expected write.
   advice: Read back the affected state.

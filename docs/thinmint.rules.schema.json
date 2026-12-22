@@ -154,27 +154,6 @@
             },
             {
               "items": false,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "const": "accepts_effect"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "omit_write"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -264,7 +243,8 @@
                     "duplicate",
                     "reversed",
                     "swapped",
-                    "both_missing"
+                    "both_missing",
+                    "omit_write"
                   ]
                 }
               ],
