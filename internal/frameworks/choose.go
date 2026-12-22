@@ -22,12 +22,24 @@ type Value struct {
 	Present  bool // something is there
 	Known    bool // that is all there is to know: Constant is the value, or nothing is there
 	Constant Constant
+	Type     ArgumentType // empty if it is not established
+	Failure  Settled      // whether it is a failure or a class of failures
 }
+
+// Settled is a yes or no that can be open.
+type Settled uint8
+
+const (
+	Open Settled = iota
+	Not
+	Is
+)
 
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
 	At   []Source      `doc:"at,required"`
-	Is   []Constant    `doc:"is"` // the values that select it. Without them, being present does.
+	Is   []Constant    `doc:"is"`   // the values that select it. Without them or a type, being present does.
+	Type ArgumentType  `doc:"type"` // the type that selects it
 	Then *docload.Node `doc:"then,required"`
 
 	row  *R       // the row with Then applied
@@ -91,6 +103,8 @@ func (o Option[R]) holds(c Call) answer {
 	switch {
 	case !v.Present && v.Known:
 		return no
+	case v.Present && o.Type != "":
+		return v.has(o.Type)
 	case v.Present && o.Is == nil:
 		return yes
 	case !v.Known:
@@ -99,6 +113,19 @@ func (o Option[R]) holds(c Call) answer {
 		return yes
 	}
 	return no
+}
+
+// has reports whether a value is of a type. A failure is of no other type.
+func (v Value) has(want ArgumentType) answer {
+	switch {
+	case want == FailureType:
+		return [...]answer{Open: maybe, Not: no, Is: yes}[v.Failure]
+	case v.Failure == Is || v.Type != "" && v.Type != want:
+		return no
+	case v.Failure == Open || v.Type == "":
+		return maybe
+	}
+	return yes
 }
 
 // rowType is implemented by both kinds of row.
@@ -211,6 +238,9 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 	if t := P(r).takes(); t != nil && t.Count != nil && slices.Max(t.Count) < len(t.Types) {
 		return nil, n.Errorf("takes has types for more arguments than it counts")
 	}
+	if t := P(r).takes(); t != nil && slices.Contains(t.Types, FailureType) {
+		return nil, n.Errorf("only an option asks whether an argument is a failure")
+	}
 	options := P(r).options()
 	plain := &docload.Node{Span: n.Span, Object: map[string]*docload.Node{}}
 	for key, v := range n.Object {
@@ -219,6 +249,9 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
+		if o.Is != nil && o.Type != "" || o.Type == AnyType {
+			return nil, o.Then.Errorf("an option asks for values or for one type")
+		}
 		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}

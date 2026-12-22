@@ -111,6 +111,9 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		if c.name != "" {
 			m, ok := r.set.Link(r.surface, c.name, l.name)
+			if ok && m.Assigned() && !assigned(l.node).present && !assigned(l.node).open {
+				ok = false // the value is only read
+			}
 			if !ok && c.members {
 				c.member(l)
 				rest = rest[1:]

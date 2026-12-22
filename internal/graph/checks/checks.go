@@ -28,6 +28,7 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Gives    Chain    // of what a resource binds or a decorator passes on
 	Joined   Join
 	Assumed  []resolve.Assumption
 }
@@ -82,6 +83,7 @@ type Chain struct {
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
 	joined      Join
+	given       *Chain // what the value gives, if that is another chain
 }
 
 // Held is what a caller knows of a value.
