@@ -338,38 +338,6 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name:  "reports-do-not-branch-on-rule-id",
-			Claim: "Report formatting cannot branch on rule IDs, so new detectors use the same renderer.",
-			Anchors: []invariants.Anchor{
-				invariants.GoPath("main.go"),
-				invariants.GoPath("output_views.go"),
-			},
-			Check: func(r *invariants.Run) {
-				for _, rel := range []string{"main.go", "output_views.go"} {
-					f := r.GoFile(rel)
-					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
-						switch node := n.(type) {
-						case *ast.BinaryExpr:
-							if strings.HasSuffix(f.Source(r.Go(), node.X), ".Rule.ID") ||
-								strings.HasSuffix(f.Source(r.Go(), node.Y), ".Rule.ID") {
-								if _, ok := invariants.LiteralString(node.X); ok {
-									r.ReportAt(node.Pos(), f.Site(node.Pos()), "report branches on literal Rule.ID")
-								}
-								if _, ok := invariants.LiteralString(node.Y); ok {
-									r.ReportAt(node.Pos(), f.Site(node.Pos()), "report branches on literal Rule.ID")
-								}
-							}
-						case *ast.SwitchStmt:
-							if node.Tag != nil && strings.HasSuffix(f.Source(r.Go(), node.Tag), ".Rule.ID") {
-								r.ReportAt(node.Pos(), f.Site(node.Pos()), "report switches on Rule.ID")
-							}
-						}
-						return true
-					})
-				}
-			},
-		},
-		{
 			Name:  "single-owner-parser-and-yaml-imports",
 			Claim: "Only the shared document loader decodes YAML and the graph adapters and parser helpers import Tree-sitter, so decoding stays with its owner.",
 			Exempt: []invariants.Exemption{

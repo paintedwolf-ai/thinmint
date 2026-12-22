@@ -321,7 +321,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	}
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
-	// from classes so ValidateRegistryClasses and catalog invariants fail closed.
+	// from classes so ValidateRegistryClasses fails closed.
 	for name := range facts {
 		if _, ok := docs[name]; !ok {
 			docs[name] = query.FactMeta{Class: classes[name]}
