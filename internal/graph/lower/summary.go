@@ -17,6 +17,7 @@ type summary struct {
 	acts      verdict // it checks, or ends or skips the test
 	callsBack bool    // it calls or hands on a parameter
 	total     bool    // it always completes
+	throws    bool    // a statement of it throws
 	defers    bool    // it holds code that runs when it ends
 	generates bool
 	writes    []resolve.Binding // variables outside it
@@ -98,6 +99,7 @@ func (b *summarizer) unclear() { b.out.acts, b.out.total = max(b.out.acts, perha
 func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.total = max(b.out.acts, s.acts), b.out.total && s.total
 	b.out.callsBack = b.out.callsBack || s.callsBack
+	b.out.throws = b.out.throws || s.throws
 }
 
 func (b *summarizer) visit(n syntax.Node) {
@@ -119,7 +121,9 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Yield:
 		b.out.generates = true
 	case syntax.Exit:
-		b.out.total = b.out.total && n.Attr(syntax.AttrForm) != byThrow
+		if n.Attr(syntax.AttrForm) == byThrow {
+			b.out.total, b.out.throws = false, true
+		}
 	case syntax.Loop:
 		b.out.total = b.out.total && n.One(syntax.PartOver).Valid()
 	default:

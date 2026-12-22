@@ -1,0 +1,73 @@
+package lower
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// describe names the function an operation ran and what is known of it.
+func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
+	path := fn.Tree().Path()
+	op.Target = path + ":" + strconv.Itoa(fn.Span().Start)
+	op.StableTarget = stableName(fn)
+	op.Production = production(fn)
+	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
+	op.Summary = &graph.Summary{Span: c.span(fn), Complete: s.acts == no}
+	c.depends(fn)
+}
+
+// depends notes the file that a test reads code from.
+func (c call) depends(fn syntax.Node) {
+	if path := fn.Tree().Path(); !slices.Contains(c.test.Dependencies, path) {
+		c.test.Dependencies = append(c.test.Dependencies, path)
+	}
+}
+
+// production says that a function is not part of the test code.
+func production(fn syntax.Node) bool { return !graph.TestFile(fn.Tree().Path()) }
+
+// stableName identifies a function when the lines around it move: by what it is
+// in, its name, how many parameters it takes, and which of several like it.
+func stableName(fn syntax.Node) string {
+	name := fn.Tree().Path()
+	for n := fn.Parent(); n.Valid(); n = n.Parent() {
+		if n.Kind() == syntax.Class || n.Kind() == syntax.Function {
+			name += "#" + n.Name()
+		}
+	}
+	count := len(fn.All(syntax.PartParameters))
+	name += "#" + fn.Name() + "/" + strconv.Itoa(count)
+	before := 0
+	for _, x := range fn.Parent().Children() {
+		if x == fn {
+			break
+		}
+		if x.Kind() == syntax.Function && x.Name() == fn.Name() && len(x.All(syntax.PartParameters)) == count {
+			before++
+		}
+	}
+	if before > 0 {
+		name += "#" + strconv.Itoa(before+1)
+	}
+	return name
+}
+
+// skipped says whether the test is skipped: if every path is, or perhaps if
+// some path is.
+func (w *state) skipped() verdict {
+	some, every := false, len(w.test.Paths) > 0
+	for _, p := range w.test.Paths {
+		skips := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == bySkip && !e.Caught })
+		some, every = some || skips, every && skips && !p.Unknown
+	}
+	switch {
+	case every:
+		return yes
+	case some:
+		return perhaps
+	}
+	return no
+}

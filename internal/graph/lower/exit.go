@@ -42,6 +42,18 @@ func (l *leaving) thrown() bool {
 	return (l.by == byThrow || l.by == byFailure || l.by == bySkip) && !l.settled
 }
 
+// unless is an exit that goes on although a handler perhaps takes it. Its paths
+// may then not be possible.
+func (l leaving) unless(accepts verdict) leaving {
+	if accepts == perhaps && l.exit.Certain {
+		l.flow.paths = slices.Clone(l.flow.paths)
+		for i := range l.flow.paths {
+			l.flow.paths[i].unknown = true
+		}
+	}
+	return l
+}
+
 // leave ends the current paths. The code that follows is still read, and is not
 // reached.
 func (w *state) leave(l leaving, at syntax.Node) {

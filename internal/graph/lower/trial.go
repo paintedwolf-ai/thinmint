@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -41,6 +42,9 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
 	}
+	for p := t.Parent; p != nil; p = p.Parent {
+		w.test.Name = p.Name + "/" + w.test.Name
+	}
 	if row != nil {
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
 	}
@@ -67,6 +71,7 @@ func (t *trial) run() {
 	if t.Lenient != nil && !t.Lenient.Never {
 		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
 	}
+	t.fileCode()
 	t.gate()
 	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
 		t.self = t.made(t.Scopes[n-1].Node, "id")
@@ -75,6 +80,29 @@ func (t *trial) run() {
 		t.about[t.self] = about{instance: &id}
 	}
 	t.level(t.Before, t.After)
+}
+
+// fileCode runs the statements of the file that can end or skip its tests.
+func (t *trial) fileCode() {
+	for _, n := range t.Declaration.Tree().Root().All(syntax.PartItems) {
+		if t.skipsAt(n) {
+			t.walker.run(n)
+		}
+	}
+}
+
+// skipsAt says that a statement holds a call that skips, outside every
+// function.
+func (t *trial) skipsAt(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Function, syntax.Lambda, syntax.Class:
+		return false
+	case syntax.Call:
+		if e, ok := t.asRow(n); ok && slices.ContainsFunc(e.Steps, func(s checks.Step) bool { return s.Row.Effect == "skip" }) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(n.Children(), t.skipsAt)
 }
 
 // gate leaves the test on every path where a condition keeps it from running.

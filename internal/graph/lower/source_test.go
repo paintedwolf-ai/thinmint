@@ -138,6 +138,7 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
 func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (written) Handle(string, string) bool                            { return true }
+
 // rootFailure is a type that covers the failure of the tool in these tests.
 var rootFailure = map[string]string{"py": "builtins.Exception", "js": "globalThis.Error"}
 

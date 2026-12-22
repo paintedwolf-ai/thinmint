@@ -24,6 +24,9 @@ func (w *state) finish() {
 	for _, p := range w.merge(flow{paths, w.now.env}).paths {
 		w.test.Paths = append(w.test.Paths, facts(p))
 	}
+	is := w.skipped()
+	w.test.Skipped = w.test.Skipped || is == yes
+	w.test.MaySkip = !w.test.Skipped && is == perhaps
 }
 
 // events lists what is certain on a history after an earlier point, in order.

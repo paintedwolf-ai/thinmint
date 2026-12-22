@@ -66,19 +66,27 @@ func (w *state) escape(v, by *graph.Value, depth int) []*graph.Value {
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
-		touch := w.Touches(fn.node)
-		for _, b := range slices.Concat(touch.Captures, touch.Reads) {
-			out = append(out, w.now.env.get(w.slotOf(b)))
-		}
-		for _, b := range touch.Writes {
-			if functionAround(b.Scope) != fn.node {
-				w.lose(w.slotOf(b), by)
-			}
-		}
+		out = w.runsLater(fn, by)
 	}
 	if holds(v) {
 		for _, a := range v.Args {
 			out = append(out, w.escape(a, by, depth+1)...)
+		}
+	}
+	return out
+}
+
+// runsLater loses what a function writes that other code may run at any time,
+// and returns what it sees.
+func (w *state) runsLater(fn *closure, by *graph.Value) []*graph.Value {
+	var out []*graph.Value
+	touch := w.Touches(fn.node)
+	for _, b := range slices.Concat(touch.Captures, touch.Reads) {
+		out = append(out, w.now.env.get(w.slotOf(b)))
+	}
+	for _, b := range touch.Writes {
+		if functionAround(b.Scope) != fn.node {
+			w.lose(w.slotOf(b), by)
 		}
 	}
 	return out

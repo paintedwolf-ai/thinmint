@@ -28,6 +28,7 @@ type Test struct {
 	Container             []string
 	Syntax                string
 	Skipped, HasSubtests  bool
+	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
 	Reasons, Dependencies []string
 	Checks                []*Check
@@ -168,6 +169,9 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 				return true, true
 			}
 		}
+	}
+	if slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+		return false, false
 	}
 	return false, true
 }
