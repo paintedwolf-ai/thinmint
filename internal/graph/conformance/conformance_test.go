@@ -237,7 +237,7 @@ func scanProbe(t *testing.T, rulesYAML string, files map[string]string) *engine.
 	if err := os.WriteFile(ruleFile, []byte(rulesYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	src, err := query.Load(ruleFile)
+	src, err := query.LoadModules(ruleFile)
 	if err != nil {
 		t.Fatalf("load probe rules: %v", err)
 	}

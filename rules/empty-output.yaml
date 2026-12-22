@@ -2,6 +2,7 @@ schema: thinmint.rules/v1
 rules:
 - id: T306
   scope: test
+  about: checks
   title: Empty output passes
   severity: medium
   claim: admits

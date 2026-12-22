@@ -15,7 +15,8 @@ const propertySeed = 20261219
 func miniRegistry() query.Registry {
 	return query.Registry{
 		Fields: map[string]map[string]string{
-			"Test": {"checks": "[]Check"},
+			"Test":    {"checks": "[]Check", "unknowns": "[]Unknown"},
+			"Unknown": {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
 			"test": {"test": "Test"},
@@ -23,7 +24,11 @@ func miniRegistry() query.Registry {
 		Facts: map[string][]string{
 			"p": {"Check"},
 			"q": {"Check"},
+			// Quantifying over every check requires the guard behind about: checks.
+			"unknown_extent": {"Unknown", "UnknownExtent"},
+			"testing_handle": {"Value"},
 		},
+		Choices: map[string][]string{"UnknownExtent": {"construct", "declaration"}},
 		Witnesses: map[string][]string{
 			"source_span": {"Check"},
 		},
@@ -36,6 +41,7 @@ rules:
   - id: P1
     title: Property probe
     scope: test
+    about: checks
     severity: low
     claim: cannot_fail
     select:
@@ -54,7 +60,7 @@ rules:
 	testNode := &query.Node{
 		ID:     "t1",
 		Type:   "Test",
-		Fields: map[string]any{"checks": checks},
+		Fields: map[string]any{"checks": checks, "unknowns": []*query.Node{}},
 	}
 	if incomplete {
 		testNode.Incomplete = map[string]bool{"checks": true}

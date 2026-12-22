@@ -99,9 +99,8 @@ predicates:
       - any:
         - fact: [check_operator, c, prefix]
         - fact: [check_operator, c, suffix]
-        - all:
-          - fact: [check_operator, c, contains]
-          - fact: [text, c.subject]
+        - fact: [check_operator, c, contains]
+      - fact: [text, c.subject]
       - fact: [binary_operands, c]
       - fact: [text, c.expected]
       - fact: [empty_value, c.expected]
@@ -215,8 +214,10 @@ predicates:
   params: [{old: Test}, {new: Test}]
   where:
     all:
+    - complete: old
     - not:
         call: [path.any_bypass, old]
+    - complete: new
     - call: [path.any_bypass, new]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]

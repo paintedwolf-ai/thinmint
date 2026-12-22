@@ -286,7 +286,7 @@ func formatFactLine(name string, sig []string, meta FactMeta) string {
 
 func (r Registry) Reference() string {
 	var b bytes.Buffer
-	b.WriteString("# Query vocabulary\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
+	b.WriteString("# Query vocabulary\n\nSchema `" + SchemaVersion + "` using `" + VocabularyVersion + "`.\n")
 	for _, group := range []struct {
 		title string
 		sets  map[string]map[string]string
@@ -326,7 +326,7 @@ func (r Registry) Reference() string {
 // ReferenceByQuestion groups registered facts by the authoring question they answer.
 func (r Registry) ReferenceByQuestion() string {
 	var b bytes.Buffer
-	b.WriteString("# Query vocabulary by question\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
+	b.WriteString("# Query vocabulary by question\n\nSchema `" + SchemaVersion + "` using `" + VocabularyVersion + "`.\n")
 	byQ := map[string][]string{}
 	for name := range r.Facts {
 		q := "Other facts"
@@ -373,6 +373,7 @@ func (r Registry) Schema() []byte {
 	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
+		"about":    enum(aboutScopes...),
 		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "gate": obj{"type": "boolean"},
 		"risk": ref("text"), "advice": ref("text"),
 		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
@@ -399,9 +400,10 @@ func (r Registry) Schema() []byte {
 	expr := mapping(obj{
 		"all": seq(ref("expression")), "any": seq(ref("expression")), "not": ref("expression"),
 		"exists": ref("selector"), "every": ref("selector"), "none": ref("selector"),
-		"fact":    obj{"oneOf": signatures},
-		"call":    obj{"type": "array", "prefixItems": []any{ref("qualified")}, "items": ref("path"), "minItems": 2},
-		"compare": tuple(enum("eq", "ne", "lt", "le", "gt", "ge"), count, count),
+		"fact":     obj{"oneOf": signatures},
+		"call":     obj{"type": "array", "prefixItems": []any{ref("qualified")}, "items": ref("path"), "minItems": 2},
+		"compare":  tuple(enum("eq", "ne", "lt", "le", "gt", "ge"), count, count),
+		"complete": ref("path"),
 	})
 	delete(expr, "required")
 	expr["minProperties"], expr["maxProperties"] = 1, 1
