@@ -307,9 +307,9 @@ listed in the order they are evaluated unless the text says otherwise.
 | `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self` |
-| `member` | object?, name | `static`, `optional`, `closed` |
+| `member` | object?, name | `static`, `optional`, `closed`, `callable` |
 | `index` | object, keys* | `optional`, `closed` |
-| `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
+| `name` | | `callable`, `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete`; `number`: integer, real, character, imaginary, decimal; `type` |
 | `template` | parts*, tag? | `form`: text, pattern, symbol |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
@@ -372,6 +372,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
   signature is a `function` without a body.
+- **A reference to a function or property**, as in `x::isReady`, is a `callable`
+  name or member. It is what a call would run and never its result, even if nothing
+  resolves. A language without syntax for this has a plain name or member.
 - **`others`** says how a lambda takes the outer names that `captures` does not
   list: `copy` for PHP's `fn` and C++'s `[=]`, `reference` for `[&]`.
 - **An exit names what it leaves.** `return` leaves the nearest function, or the
