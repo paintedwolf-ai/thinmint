@@ -25,6 +25,9 @@ type converter struct {
 	lines   []int               // where each line starts, for an escape that parses again
 	left    *int                // the work that parsing again may still take
 	looking bool                // a condition is tested, which reads and takes nothing
+	soFar   []*Draft            // what the fold being read has made
+	root    string              // the kind that holds a whole file
+	top     *rule               // the case of its entry that takes an error
 }
 
 // item is a grammar node, or a run of siblings.
@@ -139,7 +142,7 @@ func longest(a, b []kid) []kid {
 
 // resolve returns the case of r that applies.
 func (c *converter) resolve(it item, r *rule) *rule {
-	for r.Cases != nil && r.Every == nil {
+	for r.Cases != nil && r.Every == nil && r.Start == nil {
 		i := slices.IndexFunc(r.Cases, func(x *rule) bool { return c.holds(it, x.When) })
 		r = r.Cases[i] // the last has no condition
 	}
@@ -166,6 +169,9 @@ func (c *converter) convert(it item) []*Draft {
 	switch {
 	case n.IsMissing():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
+	case n.IsError() && n.Parent() == nil && c.top != nil:
+		cases := c.kinds[c.root].Cases
+		return escapeNamed(c.top.Escape)(c, it, c.top.Given, cases[len(cases)-1])
 	case n.IsError():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "error"}, Parts: map[Part][]*Draft{PartInside: c.children(it)}}}
 	}
@@ -352,6 +358,13 @@ func (c *converter) find(it item, r *rule) []item {
 		out = c.siblings(it, r)
 	case r.Split != "":
 		out = c.split(it, r)
+	case r.Nested != nil:
+		for next := c.find(it, r.Nested); len(next) > 0; next = c.find(next[0], r.Nested) {
+			if len(out) > 0 {
+				c.passed[out[len(out)-1].node.Id()] = true
+			}
+			out = append(out, next[0])
+		}
 	case r.In != nil:
 		out = []item{it}
 		for _, step := range r.In {
@@ -519,6 +532,21 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			out = append(out, made...)
 		}
 		c.item = outer
+	case r.Start != nil:
+		outer, before := c.item, c.soFar
+		made := c.make(it, r.Start)
+		for _, x := range c.find(it, r.Fold) {
+			c.item, c.soFar = &x, made
+			if x.node != nil {
+				c.passed[x.node.Id()] = true
+			}
+			i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(it, k.When) })
+			made = c.make(it, r.Cases[i])
+		}
+		c.item, c.soFar = outer, before
+		out = append(out, made...)
+	case r.SoFar:
+		out = append(out, c.soFar...)
 	case r.Fold != nil:
 		if d := c.fold(it, r.Fold); d != nil {
 			out = append(out, d)

@@ -168,3 +168,45 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: cannot_fail
+  title: Nothing in the test can fail
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      call: [observation.execution_only, test]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: runs
+  title: The test is not skipped
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [skipped, test]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: production
+  title: A call resolves to production code
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      fact: [production, op]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.

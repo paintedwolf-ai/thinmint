@@ -1,0 +1,59 @@
+obligation: "An assumption that takes a constraint skips the test when the constraint does not hold."
+pairs:
+- surface: cs
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- cs/positive/ATests.cs --
+using Shop;
+using NUnit.Framework;
+public class ATests {
+  [Test] public void A() {
+    Assume.That(false);
+    Assert.That(Prod.Compute(1), Is.EqualTo(2));
+  }
+}
+-- cs/positive/OtherTests.cs --
+using NUnit.Framework;
+public class OtherTests {
+  [Test] public void Other() {}
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using Shop;
+using NUnit.Framework;
+public class ATests {
+  [Test] public void A() {
+    Assume.That(true);
+    Assert.That(Prod.Compute(1), Is.EqualTo(2));
+  }
+}
+-- cs/control/OtherTests.cs --
+using NUnit.Framework;
+public class OtherTests {
+  [Test] public void Other() {}
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using Shop;
+using NUnit.Framework;
+public class ATests {
+  [Test] public void A() {
+    Assume.That(Prod.Compute(3), Is.EqualTo(4));
+    Assert.That(Prod.Compute(1), Is.EqualTo(2));
+  }
+}
+-- cs/unknown/OtherTests.cs --
+using NUnit.Framework;
+public class OtherTests {
+  [Test] public void Other() {}
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }

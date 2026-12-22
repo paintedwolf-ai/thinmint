@@ -15,15 +15,15 @@ type call struct {
 	receiver   syntax.Node
 	later      []link // the links after it that can belong to it
 	claimed    map[syntax.Node]bool
-	matchers   map[syntax.Node]bool  // the operands that are matchers, or can be
-	asked      []string              // the later links that the row asks for
-	opened     map[syntax.Node]bool  // the arguments of which the row asks for a member
-	assumed    *[]resolve.Assumption // that an argument is no function
-	parameters []string              // their names, if the row lists them
+	matchers   map[syntax.Node]bool // the operands that are matchers, or can be
+	asked      []string             // the later links that the row asks for
+	opened     map[syntax.Node]bool // the arguments of which the row asks for a member
+	assumed    *[]syntax.Node       // that an argument is no function
+	parameters []string             // their names, if the row lists them
 }
 
 func newCall(r *reader, l link) *call {
-	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}, assumed: new([]resolve.Assumption)}
+	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}, assumed: new([]syntax.Node)}
 }
 
 // found is what a source holds. If open is set, something there cannot be
@@ -282,9 +282,8 @@ func (c *call) facts() frameworks.Call {
 		},
 		Assume: func(at frameworks.Source) {
 			for _, n := range c.at(at).nodes {
-				if !slices.ContainsFunc(*c.assumed, func(a resolve.Assumption) bool { return a.At == n }) {
-					_, assumed := c.function(n)
-					*c.assumed = append(*c.assumed, assumed...)
+				if _, assumed := c.function(n); assumed && !slices.Contains(*c.assumed, n) {
+					*c.assumed = append(*c.assumed, n)
 				}
 			}
 		},
