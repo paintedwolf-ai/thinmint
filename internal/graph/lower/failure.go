@@ -39,8 +39,9 @@ func (f failure) or(g failure) failure {
 
 // kinds judges which failures a handler takes.
 type kinds struct {
-	names meanings
-	rules *language.Rules
+	names   meanings
+	rules   *language.Rules
+	surface string
 }
 
 // accepts says whether a handler for these types takes a failure. Without a
@@ -112,16 +113,47 @@ func (k kinds) each(f failure, all bool, is func(resolve.Identity) verdict, name
 // below says whether a failure type is the other one or something under it. A
 // type that the rules do not list may be either.
 func (k kinds) below(name, above string) verdict {
-	parents := k.rules.FailureTypes.Parents
-	for at, ok := name, true; ok; at, ok = parents[at] {
-		if at == above {
+	if name == above {
+		return yes
+	}
+	bases, listed := k.basesOf(name)
+	if _, known := k.basesOf(above); !listed || !known {
+		return perhaps
+	}
+	for _, b := range bases {
+		if k.below(b, above) == yes {
 			return yes
 		}
 	}
-	if k.lists(name) && k.lists(above) {
-		return no
+	return no
+}
+
+// basesOf gives the direct bases of a failure type that the language or a table
+// describes.
+func (k kinds) basesOf(name string) ([]string, bool) {
+	if parent, ok := k.rules.FailureTypes.Parents[name]; ok {
+		return []string{parent}, true
 	}
-	return perhaps
+	if name == k.rules.FailureTypes.Root {
+		return nil, true
+	}
+	return k.names.Bases(k.surface, name)
+}
+
+// passes says whether an expectation lets a failure be accepted although its row
+// names types that pass through. They count again if the expected type is one
+// of them.
+func (k kinds) passes(never []string, expected []syntax.Node, f failure) verdict {
+	if len(never) == 0 {
+		return yes
+	}
+	asked := no
+	for _, t := range expected {
+		for _, n := range never {
+			asked = max(asked, k.isNamed(k.names.Identity(t), n))
+		}
+	}
+	return max(asked, yes-k.acceptsNamed(never, nil, f))
 }
 
 func (k kinds) lists(name string) bool {

@@ -86,7 +86,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
-			accepts = r.accepts(types, l.failure)
+			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure))
 		}
 		if accepts != no {
 			held = append(held, r.catch(l, accepts))

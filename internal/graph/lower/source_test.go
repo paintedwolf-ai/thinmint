@@ -83,6 +83,10 @@ func (w written) Identity(n syntax.Node) resolve.Identity {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: d, Binding: resolve.Binding{Scope: s, Name: n.Name()}}
 		}
 	}
+	if n.Name() == "AnyError" {
+		name := strings.Split(rootFailure[n.Tree().Surface().Name], ".")
+		return resolve.Identity{Outcome: resolve.External, Module: name[0], Members: name[1:]}
+	}
 	if strings.HasSuffix(n.Name(), "Error") {
 		module := map[string]string{"py": "builtins", "js": "globalThis"}[n.Tree().Surface().Name]
 		return resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{n.Name()}}
@@ -134,30 +138,39 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
 func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (written) Handle(string, string) bool                            { return true }
-func (written) Row(syntax.Node) *frameworks.CheckRow                  { return nil }
+// rootFailure is a type that covers the failure of the tool in these tests.
+var rootFailure = map[string]string{"py": "builtins.Exception", "js": "globalThis.Error"}
+
+func (written) Bases(surface, failure string) ([]string, bool) {
+	return []string{rootFailure[surface]}, failure == "tool.Failed"
+}
+func (written) Row(syntax.Node) *frameworks.CheckRow { return nil }
 func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base) {
 	return []syntax.Node{c}, nil
 }
 
 // rows gives a meaning to the calls that the hand-built tests make.
 var rows = map[string]frameworks.CheckRow{
-	"check":  {Effect: "check", Kind: frameworks.Truthy, Failure: "throw"},
-	"equal":  {Effect: "check", Kind: frameworks.Equal, Failure: "throw"},
-	"note":   {Effect: "check", Kind: frameworks.Truthy, Failure: "record"},
-	"must":   {Effect: "check", Kind: frameworks.Truthy, Failure: "end_test"},
-	"fail":   {Effect: "failure", Failure: "throw"},
-	"mark":   {Effect: "failure", Failure: "record"},
-	"stop":   {Effect: "failure", Failure: "end_test"},
-	"skip":   {Effect: "skip"},
-	"skipif": {Effect: "skip", SkipWhen: "true"},
-	"raises": {Effect: "check", Use: "must_fail", Failure: "throw"},
-	"absorb": {Effect: "protects"},
-	"size":   {Effect: "size"},
-	"same":   {Effect: "comparison", Kind: frameworks.Equal, Returns: "passed"},
-	"less":   {Effect: "comparison", Kind: frameworks.Lt, Returns: "passed"},
-	"diff":   {Effect: "comparison", Kind: frameworks.Equal, Returns: "difference"},
-	"holds":  {Effect: "check", Kind: frameworks.Truthy, Failure: "record", Returns: "passed"},
-	"on":     {Effect: "check", Kind: frameworks.Truthy, Failure: "throw"}, // on(handle, value)
+	"check":   {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "throw"},
+	"equal":   {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Equal}, Failure: "throw"},
+	"note":    {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "record"},
+	"must":    {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "end_test"},
+	"fail":    {Effect: "failure", Failure: "throw"},
+	"mark":    {Effect: "failure", Failure: "record"},
+	"stop":    {Effect: "failure", Failure: "end_test"},
+	"skip":    {Effect: "skip"},
+	"skipif":  {Effect: "skip", SkipWhen: "true"},
+	"raises":  {Effect: "check", Use: "must_fail", Failure: "throw"},
+	"absorb":  {Effect: "protects"},
+	"size":    {Effect: "size"},
+	"same":    {Effect: "comparison", Meaning: frameworks.Meaning{Kind: frameworks.Equal}, Chaining: frameworks.Chaining{Returns: "passed"}},
+	"less":    {Effect: "comparison", Meaning: frameworks.Meaning{Kind: frameworks.Lt}, Chaining: frameworks.Chaining{Returns: "passed"}},
+	"diff":    {Effect: "comparison", Meaning: frameworks.Meaning{Kind: frameworks.Equal}, Chaining: frameworks.Chaining{Returns: "difference"}},
+	"holds":   {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "record", Chaining: frameworks.Chaining{Returns: "passed"}},
+	"on":      {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "throw"}, // on(handle, value)
+	"all":     {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy, Each: true}, Failure: "throw"},
+	"expects": {Effect: "check", Meaning: frameworks.Meaning{NeverAccepts: []string{"tool.Failed"}}, Use: "must_fail", Failure: "throw"},
+	"assert":  {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "throw", Throws: "tool.Failed"},
 }
 
 func (written) Matcher([]string, checks.Known, syntax.Node) (checks.Expression, bool) {
