@@ -14,10 +14,6 @@ predicates:
         as: op
         where:
           fact: [same, op, op]
-- name: slice.reads
-  params: [{s: Slice}, {op: Operation}]
-  where:
-    fact: [contains, s.operations, op]
 - name: slice.fragment_only
   params: [{t: Test}, {result: Value}]
   where:
