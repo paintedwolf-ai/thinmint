@@ -17,7 +17,7 @@ func TestCompare(t *testing.T){
 }
 func TestOptional(t *testing.T){
  if enabled {
-  if !matches(render(),want){t.Error()}
+  if render()!="ready" {t.Error()}
  }
 }
 func TestGuard(t *testing.T){
@@ -29,13 +29,16 @@ func TestOptionalMessage(t *testing.T){
  }
 }
 `,
-		"test_rows.py": `def test_rows():
+		"render.go": "package p\nfunc render() string {return \"ready\"}\n",
+		"view.py":   "def render():\n    return 'ready'\n",
+		"test_rows.py": `from view import render
+def test_rows():
     for row in rows():
         if row.present:
             assert row.valid
 def test_optional():
     if active:
-        assert actual == expected
+        assert render() == "ready"
 `,
 	}
 	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T621", "T622")

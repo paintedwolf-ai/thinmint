@@ -31,15 +31,15 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses` and `test/invariants/catalog`):
 
-- **`primitive`** (84 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`primitive`** (88 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (23 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (domain-entailment solver facts `implies`/`nonexact`/`strict_subset`/`equivalent_domain`, structural case-key comparisons, recursive `scalar_projection`, `wide_tolerance`, `normalized_equality`, `joint_path`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `independent_expectation`, `isolated_result`, `identity_projection`, and `equivalent`).
-- **`replay`** (14 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
+- **`replay`** (16 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **121** (`84` primitive + `23` derivable + `14` replay).
+Total live registered facts: **127** (`88` primitive + `23` derivable + `16` replay).
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (84)
+#### 1. Primitive Facts (88)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
@@ -57,7 +57,8 @@ Total live registered facts: **121** (`84` primitive + `23` derivable + `14` rep
 | `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown |
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
-| `flows_to` | `(Value, Value)` | `true` if `Test.Flows` backward slice reaches source; `unknown` if slice hits an unknown value or the 4096-node bound; `false` otherwise |
+| `flows_to` | `(Value, Value)` | `true` if the `Test.Flows` backward slice reaches the source by resolved steps; `unknown` if every route crosses the inputs of an unresolved call, or the slice hits an unknown value or the 4096-node bound; `false` otherwise |
+| `input_to` | `(Value, Value)` | `true` if the backward slice reaches the source by any step, including the inputs of an unresolved call; `unknown` if the slice hits an unknown value or the 4096-node bound; `false` otherwise |
 | `unknown_extent` | `(Unknown, UnknownExtent)` | Never `unknown` (`call`, `variable`, `construct`, `declaration`) |
 | `unknown_reaches` | `(Unknown, Value)` | `true` if `Unknown.Reaches(value)` holds; `unknown` if `Unknown.Extent > VariableExtent` or reach traversal hits an unknown value or the 4096-node bound; `false` otherwise |
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
@@ -129,7 +130,7 @@ Total live registered facts: **121** (`84` primitive + `23` derivable + `14` rep
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
-#### 2. Replay Facts (14)
+#### 2. Replay Facts (16)
 
 | Fact | Signature | Unknown & Definite-False Semantics |
 | --- | --- | --- |
@@ -155,7 +156,7 @@ These 23 facts remain in Go because they implement constraint-domain entailment 
 | Fact | Signature | Semantics | Unknown Semantics |
 | --- | --- | --- | --- |
 | `joint_path` | `(Test)` | All checks share a single joint feasible path covering the test | `unknown` if `Test.Widest() > VariableExtent` |
-| `complementary` | `(Check, Value)` | Check paired with an opposing/complementary branch value on a feasible path | `unknown` if guard or path is `Unknown` |
+| `complementary` | `(Check, Value)` | The check holds wherever the guard is false. Covers equality in either operand order, truthiness of the checked value, negation, conjunction and disjunction | `false` only with proof: the guard states the same relation, or rules the value out, or the check constrains a call result the guard leaves free (another part of the same result, or a production result the guard does not read). `unknown` otherwise, including bare names, parameters and unresolved calls as guards |
 | `implies` | `(Check, Check)` | Left check logically entails right check on the same subject via scalar constraint domain | `unknown` if either check is `condition` or subject unknown |
 | `lost_oracle` | `(Check, Check)` | Both checks are `equal` with no controls on `sameSubject`, and `after`'s second operand became the same binding or a pure, total, production call with identical literal arguments | `unknown` if checks are not `equal`, controls present, subject differs, or callee purity/totality/arguments unprovable |
 | `independently_constrains` | `(Check, Operation)` | Non-condition check with at least one operand depending on `op.Results` and either single operand or another operand independent of `op.Results` | `unknown` if `c.Kind == "condition"`, `op.Results` empty, or dependency is `unknown` |

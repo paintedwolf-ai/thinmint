@@ -98,7 +98,7 @@ func Registry() query.Registry {
 
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
-	add(FactClassPrimitive, "flows_to", "Value", "Value")
+	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
@@ -254,7 +254,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("tracked_expectation", qCheck, "snapshots", "Snapshot check has a tracked snapshot expectation file in the repository.", "repository tracking context is unavailable or the snapshot file path cannot be determined")
-	doc("complementary", qCheck, "checks", "Check asserts the logical complement of a branch guard expression on the same value.", "check is unmodeled or guard/operand is unresolved")
+	doc("complementary", qCheck, "checks", "Check asserts the logical complement of a branch guard expression on the same value.", "neither the complement nor its absence is proven: the guard is a bare name, parameter or unresolved call, or reads the checked value another way")
 	doc("accepts_literal", qCheck, "checks", "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
 	doc("wide_tolerance", qCheck, "tolerances", "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("normalized_equality", qCheck, "checks", "Equality check compares values normalized by the same transformation.", "check operands or normalization cannot be lowered")
@@ -265,7 +265,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// Where a value came from
 	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
-	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "target backward slice hits an unknown value or the 4096-node bound")
+	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
+	doc("input_to", qValue, "value_flow", "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
 	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
 	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
 	doc("message_of", qValue, "message_projections", "First value is the failure message operand associated with the second value's check.", "never")

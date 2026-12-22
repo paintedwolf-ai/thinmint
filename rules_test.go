@@ -74,7 +74,7 @@ func rulePairs() []rulePair {
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
 		example("T621", "for item in rows:\n    assert item", "assert rows\nfor item in rows:\n    assert item"),
-		example("T622", "if ready:\n    assert status", "if ready:\n    assert status\nelse:\n    assert blocked"),
+		example("T622", "if ready:\n    assert bump(1) == 2", "if ready:\n    assert bump(1) == 2\nelse:\n    assert bump(1) == 0"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
 		example("T631", "x=bump(1)\nassert x > 1\nassert x >= 2", "x=bump(1)\nassert x > 1\nassert x >= 1"),

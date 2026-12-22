@@ -125,9 +125,9 @@ import (
 )
 
 func TestGuard(t *testing.T) {
-	got := compute(3)
+	got := count(3)
 	if %s {
-		assert.Equal(t, 3, other(got))
+		assert.Equal(t, 3, tally(4))
 	}
 }
 `
@@ -138,7 +138,10 @@ func TestGuard(t *testing.T) {
 		{"assert", "assert.Equal(t, 2, got)", false},
 		{"assert", "got == 2", true},
 	} {
-		r := lossScan(t, nil, map[string]string{"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard)})
+		r := lossScan(t, nil, map[string]string{
+			"tally.go":      "package p\n\nfunc count(n int) int { return n - 1 }\nfunc tally(n int) int { return n - 1 }\n",
+			"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard),
+		})
 		bypass := slices.ContainsFunc(r.Groups, func(g *engine.Group) bool {
 			return slices.ContainsFunc(g.Findings, func(f engine.Finding) bool { return f.Rule.ID == "T622" })
 		})

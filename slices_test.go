@@ -41,7 +41,8 @@ func TestAppend(t *testing.T){
  for _,x:=range append(items(),5,6){if x<0 {t.Fatal()}}
 }
 `,
-		"lib.py": "def twice(x):\n    return x*2\n",
+		"validate.go": "package demo\nfunc validate() error {return nil}\n",
+		"lib.py":      "def twice(x):\n    return x*2\n",
 		"test_trace.py": `from lib import twice
 def test_guard():
     result=twice(1)
