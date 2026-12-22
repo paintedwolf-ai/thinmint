@@ -371,6 +371,21 @@ type webSuiteCallInfo struct {
 	Skipped bool
 }
 
+func webStaticSuiteLabel(s source, n *node) string {
+	switch kind(n) {
+	case "string":
+		return trim(s.text(n))
+	case "template_string":
+		for i := uint(0); i < n.NamedChildCount(); i++ {
+			if kind(n.NamedChild(i)) == "template_substitution" {
+				return ""
+			}
+		}
+		return trim(s.text(n))
+	}
+	return ""
+}
+
 func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 	s := wb.s
 	if kind(call) != "call_expression" {
@@ -378,9 +393,17 @@ func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 	}
 	callee := field(call, "function")
 	if kind(callee) == "call_expression" {
-		callee = field(callee, "function")
+		inner := field(callee, "function")
+		if kind(inner) != "member_expression" {
+			return webSuiteCallInfo{}, false
+		}
+		mod := s.text(field(inner, "property"))
+		if mod != "each" && mod != "for" {
+			return webSuiteCallInfo{}, false
+		}
+		callee = field(inner, "object")
 	}
-	if callee == nil || callee.EndByte()-callee.StartByte() > 128 {
+	if callee == nil {
 		return webSuiteCallInfo{}, false
 	}
 	var role string
@@ -398,7 +421,13 @@ func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 		if prop == nil {
 			break
 		}
-		mods = append(mods, s.text(prop))
+		mod := s.text(prop)
+		switch mod {
+		case "skip", "todo", "fixme", "only", "concurrent", "sequential", "shuffle":
+			mods = append(mods, mod)
+		default:
+			return webSuiteCallInfo{}, false
+		}
 		cur = field(cur, "object")
 	}
 	if role == "" {
@@ -426,7 +455,7 @@ func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 		}
 	}
 	return webSuiteCallInfo{
-		Label:   trim(s.text(args.NamedChild(0))),
+		Label:   webStaticSuiteLabel(s, args.NamedChild(0)),
 		Skipped: skipped,
 	}, true
 }

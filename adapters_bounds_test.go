@@ -1018,6 +1018,32 @@ skippedGroup("aliased_xdescribe", () => {
 		if f := scanSnippet(t, "alias_xdescribe.test.js", aliasedSkip); hasAdapterRule(f, "skipped_via_xdescribe_alias", "T405") {
 			t.Errorf("aliased xdescribe from @jest/globals must inherit suite_skip role: %+v", f)
 		}
+
+		// Unmodeled modifier chain (describe.unmodeled.skip) and arbitrary curried call must NOT be recognized as skipped suites.
+		unmodeled := `describe.unmodeled.skip("unknown_mod", () => {
+  it("active_under_unmodeled_mod", () => {
+    expect(1).toBe(1);
+  });
+});
+describe.custom()("arbitrary_curry", () => {
+  it("active_under_arbitrary_curry", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		unmodeledF := scanSnippet(t, "unmodeled_suite.test.js", unmodeled)
+		if !hasAdapterRule(unmodeledF, "active_under_unmodeled_mod", "T405") {
+			t.Errorf("describe.unmodeled.skip must NOT be treated as a known skipped suite: %+v", unmodeledF)
+		}
+		if !hasAdapterRule(unmodeledF, "active_under_arbitrary_curry", "T405") {
+			t.Errorf("describe.custom()() must NOT be treated as a known suite: %+v", unmodeledF)
+		}
+
+		// Modeled curried describe.skip.each and dynamic/interpolated label still inherit Skipped=true.
+		curriedAndDynamic := "describe.skip.each([1, 2])(`dynamic ${name}`, () => {\n  it(\"skipped_with_dynamic_label\", () => {\n    expect(1).toBe(1);\n  });\n});\n"
+		if f := scanSnippet(t, "dynamic_label.test.js", curriedAndDynamic); hasAdapterRule(f, "skipped_with_dynamic_label", "T405") {
+			t.Errorf("describe.skip.each with dynamic template label must still inherit skip: %+v", f)
+		}
 	})
 
 	t.Run("python_unconditional_lenient_mark_controls", func(t *testing.T) {
