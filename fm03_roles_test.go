@@ -572,11 +572,11 @@ def test_outside_in_proof():
 `,
 		})
 		fOut := findRuleFinding(outsideRep, "T626")
-		if fOut == nil || fOut.Witness == nil || fOut.Witness.Value != "inner_a" {
-			t.Fatalf("proof with extra outside fallible op must select inside 'inner_a', got %+v", fOut)
+		if fOut == nil || fOut.Witness == nil || fOut.Witness.Value != "inner_a; inner_b" {
+			t.Fatalf("proof with extra outside fallible op must select inside 'inner_a; inner_b', got %+v", fOut)
 		}
-		if !hasRelatedSpan(fOut, "test_outside_proof.py", 6) {
-			t.Fatalf("expected Related to contain test_outside_proof.py:6, got %+v", fOut.Related)
+		if !hasRelatedSpan(fOut, "test_outside_proof.py", 6) || !hasRelatedSpan(fOut, "test_outside_proof.py", 7) {
+			t.Fatalf("expected Related to contain both test_outside_proof.py:6 and :7, got %+v", fOut.Related)
 		}
 
 		// Proof-scope control 2: predicate proves a different expected_failure region earlier in
@@ -648,11 +648,11 @@ def test_two_regions_in_proof():
 `,
 		})
 		fOther := findRuleFinding(otherRegionRep, "T626")
-		if fOther == nil || fOther.Witness == nil || fOther.Witness.Value != "second_a" {
-			t.Fatalf("proof with earlier unrelated expected_failure region must select matched region's 'second_a', got %+v", fOther)
+		if fOther == nil || fOther.Witness == nil || fOther.Witness.Value != "second_a; second_b" {
+			t.Fatalf("proof with earlier unrelated expected_failure region must select matched region's 'second_a; second_b', got %+v", fOther)
 		}
-		if !hasRelatedSpan(fOther, "test_two_regions_proof.py", 8) {
-			t.Fatalf("expected Related to contain test_two_regions_proof.py:8, got %+v", fOther.Related)
+		if !hasRelatedSpan(fOther, "test_two_regions_proof.py", 8) || !hasRelatedSpan(fOther, "test_two_regions_proof.py", 9) {
+			t.Fatalf("expected Related to contain both test_two_regions_proof.py:8 and :9, got %+v", fOther.Related)
 		}
 	})
 
