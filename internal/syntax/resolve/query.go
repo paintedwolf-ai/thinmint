@@ -57,7 +57,7 @@ func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
 		return unknown("it depends on too many other names")
 	}
 	q.active[a] = at
-	id := answer(a.node)
+	id := q.placed(answer(a.node))
 	delete(q.active, a)
 	if q.cycle >= at {
 		q.cycle = math.MaxInt

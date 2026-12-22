@@ -116,9 +116,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 	return s, s.id.Reason != unsure
 }
 
-// exportList reads the list of names that a file exports. names is nil if the
+// readExports reads the list of names that a file exports. names is nil if the
 // file has none.
-func (f *file) exportList() (names []string, constant bool) {
+func (f *file) readExports() (names []string, constant bool) {
 	list := f.rules.ImportExports.List
 	own := f.scopes[f.root]
 	if list == "" || own == nil || len(own.names[list]) == 0 {
