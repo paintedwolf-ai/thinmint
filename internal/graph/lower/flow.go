@@ -15,7 +15,7 @@ type path struct {
 	seen    int      // stands for the checks and exits so far, in order
 	pending *waiting // the exits that wait while cleanup runs
 	unknown bool     // the path may not be possible from some point on
-	failed  bool     // a failure was recorded and the test goes on
+	failed  int      // the innermost arm in which a failure was recorded that lets the test go on
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -141,10 +141,11 @@ func (p *path) choiceOf(v *graph.Value) *choice {
 
 // likeness is all that a fact or later code can tell paths apart by.
 type likeness struct {
-	seen, known     int
-	defers          *deferred
-	pending         *waiting
-	unknown, failed bool
+	seen, known int
+	defers      *deferred
+	pending     *waiting
+	unknown     bool
+	failed      int
 }
 
 func (m *memory) likeness(p path, known int) likeness {
@@ -207,7 +208,7 @@ func (w *state) collapse(paths []path) []path {
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
 		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
-		o.unknown, o.failed = o.unknown || p.unknown, o.failed && p.failed
+		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
 	}
 	return out
 }

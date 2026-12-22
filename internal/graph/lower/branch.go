@@ -49,6 +49,7 @@ func (b *branching) arms() func() {
 func (b *branching) firstArm(arms []syntax.Node) {
 	entered := make([]flow, len(arms))
 	guards := make([]*graph.Value, len(arms))
+	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
 		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 {
@@ -57,6 +58,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 		guards[i] = b.condition(arm)
 		entered[i], b.now = b.split(guards[i])
+		certain[i] = entered[i].live() && !b.now.live()
 	}
 	var ended []flow
 	if last >= 0 {
@@ -72,7 +74,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			b.now = b.join(b.base, b.now, falling)
 			falling = flow{}
 		}
-		if c := b.arm(arm, guards[i]); c != nil {
+		if c := b.arm(arm, guards[i], certain[i]); c != nil {
 			b.recordOnOthers(c, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
@@ -117,7 +119,7 @@ func (b *branching) anyArm(arms []syntax.Node) {
 				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"
 			}
 		}
-		b.arm(arm, nil)
+		b.arm(arm, nil, false)
 		ended = append(ended, b.now)
 		if known {
 			covered = true
@@ -150,30 +152,40 @@ func (b *branching) built(arm syntax.Node) (is, known bool) {
 }
 
 // arm runs one arm. If all it does is fail the test, it returns the check of
-// the condition that avoids it.
-func (b *branching) arm(arm syntax.Node, guard *graph.Value) *graph.Check {
+// the condition that avoids it. A certain failure is not a check.
+func (b *branching) arm(arm syntax.Node, guard *graph.Value, certain bool) *graph.Check {
 	if guard != nil {
 		b.controls = append(b.controls, guard)
 		defer func() { b.controls = b.controls[:len(b.controls)-1] }()
 	}
 	before, from := len(b.test.Checks), len(b.out)
 	reached := b.now.live()
-	had := b.now.allFailed()
+	b.level++
+	defer func() { b.level-- }()
+	b.now.paths = slices.Clone(b.now.paths)
+	for i := range b.now.paths {
+		b.now.paths[i].failed = min(b.now.paths[i].failed, b.level-1)
+	}
+	if !reached && guard != nil {
+		// What a check states does not depend on a path that leads to it.
+		b.now.paths = []path{{}}
+		defer func() { b.out, b.now = b.out[:from], flow{env: b.now.env.push()} }()
+	}
 	b.in("branch", arm, true, func() {
 		for _, p := range arm.All(syntax.PartPatterns) {
 			b.bind(p, b.subject)
 		}
 		b.set(b.result, b.eval(arm.One(syntax.PartBody)))
 	})
-	if guard == nil || !reached || len(b.test.Checks) != before {
+	if guard == nil || certain || len(b.test.Checks) != before {
 		return nil
 	}
-	return b.assertion(arm, guard, from, !had && b.now.allFailed())
+	return b.assertion(arm, guard, from, b.now.allFailed(b.level))
 }
 
-// allFailed says that every path has recorded a failure and goes on.
-func (f flow) allFailed() bool {
-	return f.live() && !slices.ContainsFunc(f.paths, func(p path) bool { return !p.failed })
+// allFailed says that every path has recorded a failure in this arm and goes on.
+func (f flow) allFailed(arm int) bool {
+	return f.live() && !slices.ContainsFunc(f.paths, func(p path) bool { return p.failed < arm })
 }
 
 // condition is the value that decides whether an arm is taken.
