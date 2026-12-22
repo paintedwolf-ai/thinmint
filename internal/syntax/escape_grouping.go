@@ -3,6 +3,7 @@ package syntax
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -13,8 +14,9 @@ import (
 // in the order of the source and from the ranks of its operators.
 //
 // The mapping gives kinds, the kinds that an expression goes through at its first
-// or last child, the tokens of the operators from rank_1 up, and right, those of
-// them that group to the right. A prefix operator binds more than all of these
+// or last child, the tokens of the operators from rank_1 up, right, those of them
+// that group to the right, and prefix, the words that the tree has as calls, such
+// as typeof. A kind can have a rank, as Kotlin's infix_expression has. A prefix operator binds more than all of these
 // unless it has a rank, and what comes after an operand, such as a member or a
 // call, binds more than a prefix. Among patterns, not binds more than and, and
 // and more than or. What stands in parentheses stays together.
@@ -54,6 +56,7 @@ type tight struct {
 	source []byte
 	ranks  map[string]int
 	right  map[string]bool
+	words  []string // prefix operators that the tree has as calls, as typeof x
 }
 
 const (
@@ -75,7 +78,6 @@ func (c *converter) tight(given groups) tight {
 		c.tights = map[uintptr]tight{}
 	}
 	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}}
-	c.tights[key] = t
 	var operators []table
 	for _, name := range given["kinds"] {
 		kinds := c.groups[name]
@@ -89,6 +91,10 @@ func (c *converter) tight(given groups) tight {
 				}
 			}
 		}
+	}
+	for _, name := range given["prefix"] {
+		word, _ := tokenText(name)
+		t.words = append(t.words, word)
 	}
 	for i := 1; given[fmt.Sprintf("rank_%d", i)] != nil; i++ {
 		for _, name := range given[fmt.Sprintf("rank_%d", i)] {
@@ -104,6 +110,7 @@ func (c *converter) tight(given groups) tight {
 			}
 		}
 	}
+	c.tights[key] = t
 	return t
 }
 
@@ -128,7 +135,13 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		}
 		return from.Parts[p][0]
 	}
-	infix := func(name string) { l.rank, l.right = t.ranks[name], t.right[name] }
+	infix := func(names ...string) {
+		for _, name := range names {
+			if l.rank == 0 {
+				l.rank, l.right = t.ranks[name], t.right[name]
+			}
+		}
+	}
 	prefix := func(name string) {
 		if l.rank = t.ranks[name]; l.rank == 0 {
 			l.rank = rankPrefix
@@ -137,7 +150,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 	// A part is the last operand if the operator stands before it, or the first.
 	// A plain try has no node, and it covers what follows it.
 	after := func(x **Draft) bool {
-		before := string(t.source[d.Span.Start:max(d.Span.Start, (*x).Span.Start)])
+		before := t.code(d.Span.Start, (*x).Span.Start)
 		return strings.Trim(strings.ReplaceAll(before, "try", ""), "( \t\r\n") != ""
 	}
 
@@ -149,10 +162,10 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case len(operands) == 2:
 			infix(d.Attrs[AttrOps])
 			l.first, l.last = &operands[0], &operands[1]
-		case len(operands) == 1 && d.Attrs[AttrOps] == string(OpAttempt) && operands[0].Span == d.Span:
+		case len(operands) == 1 && operands[0].Span == d.Span:
 			if inner, ok := t.link(operands[0]); ok && inner.last == nil {
 				inner.node, inner.starts = d, append(inner.starts, d)
-				return inner, true // x as? T
+				return inner, true // x as? T, x !is T
 			}
 		case len(operands) == 1 && after(&operands[0]):
 			prefix(map[bool]string{true: "try", false: d.Attrs[AttrOps]}[d.Attrs[AttrOps] == string(OpAttempt)])
@@ -167,8 +180,14 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case only(d, PartType) != nil && after(&value[0]): // (T)x
 			prefix("")
 			l.last = &value[0]
+		case only(d, PartType) != nil && form == "test":
+			infix("is", "instanceof")
+			l.first = &value[0]
+			if of := only(d, PartType); t.ranks["instanceof"] > 0 && only(of, PartName) != nil { // an expression gives the class
+				l.ends, l.last = append(l.ends, of), &of.Parts[PartName][0]
+			}
 		case only(d, PartType) != nil:
-			infix("is")
+			infix("as")
 			l.first = &value[0]
 		case form == "present" && !after(&value[0]):
 			l.rank, l.first = rankSuffix, &value[0]
@@ -191,6 +210,13 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		arguments := d.Parts[PartArguments]
 		switch callee := only(d, PartCallee); {
 		case callee == nil:
+		case len(arguments) == 1 && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
+			l.rank, l.last = rankPrefix, &arguments[0].Parts[PartValue][0]
+			l.ends = append(l.ends, arguments[0])
+		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && t.apart(callee): // a to b
+			infix("infix_expression")
+			l.starts, l.first = append(l.starts, callee), &callee.Parts[PartObject][0]
+			l.ends, l.last = append(l.ends, arguments[0]), &arguments[0].Parts[PartValue][0]
 		case !after(&d.Parts[PartCallee][0]):
 			l.rank, l.first = rankSuffix, &d.Parts[PartCallee][0]
 		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start: // a +++ b
@@ -199,7 +225,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 			l.ends, l.last = append(l.ends, arguments[1]), &arguments[1].Parts[PartValue][0]
 		}
 	case Range:
-		infix("...")
+		infix("...", "..")
 		if from := d.Parts[PartFrom]; from != nil {
 			l.first = &from[0]
 		}
@@ -213,7 +239,20 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 			l.starts, l.first = append(l.starts, arms[0]), &arms[0].Parts[PartTest][0]
 			l.ends, l.last = append(l.ends, arms[1]), &arms[1].Parts[PartBody][0]
 		}
+	case Template:
+		if only(d, PartTag) != nil {
+			l.rank, l.first = rankSuffix, &d.Parts[PartTag][0]
+		}
 	case Binding:
+		targets, values := d.Parts[PartTargets], d.Parts[PartValues]
+		if len(targets) == 1 && (len(values) == 1 && values[0].Span == d.Span || slices.Contains(d.Flags, IsRemoves)) { // ++x, x++, delete x
+			if after(&targets[0]) {
+				l.rank, l.last, l.ends = rankPrefix, &targets[0], append(l.ends, values...)
+			} else {
+				l.rank, l.first, l.starts = rankSuffix, &targets[0], append(l.starts, values...)
+			}
+			return l, true
+		}
 		if only(d, PartTargets) != nil && only(d, PartValues) != nil && !after(&d.Parts[PartTargets][0]) && d.Parts[PartValues][0].Span.Start > d.Parts[PartTargets][0].Span.End {
 			infix("=")
 			l.first, l.last = &d.Parts[PartTargets][0], &d.Parts[PartValues][0]
@@ -295,6 +334,19 @@ func (g *grouping) close(rank int, right bool) {
 	}
 }
 
-func (g *grouping) has(from, to int, text string) bool {
-	return from < to && strings.Contains(string(g.source[from:to]), text)
+func (t tight) has(from, to int, text string) bool {
+	return strings.Contains(t.code(from, to), text)
+}
+
+var comments = regexp.MustCompile(`//[^\n]*|(?s:/\*.*?\*/)`)
+
+// code is the source between two operands without its comments.
+func (t tight) code(from, to int) string {
+	return comments.ReplaceAllString(string(t.source[from:max(from, to)]), "")
+}
+
+// apart says whether only space stands between an object and its name.
+func (t tight) apart(member *Draft) bool {
+	between := t.code(member.Parts[PartObject][0].Span.End, member.Parts[PartName][0].Span.Start)
+	return strings.Trim(between, ") \t\r\n") == ""
 }
