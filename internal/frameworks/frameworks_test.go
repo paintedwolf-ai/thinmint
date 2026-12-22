@@ -57,6 +57,8 @@ func TestLoad(t *testing.T) {
 		{"member of an argument", "", head + "  T: {registers: test, by: call, modifies: [skip], skip_when: \"true\", condition: {argument: 1, member: skip}}", ""},
 		{"member of a link", head + "  eq: {effect: check, kind: equal, operands: [{expected: {link: x, member: skip}}]}", "", "or have a member"},
 		{"another name in a lifecycle table", "", head + "  T: {registers: test, by: call}\n  U: T", ""},
+		{"path of names on a chain", strings.Replace(head, "{import: m}", "{chain: c}", 1) + "  a.eq: {effect: check, kind: equal}", "", "one name at a time"},
+		{"path of names", head + "  a.eq: {effect: check, kind: equal}", "", ""},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
 		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
@@ -115,6 +117,8 @@ func TestLoad(t *testing.T) {
 		{"step at the end", head + "  eq: {effect: step, evaluated: end}", "", "evaluated: end belongs to"},
 		{"several functions", head + "  eq: {effect: check, use: holds_checks, subject: {rest: 0}}", "", ""},
 		{"several values", head + "  eq: {effect: check, kind: equal, subject: {rest: 0}}", "", "several functions belong to"},
+		{"matchers among arguments", head + "  eq: {effect: check, kind: interaction, operands: [{arguments: {rest: 0}, group: g}, {call: {link: x}, group: g}]}", "", ""},
+		{"matchers of a value", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, group: g}]}", "", "group belongs to"},
 		{"object and member", head + "  spy: {effect: double, replaces: {object: 0, member: 1}, during: until}", "", ""},
 		{"object without a member", head + "  spy: {effect: double, replaces: {object: 0}, during: until}", "", "replaced together"},
 		{"dotted path", head + "  spy: {effect: double, replaces: {argument: 0}, during: until}", "", ""},
@@ -174,7 +178,7 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 
 func TestNamesForTheResolver(t *testing.T) {
 	set, err := load(tables(map[string]string{
-		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}, {extension: x}]\nnames:\n  eq: {effect: check, kind: equal}\n",
 		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
 	}), ".")
 	if err != nil {
@@ -190,10 +194,14 @@ func TestNamesForTheResolver(t *testing.T) {
 		{"py", "m", "eq", false, false},
 		{"go", "h", "eq", true, true},
 		{"go", "m.Case", "eq", true, false},
+		{"go", "x", "eq", false, false},
 	} {
 		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
 			t.Errorf("%+v: got %v, %v", c, found, macro)
 		}
+	}
+	if !set.Extends("go", "x", "eq") || set.Extends("go", "m", "eq") || set.Extends("go", "x", "it") || set.Extends("go", "", "eq") {
+		t.Error("Extends does not follow the extension binding")
 	}
 	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
 		t.Error("Ambient does not follow the ambient binding")
