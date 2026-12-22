@@ -185,7 +185,9 @@ func TestAssertRows(t *testing.T) {
 		"tape end":           {`tape.end()`, "(-)"},
 		"sinon exactly":      {`sinon.assert.calledWithExactly(f, 3)`, "interaction deep(f item:3)"},
 		"sinon any":          {`sinon.assert.calledWithExactly(f, sinon.match.any)`, "interaction deep(f item:{})"},
-		"sinon prefix":       {`sinon.assert.calledWith(f, 3)`, "nothing"},
+		"sinon prefix":       {`sinon.assert.calledWith(f, 3)`, "unknown(f item:3)"},
+		"sinon order":        {`sinon.assert.callOrder(f, y)`, "unknown(- item:f item:y)"},
+		"sinon verify":       {`sinon.verifyAndRestore()`, "unknown(-)"},
 		"default import":     {`fallback.equal(x, 3)`, "equal loose(x expected:3)"},
 		"in a test context":  {`context.strictEqual(x, 3)`, "identity(x expected:3)"},
 		"vitest waits":       {`vi.waitFor(f, 500)`, "holds_checks(f limit:500)"},
@@ -229,6 +231,9 @@ func TestDoubleRows(t *testing.T) {
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
 		`jest.fn().mockReset()`:                        "double original:not_called, ?",
 		`sinon.stub().rejects(e)`:                      "double original:not_called, double settles:failure sets:value=e",
+		`sinon.mock(shop).expects("price").once()`:     "step, double shop.price during:open original:not_called, check",
+		`sinon.mock(shop).verify()`:                    "step, check",
+		`sinon.stub().getCall(0).calledWith(3)`:        "double original:not_called, step, comparison",
 		`sinon.stub(shop)`:                             "?",
 		`sandbox.fake.returns(3)`:                      "double original:not_called sets:value=3",
 		`sandbox.stub().onFirstCall().returns(3)`:      "double original:not_called, ?",
@@ -271,4 +276,33 @@ func told(in Context, n syntax.Node) string {
 		out = append(out, "?")
 	}
 	return strings.Join(out, ", ")
+}
+
+// TestEveryCheckOfSinonHasARow lists the assertions of Sinon 22.1.0 in
+// src/sinon/assert.js, and what proxy.js and proxy-call.js ask of a double and of
+// one call. Without a row, a check would be read as a member that does nothing.
+func TestEveryCheckOfSinonHasARow(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	shared := strings.Fields("calledOn calledWith calledWithExactly calledWithMatch calledWithNew threw")
+	always := strings.Fields("called notCalled calledOnce calledTwice calledThrice calledOnceWith calledOnceWithExactly calledOnceWithMatch " +
+		"alwaysCalledOn alwaysCalledWith alwaysCalledWithExactly alwaysCalledWithMatch alwaysCalledWithNew alwaysThrew neverCalledWith neverCalledWithMatch")
+	order := strings.Fields("calledBefore calledAfter calledImmediatelyBefore calledImmediatelyAfter returned")
+	for _, name := range slices.Concat(shared, always, []string{"callCount", "callOrder", "match"}) {
+		m, _ := set.Row("ts", resolve.Identity{Outcome: resolve.External, Module: "sinon", Members: []string{"assert", name}})
+		if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "check" {
+			t.Errorf("assert.%s has no row that is a check", name)
+		}
+	}
+	for chain, names := range map[string][]string{
+		"sinon-double": slices.Concat(shared, always, order, []string{"alwaysReturned"}),
+		"sinon-call":   slices.Concat(shared, order, []string{"notCalledWith", "notCalledWithMatch"}),
+	} {
+		for _, name := range names {
+			m, _ := set.Link("ts", chain, name)
+			if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "comparison" {
+				t.Errorf("%s of %s has no row that is a comparison", name, chain)
+			}
+		}
+	}
 }
