@@ -144,6 +144,18 @@ func TestNoFilesystemWrites(t *testing.T) {
 			t.Fatalf("expected violation at internal/engine/write.go:5, got %q", res.Violations[0])
 		}
 	})
+
+	t.Run("os.File and os.Root write methods fail", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/filewrite.go": "package engine\n\nimport \"os\"\n\nfunc trunc(f *os.File) { _ = f.Truncate(0) }\n",
+			"internal/engine/rootwrite.go": "package engine\n\nimport \"os\"\n\nfunc rootCreate(r *os.Root) { _, _ = r.Create(\"x\") }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+	})
 }
 
 func TestNoPolicyFromScannedTree(t *testing.T) {

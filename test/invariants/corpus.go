@@ -25,19 +25,19 @@ var Layout = snib.Layout{
 
 // Type aliases re-exported from github.com/paintedwolf-ai/snib.
 type (
-	Family       = snib.Family
-	Invariant    = snib.Invariant
-	Anchor       = snib.Anchor
-	Exemption    = snib.Exemption
-	Result       = snib.Result
-	Run          = snib.Run
-	Corpus       = snib.Corpus
-	Stats        = snib.Stats
-	GoCorpus     = snib.GoCorpus
-	GoFile       = snib.GoFile
-	Declaration  = snib.Declaration
-	Program      = snib.Program
-	TypedPackage = snib.TypedPackage
+	Family           = snib.Family
+	Invariant        = snib.Invariant
+	Anchor           = snib.Anchor
+	Exemption        = snib.Exemption
+	Result           = snib.Result
+	Run              = snib.Run
+	Corpus           = snib.Corpus
+	Stats            = snib.Stats
+	GoCorpus         = snib.GoCorpus
+	GoFile           = snib.GoFile
+	Declaration      = snib.Declaration
+	Program          = snib.Program
+	TypedPackage     = snib.TypedPackage
 	Entry            = snib.Entry
 	GitEntry         = snib.GitEntry
 	TreeFile         = snib.TreeFile
