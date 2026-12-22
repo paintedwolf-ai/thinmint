@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/unittest.html#unittest.SkipTest
+framework: unittest
+surfaces: [py]
+bind: [{import: unittest}]
+names:
+  SkipTest: {effect: skip, operands: [{message: 0}]}

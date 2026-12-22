@@ -29,6 +29,7 @@ type Step struct {
 	Operands []Operand
 	Replaces Replaced // for a double
 	Each     bool     // every element of the subject must pass
+	Gives    Chain    // of what a resource binds or a decorator passes on
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
@@ -88,6 +89,7 @@ type Chain struct {
 	each        bool   // the checks look at every element of the subject
 	notEach     bool   // and one element must fail
 	joined      Join
+	given       *Chain // what the value gives, if that is another chain
 }
 
 // Held is what a caller knows of a value.
