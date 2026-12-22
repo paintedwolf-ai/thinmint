@@ -32,6 +32,8 @@ names:
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   - {takes: {types: [integer]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [object]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [object]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   includes: include
   contain: include
   contains: include

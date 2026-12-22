@@ -1,6 +1,6 @@
 # https://www.chaijs.com/api/assert. The checks of keys, of own members and of changes have
-# no row. include looks at members if both values are objects, so only a text or number
-# has a row.
+# no row. include with an object means either an element or, if the first value is an
+# object too, its members.
 framework: chai-assert
 surfaces: [js, ts, tsx]
 bind:
@@ -79,18 +79,26 @@ names:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, integer]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   notInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, integer]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
   deepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, integer]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   notDeepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, integer]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep], negates: next}
   match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
   notMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex, negates: next}
   property: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {message: 2}]}
