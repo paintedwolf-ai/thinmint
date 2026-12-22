@@ -47,11 +47,16 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	}
 	if class := f.baseOf(object); class.Valid() {
 		if steps := q.lineage(class); len(steps) > 1 {
-			return q.among(steps[1:], name, memberRole(n), n)
+			return q.among(steps[1:], name, memberRole(n), n, false)
 		}
 		return unknown(absent)
 	}
-	return q.memberOf(q.holder(object), name, memberRole(n), n)
+	of := q.holder(object)
+	id := q.memberOf(of, name, memberRole(n), n)
+	if id.names() {
+		id = id.rewritten(q.rewrites(n, object, of, name))
+	}
+	return id
 }
 
 // holder is the module or class that an expression names, or else its type.
@@ -59,6 +64,7 @@ func (q *query) holder(object syntax.Node) Identity {
 	switch object.Kind() {
 	case syntax.Name, syntax.Member, syntax.Type:
 		if id := q.identity(object); id.names() {
+			id.itself = true
 			return id
 		}
 	case syntax.Call:
@@ -121,7 +127,15 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 		}
 		return q.attribute(other, name, q.exported(other, name, r, at), at)
 	case syntax.Class:
-		return q.among(q.lineage(of.Decl), name, r, at)
+		steps := q.lineage(of.Decl)
+		if f := q.fileOf(at); f.private(name) {
+			class := f.enclosingClass(at)
+			steps = slices.DeleteFunc(slices.Clone(steps), func(s step) bool { return !s.has(class) })
+			if len(steps) == 0 {
+				return unknown(absent)
+			}
+		}
+		return q.among(steps, name, r, at, !of.itself)
 	}
 	return unknown(noMembers)
 }
@@ -199,7 +213,7 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
 	}
-	id, open, ok := q.supplied(f, append(wilds, f.passes...), name, r)
+	id, open, ok := q.supplied(f, append(wilds, f.passes...), name, r, syntax.Node{})
 	switch {
 	case ok:
 		return id
@@ -227,12 +241,21 @@ func (f *file) dynamic(n syntax.Node) bool {
 	return slices.ContainsFunc(f.rules.MemberDynamic, func(name string) bool { return len(f.named(n, name, anySpace)) > 0 })
 }
 
-// among finds a member along the lineage of a class.
-func (q *query) among(steps []step, name string, r role, at syntax.Node) Identity {
-	ds, open := q.search(steps, name, r)
+// private reports whether only the class around a name can use it.
+func (f *file) private(name string) bool {
+	mark := f.rules.MemberPrivate
+	return mark != "" && strings.HasPrefix(name, mark) && !strings.HasSuffix(name, mark)
+}
+
+// among finds a member along the lineage of a class. An object can also hold
+// one that a method assigns.
+func (q *query) among(steps []step, name string, r role, at syntax.Node, object bool) Identity {
+	f := q.fileOf(at)
+	ds, open := q.search(steps, name, r, f)
 	switch {
 	case len(open) == 0 && len(ds) > 0:
-		return q.pick(ds, asking{file: q.fileOf(at), name: name, at: at, role: r})
+		ds, writes := q.settled(steps, ds, name, object)
+		return q.pick(ds, asking{file: f, name: name, at: at, role: r}).rewritten(writes)
 	case len(open) == 0:
 		for _, s := range steps {
 			if slices.ContainsFunc(s.parts, func(p part) bool { return p.file.dynamic(p.node) }) {
@@ -241,7 +264,7 @@ func (q *query) among(steps []step, name string, r role, at syntax.Node) Identit
 		}
 		return unknown(absent)
 	}
-	f := q.fileOf(steps[0].at)
+	f = q.fileOf(steps[0].at)
 	if id, ok := q.listed(f, open[0].Identity, name); ok {
 		return id
 	}
@@ -255,35 +278,83 @@ func (q *query) among(steps []step, name string, r role, at syntax.Node) Identit
 	return id
 }
 
-// own lists what a class itself declares for a name: in its body, in another
-// declaration that adds to it, or by an assignment to its object.
-func (q *query) own(parts []part, name string, r role) []*decl {
-	var out []*decl
-	at := func(d *decl, home syntax.Node) {
-		one := *d
-		one.home = home
-		out = append(out, &one)
+// settled separates what a class declares from what methods assign to their
+// object. An object gets the value that the constructor always gives it. Any
+// other assignment may have replaced what the class declares.
+func (q *query) settled(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
+	var body []*decl
+	for _, d := range ds {
+		if !d.said.Valid() || d.said.Kind() != syntax.Member {
+			body = append(body, d)
+		}
 	}
+	if len(body) == 0 || slices.ContainsFunc(body, func(d *decl) bool { return d.holdsValue() || d.kind == field }) {
+		return ds, nil
+	}
+	var set []*decl
+	for _, s := range steps {
+		for _, p := range s.parts {
+			set = append(set, q.assignedTo(p, name)...)
+		}
+	}
+	if object && slices.ContainsFunc(set, func(d *decl) bool { return !d.conditional(syntax.Node{}) }) &&
+		all(set, func(d *decl) bool { return q.constructs(steps, d.said) }) &&
+		all(body, func(d *decl) bool { return len(d.node.All(syntax.PartAnnotations)) == 0 }) {
+		return set, nil
+	}
+	return body, saidBy(set)
+}
+
+// constructs reports whether a node is in the constructor that runs for a class.
+func (q *query) constructs(steps []step, n syntax.Node) bool {
+	for n = n.Parent(); n.Valid() && n.Kind() != syntax.Function && n.Kind() != syntax.Lambda; {
+		n = n.Parent()
+	}
+	by := q.fileOf(steps[0].at).rules.Construct.Constructor
+	if !n.Valid() || by == "" || n.Name() != by {
+		return false
+	}
+	ds, open := q.search(steps, by, functionSpace, q.fileOf(n))
+	return len(open) == 0 && len(ds) == 1 && ds[0].node == n
+}
+
+// assignedTo lists the assignments to a member of the object of a class.
+func (q *query) assignedTo(p part, name string) []*decl {
+	var out []*decl
+	for _, d := range p.file.members[name] {
+		if d.said.Kind() == syntax.Member && q.selfClass(p.file, d.said.One(syntax.PartObject)) == p.node {
+			out = append(out, d.at(p.node))
+		}
+	}
+	return out
+}
+
+func (d *decl) at(home syntax.Node) *decl {
+	one := *d
+	one.home = home
+	return &one
+}
+
+// own lists what a class itself declares for a name and a file can see: in its
+// body, in another declaration that adds to it, or by an assignment to its object.
+func (q *query) own(parts []part, name string, r role, to *file) []*decl {
+	var out []*decl
 	for _, p := range parts {
 		for _, d := range p.file.named(p.node, name, r) {
 			if d.kind != typeParameter {
 				out = append(out, d)
 			}
 		}
-		for _, d := range p.file.members[name] {
-			if d.said.Kind() == syntax.Member && q.selfClass(p.file, d.said.One(syntax.PartObject)) == p.node {
-				at(d, p.node)
-			}
-		}
+		out = append(out, q.assignedTo(p, name)...)
 	}
 	for _, a := range q.added(parts) {
 		if a.kind == class {
 			out = append(out, a.file.named(a.node, name, r)...)
 		} else if a.name == name && a.file.holds(a.decl, r) {
-			at(a.decl, parts[0].node)
+			out = append(out, a.decl.at(parts[0].node))
 		}
 	}
-	return out
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
 }
 
 // added lists the declarations elsewhere that add members to a class.

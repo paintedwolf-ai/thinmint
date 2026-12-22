@@ -22,7 +22,7 @@ func (q *query) established(n syntax.Node) Identity {
 	switch n.Kind() {
 	case syntax.Name, syntax.Member:
 		if class := q.selfClass(f, n); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class}
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 		if t := switched(f, n); t.Valid() {
 			return q.identity(t)
@@ -34,7 +34,7 @@ func (q *query) established(n syntax.Node) Identity {
 		return q.typeOfCall(f, n, 0)
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
-			return q.identity(t)
+			return q.identity(t).as(made)
 		}
 	case syntax.Conversion:
 		switch n.Attr(syntax.AttrForm) {
@@ -99,8 +99,10 @@ func (q *query) typeOfBinding(b Binding) Identity {
 		return unknown(untyped)
 	}
 	id := agree(ids, "its values have several types")
-	id.Binding = Binding{}
-	return id
+	for _, other := range ids {
+		id.from = min(id.from, other.from)
+	}
+	return id.as(id.from)
 }
 
 // declarations lists what declares and assigns a variable or member.
@@ -110,7 +112,7 @@ func (q *query) declarations(b Binding) []*decl {
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Class {
-		return q.own(q.partsOf(b.Scope), b.Name, anySpace)
+		return q.own(q.partsOf(b.Scope), b.Name, anySpace, f)
 	}
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {
@@ -132,7 +134,9 @@ func (q *query) declarations(b Binding) []*decl {
 func (q *query) typeOfDecl(d *decl) Identity {
 	switch {
 	case d.typ.Valid():
-		return q.identity(d.typ)
+		return q.identity(d.typ).as(stated)
+	case d.entered.Valid():
+		return q.entered(d)
 	case d.value.Valid():
 		return q.typ(d.value)
 	case d.nth > 0 && d.whole.Valid() && len(d.keys) == 0:
@@ -144,10 +148,22 @@ func (q *query) typeOfDecl(d *decl) Identity {
 		}
 	case d.kind == parameter && d.said.Valid():
 		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class}
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 	case d.from.Kind() == syntax.Loop:
 		return q.element(d)
+	}
+	return unknown(untyped)
+}
+
+// entered is the type of what a resource gives when it is opened.
+func (q *query) entered(d *decl) Identity {
+	of := q.typ(d.entered)
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || d.from.Parent().Has(syntax.IsAsync) {
+		return unknown(untyped)
+	}
+	if fn, ok := q.method(of.Decl, q.fileOf(d.from).rules.MemberEnter); ok {
+		return q.gives(fn, of)
 	}
 	return unknown(untyped)
 }
@@ -194,19 +210,25 @@ func (q *query) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 	by := f.rules.Construct
 	if callee.Kind() == syntax.Member && slices.Contains(by.By, language.Member) && callee.One(syntax.PartName).Name() == by.Member {
 		if of := q.holder(callee.One(syntax.PartObject)); of.Outcome == External || of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
-			return of
+			return q.instance(f, of)
+		}
+	}
+	given := call.All(syntax.PartArguments)
+	if by.Allocator != "" && len(given) > 0 && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Allocator {
+		if class := q.selfClass(f, given[0].One(syntax.PartValue)); class.Valid() {
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 	}
 	id := q.identity(callee)
 	switch {
 	case call.Attr(syntax.AttrForm) == "construct":
-		id.Binding = Binding{}
-		return id
+		return q.instance(f, id)
+	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
+		return q.identity(first(given)).as(made)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):
-		id.Binding = Binding{}
-		return id
+		return q.instance(f, id)
 	case id.Decl.Kind() == syntax.Function:
 		if id.Decl.Has(syntax.IsAsync) && f.rules.CallAsync != language.Inline {
 			return unknown("the call gives something to wait for")

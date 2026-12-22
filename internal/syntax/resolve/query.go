@@ -141,6 +141,9 @@ func (q *query) name(f *file, n syntax.Node) Identity {
 	if imp, key := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, key, n)
 	}
+	if id, ok := q.key(f, n); ok {
+		return id
+	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {

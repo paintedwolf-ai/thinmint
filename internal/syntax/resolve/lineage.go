@@ -171,9 +171,9 @@ func (q *query) bases(parts []part) []syntax.Node {
 	return out
 }
 
-// search gives the members of the first class that has any, and the bases
-// before it that are not known. Where types are embedded, the depth decides.
-func (q *query) search(steps []step, name string, r role) (ds []*decl, open []Base) {
+// search gives the members of the first class that has any which a file can
+// see, and the bases before it that are not known. Where types are embedded, the depth decides.
+func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -191,7 +191,7 @@ func (q *query) search(steps []step, name string, r role) (ds []*decl, open []Ba
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		if own := q.own(s.parts, name, r); len(own) > 0 {
+		if own := q.own(s.parts, name, r, to); len(own) > 0 {
 			ds = append(ds, own...)
 			if !embedded {
 				break
