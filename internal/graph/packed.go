@@ -69,15 +69,33 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.text(&x.iterSource, write)
 		if write {
 			b.count(int(x.iterBound))
+			b.count(int(x.iterKind))
+			b.count(len(x.iterArgIndices))
+			for _, idx := range x.iterArgIndices {
+				b.count(idx)
+			}
 		} else {
 			x.iterBound = cardinality(b.number())
+			x.iterKind = IteratorKind(b.number())
+			if n := b.number(); n != 0 {
+				x.iterArgIndices = make([]int, n)
+				for j := range x.iterArgIndices {
+					x.iterArgIndices[j] = b.number()
+				}
+			}
 		}
 		b.flag(&x.memberCall, write)
 		b.flag(&x.awaited, write)
 		if write {
 			b.count(int(x.shape))
+			b.count(int(x.stdKind))
+			b.count(int(x.lookupKind))
+			b.count(int(x.approxKind))
 		} else {
 			x.shape = ShapeKind(b.number())
+			x.stdKind = StdKind(b.number())
+			x.lookupKind = LookupKind(b.number())
+			x.approxKind = ApproxKind(b.number())
 		}
 		b.text(&x.typ, write)
 		b.text(&x.ctorType, write)
@@ -99,7 +117,9 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.text(&x.variant, write)
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
+		b.flag(&x.throws, write)
 		b.flag(&x.hasMsg, write)
+		b.flag(&x.settledUnknown, write)
 		if x.hasMsg {
 			ms := []term{x.msg}
 			b.terms(&ms, path, write)
@@ -114,6 +134,14 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		}
 		for j := range x.names {
 			b.text(&x.names[j], write)
+		}
+		if write {
+			b.count(len(x.settleKeys))
+		} else if n := b.number(); n != 0 {
+			x.settleKeys = make([]string, n)
+		}
+		for j := range x.settleKeys {
+			b.text(&x.settleKeys[j], write)
 		}
 		b.terms(&x.args, path, write)
 		b.events(&x.body, path, write)

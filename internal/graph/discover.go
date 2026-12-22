@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
 var (
@@ -55,7 +57,6 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyImports            map[string]string
 	pyClasses            *pyClassIndex
 	pyAssigned           map[string]bool
 	javaClasses          *javaClassIndex
@@ -77,6 +78,8 @@ type builder struct {
 	inKnownSetupHook  bool
 	inExpectedFailure bool
 	usedLocals        map[string]bool
+	goSync            *settlement.GoSyncTracker
+	webPromises       *settlement.WebPromiseTracker
 }
 
 func (s source) discover(root *node) []unit {
@@ -124,7 +127,7 @@ func (s source) discover(root *node) []unit {
 			if kind(n) == "call" && rubyIsSetupOrLetCall(s, n) {
 				return false
 			}
-			if role := s.webRole(field(n, "function"), 0); role == "setup" || role == "teardown" {
+			if role := (webBindingIndex{s}).role(field(n, "function"), 0); role == "setup" || role == "teardown" {
 				return false
 			}
 		}
@@ -137,7 +140,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	if body == nil || name == "" {
 		return
 	}
-	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
+	u := unit{Span: b.span(n), scope: b.scope, lang: b.lang, name: name, params: b.params(n), test: test, testOnly: !b.adapter.inlineTests && b.tests, async: isAsyncNode(b.source, n), loss: b.lossSite(n)}
 	if int(body.EndByte()) > u.End {
 		u.End = int(body.EndByte())
 	}
@@ -173,6 +176,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.usedLocals = b.usedLocalNames(body)
 	} else {
 		b.usedLocals = nil
+	}
+	var prevGoSync settlement.GoSyncUnitScope
+	if b.goSync != nil {
+		if test {
+			prevGoSync = b.goSync.EnterUnit(body)
+		} else {
+			prevGoSync = b.goSync.EnterUnit(nil)
+		}
+	}
+	var prevWebProm settlement.WebPromiseScope
+	if b.webPromises != nil {
+		prevWebProm = b.webPromises.EnterUnit(test)
 	}
 	if test {
 		fn := field(n, "function")
@@ -301,6 +316,12 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.unknown = true
 	}
 	b.shadow, b.pyAssigned, b.usedLocals, b.count = prev, prevAssigned, prevUsed, count
+	if b.goSync != nil {
+		b.goSync.LeaveUnit(prevGoSync)
+	}
+	if b.webPromises != nil {
+		b.webPromises.LeaveUnit(prevWebProm)
+	}
 	if b.adapter.leaveScope != nil {
 		b.adapter.leaveScope(b, prev)
 	}

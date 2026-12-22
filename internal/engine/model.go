@@ -16,15 +16,15 @@ type arena struct {
 	edges            int
 	sliceLimit       bool
 	domains          map[string][]domain
+	fileTests        []*graph.Test
 	tracked          map[string]bool
-	reach            map[*graph.Value]closure
-	incoming         map[*graph.Value][]*graph.Value
-	nodes            map[any]*node
-	byID             map[string]*node
-	checkOwner       map[*graph.Check]*graph.Test
-	answers          map[string]answer
-	n                int
-	limited          bool
+	flowClosure
+	nodes      map[any]*node
+	byID       map[string]*node
+	checkOwner map[*graph.Check]*graph.Test
+	answers    map[string]answer
+	n          int
+	limited    bool
 }
 type checkPair struct{ a, b *graph.Check }
 type casePair struct{ a, b *graph.Test }
@@ -81,6 +81,9 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["arguments"] = many(a, v.Args)
 		n.Fields["dependencies"] = many(a, v.Deps)
 		a.field(n, "origin", v.Origin)
+		if v.Kind == "quantifier" && len(v.Args) == 2 {
+			a.field(n, "iterable", v.Args[0])
+		}
 		if v.Unknown {
 			incomplete(n, "dependencies", "arguments")
 		}
@@ -100,7 +103,11 @@ func (a *arena) wrap(x any) *node {
 			n.Fields["actual_slice"] = a.project(v, "subject", v.Operands[0:1])
 		}
 		if len(v.Operands) > 1 {
-			a.field(n, "expected", v.Operands[1])
+			expected := v.Operands[1]
+			if _, item := graph.MembershipOperands(v); item != nil {
+				expected = item
+			}
+			a.field(n, "expected", expected)
 			n.Fields["expected_slice"] = a.project(v, "expected", v.Operands[1:2])
 		}
 		if v.Message != nil {

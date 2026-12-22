@@ -223,6 +223,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "accepts_empty_collection"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "accepts_family"
                 },
                 {
@@ -369,7 +385,33 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "always_truthy"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "ambient"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "binary_operands"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -421,20 +463,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "boundary"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "call_free"
+                  "const": "call_value"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -463,6 +492,63 @@
                     "equality",
                     "relationship",
                     "effect"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "check_operator"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "equal",
+                    "not_equal",
+                    "present",
+                    "variant",
+                    "prefix",
+                    "suffix",
+                    "gt",
+                    "ge",
+                    "lt",
+                    "le",
+                    "truthy",
+                    "falsy",
+                    "contains",
+                    "excludes",
+                    "pattern",
+                    "interaction",
+                    "throws",
+                    "constant",
+                    "inert"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "check_variant"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "always_true",
+                    "negated",
+                    "pattern_message",
+                    "snapshot"
                   ]
                 }
               ],
@@ -608,33 +694,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "empty_input"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "empty_value"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "equality"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -744,7 +804,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "excludes"
+                  "const": "exit_caught"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -754,10 +814,13 @@
             },
             {
               "items": false,
-              "minItems": 2,
+              "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "exit_caught"
+                  "const": "exit_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -859,6 +922,32 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "has_controls"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "has_subject"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "has_subtests"
                 },
                 {
@@ -943,19 +1032,6 @@
             },
             {
               "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "inert"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -963,19 +1039,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "interaction"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1121,19 +1184,6 @@
             },
             {
               "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "membership"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -1260,19 +1310,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "observable"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "observations_complete"
                 },
                 {
@@ -1318,78 +1355,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "ordering"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "overwrites"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "paired"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "pattern"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "pattern_message"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "positive_constant"
+                  "const": "possibly_empty_iterable"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1418,36 +1384,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "presence"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "production"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "projects_from"
-                },
-                {
-                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1464,6 +1401,25 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "quantifier_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "all",
+                    "any"
+                  ]
                 }
               ],
               "type": "array"
@@ -1505,6 +1461,32 @@
                     "expected_failure",
                     "detached",
                     "uninvoked"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "rejecting_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
                   ]
                 }
               ],
@@ -1791,6 +1773,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "single_operand"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "size"
                 },
                 {
@@ -1860,19 +1855,6 @@
               "prefixItems": [
                 {
                   "const": "text"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "throws"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1963,33 +1945,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "truthiness"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "unconditional_exit"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "universal"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -2053,22 +2009,6 @@
               "prefixItems": [
                 {
                   "const": "varying_input"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "verifies_invocation"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -2199,6 +2139,13 @@
         "advice": {
           "$ref": "#/$defs/text"
         },
+        "advice_variants": {
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "minProperties": 1,
+          "type": "object"
+        },
         "claim": {
           "enum": [
             "cannot_fail",
@@ -2259,6 +2206,9 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "gate": {
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",

@@ -1,6 +1,7 @@
 # TestNG annotations and assertions (org.testng).
 # Assert methods take actual before expected, with an optional trailing message.
 framework: testng
+failure_mode: throw
 surfaces: [java]
 bind:
   - import: org.testng

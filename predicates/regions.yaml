@@ -108,7 +108,7 @@ predicates:
       as: reg
       where:
         fact: [region_kind, reg, handler]
-- name: path.caught_failure
+- name: path.caught_assertion
   params:
   - route: Path
   where:
@@ -119,6 +119,11 @@ predicates:
         all:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
+        - exists:
+            from: route.checks
+            as: c
+            where:
+              fact: [exit_check, ex, c]
 - name: path.successful
   params:
   - t: Test

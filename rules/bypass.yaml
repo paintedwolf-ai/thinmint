@@ -31,6 +31,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_loop.py:2
+    witness_type: "feasible_path"
+    witness_value: "loop at line 2 modeled with 0 iterations, 0 checks executed"
     files:
       test_loop.py: |
         def test_items():
@@ -48,6 +51,9 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    span: rows_test.go:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
     files:
       rows_test.go: |
         package p
@@ -81,6 +87,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
+    span: rows_loop.test.ts:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
     files:
       rows_loop.test.ts: |
         test("rows", () => {
@@ -104,6 +113,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
+    span: lib.rs:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
       lib.rs: |
         #[test]
@@ -126,12 +138,289 @@ rules:
                 assert!(row.valid());
             }
         }
+  - name: js_match
+    surface: js
+    expect: match
+    span: rows_loop.test.js:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    files:
+      rows_loop.test.js: |
+        test("rows", () => {
+          const rows = fetch();
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      rows_loop.test.js: |
+        test("rows", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: rows_loop.test.tsx:3
+    witness_type: "feasible_path"
+    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    files:
+      rows_loop.test.tsx: |
+        test("rows", () => {
+          const rows = fetch();
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      rows_loop.test.tsx: |
+        test("rows", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row).toBeTruthy();
+          }
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: LoopTest.java:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class LoopTest {
+          @Test void rows() {
+            var rows = fetch();
+            for (var row : rows) {
+              assertNotNull(row);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      LoopTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class LoopTest {
+          @Test void rows() {
+            var rows = fetch();
+            assertTrue(rows.size() > 0);
+            for (var row : rows) {
+              assertNotNull(row);
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: LoopTest.kt:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class LoopTest {
+          @Test fun rows() {
+            val rows = fetch()
+            for (row in rows) {
+              assertNotNull(row)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      LoopTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        import kotlin.test.assertTrue
+        class LoopTest {
+          @Test fun rows() {
+            val rows = fetch()
+            assertTrue(rows.size > 0)
+            for (row in rows) {
+              assertNotNull(row)
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: LoopTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTests.cs: |
+        using Xunit;
+        public class LoopTests {
+          [Fact] public void Loop() {
+            var rows = fetch();
+            foreach (var row in rows) {
+              Assert.NotNull(row);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      LoopTests.cs: |
+        using Xunit;
+        public class LoopTests {
+          [Fact] public void Loop() {
+            var rows = fetch();
+            Assert.True(rows.Length > 0);
+            foreach (var row in rows) {
+              Assert.NotNull(row);
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: loop_spec.rb:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    files:
+      loop_spec.rb: |
+        RSpec.describe 'loop' do
+          it 'iterates' do
+            rows = fetch()
+            rows.each do |row|
+              expect(row).to be_truthy
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      loop_spec.rb: |
+        RSpec.describe 'loop' do
+          it 'iterates' do
+            rows = fetch()
+            expect(rows.length).to be > 0
+            rows.each do |row|
+              expect(row).to be_truthy
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: LoopTest.php:6
+    witness_type: "feasible_path"
+    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class LoopTest extends TestCase {
+          public function testRows(): void {
+            $rows = fetch();
+            foreach ($rows as $row) {
+              $this->assertNotNull($row);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      LoopTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class LoopTest extends TestCase {
+          public function testRows(): void {
+            $rows = fetch();
+            $this->assertTrue(count($rows) > 0);
+            foreach ($rows as $row) {
+              $this->assertNotNull($row);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: LoopTests.swift:5
+    witness_type: "feasible_path"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    files:
+      LoopTests.swift: |
+        import XCTest
+        final class LoopTests: XCTestCase {
+          func testRows() {
+            let rows = fetch()
+            for row in rows {
+              XCTAssertNotNil(row)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      LoopTests.swift: |
+        import XCTest
+        final class LoopTests: XCTestCase {
+          func testRows() {
+            let rows = fetch()
+            XCTAssertTrue(rows.count > 0)
+            for row in rows {
+              XCTAssertNotNil(row)
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: loop_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    files:
+      loop_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(LoopSuite, Rows) {
+          auto rows = fetch();
+          for (auto& row : rows) {
+            EXPECT_NE(row, nullptr);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      loop_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(LoopSuite, Rows) {
+          auto rows = fetch();
+          EXPECT_GT(rows.size(), 0);
+          for (auto& row : rows) {
+            EXPECT_NE(row, nullptr);
+          }
+        }
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
   about: checks
   severity: low
-  claim: cannot_fail
+  claim: admits
   select:
     from: test.checks
     as: item
@@ -144,13 +433,16 @@ rules:
           as: other
           where:
             call: [check.vacuous, other]
-  witness: source_span
+  witness: paired_slice
   risk: If the inputs are empty, every modeled assertion passes without invoking its predicate.
   advice: Check a required result or cardinality if the operation must return something.
   examples:
   - name: py_match
     surface: py
     expect: match
+    span: test_univ.py:3
+    witness_type: "paired_slice"
+    witness_value: "not any(row < 1 for row in rows)"
     files:
       test_univ.py: |
         def test_all_pos():
@@ -165,6 +457,134 @@ rules:
             rows = fetch()
             assert len(rows) > 0
             assert not any(row < 1 for row in rows)
+  - name: go_match
+    surface: go
+    expect: match
+    span: every_test.go:8
+    witness_type: "paired_slice"
+    witness_value: "slices.ContainsFunc(rows, func(row int) bool { return row < 1 })"
+    files:
+      every_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestEvery(t *testing.T) {
+            rows := fetch()
+            if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      every_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestEvery(t *testing.T) {
+            rows := fetch()
+            if len(rows) == 0 {
+                t.Fatal()
+            }
+            if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                t.Fatal()
+            }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: every.rs:4
+    witness_type: "paired_slice"
+    witness_value: "rows.iter().all(|x| *x > 0)"
+    files:
+      every.rs: |
+        #[test]
+        fn every() {
+            let rows = fetch();
+            assert!(rows.iter().all(|x| *x > 0));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      every.rs: |
+        #[test]
+        fn every() {
+            let rows = fetch();
+            assert_ne!(rows.len(), 0);
+            assert!(rows.iter().all(|x| *x > 0));
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: every.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.js: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      every.test.js: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: every.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.ts: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      every.test.ts: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: every.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    files:
+      every.test.tsx: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      every.test.tsx: |
+        test("every", () => {
+          const rows = fetch();
+          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.every(row => row > 0)).toBe(true);
+        });
 - id: T636
   title: Ambient switch skips every check
   scope: test
@@ -187,6 +607,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_env.py:3
+    witness_type: "feasible_path"
+    witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
     files:
       test_env.py: |
         import os
@@ -200,11 +623,355 @@ rules:
     files:
       test_env.py: |
         import os
-        import pytest
-        def test_env_skip():
+        def test_env_checked():
             if os.environ.get("CI"):
-                pytest.skip("ci")
+                assert compute() == 1
+                return
             assert compute() == 1
+  - name: go_match
+    surface: go
+    expect: match
+    span: env_test.go:7
+    witness_type: "feasible_path"
+    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, 0 checks executed"
+    files:
+      env_test.go: |
+        package demo
+        import (
+            "os"
+            "testing"
+        )
+        func TestEnv(t *testing.T) {
+            if os.Getenv("CI") != "" {
+                return
+            }
+            if compute() != 1 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      env_test.go: |
+        package demo
+        import (
+            "os"
+            "testing"
+        )
+        func TestEnv(t *testing.T) {
+            if os.Getenv("CI") != "" {
+                if compute() != 1 {
+                    t.Fatal()
+                }
+                return
+            }
+            if compute() != 1 {
+                t.Fatal()
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: env.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.js: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      env.test.js: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: env.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.ts: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      env.test.ts: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: env.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.tsx: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      env.test.tsx: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: env.rs:3
+    witness_type: "feasible_path"
+    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, 0 checks executed"
+    files:
+      env.rs: |
+        #[test]
+        fn env_case() {
+            if std::env::var("CI").is_ok() {
+                return;
+            }
+            assert_eq!(compute(), 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      env.rs: |
+        #[test]
+        fn env_case() {
+            if std::env::var("CI").is_ok() {
+                assert_eq!(compute(), 1);
+                return;
+            }
+            assert_eq!(compute(), 1);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EnvTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EnvTest {
+          @Test void envCase() {
+            if (System.getenv("CI") != null) {
+              return;
+            }
+            assertEquals(1, compute());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      EnvTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EnvTest {
+          @Test void envCase() {
+            if (System.getenv("CI") != null) {
+              assertEquals(1, compute());
+              return;
+            }
+            assertEquals(1, compute());
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: EnvTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EnvTest {
+          @Test fun envCase() {
+            if (System.getenv("CI") != null) {
+              return
+            }
+            assertEquals(1, compute())
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      EnvTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EnvTest {
+          @Test fun envCase() {
+            if (System.getenv("CI") != null) {
+              assertEquals(1, compute())
+              return
+            }
+            assertEquals(1, compute())
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EnvTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTests.cs: |
+        using System;
+        using Xunit;
+        public class EnvTests {
+          [Fact] public void EnvCase() {
+            if (Environment.GetEnvironmentVariable("CI") != null) {
+              return;
+            }
+            Assert.Equal(1, compute());
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      EnvTests.cs: |
+        using System;
+        using Xunit;
+        public class EnvTests {
+          [Fact] public void EnvCase() {
+            if (Environment.GetEnvironmentVariable("CI") != null) {
+              Assert.Equal(1, compute());
+              return;
+            }
+            Assert.Equal(1, compute());
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: env_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "branch ENV[\"CI\"] = true, early return, 0 checks executed"
+    files:
+      env_spec.rb: |
+        RSpec.describe "env" do
+          it "returns" do
+            if ENV["CI"]
+              return
+            end
+            expect(compute()).to eq(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      env_spec.rb: |
+        RSpec.describe "env" do
+          it "checked" do
+            if ENV["CI"]
+              expect(compute()).to eq(1)
+              return
+            end
+            expect(compute()).to eq(1)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: EnvTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    files:
+      EnvTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EnvTest extends TestCase {
+          public function testEnv(): void {
+            if (getenv("CI")) {
+              return;
+            }
+            $this->assertEquals(1, compute());
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      EnvTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EnvTest extends TestCase {
+          public function testEnv(): void {
+            if (getenv("CI")) {
+              $this->assertEquals(1, compute());
+              return;
+            }
+            $this->assertEquals(1, compute());
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: env_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    files:
+      env_test.cc: |
+        #include <cstdlib>
+        #include <gtest/gtest.h>
+        TEST(EnvSuite, Env) {
+          if (getenv("CI")) {
+            return;
+          }
+          EXPECT_EQ(compute(), 1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      env_test.cc: |
+        #include <cstdlib>
+        #include <gtest/gtest.h>
+        TEST(EnvSuite, Env) {
+          if (getenv("CI")) {
+            EXPECT_EQ(compute(), 1);
+            return;
+          }
+          EXPECT_EQ(compute(), 1);
+        }
 - id: T637
   title: Marked test passes whether or not it fails
   scope: test
@@ -224,6 +991,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_xfail.py:4
+    witness_type: "paired_slice"
+    witness_value: "compute() == 1"
     files:
       test_xfail.py: |
         import pytest
@@ -264,6 +1034,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_zip.py:5
+    witness_type: "paired_slice"
+    witness_value: "got == want"
     files:
       prod.py: |
         def collect(x):
@@ -287,61 +1060,3 @@ rules:
             items = collect(1)
             for got, want in zip(items, [1, 2], strict=True):
                 assert got == want
-- id: T639
-  title: Checks hold for an empty result
-  scope: test
-  about: checks
-  severity: low
-  claim: admits
-  select:
-    from: test.operations
-    as: op
-    where:
-      all:
-      - fact: [production, op]
-      - call: [test.closed_checks, test]
-      - exists:
-          from: op.results
-          as: res
-          where:
-            all:
-            - not:
-                call: [test.reached, test, res]
-            - exists:
-                from: test.checks
-                as: item
-                where:
-                  all:
-                  - any:
-                    - all:
-                      - fact: [universal, item]
-                      - fact: [contains, item.slice.values, res]
-                    - exists:
-                        from: test.loops
-                        as: loop
-                        where:
-                          all:
-                          - fact: [contains, loop.checks, item]
-                          - call: [value.depends_on, loop.element, res]
-                  - call: [check.reachable, test, item]
-            - every:
-                from: test.checks
-                as: item
-                where:
-                  any:
-                  - all:
-                    - not:
-                        fact: [contains, item.slice.values, res]
-                    - not:
-                        call: [value.depends_on, item.subject, res]
-                  - fact: [universal, item]
-                  - exists:
-                      from: test.loops
-                      as: loop
-                      where:
-                        all:
-                        - fact: [contains, loop.checks, item]
-                        - call: [value.depends_on, loop.element, res]
-  witness: effect_trace
-  risk: Every modeled check on this production result runs only inside an iteration or universal quantifier over it, so an empty result still passes.
-  advice: Assert the expected size or at least one expected element before iterating.

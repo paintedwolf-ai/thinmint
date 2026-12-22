@@ -21,7 +21,7 @@ predicates:
       from: group.checks
       as: check
       where:
-        fact: [ordering, check]
+        call: [check.ordering, check]
 - name: observation.separate_output
   params: [{group: Observation}]
   where:
@@ -65,5 +65,5 @@ predicates:
         where:
           all:
           - not:
-              fact: [inert, check]
+              fact: [check_operator, check, inert]
           - call: [check.reachable, test, check]

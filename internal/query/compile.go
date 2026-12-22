@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -49,6 +50,46 @@ func (s *syntax) str() string {
 		s.fail("expected nonempty string")
 	}
 	return v
+}
+func (s *syntax) flag() bool {
+	v, ok := s.scalar.(bool)
+	if !ok {
+		s.fail("expected boolean")
+	}
+	return v
+}
+
+func validateAdviceTemplate(s *syntax, tmpl, witness string) {
+	for i := 0; i < len(tmpl); i++ {
+		switch tmpl[i] {
+		case '{':
+			end := strings.IndexByte(tmpl[i+1:], '}')
+			if end < 0 {
+				s.fail("unclosed advice placeholder")
+			}
+			field := tmpl[i+1 : i+1+end]
+			if field == "" {
+				s.fail("empty advice placeholder")
+			}
+			switch field {
+			case "evidence", "span", "call", "cause":
+				// Available on all witness kinds.
+			case "second_site":
+				if witness != "source_span" {
+					s.fail("placeholder {%s} is not available for witness %s", field, witness)
+				}
+			case "witness", "check_kind":
+				if witness == "source_span" {
+					s.fail("placeholder {%s} is not available for witness %s", field, witness)
+				}
+			default:
+				s.fail("unknown advice placeholder {%s}", field)
+			}
+			i += end + 1
+		case '}':
+			s.fail("unexpected '}' in advice template")
+		}
+	}
 }
 func (s *syntax) single() (string, *syntax) {
 	if len(s.object) != 1 {
@@ -192,7 +233,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim risk advice select witness examples")
+		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -204,11 +245,36 @@ func (c *compiler) define(s *syntax, kind string) {
 		if claim != "cannot_fail" && claim != "admits" {
 			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
 		}
+		gate := false
+		if gs := s.object["gate"]; gs != nil {
+			gate = gs.flag()
+			if gate && claim != "cannot_fail" {
+				gs.fail("gate: true is only allowed on cannot_fail rules (%s has claim %s)", name, claim)
+			}
+		}
 		witness := s.get("witness").str()
 		if claim == "admits" && witness == "source_span" {
 			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: s.get("advice").str(), Witness: witness}
+		adviceNode := s.get("advice")
+		advice := adviceNode.str()
+		validateAdviceTemplate(adviceNode, advice, witness)
+		var variants map[string]string
+		if vs := s.object["advice_variants"]; vs != nil {
+			if vs.object == nil || len(vs.object) == 0 {
+				vs.fail("advice_variants must be a nonempty mapping")
+			}
+			variants = make(map[string]string, len(vs.object))
+			for _, k := range slices.Sorted(maps.Keys(vs.object)) {
+				if strings.TrimSpace(k) == "" {
+					vs.object[k].fail("advice_variants key must be nonempty")
+				}
+				v := vs.object[k].str()
+				validateAdviceTemplate(vs.object[k], v, witness)
+				variants[k] = v
+			}
+		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
 		if ab := s.object["about"]; ab != nil {
 			r.About = ab.str()
 			if !slices.Contains(validAboutScopes, r.About) {
@@ -236,21 +302,9 @@ func (c *compiler) define(s *syntax, kind string) {
 					item.get("expect").fail("example expect must be match, clear, or unknown")
 				}
 				if beforeNode := item.object["before"]; beforeNode != nil {
-					if len(beforeNode.object) == 0 {
-						beforeNode.fail("example before must be a non-empty map")
-					}
-					ex.Before = map[string]string{}
-					for fpath, bodyNode := range beforeNode.object {
-						ex.Before[fpath] = bodyNode.str()
-					}
+					ex.Before = compileExampleFiles(beforeNode, "before")
 				}
-				filesNode := item.get("files")
-				if len(filesNode.object) == 0 {
-					filesNode.fail("example files must be a non-empty map")
-				}
-				for fpath, bodyNode := range filesNode.object {
-					ex.Files[fpath] = bodyNode.str()
-				}
+				ex.Files = compileExampleFiles(item.get("files"), "files")
 				if tgt := item.object["target"]; tgt != nil {
 					ex.Target = tgt.str()
 				}
@@ -508,4 +562,28 @@ func (c *compiler) checkDAG() {
 	for _, r := range c.plan.Rules {
 		c.attempt(r.ID, func() { measure(c.plan.rules[r.ID]) })
 	}
+}
+
+// NormalizeExamplePath canonicalizes an inline example file path identically
+// across YAML and JSON rule bundles.
+func NormalizeExamplePath(raw string) string {
+	return path.Clean(strings.ReplaceAll(raw, "\\", "/"))
+}
+
+func compileExampleFiles(node *syntax, fieldName string) map[string]string {
+	if len(node.object) == 0 {
+		node.fail("example %s must be a non-empty map", fieldName)
+	}
+	out := make(map[string]string, len(node.object))
+	orig := make(map[string]string, len(node.object))
+	for _, rawPath := range slices.Sorted(maps.Keys(node.object)) {
+		bodyNode := node.object[rawPath]
+		norm := NormalizeExamplePath(rawPath)
+		if prev, dup := orig[norm]; dup {
+			bodyNode.fail("example %s has colliding normalized path %q (from %q and %q)", fieldName, norm, prev, rawPath)
+		}
+		orig[norm] = rawPath
+		out[norm] = bodyNode.str()
+	}
+	return out
 }

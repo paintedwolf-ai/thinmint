@@ -1,103 +1,184 @@
 package graph
 
-import (
-	"slices"
-	"strings"
+import "strings"
+
+type catchScope uint8
+
+const (
+	catchNarrow    catchScope = iota // narrow, framework-specific, or unresolved handler -> unknown
+	catchAssertion                   // proven language-standard assertion handler (Python builtin AssertionError, unshadowed JVM Error/AssertionError)
+	catchException                   // proven standard Exception handler (catches assertions and proven Exception throws, not non-Exception roots or unresolved throws)
+	catchAll                         // guaranteed language root catch-all (catches every throwable value)
 )
 
-func (s source) inspectCatch(c *node) (param string, broad bool) {
-	if s.adapter.catchClause != nil {
-		return s.adapter.catchClause(s, c)
+type throwKind uint8
+
+const (
+	throwUnknown   throwKind = iota // explicit throw whose compatibility with non-root handlers is unproven
+	throwException                  // explicit throw proven to be a standard Exception subclass
+	throwAssertion                  // assertion-synthesized throw
+	throwRethrow                    // bare rethrow of the enclosing handler's active exception
+)
+
+func catchScopeVariant(s catchScope) string {
+	switch s {
+	case catchAll:
+		return "all"
+	case catchException:
+		return "exception"
+	case catchAssertion:
+		return "assertion"
+	default:
+		return "unknown"
+	}
+}
+
+func (b *builder) inspectCatch(c *node) (param string, scope catchScope) {
+	if b.adapter.catchClause != nil {
+		return b.adapter.catchClause(b, c)
 	}
 	if p := field(c, "parameter"); p != nil {
-		param = s.text(p)
+		param = b.text(p)
 	}
-	return param, true
+	return param, catchAll
 }
 
-func catchBaseName(raw string) string {
+func cleanCatchType(raw string) string {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "global::")
-	s = strings.TrimPrefix(s, "::")
-	s = strings.TrimPrefix(s, "\\")
 	s = strings.TrimSuffix(s, "?")
 	s = strings.TrimSpace(strings.TrimRight(s, "&*"))
-	if i := strings.LastIndexAny(s, ".\\:"); i >= 0 {
-		s = s[i+1:]
-	}
-	return strings.TrimSpace(s)
+	return s
 }
 
-func pythonCatchClause(s source, c *node) (string, bool) {
+func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
+	if expr == nil {
+		return false
+	}
+	typeNode := expr
+	if kind(expr) == "call" {
+		typeNode = field(expr, "function")
+	}
+	builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(typeNode)
+	if !ok {
+		return false
+	}
+	if builtin == "Exception" {
+		return true
+	}
+	return isKnownNarrowPythonBuiltin(builtin) && builtin != "SystemExit" && builtin != "KeyboardInterrupt" && builtin != "GeneratorExit"
+}
+
+func pythonCatchClause(b *builder, c *node) (string, catchScope) {
 	if c.NamedChildCount() <= 1 {
-		return "", true
+		return "", catchAll
 	}
 	first := c.NamedChild(0)
 	var param string
 	typeNode := first
 	if kind(first) == "as_pattern" && first.NamedChildCount() >= 2 {
 		typeNode = first.NamedChild(0)
-		param = s.text(first.NamedChild(1))
+		param = b.text(first.NamedChild(1))
 	}
-	isBroad := func(n *node) bool {
-		return slices.Contains([]string{"AssertionError", "Exception", "BaseException"}, strings.TrimSpace(s.text(n)))
+	classify := func(n *node) catchScope {
+		builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(n)
+		if !ok {
+			return catchNarrow
+		}
+		switch builtin {
+		case "BaseException":
+			return catchAll
+		case "Exception":
+			return catchException
+		case "AssertionError":
+			return catchAssertion
+		}
+		return catchNarrow
 	}
 	if kind(typeNode) == "tuple" {
+		best := catchNarrow
 		for _, item := range children(typeNode) {
-			if isBroad(item) {
-				return param, true
+			if sc := classify(item); sc > best {
+				best = sc
 			}
 		}
-		return param, false
+		return param, best
 	}
-	return param, isBroad(typeNode)
+	return param, classify(typeNode)
 }
 
-func javaCatchClause(s source, c *node) (string, bool) {
+func jvmCatchTypeScope(resolved string) catchScope {
+	switch resolved {
+	case "Throwable", "java.lang.Throwable", "kotlin.Throwable":
+		return catchAll
+	case "Error", "java.lang.Error", "kotlin.Error",
+		"AssertionError", "java.lang.AssertionError", "kotlin.AssertionError":
+		return catchAssertion
+	}
+	return catchNarrow
+}
+
+func javaCatchClause(b *builder, c *node) (string, catchScope) {
 	var param string
 	for _, ch := range children(c) {
 		if kind(ch) != "catch_formal_parameter" {
 			continue
 		}
 		if name := field(ch, "name"); name != nil {
-			param = s.text(name)
+			param = b.text(name)
 		}
+		best := catchNarrow
 		for _, sub := range children(ch) {
 			if kind(sub) != "catch_type" {
 				continue
 			}
-			for _, typ := range children(sub) {
-				switch catchBaseName(s.text(typ)) {
-				case "Throwable", "Error", "AssertionError", "AssertionFailedError", "ComparisonFailure":
-					return param, true
+			for _, typNode := range children(sub) {
+				typ := cleanCatchType(b.text(typNode))
+				if !strings.Contains(typ, ".") && b.javaImports != nil {
+					if b.javaImports.localTypes[typ] {
+						continue
+					}
+					if fqn, ok := b.javaImports.types[typ]; ok {
+						typ = fqn
+					}
+				}
+				if sc := jvmCatchTypeScope(typ); sc > best {
+					best = sc
 				}
 			}
 		}
-		return param, false
+		return param, best
 	}
-	return param, false
+	return param, catchNarrow
 }
 
-func kotlinCatchClause(s source, c *node) (string, bool) {
+func kotlinCatchClause(b *builder, c *node) (string, catchScope) {
 	var param string
-	broad := false
+	best := catchNarrow
 	for _, ch := range children(c) {
 		switch kind(ch) {
 		case "identifier":
 			if param == "" {
-				param = s.text(ch)
+				param = b.text(ch)
 			}
 		case "type", "user_type", "nullable_type":
-			switch catchBaseName(s.text(ch)) {
-			case "Throwable", "Error", "AssertionError", "AssertionFailedError", "ComparisonFailure":
-				broad = true
+			typ := cleanCatchType(b.text(ch))
+			if !strings.Contains(typ, ".") && b.kotlinImports != nil {
+				if b.kotlinImports.localTypes[typ] {
+					continue
+				}
+				if ki, ok := b.kotlinImports.imports[typ]; ok && ki.owner != "" && ki.member != "" {
+					typ = ki.owner + "." + ki.member
+				}
+			}
+			if sc := jvmCatchTypeScope(typ); sc > best {
+				best = sc
 			}
 		}
 	}
-	return param, broad
+	return param, best
 }
 
-func csharpCatchClause(s source, c *node) (string, bool) {
+func csharpCatchClause(b *builder, c *node) (string, catchScope) {
 	var decl *node
 	hasFilter := false
 	for _, ch := range children(c) {
@@ -109,108 +190,134 @@ func csharpCatchClause(s source, c *node) (string, bool) {
 		}
 	}
 	if decl == nil {
-		return "", !hasFilter
+		if hasFilter {
+			return "", catchNarrow
+		}
+		return "", catchAll
 	}
 	var param string
 	if name := field(decl, "name"); name != nil {
-		param = s.text(name)
+		param = b.text(name)
 	}
 	if hasFilter {
-		return param, false
+		return param, catchNarrow
 	}
-	switch catchBaseName(s.text(field(decl, "type"))) {
-	case "Exception", "SystemException", "AssertionException", "AssertFailedException", "XunitException", "ShouldAssertException":
-		return param, true
+	raw := cleanCatchType(b.text(field(decl, "type")))
+	if raw == "global::System.Exception" {
+		return param, catchAll
 	}
-	return param, false
+	imp := b.csharpImports
+	if raw == "System.Exception" {
+		if imp != nil {
+			if _, aliased := imp.aliases["System"]; aliased || imp.localTypes["System"] {
+				return param, catchNarrow
+			}
+		}
+		return param, catchAll
+	}
+	if raw == "Exception" && imp != nil {
+		if alias, ok := imp.aliases["Exception"]; ok {
+			if strings.TrimPrefix(alias, "global::") == "System.Exception" {
+				return param, catchAll
+			}
+			return param, catchNarrow
+		}
+		if imp.localTypes["Exception"] {
+			return param, catchNarrow
+		}
+		if imp.hasNamespace("System") {
+			return param, catchAll
+		}
+	}
+	return param, catchNarrow
 }
 
-func rubyCatchClause(s source, c *node) (string, bool) {
+func rubyCatchClause(b *builder, c *node) (string, catchScope) {
 	var param string
 	if v := field(c, "variable"); v != nil && v.NamedChildCount() > 0 {
-		param = s.text(v.NamedChild(0))
+		param = b.text(v.NamedChild(0))
 	}
 	excs := field(c, "exceptions")
 	if excs == nil {
 		// Bare rescue catches StandardError, not Minitest::Assertion or RSpec::Expectations::ExpectationNotMetError.
-		return param, false
+		return param, catchNarrow
 	}
 	for _, item := range children(excs) {
-		switch catchBaseName(s.text(item)) {
-		case "Exception", "Assertion", "ExpectationNotMetError":
-			return param, true
+		if cleanCatchType(b.text(item)) == "::Exception" {
+			return param, catchAll
 		}
 	}
-	return param, false
+	return param, catchNarrow
 }
 
-func phpCatchClause(s source, c *node) (string, bool) {
+func phpCatchClause(b *builder, c *node) (string, catchScope) {
 	var param string
 	if name := field(c, "name"); name != nil {
-		param = s.text(name)
+		param = b.text(name)
 	}
 	typeList := field(c, "type")
 	if typeList == nil {
-		return param, false
+		return param, catchNarrow
 	}
+	imp := b.phpImports
 	for _, item := range children(typeList) {
-		switch catchBaseName(s.text(item)) {
-		case "Throwable", "Error", "Exception", "AssertionError", "AssertionFailedError", "ExpectationFailedException":
-			return param, true
+		raw := cleanCatchType(b.text(item))
+		if raw == `\Throwable` {
+			return param, catchAll
+		}
+		if raw == "Throwable" && imp != nil {
+			if fqn, ok := imp.types["Throwable"]; ok {
+				if strings.TrimPrefix(fqn, `\`) == "Throwable" {
+					return param, catchAll
+				}
+				continue
+			}
+			if imp.ns == "" && !imp.localTypes["Throwable"] {
+				return param, catchAll
+			}
 		}
 	}
-	return param, false
+	return param, catchNarrow
 }
 
-func swiftCatchClause(s source, c *node) (string, bool) {
+func swiftCatchClause(b *builder, c *node) (string, catchScope) {
 	for _, ch := range children(c) {
 		if kind(ch) == "where_clause" {
-			return "", false
+			return "", catchNarrow
 		}
 	}
 	errPat := field(c, "error")
 	if errPat == nil {
-		return "", true
+		return "", catchAll
 	}
-	txt := strings.TrimSpace(s.text(errPat))
+	txt := strings.TrimSpace(b.text(errPat))
 	if txt == "_" {
-		return "", true
+		return "", catchAll
 	}
 	if name, ok := strings.CutPrefix(txt, "let "); ok {
 		name = strings.TrimSpace(name)
 		if !strings.ContainsAny(name, ".(: ") {
-			return name, true
+			return name, catchAll
 		}
 	}
 	if !strings.ContainsAny(txt, ".(: ") {
-		return txt, true
+		return txt, catchAll
 	}
-	return "", false
+	return "", catchNarrow
 }
 
-func cppCatchClause(s source, c *node) (string, bool) {
+func cppCatchClause(b *builder, c *node) (string, catchScope) {
 	params := field(c, "parameters")
 	if params == nil {
-		return "", false
+		return "", catchNarrow
 	}
-	if strings.TrimSpace(strings.Trim(strings.TrimSpace(s.text(params)), "()")) == "..." {
-		return "", true
+	if strings.TrimSpace(strings.Trim(strings.TrimSpace(b.text(params)), "()")) == "..." {
+		return "", catchAll
 	}
 	for _, ch := range children(params) {
-		switch kind(ch) {
-		case "variadic_parameter_declaration":
-			return "", true
-		case "parameter_declaration":
-			var param string
-			if decl := field(ch, "declarator"); decl != nil {
-				if id := cppDeclaratorIdent(decl); id != nil {
-					param = s.text(id)
-				}
-			}
-			if catchBaseName(s.text(field(ch, "type"))) == "exception" {
-				return param, true
-			}
+		if kind(ch) == "variadic_parameter_declaration" {
+			return "", catchAll
 		}
 	}
-	return "", false
+	return "", catchNarrow
 }

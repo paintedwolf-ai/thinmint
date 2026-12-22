@@ -67,15 +67,24 @@ var bindings = []string{Import, Global, Qualifier, Receiver, Handle, Member, Mac
 
 var registrations = []string{"test", "suite", "rows", "skip"}
 
+// Failure modes declare what a failing check does at runtime under default
+// framework behavior (never assuming optional flags like throw_on_failure).
+const (
+	FailureThrow  = "throw"
+	FailureRecord = "record"
+)
+
+var failureModes = []string{FailureThrow, FailureRecord}
+
 type Entry struct {
-	Effect, Kind, Variant string
+	Effect, Kind, Variant, FailureMode string
 	// Roles holds the role at each argument position, empty when ignored.
 	// Rest takes every argument in order.
 	Roles []string
 	Rest  bool
 	// Literal is a fixed expected operand, null or undefined.
-	Literal                                                string
-	Negate, Fatal, Bare, Callable, Positional, AutoMembers bool
+	Literal                                          string
+	Negate, Fatal, Callable, Positional, AutoMembers bool
 	// Short says what fewer arguments than roles produce: condition or unknown.
 	Short string
 	// Context is the effect when the name opens a block, such as a with-statement.
@@ -99,12 +108,13 @@ type Binding struct {
 }
 
 type Table struct {
-	Framework string
-	Surfaces  []string
-	Bindings  []Binding
-	Names     map[string]Entry
-	Unlisted  *Entry
-	Source    string
+	Framework   string
+	FailureMode string
+	Surfaces    []string
+	Bindings    []Binding
+	Names       map[string]Entry
+	Unlisted    *Entry
+	Source      string
 }
 
 // Lookup returns the entry a name has under this table. Unlisted names fall
@@ -449,6 +459,12 @@ func table(doc *docload.Node) (*Table, error) {
 	if t.Framework, err = f.text("framework", true); err != nil {
 		return nil, err
 	}
+	if t.FailureMode, err = f.text("failure_mode", false); err != nil {
+		return nil, err
+	}
+	if err := oneOf(doc, "failure_mode", t.FailureMode, failureModes); err != nil {
+		return nil, err
+	}
 	if t.Surfaces, err = f.list("surfaces"); err != nil {
 		return nil, err
 	}
@@ -466,11 +482,17 @@ func table(doc *docload.Node) (*Table, error) {
 		}
 		t.Bindings = append(t.Bindings, b)
 	}
+	applyDefaultMode := func(e *Entry) {
+		if e.FailureMode == "" && t.FailureMode != "" && (e.Effect == Check || e.Effect == Interaction || e.Effect == Failure) {
+			e.FailureMode = t.FailureMode
+		}
+	}
 	if u, ok := f.get("unlisted"); ok {
 		e, err := entry(u)
 		if err != nil {
 			return nil, err
 		}
+		applyDefaultMode(&e)
 		t.Unlisted = &e
 	}
 	if names, ok := f.get("names"); ok {
@@ -483,6 +505,7 @@ func table(doc *docload.Node) (*Table, error) {
 			if err != nil {
 				return nil, err
 			}
+			applyDefaultMode(&e)
 			t.Names[k] = e
 		}
 	}
@@ -557,12 +580,12 @@ func entry(doc *docload.Node) (Entry, error) {
 	if err := oneOf(doc, "effect", e.Effect, effects); err != nil {
 		return e, err
 	}
-	for key, dst := range map[string]*string{"kind": &e.Kind, "variant": &e.Variant, "literal": &e.Literal, "short": &e.Short, "context": &e.Context, "registration": &e.Registration} {
+	for key, dst := range map[string]*string{"kind": &e.Kind, "variant": &e.Variant, "literal": &e.Literal, "short": &e.Short, "context": &e.Context, "registration": &e.Registration, "failure_mode": &e.FailureMode} {
 		if *dst, err = f.text(key, false); err != nil {
 			return e, err
 		}
 	}
-	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "bare": &e.Bare, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
+	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}
@@ -608,6 +631,9 @@ func entry(doc *docload.Node) (Entry, error) {
 		return e, err
 	}
 	if err := oneOf(doc, "registration", e.Registration, registrations); err != nil {
+		return e, err
+	}
+	if err := oneOf(doc, "failure_mode", e.FailureMode, failureModes); err != nil {
 		return e, err
 	}
 	switch e.Effect {

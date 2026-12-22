@@ -341,3 +341,145 @@ class ItemsTest {
 		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
 	}
 }
+
+func TestAcceptsSequenceNegationAndOpaqueProducer(t *testing.T) {
+	reg := Registry()
+	negRuleYAML := `schema: thinmint.rules/v1
+rules:
+- id: NegSeq01
+  title: Negated accepts_sequence test
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.results
+    as: item
+    where:
+      not:
+        fact: [accepts_sequence, test, item]
+  witness: source_span
+  risk: test
+  advice: test
+`
+	plan, err := query.Compile([]query.Source{{Name: "negseq.yaml", Data: []byte(negRuleYAML)}}, reg)
+	if err != nil {
+		t.Fatalf("compile negated rule: %v", err)
+	}
+
+	evalCase := func(t *testing.T, files map[string]string, targetName string) (direct query.Truth, negated query.Truth, witness answer) {
+		t.Helper()
+		idx := &graph.Index{}
+		tracked := map[string]bool{}
+		var testPath string
+		for p, body := range files {
+			tracked[p] = true
+			if err := idx.Add(p, []byte(body)); err != nil {
+				t.Fatalf("idx.Add(%s): %v", p, err)
+			}
+			if graph.TestFile(p) {
+				testPath = p
+			}
+		}
+		tests := idx.Lowerer(tracked)(testPath)
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		a := newArena()
+		a.domains = fileDomains(tests)
+		a.tracked = tracked
+		root := a.wrap(tests[0])
+		var targetNode *node
+		var targetVal *graph.Value
+		results, _ := root.Fields["results"].([]*node)
+		for _, rn := range results {
+			v, ok := rn.Data.(*graph.Value)
+			if ok && v.Kind == "call" && v.Name == targetName {
+				targetNode = rn
+				targetVal = v
+				break
+			}
+		}
+		if targetNode == nil {
+			t.Fatalf("target call result %q not found in test.results", targetName)
+		}
+		witness, direct = sequenceReplacement(tests[0], targetVal)
+		tr, err := plan.TraceRule("NegSeq01", "test", fields{"test": root}, a.fact)
+		if err != nil {
+			t.Fatalf("TraceRule: %v", err)
+		}
+		foundBinding := false
+		for _, tb := range tr.Bindings {
+			if tb.Subject != nil && tb.Subject.ID == targetNode.ID {
+				negated = tb.Truth
+				foundBinding = true
+				break
+			}
+		}
+		if !foundBinding {
+			t.Fatalf("binding %s (%s) not found in NegSeq01 trace", targetNode.ID, targetName)
+		}
+		return direct, negated, witness
+	}
+
+	t.Run("resolved_sequence_length_only_is_true_negated_false", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_len():\n    r = process([1, 2])\n    assert len(r) == 2\n",
+		}, "process")
+		if direct != query.True || negated != query.False || wit.Raw != "[1,1]" {
+			t.Fatalf("want direct=true negated=false witness=[1,1], got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+
+	t.Run("resolved_sequence_modeled_rejection_is_false_negated_true", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_member():\n    r = process([1, 2])\n    assert 2 in r\n",
+		}, "process")
+		if direct != query.False || negated != query.True || wit.Raw != "" {
+			t.Fatalf("want direct=false negated=true empty witness, got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+
+	t.Run("resolved_sequence_unlowered_check_stays_unknown_under_negation", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"prod.py":      "def process(xs):\n    return xs\n",
+			"test_case.py": "from prod import process\ndef test_eq():\n    r = process([1, 2])\n    assert r == [1, 2]\n",
+		}, "process")
+		if direct != query.Unknown || negated != query.Unknown || wit.Raw != "" {
+			t.Fatalf("want direct=unknown negated=unknown empty witness, got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+
+	// Hold the check (len(r) == 2) and list argument ([1, 2]) identical,
+	// varying only the producer: opaque vs two-character string must stay unknown
+	// and never emit a repeated-list witness.
+	t.Run("opaque_producer_same_len_check_stays_unknown", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"test_case.py": "def test_len():\n    r = opaque([1, 2])\n    assert len(r) == 2\n",
+		}, "opaque")
+		if direct != query.Unknown || negated != query.Unknown || wit.Raw != "" {
+			t.Fatalf("opaque producer taking [1,2] with len(r)==2 must stay unknown, got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+
+	t.Run("two_char_string_producer_same_len_check_stays_unknown", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"prod.py":      "def render(xs):\n    return \"ab\"\n",
+			"test_case.py": "from prod import render\ndef test_len():\n    r = render([1, 2])\n    assert len(r) == 2\n",
+		}, "render")
+		if direct != query.Unknown || negated != query.Unknown || wit.Raw != "" {
+			t.Fatalf("two-char string producer taking [1,2] with len(r)==2 must stay unknown, got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+
+	t.Run("two_key_dict_producer_same_len_check_stays_unknown", func(t *testing.T) {
+		direct, negated, wit := evalCase(t, map[string]string{
+			"prod.py":      "def index(xs):\n    return {\"a\": 1, \"b\": 2}\n",
+			"test_case.py": "from prod import index\ndef test_len():\n    r = index([1, 2])\n    assert len(r) == 2\n",
+		}, "index")
+		if direct != query.Unknown || negated != query.Unknown || wit.Raw != "" {
+			t.Fatalf("two-key dict producer taking [1,2] with len(r)==2 must withhold list witness, got direct=%s negated=%s witness=%+v", direct, negated, wit)
+		}
+	})
+}

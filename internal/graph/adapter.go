@@ -2,7 +2,6 @@ package graph
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,29 +20,8 @@ type SurfaceInfo struct {
 	Capabilities     map[string]CapabilityStatus
 }
 
-// adapter encapsulates all language-specific structure for one surface:
-// grammar, file rules, node vocabulary, import resolution, declaration shapes,
-// and binding evidence for framework tables. Adapters never assign severity,
-// name rules, or emit findings.
-type adapter struct {
-	// Required identity and parsing capabilities.
-	name             string
-	displayName      string
-	extensions       []string
-	testFile         func(path, stem string) bool
-	grammar          func() unsafe.Pointer
-	defaultFramework string
-	capabilities     map[string]CapabilityStatus
-
-	// Required structural hooks.
-	params     func(s source, n *node) []string
-	function   func(s source, n *node) (name string, body *node, test bool)
-	imports    func(s source, root *node) map[string]string
-	resolveDef func(p *program, caller *unit, name string) *unit
-	sizeOf     func(v *Value) *Value
-	messageOf  func(v, source *Value) bool
-
-	// Semantic properties with safe zero defaults.
+// adapterFlags groups boolean semantic properties of a language surface.
+type adapterFlags struct {
 	packageScoped       bool // top-level loss reaches sibling files in the same package
 	localImportsOnly    bool // imports are package paths rather than file-relative bindings
 	inlineTests         bool // test declarations live in production files
@@ -57,11 +35,11 @@ type adapter struct {
 	skipDirectCall      bool // skip receiver/global/member table dispatch in source.call
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
-	receiverMethods     bool // resolves methods on locally constructed project receivers
-	expectedFailures    bool // lowers root failure types into broad expected-failure checks
-	settlement          bool // models detached execution and unsettled checks
+	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
+}
 
-	// Optional module and discovery hooks.
+// moduleHooks groups optional module indexing, discovery, and test-scoping hooks.
+type moduleHooks struct {
 	frameworkLabels func(s source, root *node, add func(string))
 	ignoreLoss      func(n *node) bool
 	indexModule     func(idx *Index, s source, root *node, m *module)
@@ -77,8 +55,10 @@ type adapter struct {
 	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
 	implicitReturn  func(b *builder, n, body *node) *node
 	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
+}
 
-	// Optional statement and expression lowering hooks.
+// loweringHooks groups optional statement and expression lowering hooks.
+type loweringHooks struct {
 	tableLoop                  func(b *builder, n *node, u *unit, setup []event) bool
 	capturedFailure            func(b *builder, n *node) (event, bool)
 	lowerIfGuard               func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool
@@ -90,7 +70,7 @@ type adapter struct {
 	lowerBlock                 func(b *builder, u *unit, n *node, depth int) ([]event, bool)
 	closureCapture             func(b *builder, fn *node, outer captureScope) captureScope
 	lowerCall                  func(b *builder, u *unit, n *node, add func(event)) bool
-	catchClause                func(s source, n *node) (param string, broad bool)
+	catchClause                func(b *builder, n *node) (param string, scope catchScope)
 	mockAssignment             func(b *builder, left, right, fn *node, args []*node, at Span) (event, bool)
 	mockCall                   func(b *builder, n, fn *node) (event, bool)
 	isPatternLiteral           func(n *node) bool
@@ -100,6 +80,8 @@ type adapter struct {
 	binaryPath                 func(s source, n *node, d int) (term, bool)
 	sliceExpr                  func(s source, n *node, d int) (term, bool)
 	normalizeCall              func(s source, n, fn *node, t *term, d int)
+	normalizeMember            func(s source, n *node, t *term)
+	stdType                    func(s source, n *node, raw string) StdKind
 	predicateCall              func(s source, n *node, v term, neg bool) (event, bool)
 	textBoundary               func(v term, neg bool) (event, bool)
 	projectedType              func(s source, x, y *node, negative bool) (event, bool)
@@ -108,18 +90,49 @@ type adapter struct {
 	shadowedQuantifier         func(f *frame, name string) bool
 	membershipProbe            func(s source, body *node, arg string) *probe
 	conditionalExpr            func(s source, body *node) (cond, yes, no, expr *node)
+}
 
-	// Optional frame and value resolution hooks.
+// valueSemanticsHooks groups optional frame and value-resolution hooks.
+type valueSemanticsHooks struct {
 	callTarget            func(f *frame, v *Value) *unit
 	globalKey             func(p *program, u *unit, name string) string
 	isReversible          func(v *Value) bool
 	onCallValue           func(f *frame, v *Value, x term)
 	onCallOp              func(f *frame, v *Value, o *Operation)
+	classifyValue         func(f *frame, v *Value, x term)
+	isBuiltinShadowed     func(f *frame, name string) bool
+	validSizeReceiver     func(v, target *Value) bool
 	isTextView            func(f *frame, v *Value) bool
 	validateCheck         func(f *frame, e event) (reason string, invalid bool)
 	collectionCardinality func(v *Value) (cardinality, bool)
 	callCardinality       func(v *Value) (cardinality, bool)
-	nullableLookup        func(v *Value) bool
+}
+
+// adapter encapsulates all language-specific structure for one surface:
+// grammar, file rules, node vocabulary, import resolution, declaration shapes,
+// and binding evidence for framework tables. Adapters never assign severity,
+// name rules, or emit findings.
+type adapter struct {
+	// Required identity and parsing capabilities.
+	name             string
+	displayName      string
+	extensions       []string
+	testFile         func(path, stem string) bool
+	grammar          func() unsafe.Pointer
+	defaultFramework string
+
+	// Required structural hooks.
+	params     func(s source, n *node) []string
+	function   func(s source, n *node) (name string, body *node, test bool)
+	imports    func(s source, root *node) map[string]string
+	resolveDef func(p *program, caller *unit, name string) *unit
+	sizeOf     func(v *Value) *Value
+	messageOf  func(v, source *Value) bool
+
+	adapterFlags
+	moduleHooks
+	loweringHooks
+	valueSemanticsHooks
 }
 
 var (
@@ -197,26 +210,6 @@ func validateAdapter(a *adapter) error {
 	if a.messageOf == nil {
 		return missing("messageOf")
 	}
-	if a.capabilities == nil {
-		return missing("capabilities")
-	}
-	for _, cap := range adapterCapabilities {
-		st, ok := a.capabilities[cap.ID]
-		if !ok {
-			return fmt.Errorf("adapter %q: missing capability status for %q", surface, cap.ID)
-		}
-		if !st.Supported && strings.TrimSpace(st.Reason) == "" {
-			return fmt.Errorf("adapter %q: unsupported capability %q has empty reason", surface, cap.ID)
-		}
-		if st.Supported && strings.TrimSpace(st.Reason) != "" {
-			return fmt.Errorf("adapter %q: supported capability %q must not carry an unsupported reason", surface, cap.ID)
-		}
-	}
-	for id := range a.capabilities {
-		if !knownAdapterCapability(id) {
-			return fmt.Errorf("adapter %q: unknown capability %q", surface, id)
-		}
-	}
 	return nil
 }
 
@@ -255,23 +248,20 @@ func Surfaces() []SurfaceInfo {
 }
 
 // SurfacesWith returns read-only metadata for every registered language surface
-// with convention capabilities derived from adapters and conventions.
+// with capabilities derived directly from running the conformance suite.
 func SurfacesWith(conventions *fw.Set) []SurfaceInfo {
 	if conventions == nil {
 		conventions = fw.Builtin()
 	}
+	bySurface := conformanceCapabilities(conventions)
 	out := make([]SurfaceInfo, 0, len(adapterOrder))
 	for _, a := range adapterOrder {
-		caps := maps.Clone(a.capabilities)
-		for k, v := range deriveCapabilities(a, conventions) {
-			caps[k] = v
-		}
 		out = append(out, SurfaceInfo{
 			Name:             a.name,
 			DisplayName:      a.displayName,
 			Extensions:       slices.Clone(a.extensions),
 			DefaultFramework: a.defaultFramework,
-			Capabilities:     caps,
+			Capabilities:     cloneSurfaceCapabilities(bySurface[a.name]),
 		})
 	}
 	return out

@@ -5,18 +5,6 @@ import (
 	"testing"
 )
 
-func circularPairs() []rulePair {
-	const rust = `const IDS:[i32;2]=[2,3];
-fn selected(n:i32)->bool{IDS.contains(&n)}
-#[test] fn marks(){for key in `
-	const end = ` {assert!(selected(key));}}`
-	const py = "def test_items():\n    source=[2,3]\n    expected=[2,3]\n    for key in source:\n        assert key in "
-	return []rulePair{
-		{"T660", "items.rs", "", rust + "IDS" + end, rust + "[2,3]" + end},
-		{"T661", "test_items.py", "", py + "source\n", py + "expected\n"},
-	}
-}
-
 // Two registries have identical contents. Only declaration identity, the
 // specific lookup argument and the polarity of the other checks matter.
 func TestMembershipEvidenceAndIndependentControls(t *testing.T) {

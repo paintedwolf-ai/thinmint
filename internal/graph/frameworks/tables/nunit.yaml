@@ -1,6 +1,7 @@
 # NUnit attributes, classic assertions and constraint model (NUnit.Framework).
 # Classic Assert.AreEqual takes expected before actual; Assert.That takes actual before constraint.
 framework: nunit
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: NUnit.Framework

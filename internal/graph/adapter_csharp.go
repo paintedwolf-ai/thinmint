@@ -27,26 +27,6 @@ func csharpAdapter() *adapter {
 		},
 		grammar:          csharp.Language,
 		defaultFramework: "xunit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-		unwrapCast:      true,
-		skipDirectCall:  true,
-		receiverMethods: true,
-
-		indexModule: func(_ *Index, s source, root *node, m *module) {
-			imp := s.buildCSharpImports(root)
-			m.pkg = imp.namespace
-			m.typeImports = imp.aliases
-		},
-
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
 			if p == nil {
@@ -62,7 +42,6 @@ func csharpAdapter() *adapter {
 			}
 			return args
 		},
-
 		function: func(s source, n *node) (string, *node, bool) {
 			if kind(n) != "method_declaration" {
 				return "", nil, false
@@ -74,7 +53,6 @@ func csharpAdapter() *adapter {
 			name := csharpQualifiedMethodName(s, n)
 			return name, body, s.csharpIsTestMethod(n)
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			out := map[string]string{}
 			idx := s.buildCSharpImports(root)
@@ -85,52 +63,6 @@ func csharpAdapter() *adapter {
 			}
 			return out
 		},
-
-		frameworkLabels: csharpFrameworkLabels,
-
-		initBuilder: func(b *builder, root *node) {
-			b.csharpImports = b.buildCSharpImports(root)
-			if b.tests {
-				b.csharpClasses = b.csharpClassSetupIndex(root)
-			}
-		},
-
-		prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-			b.csharpPrepareTest(u, n)
-		},
-
-		declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
-			return b.csharpDeclaredRows(u, n)
-		},
-
-		setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
-			return b.csharpSetupScope(u, n)
-		},
-
-		enterScope: func(b *builder, _ *node) {
-			b.localShadow = b.shadow
-		},
-
-		leaveScope: func(b *builder, prev map[string]bool) {
-			b.localShadow = prev
-		},
-
-		loopParts: func(_ *builder, n *node) (*node, *node) {
-			if kind(n) == "foreach_statement" {
-				return field(n, "left"), field(n, "right")
-			}
-			return nil, nil
-		},
-
-		loopIteratesItems: func(_ source, n *node) bool {
-			return kind(n) == "foreach_statement"
-		},
-
-		catchClause: csharpCatchClause,
-		lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
-			return b.csharpLowerCall(u, n, add)
-		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -149,7 +81,6 @@ func csharpAdapter() *adapter {
 			}
 			return nil
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && (v.Name == "Length" || v.Name == "Count") && len(v.Args) == 1 {
 				return v.Args[0]
@@ -159,12 +90,59 @@ func csharpAdapter() *adapter {
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			if v.Kind == "member" && v.Name == "Message" && len(v.Args) == 1 && v.Args[0] == source {
 				return true
 			}
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".ToString") && len(v.Deps) == 1 && v.Deps[0] == source
+		},
+		adapterFlags: adapterFlags{
+			unwrapCast:     true,
+			skipDirectCall: true,
+		},
+		moduleHooks: moduleHooks{
+			indexModule: func(_ *Index, s source, root *node, m *module) {
+				imp := s.buildCSharpImports(root)
+				m.pkg = imp.namespace
+				m.typeImports = imp.aliases
+			},
+			frameworkLabels: csharpFrameworkLabels,
+			initBuilder: func(b *builder, root *node) {
+				b.csharpImports = b.buildCSharpImports(root)
+				if b.tests {
+					b.csharpClasses = b.csharpClassSetupIndex(root)
+				}
+			},
+			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
+				b.csharpPrepareTest(u, n)
+			},
+			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
+				return b.csharpDeclaredRows(u, n)
+			},
+			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
+				return b.csharpSetupScope(u, n)
+			},
+			enterScope: func(b *builder, _ *node) {
+				b.localShadow = b.shadow
+			},
+			leaveScope: func(b *builder, prev map[string]bool) {
+				b.localShadow = prev
+			},
+		},
+		loweringHooks: loweringHooks{
+			loopParts: func(_ *builder, n *node) (*node, *node) {
+				if kind(n) == "foreach_statement" {
+					return field(n, "left"), field(n, "right")
+				}
+				return nil, nil
+			},
+			loopIteratesItems: func(_ source, n *node) bool {
+				return kind(n) == "foreach_statement"
+			},
+			catchClause: csharpCatchClause,
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				return b.csharpLowerCall(u, n, add)
+			},
 		},
 	}
 }

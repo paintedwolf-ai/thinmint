@@ -42,21 +42,23 @@ type Test struct {
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
-	Variant    string
-	Settled    bool
-	Parent     *Region
-	Span       Span
-	Order      int
-	Checks     []*Check
-	Operations []*Operation
-	Exits      []*Exit
+	Kind           string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant        string
+	Settled        bool
+	SettledUnknown bool
+	Parent         *Region
+	Span           Span
+	Order          int
+	Checks         []*Check
+	Operations     []*Operation
+	Exits          []*Exit
 }
 
 // Exit is a control transfer leaving a region.
 type Exit struct {
 	Kind          string // return, throw, fail, skip, break, continue
 	Region        *Region
+	Check         *Check // originating check for a synthesized assertion-failure throw
 	Span          Span
 	Order         int
 	Unconditional bool
@@ -240,7 +242,7 @@ func (t *Test) IsUnsettled(c *Check) bool {
 		return false
 	}
 	for _, r := range t.Regions {
-		if r.Kind == "detached" && !r.Settled && t.RegionEncloses(r, c) {
+		if r.Kind == "detached" && !r.Settled && !r.SettledUnknown && t.RegionEncloses(r, c) {
 			return true
 		}
 	}
@@ -271,22 +273,100 @@ type Check struct {
 	Original            []string
 }
 
+// LookupKind classifies whether a call has proven nullable-lookup semantics.
+type LookupKind uint8
+
+const (
+	LookupNone LookupKind = iota
+	LookupNullable
+	LookupUnknown
+)
+
+// SizeKind classifies whether an expression has proven standard size semantics.
+type SizeKind uint8
+
+const (
+	SizeNone SizeKind = iota
+	SizeStandard
+	SizeUnknown
+)
+
+// StdKind classifies positive standard-library receiver identity established
+// by language syntax or adapter-level binding evidence.
+type StdKind uint8
+
+const (
+	StdNone StdKind = iota
+	StdArray
+	StdCollection
+	StdText
+	StdMapping
+	StdDOM
+)
+
+// ApproxKind classifies a bound approximate-equality wrapper call.
+type ApproxKind uint8
+
+const (
+	ApproxNone ApproxKind = iota
+	ApproxPytest
+	ApproxUnknown
+)
+
+// NormalizerKind classifies a bound collection-normalizing wrapper call
+// (such as Python's builtin set, frozenset, or sorted). Emitted by adapters
+// from parsed syntax and binding certainty.
+type NormalizerKind uint8
+
+const (
+	NormalizerNone NormalizerKind = iota
+	NormalizerSet
+	NormalizerOrder
+	NormalizerUnknown
+)
+
+// ValueSemantics groups adapter-emitted semantic classification enums for a Value.
+type ValueSemantics struct {
+	ShapeKind      ShapeKind
+	LookupKind     LookupKind
+	SizeKind       SizeKind
+	StdKind        StdKind
+	ApproxKind     ApproxKind
+	NormalizerKind NormalizerKind
+}
+
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {
 	At     Span
 	Source string
 }
+
+// IteratorKind classifies how an iterable value behaves when one of its
+// source iterables is empty. Emitted by adapters from parsed syntax and
+// binding certainty.
+type IteratorKind uint8
+
+const (
+	IteratorNone IteratorKind = iota
+	IteratorPreserving
+	IteratorShortest
+	IteratorStrictZip
+	IteratorUnknown
+)
+
 type Value struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	addressed      *Value
 	testingHandle  bool
-	ShapeKind      ShapeKind
+	ValueSemantics
 	MemberCall     bool
 	textView       bool
 	epoch          int
 	iterationBound cardinality
+	IterKind       IteratorKind
+	IterSources    []*Value
 	Reads          []Read
 	Span
 	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
@@ -328,7 +408,7 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target, PatchTarget                                           string
+	Name, Target, StableTarget, PatchTarget                             string
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
 	FailureExits                                                        []Span

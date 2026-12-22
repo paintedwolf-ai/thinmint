@@ -1,6 +1,7 @@
 # NumPy testing helpers keep broadcast, NaN and tolerance semantics. Keyword
 # or unpacked operands are not modeled.
 framework: numpy-testing
+failure_mode: throw
 surfaces: [py]
 bind:
   - import: numpy.testing

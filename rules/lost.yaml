@@ -17,3 +17,922 @@ rules:
   witness: revision_pair
   risk: The revised checks admit a different result for the same call.
   advice: Check the content or order that distinguished the earlier result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_render.py:3
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
+            assert old == "ab"
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(1)
+            assert len(value) == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
+            assert len(old) == 2
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(1)
+            assert value == "ab"
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
+            assert old == "ab"
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(2)
+            assert len(value) == 2
+  - name: go_match
+    surface: go
+    expect: match
+    span: render_test.go:5
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            old := render(1)
+            if old != "ab" {
+                t.Fatal()
+            }
+        }
+    files:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            value := render(1)
+            if len(value) != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    before:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            old := render(1)
+            if len(old) != 2 {
+                t.Fatal()
+            }
+        }
+    files:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            value := render(1)
+            if value != "ab" {
+                t.Fatal()
+            }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    before:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            old := render(1)
+            if old != "ab" {
+                t.Fatal()
+            }
+        }
+    files:
+      render_test.go: |
+        package demo
+        import "testing"
+        func TestRender(t *testing.T) {
+            value := render(2)
+            if len(value) != 2 {
+                t.Fatal()
+            }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: render.rs:5
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let old = render(1);
+            assert_eq!(old, "ab");
+        }
+    files:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let value = render(1);
+            assert_eq!(value.len(), 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    before:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let old = render(1);
+            assert_eq!(old.len(), 2);
+        }
+    files:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let value = render(1);
+            assert_eq!(value, "ab");
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    before:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let old = render(1);
+            assert_eq!(old, "ab");
+        }
+    files:
+      render.rs: |
+        fn render(x: i32) -> &'static str { "ab" }
+        #[test]
+        fn render_test() {
+            let value = render(2);
+            assert_eq!(value.len(), 2);
+        }
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: render.test.ts:4
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const old = render(1);
+          expect(old).toEqual("ab");
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const old = render(1);
+          expect(old.length).toBe(2);
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const value = render(1);
+          expect(value).toEqual("ab");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const old = render(1);
+          expect(old).toEqual("ab");
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const value = render(2);
+          expect(value.length).toBe(2);
+        });
+  - name: js_match
+    surface: js
+    expect: match
+    span: render.test.js:4
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+    files:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    before:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+    files:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    before:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+    files:
+      prod.js: |
+        export function render(x) { return "ab"; }
+      render.test.js: |
+        import { render } from "./prod.js";
+        test("render", () => {
+          const value = render(2);
+          expect(value.length).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: render.test.tsx:4
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+  - name: tsx_unknown
+    surface: tsx
+    expect: unknown
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const old = render(1);
+          expect(old).toBe("ab");
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.tsx: |
+        import { render } from "./prod";
+        test("render", () => {
+          const value = render(2);
+          expect(value.length).toBe(2);
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: RenderTest.java:6
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String old = render(1);
+            assertEquals("ab", old);
+          }
+        }
+    files:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String value = render(1);
+            assertEquals(2, value.length());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    before:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String value = render(1);
+            assertEquals(2, value.length());
+          }
+        }
+    files:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String old = render(1);
+            assertEquals("ab", old);
+          }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    before:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String old = render(1);
+            assertEquals("ab", old);
+          }
+        }
+    files:
+      RenderTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class RenderTest {
+          @Test void renderCase() {
+            String value = render(2);
+            assertEquals(2, value.length());
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/RenderTest.kt:8
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val old: String = render(1)
+            assertEquals("ab", old)
+          }
+        }
+    files:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val value: String = render(1)
+            assertEquals(2, value.length)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    before:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val value: String = render(1)
+            assertEquals(2, value.length)
+          }
+        }
+    files:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val old: String = render(1)
+            assertEquals("ab", old)
+          }
+        }
+  - name: kt_unknown
+    surface: kt
+    expect: unknown
+    before:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val old: String = render(1)
+            assertEquals("ab", old)
+          }
+        }
+    files:
+      src/test/kotlin/RenderTest.kt: |
+        package demo
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class RenderTest {
+          fun render(x: Int): String { return "ab" }
+          @Test fun renderCase() {
+            val value: String = render(2)
+            assertEquals(2, value.length)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: RenderTests.cs:6
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string old = render(1);
+            Assert.Equal("ab", old);
+          }
+        }
+    files:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string value = render(1);
+            Assert.Equal(2, value.Length);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    before:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string value = render(1);
+            Assert.Equal(2, value.Length);
+          }
+        }
+    files:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string old = render(1);
+            Assert.Equal("ab", old);
+          }
+        }
+  - name: cs_unknown
+    surface: cs
+    expect: unknown
+    before:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string old = render(1);
+            Assert.Equal("ab", old);
+          }
+        }
+    files:
+      RenderTests.cs: |
+        using Xunit;
+        public class RenderTests {
+          static string render(int x) { return "ab"; }
+          [Fact] public void RenderCase() {
+            string value = render(2);
+            Assert.Equal(2, value.Length);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: render_spec.rb:5
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            old = render(1)
+            expect(old).to eq('ab')
+          end
+        end
+    files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            value = render(1)
+            expect(value.length).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            value = render(1)
+            expect(value.length).to eq(2)
+          end
+        end
+    files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            old = render(1)
+            expect(old).to eq('ab')
+          end
+        end
+  - name: rb_unknown
+    surface: rb
+    expect: unknown
+    before:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            old = render(1)
+            expect(old).to eq('ab')
+          end
+        end
+    files:
+      prod.rb: |
+        def render(x)
+          'ab'
+        end
+      render_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'render' do
+          it 'renders' do
+            value = render(2)
+            expect(value.length).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: RenderTest.php:6
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $old = render(1);
+            $this->assertEquals('ab', $old);
+          }
+        }
+    files:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $value = render(1);
+            $this->assertEquals(2, strlen($value));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    before:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $value = render(1);
+            $this->assertEquals(2, strlen($value));
+          }
+        }
+    files:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $old = render(1);
+            $this->assertEquals('ab', $old);
+          }
+        }
+  - name: php_unknown
+    surface: php
+    expect: unknown
+    before:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $old = render(1);
+            $this->assertEquals('ab', $old);
+          }
+        }
+    files:
+      RenderTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class RenderTest extends TestCase {
+          public function testRender(): void {
+            $value = render(2);
+            $this->assertEquals(2, strlen($value));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/RenderTests.swift:6
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let old: String = render(1)
+            XCTAssertEqual(old, "ab")
+          }
+        }
+    files:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let value: String = render(1)
+            XCTAssertEqual(value.count, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    before:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let value: String = render(1)
+            XCTAssertEqual(value.count, 2)
+          }
+        }
+    files:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let old: String = render(1)
+            XCTAssertEqual(old, "ab")
+          }
+        }
+  - name: swift_unknown
+    surface: swift
+    expect: unknown
+    before:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let old: String = render(1)
+            XCTAssertEqual(old, "ab")
+          }
+        }
+    files:
+      Tests/ShopTests/RenderTests.swift: |
+        import XCTest
+        final class RenderTests: XCTestCase {
+          func render(_ x: Int) -> String { return "ab" }
+          func testRender() {
+            let value: String = render(2)
+            XCTAssertEqual(value.count, 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: render_test.cc:6
+    witness_type: "revision_pair"
+    witness_value: "\"xb\""
+    before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string old = render(1);
+          EXPECT_EQ(old, "ab");
+        }
+    files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string value = render(1);
+          EXPECT_EQ(value.size(), 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string value = render(1);
+          EXPECT_EQ(value.size(), 2);
+        }
+    files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string old = render(1);
+          EXPECT_EQ(old, "ab");
+        }
+  - name: cpp_unknown
+    surface: cpp
+    expect: unknown
+    before:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string old = render(1);
+          EXPECT_EQ(old, "ab");
+        }
+    files:
+      prod.h: |
+        #include <string>
+        inline std::string render(int x) { return "ab"; }
+      render_test.cc: |
+        #include "prod.h"
+        #include <string>
+        #include <gtest/gtest.h>
+        TEST(RenderSuite, Render) {
+          std::string value = render(2);
+          EXPECT_EQ(value.size(), 2);
+        }

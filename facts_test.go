@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -171,7 +173,7 @@ def test_unresolved():
 		if e.Kind == "Effect" {
 			sawEffect = true
 			for _, f := range e.Facts {
-				if f.Name == "observable" {
+				if f.Name == "has_subject" || f.Name == "escapes" {
 					sawObservable = true
 				}
 			}
@@ -848,23 +850,24 @@ def test_t703_ctrl():
     x = compute_list(1)
     assert x == [1, 2]
 
-# Pair 2 (T639): universal predicate holds for empty result vs exact equality
-def test_t639_pos():
-    x = compute_list(1)
-    assert all(v > 0 for v in x)
+# Pair 2 (T625): universal predicate on dynamic iterable accepts empty input vs exact equality
+def test_t625_pos():
+    rows = fetch()
+    assert all(v > 0 for v in rows)
 
-def test_t639_ctrl():
-    x = compute_list(1)
-    assert x == [1, 2]
+def test_t625_ctrl():
+    rows = fetch()
+    assert rows == [1, 2]
 
-# Pair 3 (T103): presence on literal input with alternatives vs equality
-def test_t103_pos():
-    x = parse_text("ok")
-    assert x is not None
+# Pair 3 (T700): distinct inputs checked only for presence vs value equality
+def test_t700_pos():
+    assert parse_text("ok") is not None
+    assert parse_text("b") is not None
 
-def test_t103_ctrl():
+def test_t700_ctrl():
     x = parse_text("ok")
     assert x == "ok"
+    assert parse_text("b") is not None
 
 # Pair 4 (T203): text membership vs exact equality
 def test_t203_pos():
@@ -973,15 +976,26 @@ def test_t637_ctrl():
 		expect [2]query.Truth
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
-		{"T639", "test_t639_pos", "test_t639_ctrl", "Check", "universal", "", [2]query.Truth{query.True, query.False}},
-		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "presence", "", [2]query.Truth{query.True, query.False}},
-		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "membership", "", [2]query.Truth{query.True, query.False}},
+		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
+		{"T700", "test_t700_pos", "test_t700_ctrl", "Check", "check_operator", "equal", [2]query.Truth{query.False, query.True}},
+		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
-		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "positive_constant", "", [2]query.Truth{query.True, query.False}},
-		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "excludes", "", [2]query.Truth{query.True, query.False}},
+		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
+		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "check_operator", "excludes", [2]query.Truth{query.True, query.False}},
 		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
-		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "inert", "", [2]query.Truth{query.True, query.False}},
+		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "check_operator", "inert", [2]query.Truth{query.True, query.False}},
 		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
+	}
+
+	seenRules := map[string]bool{}
+	for _, tc := range pairs {
+		if seenRules[tc.rule] {
+			t.Fatalf("duplicate rule %s in TestFactsTenMarkedPairs; must cover 10 distinct bundled rules", tc.rule)
+		}
+		seenRules[tc.rule] = true
+	}
+	if len(seenRules) != 10 {
+		t.Fatalf("TestFactsTenMarkedPairs covers %d distinct rules, want 10", len(seenRules))
 	}
 
 	for _, tc := range pairs {
@@ -1005,8 +1019,71 @@ def test_t637_ctrl():
 				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
 					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
 			}
+			if tc.rule == "T625" {
+				posExplain, err := engine.ExplainRule(plan, engine.Options{}, "T625", "test_pairs.py::"+tc.pos)
+				if err != nil {
+					t.Fatalf("ExplainRule(T625, %s): %v", tc.pos, err)
+				}
+				if len(posExplain.Bindings) != 1 || posExplain.Bindings[0].Truth != query.True {
+					t.Fatalf("T625 positive explain expected 1 true binding, got %+v", posExplain.Bindings)
+				}
+				sawUniversal, sawEmptyInput, sawIterable := false, false, false
+				for _, st := range posExplain.Bindings[0].Steps {
+					switch st.Op {
+					case "check.universal":
+						sawUniversal = st.Truth == query.True
+					case "check.empty_input":
+						sawEmptyInput = st.Truth == query.True
+					case "possibly_empty_iterable":
+						sawIterable = st.Truth == query.True
+					}
+				}
+				if !sawUniversal || !sawEmptyInput || !sawIterable {
+					t.Fatalf("T625 positive explain missing subject.iterable proof steps (universal=%v empty_input=%v possibly_empty_iterable=%v): %+v",
+						sawUniversal, sawEmptyInput, sawIterable, posExplain.Bindings[0].Steps)
+				}
+				emptyProbePath := filepath.Join(t.TempDir(), "empty_input_probe.yaml")
+				const emptyProbeYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_EMPTY_INPUT
+  title: Probe check.empty_input
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      call: [check.empty_input, c]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
+`
+				if err := os.WriteFile(emptyProbePath, []byte(emptyProbeYAML), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				emptyPlan, err := compile(emptyProbePath, false)
+				if err != nil {
+					t.Fatalf("compile empty_input probe: %v", err)
+				}
+				ctrlExplain, err := engine.ExplainRule(emptyPlan, engine.Options{}, "P_EMPTY_INPUT", "test_pairs.py::"+tc.ctrl)
+				if err != nil {
+					t.Fatalf("ExplainRule(P_EMPTY_INPUT, %s): %v", tc.ctrl, err)
+				}
+				if len(ctrlExplain.Bindings) != 1 || ctrlExplain.Bindings[0].Truth != query.Unknown {
+					t.Fatalf("T625 control expected check.empty_input=unknown on missing subject.iterable, got %+v", ctrlExplain.Bindings)
+				}
+			}
 		})
 	}
+
+	// Explicit retired-rule control: T639 is absent from the default bundled catalog.
+	t.Run("T639_retired_default_control", func(t *testing.T) {
+		if fired["test_t625_pos"]["T639"] || fired["test_t625_ctrl"]["T639"] {
+			t.Fatalf("retired rule T639 unexpectedly fired under default bundled catalog: pos=%v ctrl=%v",
+				fired["test_t625_pos"], fired["test_t625_ctrl"])
+		}
+	})
 }
 
 func TestExplainRuleWhyNot(t *testing.T) {
@@ -1079,7 +1156,7 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// WB06: every registered fact has a distinct description, actual unknown condition,
+	// Every registered fact has a distinct description, actual unknown condition,
 	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
 	seenDesc := map[string]string{}
@@ -1110,17 +1187,50 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 	}
 
-	// WB05: bundled rules carry inline examples across test, assertion, and change scopes that all pass.
+	// Derive example obligations from the live catalog and capability matrix.
 	bundled, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{})
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundledRep.Total < 70 || bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
-		t.Fatalf("expected all bundled inline examples to pass (>=70), got %+v", bundledRep)
+	if bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+		t.Fatalf("bundled inline examples failed (%d/%d passed): %+v", bundledRep.Passed, bundledRep.Total, bundledRep.Failures)
+	}
+	if len(bundledRep.Coverage) != len(bundled.Rules) {
+		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
+	}
+	coveredSurfaces := map[string]bool{}
+	migratedRules, unknownRules := 0, 0
+	for _, cov := range bundledRep.Coverage {
+		if len(cov.SupportedSurfaces) == 0 {
+			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
+		}
+		if cov.Examples == 0 {
+			t.Errorf("bundled rule %s has no inline examples", cov.RuleID)
+			continue
+		}
+		migratedRules++
+		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
+			t.Errorf("bundled rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
+		}
+		if cov.HasUnknown {
+			unknownRules++
+		}
+		for _, s := range cov.CoveredSurfaces {
+			coveredSurfaces[s] = true
+		}
+	}
+	wantSurfaces := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
+	for _, s := range wantSurfaces {
+		if !coveredSurfaces[s] {
+			t.Errorf("registered surface %q has no passing positive+control inline example pair", s)
+		}
+	}
+	if migratedRules == 0 || unknownRules == 0 {
+		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
 	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")
@@ -1153,7 +1263,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Constant check always passes.
     advice: Assert a computed result.
@@ -1310,7 +1420,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1361,7 +1471,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1428,7 +1538,7 @@ rules:
 		}
 		orig := string(data)
 		// Mutate T405: replace positive_constant with equality so control (assert compute() == 1) now matches!
-		mutated := strings.Replace(orig, "- fact: [positive_constant, item]", "- fact: [equality, item]", 1)
+		mutated := strings.Replace(orig, "- call: [check.positive_constant, item]", "- fact: [check_operator, item, equal]", 1)
 		if mutated == orig {
 			t.Fatal("failed to locate T405 positive_constant clause for mutation test")
 		}
@@ -1474,7 +1584,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1482,6 +1592,58 @@ rules:
 		zeroPlan := compileOne(t, zeroYAML)
 		if rep, err := engine.TestRuleExamples(zeroPlan, engine.Options{RequireExamples: true}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "no_examples" {
 			t.Fatalf("expected no_examples failure under RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+
+		// 1b. Removing either half of a required positive/control pair MUST fail under RequireExamples.
+		mkPairRule := func(includeMatch, includeControl bool) string {
+			var b strings.Builder
+			b.WriteString(`schema: thinmint.rules/v1
+rules:
+  - id: PairReq
+    title: Constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, constant]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+`)
+			if includeMatch {
+				b.WriteString(`      - name: py_match
+        surface: py
+        expect: match
+        files:
+          test_p.py: |
+            def test_p():
+                assert True
+`)
+			}
+			if includeControl {
+				b.WriteString(`      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_p.py: |
+            def test_p():
+                assert compute() == 1
+`)
+			}
+			return b.String()
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(true, true)), engine.Options{RequireExamples: true}); err != nil || rep.Passed != 2 || len(rep.Failures) != 0 {
+			t.Fatalf("expected full pair to pass RequireExamples, got rep=%+v err=%v", rep, err)
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(false, true)), engine.Options{RequireExamples: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].Got != "missing_positive" {
+			t.Fatalf("expected removing positive to fail with missing_positive, got rep=%+v err=%v", rep, err)
+		}
+		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(true, false)), engine.Options{RequireExamples: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].Got != "missing_control" {
+			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
 		}
 
 		// 2. Capability-matrix surface rejection: lenient_mark requires lenient_marks, which go lacks.
@@ -1516,6 +1678,58 @@ rules:
 			t.Fatalf("expected unsupported_surface failure for lenient_mark on go, got rep=%+v err=%v", rep, err)
 		}
 
+		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
+		// a rule with `not: fact: [lenient_mark, test]` is legitimately satisfiable on go!
+		negatedFactYAML := `schema: thinmint.rules/v1
+rules:
+  - id: NegOrdinary
+    title: Non-lenient constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [check_operator, item, equal]
+          - fact: [literal, item.subject]
+          - fact: [literal, item.expected]
+          - not:
+              fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: go_match
+        surface: go
+        expect: match
+        files:
+          const_test.go: |
+            package p
+            import "testing"
+            func TestConst(t *testing.T) {
+                if 1 != 1 {
+                    t.Fatal("impossible")
+                }
+            }
+      - name: go_control
+        surface: go
+        expect: clear
+        files:
+          const_test.go: |
+            package p
+            import "testing"
+            func TestComputed(t *testing.T) {
+                if compute() != 1 {
+                    t.Fatal("wrong")
+                }
+            }
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, negatedFactYAML), engine.Options{}); err != nil || rep.Passed != 2 || len(rep.Failures) != 0 {
+			t.Fatalf("expected negated ordinary fact on go to preserve runtime semantics and pass, got rep=%+v err=%v", rep, err)
+		}
+
 		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string
 		// ("True" is in f.Evidence, NOT in f.Witness.Value "literal boolean constant always passes")
 		// AND MUST fail when witness_value is only a substring of the real f.Witness.Value.
@@ -1530,7 +1744,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [positive_constant, item]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1570,6 +1784,440 @@ rules:
 			rep.Failures[0].Example != "prose_only_must_fail" || rep.Failures[0].Got != "evidence_mismatch" ||
 			rep.Failures[1].Example != "substring_must_fail" || rep.Failures[1].Got != "evidence_mismatch" {
 			t.Fatalf("expected prose_only_must_fail and substring_must_fail to fail with evidence_mismatch, and structured_witness_passes to pass, got %+v", rep)
+		}
+
+		// 3b. Backslash relative paths in files, target, and span must normalize identically on all hosts.
+		backslashPathYAML := `schema: thinmint.rules/v1
+rules:
+  - id: BackslashPath
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, constant]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: backslash_target_and_span
+        surface: py
+        expect: match
+        target: 'sub\test_c.py::test_c'
+        span: 'sub\test_c.py:2'
+        witness_type: source_span
+        witness_value: literal boolean constant always passes
+        files:
+          'sub\test_c.py': |
+            def test_c():
+                assert True
+          'sub\test_other.py': |
+            def test_other():
+                assert compute() == 1
+`
+		if rep, err := engine.TestRuleExamples(compileOne(t, backslashPathYAML), engine.Options{}); err != nil || rep.Passed != 1 || len(rep.Failures) != 0 {
+			t.Fatalf("expected backslash relative path in files, target, and span to resolve and pass, got rep=%+v err=%v", rep, err)
+		}
+
+		// 4. Production selection parity past TraceRule's 64-binding cap:
+		// a matching check at position 65 MUST be detected (so expect: clear fails
+		// and expect: match at that exact span passes), and skipping every target
+		// MUST fail with no_evaluated_targets rather than earning clear.
+		var checks65Late, checks65Early strings.Builder
+		checks65Late.WriteString("def test_many():\n    x = compute()\n")
+		for i := range 64 {
+			fmt.Fprintf(&checks65Late, "    assert x == %d\n", i)
+		}
+		checks65Late.WriteString("    assert True\n") // line 67
+
+		checks65Early.WriteString("def test_many():\n    x = compute()\n    assert True\n") // line 3
+		for i := range 64 {
+			fmt.Fprintf(&checks65Early, "    assert x == %d\n", i)
+		}
+
+		indentYAML := func(s string) string {
+			return "            " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n            ") + "\n"
+		}
+		boundaryYAML := `schema: thinmint.rules/v1
+rules:
+  - id: BoundaryCheck
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, constant]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: pos65_clear_must_fail
+        surface: py
+        expect: clear
+        files:
+          test_b.py: |
+` + indentYAML(checks65Late.String()) + `      - name: pos65_match_passes
+        surface: py
+        expect: match
+        span: test_b.py:67
+        files:
+          test_b.py: |
+` + indentYAML(checks65Late.String()) + `      - name: pos1_match_passes
+        surface: py
+        expect: match
+        span: test_b.py:3
+        files:
+          test_b.py: |
+` + indentYAML(checks65Early.String()) + `      - name: all_skipped_must_fail
+        surface: py
+        expect: clear
+        files:
+          test_s.py: |
+            import pytest
+            @pytest.mark.skip
+            def test_skipped():
+                assert True
+`
+		brep, err := engine.TestRuleExamples(compileOne(t, boundaryYAML), engine.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if brep.Total != 4 || brep.Passed != 2 || len(brep.Failures) != 2 ||
+			brep.Failures[0].Example != "pos65_clear_must_fail" || brep.Failures[0].Got != "match" ||
+			brep.Failures[1].Example != "all_skipped_must_fail" || brep.Failures[1].Got != "no_evaluated_targets" {
+			t.Fatalf("unexpected boundary/skipped results: %+v", brep)
+		}
+
+		// Retain the intentional pytest.skip suppression control for T636:
+		// production Scan discovers the test, marks it skipped, and suppresses T636
+		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
+		// test as an expect:clear control (no_evaluated_targets).
+		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
+		initFactTestRepo(t, map[string]string{
+			"test_env.py": skipSrc,
+		})
+		skipRep, err := engine.Scan(bundled, engine.Options{
+			Severity:   "low",
+			Frameworks: frameworks.Builtin(),
+			Paths:      []string{"test_env.py"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
+			t.Fatalf("expected pytest.skip ambient control to be discovered, skipped, and suppressed (1 test, 1 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
+		}
+	})
+
+	// Real CLI `thinmint rules test` enforcement:
+	// (a) rule with 0 examples fails,
+	// (b) per-rule supported-surface obligation fails even when another rule covers that surface,
+	// (c) removing a rule condition fails its control and names it,
+	// (d) complete bundle covering every supported surface passes.
+	t.Run("real_cli_rules_test_enforcement", func(t *testing.T) {
+		runCLI := func(yamlText string) (string, error) {
+			t.Helper()
+			dir := t.TempDir()
+			bundle := filepath.Join(dir, "bundle.yaml")
+			if err := os.WriteFile(bundle, []byte(yamlText), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Capture JSON output by running via run() with --format json.
+			oldStdout := os.Stdout
+			rPipe, wPipe, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Stdout = wPipe
+			runErr := run([]string{"rules", "test", "--format", "json", bundle})
+			_ = wPipe.Close()
+			os.Stdout = oldStdout
+			var buf bytes.Buffer
+			_, _ = buf.ReadFrom(rPipe)
+			_ = rPipe.Close()
+			return buf.String(), runErr
+		}
+
+		// (a) Zero examples must fail via real CLI.
+		out, err := runCLI(`schema: thinmint.rules/v1
+rules:
+  - id: CliZero
+    title: Zero examples
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+`)
+		if err == nil || !strings.Contains(out, `"got":"no_examples"`) {
+			t.Fatalf("expected CLI rules test to fail with no_examples, err=%v out=%s", err, out)
+		}
+
+		// (b) Project-pack workflow: a Python-only custom rule pack
+		// using a cross-surface fact (positive_constant) MUST PASS `thinmint rules test <path>`
+		// with Python examples only (not forced to supply Go/Rust/Java/etc. examples).
+		pyProjectPack := `schema: thinmint.rules/v1
+rules:
+  - id: PyProjectConst
+    title: Python-only project rule
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, constant]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        span: test_p.py:2
+        witness_type: source_span
+        files:
+          test_p.py: |
+            def test_p():
+                assert True
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_p.py: |
+            def test_p():
+                assert compute() == 1
+`
+		out, err = runCLI(pyProjectPack)
+		if err != nil {
+			t.Fatalf("expected Python-only project pack to pass CLI rules test, err=%v out=%s", err, out)
+		}
+
+		// Verify format validation and text/json/rules-file handling via CLI contract:
+		// --format bogus and undeclared --rules alias must fail; --format text and --rules-file must pass.
+		packDir := t.TempDir()
+		packFile := filepath.Join(packDir, "pack.yaml")
+		if err := os.WriteFile(packFile, []byte(pyProjectPack), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run([]string{"rules", "test", "--format", "bogus", packFile}); err == nil || !strings.Contains(err.Error(), "invalid format") {
+			t.Fatalf("expected --format bogus to fail with invalid format, got err=%v", err)
+		}
+		if err := run([]string{"rules", "test", "--rules", packFile}); err == nil {
+			t.Fatalf("expected undeclared --rules alias to fail")
+		}
+		if err := run([]string{"rules", "test", "--format", "text", "--rules-file", packFile}); err != nil {
+			t.Fatalf("expected --format text --rules-file to pass, got err=%v", err)
+		}
+
+		// Scan JSON reports must omit rule authoring examples while keeping finding IDs,
+		// witnesses, and schema examples intact.
+		initFactTestRepo(t, map[string]string{
+			"test_multi.py": "def test_one():\n    assert True\ndef test_two():\n    assert True\n",
+		})
+		packPlan := compileOne(t, pyProjectPack)
+		scanRep, err := engine.Scan(packPlan, engine.Options{
+			Severity:   "low",
+			Frameworks: frameworks.Builtin(),
+			Paths:      []string{"test_multi.py"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(scanRep.Groups) != 2 {
+			t.Fatalf("expected 2 finding groups, got %d", len(scanRep.Groups))
+		}
+		for _, g := range scanRep.Groups {
+			if len(g.Findings) != 1 || g.Findings[0].ID == "" || g.Findings[0].Witness == nil {
+				t.Fatalf("expected non-empty finding ID and witness, got %+v", g.Findings)
+			}
+		}
+		rawReport, err := json.Marshal(scanRep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(rawReport), `"examples"`) {
+			t.Fatalf("scan JSON report must omit rule authoring examples, got %s", string(rawReport))
+		}
+		schemaBytes := reg.Schema()
+		if !strings.Contains(string(schemaBytes), `"examples"`) {
+			t.Fatalf("schema must retain examples definition")
+		}
+		// JSON-syntax rule bundles with "examples" must also compile, round-trip, and run.
+		jsonPack := `{
+  "schema": "thinmint.rules/v1",
+  "rules": [{
+    "id": "JsonPackConst",
+    "title": "JSON constant rule",
+    "scope": "test",
+    "severity": "low",
+    "claim": "cannot_fail",
+    "select": {"from": "test.checks", "as": "item", "where": {"fact": ["check_operator", "item", "constant"]}},
+    "witness": "source_span",
+    "risk": "Risk.",
+    "advice": "Advice.",
+    "examples": [
+      {"name": "py_match", "surface": "py", "expect": "match", "files": {"test_j.py": "def test_j():\n    assert True\n"}},
+      {"name": "py_control", "surface": "py", "expect": "clear", "files": {"test_j.py": "def test_j():\n    assert compute() == 1\n"}}
+    ]
+  }]
+}`
+		jPlan, err := query.Compile([]query.Source{{Name: "pack.json", Data: []byte(jsonPack)}}, reg)
+		if err != nil {
+			t.Fatalf("compile JSON rule bundle: %v", err)
+		}
+		if jRep, err := engine.TestRuleExamples(jPlan, engine.Options{RequireExamples: true}); err != nil || jRep.Passed != 2 || len(jRep.Failures) != 0 {
+			t.Fatalf("expected JSON rule bundle examples to pass, err=%v rep=%+v", err, jRep)
+		}
+		var roundTripped query.Rule
+		ruleJSON, err := json.Marshal(jPlan.Rules[0])
+		if err != nil || json.Unmarshal(ruleJSON, &roundTripped) != nil || len(roundTripped.Examples) != 2 {
+			t.Fatalf("expected query.Rule JSON round-trip to preserve 2 examples, err=%v got=%d", err, len(roundTripped.Examples))
+		}
+
+		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
+		// tracked_expectation supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
+		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
+		// SnapFull covers tsx in the same bundle!
+		mkPositiveSnapRule := func(id string, includeTSX bool) string {
+			ex := `      - name: js_match
+        surface: js
+        expect: match
+        files:
+          ui.test.js: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.js.snap: |
+            exports["snap 1"] = "ok";
+      - name: js_control
+        surface: js
+        expect: clear
+        files:
+          ui.test.js: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+      - name: ts_match
+        surface: ts
+        expect: match
+        files:
+          ui.test.ts: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.ts.snap: |
+            exports["snap 1"] = "ok";
+      - name: ts_control
+        surface: ts
+        expect: clear
+        files:
+          ui.test.ts: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+`
+			if includeTSX {
+				ex += `      - name: tsx_match
+        surface: tsx
+        expect: match
+        files:
+          ui.test.tsx: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+          __snapshots__/ui.test.tsx.snap: |
+            exports["snap 1"] = "ok";
+      - name: tsx_control
+        surface: tsx
+        expect: clear
+        files:
+          ui.test.tsx: |
+            test('snap', () => {
+              expect(render()).toMatchSnapshot();
+            });
+`
+			}
+			return `  - id: ` + id + `
+    title: Tracked snapshot check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [tracked_expectation, item]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+` + ex
+		}
+
+		// Complete bundled-style rule covering all supported surfaces (js, ts, tsx) passes RequireSurfaces.
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
+			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
+		}
+
+		// Bundle where SnapFull covers tsx but SnapMissingTsx lacks tsx MUST FAIL SnapMissingTsx on tsx!
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)+mkPositiveSnapRule("SnapMissingTsx", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "SnapMissingTsx" || rep.Failures[0].Surface != "tsx" || rep.Failures[0].Got != "missing_surface" {
+			t.Fatalf("expected RequireSurfaces to fail SnapMissingTsx on tsx with missing_surface, err=%v rep=%+v", err, rep)
+		}
+
+		// (d) Removing a condition from a rule breaks its control and names the failing control via CLI!
+		brokenYAML := `schema: thinmint.rules/v1
+rules:
+  - id: LenientBroken
+    title: Lenient mark without condition
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [lenient_mark, test]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        files:
+          test_x.py: |
+            import pytest
+            @pytest.mark.xfail
+            def test_x():
+                assert compute() == 1
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_x.py: |
+            import pytest
+            @pytest.mark.xfail
+            def test_x():
+                assert compute() == 1
+`
+		out, err = runCLI(brokenYAML)
+		if err == nil || !strings.Contains(out, `"rule_id":"LenientBroken"`) || !strings.Contains(out, `"example":"py_control"`) || !strings.Contains(out, `"got":"match"`) {
+			t.Fatalf("expected CLI rules test to fail LenientBroken/py_control with got=match, err=%v out=%s", err, out)
 		}
 	})
 }

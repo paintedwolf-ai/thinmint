@@ -1,6 +1,7 @@
 # Shouldly extension assertions and static Should helpers (Shouldly).
 # Receiver is actual at position 0; expected follows at position 1.
 framework: shouldly
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: Shouldly

@@ -55,7 +55,7 @@ func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
 			"test_app.py": "from app import compute\n\ndef test_exec():\n    compute(1)\n",
 		})
 		var buf bytes.Buffer
-		writeText(&buf, r, false)
+		writeText(&buf, r, false, nil)
 		out := buf.String()
 		if strings.Contains(out, "Scope limited to the matched graph relations.") {
 			t.Fatalf("default text output should not print scope boilerplate:\n%s", out)

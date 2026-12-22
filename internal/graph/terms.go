@@ -3,23 +3,12 @@ package graph
 import (
 	"strconv"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
-func trim(v string) string { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
-func children(n *node) []*node {
-	var out []*node
-	if n != nil {
-		for i := uint(0); i < n.NamedChildCount(); i++ {
-			c := n.NamedChild(i)
-			switch kind(c) {
-			case "comment", "line_comment", "block_comment":
-				continue
-			}
-			out = append(out, c)
-		}
-	}
-	return out
-}
+func trim(v string) string     { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
+func children(n *node) []*node { return settlement.NamedChildren(n) }
 func (s source) terms(nodes []*node, d int) []term {
 	var out []term
 	for _, n := range nodes {
@@ -125,6 +114,9 @@ func (s source) term(n *node, d int) term {
 			t.ctorType = s.text(n.NamedChild(0))
 			t.args = s.terms(phpCallArgs(n), d+1)
 		}
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "implicit_object_creation_expression":
 		t.kind = "call"
 		t.name = "new"
@@ -142,15 +134,13 @@ func (s source) term(n *node, d int) term {
 			t.kind = "collection"
 			t.args = s.terms(children(body), d+1)
 		}
-	case "binary_expression", "binary", "unary_expression", "unary", "unary_op_expression", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "list_comprehension", "equality_expression", "comparison_expression", "conjunction_expression", "disjunction_expression", "prefix_expression", "additive_expression", "multiplicative_expression":
+	case "list_comprehension":
 		t.kind = "expression"
-		t.name = s.text(field(n, "operator"))
-		if t.name == "" {
-			t.name = s.text(field(n, "op"))
-		}
-		if t.name == "" {
-			t.name = s.text(field(n, "operation"))
-		}
+		t.typ = "collection"
+		t.args = s.terms(children(n), d+1)
+	case "binary_expression", "binary", "unary_expression", "unary", "unary_op_expression", "prefix_unary_expression", "unary_operator", "not_operator", "subscript", "subscript_expression", "index_expression", "array_access", "element_access_expression", "element_reference", "comparison_operator", "boolean_operator", "reference_expression", "equality_expression", "comparison_expression", "conjunction_expression", "disjunction_expression", "prefix_expression", "additive_expression", "multiplicative_expression":
+		t.kind = "expression"
+		t.name = exprOperatorText(s, n)
 		if t.name == "" && (kind(n) == "comparison_operator" || kind(n) == "binary_expression") && n.ChildCount() == 3 {
 			t.name = s.text(n.Child(1))
 		}
@@ -264,6 +254,9 @@ func (s source) term(n *node, d int) term {
 					t.args[0].raw = s.targetReceiver
 				}
 			}
+		}
+		if s.adapter.normalizeMember != nil {
+			s.adapter.normalizeMember(s, n, &t)
 		}
 	case "navigation_expression":
 		if target := field(n, "target"); target != nil {
@@ -515,6 +508,9 @@ func (s source) term(n *node, d int) term {
 		t.name = s.text(field(n, "constructor"))
 		t.ctorType = t.name
 		t.args = s.terms(children(field(n, "arguments")), d+1)
+		if s.adapter.stdType != nil && t.ctorType != "" {
+			t.stdKind = s.adapter.stdType(s, n, t.ctorType)
+		}
 	case "call", "call_expression":
 		fn := field(n, "function")
 		if fn == nil && n.NamedChildCount() >= 2 && kind(n.NamedChild(1)) == "call_suffix" {
@@ -601,6 +597,18 @@ func (s source) term(n *node, d int) term {
 	}
 	return t
 }
+func collectionAlwaysTruthy(lang string, n *node) bool {
+	if lang != "py" {
+		return n.NamedChildCount() > 0
+	}
+	for _, c := range children(n) {
+		if c.IsError() || c.IsMissing() || kind(c) == "list_splat" {
+			continue
+		}
+		return true
+	}
+	return false
+}
 func (s source) predicate(n *node, neg bool) event {
 	plain := event{op: "check", name: "condition"}
 	if n == nil {
@@ -632,7 +640,7 @@ func (s source) predicate(n *node, neg bool) event {
 	}
 	switch kind(n) {
 	case "tuple", "list", "array", "array_expression", "array_literal":
-		if n.NamedChildCount() > 0 {
+		if collectionAlwaysTruthy(s.lang, n) {
 			plain.name = "constant"
 			plain.variant = "always_true"
 			if neg {
@@ -847,15 +855,6 @@ func unquoteSimpleString(raw string) (string, bool) {
 		return "", false
 	}
 	return body, true
-}
-
-func isNonZeroNumber(raw string) bool {
-	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
-	if s == "" {
-		return false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	return err == nil && f != 0
 }
 
 // Separate conjuncts only when every operand must hold for success.

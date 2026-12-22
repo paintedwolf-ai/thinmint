@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -40,9 +41,45 @@ jobs:
         run: go build ./...
       - name: Test
         run: go test -race -count=1 ./...
+      - name: Structural budgets
+        env:
+          THINMINT_BUDGET_ENFORCE: "1"
+          THINMINT_BUDGET_REPORT: ${{ runner.temp }}/structural-budgets-report.json
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            base="$PUSH_BEFORE_SHA"
+          else
+            echo "unsupported event for structural budgets: $EVENT_NAME"
+            exit 1
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "missing required git base SHA for structural budgets (event=$EVENT_NAME)"
+            exit 1
+          fi
+          THINMINT_BUDGET_BASE="$base" go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
       - name: Generated files
         run: |
           go run . rules schema > "$RUNNER_TEMP/thinmint.rules.schema.json"
           go run . rules reference > "$RUNNER_TEMP/operators.md"
           diff -u docs/thinmint.rules.schema.json "$RUNNER_TEMP/thinmint.rules.schema.json"
           diff -u docs/operators.md "$RUNNER_TEMP/operators.md"
+      - name: Bundled rule examples
+        run: go run . rules test
+      - name: Gate changed tests
+        if: github.event_name == 'pull_request'
+        run: |
+          go build -o "$RUNNER_TEMP/thinmint" .
+          if "$RUNNER_TEMP/thinmint" scan --changed "${{ github.event.pull_request.base.sha }}" --direct --gate --format markdown . > "$RUNNER_TEMP/thinmint-summary.md"; then
+            rc=0
+          else
+            rc=$?
+          fi
+          if [ -s "$RUNNER_TEMP/thinmint-summary.md" ]; then
+            cat "$RUNNER_TEMP/thinmint-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"

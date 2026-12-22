@@ -20,6 +20,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t203.py:3
+    witness_type: "text"
+    witness_value: "a"
     files:
       prod.py: |
         def tag(text):
@@ -39,6 +42,386 @@ rules:
         from prod import tag
         def test_full():
             assert tag("a") == "a!"
+  - name: go_match
+    surface: go
+    expect: match
+    span: text_test.go:7
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+      text_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestFrag(t *testing.T) {
+            if !strings.Contains(tag("a"), "a") {
+                t.Fatal("missing")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+      text_test.go: |
+        package p
+        import "testing"
+        func TestFull(t *testing.T) {
+            if tag("a") != "red!" {
+                t.Fatal("bad")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: text.test.js:3
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.js: |
+        export function tag(x) { return "red!"; }
+      text.test.js: |
+        import { tag } from "./prod.js";
+        test("frag", () => {
+          expect(tag("a")).toContain("a");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function tag(x) { return "red!"; }
+      text.test.js: |
+        import { tag } from "./prod.js";
+        test("full", () => {
+          expect(tag("a")).toBe("red!");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: text.test.ts:3
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("frag", () => {
+          expect(tag("a")).toContain("a");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("full", () => {
+          expect(tag("a")).toBe("red!");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: text.test.tsx:3
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.tsx: |
+        import { tag } from "./prod";
+        test("frag", () => {
+          expect(tag("a")).toContain("a");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.tsx: |
+        import { tag } from "./prod";
+        test("full", () => {
+          expect(tag("a")).toBe("red!");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: text.rs:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn frag() {
+            assert!(tag("a").contains("a"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn full() {
+            assert_eq!(tag("a"), "red!");
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: TextTest.java:5
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void frag() {
+            assertTrue(Prod.tag("a").contains("a"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void full() {
+            assertEquals("red!", Prod.tag("a"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/TextTest.kt:6
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/TextTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class TextTest {
+          @Test fun frag() {
+            assertTrue(Prod.tag("a").contains("a"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/TextTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class TextTest {
+          @Test fun full() {
+            assertEquals("red!", Prod.tag("a"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: TextTests.cs:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      TextTests.cs: |
+        using Xunit;
+        public class TextTests {
+          [Fact] public void Frag() {
+            Assert.Contains("a", Prod.Tag("a"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      TextTests.cs: |
+        using Xunit;
+        public class TextTests {
+          [Fact] public void Full() {
+            Assert.Equal("red!", Prod.Tag("a"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: text_spec.rb:4
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.rb: |
+        def tag(x)
+          'red!'
+        end
+      text_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'text' do
+          it 'frag' do
+            expect(tag('a')).to include('a')
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def tag(x)
+          'red!'
+        end
+      text_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'text' do
+          it 'full' do
+            expect(tag('a')).to eq('red!')
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/TextTest.php:6
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/TextTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class TextTest extends TestCase {
+          public function testFrag(): void {
+            $this->assertStringContainsString('a', Prod::tag('a'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/TextTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class TextTest extends TestCase {
+          public function testFull(): void {
+            $this->assertEquals('red!', Prod::tag('a'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/TextTests.swift:5
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/TextTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class TextTests: XCTestCase {
+          func testFrag() {
+            XCTAssertTrue(Prod.tag("a").contains("a"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/TextTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class TextTests: XCTestCase {
+          func testFull() {
+            XCTAssertEqual(Prod.tag("a"), "red!")
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: text_test.cc:5
+    witness_type: "text"
+    witness_value: "a"
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      text_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(TextSuite, Frag) {
+          EXPECT_THAT(Prod::tag("a"), testing::HasSubstr("a"));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      text_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(TextSuite, Full) {
+          EXPECT_EQ(Prod::tag("a"), "red!");
+        }
 - id: T607
   title: Membership supplied by the fixture
   scope: test
@@ -71,6 +454,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t607.py:3
+    witness_type: "paired_slice"
+    witness_value: "1 in xs"
     files:
       test_t607.py: |
         def test_fixture_member():
@@ -88,6 +474,286 @@ rules:
         def test_computed_member():
             xs = [1, 2]
             assert bump(1) in xs
+  - name: js_match
+    surface: js
+    expect: match
+    span: mem.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.js: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      mem.test.js: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: mem.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.ts: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      mem.test.ts: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: mem.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).toContain(1)"
+    files:
+      mem.test.tsx: |
+        test("fixture", () => {
+          const xs = [1, 2];
+          expect(xs).toContain(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      mem.test.tsx: |
+        test("fetched", () => {
+          const xs = fetch();
+          expect(xs).toContain(1);
+        });
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: mem_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "expect(xs).to include(1)"
+    files:
+      mem_spec.rb: |
+        RSpec.describe 'mem' do
+          it 'fixture' do
+            xs = [1, 2]
+            expect(xs).to include(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      mem_spec.rb: |
+        RSpec.describe 'mem' do
+          it 'fetched' do
+            xs = fetch()
+            expect(xs).to include(1)
+          end
+        end
+  - name: go_match
+    surface: go
+    expect: match
+    span: mem_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "assert.Contains(t, xs, 1)"
+    files:
+      mem_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestFixture(t *testing.T) {
+            xs := []int{1, 2}
+            assert.Contains(t, xs, 1)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      mem_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestFetched(t *testing.T) {
+            xs := fetch()
+            assert.Contains(t, xs, 1)
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: MemTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$this->assertContains(1, $xs)"
+    files:
+      MemTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class MemTest extends TestCase {
+          public function testFixture(): void {
+            $xs = [1, 2];
+            $this->assertContains(1, $xs);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      MemTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class MemTest extends TestCase {
+          public function testFetched(): void {
+            $xs = fetch();
+            $this->assertContains(1, $xs);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: MemTests.swift:4
+    witness_type: "paired_slice"
+    witness_value: "#expect(xs.contains(1))"
+    files:
+      MemTests.swift: |
+        import Testing
+        @Test func fixture() {
+          let xs = [1, 2]
+          #expect(xs.contains(1))
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      MemTests.swift: |
+        import Testing
+        @Test func fetched() {
+          let xs = fetch()
+          #expect(xs.contains(1))
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: MemTest.java:6
+    witness_type: "paired_slice"
+    witness_value: "assertThat(xs).contains(1)"
+    files:
+      MemTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class MemTest {
+          @Test void fixture() {
+            int[] xs = {1, 2};
+            assertThat(xs).contains(1);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      MemTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class MemTest {
+          @Test void fetched() {
+            int[] xs = fetch();
+            assertThat(xs).contains(1);
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: MemTests.cs:5
+    witness_type: "paired_slice"
+    witness_value: "Assert.Contains(1, xs)"
+    files:
+      MemTests.cs: |
+        using Xunit;
+        public class MemTests {
+          [Fact] public void Fixture() {
+            int[] xs = { 1, 2 };
+            Assert.Contains(1, xs);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      MemTests.cs: |
+        using Xunit;
+        public class MemTests {
+          [Fact] public void Fetched() {
+            int[] xs = fetch();
+            Assert.Contains(1, xs);
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: mem_test.cc:6
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_THAT(xs, Contains(1))"
+    files:
+      mem_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        using ::testing::Contains;
+        TEST(MemTest, Fixture) {
+          auto xs = {1, 2};
+          EXPECT_THAT(xs, Contains(1));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <vector>
+        inline std::vector<int> fetch() { return {1, 2}; }
+      mem_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        using ::testing::Contains;
+        TEST(MemTest, Fetched) {
+          auto xs = fetch();
+          EXPECT_THAT(xs, Contains(1));
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: mem_test.rs:4
+    witness_type: "paired_slice"
+    witness_value: "xs.contains(&1)"
+    files:
+      mem_test.rs: |
+        #[test]
+        fn fixture() {
+            let xs = [1, 2];
+            assert!(xs.contains(&1));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      prod.rs: |
+        pub fn fetch() -> [i32; 2] {
+            [1, 2]
+        }
+      mem_test.rs: |
+        mod prod;
+        #[test]
+        fn fetched() {
+            let xs = prod::fetch();
+            assert!(xs.contains(&1));
+        }
 - id: T614
   title: Only the input is asserted
   scope: test
@@ -105,7 +771,7 @@ rules:
           as: c
           where:
             all:
-            - fact: [equality, c]
+            - fact: [check_operator, c, equal]
             - call: [slice.literals, c.slice]
             - fact: [same_value, c.subject, c.expected]
             - exists:
@@ -120,6 +786,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_t614.py:4
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
     files:
       prod.py: |
         def bump(n):
@@ -143,3 +812,421 @@ rules:
             a = 1
             x = bump(a)
             assert x == 2
+  - name: go_match
+    surface: go
+    expect: match
+    span: input_test.go:5
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      input_test.go: |
+        package demo
+        import "testing"
+        func TestInputOnly(t *testing.T) {
+            a := 1
+            _ = bump(a)
+            if a != 1 { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      input_test.go: |
+        package demo
+        import "testing"
+        func TestOutput(t *testing.T) {
+            a := 1
+            x := bump(a)
+            if x != 2 { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: input.test.js:4
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      input.test.js: |
+        import { bump } from "./prod.js";
+        test("input", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(a).toBe(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      input.test.js: |
+        import { bump } from "./prod.js";
+        test("output", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(x).toBe(2);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: input.test.ts:4
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      input.test.ts: |
+        import { bump } from "./prod";
+        test("input", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(a).toBe(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      input.test.ts: |
+        import { bump } from "./prod";
+        test("output", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(x).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: input.test.tsx:4
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      input.test.tsx: |
+        import { bump } from "./prod";
+        test("input", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(a).toBe(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      input.test.tsx: |
+        import { bump } from "./prod";
+        test("output", () => {
+          const a = 1;
+          const x = bump(a);
+          expect(x).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: input.rs:5
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      input.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn input_only() {
+            let a = 1;
+            let _x = bump(a);
+            assert_eq!(a, 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      input.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn output() {
+            let a = 1;
+            let x = bump(a);
+            assert_eq!(x, 2);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: InputTest.java:6
+    witness_type: "effect_trace"
+    witness_value: "Prod.bump(1)"
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+        }
+      InputTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class InputTest {
+          @Test void inputOnly() {
+            int a = 1;
+            int x = Prod.bump(a);
+            assertEquals(1, a);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+        }
+      InputTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class InputTest {
+          @Test void output() {
+            int a = 1;
+            int x = Prod.bump(a);
+            assertEquals(2, x);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/InputTest.kt:7
+    witness_type: "effect_trace"
+    witness_value: "Calc.bump(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/InputTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class InputTest {
+          @Test fun inputOnly() {
+            val a = 1
+            val x = Calc.bump(a)
+            assertEquals(1, a)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/InputTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class InputTest {
+          @Test fun output() {
+            val a = 1
+            val x = Calc.bump(a)
+            assertEquals(2, x)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: InputTests.cs:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.Bump(1)"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      InputTests.cs: |
+        using Xunit;
+        public class InputTests {
+          [Fact] public void InputOnly() {
+            int a = 1;
+            int x = Prod.Bump(a);
+            Assert.Equal(1, a);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      InputTests.cs: |
+        using Xunit;
+        public class InputTests {
+          [Fact] public void Output() {
+            int a = 1;
+            int x = Prod.Bump(a);
+            Assert.Equal(2, x);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: input_spec.rb:5
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      input_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'input' do
+          it 'revalidates' do
+            a = 1
+            x = bump(a)
+            expect(a).to eq(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      input_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'input' do
+          it 'output' do
+            a = 1
+            x = bump(a)
+            expect(x).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/InputTest.php:7
+    witness_type: "effect_trace"
+    witness_value: "Calc::bump(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/InputTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class InputTest extends TestCase {
+          public function testInputOnly(): void {
+            $a = 1;
+            $x = Calc::bump($a);
+            $this->assertEquals(1, $a);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/InputTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class InputTest extends TestCase {
+          public function testOutput(): void {
+            $a = 1;
+            $x = Calc::bump($a);
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/InputTests.swift:6
+    witness_type: "effect_trace"
+    witness_value: "Calc.bump(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+        }
+      Tests/ShopTests/InputTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class InputTests: XCTestCase {
+          func testInputOnly() {
+            let a = 1
+            let x = Calc.bump(a)
+            XCTAssertEqual(a, 1)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+        }
+      Tests/ShopTests/InputTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class InputTests: XCTestCase {
+          func testOutput() {
+            let a = 1
+            let x = Calc.bump(a)
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: input_test.cc:5
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+      input_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(InputSuite, InputOnly) {
+          int a = 1;
+          int x = bump(a);
+          EXPECT_EQ(a, 1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+      input_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(InputSuite, Output) {
+          int a = 1;
+          int x = bump(a);
+          EXPECT_EQ(x, 2);
+        }

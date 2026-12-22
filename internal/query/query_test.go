@@ -412,3 +412,245 @@ func TestDescriptionPreservesMetadataWithoutDisplayControls(t *testing.T) {
 		t.Fatalf("metadata did not round-trip: %q", out)
 	}
 }
+
+func TestRuleSupportedSurfaces(t *testing.T) {
+	reg := Registry{
+		Fields: map[string]map[string]string{
+			"Program": {"blocks": "[]Block"},
+			"Block":   {},
+		},
+		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
+		Facts:     map[string][]string{"alpha": {"Block"}, "beta": {"Block"}, "common": {"Block"}},
+		Witnesses: map[string][]string{"trace": {"Block"}},
+	}
+	src := Source{
+		Name: "surfaces.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: R_ANY
+    title: Union of branches
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where:
+        any:
+          - fact: [alpha, b]
+          - fact: [beta, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+  - id: R_ALL
+    title: Intersection of branches
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where:
+        all:
+          - fact: [alpha, b]
+          - fact: [beta, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+  - id: R_NOT
+    title: Negated fact does not restrict surfaces
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where:
+        all:
+          - fact: [common, b]
+          - not:
+              fact: [alpha, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+`),
+	}
+	plan, err := Compile([]Source{src}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"go", "js", "py", "rs"}
+	factSurfs := map[string][]string{
+		"alpha":  {"go", "py"},
+		"beta":   {"js", "py"},
+		"common": {"go", "js", "py", "rs"},
+	}
+	if got, _ := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py"}) {
+		t.Fatalf("R_ANY surfaces = %v, want [go js py]", got)
+	}
+	if got, _ := plan.RuleSurfaceSupport("R_ALL", all, factSurfs, nil); !slices.Equal(got, []string{"py"}) {
+		t.Fatalf("R_ALL surfaces = %v, want [py]", got)
+	}
+	if got, _ := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py", "rs"}) {
+		t.Fatalf("R_NOT surfaces = %v, want [go js py rs]", got)
+	}
+
+	// Prerequisite-path reasons: negated facts must not exclude surfaces or supply
+	// reasons, and an alternative supported positive route keeps the surface supported.
+	factReasons := map[string]map[string]string{
+		"alpha": {"js": "no alpha on js", "rs": "no alpha on rs"},
+		"beta":  {"go": "no beta on go", "rs": "no beta on rs"},
+	}
+	supAny, exclAny := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, factReasons)
+	if !slices.Equal(supAny, []string{"go", "js", "py"}) {
+		t.Fatalf("R_ANY supported = %v, want [go js py]", supAny)
+	}
+	if len(exclAny) != 1 || exclAny["rs"] != "no alpha on rs; no beta on rs" {
+		t.Fatalf("R_ANY excluded = %v, want only rs with both branch reasons", exclAny)
+	}
+	supNot, exclNot := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, factReasons)
+	if !slices.Equal(supNot, all) || len(exclNot) != 0 {
+		t.Fatalf("R_NOT supported=%v excluded=%v, want all surfaces and no exclusions from negated alpha", supNot, exclNot)
+	}
+}
+
+func TestRuleSurfaceSupportDoesNotCoOccurAcrossUnrelatedSubjects(t *testing.T) {
+	reg := Registry{
+		Choices:   map[string][]string{"Op": {"contains"}},
+		Fields:    map[string]map[string]string{"Program": {"checks": "[]Check", "values": "[]Value"}, "Check": {"subject": "Value"}, "Value": {}},
+		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
+		Facts:     map[string][]string{"check_operator": {"Check", "Op"}, "collection": {"Value"}},
+		Witnesses: map[string][]string{"trace": {"Check"}},
+	}
+	src := Source{
+		Name: "unrelated.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: R_UNRELATED
+    title: Contains on text A with unrelated collection B
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.checks
+      as: a
+      where:
+        all:
+          - fact: [check_operator, a, contains]
+          - exists:
+              from: program.values
+              as: b
+              where:
+                fact: [collection, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+`),
+	}
+	plan, err := Compile([]Source{src}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"go", "kt", "py", "rs"}
+	factSurfs := map[string][]string{
+		"check_operator":          all,
+		"check_operator:contains": all,
+		"collection":              all,
+	}
+	sup, excl := plan.RuleSurfaceSupport("R_UNRELATED", all, factSurfs, nil)
+	if !slices.Equal(sup, all) || len(excl) != 0 {
+		t.Fatalf("R_UNRELATED supported=%v excluded=%v, want all surfaces with no exclusions", sup, excl)
+	}
+}
+
+func TestExampleFilePathCollisions(t *testing.T) {
+	yamlCollisionFiles := `schema: thinmint.rules/v1
+rules:
+  - id: R1
+    title: Sample
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: block
+      where: {fact: [same, block, block]}
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: clash
+        surface: py
+        expect: match
+        files:
+          test_x.py: "def test_a(): pass\n"
+          ./test_x.py: "def test_b(): pass\n"
+`
+	if _, err := Compile([]Source{{"clash.yaml", []byte(yamlCollisionFiles)}}, toy); err == nil {
+		t.Fatal("expected normalized path collision in YAML files to fail")
+	} else if !strings.Contains(err.Error(), "clash.yaml:") || !strings.Contains(err.Error(), "test_x.py") {
+		t.Fatalf("expected located collision error, got: %v", err)
+	}
+
+	jsonCollisionBefore := `{
+  "schema": "thinmint.rules/v1",
+  "rules": [{
+    "id": "R1",
+    "title": "Sample",
+    "scope": "unit",
+    "severity": "low",
+    "claim": "admits",
+    "select": {"from": "program.blocks", "as": "block", "where": {"fact": ["same", "block", "block"]}},
+    "witness": "trace",
+    "risk": "Risk.",
+    "advice": "Advice.",
+    "examples": [{
+      "name": "clash_before",
+      "surface": "py",
+      "expect": "match",
+      "before": {"test_x.py": "a", "./test_x.py": "b"},
+      "files": {"test_x.py": "c"}
+    }]
+  }]
+}`
+	if _, err := Compile([]Source{{"clash.json", []byte(jsonCollisionBefore)}}, toy); err == nil {
+		t.Fatal("expected normalized path collision in JSON before to fail")
+	} else if !strings.Contains(err.Error(), "clash.json:") || !strings.Contains(err.Error(), "test_x.py") {
+		t.Fatalf("expected located JSON collision error, got: %v", err)
+	}
+
+	validAcrossMaps := `schema: thinmint.rules/v1
+rules:
+  - id: R1
+    title: Sample
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: block
+      where: {fact: [same, block, block]}
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+    examples:
+      - name: across
+        surface: py
+        expect: match
+        before:
+          test_x.py: "def test_a(): assert 1 == 1\n"
+        files:
+          ./test_x.py: "def test_a(): assert 1 == 2\n"
+`
+	plan, err := Compile([]Source{{"ok.yaml", []byte(validAcrossMaps)}}, toy)
+	if err != nil {
+		t.Fatalf("same normalized path across before and files must succeed, got: %v", err)
+	}
+	ex := plan.Rules[0].Examples[0]
+	if _, ok := ex.Before["test_x.py"]; !ok {
+		t.Fatalf("expected normalized before key test_x.py, got %v", ex.Before)
+	}
+	if _, ok := ex.Files["test_x.py"]; !ok {
+		t.Fatalf("expected normalized files key test_x.py, got %v", ex.Files)
+	}
+}

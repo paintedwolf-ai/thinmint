@@ -27,6 +27,222 @@ rules:
   witness: paired_slice
   risk: The predicate consults the collection that supplies every checked example. Removing an entry can remove its test input too.
   advice: Derive cases independently and include an input that must be rejected.
+  examples:
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: items.rs:6
+    witness_type: "paired_slice"
+    witness_value: "selected(key)"
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in IDS {
+                assert!(selected(key));
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        const OTHERS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in OTHERS {
+                assert!(selected(key));
+            }
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks() {
+            for key in [2, 3] {
+                assert!(selected(key));
+            }
+        }
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: example.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(member(x)).toBe(true)"
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { ids as keys, member } from "./registry";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { others, member } from "./registry";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: js_match
+    surface: js
+    expect: match
+    span: example.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(member(x)).toBe(true)"
+    files:
+      registry.js: |
+        export const ids = ["x", "y"];
+        export function member(key) { return ids.includes(key); }
+      example.test.js: |
+        import { ids as keys, member } from "./registry.js";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      registry.js: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key) { return ids.includes(key); }
+      example.test.js: |
+        import { others, member } from "./registry.js";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: example.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(member(x)).toBe(true)"
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.tsx: |
+        import { ids as keys, member } from "./registry";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.tsx: |
+        import { others, member } from "./registry";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBe(true);
+          }
+        });
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_own.py:4
+    witness_type: "paired_slice"
+    witness_value: "selected(key)"
+    files:
+      registry.py: |
+        IDS = [2, 3]
+        def selected(n):
+            return n in IDS
+      test_own.py: |
+        from registry import IDS, selected
+        def test_own():
+            for key in IDS:
+                assert selected(key)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      registry.py: |
+        IDS = [2, 3]
+        OTHERS = [2, 3]
+        def selected(n):
+            return n in IDS
+      test_own.py: |
+        from registry import OTHERS, selected
+        def test_other():
+            for key in OTHERS:
+                assert selected(key)
+  - name: go_match
+    surface: go
+    expect: match
+    span: own_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "!selected(key)"
+    files:
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
+        }
+      own_test.go: |
+        package p
+        import "testing"
+        func TestOwn(t *testing.T) {
+            for key := range ids {
+                if !selected(key) {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        var others = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
+        }
+      own_test.go: |
+        package p
+        import "testing"
+        func TestOther(t *testing.T) {
+            for key := range others {
+                if !selected(key) {
+                    t.Fatal()
+                }
+            }
+        }
 - id: T661
   title: Membership in the iterated collection
   scope: test
@@ -38,7 +254,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [membership, item]
+      - call: [check.positive, item]
       - fact: [collection, item.subject]
       - not:
           call: [test.reached, test, item.subject]
@@ -56,3 +272,350 @@ rules:
   witness: paired_slice
   risk: The collection supplies both the element and its membership check. Missing entries never reach this assertion.
   advice: Compare with independently derived expected members.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_items.py:4
+    witness_type: "paired_slice"
+    witness_value: "key in source"
+    files:
+      test_items.py: |
+        def test_items():
+            source = [2, 3]
+            for key in source:
+                assert key in source
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_items.py: |
+        def test_items():
+            source = [2, 3]
+            expected = [2, 3]
+            for key in source:
+                assert key in expected
+  - name: js_match
+    surface: js
+    expect: match
+    span: items.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.js: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      items.test.js: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: items.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.ts: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      items.test.ts: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: items.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(source).toContain(key)"
+    files:
+      items.test.tsx: |
+        test("items", () => {
+          const source = [2, 3];
+          for (const key of source) {
+            expect(source).toContain(key);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      items.test.tsx: |
+        test("items", () => {
+          const source = [2, 3];
+          const expected = [2, 3];
+          for (const key of source) {
+            expect(expected).toContain(key);
+          }
+        });
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: items_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(source).to include(key)"
+    files:
+      items_spec.rb: |
+        RSpec.describe 'items' do
+          it 'checks' do
+            source = [2, 3]
+            for key in source
+              expect(source).to include(key)
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      items_spec.rb: |
+        RSpec.describe 'items' do
+          it 'checks' do
+            source = [2, 3]
+            expected = [2, 3]
+            for key in source
+              expect(expected).to include(key)
+            end
+          end
+        end
+  - name: java_match
+    surface: java
+    expect: match
+    span: ItemsTest.java:7
+    witness_type: "paired_slice"
+    witness_value: "assertThat(source).contains(key)"
+    files:
+      ItemsTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class ItemsTest {
+          @Test void items() {
+            int[] source = {2, 3};
+            for (int key : source) {
+              assertThat(source).contains(key);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      ItemsTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.assertj.core.api.Assertions.*;
+        class ItemsTest {
+          @Test void items() {
+            int[] source = {2, 3};
+            int[] expected = {2, 3};
+            for (int key : source) {
+              assertThat(expected).contains(key);
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ItemsTests.cs:6
+    witness_type: "paired_slice"
+    witness_value: "Assert.Contains(key, source)"
+    files:
+      ItemsTests.cs: |
+        using Xunit;
+        public class ItemsTests {
+          [Fact] public void Items() {
+            int[] source = { 2, 3 };
+            foreach (var key in source) {
+              Assert.Contains(key, source);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      ItemsTests.cs: |
+        using Xunit;
+        public class ItemsTests {
+          [Fact] public void Items() {
+            int[] source = { 2, 3 };
+            int[] expected = { 2, 3 };
+            foreach (var key in source) {
+              Assert.Contains(key, expected);
+            }
+          }
+        }
+  - name: go_match
+    surface: go
+    expect: match
+    span: items_test.go:6
+    witness_type: "paired_slice"
+    witness_value: "assert.Contains(t, source, key)"
+    files:
+      items_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestItems(t *testing.T) {
+            source := []int{2, 3}
+            for _, key := range source {
+                assert.Contains(t, source, key)
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      items_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestItems(t *testing.T) {
+            source := []int{2, 3}
+            expected := []int{2, 3}
+            for _, key := range source {
+                assert.Contains(t, expected, key)
+            }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: ItemsTest.php:7
+    witness_type: "paired_slice"
+    witness_value: "$this->assertContains($key, $source)"
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $source);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            $expected = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $expected);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: ItemsTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "#expect(source.contains(key))"
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          for key in source {
+            #expect(source.contains(key))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          let expected = [2, 3]
+          for key in source {
+            #expect(expected.contains(key))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: items_test.cpp:6
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_THAT(source, testing::Contains(key))"
+    files:
+      items_test.cpp: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        TEST(Items, Self) {
+          auto source = {2, 3};
+          for (int key : source) {
+            EXPECT_THAT(source, testing::Contains(key));
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      items_test.cpp: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        TEST(Items, Expected) {
+          auto source = {2, 3};
+          auto expected = {2, 3};
+          for (int key : source) {
+            EXPECT_THAT(expected, testing::Contains(key));
+          }
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: items_test.rs:5
+    witness_type: "paired_slice"
+    witness_value: "source.contains(key)"
+    files:
+      items_test.rs: |
+        #[test]
+        fn items() {
+            let source = [2, 3];
+            for key in &source {
+                assert!(source.contains(key));
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      items_test.rs: |
+        #[test]
+        fn items() {
+            let source = [2, 3];
+            let expected = [2, 3];
+            for key in &source {
+                assert!(expected.contains(key));
+            }
+        }

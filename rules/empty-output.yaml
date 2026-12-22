@@ -20,7 +20,8 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    witness_type: text
+    span: test_empty_out.py:3
+    witness_type: "text"
     witness_value: ""
     files:
       prod.py: |
@@ -44,3 +45,427 @@ rules:
             out = tag("a")
             assert "bad" not in out
             assert "a" in out
+  - name: go_match
+    surface: go
+    expect: match
+    span: text_test.go:7
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+      text_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestExcl(t *testing.T) {
+            out := tag("a")
+            if strings.Contains(out, "bad") {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+      text_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestContent(t *testing.T) {
+            out := tag("a")
+            if strings.Contains(out, "bad") {
+                t.Fatal("bad")
+            }
+            if !strings.Contains(out, "a") {
+                t.Fatal("missing")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: text.test.js:3
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.js: |
+        export function tag(x) { return "red!"; }
+      text.test.js: |
+        import { tag } from "./prod.js";
+        test("excl", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function tag(x) { return "red!"; }
+      text.test.js: |
+        import { tag } from "./prod.js";
+        test("content", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+          expect(out).toContain("a");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: text.test.ts:3
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("excl", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("content", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+          expect(out).toContain("a");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: text.test.tsx:3
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.tsx: |
+        import { tag } from "./prod";
+        test("excl", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string { return "red!"; }
+      text.test.tsx: |
+        import { tag } from "./prod";
+        test("content", () => {
+          const out = tag("a");
+          expect(out).not.toContain("bad");
+          expect(out).toContain("a");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: text.rs:4
+    witness_type: "text"
+    witness_value: ""
+    files:
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn excl() {
+            let out = tag("a");
+            assert!(!out.contains("bad"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn content() {
+            let out = tag("a");
+            assert!(!out.contains("bad"));
+            assert!(out.contains("a"));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: TextTest.java:5
+    witness_type: "text"
+    witness_value: ""
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void excl() {
+            String out = Prod.tag("a");
+            assertFalse(out.contains("bad"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String tag(String x) { return "red!"; }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void content() {
+            String out = Prod.tag("a");
+            assertFalse(out.contains("bad"));
+            assertTrue(out.contains("a"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/TextTest.kt:7
+    witness_type: "text"
+    witness_value: ""
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/TextTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertFalse
+        import kotlin.test.assertTrue
+        class TextTest {
+          @Test fun excl() {
+            val out = Prod.tag("a")
+            assertFalse(out.contains("bad"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun tag(x: String): String { return "red!" }
+        }
+      src/test/kotlin/TextTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertFalse
+        import kotlin.test.assertTrue
+        class TextTest {
+          @Test fun content() {
+            val out = Prod.tag("a")
+            assertFalse(out.contains("bad"))
+            assertTrue(out.contains("a"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: TextTests.cs:4
+    witness_type: "text"
+    witness_value: ""
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      TextTests.cs: |
+        using Xunit;
+        public class TextTests {
+          [Fact] public void Excl() {
+            string text = Prod.Tag("a");
+            Assert.DoesNotContain("bad", text);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Tag(string x) { return "red!"; }
+        }
+      TextTests.cs: |
+        using Xunit;
+        public class TextTests {
+          [Fact] public void Content() {
+            string text = Prod.Tag("a");
+            Assert.DoesNotContain("bad", text);
+            Assert.Contains("a", text);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: text_spec.rb:4
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.rb: |
+        def tag(x)
+          'red!'
+        end
+      text_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'text' do
+          it 'excl' do
+            out = tag('a')
+            expect(out).not_to include('bad')
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def tag(x)
+          'red!'
+        end
+      text_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'text' do
+          it 'content' do
+            out = tag('a')
+            expect(out).not_to include('bad')
+            expect(out).to include('a')
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/TextTest.php:6
+    witness_type: "text"
+    witness_value: ""
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/TextTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class TextTest extends TestCase {
+          public function testExcl(): void {
+            $out = Prod::tag('a');
+            $this->assertStringNotContainsString('bad', $out);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function tag(string $x): string { return 'red!'; }
+        }
+      tests/TextTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class TextTest extends TestCase {
+          public function testContent(): void {
+            $out = Prod::tag('a');
+            $this->assertStringNotContainsString('bad', $out);
+            $this->assertStringContainsString('a', $out);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/TextTests.swift:5
+    witness_type: "text"
+    witness_value: ""
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/TextTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class TextTests: XCTestCase {
+          func testExcl() {
+            let out = Prod.tag("a")
+            XCTAssertFalse(out.contains("bad"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func tag(_ x: String) -> String { return "red!" }
+        }
+      Tests/ShopTests/TextTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class TextTests: XCTestCase {
+          func testContent() {
+            let out = Prod.tag("a")
+            XCTAssertFalse(out.contains("bad"))
+            XCTAssertTrue(out.contains("a"))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: text_test.cc:5
+    witness_type: "text"
+    witness_value: ""
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      text_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(TextSuite, Excl) {
+          auto out = Prod::tag("a");
+          EXPECT_THAT(out, testing::Not(testing::HasSubstr("bad")));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        #include <string>
+        struct Prod { static std::string tag(std::string x) { return "red!"; } };
+      text_test.cc: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        #include "prod.h"
+        TEST(TextSuite, Content) {
+          auto out = Prod::tag("a");
+          EXPECT_THAT(out, testing::Not(testing::HasSubstr("bad")));
+          EXPECT_THAT(out, testing::HasSubstr("a"));
+        }

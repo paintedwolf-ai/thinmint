@@ -74,6 +74,7 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 			fmt.Fprintf(&buf, "%s  [%s %s] %q  %q:%d:%d\n", id, r.Severity, r.Claim, r.Title, r.Span.File, r.Span.Line, r.Span.Column)
 			if name != "" {
 				fmt.Fprintf(&buf, "  claim: %s\n", r.Claim)
+				fmt.Fprintf(&buf, "  gate: %t\n", r.Gate)
 			}
 		}
 		list := func(label string, values []string) {
@@ -121,18 +122,48 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
-// RulePositiveFacts returns the sorted native facts necessarily required in
-// positive polarity to satisfy rule id (conjunctions take the union;
-// disjunctions take the intersection; negations and universal quantifiers
-// require none).
-func (p *Plan) RulePositiveFacts(id string) []string {
+// RuleSurfaceSupport computes both the sorted supported surfaces and the exact
+// prerequisite-path exclusion reasons for every unsupported surface of rule id.
+// Negations and universal quantifiers impose no restriction and never supply
+// exclusion reasons; disjunctions exclude a surface only when every branch
+// excludes it.
+func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) ([]string, map[string]string) {
 	root := p.rules[id]
 	if root == nil {
-		return nil
+		return nil, nil
+	}
+	exclFor := func(key string) map[string]string {
+		surfs, ok := factSurfaces[key]
+		if !ok {
+			return nil
+		}
+		allowed := make(map[string]bool, len(surfs))
+		for _, s := range surfs {
+			allowed[s] = true
+		}
+		out := map[string]string{}
+		for _, s := range allSurfaces {
+			if allowed[s] {
+				continue
+			}
+			r := factReasons[key][s]
+			if r == "" {
+				r = "unsupported " + key + " on " + s
+			}
+			out[s] = r
+		}
+		return out
+	}
+	mergeExcl := func(dst, src map[string]string) {
+		for s, r := range src {
+			if _, exists := dst[s]; !exists {
+				dst[s] = r
+			}
+		}
 	}
 	visiting := map[string]bool{}
-	var req func(*expression) map[string]bool
-	req = func(e *expression) map[string]bool {
+	var eval func(*expression) map[string]string
+	eval = func(e *expression) map[string]string {
 		if e == nil {
 			return nil
 		}
@@ -140,48 +171,78 @@ func (p *Plan) RulePositiveFacts(id string) []string {
 		case "not", "none", "every":
 			return nil
 		case "fact":
-			return map[string]bool{e.name: true}
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				if excl := exclFor(e.name + ":" + e.args[1].name); excl != nil {
+					return excl
+				}
+			}
+			return exclFor(e.name)
 		case "call":
 			if visiting[e.name] {
 				return nil
 			}
 			visiting[e.name] = true
-			out := req(p.predicates[e.name])
+			out := eval(p.predicates[e.name])
 			delete(visiting, e.name)
 			return out
 		case "select", "exists":
-			if len(e.args) > 1 {
-				return req(e.args[1])
+			out := map[string]string{}
+			if len(e.args) > 0 && e.args[0] != nil {
+				for _, field := range e.args[0].fields {
+					mergeExcl(out, exclFor("field:"+field))
+				}
 			}
-			return nil
+			if len(e.args) > 1 {
+				mergeExcl(out, eval(e.args[1]))
+			}
+			return out
 		case "any":
 			if len(e.args) == 0 {
 				return nil
 			}
-			common := req(e.args[0])
-			for _, a := range e.args[1:] {
-				if len(common) == 0 {
-					return nil
-				}
-				branch := req(a)
-				for k := range common {
-					if !branch[k] {
-						delete(common, k)
+			branches := make([]map[string]string, len(e.args))
+			for i, a := range e.args {
+				branches[i] = eval(a)
+			}
+			out := map[string]string{}
+			for _, s := range allSurfaces {
+				var reasons []string
+				allExcluded := true
+				for _, b := range branches {
+					r, ok := b[s]
+					if !ok {
+						allExcluded = false
+						break
+					}
+					if !slices.Contains(reasons, r) {
+						reasons = append(reasons, r)
 					}
 				}
-			}
-			return common
-		default:
-			out := map[string]bool{}
-			for _, a := range e.args {
-				for k := range req(a) {
-					out[k] = true
+				if allExcluded {
+					out[s] = strings.Join(reasons, "; ")
 				}
+			}
+			return out
+		default:
+			out := map[string]string{}
+			for _, a := range e.args {
+				mergeExcl(out, eval(a))
 			}
 			return out
 		}
 	}
-	return slices.Sorted(maps.Keys(req(root)))
+	excluded := eval(root)
+	var supported []string
+	for _, s := range allSurfaces {
+		if _, isExcl := excluded[s]; !isExcl {
+			supported = append(supported, s)
+		}
+	}
+	slices.Sort(supported)
+	if len(excluded) == 0 {
+		return supported, nil
+	}
+	return supported, excluded
 }
 
 // RuleFacts returns the sorted native facts transitively required by rule id.
@@ -313,9 +374,12 @@ func (r Registry) Schema() []byte {
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
 		"about":    enum(validAboutScopes...),
-		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "risk": ref("text"), "advice": ref("text"), "select": ref("selector"),
-		"witness":  enum(slices.Sorted(maps.Keys(r.Witnesses))...),
-		"examples": seq(example),
+		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "gate": obj{"type": "boolean"},
+		"risk": ref("text"), "advice": ref("text"),
+		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
+		"select":          ref("selector"),
+		"witness":         enum(slices.Sorted(maps.Keys(r.Witnesses))...),
+		"examples":        seq(example),
 	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")
 	param := obj{"type": "object", "propertyNames": ref("variable"), "minProperties": 1, "maxProperties": 1, "additionalProperties": enum(types...)}

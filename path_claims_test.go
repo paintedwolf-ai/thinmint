@@ -90,8 +90,9 @@ func TestT621ConstantRangeBound(t *testing.T) {
 }
 
 // A sentinel throw inside try whose catch block refutes the sentinel message
-// does not end in success, so T624 does not fire. An empty catch or a check
-// that accepts the sentinel still reports T624.
+// does not end in success on the graph path. An empty catch or a check that
+// accepts the sentinel still leaves a successful caught-throw path (while T624
+// itself requires a swallowed assertion failure).
 func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
 	const tmpl = `import { test, expect } from "vitest";
 test("throws", () => {
@@ -105,16 +106,23 @@ test("throws", () => {
 `
 	for _, tc := range []struct {
 		name, catchBody string
-		want            bool
+		wantCaughtPath  bool
 	}{
 		{"message includes", `expect(e.message.includes("expected")).toBe(true);`, false},
 		{"JSON.parse message", `expect(JSON.parse(e.message)).toEqual([]);`, false},
 		{"empty catch", ``, true},
 		{"toBeDefined accepts sentinel", `expect(e).toBeDefined();`, true},
 	} {
-		r := lossScan(t, nil, map[string]string{"sentinel.test.ts": fmt.Sprintf(tmpl, tc.catchBody)})
-		if got := hasRule(r, "T624"); got != tc.want {
-			t.Fatalf("%s: T624=%v, want %v", tc.name, got, tc.want)
+		src := fmt.Sprintf(tmpl, tc.catchBody)
+		gt := lowerSingleTest(t, "sentinel.test.ts", src)
+		saw := false
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if saw != tc.wantCaughtPath {
+			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
 		}
 	}
 }
@@ -159,7 +167,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "csharp broad Exception",
 			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
+			src:  "using System;\nusing Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
 			want: true,
 		},
 		{
@@ -177,7 +185,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		{
 			name: "ruby broad Exception",
 			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue Exception\n    end\n  end\nend\n",
+			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ::Exception\n    end\n  end\nend\n",
 			want: true,
 		},
 		{
@@ -217,15 +225,15 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "cpp broad catch ellipsis",
+			name: "cpp broad catch ellipsis explicit throw clears T624",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (...) {} }\n",
-			want: true,
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
+			want: false,
 		},
 		{
 			name: "cpp narrow runtime_error",
 			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\nTEST(CatchSuite, T) { try { EXPECT_EQ(work(), 3); } catch (const std::runtime_error& e) {} }\n",
+			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (const std::runtime_error& e) {} }\n",
 			want: false,
 		},
 		{
@@ -340,38 +348,6 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			},
 			rule: "T405",
 			want: false,
-		},
-		{
-			name: "python assertTrue with numeric message T410",
-			files: map[string]string{
-				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 121.0)\n",
-			},
-			rule: "T410",
-			want: true,
-		},
-		{
-			name: "python assertTrue with text message control",
-			files: map[string]string{
-				"test_m.py": "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue(price(100), 'positive price')\n",
-			},
-			rule: "T410",
-			want: false,
-		},
-		{
-			name: "node assert.ok with numeric message T410",
-			files: map[string]string{
-				"ok.test.js": "import assert from 'node:assert';\nit('x', () => { assert.ok(actual, 5); });\n",
-			},
-			rule: "T410",
-			want: true,
-		},
-		{
-			name: "php assertTrue with numeric message T410",
-			files: map[string]string{
-				"MsgTest.php": "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testX(): void { $this->assertTrue($got, 42); }\n}\n",
-			},
-			rule: "T410",
-			want: true,
 		},
 	}
 	for _, tc := range cases {

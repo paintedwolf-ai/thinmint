@@ -42,7 +42,7 @@ predicates:
   - name: sample.is_check
     params: [{item: Check}]
     where:
-      fact: [equality, item]
+      fact: [check_operator, item, equal]
 `,
 	"rules/r.yaml": `schema: thinmint.rules/v1
 rules:
@@ -221,6 +221,130 @@ func TestReportsDoNotBranchOnRuleID(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"output_views.go": "package main\n\ntype ruleMeta struct{ ID string }\ntype finding struct{ Rule ruleMeta }\n\nfunc render(f finding) string {\n\tif f.Rule.ID == \"T900\" {\n\t\treturn \"special\"\n\t}\n\treturn f.Rule.ID\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+}
+
+func TestSingleOwnerRegistryConstruction(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-owner-registry-construction"))
+
+	typedBase := snibtest.With(cleanArchTree, map[string]string{
+		"internal/query/plan.go": "package query\n\ntype Registry struct{ Facts map[string][]string }\ntype Plan struct{}\n",
+		"internal/engine/registry.go": `package engine
+
+import "example.com/fixture/internal/query"
+
+func Registry() query.Registry { return query.Registry{} }
+`,
+	})
+
+	t.Run("allowed consumer passing registry through and unrelated same-named declaration pass", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import (
+	"example.com/fixture/internal/engine"
+	"example.com/fixture/internal/query"
+)
+
+func passThrough(r query.Registry, p *query.Registry) (query.Registry, *query.Registry) { return r, p }
+func main() {
+	r := engine.Registry()
+	_, _ = passThrough(r, &r)
+}
+`,
+			"internal/graph/unrelated.go": `package graph
+
+type Registry struct{ Name string }
+
+func RegistryHelper() Registry { return Registry{Name: "local"} }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("renamed unauthorized query.Registry constructor fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/query"
+
+func buildAlt() *query.Registry { return &query.Registry{} }
+func main() { _ = buildAlt() }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("aliased unauthorized query.Registry constructor and new fail", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/query"
+
+type regAlias = query.Registry
+
+func buildAlias() regAlias { return regAlias{} }
+func buildNew() *regAlias  { return new(regAlias) }
+func main()                { _, _ = buildAlias(), buildNew() }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+
+	t.Run("unauthorized query.Registry construction inside internal/query fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"internal/query/alt.go": "package query\n\nfunc defaultRegistry() Registry { return Registry{} }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+}
+
+func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-owner-parser-and-yaml-imports"))
+
+	t.Run("allowed owners pass including docload and graph subpackage", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/docload/load.go":             "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
+			"internal/graph/settlement/tracker.go": "package settlement\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("competing YAML decoder in engine fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/alt_yaml.go": "package engine\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("competing tree-sitter parser import in engine fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/alt_parse.go": "package engine\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()

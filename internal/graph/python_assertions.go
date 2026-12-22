@@ -282,7 +282,12 @@ func leadingPositional(args []*node) int {
 
 // applyReexport lowers a re-exported Python check entry using the deferred
 // eval event's pre-lowered terms.
-func applyReexport(e fw.Entry, ev event) event {
+func applyReexport(e fw.Entry, ev event) (out event) {
+	defer func() {
+		if out.op == "check" && e.FailureMode == fw.FailureThrow {
+			out.throws = true
+		}
+	}()
 	x := event{op: "check", at: ev.at, name: "condition", expr: ev.expr}
 	if len(ev.args) == 0 {
 		return x
@@ -468,7 +473,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	var aliasName string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			status = b.pythonExpectedFailureStatus(info.mgr)
+			status = (pythonExpectedFailure{b}).pythonExpectedFailureStatus(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -498,7 +503,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	}
 	bodyEvents := sub(bodyNode)
 	for _, info := range infos {
-		if info.effect == fw.ExpectedFailure && b.pythonRaisesExcludesAssertionError(info.mgr) {
+		if info.effect == fw.ExpectedFailure && (pythonExpectedFailure{b}).pythonRaisesExcludesAssertionError(info.mgr) {
 			bodyEvents = markPostCallIdle(bodyEvents)
 			break
 		}
@@ -534,7 +539,7 @@ func (f *frame) chainedChecks(e event) {
 		pair := e
 		pair.args = e.args[i : i+2]
 		pair.name = name
-		f.recordCheck(pair, []*Value{left, right})
+		(checkRecorder{f}).recordCheck(pair, []*Value{left, right})
 		left = right
 	}
 }

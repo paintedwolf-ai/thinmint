@@ -67,7 +67,7 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 			if strings.Contains(x.raw, "${") || len(x.raw) == 0 || !strings.ContainsRune("'\x22`", rune(x.raw[0])) {
 				return -1
 			}
-		case "number", "bool", "null":
+		case "collection", "number", "bool", "null":
 		default:
 			return -1
 		}
@@ -97,10 +97,14 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 		if e.op == "write" {
 			// Only an unconditional store through a formal receiver. No reads of
 			// mutable fields are permitted in a transfer.
-			if index != 0 || len(e.args) != 2 || e.args[0].kind != "member" || e.args[0].receiver == "" {
+			if index != 0 || len(e.args) != 2 {
 				return nil
 			}
-			if _, ok := names[e.args[0].receiver]; !ok || bind(e.args[1]) < 0 {
+			recv := writeTargetReceiver(e.args[0])
+			if recv == "" {
+				return nil
+			}
+			if _, ok := names[recv]; !ok || bind(e.args[1]) < 0 {
 				return nil
 			}
 			t.write = &e
@@ -178,7 +182,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 		r := t.values[i]
 		x := r.term
 		v := &Value{Span: x.at, Kind: x.kind, Name: x.name, Raw: x.raw, Type: x.typ}
-		if v.Type == "" && (x.kind == "text" || x.kind == "number" || x.kind == "bool") {
+		if v.Type == "" && (x.kind == "text" || x.kind == "collection" || x.kind == "number" || x.kind == "bool") {
 			v.Type = x.kind
 		}
 		for _, j := range r.args {
@@ -194,7 +198,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 	s := o.Summary
 	s.Complete = true
 	if t.write != nil {
-		target := f.vars[t.write.args[0].receiver]
+		target := f.vars[writeTargetReceiver(t.write.args[0])]
 		target.Used = true
 		o.Effects = append(o.Effects, &Effect{Span: t.write.at, Kind: "write", Subject: target})
 		f.state++
@@ -207,7 +211,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 		for _, i := range site.args {
 			operands = append(operands, vals[i])
 		}
-		f.recordCheck(site.event, operands)
+		(checkRecorder{f}).recordCheck(site.event, operands)
 	}
 	for _, i := range t.returns {
 		f.ret = append(f.ret, vals[i])
@@ -260,4 +264,26 @@ func guardedReturns(body *node) bool {
 	}
 	no := list(alt)
 	return len(no) == 1 && kind(no[0]) == "return_statement"
+}
+
+func writeTargetReceiver(x term) string {
+	if x.kind == "member" && x.receiver != "" {
+		return x.receiver
+	}
+	if x.kind == "expression" && x.name == "index" && len(x.args) == 2 && x.args[0].kind == "id" && x.args[0].raw != "" && isPureIndexKey(x.args[1]) {
+		return x.args[0].raw
+	}
+	return ""
+}
+
+func isPlainContainer(v *Value) bool {
+	return v != nil && !v.Unknown && v.Origin == nil && v.ShapeKind == MappingLiteral
+}
+
+func isPureIndexKey(x term) bool {
+	switch x.kind {
+	case "text", "number", "bool":
+		return true
+	}
+	return false
 }

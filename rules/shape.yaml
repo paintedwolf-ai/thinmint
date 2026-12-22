@@ -17,6 +17,462 @@ rules:
   witness: observation_trace
   risk: These calls use different inputs but check only type or presence. They may miss a mix-up between results.
   advice: If the contract includes content, check a property that distinguishes the intended result.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_parse.py:3
+    witness_type: "observation_trace"
+    files:
+      lib.py: |
+        def parse(x):
+            return x
+      test_parse.py: |
+        from lib import parse
+        def test_distinct():
+            assert parse("a") is not None
+            assert parse("b") is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def parse(x):
+            return x
+      test_parse.py: |
+        from lib import parse
+        def test_content():
+            x = parse("a")
+            assert x is not None
+            assert x == "a"
+            assert parse("b") is not None
+  - name: js_match
+    surface: js
+    expect: match
+    span: parse.test.js:3
+    witness_type: "observation_trace"
+    files:
+      prod.js: |
+        export function parse(x) { return x; }
+      parse.test.js: |
+        import { parse } from "./prod.js";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function parse(x) { return x; }
+      parse.test.js: |
+        import { parse } from "./prod.js";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: parse.test.ts:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.ts: |
+        import { parse } from "./prod";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.ts: |
+        import { parse } from "./prod";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: parse.test.tsx:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.tsx: |
+        import { parse } from "./prod";
+        test("distinct", () => {
+          expect(parse("a")).toBeDefined();
+          expect(parse("b")).toBeDefined();
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function parse(x: string): string { return x; }
+      parse.test.tsx: |
+        import { parse } from "./prod";
+        test("content", () => {
+          const x = parse("a");
+          expect(x).toBeDefined();
+          expect(x).toEqual("a");
+          expect(parse("b")).toBeDefined();
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: ParseTest.java:5
+    witness_type: "observation_trace"
+    files:
+      Prod.java: |
+        class Prod {
+          static String parse(String x) { return x; }
+        }
+      ParseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ParseTest {
+          @Test void distinct() {
+            assertNotNull(Prod.parse("a"));
+            assertNotNull(Prod.parse("b"));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static String parse(String x) { return x; }
+        }
+      ParseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ParseTest {
+          @Test void content() {
+            String x = Prod.parse("a");
+            assertNotNull(x);
+            assertEquals("a", x);
+            assertNotNull(Prod.parse("b"));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/ParseTest.kt:6
+    witness_type: "observation_trace"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun parse(x: String): String { return x }
+        }
+      src/test/kotlin/ParseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class ParseTest {
+          @Test fun distinct() {
+            assertNotNull(Calc.parse("a"))
+            assertNotNull(Calc.parse("b"))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun parse(x: String): String { return x }
+        }
+      src/test/kotlin/ParseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertNotNull
+        class ParseTest {
+          @Test fun content() {
+            val x = Calc.parse("a")
+            assertNotNull(x)
+            assertEquals("a", x)
+            assertNotNull(Calc.parse("b"))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ParseTests.cs:4
+    witness_type: "observation_trace"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Parse(string x) { return x; }
+        }
+      ParseTests.cs: |
+        using Xunit;
+        public class ParseTests {
+          [Fact] public void Distinct() {
+            Assert.NotNull(Prod.Parse("a"));
+            Assert.NotNull(Prod.Parse("b"));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static string Parse(string x) { return x; }
+        }
+      ParseTests.cs: |
+        using Xunit;
+        public class ParseTests {
+          [Fact] public void Content() {
+            string x = Prod.Parse("a");
+            Assert.NotNull(x);
+            Assert.Equal("a", x);
+            Assert.NotNull(Prod.Parse("b"));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: parse_spec.rb:4
+    witness_type: "observation_trace"
+    files:
+      prod.rb: |
+        def parse(x)
+          x
+        end
+      parse_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'parse' do
+          it 'distinct' do
+            expect(parse('a')).not_to be_nil
+            expect(parse('b')).not_to be_nil
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def parse(x)
+          x
+        end
+      parse_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'parse' do
+          it 'content' do
+            x = parse('a')
+            expect(x).not_to be_nil
+            expect(x).to eq('a')
+            expect(parse('b')).not_to be_nil
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/ParseTest.php:6
+    witness_type: "observation_trace"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function parse(string $x): string { return $x; }
+        }
+      tests/ParseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ParseTest extends TestCase {
+          public function testDistinct(): void {
+            $this->assertNotNull(Calc::parse('a'));
+            $this->assertNotNull(Calc::parse('b'));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function parse(string $x): string { return $x; }
+        }
+      tests/ParseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ParseTest extends TestCase {
+          public function testContent(): void {
+            $x = Calc::parse('a');
+            $this->assertNotNull($x);
+            $this->assertEquals('a', $x);
+            $this->assertNotNull(Calc::parse('b'));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/ParseTests.swift:5
+    witness_type: "observation_trace"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func parse(_ x: String) -> String { return x }
+        }
+      Tests/ShopTests/ParseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ParseTests: XCTestCase {
+          func testDistinct() {
+            XCTAssertNotNil(Calc.parse("a"))
+            XCTAssertNotNil(Calc.parse("b"))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func parse(_ x: String) -> String { return x }
+        }
+      Tests/ShopTests/ParseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ParseTests: XCTestCase {
+          func testContent() {
+            let x = Calc.parse("a")
+            XCTAssertNotNil(x)
+            XCTAssertEqual(x, "a")
+            XCTAssertNotNil(Calc.parse("b"))
+          }
+        }
+  - name: go_match
+    surface: go
+    expect: match
+    span: parse_test.go:7
+    witness_type: "observation_trace"
+    files:
+      prod.go: |
+        package demo
+        func parse(x string) string { return x }
+      parse_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestDistinct(t *testing.T) {
+          assert.NotNil(t, parse("a"))
+          assert.NotNil(t, parse("b"))
+        }
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: parse.rs:6
+    witness_type: "observation_trace"
+    files:
+      parse.rs: |
+        fn parse(x: i32) -> i32 { x }
+        #[test]
+        fn distinct_type() {
+            let a = parse(1);
+            let b = parse(2);
+            assert!(<dyn std::any::Any>::is::<i32>(&a));
+            assert!(<dyn std::any::Any>::is::<i32>(&b));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      parse.rs: |
+        fn parse(x: i32) -> i32 { x }
+        #[test]
+        fn distinct_content() {
+            let a = parse(1);
+            let b = parse(2);
+            assert!(<dyn std::any::Any>::is::<i32>(&a));
+            assert_eq!(a, 1);
+            assert!(<dyn std::any::Any>::is::<i32>(&b));
+        }
+  - name: rs_some_unknown
+    surface: rs
+    expect: unknown
+    files:
+      parse.rs: |
+        fn parse(x: &str) -> Option<&str> { Some(x) }
+        #[test]
+        fn distinct_presence() {
+            assert!(parse("a").is_some());
+            assert!(parse("b").is_some());
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func parse(x string) string { return x }
+      parse_test.go: |
+        package demo
+        import (
+          "testing"
+          "github.com/stretchr/testify/assert"
+        )
+        func TestContent(t *testing.T) {
+          x := parse("a")
+          assert.NotNil(t, x)
+          assert.Equal(t, "a", x)
+          assert.NotNil(t, parse("b"))
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: parse_test.cc:4
+    witness_type: "observation_trace"
+    files:
+      prod.h: |
+        inline const char* parse(const char* x) { return x; }
+      parse_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(ParseSuite, Distinct) {
+          EXPECT_NE(parse("a"), nullptr);
+          EXPECT_NE(parse("b"), nullptr);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline const char* parse(const char* x) { return x; }
+      parse_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(ParseSuite, Content) {
+          auto x = parse("a");
+          EXPECT_NE(x, nullptr);
+          EXPECT_STREQ(x, "a");
+          EXPECT_NE(parse("b"), nullptr);
+        }
 - id: T701
   title: Result and fields checked only by type
   scope: test
@@ -32,6 +488,107 @@ rules:
   witness: observation_trace
   risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
   advice: If the operation should preserve or transform data, check the resulting values against the input.
+  examples:
+  - name: js_match
+    surface: js
+    expect: match
+    span: test.test.js:3
+    witness_type: "observation_trace"
+    files:
+      test.test.js: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      test.test.js: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: test.test.ts:3
+    witness_type: "observation_trace"
+    files:
+      test.test.ts: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      test.test.ts: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: test.test.tsx:3
+    witness_type: "observation_trace"
+    files:
+      test.test.tsx: |
+        test("types", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      test.test.tsx: |
+        test("content", () => {
+          const p = read();
+          expect(typeof p).toBe("object");
+          expect(typeof p.name).toBe("string");
+          expect(p.name).toEqual("Lee");
+        });
+  - name: php_match
+    surface: php
+    expect: match
+    span: TypesTest.php:6
+    witness_type: "observation_trace"
+    files:
+      TypesTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class TypesTest extends TestCase {
+          public function testTypes(): void {
+            $p = read();
+            $this->assertIsObject($p);
+            $this->assertIsString($p->name);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      TypesTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class TypesTest extends TestCase {
+          public function testContent(): void {
+            $p = read();
+            $this->assertIsObject($p);
+            $this->assertIsString($p->name);
+            $this->assertEquals('Lee', $p->name);
+          }
+        }
 - id: T702
   title: Only execution is checked
   scope: test
@@ -52,6 +609,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_exec.py:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
     files:
       prod.py: |
         def compute(x):
@@ -83,6 +643,388 @@ rules:
         def test_unresolved_helper():
             val = compute(1)
             unknown_check(val)
+  - name: go_match
+    surface: go
+    expect: match
+    span: exec_test.go:4
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import "testing"
+        func TestOnlyRuns(t *testing.T) {
+            compute(1)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import "testing"
+        func TestChecksValue(t *testing.T) {
+            if compute(1) != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: exec.test.js:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.js: |
+        export function compute(x) { return x + 1; }
+      exec.test.js: |
+        import { compute } from "./prod.js";
+        test("only runs", () => {
+          compute(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(x) { return x + 1; }
+      exec.test.js: |
+        import { compute } from "./prod.js";
+        test("checks", () => {
+          expect(compute(1)).toBe(2);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: exec.test.ts:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      exec.test.ts: |
+        import { compute } from "./prod";
+        test("only runs", () => {
+          compute(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      exec.test.ts: |
+        import { compute } from "./prod";
+        test("checks", () => {
+          expect(compute(1)).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: exec.test.tsx:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      exec.test.tsx: |
+        import { compute } from "./prod";
+        test("only runs", () => {
+          compute(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): number { return x + 1; }
+      exec.test.tsx: |
+        import { compute } from "./prod";
+        test("checks", () => {
+          expect(compute(1)).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: exec.rs:4
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      exec.rs: |
+        fn compute(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn only_runs() {
+            compute(1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      exec.rs: |
+        fn compute(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn checks() {
+            assert_eq!(compute(1), 2);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: ExecTest.java:5
+    witness_type: "source_span"
+    witness_value: "Prod.compute(1)"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int x) { return x + 1; }
+        }
+      ExecTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ExecTest {
+          @Test void onlyRuns() {
+            Prod.compute(1);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int x) { return x + 1; }
+        }
+      ExecTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ExecTest {
+          @Test void checks() {
+            assertEquals(2, Prod.compute(1));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/ExecTest.kt:7
+    witness_type: "source_span"
+    witness_value: "c.compute(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/ExecTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ExecTest {
+          @Test fun onlyRuns() {
+            val c = Calc()
+            c.compute(1)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/ExecTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ExecTest {
+          @Test fun checks() {
+            val c = Calc()
+            assertEquals(2, c.compute(1))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ExecTests.cs:4
+    witness_type: "source_span"
+    witness_value: "Prod.Compute(1)"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int x) { return x + 1; }
+        }
+      ExecTests.cs: |
+        using Xunit;
+        public class ExecTests {
+          [Fact] public void OnlyRuns() {
+            Prod.Compute(1);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int x) { return x + 1; }
+        }
+      ExecTests.cs: |
+        using Xunit;
+        public class ExecTests {
+          [Fact] public void Checks() {
+            Assert.Equal(2, Prod.Compute(1));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: exec_spec.rb:4
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.rb: |
+        def compute(x)
+          x + 1
+        end
+      exec_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'exec' do
+          it 'only runs' do
+            compute(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(x)
+          x + 1
+        end
+      exec_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'exec' do
+          it 'checks' do
+            expect(compute(1)).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/ExecTest.php:7
+    witness_type: "source_span"
+    witness_value: "$c->compute(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function compute(int $x): int { return $x + 1; }
+        }
+      tests/ExecTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ExecTest extends TestCase {
+          public function testOnlyRuns(): void {
+            $c = new Calc();
+            $c->compute(1);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public function compute(int $x): int { return $x + 1; }
+        }
+      tests/ExecTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ExecTest extends TestCase {
+          public function testChecks(): void {
+            $c = new Calc();
+            $this->assertEquals(2, $c->compute(1));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/ExecTests.swift:6
+    witness_type: "source_span"
+    witness_value: "c.compute(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/ExecTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ExecTests: XCTestCase {
+          func testOnlyRuns() {
+            let c = Calc()
+            c.compute(1)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+          public init() {}
+          public func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/ExecTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ExecTests: XCTestCase {
+          func testChecks() {
+            let c = Calc()
+            XCTAssertEqual(c.compute(1), 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: exec_test.cc:5
+    witness_type: "source_span"
+    witness_value: "c.compute(1)"
+    files:
+      calc.h: |
+        struct Calc { int compute(int x) const { return x + 1; } };
+      exec_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(ExecSuite, OnlyRuns) {
+          Calc c;
+          c.compute(1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      calc.h: |
+        struct Calc { int compute(int x) const { return x + 1; } };
+      exec_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(ExecSuite, Checks) {
+          Calc c;
+          EXPECT_EQ(c.compute(1), 2);
+        }
 - id: T703
   title: Strongest check is presence, type or size
   scope: test
@@ -99,17 +1041,19 @@ rules:
       - call: [observation.strongest_weak, link.operation]
   witness: observation_trace
   risk: Every modeled check on this result establishes only presence, type or size, so another value of the same shape still passes.
-  advice: If the contract includes content, check a value or element property of the result.
+  advice: If the contents are part of the contract, add a {check_kind} check that rejects {witness}.
+  advice_variants:
+    no_witness: If the contract includes content, check a value or element property of the result (no concrete counterexample could be built).
   examples:
   - name: py_match
     surface: py
     expect: match
     span: test_shape.py:4
-    witness_type: observation_trace
+    witness_type: "observation_trace"
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_only_presence():
@@ -121,22 +1065,483 @@ rules:
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_checks_exact():
             val = compute(1)
-            assert val == 2
+            assert val == "ok"
   - name: py_unknown
     surface: py
     expect: unknown
     files:
       prod.py: |
         def compute(x):
-            return x + 1
+            return "ok"
       test_shape.py: |
         from prod import compute
         def test_unknown_helper():
             val = compute(1)
             assert val is not None
             unknown_check(val)
+  - name: go_match
+    surface: go
+    expect: match
+    span: shape_test.go:5
+    witness_type: "observation_trace"
+    files:
+      prod.go: |
+        package p
+        func compute(x int) string { return "ok" }
+      shape_test.go: |
+        package p
+        import "testing"
+        func TestSizeOnly(t *testing.T) {
+            got := compute(1)
+            if len(got) != 2 {
+                t.Fatal("bad len")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(x int) string { return "ok" }
+      shape_test.go: |
+        package p
+        import "testing"
+        func TestValue(t *testing.T) {
+            got := compute(1)
+            if got != "ok" {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_unknown
+    surface: go
+    expect: unknown
+    files:
+      prod.go: |
+        package p
+        func compute(x int) string { return "ok" }
+      shape_test.go: |
+        package p
+        import "testing"
+        func TestUnresolvedHelper(t *testing.T) {
+            got := compute(1)
+            if len(got) != 2 {
+                t.Fatal("bad len")
+            }
+            verifyHelper(t, got)
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: shape.test.js:4
+    witness_type: "observation_trace"
+    files:
+      prod.js: |
+        export function compute(x) { return "ok"; }
+      shape.test.js: |
+        import { compute } from "./prod.js";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(x) { return "ok"; }
+      shape.test.js: |
+        import { compute } from "./prod.js";
+        test("value", () => {
+          const got = compute(1);
+          expect(got).toBe("ok");
+        });
+  - name: js_unknown
+    surface: js
+    expect: unknown
+    files:
+      prod.js: |
+        export function compute(x) { return "ok"; }
+      shape.test.js: |
+        import { compute } from "./prod.js";
+        test("unresolved helper", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+          verifyHelper(got);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: shape.test.ts:4
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.ts: |
+        import { compute } from "./prod";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.ts: |
+        import { compute } from "./prod";
+        test("value", () => {
+          const got = compute(1);
+          expect(got).toBe("ok");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.ts: |
+        import { compute } from "./prod";
+        test("unresolved helper", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+          verifyHelper(got);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: shape.test.tsx:4
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.tsx: |
+        import { compute } from "./prod";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.tsx: |
+        import { compute } from "./prod";
+        test("value", () => {
+          const got = compute(1);
+          expect(got).toBe("ok");
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: shape.rs:5
+    witness_type: "observation_trace"
+    files:
+      shape.rs: |
+        fn compute(x: i32) -> &'static str { "ok" }
+        #[test]
+        fn size_only() {
+            let got = compute(1);
+            assert_eq!(got.len(), 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      shape.rs: |
+        fn compute(x: i32) -> &'static str { "ok" }
+        #[test]
+        fn value() {
+            let got = compute(1);
+            assert_eq!(got, "ok");
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      shape.rs: |
+        fn compute(x: i32) -> &'static str { "ok" }
+        #[test]
+        fn unresolved_helper() {
+            let got = compute(1);
+            assert_eq!(got.len(), 2);
+            verify_helper(got);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: ShapeTest.java:6
+    witness_type: "observation_trace"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String compute(int x) { return "ok"; }
+        }
+      ShapeTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ShapeTest {
+          @Test void presence() {
+            String got = Prod.compute(1);
+            assertNotNull(got);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String compute(int x) { return "ok"; }
+        }
+      ShapeTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ShapeTest {
+          @Test void value() {
+            String got = Prod.compute(1);
+            assertEquals("ok", got);
+          }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      Prod.java: |
+        public class Prod {
+          public static String compute(int x) { return "ok"; }
+        }
+      ShapeTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ShapeTest {
+          @Test void unresolvedHelper() {
+            String got = Prod.compute(1);
+            assertNotNull(got);
+            verifyHelper(got);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/ShapeTest.kt:7
+    witness_type: "observation_trace"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(x: Int): String { return "ok" }
+        }
+      src/test/kotlin/ShapeTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class ShapeTest {
+          @Test fun presence() {
+            val got = Calc.compute(1)
+            assertNotNull(got)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(x: Int): String { return "ok" }
+        }
+      src/test/kotlin/ShapeTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ShapeTest {
+          @Test fun value() {
+            val got = Calc.compute(1)
+            assertEquals("ok", got)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: ShapeTests.cs:5
+    witness_type: "observation_trace"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Compute(int x) { return "ok"; }
+        }
+      ShapeTests.cs: |
+        using Xunit;
+        public class ShapeTests {
+          [Fact] public void Presence() {
+            var got = Prod.Compute(1);
+            Assert.NotNull(got);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static string Compute(int x) { return "ok"; }
+        }
+      ShapeTests.cs: |
+        using Xunit;
+        public class ShapeTests {
+          [Fact] public void Value() {
+            var got = Prod.Compute(1);
+            Assert.Equal("ok", got);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: shape_spec.rb:5
+    witness_type: "observation_trace"
+    files:
+      prod.rb: |
+        def compute(x)
+          "ok"
+        end
+      shape_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'shape' do
+          it 'presence' do
+            got = compute(1)
+            expect(got).not_to be_nil
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(x)
+          "ok"
+        end
+      shape_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'shape' do
+          it 'value' do
+            got = compute(1)
+            expect(got).to eq("ok")
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/ShapeTest.php:7
+    witness_type: "observation_trace"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(int $x): string { return 'ok'; }
+        }
+      tests/ShapeTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ShapeTest extends TestCase {
+          public function testPresence(): void {
+            $got = Calc::compute(1);
+            $this->assertNotNull($got);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(int $x): string { return 'ok'; }
+        }
+      tests/ShapeTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ShapeTest extends TestCase {
+          public function testValue(): void {
+            $got = Calc::compute(1);
+            $this->assertEquals('ok', $got);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/ShapeTests.swift:6
+    witness_type: "observation_trace"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute(_ x: Int) -> String { return "ok" }
+        }
+      Tests/ShopTests/ShapeTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ShapeTests: XCTestCase {
+          func testPresence() {
+            let got = Calc.compute(1)
+            XCTAssertNotNil(got)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute(_ x: Int) -> String { return "ok" }
+        }
+      Tests/ShopTests/ShapeTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ShapeTests: XCTestCase {
+          func testValue() {
+            let got = Calc.compute(1)
+            XCTAssertEqual(got, "ok")
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: shape_test.cc:5
+    witness_type: "observation_trace"
+    files:
+      calc.h: |
+        #include <string>
+        struct Calc { static std::string compute(int x) { return "ok"; } };
+      shape_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(ShapeSuite, SizeOnly) {
+          auto got = Calc::compute(1);
+          EXPECT_EQ(got.size(), 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      calc.h: |
+        #include <string>
+        struct Calc { static std::string compute(int x) { return "ok"; } };
+      shape_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(ShapeSuite, Value) {
+          auto got = Calc::compute(1);
+          EXPECT_EQ(got, "ok");
+        }

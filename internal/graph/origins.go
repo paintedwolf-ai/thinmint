@@ -3,6 +3,7 @@ package graph
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -177,4 +178,65 @@ func mergeReads(left, right []Read) []Read {
 		}
 	}
 	return out
+}
+
+func assignLiteralType(v *Value, kind string) {
+	if v.Type != "" {
+		return
+	}
+	if slices.Contains([]string{"text", "collection", "number", "bool"}, kind) {
+		v.Type = kind
+	} else if kind == "float" {
+		v.Type = "number"
+	}
+}
+
+func assignBinaryNumericType(v *Value, x term) {
+	if v.Type == "" && x.kind == "expression" && len(v.Args) == 2 &&
+		(x.name == "+" || x.name == "-" || x.name == "*" || x.name == "/" || x.name == "%") &&
+		v.Args[0] != nil && v.Args[1] != nil &&
+		v.Args[0].Type == "number" && v.Args[1].Type == "number" {
+		v.Type = "number"
+	}
+}
+
+func assignUnresolvedBuiltinType(f *frame, v *Value) {
+	if f.u.lang == "py" && v.Kind == "call" && v.Name == "list" && !f.shadowedQuantifier("list") && len(v.Args) <= 1 {
+		v.Type = "collection"
+	}
+}
+
+func allTotalExprs(args []term) bool {
+	for _, a := range args {
+		if !totalExpr(a) {
+			return false
+		}
+	}
+	return true
+}
+
+// stableTargetID returns a byte-offset-free identity for a resolved unit that
+// survives line shifts while distinguishing distinct same-named declarations
+// in one file (by owner, scope, receiver, arity, and declaration order).
+func stableTargetID(p *program, target *unit) string {
+	if target == nil {
+		return ""
+	}
+	base := target.Path + "#" + target.owner + "#" + target.scope + "#" + target.receiver + "#" + target.name + "/" + strconv.Itoa(len(target.params))
+	if p == nil {
+		return base
+	}
+	ord := 1
+	for _, u := range p.defs {
+		if u == nil || u == target {
+			continue
+		}
+		if u.Path == target.Path && u.owner == target.owner && u.scope == target.scope && u.receiver == target.receiver && u.name == target.name && len(u.params) == len(target.params) && u.Start < target.Start {
+			ord++
+		}
+	}
+	if ord > 1 {
+		return base + "#" + strconv.Itoa(ord)
+	}
+	return base
 }

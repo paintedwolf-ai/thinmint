@@ -23,17 +23,17 @@ predicates:
       any:
         - all:
             - any:
-                - fact: [equality, c]
+                - fact: [check_operator, c, equal]
                 - fact: [check_kind, c, equality]
             - not:
                 fact: [null_literal, c.expected]
-        - fact: [presence, c]
-        - fact: [truthiness, c]
+        - call: [check.presence, c]
+        - fact: [check_operator, c, truthy]
         - call: [check.positive, c]
-        - fact: [boundary, c]
-        - fact: [pattern, c]
-        - fact: [ordering, c]
-        - fact: [interaction, c]
+        - call: [check.boundary, c]
+        - fact: [check_operator, c, pattern]
+        - call: [check.ordering, c]
+        - fact: [check_operator, c, interaction]
         - fact: [check_kind, c, type]
         - fact: [check_kind, c, cardinality]
 
@@ -61,7 +61,7 @@ predicates:
             as: check
             where:
               all:
-                - fact: [equality, check]
+                - fact: [check_operator, check, equal]
                 - fact: [same, check.subject, route.compared]
                 - fact: [literal, check.expected]
                 - not:

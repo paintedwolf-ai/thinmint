@@ -11,7 +11,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [ordering, item]
+      - call: [check.ordering, item]
       - not:
           call: [test.reached, test, item.subject]
       - call: [constraint.dominates, test, item]
@@ -23,6 +23,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    span: test_dilute.py:5
+    witness_type: "number"
+    witness_value: "12"
     files:
       prod.py: |
         def compute(x):
@@ -46,3 +49,431 @@ rules:
             val = compute(5)
             assert val > 0
             assert val < 20
+  - name: go_match
+    surface: go
+    expect: match
+    span: case_test.go:8
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestDom(t *testing.T) {
+            val := compute(5)
+            if val <= 0 {
+                t.Fatal()
+            }
+            if val <= 10 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestBound(t *testing.T) {
+            val := compute(5)
+            if val <= 0 {
+                t.Fatal()
+            }
+            if val >= 20 {
+                t.Fatal()
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: case.test.js:5
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("dom", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeGreaterThan(10);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("bound", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeLessThan(20);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: case.test.ts:5
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("dom", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeGreaterThan(10);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("bound", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeLessThan(20);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: case.test.tsx:5
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("dom", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeGreaterThan(10);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("bound", () => {
+          const val = compute(5);
+          expect(val).toBeGreaterThan(0);
+          expect(val).toBeLessThan(20);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: case.rs:6
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn dom() {
+            let val = compute(5);
+            assert!(val > 0);
+            assert!(val > 10);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn bound() {
+            let val = compute(5);
+            assert!(val > 0);
+            assert!(val < 20);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CaseTest.java:7
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void dom() {
+            int val = Prod.compute(5);
+            assertTrue(val > 0);
+            assertTrue(val > 10);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void bound() {
+            int val = Prod.compute(5);
+            assertTrue(val > 0);
+            assertTrue(val < 20);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CaseTest.kt:9
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun dom() {
+            val v = Prod.compute(5)
+            assertTrue(v > 0)
+            assertTrue(v > 10)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun bound() {
+            val v = Prod.compute(5)
+            assertTrue(v > 0)
+            assertTrue(v < 20)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CaseTests.cs:6
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Dom() {
+            int v = Prod.Compute(5);
+            Assert.True(v > 0);
+            Assert.True(v > 10);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Bound() {
+            int v = Prod.Compute(5);
+            Assert.True(v > 0);
+            Assert.True(v < 20);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: case_spec.rb:6
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'dom' do
+            val = compute(5)
+            expect(val).to be > 0
+            expect(val).to be > 10
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'bound' do
+            val = compute(5)
+            expect(val).to be > 0
+            expect(val).to be < 20
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/CaseTest.php:8
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testDom(): void {
+            $val = Prod::compute(5);
+            $this->assertGreaterThan(0, $val);
+            $this->assertGreaterThan(10, $val);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testBound(): void {
+            $val = Prod::compute(5);
+            $this->assertGreaterThan(0, $val);
+            $this->assertLessThan(20, $val);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CaseTests.swift:7
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testDom() {
+            let val = Prod.compute(5)
+            XCTAssertGreaterThan(val, 0)
+            XCTAssertGreaterThan(val, 10)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testBound() {
+            let val = Prod.compute(5)
+            XCTAssertGreaterThan(val, 0)
+            XCTAssertLessThan(val, 20)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: case_test.cc:6
+    witness_type: "number"
+    witness_value: "12"
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Dom) {
+          int val = Prod::compute(5);
+          EXPECT_GT(val, 0);
+          EXPECT_GT(val, 10);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Bound) {
+          int val = Prod::compute(5);
+          EXPECT_GT(val, 0);
+          EXPECT_LT(val, 20);
+        }

@@ -2,6 +2,7 @@
 # EXPECT_CALL records an interaction check; EXPECT_THAT/ASSERT_THAT decompose
 # known matchers and leave undecomposable matchers as condition checks.
 framework: gmock
+failure_mode: record
 surfaces: [cpp]
 bind:
   - import: gmock/gmock.h
