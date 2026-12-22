@@ -1,15 +1,135 @@
-// Package architecture holds invariants over package boundaries and single
-// owners.
+// Package architecture holds invariants that keep detectors out of Go and
+// enforce clean package boundaries.
 package architecture
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
+
+var allowedCheckFields = map[string]bool{
+	"CallSite":         true,
+	"Fatal":            true,
+	"Caught":           true,
+	"State":            true,
+	"Span":             true,
+	"Kind":             true,
+	"Expr":             true,
+	"Variant":          true,
+	"ExpectedFailures": true,
+	"Operands":         true,
+	"Controls":         true,
+	"Message":          true,
+	"Original":         true,
+}
+
+var allowedTestFields = map[string]bool{
+	"DeclarationHash": true,
+	"ContextHash":     true,
+	"HasWrites":       true,
+	"lost":            true,
+	"Framework":       true,
+	"ReasonSites":     true,
+	"ReasonShapes":    true,
+	"Span":            true,
+	"Name":            true,
+	"Lang":            true,
+	"Container":       true,
+	"Syntax":          true,
+	"Skipped":         true,
+	"LenientMark":     true,
+	"HasSubtests":     true,
+	"Unknowns":        true,
+	"Reasons":         true,
+	"Dependencies":    true,
+	"Checks":          true,
+	"Values":          true,
+	"Operations":      true,
+	"Loops":           true,
+	"Paths":           true,
+	"Regions":         true,
+	"Exits":           true,
+	"Flows":           true,
+	"Parameters":      true,
+	"checkOrder":      true,
+}
+
+var allowedPathFields = map[string]bool{
+	"Guard":       true,
+	"Assumptions": true,
+	"Construct":   true,
+	"TookThen":    true,
+	"Checks":      true,
+	"Visits":      true,
+	"Operations":  true,
+	"Regions":     true,
+	"Exits":       true,
+	"Unknown":     true,
+	"Steps":       true,
+}
+
+var forbiddenEventFields = map[string]bool{
+	"idle":                  true,
+	"unsettled":             true,
+	"bare":                  true,
+	"broadFailure":          true,
+	"ambiguousFailure":      true,
+	"competingFailure":      true,
+	"competingFailureLabel": true,
+}
+
+var forbiddenAdapterIdentNames = map[string]bool{
+	"Severity":   true,
+	"Priority":   true,
+	"ClaimClass": true,
+	"Advice":     true,
+	"Finding":    true,
+}
+
+func constStringExpr(e ast.Expr) (string, bool) {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if x.Kind != token.STRING {
+			return "", false
+		}
+		v, err := strconv.Unquote(x.Value)
+		if err != nil {
+			return "", false
+		}
+		return v, true
+	case *ast.ParenExpr:
+		return constStringExpr(x.X)
+	case *ast.BinaryExpr:
+		if x.Op != token.ADD {
+			return "", false
+		}
+		l, lok := constStringExpr(x.X)
+		r, rok := constStringExpr(x.Y)
+		if !lok || !rok {
+			return "", false
+		}
+		return l + r, true
+	default:
+		return "", false
+	}
+}
+
+func isDetectorIDPrefix(s string, ruleIDs map[string]bool) bool {
+	if len(s) < 2 || s[0] != 'T' || s[1] < '0' || s[1] > '9' {
+		return false
+	}
+	for id := range ruleIDs {
+		if strings.HasPrefix(id, s) {
+			return true
+		}
+	}
+	return false
+}
 
 // Family is the architecture invariant table.
 var Family = invariants.Family{
@@ -39,6 +159,183 @@ var Family = invariants.Family{
 				}
 				check("internal/graph", "internal/query")
 				check("internal/query", "internal/graph")
+			},
+		},
+		{
+			Name:  "no-detector-ids-in-go",
+			Claim: "Go code cannot dispatch on bundled rule IDs, so detectors remain in the catalog.",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/engine"),
+				invariants.Package("internal/graph"),
+			},
+			Check: func(r *invariants.Run) {
+				plan := invariants.Catalog(r.Corpus)
+				ruleIDs := make(map[string]bool, len(plan.Rules))
+				for _, rule := range plan.Rules {
+					if rule.ID != "" {
+						ruleIDs[rule.ID] = true
+					}
+				}
+				r.Expect(len(ruleIDs), "bundled rule IDs")
+
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
+						switch node := n.(type) {
+						case *ast.BinaryExpr:
+							if node.Op == token.ADD {
+								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
+									key := f.Site(node.Pos()) + ":" + value
+									r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q via constant expression", value)
+									return false
+								}
+							}
+						case *ast.BasicLit:
+							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
+								key := f.Site(node.Pos()) + ":" + value
+								r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q", value)
+							}
+						case *ast.CallExpr:
+							sel, ok := node.Fun.(*ast.SelectorExpr)
+							if !ok || sel.Sel.Name != "HasPrefix" || len(node.Args) != 2 {
+								return true
+							}
+							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
+								key := f.Site(node.Pos()) + ":" + prefix
+								r.ReportAt(node.Pos(), key, "production Go dispatches on bundled rule ID prefix %q", prefix)
+							}
+						}
+						return true
+					})
+				}
+			},
+		},
+		{
+			Name:  "adapters-emit-no-findings-or-severity",
+			Claim: "Adapters cannot define findings or severity, so only rules assign outcomes.",
+			Anchors: []invariants.Anchor{
+				invariants.Package("internal/graph"),
+			},
+			Check: func(r *invariants.Run) {
+				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
+					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
+						switch node := n.(type) {
+						case *ast.TypeSpec:
+							if forbiddenAdapterIdentNames[node.Name.Name] {
+								r.ReportAt(node.Name.Pos(), f.Rel+":type:"+node.Name.Name, "adapter declares forbidden finding/severity type %s", node.Name.Name)
+							}
+						case *ast.Field:
+							for _, name := range node.Names {
+								if forbiddenAdapterIdentNames[name.Name] {
+									r.ReportAt(name.Pos(), f.Rel+":field:"+name.Name, "adapter declares forbidden finding/severity field %s", name.Name)
+								}
+							}
+						}
+						return true
+					})
+				}
+			},
+		},
+		{
+			Name:  "adapter-fields-are-model-fields",
+			Claim: "Adapter structures expose only model fields, so language adapters cannot encode detectors.",
+			Anchors: []invariants.Anchor{
+				invariants.Decl("internal/graph", "Check"),
+			},
+			Check: func(r *invariants.Run) {
+				checkStruct := func(structName string, allowed map[string]bool, requireAll bool) int {
+					decl := r.Declaration("internal/graph", structName)
+					ts, ok := decl.Node.(*ast.TypeSpec)
+					if !ok {
+						r.Fatalf("internal/graph.%s is not a TypeSpec", structName)
+					}
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok || st.Fields == nil {
+						r.Fatalf("internal/graph.%s is not a struct", structName)
+					}
+					checked := 0
+					for _, field := range st.Fields.List {
+						if len(field.Names) == 0 {
+							name := invariants.TypeName(field.Type)
+							if name != "" {
+								checked++
+								if !allowed[name] {
+									r.ReportAt(field.Pos(), structName+"."+name, "%s embeds non-model field %s", structName, name)
+								}
+							}
+							continue
+						}
+						for _, name := range field.Names {
+							if !requireAll && !name.IsExported() {
+								continue
+							}
+							checked++
+							if !allowed[name.Name] {
+								r.ReportAt(name.Pos(), structName+"."+name.Name, "%s declares non-model field %s", structName, name.Name)
+							}
+						}
+					}
+					return checked
+				}
+
+				checked := checkStruct("Check", allowedCheckFields, true)
+				r.Expect(checked, "fields on graph.Check")
+
+				// Also reject indirect detector-conclusion storage on Test (e.g.
+				// idleChecks, unsettledChecks, failureScopes) and superseded
+				// detector flags on internal/graph.event.
+				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
+					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
+						ts, ok := n.(*ast.TypeSpec)
+						if !ok {
+							return true
+						}
+						st, ok := ts.Type.(*ast.StructType)
+						if !ok || st.Fields == nil {
+							return true
+						}
+						switch ts.Name.Name {
+						case "Test":
+							for _, field := range st.Fields.List {
+								if len(field.Names) == 0 {
+									name := invariants.TypeName(field.Type)
+									if name != "" && !allowedTestFields[name] {
+										r.ReportAt(field.Pos(), "Test."+name, "Test embeds non-model field %s", name)
+									}
+									continue
+								}
+								for _, name := range field.Names {
+									if !allowedTestFields[name.Name] {
+										r.ReportAt(name.Pos(), "Test."+name.Name, "Test declares non-model or indirect detector field %s", name.Name)
+									}
+								}
+							}
+						case "Path":
+							for _, field := range st.Fields.List {
+								if len(field.Names) == 0 {
+									name := invariants.TypeName(field.Type)
+									if name != "" && !allowedPathFields[name] {
+										r.ReportAt(field.Pos(), "Path."+name, "Path embeds non-model field %s", name)
+									}
+									continue
+								}
+								for _, name := range field.Names {
+									if !allowedPathFields[name.Name] {
+										r.ReportAt(name.Pos(), "Path."+name.Name, "Path declares non-model or superseded detector field %s", name.Name)
+									}
+								}
+							}
+						case "event":
+							for _, field := range st.Fields.List {
+								for _, name := range field.Names {
+									if forbiddenEventFields[name.Name] {
+										r.ReportAt(name.Pos(), "event."+name.Name, "event declares superseded detector flag %s", name.Name)
+									}
+								}
+							}
+						}
+						return true
+					})
+				}
 			},
 		},
 		{

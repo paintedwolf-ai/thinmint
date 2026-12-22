@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -9,10 +10,49 @@ import (
 )
 
 var cleanArchTree = map[string]string{
-	"main.go":                 "package main\n\nfunc main() {}\n",
-	"internal/graph/model.go": "package graph\n\ntype Check struct{}\n",
+	"main.go": "package main\n\nfunc main() {}\n",
+	"internal/graph/model.go": `package graph
+
+type Span struct{}
+type Value struct{}
+
+type Check struct {
+	CallSite Span
+	Fatal    bool
+	Caught   *Value
+	State    int
+	Span
+	Kind, Expr, Variant string
+	Operands, Controls  []*Value
+	Message             *Value
+	Original            []string
+}
+`,
 	"internal/query/plan.go":  "package query\n\ntype Plan struct{}\n",
 	"internal/engine/scan.go": "package engine\n\nfunc Scan() {}\n",
+	"predicates/p.yaml": `schema: thinmint.rules/v1
+predicates:
+  - name: sample.is_check
+    params: [{item: Check}]
+    where:
+      fact: [check_operator, item, equal]
+`,
+	"rules/r.yaml": `schema: thinmint.rules/v1
+rules:
+  - id: T900
+    title: Sample rule
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [sample.is_check, item]
+    witness: source_span
+    risk: Sample risk.
+    advice: Sample advice.
+`,
 }
 
 func TestPackageBoundaries(t *testing.T) {
@@ -36,6 +76,158 @@ func TestPackageBoundaries(t *testing.T) {
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph/leak.go:internal/engine")
+	})
+}
+
+func TestNoDetectorIDsInGo(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "no-detector-ids-in-go"))
+
+	t.Run("clean tree passes", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", cleanArchTree)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("seeded rule ID literal fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/special.go": "package engine\n\nfunc special(id string) bool { return id == \"T900\" }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, "internal/engine/special.go:special:T900")
+	})
+
+	t.Run("concatenated rule ID literal fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/concat.go": "package engine\n\nfunc special(id string) bool { return id == \"T\"+\"900\" }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0].Message, "T900") {
+			t.Fatalf("expected T900 concat violation, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("rule ID prefix dispatch fails while benign filter passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/prefix.go": "package engine\n\nimport \"strings\"\n\nfunc special(id string) bool { return strings.HasPrefix(id, \"T90\") }\n",
+			"internal/engine/filter.go": "package engine\n\nfunc matchesFilter(id, userFilter string) bool { return userFilter == \"\" || id == userFilter }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0].Message, `"T90"`) {
+			t.Fatalf("expected T90 prefix violation, got %q", res.Violations[0])
+		}
+	})
+}
+
+func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "adapters-emit-no-findings-or-severity"))
+
+	t.Run("clean tree passes", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", cleanArchTree)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("adapter declaring Severity field fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/bad.go": "package graph\n\ntype Extra struct { Severity string }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/bad.go", 3, "internal/graph/bad.go:field:Severity")
+	})
+}
+
+func TestAdapterFieldsAreModelFields(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "adapter-fields-are-model-fields"))
+
+	t.Run("clean model passes", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", cleanArchTree)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("adding Weak bool to Check fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": "package graph\n\ntype Check struct {\n\tFatal bool\n\tWeak  bool\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/model.go", 5, "Check.Weak")
+		if !strings.Contains(res.Violations[0].Message, "Weak") {
+			t.Fatalf("expected Weak field violation, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("reintroducing detector conclusions via indirect storage on Test fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
+type Test struct {
+	Name            string
+	idleChecks      map[*Check]bool
+	unsettledChecks map[*Check]bool
+	failureScopes   map[*Check]struct{}
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
+	})
+
+	t.Run("reintroducing superseded path flags on Path fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/model.go": cleanArchTree["internal/graph/model.go"] + `
+type Path struct {
+	Successful    bool
+	CaughtFailure bool
+	EarlyReturn   bool
+	Conditional   bool
+	HandlerPath   bool
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 5)
+	})
+
+	t.Run("reintroducing superseded detector flags on event fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/syntax.go": "package graph\n\ntype event struct {\n\tidle                  bool\n\tunsettled             bool\n\tbare                  bool\n\tbroadFailure          bool\n\tambiguousFailure      bool\n\tcompetingFailure      Span\n\tcompetingFailureLabel string\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 7)
 	})
 }
 

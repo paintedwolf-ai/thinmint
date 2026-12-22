@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -74,37 +73,20 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 // order and returns a replacer that restores the original ones.
 func renameRules(t *testing.T, plan *query.Plan) (*query.Plan, *strings.Replacer) {
 	t.Helper()
-	sources := map[string]string{}
-	for _, dir := range []string{"predicates", "rules"} {
-		files, err := fs.ReadDir(library, dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range files {
-			raw, err := library.ReadFile(dir + "/" + f.Name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			sources[dir+"/"+f.Name()] = string(raw)
-		}
-	}
+	sources := bundledSources(t)
 	var restore []string
 	for i, rule := range plan.Rules {
 		id := fmt.Sprintf("Renamed%03d", i)
 		title := "Title of " + id
 		head := regexp.MustCompile(`(?m)^(- id: )` + rule.ID + `(\n(?:  .*\n)*?  title: ).*$`)
-		text := sources[rule.Span.File]
-		if len(head.FindAllString(text, -1)) != 1 {
+		module := &sources[slices.IndexFunc(sources, func(s query.Source) bool { return s.Name == rule.Span.File })]
+		if len(head.FindAll(module.Data, -1)) != 1 {
 			t.Fatalf("cannot rename %s in %s", rule.ID, rule.Span.File)
 		}
-		sources[rule.Span.File] = head.ReplaceAllString(text, "${1}"+id+"${2}"+title)
+		module.Data = head.ReplaceAll(module.Data, []byte("${1}"+id+"${2}"+title))
 		restore = append(restore, title, rule.Title, id, rule.ID)
 	}
-	var modules []query.Source
-	for name, text := range sources {
-		modules = append(modules, query.Source{Name: name, Data: []byte(text), Bundled: true})
-	}
-	renamed, err := query.Compile(modules, engine.Registry())
+	renamed, err := query.Compile(sources, engine.Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
