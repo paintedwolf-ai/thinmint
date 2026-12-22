@@ -14,10 +14,11 @@ import (
 type reading struct {
 	*walker
 	values map[syntax.Node]*graph.Value
+	result *graph.Value // of the function that the row runs
 }
 
 func (w *walker) reading() *reading {
-	return &reading{w, map[syntax.Node]*graph.Value{}}
+	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}}
 }
 
 // steps does each step in the order of evaluation.
@@ -40,6 +41,9 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	}
 	if e.Value.Is == "subject" || e.Value.Is == "matched" {
 		return r.values[s.Subject.Node]
+	}
+	if e.Value.Is == "result" {
+		return r.result
 	}
 	if e.Value.Is == "passed" && s.Row.Effect == "check" {
 		return r.passed(n, s)
@@ -82,9 +86,14 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 
 func (r *reading) step(s checks.Step) *graph.Value {
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
-		return r.extent(s, func() { r.subject(s.Subject) })
+		return r.extent(s, func() { r.result = r.subject(s.Subject) })
 	}
-	subject := r.valueOf(s.Subject.Node)
+	var subject *graph.Value
+	if s.Subject.Called {
+		subject = r.subject(s.Subject)
+	} else {
+		subject = r.valueOf(s.Subject.Node)
+	}
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
 		r.valueOf(g.At)
