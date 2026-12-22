@@ -90,15 +90,10 @@ func (a *arena) isolatedResult(o *observation) query.Truth {
 			if graph.SameView(arg, v) {
 				return query.False
 			}
-			// An earlier check cannot read a later call's result, even when
-			// its own expression contains an opaque input.
-			if v.Kind == "call" && c.Path == v.Path && c.End <= v.Start && graph.SizeOf(v) == nil {
-				continue
-			}
-			if dep := a.depends(arg, v); dep != query.False {
-				if dep == query.True {
-					return query.False
-				}
+			switch operandTouchesSubject(a, arg, v, false) {
+			case query.True:
+				return query.False
+			case query.Unknown:
 				return query.Unknown
 			}
 			if input := graph.SizeOf(v); input != nil && a.depends(arg, input) != query.False {

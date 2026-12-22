@@ -32,7 +32,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
+- `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
 - `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
 
@@ -80,7 +80,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks)) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, cs, rb, php, swift, cpp]
-- `complementary(Check, Value)` — Check asserts the logical complement of another check on the same value. (unknown when: either check cannot be lowered to a scalar constraint) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `complementary(Check, Value)` — Check asserts the logical complement of a branch guard expression on the same value. (unknown when: check is unmodeled or guard/operand is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [surfaces: py, js, ts, tsx]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

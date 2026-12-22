@@ -235,17 +235,7 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
-		if len(v.Flows) == 0 && len(v.Values) > 0 {
-			v.BuildFlows()
-		}
-		if a.incoming == nil {
-			a.incoming = map[*graph.Value][]*graph.Value{}
-		}
-		for _, fe := range v.Flows {
-			if fe != nil && fe.From != nil && fe.To != nil {
-				a.incoming[fe.To] = append(a.incoming[fe.To], fe.From)
-			}
-		}
+		a.indexFlows(v)
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -313,8 +303,49 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["pairs"] = pairs
+		populateTestOperationSets(a, n, v)
 	}
 	return n
+}
+
+func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
+	var patches []*node
+	for _, op := range v.Operations {
+		if op.PatchTarget != "" {
+			patches = append(patches, a.wrap(op))
+		}
+	}
+	n.Fields["patches"] = patches
+	if v.Widest() > graph.VariableExtent {
+		incomplete(n, "patches")
+	}
+	var checkedOps []*node
+	seenOp := map[*node]bool{}
+	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
+	if checks, ok := n.Fields["checks"].([]*node); ok {
+		for _, cn := range checks {
+			sl, ok := cn.Fields["slice"].(*node)
+			if !ok || sl == nil {
+				checkedIncomplete = true
+				continue
+			}
+			if sl.Incomplete["operations"] {
+				checkedIncomplete = true
+			}
+			if ops, ok := sl.Fields["operations"].([]*node); ok {
+				for _, opn := range ops {
+					if !seenOp[opn] {
+						seenOp[opn] = true
+						checkedOps = append(checkedOps, opn)
+					}
+				}
+			}
+		}
+	}
+	n.Fields["checked_operations"] = checkedOps
+	if checkedIncomplete {
+		incomplete(n, "checked_operations")
+	}
 }
 
 // Preserve evaluation order and one entry per binding even when several
@@ -344,6 +375,7 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 	var cases, pairs []*node
 	for _, t := range tests {
+		a.indexFlows(t)
 		c := a.make("Case", &struct{ t *graph.Test }{t})
 		c.Data = t
 		c.Fields["checks"] = many(a, t.Checks)

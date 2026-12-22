@@ -462,16 +462,21 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
 			case len(scopedFallible) >= 2:
-				// Select the earlier fallible operation inside the matched check's
-				// own expected-failure region so unrelated proof ops cannot leak in.
-				comp := scopedFallible[0]
-				related(comp.Span)
-				related(scopedFallible[1].Span)
-				label := comp.Name
-				if label == "" {
-					label = fmt.Sprintf("line %d", comp.Span.Line)
+				// Report both distinct fallible operations inside the matched check's
+				// own expected-failure region without guessing which call was intended.
+				first, second := scopedFallible[0], scopedFallible[1]
+				related(first.Span)
+				related(second.Span)
+				labelFirst := first.Name
+				if labelFirst == "" {
+					labelFirst = fmt.Sprintf("line %d", first.Span.Line)
 				}
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				labelSecond := second.Name
+				if labelSecond == "" {
+					labelSecond = fmt.Sprintf("line %d", second.Span.Line)
+				}
+				label := labelFirst + "; " + labelSecond
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "At least two distinct fallible operations share this expected-failure scope; either can satisfy the broad expectation."}
 			}
 		}
 		if len(substitutions) > 1 {
