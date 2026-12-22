@@ -842,6 +842,64 @@ var Family = invariants.Family{
 				if bareRule != "" && bareRule == sizeRule {
 					r.Report("target examples produced identical rule ID %q for cannot_fail and admits", bareRule)
 				}
+
+				// --gate exit contract with explicit custom policy (gate: true vs advisory gate: false).
+				gatedPolicy := filepath.Join(r.Scratch(), "gated.yaml")
+				advisoryPolicy := filepath.Join(r.Scratch(), "advisory.yaml")
+				const policyTemplate = `schema: thinmint.rules/v1
+rules:
+  - id: P900
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    gate: %s
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, inert]
+    witness: source_span
+    risk: Constant check cannot fail.
+    advice: Check the production value.
+`
+				r.Must(os.WriteFile(gatedPolicy, []byte(fmt.Sprintf(policyTemplate, "true")), 0o644))
+				r.Must(os.WriteFile(advisoryPolicy, []byte(fmt.Sprintf(policyTemplate, "false")), 0o644))
+
+				// 1. Gated rule (gate: true) on a matching test exits 1.
+				gateFail := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateFail.Dir = dir
+				err = gateFail.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 1 {
+					r.Report("scan --gate with gate:true rule exit = %v, want exit 1", err)
+				}
+
+				// 2. Identical advisory control (gate: false) on the same test exits 0.
+				gateAdvisory := exec.Command(bin, "scan", "--rules-file", advisoryPolicy, "--gate", "--format", "json")
+				gateAdvisory.Dir = dir
+				if out, err := gateAdvisory.CombinedOutput(); err != nil {
+					r.Report("scan --gate with advisory (gate:false) rule failed: %v\n%s", err, string(out))
+				}
+
+				// 3. Gated rule on a clean repo exits 0.
+				cleanDir := initGitFixture(r, map[string]string{
+					"prod.py":       targetProdPy,
+					"test_clean.py": "from prod import compute\ndef test_strong():\n    assert compute(1) == 2\n",
+				})
+				gateClean := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateClean.Dir = cleanDir
+				if out, err := gateClean.CombinedOutput(); err != nil {
+					r.Report("scan --gate on clean repo failed: %v\n%s", err, string(out))
+				}
+
+				// 4. --gate exits 2 on operational error (non-git directory).
+				nonGit := r.Scratch()
+				gateErr := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateErr.Dir = nonGit
+				err = gateErr.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
+					r.Report("scan --gate outside git repo exit = %v, want exit 2", err)
+				}
 			},
 		},
 	},
