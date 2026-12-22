@@ -415,6 +415,7 @@ rules:
     expect: match
     span: pres_test.cc:4
     witness_type: "number"
+    witness_value: "2"
     files:
       prod.h: |
         int score(int x) { return 42; }
