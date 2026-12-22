@@ -683,7 +683,7 @@ func (t *Test) routes(block []instruction) {
 		}
 		for _, p := range paths {
 			if p.exit == "call_throw" {
-				p.Exits = append(p.Exits, &Exit{Kind: "throw", Span: p.thrownAt, escaped: true})
+				p.Exits = append(p.Exits, &Exit{Kind: "throw", Span: p.thrownAt, Implicit: true})
 			}
 			if len(p.guards) == 1 && !p.mergedGuards && len(p.Visits) == 0 && !p.HasCaughtFailure() {
 				for g, taken := range p.guards {

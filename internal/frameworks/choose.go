@@ -1,0 +1,272 @@
+package frameworks
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
+)
+
+// Call is what the source says of the arguments of one call. The zero value is
+// a name without a call.
+type Call struct {
+	Count int                             // of the arguments, or -1 if it is not known
+	Type  func(position int) ArgumentType // empty if it is not established
+	Value func(at Source) Value
+}
+
+// Value is what a call holds in one place.
+type Value struct {
+	Present bool   // something is there
+	Known   bool   // that is all there is to know: Text is the value, or nothing is there
+	Text    string // a constant, written as in a table
+}
+
+// Option changes fields of a row when a call holds something.
+type Option[R any] struct {
+	At   []Source      `doc:"at,required"`
+	Is   []Constant    `doc:"is"` // the values that select it. Without them, being present does.
+	Then *docload.Node `doc:"then,required"`
+
+	row  *R       // the row with Then applied
+	sets []string // the keys in Then
+}
+
+// Constant is a value written in a table.
+type Constant string
+
+// DecodeDoc reads text, a number, true or false.
+func (c *Constant) DecodeDoc(n *docload.Node) error {
+	if !reflect.ValueOf(n.Scalar).IsValid() {
+		return n.Errorf("expected a constant")
+	}
+	*c = Constant(fmt.Sprint(n.Scalar))
+	return nil
+}
+
+// Takes is what an alternative needs of the arguments.
+type Takes struct {
+	Count []int          `doc:"count"`
+	Types []ArgumentType `doc:"types"` // by position
+}
+
+type answer uint8
+
+const (
+	no answer = iota
+	maybe
+	yes
+)
+
+func (t *Takes) fits(c Call) answer {
+	if t == nil {
+		return yes
+	}
+	out := yes
+	switch {
+	case t.Count == nil:
+	case c.Count < 0:
+		out = maybe
+	case !slices.Contains(t.Count, c.Count):
+		return no
+	}
+	for i, want := range t.Types {
+		have := ArgumentType("")
+		if c.Type != nil {
+			have = c.Type(i)
+		}
+		switch {
+		case want == AnyType || have == want:
+		case c.Count >= 0 && i >= c.Count:
+			return no
+		case have == "":
+			out = maybe
+		default:
+			return no
+		}
+	}
+	return out
+}
+
+func (o Option[R]) holds(c Call) answer {
+	if c.Value == nil {
+		return no
+	}
+	var v Value
+	for _, at := range o.At { // the first one present
+		if v = c.Value(at); v.Present || !v.Known {
+			break
+		}
+	}
+	switch {
+	case !v.Present && v.Known:
+		return no
+	case v.Present && o.Is == nil:
+		return yes
+	case !v.Known:
+		return maybe
+	case slices.Contains(o.Is, Constant(v.Text)):
+		return yes
+	}
+	return no
+}
+
+// rowType is implemented by both kinds of row.
+type rowType[R any] interface {
+	*R
+	validate(*docload.Node) error
+	takes() *Takes
+	options() []Option[R]
+}
+
+// choose gives the row for one call: the alternatives that fit, with their
+// options applied. It names the fields that the source leaves open or on which
+// the rows differ, and leaves them empty. It is nil if no row fits.
+func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
+	var fit []*R
+	open := map[string]bool{}
+	for _, r := range rows {
+		if P(r).takes().fits(c) == no {
+			continue
+		}
+		r, unknown := apply[R, P](r, c)
+		fit = append(fit, r)
+		for _, key := range unknown {
+			open[key] = true
+		}
+	}
+	if fit == nil {
+		return nil, nil
+	}
+	out := *fit[0]
+	var unknown []string
+	for i, key := range keys[R]() {
+		f := reflect.ValueOf(&out).Elem().Field(i)
+		differs := slices.ContainsFunc(fit, func(r *R) bool {
+			return !reflect.DeepEqual(f.Interface(), reflect.ValueOf(r).Elem().Field(i).Interface())
+		})
+		switch {
+		case key == "takes" || key == "options": // they have been used
+			f.SetZero()
+		case differs || open[key]:
+			f.SetZero()
+			unknown = append(unknown, key)
+		}
+	}
+	return &out, unknown
+}
+
+// apply returns r with the options that hold, and the fields that depend on one
+// that may hold or on two that disagree.
+func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
+	out := *r
+	var unknown []string
+	for i, key := range keys[R]() {
+		field := func(r *R) reflect.Value { return reflect.ValueOf(r).Elem().Field(i) }
+		var set *R
+		open := false
+		for _, want := range []answer{yes, maybe} {
+			for _, o := range P(r).options() {
+				if !slices.Contains(o.sets, key) || o.holds(c) != want {
+					continue
+				}
+				now := r
+				if set != nil {
+					now = set
+				}
+				same := reflect.DeepEqual(field(o.row).Interface(), field(now).Interface())
+				if want == yes && set == nil {
+					set = o.row
+				} else if !same {
+					open = true
+				}
+			}
+		}
+		if set != nil {
+			field(&out).Set(field(set))
+		}
+		if open {
+			unknown = append(unknown, key)
+		}
+	}
+	return &out, unknown
+}
+
+// keys returns the key of each field of a row.
+func keys[R any]() []string {
+	t := reflect.TypeFor[R]()
+	out := make([]string, t.NumField())
+	for i := range out {
+		out[i], _, _ = strings.Cut(t.Field(i).Tag.Get("doc"), ",")
+	}
+	return out
+}
+
+// decodeRow reads a row and the row that each of its options gives.
+func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
+	r := new(R)
+	if err := docload.Into(n, r); err != nil {
+		return nil, err
+	}
+	if err := P(r).validate(n); err != nil {
+		return nil, err
+	}
+	options := P(r).options()
+	plain := &docload.Node{Span: n.Span, Object: map[string]*docload.Node{}}
+	for key, v := range n.Object {
+		if key != "options" {
+			plain.Object[key] = v
+		}
+	}
+	for i, o := range options {
+		for _, key := range []string{"options", "takes"} {
+			if v, ok := o.Then.Field(key); ok {
+				return nil, v.Errorf("an option cannot change %s", key)
+			}
+		}
+		set, err := decodeRow[R, P](replace(plain, o.Then))
+		if err != nil {
+			return nil, err
+		}
+		options[i].row, options[i].sets = set, o.Then.Keys()
+	}
+	return r, nil
+}
+
+// replace returns n with the keys that over states.
+func replace(n, over *docload.Node) *docload.Node {
+	out := &docload.Node{Span: over.Span, Object: map[string]*docload.Node{}}
+	for _, from := range []*docload.Node{n, over} {
+		for key, v := range from.Object {
+			out.Object[key] = v
+		}
+	}
+	return out
+}
+
+// decodeRows reads the rows of a table by name. A list holds alternatives.
+func decodeRows[R any, P rowType[R]](n *docload.Node) (map[string][]*R, error) {
+	if !n.IsObject() {
+		return nil, n.Errorf("expected rows by name")
+	}
+	out := map[string][]*R{}
+	for _, name := range n.Keys() {
+		alternatives := []*docload.Node{n.Object[name]}
+		if n.Object[name].IsList() {
+			alternatives = n.Object[name].List
+		}
+		for _, x := range alternatives {
+			r, err := decodeRow[R, P](x)
+			if err != nil {
+				return nil, err
+			}
+			if len(alternatives) > 1 && P(r).takes() == nil {
+				return nil, x.Errorf("an alternative needs takes")
+			}
+			out[name] = append(out[name], r)
+		}
+	}
+	return out, nil
+}

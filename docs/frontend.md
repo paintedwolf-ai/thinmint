@@ -34,7 +34,7 @@ Tests may import more.
 | `internal/language` | the rule record and one `<surface>.yaml` per surface | `docload` |
 | `internal/syntax` | the tree, the mapping loader and converter, `mappings/`, the syntax escapes. The only package that sees the parser. | `docload`, `language` |
 | `internal/syntax/resolve` | scopes, imports, members, types, constants, function identity | `syntax`, `language` |
-| `internal/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `syntax`, `resolve` |
+| `internal/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `language`, `syntax`, `resolve` |
 | `internal/graph` | the fact model and pure functions over it | nothing |
 | `internal/graph/checks` | reading a call as a check, with its links, matchers and operands | `syntax`, `resolve`, `frameworks` |
 | `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
@@ -152,12 +152,31 @@ func Load(path string) (*Set, error)
 func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
 func (s *Set) Link(surface, chain, name string) (Match, bool)
 func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
-func (s *Set) Registrations(surface string) []*LifecycleRow // bound by annotation, base or convention
+func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
+func (s *Set) Supplies(surface, module, member string) bool
+func (s *Set) Ambient(surface, name string) bool
 
-type Match struct {
-	Check     *CheckRow     // either may be nil
-	Lifecycle *LifecycleRow
-	Unknown   []string // fields on which candidate rows differ
+type Match struct{ From []Origin }
+type Origin struct {
+	Framework, Name string
+	Bind            []Binding
+}
+
+// The row for one call, with its options applied, and the fields that are not
+// known. The row is nil if none fits.
+func (m Match) Check(c Call) (*CheckRow, []string)
+func (m Match) Lifecycle(c Call) (*LifecycleRow, []string)
+
+// Call is what the source says of the arguments. The zero value is a name
+// without a call.
+type Call struct {
+	Count int                             // or -1 if it is not known
+	Type  func(position int) ArgumentType // empty if it is not established
+	Value func(at Source) Value
+}
+type Value struct {
+	Present, Known bool
+	Text           string
 }
 ```
 
@@ -217,7 +236,10 @@ type Test struct {
 ```go
 package lower
 
-func Test(p *resolve.Program, set *frameworks.Set, t *lifecycle.Test) *graph.Test
+// New returns a Lowerer, which is safe for concurrent use and keeps one summary
+// for each function.
+func New(p *resolve.Program, set *frameworks.Set) *Lowerer
+func (l *Lowerer) Test(t *lifecycle.Test) *graph.Test
 ```
 
 ```go
@@ -906,7 +928,9 @@ names:
 
 `chain` and `matcher` take a name that only joins tables: a row with
 `yields: assertj` produces what a table bound with `chain: assertj` continues.
-Code never interprets that name.
+Code never interprets that name. A link named `()` is a call of the value itself.
+A binding of macros has `space: macro` beside it. A macro needs no assumption that
+nothing else declares the name.
 
 A row belongs to one identity. The same method name on `Assert` and on
 `StringAssert` has two rows. A table may take the rows of another with `like`
@@ -914,6 +938,27 @@ and restate the ones that differ, which is how the snapshot rows of Jest and
 Vitest differ only in `failure`. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
+
+A list under a name holds alternatives, such as the overloads of `assertEquals`.
+Each has `takes`: a `count` of arguments, `types` by position, or both. `any` is a
+type that every argument has.
+
+`options` says what an argument changes:
+
+```yaml
+fixture:
+  registers: provider
+  by: annotation
+  options:
+  - {at: {argument: autouse}, is: [true], then: {when: before}}
+```
+
+The fields in `then` replace those of the row if the place in `at` holds one of the
+values in `is`, or holds anything if there is no `is`. They are unknown if that
+cannot be decided, or if two options that apply disagree.
+
+An argument that no operand, option or subject claims makes a check unknown. A
+flag such as `ignoreCase` is never overlooked.
 
 A row states what a name means. It has no field for a rule, a priority or a
 claim of support. Support is shown by a
@@ -942,6 +987,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `absent` | `present` | is null. Where a language has several null values, `nulls` lists the ones meant. |
 | `empty` | `nonempty` | has no elements or text |
 | `lt`, `le` | `ge`, `gt` | is on that side of the bound |
+| `within` | `outside` | is between two `bound` operands, each with `included`: whether the bound itself is inside |
 | `contains` | `excludes` | has the operand as an element or part |
 | `has_key` | `lacks_key` | has the operand as a key |
 | `subset`, `superset` | none | has only, or at least, the operand's elements or entries. `proper` excludes equality. |
@@ -959,6 +1005,11 @@ the same values only if their kind, `compares`, `view` and operands agree, or if
 the model proves that one implies the other. A length check is `equal` with
 `view: size`.
 
+`whole: true` on a `pattern` row says that the pattern must match all of the text, and
+`syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
+`exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
+difference matters.
+
 ### Subject
 
 | Source | The subject is |
@@ -975,7 +1026,7 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 `with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`.
 
 `view` compares a projection of the subject for this check only: `message`,
-`size`, `type`, `text` or `status`. `hasMessage("x")` is an equality with
+`size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
 `view: message`. The next link sees the whole exception again.
 
 ### Use
@@ -1019,6 +1070,10 @@ Each operand has a role and a source. The roles are `expected`, `tolerance`,
   `integer`, `real` or `callable`. Two operands may share a position if their
   types differ. If the argument's type is not established and the choice changes
   the meaning, the check is unknown.
+- An operand can have a list of places, and the first one present is used.
+- `group` on a `matcher` names the group of matchers that it can be.
+- `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
+  the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.
 - `refers: declaration` says that a text operand names a declaration.
 - `format: <codec>` says that the operand is a format text. The names inside it,
@@ -1202,6 +1257,18 @@ another test, class and suite flags, a `decided: build` branch around the
 declaration and a skip in a hook all give one of these. A hook's answer holds for
 every test it covers.
 
+A convention without `prefix` and `pattern` is about a declaration with the row's own
+name. `without` lists members that rule the declaration out, as `__init__` does for
+a pytest class. Such a row is bound by `ambient`, and it does not make the name one
+that code can use.
+
+`composed: true` on an annotation row says that it also works through another
+annotation that has it. If that one is declared outside the tree, its effect is
+unknown. `title` takes places, and each one present is a name of the test. Any
+other key that takes places uses the first one present, since one argument can
+be passed by position or by label. `within` names the class around the test.
+`yields` names the chain that continues from what the registering call returns.
+
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
 test that `may_check`.
@@ -1216,10 +1283,11 @@ value. It is unconditional only if that value is a known constant.
 A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
-hook of the same name. In a scope, hooks run in declaration order when the
-framework documents it. Otherwise their order is unknown and matters only if
-they touch the same state. The body of an `around` hook is split at its `yield`
-or at the call of its parameter.
+hook of the same name. In a scope, `order` is `written` or `reversed` when the
+framework documents it. Otherwise it is unknown and matters only if the hooks
+touch the same state. Whether a hook skips the test follows from its body. The
+body of an `around` hook is split at its `yield` or at the call of its
+parameter.
 
 A constructor is a before-hook when the framework makes an instance for each
 test. The table states this with `instance: test` or `instance: scope`.
@@ -1237,7 +1305,8 @@ The value is what a provider returns or yields, what the hook assigns, or a
 `provided` value whose members have rows. A provider can take its own inputs the
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
-providers is unknown.
+providers is unknown. A provider with `when: before` also runs for tests that do not
+ask for it.
 
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider

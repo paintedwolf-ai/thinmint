@@ -1,0 +1,175 @@
+surface: rs
+display: Rust
+extensions: [.rs]
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.closure: shares
+  scope.nested: none
+  scope.hoists: [functions, types, imports]
+  scope.redeclares: new
+  scope.members: qualified
+  scope.files: file
+  scope.spaces: [type, macro]
+  scope.implicit: []
+  import.path: {by: module, suffixes: [.rs, /mod.rs]}
+  import.binds: last
+  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.implicit:
+    modules: ["std::prelude::rust_2024", "std::primitive"]
+    ambient:
+      - Copy
+      - Send
+      - Sized
+      - Sync
+      - Unpin
+      - Drop
+      - Fn
+      - FnMut
+      - FnOnce
+      - AsyncFn
+      - AsyncFnMut
+      - AsyncFnOnce
+      - drop
+      - align_of
+      - align_of_val
+      - size_of
+      - size_of_val
+      - Box
+      - ToOwned
+      - Clone
+      - Eq
+      - Ord
+      - PartialEq
+      - PartialOrd
+      - AsMut
+      - AsRef
+      - From
+      - Into
+      - TryFrom
+      - TryInto
+      - Default
+      - DoubleEndedIterator
+      - ExactSizeIterator
+      - Extend
+      - FromIterator
+      - IntoIterator
+      - Iterator
+      - Future
+      - IntoFuture
+      - Debug
+      - Hash
+      - Option
+      - None
+      - Some
+      - Result
+      - Err
+      - Ok
+      - String
+      - ToString
+      - Vec
+      - bool
+      - char
+      - f32
+      - f64
+      - i8
+      - i16
+      - i32
+      - i64
+      - i128
+      - isize
+      - str
+      - u8
+      - u16
+      - u32
+      - u64
+      - u128
+      - usize
+      - assert
+      - assert_eq
+      - assert_ne
+      - cfg
+      - cfg_select
+      - column
+      - compile_error
+      - concat
+      - dbg
+      - debug_assert
+      - debug_assert_eq
+      - debug_assert_ne
+      - env
+      - eprint
+      - eprintln
+      - file
+      - format
+      - format_args
+      - include
+      - include_bytes
+      - include_str
+      - is_x86_feature_detected
+      - line
+      - matches
+      - module_path
+      - option_env
+      - panic
+      - print
+      - println
+      - stringify
+      - thread_local
+      - todo
+      - try
+      - unimplemented
+      - unreachable
+      - vec
+      - write
+      - writeln
+  member.self: {names: [self]}
+  member.open: "yes"
+  member.dynamic: []
+  member.accessor: none
+  member.promotes: none
+  name.calls: "no"
+  name.case: []
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: [literal, call]}
+  value.falsy: []
+  value.eq: value
+  value.copies: [record, collection]
+  value.types:
+    std::primitive::str: text
+    std::primitive::char: text
+    std::string::String: text
+    std::primitive::bool: bool
+    std::primitive::i8: integer
+    std::primitive::i16: integer
+    std::primitive::i32: integer
+    std::primitive::i64: integer
+    std::primitive::i128: integer
+    std::primitive::isize: integer
+    std::primitive::u8: integer
+    std::primitive::u16: integer
+    std::primitive::u32: integer
+    std::primitive::u64: integer
+    std::primitive::u128: integer
+    std::primitive::usize: integer
+    std::primitive::f32: float
+    std::primitive::f64: float
+    std::vec::Vec: list
+    std::collections::VecDeque: list
+    std::collections::LinkedList: list
+    std::collections::HashMap: map
+    std::collections::BTreeMap: map
+    std::collections::HashSet: set
+    std::collections::BTreeSet: set
+  operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, bit_and, bit_or, bit_xor, shl, shr, not, neg, dereference, text, iterate]
+  call.order: left
+  call.async: deferred
+  loop.single: item
+  binding.success: []
+  return.last: body
+  failure.types: {root: std::any::Any}
+  failure.operations: [index, key, divide, overflow]
+  failure.effect: throw
+  build.names: {test: true}
