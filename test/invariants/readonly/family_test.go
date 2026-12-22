@@ -46,12 +46,15 @@ func LoadModules(path string) error { return docload.Load(path) }
 `,
 	"internal/query/pack.go": `package query
 
-func Load(path string) error { return loadPack(path) }
+func Load(path string) error { return LoadModules(path) }
 func loadPack(path string) error { return LoadModules(path) }
+func packModule(path string) error { return LoadModules(path) }
 `,
-	"internal/graph/frameworks/load.go": `package frameworks
+	"internal/graph/frameworks/frameworks.go": `package frameworks
 
-func Load(path string) error { return nil }
+import "example.com/fixture/internal/docload"
+
+func Load(path string) error { return docload.Load(path) }
 `,
 	"internal/engine/helper_test.go": `package engine
 
@@ -63,7 +66,7 @@ func writeTemp(p string) error { return os.WriteFile(p, []byte("ok"), 0o600) }
 
 func TestProcessesGoThroughGitDoor(t *testing.T) {
 	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "processes-go-through-the-git-door"))
+	rule := snibtest.Rule(t, readonly.Family, "processes-go-through-the-git-door")
 
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
@@ -71,6 +74,27 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
+
+	for _, tc := range []struct {
+		name, body string
+		want       snibtest.Outcome
+	}{
+		{"known verb", `const verb = "ls-" + "files"; git(verb)`, snibtest.Passes},
+		{"dynamic verb", `verb := "ls-" + "files"; git(verb)`, snibtest.Violates},
+		{"direct call", `git("ls-files")`, snibtest.Passes},
+		{"git value", `run := git; run("ls-files")`, snibtest.Violates},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const file = "internal/engine/probe.go"
+			c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(cleanTree, map[string]string{file: "package engine\nfunc scan(){ " + tc.body + " }\n"}))
+			defer c.Close()
+			res := invariants.Evaluate(c, rule)
+			snibtest.Expect(t, res, tc.want, 1)
+			if tc.want == snibtest.Violates {
+				snibtest.ExpectSite(t, res.Violations, file, 2, file+":scan")
+			}
+		})
+	}
 
 	t.Run("exec.Command outside door fails", func(t *testing.T) {
 		t.Parallel()
@@ -105,9 +129,6 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/mutate.go", 3, "internal/engine/mutate.go:bad:checkout")
-		if !strings.Contains(res.Violations[0].Message, `"checkout"`) {
-			t.Fatalf("expected checkout violation, got %q", res.Violations[0])
-		}
 	})
 
 	t.Run("gitCommand shell wrapping fails", func(t *testing.T) {
@@ -137,11 +158,28 @@ func git(subcmd string, args ...string) (string, error) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0].Message, `literal "git"`) {
-			t.Fatalf("expected literal git violation, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/repository.go", 10, "internal/engine/repository.go:gitCommand")
 	})
 
+	for _, tc := range []struct {
+		name, from, to string
+		line           int
+		fn             string
+	}{
+		{"dynamic executable", `exec.Command("git",`, `exec.Command(subcmd,`, 10, "gitCommand"},
+		{"indirect call", `c := exec.Command(`, `_ = exec.Command; c := exec.Command(`, 10, "gitCommand"},
+		{"replacement verb", `gitCommand(subcmd, args...)`, `gitCommand("checkout", args...)`, 16, "git"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const file = "internal/engine/repository.go"
+			files := snibtest.With(cleanTree, map[string]string{file: strings.Replace(cleanTree[file], tc.from, tc.to, 1)})
+			c := snibtest.Fixture(t, invariants.Layout, "", files)
+			defer c.Close()
+			res := invariants.Evaluate(c, rule)
+			snibtest.Expect(t, res, snibtest.Violates, 1)
+			snibtest.ExpectSite(t, res.Violations, file, tc.line, file+":"+tc.fn)
+		})
+	}
 	t.Run("git textconv flag fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
@@ -151,9 +189,7 @@ func git(subcmd string, args ...string) (string, error) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0].Message, "--textconv") {
-			t.Fatalf("expected --textconv violation, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/textconv.go", 3, "internal/engine/textconv.go:bad:--textconv")
 	})
 
 	t.Run("build-tagged os/exec import fails", func(t *testing.T) {
@@ -241,7 +277,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 
 func TestNoPolicyFromScannedTree(t *testing.T) {
 	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "no-policy-from-scanned-tree"))
+	rule := snibtest.Rule(t, readonly.Family, "no-policy-from-scanned-tree")
 
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
