@@ -119,6 +119,7 @@ func (s *Step) fold() {
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)
 	s.Subject.View, s.Subject.Use = in.Subject.View, in.Subject.Use
+	s.Sets = in.Sets
 	s.Operands = slices.Concat(s.Operands[:at], in.Operands, s.Operands[at+1:])
 }
 
@@ -153,7 +154,7 @@ var tests = []syntax.Operator{
 func (c *call) called(s *Step, n syntax.Node) bool {
 	from := c.origin(n)
 	switch t := c.typeOf(from); {
-	case from.Kind() == syntax.Lambda || t == "callable":
+	case t == "callable":
 		return true
 	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):

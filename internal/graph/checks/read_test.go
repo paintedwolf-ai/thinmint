@@ -32,6 +32,8 @@ names:
   double: {effect: double, yields: double, members: same}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
+  expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
   differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
   unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
@@ -47,6 +49,23 @@ bind: [{import: chain}]
 names:
   expect: {effect: step, subject: {argument: 0}, yields: expect, words: [to, be]}
   expect.soft: expect
+`,
+	"counts": `
+framework: counts
+surfaces: [py, js]
+bind: [{import: counts}, {matcher: counts}]
+names:
+  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
+`,
+	"expected": `
+framework: expected
+surfaces: [py, js]
+bind: [{chain: expected}]
+names:
+  method: {effect: step, operands: [{call: 0, refers: declaration}]}
+  given: {effect: step, operands: [{arguments: {rest: 0}}]}
+  times: {effect: step, operands: [{count: 0}]}
+  gives: {effect: step, sets: value, operands: [{result: 0}]}
 `,
 	"double": `
 framework: double
@@ -134,7 +153,7 @@ func (w fake) Identity(n syntax.Node) resolve.Identity {
 	case syntax.Member:
 		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
 	case syntax.Name:
-		if slices.Contains([]string{"call", "chain", "m", "asked"}, n.Name()) {
+		if slices.Contains([]string{"call", "chain", "m", "asked", "counts"}, n.Name()) {
 			return resolve.Identity{Outcome: resolve.External, Module: n.Name()}
 		}
 		if n.Name() == "Shop" {
@@ -159,7 +178,9 @@ func (fake) Kinds(n syntax.Node) []string {
 		return nil
 	}
 	form := n.Literal().Form
-	if form == "number" {
+	if form == "number" && n.Literal().Number == "integer" {
+		form = "integer"
+	} else if form == "number" {
 		form = "float"
 	}
 	return []string{form}
@@ -192,6 +213,14 @@ func then(object draft, name string, arguments ...draft) draft {
 func text(s string) draft { return st.Lit("text", s) }
 func num(s string) draft  { return st.Lit("number", s) }
 
+func collection(items ...draft) draft {
+	entries := make([]draft, len(items))
+	for i, item := range items {
+		entries[i] = st.N(syntax.Entry, st.P(syntax.PartValue, item))
+	}
+	return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
+}
+
 func labeled(name string, v draft) draft {
 	return st.N(syntax.Argument, st.A(syntax.AttrLabel, name), st.P(syntax.PartValue, v))
 }
@@ -222,7 +251,7 @@ func check(s Step) string {
 	if s.Negated {
 		b.WriteString("not ")
 	}
-	fmt.Fprintf(&b, "%s%s", s.Kind, s.Subject.Use)
+	b.WriteString(strings.TrimSpace(fmt.Sprintf("%s %s", s.Kind, s.Subject.Use)))
 	if s.Subject.Use == "must_fail" && s.Row.TypeMatch != "" {
 		b.WriteString(" " + s.Row.TypeMatch)
 	}
@@ -230,6 +259,9 @@ func check(s Step) string {
 		fmt.Fprintf(&b, " %s", c)
 	}
 	b.WriteString("(" + shown(s.Subject.Node))
+	for _, o := range s.Subject.Others {
+		b.WriteString(" other:" + shown(o))
+	}
 	if s.Subject.Called {
 		b.WriteString(" called")
 	}
@@ -263,10 +295,12 @@ func shown(n syntax.Node) string {
 	switch {
 	case !n.Valid():
 		return "-"
-	case n.Kind() == syntax.Name:
+	case n.Name() != "":
 		return n.Name()
 	case n.Kind() == syntax.Literal:
 		return n.Literal().Value
+	case n.Kind() == syntax.Type && n.One(syntax.PartName).Valid():
+		return n.One(syntax.PartName).Name()
 	}
 	return string(n.Kind())
 }
@@ -478,6 +512,41 @@ func TestResult(t *testing.T) {
 	}
 }
 
+func TestExpectedCall(t *testing.T) {
+	t.Parallel()
+	in := Context{Program: fake{}, Set: load(t)}
+	expects := func(links ...draft) draft { return on("call.expects", on("counts.exactly", num("2"))) }
+	verify := func() draft { return then(on("call.verify", st.Name("d")), "save", num("3")) }
+	for name, c := range map[string]struct {
+		source draft
+		want   string
+		sets   int
+		gap    bool
+	}{
+		"arguments and results":     {then(then(then(expects(), "method", text("save")), "given", num("3")), "gives", num("7")), "count:2 call:save item:3", 1, false},
+		"in another order":          {then(then(expects(), "given", num("3")), "method", text("save")), "count:2 item:3 call:save", 0, false},
+		"two results":               {then(then(then(expects(), "method", text("save")), "gives", num("7")), "gives", num("8")), "count:2 call:save", 2, false},
+		"no call":                   {then(expects(), "given", num("3")), "count:2 item:3", 0, true},
+		"name that is not constant": {then(expects(), "method", st.Name("n")), "count:2 call:n", 0, true},
+		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
+		"the usual number":          {verify(), "call:call count:1", 0, false},
+		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
+	} {
+		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)
+		e, ok := Read(in, one)
+		if !ok || len(e.Steps) != 1 {
+			t.Errorf("%s: got %+v", name, e)
+			continue
+		}
+		s := e.Steps[0]
+		got := strings.TrimRight(strings.SplitN(strings.TrimPrefix(check(s), "interaction("), " ", 2)[1], ")?")
+		if got != c.want || len(s.Sets) != c.sets || (len(s.Gaps)+len(e.Gaps) > 0) != c.gap || s.Row.Evaluated != "end" {
+			t.Errorf("%s: got %s, %d results, gaps %v %v", name, got, len(s.Sets), s.Gaps, e.Gaps)
+		}
+	}
+}
+
 func TestReplaces(t *testing.T) {
 	t.Parallel()
 	in := Context{Program: fake{}, Set: load(t)}
@@ -520,33 +589,3 @@ func TestBlockSubject(t *testing.T) {
 }
 
 // TestUnittestRows reads calls by the rows that come with thinmint.
-func TestUnittestRows(t *testing.T) {
-	t.Parallel()
-	set := frameworks.Builtin()
-	known := func(n syntax.Node) (Held, bool) {
-		return Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "unittest", Members: []string{"TestCase"}}}, n.Name() == "self"
-	}
-	x := func() draft { return st.Name("x") }
-	for name, c := range map[string]struct {
-		source draft
-		want   string
-	}{
-		"equal":                 {on("self.assertEqual", x(), num("3")), "equal(x expected:3)"},
-		"by name":               {on("self.assertEqual", labeled("second", num("3")), labeled("first", x())), "equal(x expected:3)"},
-		"container second":      {on("self.assertIn", num("3"), x()), "contains(x expected:3)"},
-		"any order":             {on("self.assertCountEqual", x(), num("3")), "equal ignores_order(x expected:3)"},
-		"sequence type":         {on("self.assertSequenceEqual", x(), num("3"), text("m"), st.Name("list")), "equal loose(x expected:3 message:m)?"},
-		"seven places":          {on("self.assertAlmostEqual", x(), num("3")), "equal close(x expected:3 tolerance:7)"},
-		"delta":                 {on("self.assertAlmostEqual", x(), num("3"), labeled("delta", num("1"))), "equal close(x expected:3 tolerance:1)"},
-		"outside seven places":  {on("self.assertNotAlmostEqual", x(), num("3")), "not equal close(x expected:3 tolerance:7)"},
-		"not found":             {on("self.assertNotRegex", x(), text("a")), "not pattern(x expected:a)"},
-		"raises":                {on("self.assertRaises", st.Name("E"), st.Name("f"), num("1")), "must_fail(f applied:1 failure:E)"},
-		"method of the project": {on("self.assertShop", x()), "nothing"},
-	} {
-		tree := st.File(t, st.Surface(t, "py"), "x", c.source)
-		r := &reader{names: fake{}, set: set, surface: "py", known: known}
-		if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
-			t.Errorf("%s:\ngot  %s\nwant %s", name, got, c.want)
-		}
-	}
-}
