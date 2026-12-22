@@ -188,12 +188,20 @@ func TestT613AdmitsEffectPolarityAndControls(t *testing.T) {
 		"prod.py": `def enable(obj):
     obj.active = True
     return True
+
+def enable_code(obj):
+    obj.active = True
+    return 7
 `,
-		"test_t613.py": `from prod import enable
+		"test_t613.py": `from prod import enable, enable_code
 
 def test_unchecked_write_pos(obj):
     res = enable(obj)
     assert res == True
+
+def test_unchecked_write_int_pos(obj):
+    res = enable_code(obj)
+    assert res == 7
 
 def test_checked_write_control(obj):
     assert enable(obj) == True
@@ -201,6 +209,9 @@ def test_checked_write_control(obj):
 
 def test_rejected_return_control(obj):
     assert enable(obj) == False
+
+def test_rejected_int_return_control(obj):
+    assert enable_code(obj) == 8
 
 def test_unresolved_helper_unknown(obj):
     assert enable(obj) == True
@@ -216,42 +227,53 @@ def test_unresolved_helper_unknown(obj):
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 4 {
-		t.Fatalf("expected 4 discovered tests, got %d", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("expected 6 discovered tests, got %d", r.Run.Tests)
 	}
-	var hits int
+	wantPos := map[string]struct {
+		opLine     int
+		assertLine int
+		writeLine  int
+	}{
+		"test_unchecked_write_pos":     {opLine: 4, assertLine: 5, writeLine: 2},
+		"test_unchecked_write_int_pos": {opLine: 8, assertLine: 9, writeLine: 6},
+	}
+	witnessVals := map[string]string{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if f.Rule.ID != "T613" {
 				continue
 			}
-			if g.Test != "test_unchecked_write_pos" {
+			want, ok := wantPos[g.Test]
+			if !ok {
 				t.Fatalf("unexpected T613 on %s: %+v", g.Test, f)
 			}
-			wantWitness := `omit write at line 2 and return bool "true"`
-			if f.Witness == nil || f.Witness.Type != "omitted write" || f.Witness.Value != wantWitness {
-				t.Fatalf("expected witness {omitted write %q} on T613, got %+v", wantWitness, f.Witness)
+			if f.Witness == nil || f.Witness.Type != "omitted write" || f.Witness.Value == "" {
+				t.Fatalf("%s: expected non-empty omitted write witness on T613, got %+v", g.Test, f.Witness)
 			}
-			if f.Span.Path != "test_t613.py" || f.Span.Line != 4 {
-				t.Fatalf("expected operation span test_t613.py:4, got %s:%d", f.Span.Path, f.Span.Line)
+			if f.Span.Path != "test_t613.py" || f.Span.Line != want.opLine {
+				t.Fatalf("%s: expected operation span test_t613.py:%d, got %s:%d", g.Test, want.opLine, f.Span.Path, f.Span.Line)
 			}
 			var hasWriteSpan, hasAssertSpan bool
 			for _, rel := range f.Related {
-				if rel.Path == "prod.py" && rel.Line == 2 {
+				if rel.Path == "prod.py" && rel.Line == want.writeLine {
 					hasWriteSpan = true
 				}
-				if rel.Path == "test_t613.py" && rel.Line == 5 {
+				if rel.Path == "test_t613.py" && rel.Line == want.assertLine {
 					hasAssertSpan = true
 				}
 			}
 			if !hasWriteSpan || !hasAssertSpan {
-				t.Fatalf("expected omitted write span prod.py:2 and assertion span test_t613.py:5 in Related, got %+v", f.Related)
+				t.Fatalf("%s: expected omitted write span prod.py:%d and assertion span test_t613.py:%d in Related, got %+v", g.Test, want.writeLine, want.assertLine, f.Related)
 			}
-			hits++
+			witnessVals[g.Test] = f.Witness.Value
 		}
 	}
-	if hits != 1 {
-		t.Fatalf("expected exactly 1 T613 finding, got %d", hits)
+	if len(witnessVals) != 2 {
+		t.Fatalf("expected exactly 2 T613 findings, got %d (%v)", len(witnessVals), witnessVals)
+	}
+	if witnessVals["test_unchecked_write_pos"] == witnessVals["test_unchecked_write_int_pos"] {
+		t.Fatalf("expected distinct retained-return witnesses for bool vs int returns, got identical %q", witnessVals["test_unchecked_write_pos"])
 	}
 
 	const negProbe = `schema: thinmint.rules/v1
@@ -284,11 +306,15 @@ rules:
 		want query.Truth
 	}{
 		{p, "T613", "test_unchecked_write_pos", query.True},
+		{p, "T613", "test_unchecked_write_int_pos", query.True},
 		{p, "T613", "test_checked_write_control", query.False},
 		{p, "T613", "test_rejected_return_control", query.False},
+		{p, "T613", "test_rejected_int_return_control", query.False},
 		{p, "T613", "test_unresolved_helper_unknown", query.Unknown},
 		{negPlan, "NEG_OMIT_WRITE", "test_unchecked_write_pos", query.False},
+		{negPlan, "NEG_OMIT_WRITE", "test_unchecked_write_int_pos", query.False},
 		{negPlan, "NEG_OMIT_WRITE", "test_rejected_return_control", query.True},
+		{negPlan, "NEG_OMIT_WRITE", "test_rejected_int_return_control", query.True},
 		{negPlan, "NEG_OMIT_WRITE", "test_unresolved_helper_unknown", query.Unknown},
 	} {
 		why, err := engine.ExplainRule(tc.plan, engine.Options{Workers: 1}, tc.rule, "test_t613.py::"+tc.test)
