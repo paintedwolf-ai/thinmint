@@ -110,7 +110,18 @@ func ProbeApprovedCommands(bin, fixtureDir string) []string {
 		}
 	}
 
-	// 1. scan: produces a valid thinmint.report/v1 JSON report with discovered tests & findings.
+	// 0. Bare `thinmint` (no args) prints top-level usage listing all expected commands and exits 0.
+	if raw, err := runOut(); err != nil {
+		errs = append(errs, fmt.Sprintf("bare thinmint (no args) failed: %v", err))
+	} else if got := ParseTopLevelHelpCommands(string(raw)); !slices.Equal(got, ExpectedCommands) {
+		errs = append(errs, fmt.Sprintf("bare thinmint usage commands = %v, want %v", got, ExpectedCommands))
+	}
+
+	// 1. Default `scan` (no flags) exits 0 with non-empty output, and `scan --format json`
+	// produces a valid thinmint.report/v1 JSON report with discovered tests & findings.
+	if raw, err := runOut("scan"); err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		errs = append(errs, fmt.Sprintf("default `thinmint scan` failed or returned empty output: %v", err))
+	}
 	var findingID string
 	if raw, err := runOut("scan", "--format", "json"); err != nil {
 		errs = append(errs, fmt.Sprintf("scan --format json failed: %v", err))
