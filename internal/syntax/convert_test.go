@@ -224,11 +224,12 @@ func TestDecode(t *testing.T) {
 		ok     bool
 		want   string
 	}{
-		"text":      {[]piece{{text: "a"}, {text: "b"}}, true, "text ab complete"},
-		"own form":  {[]piece{{text: "a", form: "bytes"}}, true, "bytes a complete"},
-		"unread":    {[]piece{{text: "a"}}, false, "text a"},
-		"nothing":   {nil, true, ""},
-		"with hole": {[]piece{{text: "a"}, {text: "x", hole: true}}, true, "template(text a complete, name x)"},
+		"text":           {[]piece{{text: "a"}, {text: "b"}}, true, "text ab complete"},
+		"own form":       {[]piece{{text: "a", form: "bytes"}}, true, "bytes a complete"},
+		"unread":         {[]piece{{text: "a"}}, false, "text a"},
+		"nothing":        {nil, true, ""},
+		"hole in a form": {[]piece{{text: "a", form: "pattern"}, {text: "x", hole: true}}, true, "template(text a complete, name x) pattern"},
+		"with hole":      {[]piece{{text: "a"}, {text: "x", hole: true}}, true, "template(text a complete, name x)"},
 	} {
 		codecs["test"] = codec{"text", func(literal) ([]piece, bool) { return c.pieces, c.ok }}
 		left := leastWork
@@ -246,7 +247,7 @@ func TestDecode(t *testing.T) {
 			for _, d := range list {
 				switch d.Kind {
 				case Template:
-					out = append(out, "template("+show(d.Parts[PartParts])+")")
+					out = append(out, strings.TrimSpace("template("+show(d.Parts[PartParts])+") "+d.Attrs[AttrForm]))
 				case Name:
 					out = append(out, "name "+d.Attrs[AttrText])
 				default:

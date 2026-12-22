@@ -741,6 +741,9 @@ func (c *converter) decode(it item, r *rule) []*Draft {
 		return []*Draft{d}
 	}
 	t := &Draft{Kind: Template, Span: span}
+	if form == "pattern" || form == "symbol" {
+		t.Attrs, form = map[Attr]string{AttrForm: form}, "text"
+	}
 	for _, p := range pieces {
 		if p.node != nil {
 			t.put(PartParts, c.convert(c.open(p.node)))
@@ -773,7 +776,7 @@ func join(d *Draft) {
 	var out []*Draft
 	for _, x := range d.Parts[PartParts] {
 		parts := []*Draft{x}
-		if x.Kind == Template && len(x.Parts[PartTag])+len(x.Parts[PartUnread]) == 0 {
+		if x.Kind == Template && x.Attrs[AttrForm] == d.Attrs[AttrForm] && len(x.Parts[PartTag])+len(x.Parts[PartUnread]) == 0 {
 			parts = x.Parts[PartParts]
 		}
 		for _, p := range parts {
@@ -791,9 +794,12 @@ func join(d *Draft) {
 	}
 	d.Parts[PartParts] = out
 	if len(out) == 1 && text(out[0]) && len(d.Parts[PartTag])+len(d.Parts[PartUnread]) == 0 {
-		span := d.Span
+		span, form := d.Span, d.Attrs[AttrForm]
 		*d = *out[0]
 		d.Span = span
+		if form != "" {
+			d.Attrs[AttrForm] = form
+		}
 	}
 }
 

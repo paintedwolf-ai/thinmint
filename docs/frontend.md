@@ -293,8 +293,8 @@ listed in the order they are evaluated unless the text says otherwise.
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
-| `binding` | type?, values*, targets* | `declares`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
-| `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
+| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
+| `branch` | subject?, arms* | `breakable`, `binds_after`, `must_match`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
 | `exit` | value?, cause? | `form`: return, throw, break, continue; `label`, `leaves`: function, lambda |
@@ -311,9 +311,9 @@ listed in the order they are evaluated unless the text says otherwise.
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete` |
-| `template` | parts*, tag? | |
+| `template` | parts*, tag? | `form`: text, pattern, symbol |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `by`: reference, copy |
+| `entry` | key?, value | `spread`: list, map; `by`: reference, copy; `space`: function, type, value |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format |
 | `range` | from?, to?, step? | `inclusive` |
@@ -429,7 +429,9 @@ in C style   has `falls`, and its branch is `breakable`.
 - **A `binding` without values** declares its targets, or with `scope: module` or
   `enclosing` says where existing names live, as Python's `global` and `nonlocal`
   do. With `removes` it takes the targets away: `del d[k]`, `unset($x)`,
-  `delete o.k`.
+  `delete o.k`. A `static` one is set once and keeps its value between calls, as in
+  PHP and C++. Its value at the start of a test is unknown unless nothing else can
+  have run its function.
 - **`and`, `or` and `coalesce` evaluate the right operand only when the left
   one requires it.** An optional member, index or call skips the rest of its
   access chain when the object is null. A comparison chain evaluates each
@@ -460,7 +462,8 @@ in C style   has `falls`, and its branch is `breakable`.
 - **Formatted text** is a `template` whose holes are `conversion` nodes with `form:
   format`, and the format in `spec`. Texts next to each other in a template are
   one, a template inside a template is taken in, and a template with only text is a
-  `literal`. The same string has the same tree in every language.
+  `literal`. The same string has the same tree in every language. `form` says when the
+  text is a pattern or a symbol, and without it it is text.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. **`attempt`** is Swift's `try?`: a failure becomes null.
   `conversion` with `form: present` is a non-null assertion and may throw. A safe
