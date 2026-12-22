@@ -9,15 +9,8 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect    string       `doc:"effect,required" oneof:"check comparison step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
-	Kind      Kind         `doc:"kind"`
-	Compares  []Comparison `doc:"compares"`
-	Proper    bool         `doc:"proper"`
-	Whole     bool         `doc:"whole"`                                        // for pattern: it matches all of the text
-	Syntax    string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
-	TypeMatch string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
-	Boxes     bool         `doc:"boxes"`                                        // for type: a primitive has the type of its wrapper
-	Nulls     []string     `doc:"nulls" oneof:"null undefined"`
+	Effect string `doc:"effect,required" oneof:"check comparison step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
 	View     string    `doc:"view" oneof:"message size type text status file"`
@@ -30,27 +23,54 @@ type CheckRow struct {
 	Block     string `doc:"block" oneof:"function inline"`
 	Evaluated string `doc:"evaluated" oneof:"run compile"`
 
-	Negates string   `doc:"negates" oneof:"next rest"`
-	Negated string   `doc:"negated" oneof:"each"` // for contains: when negated, none of the values is present
-	Settles string   `doc:"settles" oneof:"value failure"`
-	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference"`
-	Yields  string   `doc:"yields"` // the chain that continues here
-	Words   []string `doc:"words"`  // links that pass the subject on
+	Chaining
 
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
 	Accepts    []string `doc:"accepts"` // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 
-	Replaces *Source `doc:"replaces"`
+	Doubling
+
+	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
+	Options []Option[CheckRow] `doc:"options"` // what other arguments change
+}
+
+// Meaning is what a check states of its subject.
+type Meaning struct {
+	Kind         Kind         `doc:"kind"`
+	Compares     []Comparison `doc:"compares"`
+	Proper       bool         `doc:"proper"`
+	Whole        bool         `doc:"whole"`                                        // for pattern: it matches all of the text
+	Syntax       string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
+	TypeMatch    string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
+	Boxes        bool         `doc:"boxes"`                                        // for type: a primitive has the type of its wrapper
+	Zero         bool         `doc:"zero"`                                         // for empty: null, false, zero and a text that is false are empty too
+	Nulls        []string     `doc:"nulls" oneof:"null undefined"`
+	Combines     string       `doc:"combines" oneof:"max sum"` // two tolerances
+	Each         bool         `doc:"each"`                     // every element of the subject must pass
+	NeverAccepts []string     `doc:"never_accepts"`            // for must_fail: failures that pass through
+}
+
+// Chaining is what a name does to the chain that it stands in.
+type Chaining struct {
+	Negates string   `doc:"negates" oneof:"next rest"`
+	Negated string   `doc:"negated" oneof:"each"` // for contains: when negated, none of the values is present
+	Settles string   `doc:"settles" oneof:"value failure"`
+	Joins   string   `doc:"joins" oneof:"and or"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference"`
+	Yields  string   `doc:"yields"`                     // the chain that continues here
+	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain
+	Words   []string `doc:"words"`                      // links that pass the subject on
+}
+
+// Doubling is what a name replaces, and for how long.
+type Doubling struct {
+	Replaces *Target `doc:"replaces"`
 	During   string  `doc:"during" oneof:"block test until open"`
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
 	Sets     string  `doc:"sets" oneof:"value once implementation failure"`
-
-	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
-	Options []Option[CheckRow] `doc:"options"` // what other arguments change
 }
 
 // raises fills in the type that a failing check throws, where the row and its
@@ -98,7 +118,11 @@ func (r *CheckRow) isNot(effects ...string) bool { return !slices.Contains(effec
 
 func (r *CheckRow) kindFaults() []fault {
 	var bounds []Operand
+	tolerances := 0
 	for _, o := range r.Operands {
+		if o.Role == AsTolerance {
+			tolerances++
+		}
 		if o.Role == AsBound && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
 			bounds = append(bounds, o)
 		}
@@ -110,6 +134,9 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
 		{r.Effect == "comparison" && r.Kind == "", "a comparison needs a kind"},
 		{slices.Contains(r.Compares, "partial") && r.Kind != Superset, "compares: partial belongs to kind: superset"},
+		{count(r.Compares, "loose", "identical", "own", "method") > 1, "loose, identical, own and method exclude each other"},
+		{slices.Contains(r.Compares, "same_size") && r.Kind != Superset && r.Kind != Subset, "compares: same_size belongs to kind: superset or subset"},
+		{r.Zero && r.Kind != Empty && r.Kind != Nonempty, "zero belongs to kind: empty or nonempty"},
 		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
 		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
 		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
@@ -117,6 +144,7 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
 		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
+		{r.Combines != "" && tolerances != 2, "combines belongs to a check with two tolerances"},
 		{r.has(AsPosition) && r.Kind != Interaction, "position belongs to kind: interaction"},
 		{r.has(AsCount) && r.Kind != Interaction && r.Constrains != "count", "count belongs to kind: interaction or constrains: count"},
 		{r.Constrains == "count" && !r.has(AsCount), "constrains: count needs a count"},
@@ -129,6 +157,8 @@ func (r *CheckRow) subjectFaults() []fault {
 		{r.View != "" && r.isNot("check", "comparison"), "only a check or a comparison has a view"},
 		{r.Use != "" && r.isNot("check", "comparison", "step", "protects"), "only a check, a step and what protects have a use"},
 		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
+		{r.Each && r.isNot("check", "comparison"), "only a check or a comparison looks at each element"},
+		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
 		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
 		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
 		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
@@ -145,6 +175,7 @@ func (r *CheckRow) chainFaults() []fault {
 		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
 		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
 		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
+		{r.Members != "" && r.Yields == "", "members needs yields"},
 		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
 	}
 }
@@ -161,4 +192,15 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
 	}
+}
+
+// count returns how many of the words are present.
+func count(in []Comparison, words ...Comparison) int {
+	n := 0
+	for _, w := range words {
+		if slices.Contains(in, w) {
+			n++
+		}
+	}
+	return n
 }

@@ -46,33 +46,41 @@ type link struct {
 // one link, and so is an operator with what stands on its right.
 func links(n syntax.Node) []link {
 	var out []link
-	for n.Valid() {
-		l := link{node: n}
-		switch n.Kind() {
-		case syntax.Call:
-			l.arguments = n.All(syntax.PartArguments)
-			switch callee := n.One(syntax.PartCallee); {
-			case callee.Valid() && callee.Kind() == syntax.Member:
-				l.object, l.name = callee.One(syntax.PartObject), callee.One(syntax.PartName).Name()
-			case callee.Valid() && callee.Kind() == syntax.Call:
-				l.object, l.name = callee, "()"
-			}
-		case syntax.Member:
-			l.object, l.name = n.One(syntax.PartObject), n.One(syntax.PartName).Name()
-		case syntax.OperatorNode:
-			operands := n.All(syntax.PartOperands)
-			if len(operands) != 2 {
-				return reversed(out)
-			}
-			l.object, l.name, l.arguments = operands[0], string(n.Ops()[0]), operands[1:]
-		case syntax.Name:
-		default:
-			return reversed(out)
-		}
+	for l, ok := linkOf(n); ok; l, ok = linkOf(l.object) {
 		out = append(out, l)
-		n = l.object
 	}
 	return reversed(out)
+}
+
+// linkOf gives the last link of an expression. It is false if the expression is
+// neither a name nor reached through one.
+func linkOf(n syntax.Node) (link, bool) {
+	l := link{node: n}
+	if !n.Valid() {
+		return l, false
+	}
+	switch n.Kind() {
+	case syntax.Call:
+		l.arguments = n.All(syntax.PartArguments)
+		switch callee := n.One(syntax.PartCallee); {
+		case callee.Valid() && callee.Kind() == syntax.Member:
+			l.object, l.name = callee.One(syntax.PartObject), callee.One(syntax.PartName).Name()
+		case callee.Valid() && callee.Kind() == syntax.Call:
+			l.object, l.name = callee, "()"
+		}
+	case syntax.Member:
+		l.object, l.name = n.One(syntax.PartObject), n.One(syntax.PartName).Name()
+	case syntax.OperatorNode:
+		operands := n.All(syntax.PartOperands)
+		if len(operands) != 2 {
+			return l, false
+		}
+		l.object, l.name, l.arguments = operands[0], string(n.Ops()[0]), operands[1:]
+	case syntax.Name:
+	default:
+		return l, false
+	}
+	return l, true
 }
 
 func reversed(l []link) []link {
@@ -103,6 +111,11 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		if c.name != "" {
 			m, ok := r.set.Link(r.surface, c.name, l.name)
+			if !ok && c.members {
+				c.member(l)
+				rest = rest[1:]
+				continue
+			}
 			if !ok {
 				c.stop(l.node, "the chain has no row for this link")
 				break
@@ -112,6 +125,8 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		// What was read so far is an ordinary part of a longer expression.
 		c = chain{}
+		rest = rest[r.longest(rest, start):]
+		l = rest[0]
 		id := r.identity(l)
 		m, ok := start(r.surface, id, r.runners...)
 		if !ok {
@@ -120,7 +135,7 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		rest = rest[r.step(&c, rest, m, id.Assumed):]
 	}
-	return c.Expression, len(c.Steps)+len(c.Gaps) > 0
+	return c.Expression, len(c.Steps)+len(c.Gaps) > 0 || c.Path != ""
 }
 
 // held gives the chain that the object of a link holds.
@@ -130,6 +145,40 @@ func (r *reader) held(l link) (Chain, bool) {
 	}
 	v, ok := r.known(l.object)
 	return v.Chain, ok && v.Chain.name != ""
+}
+
+// longest finds the longest name with rows, up to the first call: expect.soft(x)
+// means its own row, and not a link on what expect gives.
+func (r *reader) longest(rest []link, start find) int {
+	best := 0
+	for i, l := range rest {
+		if l.node.Kind() == syntax.OperatorNode {
+			break
+		}
+		if i > 0 {
+			if _, ok := start(r.surface, r.identity(l), r.runners...); ok {
+				best = i
+			}
+		}
+		if l.node.Kind() == syntax.Call {
+			break
+		}
+	}
+	return best
+}
+
+// member moves the chain on to a member that is another value of it.
+func (c *chain) member(l link) {
+	name := l.name
+	if l.node.Kind() == syntax.Call {
+		name += "()"
+	}
+	if c.Path != "" {
+		name = c.Path + "." + name
+	}
+	c.Path = name
+	c.subject = Subject{Node: l.node}
+	c.Value = Returned{Is: "chain", Step: len(c.Steps) - 1, Chain: c.Chain}
 }
 
 func (c *chain) stop(at syntax.Node, reason string) {
