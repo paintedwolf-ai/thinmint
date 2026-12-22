@@ -18,8 +18,11 @@ type node struct {
 	place, count         int32  // where it is among the children of parent, and how many it has
 	depth                int32
 	extra, err, missing  bool
-	read, passed, listed bool  // see converter
-	claimed              *node // the sibling that takes this node
+	read, passed, listed bool            // see converter
+	claimed              *node           // the sibling that takes this node
+	bodies               map[*node]*node // of a root: see heredocBody
+	operand              *node           // see ranks.skip
+	operandRank          int8
 }
 
 // kid is a child with the name of its field.
@@ -76,6 +79,44 @@ func (n *node) NamedChild(i uint) *node {
 	return nil
 }
 
+func (n *node) NamedChildCount() uint {
+	count := uint(0)
+	for _, k := range n.kids {
+		if k.node.IsNamed() {
+			count++
+		}
+	}
+	return count
+}
+
+func (n *node) NextSibling() *node {
+	if n.parent == nil {
+		return nil
+	}
+	return n.parent.Child(uint(n.place) + 1)
+}
+
+func (n *node) PrevSibling() *node {
+	if n.parent == nil || n.place == 0 {
+		return nil
+	}
+	return n.parent.kids[n.place-1].node
+}
+
+// after is the node that follows n in source order within root, or within n if
+// inside is set. Going through a tree this way takes no stack.
+func (n *node) after(root *node, inside bool) *node {
+	if inside && len(n.kids) > 0 {
+		return n.kids[0].node
+	}
+	for ; n != root; n = n.parent {
+		if next := n.NextSibling(); next != nil {
+			return next
+		}
+	}
+	return nil
+}
+
 func (n *node) ChildByFieldName(field string) *node {
 	for _, k := range n.kids {
 		if k.field == field {
@@ -89,9 +130,8 @@ func (n *node) span() Span {
 	return Span{int(n.line) + 1, int(n.column) + 1, int(n.start), int(n.end)}
 }
 
-// copyTree returns the nodes of a parsed file in source order, the root first.
-// It loops, because source can nest deeper than a stack allows.
-func (g *grammar) copyTree(t *ts.Tree, source []byte) ([]node, error) {
+// copyTree returns the root of a parsed file. It loops, because source can nest deeper than a stack allows.
+func (g *grammar) copyTree(t *ts.Tree, source []byte) (*node, error) {
 	root := t.RootNode()
 	broken := root.HasError() // most files need no such question for each node
 	nodes := make([]node, 0, root.DescendantCount())
@@ -142,5 +182,5 @@ func (g *grammar) copyTree(t *ts.Tree, source []byte) ([]node, error) {
 			n.parent.kids = append(n.parent.kids, kid{n, g.fieldNames[fields[i]]})
 		}
 	}
-	return nodes, nil
+	return &nodes[0], nil
 }

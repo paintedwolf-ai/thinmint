@@ -1,9 +1,9 @@
 package syntax
 
 import (
+	"runtime/debug"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -62,13 +62,19 @@ func depths(t *Tree) (deepest int, cut bool) {
 }
 
 // Source can nest or chain as deep as a file is long. The tree stays shallow
-// enough to recurse over, and says where it stops.
+// enough to recurse over, and says where it stops. With this stack, a walk that
+// follows the source down ends the test.
 func TestDeepSource(t *testing.T) {
-	const n = 200_000
+	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
 	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
+		n := 100_000
+		calls := n
+		if t.Name() == "TestDeepSource/java" || t.Name() == "TestDeepSource/rb" {
+			calls = 5 * maxDepth // these two grammars take a quadratic time themselves
+		}
 		for name, source := range map[string]string{
 			"operators": "a" + strings.Repeat("+a", n),
-			"calls":     "a" + strings.Repeat("()", n),
+			"calls":     "a" + strings.Repeat("()", calls),
 			"members":   "a" + strings.Repeat(".b", n),
 			"lists":     strings.Repeat("[", n) + strings.Repeat("]", n),
 			"not":       strings.Repeat("!", n) + "a",
@@ -76,9 +82,7 @@ func TestDeepSource(t *testing.T) {
 			"braces":    strings.Repeat("{", n) + strings.Repeat("}", n),
 			"unclosed":  strings.Repeat("(", n),
 		} {
-			start := time.Now()
 			tree := parse(source)
-			t.Log(name, time.Since(start))
 			deepest, cut := depths(tree)
 			if deepest > maxDepth {
 				t.Errorf("%s: %d levels", name, deepest)

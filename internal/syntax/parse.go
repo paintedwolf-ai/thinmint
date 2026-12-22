@@ -27,7 +27,8 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	if len(src) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
-	c := &converter{mapping: m, source: src, parser: ts.NewParser()}
+	left := leastWork + workPerByte*len(src)
+	c := &converter{mapping: m, source: src, left: &left, parser: ts.NewParser()}
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
@@ -51,25 +52,14 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	return t, nil
 }
 
-// comments returns the trivia that can stand anywhere, in source order. It loops,
-// because the grammar's tree can be deeper than a stack allows.
+// comments returns the trivia that can stand anywhere, in source order.
 func (c *converter) comments(root *node) []Span {
 	var out []Span
-	for n := root; n != nil; {
+	comment := false
+	for n := root; n != nil; n = n.after(root, !comment) {
 		r := c.kinds[kindName(n)]
-		comment := n.IsExtra() && r != nil && r.Transparent == "none"
-		if comment {
+		if comment = n.IsExtra() && r != nil && r.Transparent == "none"; comment {
 			out = append(out, n.span())
-		}
-		if !comment && len(n.kids) > 0 {
-			n = n.kids[0].node
-			continue
-		}
-		for n != nil && (n.parent == nil || int(n.place)+1 == len(n.parent.kids)) {
-			n = n.parent
-		}
-		if n != nil {
-			n = n.parent.kids[n.place+1].node
 		}
 	}
 	return out
