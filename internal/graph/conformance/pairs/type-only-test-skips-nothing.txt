@@ -5,7 +5,7 @@ pairs:
   target: "a.test.ts::runs"
   positive:
     expect: [clear]
-    fails: LC05
+    fails: LC07
   control:
     expect: [match]
   unknown:

@@ -5,11 +5,11 @@ pairs:
   positive:
     expect: [match]
     note: "a re-export is a second binding made at import; the unknown looks the name up at run time"
-    fails: LC03
+    fails: LC07
   control:
     expect: [clear]
     note: "a re-export is a second binding made at import; the unknown looks the name up at run time"
-    fails: LC03
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "a re-export is a second binding made at import; the unknown looks the name up at run time"

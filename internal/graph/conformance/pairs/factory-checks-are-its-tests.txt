@@ -5,25 +5,25 @@ pairs:
   target: "src/test/java/ATest.java::ATest.runs"
   positive:
     expect: [clear]
-    fails: LC06
+    fails: LC07
   control:
     expect: [match]
-    fails: LC06
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC06
+    fails: LC07
 - surface: kt
   rule: T702
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
     expect: [clear]
-    fails: LC06
+    fails: LC07
   control:
     expect: [match]
-    fails: LC06
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC06
+    fails: LC07
 -- java/positive/src/main/java/Prod.java --
 import java.util.List;
 import java.util.function.IntConsumer;

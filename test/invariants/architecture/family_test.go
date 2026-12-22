@@ -82,7 +82,7 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph/leak.go:internal/engine")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph:internal/engine")
 	})
 
 	t.Run("the tree importing a later stage fails", func(t *testing.T) {
@@ -409,7 +409,7 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 		allowed := rule
 		allowed.Exempt = []invariants.Exemption{
 			{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
-			{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC08: Go settlement examines syntax nodes."},
+			{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Go settlement examines syntax nodes."},
 		}
 		snibtest.Expect(t, invariants.Evaluate(c, allowed), snibtest.Passes, 0)
 	})

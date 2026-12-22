@@ -4,14 +4,14 @@ pairs:
   rule: T703
   target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC04
+    fails: LC07
 -- swift/positive/Sources/Shop/Calc.swift --
 enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
 -- swift/positive/Tests/ShopTests/ShapeTests.swift --

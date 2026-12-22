@@ -9,7 +9,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC05
+    fails: LC07
 -- php/positive/src/Lib.php --
 <?php
 class Lib {

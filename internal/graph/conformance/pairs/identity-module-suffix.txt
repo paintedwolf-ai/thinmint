@@ -11,46 +11,46 @@ pairs:
   unknown:
     expect: [unknown]
     note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
-    fails: LC03
+    fails: LC07
 - surface: js
   rule: T609
   positive:
     expect: [match]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
   control:
     expect: [clear]
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
     expect: [unknown]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
 - surface: ts
   rule: T609
   positive:
     expect: [match]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
   control:
     expect: [clear]
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
     expect: [unknown]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
 - surface: tsx
   rule: T609
   positive:
     expect: [match]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
   control:
     expect: [clear]
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
     expect: [unknown]
     note: "the unknown module is not in the checkout and may re-export shop"
-    fails: LC03
+    fails: LC07
 -- py/positive/legacy/__init__.py --
 # Package.
 -- py/positive/legacy/shop.py --

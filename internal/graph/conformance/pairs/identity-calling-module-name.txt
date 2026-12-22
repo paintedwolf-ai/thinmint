@@ -4,12 +4,12 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    fails: LC03
+    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC03
+    fails: LC07
 -- py/positive/other.py --
 from shop import price
 

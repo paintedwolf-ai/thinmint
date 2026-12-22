@@ -6,7 +6,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"path/filepath"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,40 +133,62 @@ func isDetectorIDPrefix(s string, ruleIDs map[string]bool) bool {
 	return false
 }
 
+// layers lists what each front-end package may import from this module, as
+// docs/frontend.md gives it.
+var layers = map[string][]string{
+	"internal/language":         {"internal/docload"},
+	"internal/syntax":           {"internal/docload", "internal/language"},
+	"internal/syntax/resolve":   {"internal/syntax", "internal/language"},
+	"internal/graph":            {},
+	"internal/graph/frameworks": {"internal/docload", "internal/syntax", "internal/syntax/resolve"},
+	"internal/graph/checks":     {"internal/syntax", "internal/syntax/resolve", "internal/graph/frameworks"},
+	"internal/graph/lifecycle":  {"internal/syntax", "internal/syntax/resolve", "internal/graph/frameworks", "internal/graph/checks"},
+}
+
+// forbidden covers the packages that layers does not list.
+func forbidden(dir, target string) bool {
+	in := func(p, root string) bool { return p == root || strings.HasPrefix(p, root+"/") }
+	switch {
+	case in(dir, "internal/graph"), in(dir, "internal/index"):
+		return in(target, "internal/query") || in(target, "internal/engine")
+	case in(dir, "internal/query"):
+		return in(target, "internal/graph") || in(target, "internal/engine")
+	}
+	return false
+}
+
 // Family is the architecture invariant table.
 var Family = invariants.Family{
 	Name: "architecture",
 	Invariants: []invariants.Invariant{
 		{
 			Name:  "package-boundaries",
-			Claim: "Graph and query packages cannot import each other or the engine, and the tree and the language rules import none of them, so each stage can be read without the ones after it.",
+			Claim: "Each front-end package imports only the stages before it, and graph and query packages import neither each other nor the engine, so each can be read and tested without what uses it.",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/graph:internal/graph/frameworks", Reason: "LC07: The fact model and its adapters share a package."},
+				{Key: "internal/graph:internal/graph/settlement", Reason: "LC07: The fact model and its adapters share a package."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
-				files := r.GoFiles(invariants.Production, "internal")
-				check := func(dir string, others ...string) {
-					for _, f := range files {
-						if !strings.HasPrefix(f.Rel, dir+"/") {
+				for _, f := range r.GoFiles(invariants.Production, "internal") {
+					dir := path.Dir(f.Rel)
+					allowed, layered := layers[dir]
+					for _, imp := range f.Syntax().Imports {
+						target, err := strconv.Unquote(imp.Path.Value)
+						r.Must(err)
+						target, own := strings.CutPrefix(target, r.Go().Pkg("")+"/")
+						if !own {
 							continue
 						}
-						for _, imp := range f.Syntax().Imports {
-							path, err := strconv.Unquote(imp.Path.Value)
-							r.Must(err)
-							for _, forbidden := range append(others, "internal/engine") {
-								if pkg := r.Go().Pkg(forbidden); path == pkg || strings.HasPrefix(path, pkg+"/") {
-									r.ReportAt(imp.Pos(), f.Rel+":"+forbidden, "%s must not import %s", dir, forbidden)
-								}
-							}
+						if layered && !slices.Contains(allowed, target) || !layered && forbidden(dir, target) {
+							r.ReportAt(imp.Pos(), dir+":"+target, "%s must not import %s", dir, target)
 						}
 					}
 				}
-				check("internal/graph", "internal/query")
-				check("internal/query", "internal/graph")
-				check("internal/syntax", "internal/graph", "internal/query")
-				check("internal/language", "internal/graph", "internal/query")
 			},
 		},
 		{
@@ -383,22 +406,22 @@ var Family = invariants.Family{
 			Exempt: []invariants.Exemption{
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
-				{Key: "internal/graph/adapter_cpp.go:treesitter:github.com/tree-sitter/tree-sitter-cpp/bindings/go", Reason: "LC08: The C++ adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_csharp.go:treesitter:github.com/tree-sitter/tree-sitter-c-sharp/bindings/go", Reason: "LC08: The C# adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_go.go:treesitter:github.com/tree-sitter/tree-sitter-go/bindings/go", Reason: "LC08: The Go adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_cpp.go:treesitter:github.com/tree-sitter/tree-sitter-cpp/bindings/go", Reason: "LC07: The C++ adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_csharp.go:treesitter:github.com/tree-sitter/tree-sitter-c-sharp/bindings/go", Reason: "LC07: The C# adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_go.go:treesitter:github.com/tree-sitter/tree-sitter-go/bindings/go", Reason: "LC07: The Go adapter registers its language grammar until internal/syntax is the only parser."},
 				{Key: "internal/graph/adapter_java.go:treesitter:github.com/tree-sitter/tree-sitter-java/bindings/go", Reason: "LC07: The Java adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_kotlin.go:treesitter:github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go", Reason: "LC08: The Kotlin adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_php.go:treesitter:github.com/tree-sitter/tree-sitter-php/bindings/go", Reason: "LC08: The PHP adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_kotlin.go:treesitter:github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go", Reason: "LC07: The Kotlin adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_php.go:treesitter:github.com/tree-sitter/tree-sitter-php/bindings/go", Reason: "LC07: The PHP adapter registers its language grammar until internal/syntax is the only parser."},
 				{Key: "internal/graph/adapter_python.go:treesitter:github.com/tree-sitter/tree-sitter-python/bindings/go", Reason: "LC07: The Python adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_ruby.go:treesitter:github.com/tree-sitter/tree-sitter-ruby/bindings/go", Reason: "LC08: The Ruby adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_rust.go:treesitter:github.com/tree-sitter/tree-sitter-rust/bindings/go", Reason: "LC08: The Rust adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_swift.go:treesitter:github.com/alex-pinkus/tree-sitter-swift/bindings/go", Reason: "LC08: The Swift adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-javascript/bindings/go", Reason: "LC08: The JavaScript adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-typescript/bindings/go", Reason: "LC08: The TypeScript adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/parser.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC08: The shared parser wraps Tree-sitter nodes and trees until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC08: Go settlement resolves syntax nodes for goroutines and channels until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/go_sync_audit.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC08: The Go synchronization check inspects node boundaries until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/web_promises.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC08: Promise settlement follows syntax nodes across web callbacks until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_ruby.go:treesitter:github.com/tree-sitter/tree-sitter-ruby/bindings/go", Reason: "LC07: The Ruby adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_rust.go:treesitter:github.com/tree-sitter/tree-sitter-rust/bindings/go", Reason: "LC07: The Rust adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_swift.go:treesitter:github.com/alex-pinkus/tree-sitter-swift/bindings/go", Reason: "LC07: The Swift adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-javascript/bindings/go", Reason: "LC07: The JavaScript adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-typescript/bindings/go", Reason: "LC07: The TypeScript adapter registers its language grammar until internal/syntax is the only parser."},
+				{Key: "internal/graph/parser.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: The shared parser wraps Tree-sitter nodes and trees until internal/syntax is the only parser."},
+				{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Go settlement resolves syntax nodes for goroutines and channels until internal/syntax is the only parser."},
+				{Key: "internal/graph/settlement/go_sync_audit.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: The Go synchronization check inspects node boundaries until internal/syntax is the only parser."},
+				{Key: "internal/graph/settlement/web_promises.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Promise settlement follows syntax nodes across web callbacks until internal/syntax is the only parser."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
@@ -413,12 +436,12 @@ var Family = invariants.Family{
 					}
 					checkedFiles++
 					for _, imp := range f.Syntax().Imports {
-						path := strings.Trim(imp.Path.Value, `"`)
-						if isYAMLModule(path) {
-							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+path, "%s: competing YAML decoder import %q", f.Rel, path)
+						module := strings.Trim(imp.Path.Value, `"`)
+						if isYAMLModule(module) {
+							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+module, "%s: competing YAML decoder import %q", f.Rel, module)
 						}
-						if isTreeSitterModule(path) && filepath.ToSlash(filepath.Dir(f.Rel)) != "internal/syntax" {
-							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+path, "%s: competing tree-sitter parser import %q", f.Rel, path)
+						if isTreeSitterModule(module) && path.Dir(f.Rel) != "internal/syntax" {
+							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+module, "%s: competing tree-sitter parser import %q", f.Rel, module)
 						}
 					}
 				}

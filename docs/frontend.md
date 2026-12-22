@@ -11,10 +11,8 @@ the model's primitives and nothing else.
 | Read checks | `internal/graph/checks` | a call, its identity, framework rows | a check with its subject and operands |
 | Lower | `internal/graph/lower` | all of the above, language rules | facts |
 
-`internal/language` holds the language rules, one `<surface>.yaml` per surface.
-`internal/graph` holds the fact model. `internal/index` owns the files of one
-scan and calls the stages. Mappings, rules and built-in tables are embedded in
-the binary. None is read from a scanned checkout.
+[Packages](#packages) lists what each one owns and exposes. Mappings, rules and
+built-in tables are embedded in the binary. None is read from a scanned checkout.
 
 Four things vary, and each has one place:
 
@@ -25,6 +23,215 @@ Four things vary, and each has one place:
 
 No other code may depend on the language. A stage that needs to know more asks
 for a node part, a rule or a row, and never for the surface.
+
+## Packages
+
+Each package may import the ones in its row and no other package of this module.
+Tests may import more.
+
+| Package | Owns | May import |
+|---|---|---|
+| `internal/language` | the rule record and one `<surface>.yaml` per surface | `docload` |
+| `internal/syntax` | the tree, the mapping loader and converter, `mappings/`, the syntax escapes. The only package that sees the parser. | `docload`, `language` |
+| `internal/syntax/resolve` | scopes, imports, members, types, constants, function identity | `syntax`, `language` |
+| `internal/graph/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `syntax`, `resolve` |
+| `internal/graph` | the fact model and pure functions over it | nothing |
+| `internal/graph/checks` | reading a call as a check, with its links, matchers and operands | `syntax`, `resolve`, `frameworks` |
+| `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
+| `internal/graph/lower` | frames, regions, values, unknowns. The only package that builds facts from source. | all of the above |
+| `internal/index` | the files of one scan, dependencies between them, reuse between revisions | all of the above |
+| `internal/graph/conformance` | the capabilities, the small sources that prove each one on each surface, and the pairs. The engine asks it what a surface supports. | all of the above |
+
+`checks` and `lifecycle` do not import `graph`. They return descriptions that
+point into the tree, and `lower` turns them into facts. `syntax` and `resolve`
+do not know about frameworks. `resolve` needs one answer from the tables and
+declares the interface for it.
+
+A package returns "not known" as a value and never as an error. Only a file that
+is too large, or an embedded mapping, rule file or table that does not load, is
+an error. Every exported function below is safe for concurrent use.
+
+```go
+package language
+
+type Surface struct {
+	Name, DisplayName string
+	Extensions        []string
+	Rules             Rules // one typed field for each language rule
+}
+
+func Surfaces() []*Surface // in a fixed order
+func ForPath(path string) (*Surface, bool)
+```
+
+```go
+package syntax
+
+func Parse(path string, s *language.Surface, src []byte) (*Tree, error)
+
+func (t *Tree) Path() string
+func (t *Tree) Surface() *language.Surface
+func (t *Tree) Root() Node
+func (t *Tree) Losses() []Node
+func (t *Tree) Source(s Span) string     // to show to a reader
+func (t *Tree) Comments(n Node) []string // attached to a declaration; escapes only
+
+type Span struct{ Line, Column, Start, End int }
+
+// Node is a tree and an index. It is comparable and can be a map key.
+func (n Node) Valid() bool
+func (n Node) Tree() *Tree
+func (n Node) Kind() Kind
+func (n Node) Span() Span
+func (n Node) Parent() Node
+func (n Node) One(p Part) Node   // not Valid when absent
+func (n Node) All(p Part) []Node // in order, empty when absent
+func (n Node) Name() string      // the name or text attribute
+func (n Node) Label() string
+func (n Node) Literal() Literal  // form, decoded value, complete
+func (n Node) Has(f Flag) bool   // true-or-false attributes and modifiers
+func (n Node) Form() Form
+func (n Node) Ops() []Operator
+```
+
+`Kind`, `Part`, `Flag`, `Form` and `Operator` are closed sets of constants with
+the names in this document. An attribute with several values and no accessor
+above, such as `until`, is a `Form` of its node.
+
+```go
+package resolve
+
+// Names is what the resolver asks the tables. frameworks.Set implements it.
+type Names interface {
+	Supplies(surface, module, member string) bool
+	Ambient(surface, name string) bool
+}
+
+// New links the trees of one scan. support holds files that are not source, by
+// path, such as go.mod and Cargo.toml.
+func New(trees []*syntax.Tree, support map[string][]byte, names Names) *Program
+
+func (p *Program) Identity(n syntax.Node) Identity // a name, member, type or callee
+func (p *Program) Path(at syntax.Node, dotted string) Identity
+func (p *Program) Type(n syntax.Node) Identity // established type of an expression
+func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
+func (p *Program) Constant(n syntax.Node) (Constant, bool)
+func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
+func (p *Program) Uses(b Binding) []syntax.Node
+func (p *Program) Dependencies(path string) []string
+
+type Identity struct {
+	Outcome    Outcome       // Definite, External, Unknown
+	Decl       syntax.Node   // Definite
+	Module     string        // External
+	Members    []string      // External
+	Binding    Binding       // the binding that was read
+	Reason     string        // Unknown
+	Candidates []syntax.Node // Unknown
+	Assumed    []Assumption
+}
+
+type Binding struct{ Scope syntax.Node; Module, Name string } // comparable
+type Touch struct{ Reads, Writes, Captures []Binding; Complete bool }
+type Constant struct { // a literal, or a list or record of constants
+	At          syntax.Node
+	Literal     syntax.Literal
+	Keys, Items []Constant
+}
+type Assumption struct {
+	Reason, Name string
+	At           syntax.Node
+}
+```
+
+```go
+package frameworks
+
+func Builtin() *Set
+func Load(path string) (*Set, error)
+
+func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
+func (s *Set) Link(surface, chain, name string) (Match, bool)
+func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
+func (s *Set) Registrations(surface string) []*Row // bound by annotation, base or convention
+
+type Match struct {
+	Check, Lifecycle *Row    // either may be nil
+	Unknown          []Field // fields on which candidate rows differ
+}
+```
+
+`Row` has one typed field for each key in
+[Library and framework rows](#library-and-framework-rows),
+[Check shapes](#check-shapes) and [Lifecycle](#lifecycle). A row is a check row,
+in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
+the same bindings, and one identity may have one of each. Effects that are not
+checks are check rows.
+
+```go
+package checks
+
+// Read gives the meaning of a whole chain or call. It is false if no part of it
+// has a row.
+func Read(p *resolve.Program, set *frameworks.Set, call syntax.Node) (Expression, bool)
+
+type Expression struct {
+	Steps []Step      // in the order they are evaluated
+	Value Returned    // what the expression is, and of which step
+	Gaps  []Gap       // links and operands without a meaning: node, reason
+}
+type Step struct {
+	At       syntax.Node
+	Row      *frameworks.Row
+	Kind     string // for a check, after negation
+	Negated  bool
+	Subject  Subject   // source, node, applied arguments, view, use
+	Operands []Operand // role, node, label, nested matcher
+	Joined   Join
+	Assumed  []resolve.Assumption
+}
+```
+
+```go
+package lifecycle
+
+func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) []*Test
+
+type Test struct {
+	Name, Framework string
+	Declaration     syntax.Node
+	Body            syntax.Node // not Valid when it is outside the tree
+	Parent          *Test       // for a subtest
+	Runs            Verdict     // runs, never, or a condition node
+	Before, After   []Hook      // body, scope and certainty of order, as they run
+	Inputs          []Input     // target, through, provider, shared
+	Rows            []Row       // values for each input; one frame each
+	Expects         []checks.Step // a failure expected of the whole body
+	Result          Result
+	Gaps            []Gap // what is outside the tree: node, missing identity
+}
+```
+
+```go
+package lower
+
+func Test(p *resolve.Program, set *frameworks.Set, t *lifecycle.Test) *graph.Test
+```
+
+```go
+package index
+
+type Index struct{ Frameworks *frameworks.Set } // nil means the built-in tables
+
+func (x *Index) Add(path string, data []byte) error
+func (x *Index) Reuse(from *Index, path string) bool
+func (x *Index) HasParseError(path string) bool
+func (x *Index) DirectDeps(path string, tracked map[string]bool) []string
+func (x *Index) Lowerer(tracked map[string]bool) func(path string) []*graph.Test
+```
+
+The engine calls `index` and reads `graph`. The first call of `Lowerer` builds
+the `Program`, and no file can be added after it.
 
 ## Common tree
 
@@ -40,7 +247,7 @@ that states it. Text is available for two purposes: the decoded value of a
 `name` or `literal`, and showing source to a reader. No stage decides anything
 from the text of any other node.
 
-Comments are not nodes and no stage sees them. The two
+Comments are not nodes and no stage sees them. The
 [escapes](#named-escapes) that need one ask the syntax package for the comments
 attached to a declaration.
 
@@ -62,7 +269,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Statements** | | |
 | `block` | items* | `label` |
 | `binding` | values*, targets* | `declares`, `scope`: block, function; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
-| `branch` | subject?, arms* | `breakable`, `label`, `order`: written, any |
+| `branch` | subject?, arms* | `breakable`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init?, over?, test?, target?, body, step?, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label` |
 | `exit` | value? | `form`: return, throw, break, continue; `label`, `leaves`: function, lambda |
@@ -92,7 +299,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives; `name` |
 | `type` | name, arguments* | `nullable` |
 | **Not modeled** | | |
-| `opaque` | inside* | `reason`, `complete` |
+| `opaque` | inside* | `reason`, `complete`, `jumps` |
 | `loss` | inside* | `form`: error, missing; never `complete` |
 
 Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
@@ -130,6 +337,15 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   branch in an expression has the value of the arm taken. The subject or a test
   may be a `binding`, whose names the arm can use. In a branch without a subject,
   a `value` pattern is a test.
+- **An exit can be an expression.** `x ?: throw E()`, `x ?? throw e`,
+  `f() or die()` and an arm that returns leave from inside an expression. What
+  was evaluated before it stays evaluated, and the other arm gives the value.
+- **A branch with `decided: build`** is conditional compilation: `#if`, `#ifdef`
+  or Rust's `cfg`. It may stand wherever an item or statement may. A constant
+  condition, or a name in the rule `build.names`, takes one arm. Otherwise each
+  arm may be present: its declarations are candidates, and its statements are
+  regions that may run. It is never dropped and never read as always there.
+- **A jump** such as `goto` is `opaque` with `jumps` set.
 - **A `binding` in an expression** has the value assigned, or the value before
   it if `gives` is `before`, as in `n++`. A `delegated` binding or field has the
   value its delegate supplies. It is unknown unless a row says what that is.
@@ -182,7 +398,7 @@ kinds:
 | `is` with `parts` and `set` | A common node. `set` gives attributes fixed values. |
 | `transparent: true` | The node's mapped children take its place. |
 | `transparent: none` | Trivia. It has no meaning and no children to keep. |
-| `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. |
+| `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
 | `escape: <name>` | A [named escape](#named-escapes) of this package. |
 
@@ -262,34 +478,41 @@ if every descendant was mapped or is a token or trivia. It is false for a
 `loss`, for text that was not split into its parts, and for anything that
 contains one of these.
 
-A node that is not modeled has two effects. They are computed from `inside` and
-the resolver, in one place, for both kinds.
+A node that is not modeled answers two questions, and they are kept apart.
+**Value reach:** which values could it have checked or changed? **Declaration
+effect:** could it hide a check or end the test? A construct that reads only `n`
+says nothing about `r`, yet it can still raise. Both answers are computed from
+`inside` and the resolver, in one place, for both kinds.
 
-| Fact | Holds |
-|---|---|
-| `reads` | the bindings that names inside refer to |
-| `writes` | the bindings assigned inside, bound by a pattern inside, or changed through a member or element |
-| `captures` | outer bindings used in a function inside. They count when that function runs. |
-| `reach` | the values that `reads` and `captures` may hold, followed through aliases, containers, fields and unpacking |
-| `may_check` | it contains a check, a call not proven free of checks, or a node that `may_check` |
-| `may_exit` | it contains an exit, a call or operation not proven total, or a node that `may_exit` |
+| Part | Answers | Holds |
+|---|---|---|
+| `reads` | reach | the bindings that names inside refer to. A member name, label or record key is not a read. |
+| `writes` | reach | the bindings assigned inside, bound by a pattern inside, or changed through a member, an element or an operator that stores |
+| `captures` | reach | outer bindings used in a function inside. They count when that function runs. |
+| `reach` | reach | the values that `reads` and `captures` may hold: through an alias, the matching target of an unpacking, a container or object that holds the value, or a value derived from it. If a step does not resolve, the binding may hold it. |
+| `may_check` | effect | it contains a check, a call not proven free of checks, or a node that `may_check` |
+| `may_exit` | effect | it `jumps`, or contains an exit, a call or operation not proven total, or a node that `may_exit` |
 
 A node that is not `complete` could contain anything that is legal there. It has
-both `may_check` and `may_exit`, and it reads and may write every binding
-visible to it. An invoked closure is a call and a body, so its checks count.
+both effects, and it reads and may write every binding visible to it. An invoked
+closure is a call and a body, so its checks count.
 
-From these follow the `Unknown` facts:
+`graph.Unknown` carries `Reach`, `MayCheck` and `MayExit`. They decide which
+answers become unknown:
 
-- A value computed from the node is unknown. So is a binding in `writes`, from
-  that point on.
-- "This value has no other check" and "no check rejects this value" are unknown
-  if the value is in `reach` and the node `may_check` or `may_exit`, or if a
-  binding it wrote is checked later.
-- "Nothing in this test can fail" is unknown if the node `may_check` or
-  `may_exit`, whatever its reach.
-- Whether later code runs is unknown if the node `may_exit`.
-- Everything else keeps its answer. A node that no feasible path reaches has no
-  effect.
+| Answer | Unknown when |
+|---|---|
+| This value has no other check | the value is in `reach` and the node `may_check`, or a binding it wrote is checked later |
+| No check rejects this value | the value is in `reach` and the node `may_check` or `may_exit`, or a binding it wrote is checked later |
+| Nothing in this test can fail | the node `may_check` or `may_exit`, whatever its reach |
+| The value of the node, and of a binding in `writes` after it | always. It depends on everything the node read. Before the node, the binding keeps its value. |
+| Later code runs | the node `may_exit` |
+
+Every other answer stays. A node that no feasible path reaches has no effect. If
+reaching it is unknown, its effect applies. When the node is in a called
+function, the parts are translated at the call: a parameter becomes the
+argument, module storage stays the same binding, and the function's own locals
+disappear.
 
 `Unknown.Extent` names the widest of these for a reader. An opaque value is
 `call` if it has a call inside or is not `complete`, and `variable` otherwise.
@@ -302,9 +525,15 @@ smallest statement or declaration around it, and the later items of the same
 block up to the next complete declaration. A missing token that does not change
 the parts of its node is recorded and has no effect.
 
-The same facts describe a call that does not resolve. It reads its arguments,
-every value given to a call inside its receiver, and shared state. It
-`may_check` and `may_exit`, unless a row says otherwise.
+The same parts describe a call that does not resolve. It `may_check` and
+`may_exit`, unless a row says otherwise. It may change what it reaches, which is:
+
+- its arguments, its receiver, every value given to a call inside the receiver,
+  and what any of these hold
+- every value that escaped before the call: stored in module storage or a field,
+  captured by a closure that was stored, or passed to an unresolved call
+
+A local value that never escaped is not reached.
 
 A construct that a language does not have produces nothing. It needs no entry
 and no unsupported marker.
@@ -347,8 +576,10 @@ states a value for every rule. The resolver and the lowering read them through
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
+| `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match | Which operations can fail, apart from calls? |
+| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 
 Surfaces that differ only in what a library offers have the same rule values. A
@@ -441,18 +672,49 @@ base outside the tree makes every member not found before it unknown. So does a
 `member.dynamic` declaration. An object whose type is not established has
 unknown members. `External` modules and types have external members.
 
+With `member.promotes: embedded`, the members of an embedded field come after the
+type's own, the shallowest first. Two at the same depth are unknown. If the
+embedded type is external, its members are external members of the type: `m.On()`
+on a struct that embeds `mock.Mock` is the external `On` of `mock.Mock`.
+
+A method called through an interface or protocol of the project is looked up on
+the value that the receiver holds. In a helper that takes the project's own
+`TestingT` interface, `t.Errorf()` reaches the row of the testing handle when the
+argument is the handle. If the value is not established, the call is unknown.
+
 The type of an expression is established by a declaration, a construction, a
 literal, a conversion or a definite function's declared result. It is not
 inferred from how the value is used.
 
 ### Functions as values
 
-A function is a value. Its identity follows it through bindings, arguments,
-returns, members, entries of a collection, and annotations that take one. For
-each function in a test the facts say whether it **runs**, **never runs** or
-**may run** because code that is not modeled received it. The checks, writes and
-exits of its body apply when it runs, with its captures as they are then. A
-capture by copy keeps the value it had where the function was written.
+A function is a value. `Functions` says which ones an expression may be. It
+follows:
+
+| Through | Example |
+|---|---|
+| a binding, argument, return value or alias | `const f = g` |
+| a member, written in full or as a shorthand property | `h.onDone = f`, `{ onDone }` |
+| an entry of a collection | `[f, g]`, `hooks["a"]` |
+| an annotation that takes a function, or replaces the one it is on | `@wrap(f)` |
+| an attribute or child of an element | `<App onDone={f} />` |
+| a method reference | `this::f`, `Foo.bar` |
+| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `@MethodSource("rows")`, `array_map('f', $xs)` |
+
+If a step does not resolve, the list is not complete.
+
+For each function the facts give one of three answers:
+
+| Answer | Evidence |
+|---|---|
+| **runs** | A resolved call reaches it on this route, or it is given to a callee whose row says that it runs its callback. |
+| **never runs** | It is neither called nor handed on: not stored, returned, passed to a callee, or used by a function that may run. |
+| **may run** | Everything else, from the point where it is stored, returned or passed to a callee that does not resolve. |
+
+The checks, writes and exits of its body apply when it runs, with its captures
+as they are then. From the point where it may run, what its body could check or
+change is unknown. A capture by copy keeps the value it had where the function
+was written.
 
 ### Assumptions
 
@@ -552,10 +814,17 @@ With a use other than `value`, the subject is a callable or a block and is
 lowered as a region of the test. An argument that is not a function in the
 source and does not resolve to one is an unknown over that region.
 
+An expected failure has an extent: the block, the rest of the test after it, or
+the whole body. It covers every path from where the extent begins to where it
+ends. It is satisfied only on a path where a failure it accepts leaves the
+extent. A path that leaves in another way, by reaching the end, by a return or
+with another failure, fails the check. A failure caught inside the extent does
+not leave it.
+
 ### Operands
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
-`message`, `failure`, `bound`, `matcher`, `operator`, `predicate`, `arguments`
+`message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`, `predicate`, `arguments`
 and `call`. The sources are:
 
 | Source | Example |
@@ -588,11 +857,24 @@ and `call`. The sources are:
   double, the member name and the argument values, and never an operation. The
   check is an `interaction`. Any other expression there is unknown.
 
-Two more fields say how the check runs. `evaluated: compile` marks a check that
-the compiler or type checker makes, such as `expectTypeOf`. It holds without
-running, so no path is needed to reach it. `block: function` or `inline` says
-what an exit in the check's block leaves. Without it, an exit in a macro's block
-is unknown.
+`block` says what an exit in the check's block leaves. With `function`, the
+macro or runner makes a function of the block, and the exit leaves that. With
+`inline` it leaves the test. Without the field, an exit in a macro's block is
+unknown.
+
+### Evaluated
+
+| `evaluated` | Meaning |
+|---|---|
+| `run` | The check happens when control reaches it. This is the default. |
+| `compile` | The compiler or type checker makes the check. |
+
+A compile-time check protects the build. It holds wherever it is written, so it
+has no region, no path and no order among the other checks, and an exit before it
+does not skip it. It rejects types and never a value, so it is not a check of a
+result at run time. `expectTypeOf(x)` and `static_assert` are examples. The field
+belongs to the row that starts a chain and then holds for all its links. A test
+with only compile-time checks is not a test without checks.
 
 ### Links
 
@@ -625,9 +907,28 @@ the subject on.
 ### Effects that are not checks
 
 `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
-`snapshot`, `none` and the standard-library effects `size`, `text`, `message`,
+`snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
 same bindings and operand sources.
+
+**`skip`** ends the test without a verdict. `skip_when: true`, `false` or
+`unknown` says which value of the operand with the role `condition` skips.
+Without the field the call always skips. The operand is found by its role, since a
+message may come first. A constant decides the skip. Anything else leaves both
+paths, and the checks after the call stay live. A callable is judged by its body,
+not by its presence. The row of an exception type can have `effect: skip`, which
+makes a throw of that type a skip. A test is skipped only if every path skips
+before it reaches a check.
+
+**`protects`** makes a call the same region as a `try`. The subject runs,
+`accepts` names the failure types, and an operand with the role `handler` is the
+handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
+`promise.catch`.
+
+**`calls_back`** says when a callee runs a function it is given: `once`, `each`
+for the elements of the subject, or `when` the operand with the role `condition`
+holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
+way.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
@@ -655,15 +956,36 @@ change. Every call records the binding its callee was read from.
 | `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure` |
 
 The interval is placed on the regions of the test, so it ends on every exit from
-its block. At each call the binding is replaced, not replaced, or unknown. It is
-unknown if the start or the end is on one path only, or if code that is not
+its block. An exit can also skip the statement that starts or ends it. After a
+failure that a handler catches, the interval is what the skipped statements left. At each call the binding is replaced, not replaced, or unknown. It is
+unknown if the start or the end is on one path only, if an unresolved call may
+have skipped one of them, or if code that is not
 modeled received the double.
+
+What a double does can be set later, through the variable that holds it, the
+member it replaced, or the parameter a decorator passes it to. These are one
+value. A `once` value covers one call, and the calls after it use what was set
+before. A configured value wins over the original. A function that a double runs
+calls the original only if it reaches it, through any binding, including one that
+was read before the replacement began.
 
 ### Failure
 
-`failure` is `throw`, `record` or `unknown`. A thrown failure ends the region
-and a handler that accepts the assertion failure type catches it. A recorded one
-does neither.
+`failure` says what a failed check, or a call with the effect `failure`, does:
+
+| Value | Meaning | Example |
+|---|---|---|
+| `throw` | It unwinds. A handler that accepts the assertion failure type catches it. | most frameworks |
+| `record` | The test fails and continues. | `t.Error`, `EXPECT_EQ`, `XCTFail` |
+| `end_function` | The test fails and only the current function ends. | GoogleTest's `ASSERT_EQ` |
+| `end_test` | The test ends, and deferred calls run. No handler stops it. | `t.Fatal` |
+| `end_process` | Nothing runs after it. | `exit` |
+| `unknown` | One of these. | |
+
+An exit is one fact with a kind, the region it leaves, a certainty and a span.
+Which spelling produced it is not part of the fact. Where routes join, each keeps
+its own exits and the values it set, and one certain route does not make the
+others certain. A loop runs at least once only over a literal that is not empty.
 
 ## Lifecycle
 
@@ -688,6 +1010,11 @@ class a suite when a base resolves to the bound identity.
 must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
 `parameter` type, enclosing `base`. It is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
+
+Whether a test runs is `runs`, `never` or a condition. Skip marks, focus on
+another test, class and suite flags, a `decided: build` branch around the
+declaration and a skip in a hook all give one of these. A hook's answer holds for
+every test it covers.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -745,8 +1072,16 @@ simulated, so its content is unknown once any test or hook can change it.
 
 Row values reach parameters by `position`, by a list of `names`, or as one
 value. A source that is not a literal, or a `member` that does not resolve to
-one, gives a single test with unknown inputs. A framework that takes the
-returned value of a property as its check says `result: truth`.
+one, gives a single test with unknown inputs.
+
+### Result
+
+`result` says how the framework judges what the body returns: `ignored`, `truth`
+(a property must return true), `failure` (a `Result`, an error or a process
+status can fail the test) or `settles` (a returned promise that rejects fails
+it). A callback such as `done(reason)` is a `provided` value whose call has the
+effect `failure` when its operand is present. With any value but `ignored`, a
+test without a written check can still fail.
 
 ### When something is missing
 
@@ -797,7 +1132,7 @@ pairs:
   target: "test_shop.py::test_price"
   positive: {expect: [match]}
   control: {expect: [clear]}
-  unknown: {expect: [unknown], fails: LC03}
+  unknown: {expect: [unknown], fails: LC07}
 -- py/positive/test_shop.py --
 ...
 ```
@@ -822,6 +1157,7 @@ cannot emit a fact, read a framework name or be called from outside its stage.
 | `rust_token_tree` | syntax | A macro's arguments and a `macro_rules!` body are unparsed tokens. | Other grammars parse macro arguments as expressions. The tokens are parsed again as an argument list with the same grammar. Tokens that do not parse are `opaque` and not `complete`. A `macro_rules!` with one arm becomes a function in the macro namespace whose parameters are passed by name. |
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
+| `go_build_line` | syntax | `//go:build linux` before the package clause decides whether the file is built. | Elsewhere a build condition is syntax. The line becomes a `decided: build` branch around the items of the file. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same

@@ -5,7 +5,7 @@ pairs:
   target: "tests/ATest.php::fails"
   positive:
     expect: [clear]
-    fails: LC05
+    fails: LC07
   control:
     expect: [match]
   unknown:

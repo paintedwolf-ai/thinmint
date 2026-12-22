@@ -4,8 +4,8 @@ pairs:
   rule: T703
   target: "shape.test.js::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -15,8 +15,8 @@ pairs:
   rule: T703
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -26,8 +26,8 @@ pairs:
   rule: T703
   target: "shape.test.tsx::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""

@@ -5,7 +5,7 @@ pairs:
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
-    fails: LC05
+    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -15,12 +15,12 @@ pairs:
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
     expect: [clear]
-    fails: LC05
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC05
+    fails: LC07
 -- go/positive/a_test.go --
 package p
 

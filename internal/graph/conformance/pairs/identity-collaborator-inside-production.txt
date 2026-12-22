@@ -8,11 +8,11 @@ pairs:
   control:
     expect: [clear]
     note: "the subject is the call the test makes; a call inside production is not the subject"
-    fails: LC04
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "the subject is the call the test makes; a call inside production is not the subject"
-    fails: LC04
+    fails: LC07
 -- py/positive/shop.py --
 def tax(x):
     return x * 2

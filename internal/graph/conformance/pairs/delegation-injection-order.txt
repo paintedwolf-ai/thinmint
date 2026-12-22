@@ -5,14 +5,14 @@ pairs:
   positive:
     expect: [match]
     note: "the decorator nearest the function supplies the first parameter"
-    fails: LC06
+    fails: LC07
   control:
     expect: [clear]
     note: "the decorator nearest the function supplies the first parameter"
   unknown:
     expect: [unknown]
     note: "the decorator nearest the function supplies the first parameter"
-    fails: LC06
+    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

@@ -4,14 +4,14 @@ pairs:
   rule: T703
   target: "test_shape.py::test_subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC04
+    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

@@ -8,7 +8,7 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC03
+    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

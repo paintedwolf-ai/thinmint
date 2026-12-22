@@ -4,8 +4,8 @@ pairs:
   rule: T703
   target: "shape.test.js::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -15,8 +15,8 @@ pairs:
   rule: T703
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -26,8 +26,8 @@ pairs:
   rule: T703
   target: "shape.test.tsx::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -37,8 +37,8 @@ pairs:
   rule: T703
   target: "shape_test.go::TestSubject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: "aa"
@@ -48,8 +48,8 @@ pairs:
   rule: T703
   target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -59,32 +59,32 @@ pairs:
   rule: T703
   target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC04
+    fails: LC07
 - surface: rb
   rule: T703
   target: "spec/shape_spec.rb::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC04
+    fails: LC07
 - surface: php
   rule: T703
   target: "tests/ShapeTest.php::ShapeTest::testSubject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -94,8 +94,8 @@ pairs:
   rule: T703
   target: "src/test/java/ShapeTest.java::ShapeTest.subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -105,8 +105,8 @@ pairs:
   rule: T703
   target: "ShapeTests.cs::ShapeTests.Subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -116,8 +116,8 @@ pairs:
   rule: T703
   target: "shape_test.cc::Shape.Subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: "aa"
@@ -127,8 +127,8 @@ pairs:
   rule: T703
   target: "tests/shape.rs::subject"
   positive:
-    expect: [clear, unknown]
-    fails: LC04
+    expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: "aa"

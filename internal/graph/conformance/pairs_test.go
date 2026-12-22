@@ -47,7 +47,7 @@ type pairCase struct {
 }
 
 var (
-	pairCard     = regexp.MustCompile(`^LC0[2-8]$`)
+	pairCard     = regexp.MustCompile(`^LC07$`)
 	pairOutcomes = []string{"match", "clear", "unknown"}
 )
 
@@ -271,7 +271,7 @@ func TestPairExemptions(t *testing.T) {
 	clear := &pairCase{Expect: []string{"clear", "unknown"}}
 	value := "aa"
 	witness := &pairCase{Expect: []string{"match"}, Value: &value}
-	exempt := &pairCase{Expect: []string{"clear"}, Fails: "LC04"}
+	exempt := &pairCase{Expect: []string{"clear"}, Fails: "LC07"}
 	for _, tc := range []struct {
 		name        string
 		c           *pairCase
