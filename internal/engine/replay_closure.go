@@ -112,7 +112,7 @@ func (p activation) evaluated(s graph.Span) bool {
 }
 
 // mayReceive reports whether subject can reach v. An unknown route counts. A
-// value that subject was computed from came first and cannot receive it.
+// value that was an input on the way to subject came first and cannot receive it.
 func mayReceive(a *arena, v, subject *graph.Value) bool {
 	switch a.depends(v, subject) {
 	case query.True:
@@ -120,7 +120,7 @@ func mayReceive(a *arena, v, subject *graph.Value) bool {
 	case query.False:
 		return false
 	}
-	return a.depends(subject, v) != query.True
+	return !a.mayUse(subject, v)
 }
 
 // siblingResult reports another result bound by the statement that produced
