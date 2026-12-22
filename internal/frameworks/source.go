@@ -15,6 +15,7 @@ type Source struct {
 	Position int    // for argument, rest and type_argument
 	Label    string // for argument and link, instead of a position
 	Value    string // for value
+	Member   string // for argument: this member of an object that is written there
 	Applied  bool   // the arguments after this one are passed to it
 }
 
@@ -40,6 +41,12 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			}
 			continue
 		}
+		if key == "member" {
+			if s.Member, _ = v.Text(); s.Member == "" {
+				return v.Errorf("a member has a name")
+			}
+			continue
+		}
 		if s.From != "" {
 			return v.Errorf("a source is one place, and this has %q and %q", s.From, key)
 		}
@@ -47,8 +54,8 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	if s.From == "" || s.Applied && s.From != "argument" {
-		return n.Errorf("only an argument can be applied")
+	if s.From == "" || (s.Applied || s.Member != "") && s.From != "argument" {
+		return n.Errorf("only an argument can be applied or have a member")
 	}
 	return nil
 }
@@ -73,7 +80,7 @@ func (s *Source) place(key string, v *docload.Node) error {
 // Operand is an input of a row with its role. A number or label alone is an
 // argument: {expected: 0}.
 type Operand struct {
-	Role     string
+	Role     Role
 	At       []Source // the first one present is used
 	Type     ArgumentType
 	Pattern  bool   // the same source read as a pattern
@@ -83,9 +90,35 @@ type Operand struct {
 	Unit     string // of a tolerance: absolute, relative, places or ulps
 	Default  string // the documented value when the argument is left out
 	Format   string // the codec that reads the names inside a format text
+	Path     bool   // of a key: a text that names a key inside a key, with dots
 }
 
-var operandRoles = []string{"expected", "tolerance", "message", "failure", "bound", "condition", "handler", "matcher", "operator", "predicate", "arguments", "call"}
+// Role says what a check does with an operand. The set is closed.
+type Role string
+
+const (
+	AsExpected  Role = "expected"
+	AsTolerance Role = "tolerance"
+	AsMessage   Role = "message"
+	AsFailure   Role = "failure"
+	AsBound     Role = "bound"
+	AsCondition Role = "condition"
+	AsHandler   Role = "handler"
+	AsMatcher   Role = "matcher"
+	AsOperator  Role = "operator"
+	AsPredicate Role = "predicate"
+	AsArguments Role = "arguments"
+	AsCall      Role = "call"
+	AsHandle    Role = "handle"
+	AsKey       Role = "key"
+	AsCount     Role = "count"
+	AsPosition  Role = "position"
+)
+
+// Values lists every role.
+func (Role) Values() []string {
+	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition)}
+}
 
 // DecodeDoc reads an operand from a table.
 func (o *Operand) DecodeDoc(n *docload.Node) error {
@@ -100,6 +133,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			err = docload.Into(v, &o.Type)
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
+		case key == "path":
+			err = docload.Into(v, &o.Path)
 		case key == "group":
 			err = docload.Into(v, &o.Group)
 		case key == "included":
@@ -120,12 +155,12 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			if err = docload.Into(v, &o.Format); err == nil && !syntax.IsCodec(o.Format) {
 				err = v.Errorf("there is no codec %q", o.Format)
 			}
-		case !slices.Contains(operandRoles, key):
-			err = v.Errorf("%q is not one of %s", key, strings.Join(operandRoles, ", "))
+		case !slices.Contains(o.Role.Values(), key):
+			err = v.Errorf("%q is not one of %s", key, strings.Join(o.Role.Values(), ", "))
 		case o.Role != "":
 			err = v.Errorf("an operand has one role, and this has %q and %q", o.Role, key)
 		default:
-			o.Role = key
+			o.Role = Role(key)
 			err = o.source(v)
 		}
 		if err != nil {
@@ -135,7 +170,9 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 	switch {
 	case o.Role == "":
 		return n.Errorf("an operand needs a role")
-	case o.Role != "matcher" && o.Group != "", o.Role != "bound" && o.Included != nil, o.Role != "tolerance" && o.Unit != "":
+	case o.Role != AsKey && o.Path:
+		return n.Errorf("path belongs to a key")
+	case o.Role != AsMatcher && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
 		return n.Errorf("group belongs to a matcher, included to a bound and unit to a tolerance")
 	}
 	return nil

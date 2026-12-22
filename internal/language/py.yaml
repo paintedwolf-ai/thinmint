@@ -6,7 +6,7 @@ rules:
   scope.assignment: declares
   scope.closure: reads
   scope.nested: reads
-  scope.hoists: []
+  scope.hoists: {}
   scope.members: qualified
   scope.files: file
   scope.spaces: []
@@ -114,6 +114,6 @@ rules:
       builtins.SyntaxWarning: builtins.Warning
       builtins.UnicodeWarning: builtins.Warning
       builtins.UserWarning: builtins.Warning
-  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound]
+  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, membership, type_test]
   failure.effect: throw
   build.names: {}

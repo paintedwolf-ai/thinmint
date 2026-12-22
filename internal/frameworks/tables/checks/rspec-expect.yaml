@@ -1,0 +1,7 @@
+framework: rspec
+surfaces: [rb]
+bind: [{chain: rspec-expect}]
+names:
+  to: {effect: check, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}
+  not_to: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}
+  to_not: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing, failure: throw}

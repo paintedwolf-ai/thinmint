@@ -6,7 +6,7 @@ rules:
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: none
-  scope.hoists: [functions, types, imports]
+  scope.hoists: {module: [functions, types, bindings, constants, imports], class: [functions, types, bindings, constants], block: [functions, types, constants, imports]}
   scope.redeclares: new
   scope.members: qualified
   scope.files: file
@@ -87,6 +87,11 @@ rules:
       - std::primitive::u64
       - std::primitive::u128
       - std::primitive::usize
+      - std::prelude::v1::bench
+      - std::prelude::v1::derive
+      - std::prelude::v1::global_allocator
+      - std::prelude::v1::test
+      - std::prelude::v1::test_case
       - std::assert
       - std::assert_eq
       - std::assert_ne

@@ -36,24 +36,38 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 }
 
 // Row returns the rows of a resolved name. The members of a provided value have
-// the name of that value as their module.
-func (s *Set) Row(surface string, id resolve.Identity) (Match, bool) {
-	return s.match(surface, func(t *Table, name string) bool {
-		return t.group() == "" && t.reaches(surface, id, name)
+// the name of that value as their module. runners are the frameworks that may run
+// the code, or none if that is not known. Only their ambient names count.
+func (s *Set) Row(surface string, id resolve.Identity, runners ...string) (Match, bool) {
+	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
+		return t.group() == "" && t.reaches(surface, id, name, runners)
 	})
 }
 
 // Matcher returns the rows of an operand in a group of matchers.
-func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool) {
-	return s.match(surface, func(t *Table, name string) bool {
-		return t.group() == group && t.reaches(surface, id, name)
+func (s *Set) Matcher(surface, group string, id resolve.Identity, runners ...string) (Match, bool) {
+	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
+		return t.group() == group && t.reaches(surface, id, name, runners)
 	})
+}
+
+// Equal returns the rows of a matcher that takes part in the equality of the
+// language, with its group.
+func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m Match, group string, ok bool) {
+	m, ok = s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
+		if !slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Equality }) || !t.reaches(surface, id, name, runners) {
+			return false
+		}
+		group = t.group()
+		return true
+	})
+	return m, group, ok
 }
 
 // Link returns the rows of a name on the value that another row yields. The
 // name () is for calling that value.
 func (s *Set) Link(surface, chain, name string) (Match, bool) {
-	return s.match(surface, func(t *Table, row string) bool {
+	return s.match(surface, lastPart(name), func(t *Table, row string) bool {
 		return row == name && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Chain == chain && chain != "" })
 	})
 }
@@ -78,7 +92,7 @@ func (s *Set) Registrations(surface string) []Match {
 // class, and whether that is a macro. If none does, nothing is known: no table
 // says what a module lacks.
 func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
-	m, found := s.match(surface, func(t *Table, name string) bool {
+	m, found := s.match(surface, lastPart(member), func(t *Table, name string) bool {
 		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module) })
 	})
 	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
@@ -88,28 +102,53 @@ func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 
 // Ambient reports whether the runner supplies the name without an import.
 func (s *Set) Ambient(surface, name string) bool {
-	_, ok := s.match(surface, func(t *Table, row string) bool {
+	_, ok := s.match(surface, lastPart(name), func(t *Table, row string) bool {
 		return row == name && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Ambient })
 	})
 	return ok
 }
 
-func (s *Set) match(surface string, found func(t *Table, name string) bool) (Match, bool) {
-	var m Match
-	for _, t := range s.on(surface) {
-		for _, name := range slices.Compact(slices.Sorted(slices.Values(append(sortedNames(t.Checks), sortedNames(t.Lifecycle)...)))) {
-			if !found(t, name) {
-				continue
+func lastPart(name string) string { return name[strings.LastIndex(name, ".")+1:] }
+
+// place is a name in a table.
+type place struct {
+	table *Table
+	name  string
+}
+
+// index sorts the names of every table by surface and by their last part.
+func (s *Set) index() {
+	s.places = map[string]map[string][]place{}
+	for _, t := range s.tables {
+		names := slices.Sorted(slices.Values(append(sortedNames(t.Checks), sortedNames(t.Lifecycle)...)))
+		for _, surface := range t.Surfaces {
+			if s.places[surface] == nil {
+				s.places[surface] = map[string][]place{}
 			}
-			// A convention is about declarations. No use of a name reaches it.
-			called := slices.DeleteFunc(slices.Clone(t.Lifecycle[name]), func(r *LifecycleRow) bool { return r.By == "convention" })
-			if len(t.Checks[name])+len(called) == 0 {
-				continue
+			for _, name := range names {
+				last := lastPart(name)
+				s.places[surface][last] = append(s.places[surface][last], place{t, name})
 			}
-			m.From = append(m.From, t.origin(name))
-			m.checks = append(m.checks, t.Checks[name]...)
-			m.lifecycle = append(m.lifecycle, called...)
 		}
+	}
+}
+
+// match returns the rows whose last part is last and that found accepts.
+func (s *Set) match(surface, last string, found func(t *Table, name string) bool) (Match, bool) {
+	var m Match
+	for _, p := range s.places[surface][last] {
+		t, name := p.table, p.name
+		if !found(t, name) {
+			continue
+		}
+		// A convention is about declarations. No use of a name reaches it.
+		called := slices.DeleteFunc(slices.Clone(t.Lifecycle[name]), func(r *LifecycleRow) bool { return r.By == "convention" })
+		if len(t.Checks[name])+len(called) == 0 {
+			continue
+		}
+		m.From = append(m.From, t.origin(name))
+		m.checks = append(m.checks, t.Checks[name]...)
+		m.lifecycle = append(m.lifecycle, called...)
 	}
 	return m, m.From != nil
 }
@@ -133,10 +172,13 @@ func (t *Table) group() string {
 
 // reaches reports whether a binding of the table leads to its row name from id.
 // An import may state the first parts of that name as its module.
-func (t *Table) reaches(surface string, id resolve.Identity, name string) bool {
+func (t *Table) reaches(surface string, id resolve.Identity, name string, runners []string) bool {
 	parts := strings.Split(name, ".")
 	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
 		if b.Ambient {
+			if b.From != nil && len(runners) > 0 && !slices.ContainsFunc(runners, func(r string) bool { return slices.Contains(b.From, r) }) {
+				return false
+			}
 			return id.Outcome == resolve.External && id.Module == "" && strings.Join(id.Members, ".") == name
 		}
 		at := b.Import + b.Extension + b.Base + b.Provided // one of them is set

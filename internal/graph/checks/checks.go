@@ -11,14 +11,18 @@ import (
 type Expression struct {
 	Steps []Step // in the order they are evaluated
 	Value Returned
-	Gaps  []Gap
+	Gaps  []Gap // the first link without a row, after which nothing is known
 }
 
-// Step is one link of a chain, or the call itself.
+// Step is one link of a chain, or the call itself. The meaning of a check with a
+// gap is unknown.
 type Step struct {
 	At       syntax.Node
-	Row      *frameworks.CheckRow
-	Kind     frameworks.Kind // for a check, after negation
+	Row      *frameworks.CheckRow // never nil
+	States   *frameworks.CheckRow // the matcher's row, if that says what the check accepts
+	Unknown  []string             // fields on which the candidate rows differ
+	Gaps     []Gap                // arguments without a meaning
+	Kind     frameworks.Kind      // for a check, after negation
 	Compares []frameworks.Comparison
 	Negated  bool // the kind has no opposite, so the check rejects what it accepts
 	Subject  Subject
@@ -30,7 +34,7 @@ type Step struct {
 // Subject is what a check looks at.
 type Subject struct {
 	Source  frameworks.Source
-	Node    syntax.Node   // not Valid for a source that is no node
+	Node    syntax.Node   // not Valid for a source that is no node, or in a matcher
 	Applied []syntax.Node // the arguments passed to a callable subject
 	View    string
 	Use     string
@@ -38,11 +42,12 @@ type Subject struct {
 
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
-	Role    string
-	Node    syntax.Node
-	Label   string
+	Role    frameworks.Role
+	Row     frameworks.Operand
+	Node    syntax.Node // not Valid when Value states it
 	Value   string      // what the name itself states, as the true in toBeTrue
 	Matcher *Expression // when the operand is a matcher
+	Item    bool        // it is one item of a list that the arguments make up
 }
 
 // Join says how a step combines with the check before it.
@@ -55,8 +60,25 @@ const (
 
 // Returned is what an expression evaluates to, and which step gives it.
 type Returned struct {
-	Is   string // the values of the field returns of a row
-	Step int
+	Is    string // the values of the field returns of a row
+	Step  int
+	Chain Chain // what a later link on the value continues
+}
+
+// Chain is how far a chain has been read. A caller keeps it with the value and
+// gives it back unchanged. The zero value is no chain.
+type Chain struct {
+	Settles string // what the subject has been settled to, if anything
+
+	name, words string // the words are apart by spaces
+	next, rest  bool   // the next check is negated, or every later check is
+	joined      Join
+}
+
+// Held is what a caller knows of a value.
+type Held struct {
+	Identity resolve.Identity // what it is an instance of
+	Chain    Chain
 }
 
 // Gap is a link or operand without a meaning.
@@ -65,8 +87,37 @@ type Gap struct {
 	Reason string
 }
 
-// Read gives the meaning of a whole chain or call. It is false if no part of it
-// has a row.
-func Read(p *resolve.Program, set *frameworks.Set, call syntax.Node) (Expression, bool) {
-	panic("checks are not read yet")
+// Known says what a node holds where the caller knows more than the source at
+// that place, as for a parameter of a helper or a variable with a chain.
+type Known func(syntax.Node) (Held, bool)
+
+// Context is what a reading depends on beside the source.
+type Context struct {
+	Program *resolve.Program
+	Set     *frameworks.Set
+	Runners []string // the frameworks that may run the code, or none if that is not known
+	Known   Known    // asked before the program. It may be nil.
+}
+
+// Read gives the meaning of a whole chain or call. It evaluates nothing, and
+// is false if the outermost part has no meaning of its own: no row, or a use of
+// what a check returned.
+func Read(in Context, call syntax.Node) (Expression, bool) {
+	r := in.reader(call)
+	return r.read(call, r.set.Row)
+}
+
+// Matcher reads a value that the equality of the language asks, such as a
+// tolerance that == compares by. It is false for every other value.
+func Matcher(in Context, value syntax.Node) (Expression, bool) {
+	r := in.reader(value)
+	return r.read(value, r.equal)
+}
+
+func (in Context) reader(n syntax.Node) *reader {
+	known := in.Known
+	if known == nil {
+		known = func(syntax.Node) (Held, bool) { return Held{}, false }
+	}
+	return &reader{names: in.Program, set: in.Set, runners: in.Runners, known: known, surface: n.Tree().Surface().Name}
 }

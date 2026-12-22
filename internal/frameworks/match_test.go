@@ -79,6 +79,39 @@ func TestLinksAndMatchers(t *testing.T) {
 	}
 }
 
+// Any object can stand where a value is compared. A table says which of them
+// decide the comparison themselves.
+func TestMatchersInEquality(t *testing.T) {
+	t.Parallel()
+	const table = "framework: a\nsurfaces: [py]\nbind: [{import: mock}, {matcher: any, equality: true}]\nnames:\n  ANY: {effect: check, kind: present}\n"
+	id := external("mock", "ANY")
+	if _, group, ok := set(t, table, "").Equal("py", id); !ok || group != "any" {
+		t.Errorf("got %q, %v", group, ok)
+	}
+	if _, _, ok := set(t, strings.Replace(table, ", equality: true", "", 1), "").Equal("py", id); ok {
+		t.Error("the group does not say that it takes part")
+	}
+}
+
+func TestThrownType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+throws: m.Failed
+names:
+  eq: {effect: check, kind: equal, failure: throw}
+  own: {effect: check, kind: equal, failure: throw, throws: m.Other}
+  soft: {effect: check, kind: equal, failure: record}
+`, "")
+	for name, want := range map[string]string{"eq": "m.Failed", "own": "m.Other", "soft": ""} {
+		m, _ := s.Row("py", external("m", name))
+		if r, _ := m.Check(Call{}); r.Throws != want {
+			t.Errorf("%s: got %q", name, r.Throws)
+		}
+	}
+}
+
 func TestOptions(t *testing.T) {
 	t.Parallel()
 	s := set(t, "", `framework: a
@@ -151,21 +184,101 @@ names:
 		kind    Kind
 		unknown []string
 	}{
-		"by count":          {Call{Count: 2}, Equal, nil},
-		"by type":           {Call{Count: 3, Type: types("text")}, Equal, nil},
-		"by other types":    {Call{Count: 3, Type: types("real", "real", "real")}, Identity, nil},
-		"types not known":   {Call{Count: 3}, "", []string{"kind", "operands"}},
-		"count not known":   {Call{Count: -1, Type: types("text")}, Equal, []string{"operands"}},
-		"nothing that fits": {Call{Count: 5}, "none", nil},
+		"by count":             {Call{Count: 2}, Equal, nil},
+		"by type":              {Call{Count: 3, Type: types("text")}, Equal, nil},
+		"by other types":       {Call{Count: 3, Type: types("real", "real", "real")}, Identity, nil},
+		"types not known":      {Call{Count: 3}, "", []string{"kind", "operands"}},
+		"count not known":      {Call{Count: -1, Type: types("text")}, Equal, []string{"operands"}},
+		"only one, and it may": {Call{Count: 3, Type: types("", "text")}, "", []string{"effect", "kind", "operands", "failure"}},
+		"nothing that fits":    {Call{Count: 5}, "none", nil},
 	} {
 		r, unknown := m.Check(c.call)
 		if r == nil {
 			r = &CheckRow{Kind: "none"}
-		} else if r.Failure != "throw" {
+		} else if r.Failure != "throw" && !slices.Contains(unknown, "failure") {
 			t.Errorf("%s: lost what the alternatives share", name)
 		}
 		if r.Kind != c.kind || !slices.Equal(unknown, c.unknown) {
 			t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
+func TestOptionThatChangesTheFailure(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+throws: m.Failed
+names:
+  soft: {effect: check, kind: equal, failure: throw, options: [{at: {argument: soft}, then: {failure: record}}]}
+  hard: {effect: check, kind: equal, failure: record, options: [{at: {argument: hard}, then: {failure: throw}}]}
+`, "")
+	for name, given := range map[string]map[bool]string{"soft": {false: "m.Failed", true: ""}, "hard": {false: "", true: "m.Failed"}} {
+		m, _ := s.Row("py", external("m", name))
+		for present, want := range given {
+			r, unknown := m.Check(Call{Value: func(Source) Value { return Value{Present: present, Known: true} }})
+			if r.Throws != want || unknown != nil {
+				t.Errorf("%s, given %v: got %q, unknown %v", name, present, r.Throws, unknown)
+			}
+		}
+	}
+}
+
+func TestAmbientNamesBelongToARunner(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [rb]\nbind: [{ambient: true, from: [a]}]\nnames:\n  expect: {effect: step, yields: a}\n",
+		"checks/b.yaml": "framework: b\nsurfaces: [rb]\nbind: [{ambient: true, from: [b]}]\nnames:\n  expect: {effect: step, yields: b}\n",
+		"checks/c.yaml": "framework: c\nsurfaces: [rb]\nbind: [{ambient: true}]\nnames:\n  puts: {effect: output}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		name    string
+		runners []string
+		yields  string
+		unknown []string
+		found   bool
+	}{
+		"one runner":        {"expect", []string{"a"}, "a", nil, true},
+		"the other":         {"expect", []string{"b"}, "b", nil, true},
+		"either":            {"expect", []string{"a", "b"}, "", []string{"yields"}, true},
+		"not known":         {"expect", nil, "", []string{"yields"}, true},
+		"a third":           {"expect", []string{"z"}, "", nil, false},
+		"name of no runner": {"puts", []string{"a"}, "", nil, true},
+	} {
+		m, found := s.Row("rb", external("", c.name), c.runners...)
+		if found != c.found {
+			t.Errorf("%s: found %v", name, found)
+			continue
+		}
+		if row, unknown := m.Check(Call{}); found && (row.Yields != c.yields || !slices.Equal(unknown, c.unknown)) {
+			t.Errorf("%s: got %q and unknown %v", name, row.Yields, unknown)
+		}
+	}
+}
+
+func TestLifecycleAlternatives(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [js]
+bind: [{import: m}]
+names:
+  test:
+  - {takes: {types: [any, callable]}, registers: test, by: call, body: {argument: 1}}
+  - {takes: {types: [any, object]}, registers: test, by: call, body: {argument: 2}}
+`)
+	m, _ := s.Row("js", external("m", "test"))
+	for given, want := range map[ArgumentType]int{"callable": 1, "object": 2, "": -1} {
+		r, unknown := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return given }})
+		got := -1
+		if len(r.Body) > 0 {
+			got = r.Body[0].Position
+		}
+		if got != want || r.Registers != "test" || slices.Contains(unknown, "body") != (want < 0) {
+			t.Errorf("%q: got body %d, unknown %v", given, got, unknown)
 		}
 	}
 }
