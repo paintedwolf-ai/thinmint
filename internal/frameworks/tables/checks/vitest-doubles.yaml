@@ -1,0 +1,25 @@
+# https://vitest.dev/api/vi. The original of a
+# spied method runs until another implementation is set. Resetting has no row, since what
+# a double does then depends on how it was made.
+# A mocked module stays so for the whole file. With spy, its functions still run.
+framework: vitest-doubles
+surfaces: [js, ts, tsx]
+bind:
+- import: vitest
+- {ambient: true, from: [vitest]}
+names:
+  vi.fn:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: jest-double}
+  - {takes: {count: [1]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: jest-double}
+  vi.spyOn:
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: jest-double}
+  vi.mocked:
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: jest-double}
+  vi.restoreAllMocks: {effect: double, ends: all}
+  vi.clearAllMocks: {effect: none}
+  vi.mock:
+  - {takes: {types: [text], count: [1]}, effect: double, replaces: {argument: 0}, during: test}
+  - {takes: {types: [text, callable]}, effect: double, replaces: {argument: 0}, during: test, operands: [{arguments: 1}]}
+  - {takes: {types: [text, object]}, effect: double, replaces: {argument: 0}, during: test, options: [{at: {argument: 1, member: spy}, is: [true], then: {original: called}}]}
+  vi.stubEnv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: open}
+  vi.unstubAllEnvs: {effect: scoped_state, ends: all}
