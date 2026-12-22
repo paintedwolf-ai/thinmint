@@ -19,7 +19,17 @@ func unpack(n *node) []*node {
 	return []*node{n}
 }
 
+// block lowers n. Inside a try or expected-failure body it first records a
+// throw that n's own syntax admits and that no operation or check represents.
 func (b *builder) block(u *unit, n *node, depth int) []event {
+	events := b.statement(u, n, depth)
+	if n != nil && (b.inTryDepth > 0 || b.inExpectedFailure) && b.implicitThrow(n) {
+		events = append([]event{{op: "may_throw", at: b.span(n)}}, events...)
+	}
+	return events
+}
+
+func (b *builder) statement(u *unit, n *node, depth int) []event {
 	if n == nil {
 		return nil
 	}

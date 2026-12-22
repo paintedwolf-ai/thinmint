@@ -63,6 +63,7 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
+	escaped       bool // raised by a call or expression, with no throw statement
 }
 
 // FlowEdge is a direct value-flow edge between two tracked values.
@@ -148,6 +149,24 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		}
 	}
 	return true, true
+}
+
+// ExplicitFailure reports whether any modeled path ends in an uncaught failure
+// or throw statement of t or an inlined helper. Every branch arm is walked, so
+// a path with unknown iterations still shows each failure it can reach. An
+// exception that a call may raise is not an explicit failure.
+func (t *Test) ExplicitFailure() (fails, known bool) {
+	if t == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
+		return false, false
+	}
+	for _, p := range t.Paths {
+		for _, ex := range p.Exits {
+			if !ex.Caught && !ex.escaped && (ex.Kind == "fail" || ex.Kind == "throw") {
+				return true, true
+			}
+		}
+	}
+	return false, true
 }
 
 // EnclosingRegions returns c's direct region followed by its active enclosing
@@ -405,6 +424,7 @@ type Output struct {
 
 type Operation struct {
 	standardContains bool
+	cannotThrow      bool
 	Discarded        bool
 	WriteState       int
 	goResults        []string

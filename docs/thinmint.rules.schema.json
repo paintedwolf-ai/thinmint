@@ -856,6 +856,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "explicit_failure"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "fallible"
                 },
                 {

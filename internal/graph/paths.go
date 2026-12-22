@@ -46,7 +46,13 @@ type route struct {
 	activeThrowCheck    *Check
 	guards              map[*Value]bool
 	loopNonempty        map[*Value]bool
+	mergedGuards        bool
 	defers              [][]instruction
+	// throwSites counts the statements, calls and checks passed so far that
+	// could have thrown instead of completing.
+	throwSites int
+	thrownAt   Span
+	forkedAt   throwState
 }
 
 func (r route) fork() route {
@@ -64,11 +70,13 @@ func (r route) fork() route {
 }
 
 type walker struct {
-	lang           string
-	work           int
-	slots          int
-	limited        bool
-	forkCallThrows bool
+	lang    string
+	work    int
+	slots   int
+	limited bool
+	// throwScope identifies the innermost try whose clauses could catch, or
+	// is zero when no handler observes where a call throws.
+	throwScope, scopes int
 	// assumed holds the calls that carry a call unknown.
 	assumed map[*Operation]bool
 }
@@ -129,12 +137,14 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if w.assumed[i.operation] {
 					r.Assumptions = append(r.Assumptions, i.operation)
 				}
-				if w.forkCallThrows && !i.inThrowExpr && hasMayThrowOp([]*Operation{i.operation}) {
-					if thrown, ok := w.fork(r); ok {
-						thrown.exit = "call_throw"
-						next = append(next, thrown)
-					}
+				if !i.inThrowExpr && i.operation.mayThrow() {
+					next = append(next, w.forkThrow(&r, i.at)...)
 				}
+				next = append(next, r)
+				continue
+			}
+			if i.op == "may_throw" {
+				next = append(next, w.forkThrow(&r, i.at)...)
 				next = append(next, r)
 				continue
 			}
@@ -144,6 +154,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				r.failed = true
 				r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
 			case "check":
+				if i.throws {
+					r.throwSites++
+				}
 				if !r.Construct {
 					r.Checks = append(r.Checks, i.check)
 				}
@@ -211,7 +224,12 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				prevFailed := r.failed
 				beforeExits := len(r.Exits)
-				for _, branch := range w.execute(i.body, []route{r}, catch) {
+				// The enclosing handlers have returned before a detached body throws.
+				scope := w.throwScope
+				w.throwScope = 0
+				branches := w.execute(i.body, []route{r}, false)
+				w.throwScope = scope
+				for _, branch := range branches {
 					branch.failed = prevFailed
 					if branch.exit != "" {
 						branch.exit = ""
@@ -229,7 +247,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
-				beforeOps := len(r.Operations)
+				beforeThrows := r.throwSites
 				beforeExits := len(r.Exits)
 				for _, branch := range w.execute(i.body, []route{r}, catch) {
 					switch branch.exit {
@@ -248,10 +266,19 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 							branch.Unknown = true
 							branch.Construct = true
 						}
+					case "call_throw":
+						if i.expectedVariant == "root_failure" {
+							// The region absorbs it, as the completing route already assumes.
+							continue
+						}
+						if i.expectedVariant != "warning" {
+							branch.Unknown = true
+							branch.Construct = true
+						}
 					case "":
 						// A missing expected throw (no throwing call and no unknown) cannot
 						// justify successful continuation past an expected_failure block.
-						if i.expr == "block" && i.expectedVariant != "warning" && !branch.Unknown && !hasMayThrowOp(branch.Operations[beforeOps:]) && !hasThrowsCheckWithArgs(i.body) {
+						if i.expr == "block" && i.expectedVariant != "warning" && !branch.Unknown && branch.throwSites == beforeThrows && !hasThrowsCheckWithArgs(i.body) {
 							branch.failed = true
 							branch.exit = "fail"
 							branch.Exits = append(branch.Exits, &Exit{Kind: "fail", Region: i.region, Span: i.at})
@@ -376,17 +403,21 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			}
 			next = append(next, r)
 		}
-		states = next
+		states = w.mergeOpaque(next)
 	}
 	return states
 }
-func (w *walker) finish(cleanup []instruction, r route, catch bool) []route {
-	prev := r.exit
+
+func (w *walker) finish(cleanup []instruction, r route, catch, deferred bool) []route {
+	prev, beforeExits := r.exit, len(r.Exits)
 	r.exit = ""
 	states := w.execute(cleanup, []route{r}, catch)
 	for i := range states {
 		if states[i].exit == "" || prev == "fail" || prev == "skip" {
 			states[i].exit = prev
+		} else if prev == "throw" && !deferred && states[i].exit != "throw" && states[i].exit != "call_throw" {
+			// A return, break or continue in finally discards the exception.
+			discardThrow(&states[i], beforeExits)
 		}
 	}
 	return states
@@ -646,20 +677,22 @@ func (t *Test) routes(block []instruction) {
 		for i := len(r.defers) - 1; i >= 0; i-- {
 			var next []route
 			for _, p := range paths {
-				next = append(next, w.finish(r.defers[i], p, false)...)
+				next = append(next, w.finish(r.defers[i], p, false, true)...)
 			}
 			paths = next
 		}
 		for _, p := range paths {
 			if p.exit == "call_throw" {
-				p.Exits = append(p.Exits, &Exit{Kind: "throw", Span: t.Span})
+				p.Exits = append(p.Exits, &Exit{Kind: "throw", Span: p.thrownAt, escaped: true})
 			}
-			if len(p.guards) == 1 && len(p.Visits) == 0 && !p.HasCaughtFailure() {
+			if len(p.guards) == 1 && !p.mergedGuards && len(p.Visits) == 0 && !p.HasCaughtFailure() {
 				for g, taken := range p.guards {
 					p.Guard, p.TookThen = g, taken
 				}
 			}
-			t.Paths = append(t.Paths, &p.Path)
+			if !slices.ContainsFunc(t.Paths, func(q *Path) bool { return sameOpaqueFailure(q, &p.Path) }) {
+				t.Paths = append(t.Paths, &p.Path)
+			}
 		}
 	}
 	if w.limited {

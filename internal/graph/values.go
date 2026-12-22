@@ -364,6 +364,7 @@ func (f *frame) call(v *Value) {
 	o.FailureExits = target.failureExits
 	o.FailureTypes = target.failureTypes
 	o.AlwaysThrows = target.alwaysThrows
+	o.cannotThrow = target.cannotThrow
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -425,7 +426,7 @@ func (f *frame) call(v *Value) {
 		captureLoopBound(v, child.ret, body)
 	}
 	o.Summary.Checks = f.test.Checks[checks:len(f.test.Checks):len(f.test.Checks)]
-	if len(f.test.Checks) > checks || target.helper || (target.lang == "go" && !o.Production && len(f.test.Unknowns) > unknowns) {
+	if len(f.test.Checks) > checks || target.helper || (target.lang == "go" && !o.Production && len(f.test.Unknowns) > unknowns) || (!o.Production && target.runsWhenCalled(v) && hasFailureStep(child.steps)) {
 		// Helper returns resume the caller rather than terminating the test.
 		f.steps = append(f.steps, instruction{at: v.Span, op: "helper", body: child.steps})
 	}

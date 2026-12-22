@@ -249,9 +249,40 @@ func (cl controlLowerer) lowerIf(u *unit, n *node, at Span, sub func(*node) []ev
 	return events
 }
 
+// isElseIf reports whether the conditional n runs only after an earlier arm of
+// the same chain was rejected. Its guard constrains that remainder alone.
+func isElseIf(n *node) bool {
+	switch kind(n) {
+	case "elif_clause", "else_if_clause", "elsif":
+		return true
+	}
+	parent := n.Parent()
+	if kind(parent) == "else_clause" {
+		return true
+	}
+	alt := field(parent, "alternative")
+	return kind(parent) == kind(n) && alt != nil && alt.Id() == n.Id()
+}
+
+// runsWhenCalled reports whether evaluating the call v executes the body of u
+// before the caller continues.
+func (u *unit) runsWhenCalled(v *Value) bool {
+	return !u.generator && (!u.async || v.Awaited)
+}
+
+// hasFailureStep reports whether a lowered body contains an explicit failure
+// or throw, including one a handler inside the body may consume.
+func hasFailureStep(steps []instruction) bool {
+	return slices.ContainsFunc(steps, func(s instruction) bool {
+		return s.op == "fail" || s.op == "nonfatal" || s.op == "throw" ||
+			hasFailureStep(s.body) || hasFailureStep(s.other) || hasFailureStep(s.cleanup) ||
+			slices.ContainsFunc(s.clauses, func(c catchClause) bool { return hasFailureStep(c.body) })
+	})
+}
+
 func (cl controlLowerer) emitConditionalGuardCheck(u *unit, cond *node, thenBody, elseBody []event, add func(event)) {
 	b := cl.b
-	if !u.test || b.inExpectedFailure || b.inUninvoked || b.inTryDepth > 0 || cond == nil {
+	if !u.test || b.inExpectedFailure || b.inUninvoked || b.inTryDepth > 0 || cond == nil || isElseIf(cond.Parent()) {
 		return
 	}
 	if len(elseBody) == 0 && isPureFailureExit(thenBody) {
@@ -485,6 +516,8 @@ func (cl controlLowerer) lowerTry(n *node, at Span, sub func(*node) []event) []e
 		switch kind(c) {
 		case "except_clause", "catch_clause", "catch_block":
 			hasCatch = true
+		case "finally_clause", "finally_block":
+			hasCatch = hasCatch || discardsException(c)
 		}
 	}
 	if hasCatch {
@@ -517,6 +550,22 @@ func (cl controlLowerer) lowerTry(n *node, at Span, sub func(*node) []event) []e
 	events = append(events, e)
 	events = append(events, tryElse...)
 	return events
+}
+
+// discardsException reports whether a finally block can transfer control and
+// so replace an exception that is leaving the try body.
+func discardsException(finally *node) bool {
+	found := false
+	traverse(finally, func(n *node) bool {
+		switch kind(n) {
+		case "return_statement", "break_statement", "continue_statement":
+			found = true
+		case "function_definition", "function_declaration", "arrow_function", "function_expression", "lambda", "lambda_expression", "class_definition", "class_declaration":
+			return false
+		}
+		return !found
+	})
+	return found
 }
 
 func (cl controlLowerer) lowerReturn(u *unit, n *node, at Span) []event {

@@ -834,11 +834,24 @@ def test_shadowed():
   try { d1(); d2(); } catch (e) {}
   try { e1(); e2(); } catch (e) {}
   try { f1(); f2(); } catch (e) {}
+  try { g1(); g2(); } catch (e) {}
+  try { h1(); h2(); } catch (e) {}
+  try { i1(); i2(); } catch (e) {}
   expect(done()).toBe(1);
 });
 `)
 		if !bounded.Incomplete() || !slices.Contains(bounded.Reasons, "path budget") {
 			t.Fatalf("expected path budget uncertainty when try call_throw branches exceed slots, incomplete=%v reasons=%v", bounded.Incomplete(), bounded.Reasons)
+		}
+
+		// Consecutive calls with nothing observable between them share one throwing path.
+		sequence := lowerSingleForExits(t, "call_sequence.test.js", `test('call sequence', () => {
+  try { a(); b(); c(); d(); e(); f(); g(); h(); i(); } catch (e) {}
+  expect(done()).toBe(1);
+});
+`)
+		if len(sequence.Paths) != 2 || slices.Contains(sequence.Reasons, "path budget") {
+			t.Fatalf("expected one returning and one throwing path, got %d reasons=%v", len(sequence.Paths), sequence.Reasons)
 		}
 	})
 }

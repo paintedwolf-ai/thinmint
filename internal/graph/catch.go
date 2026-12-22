@@ -83,10 +83,7 @@ func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
 	if !ok {
 		return false
 	}
-	if builtin == "Exception" {
-		return true
-	}
-	return isKnownNarrowPythonBuiltin(builtin) && builtin != "SystemExit" && builtin != "KeyboardInterrupt" && builtin != "GeneratorExit"
+	return builtin == "Exception" || isKnownNarrowPythonBuiltin(builtin) && pythonSubclass(builtin, "Exception")
 }
 
 func pythonCatchClause(b *builder, c *node) (string, catchScope) {
@@ -378,31 +375,6 @@ func matchCatchClause(scope catchScope, kind throwKind) clauseMatchKind {
 	}
 }
 
-func pythonBuiltinMaySubtype(sub, sup string) bool {
-	if sub == sup {
-		return true
-	}
-	switch sup {
-	case "BaseException":
-		return true
-	case "Exception":
-		return sub != "SystemExit" && sub != "KeyboardInterrupt" && sub != "GeneratorExit"
-	case "ArithmeticError":
-		return sub == "ZeroDivisionError" || sub == "OverflowError" || sub == "FloatingPointError"
-	case "LookupError":
-		return sub == "IndexError" || sub == "KeyError"
-	case "OSError":
-		return sub == "FileNotFoundError" || sub == "PermissionError" || sub == "IsADirectoryError" || sub == "FileExistsError" || sub == "TimeoutError" || sub == "ConnectionError"
-	case "ValueError":
-		return sub == "UnicodeError"
-	case "ImportError":
-		return sub == "ModuleNotFoundError"
-	case "RuntimeError":
-		return sub == "NotImplementedError" || sub == "RecursionError"
-	}
-	return false
-}
-
 // matchExpectedFailure compares the unified expected-failure contract for a
 // Python expected_failure block against an explicit throw. Warning managers do
 // not catch exceptions; unresolved, shadowed, or filtered contracts return
@@ -431,10 +403,10 @@ func matchExpectedFailure(variant string, expectedFailures []string, thrownBuilt
 			return clauseDefinite
 		}
 		if thrownBuiltin != "" && isKnownNarrowPythonBuiltin(expectedType) && isKnownNarrowPythonBuiltin(thrownBuiltin) {
-			if expectedType == thrownBuiltin {
+			switch matchPythonBuiltin(expectedType, thrownBuiltin) {
+			case clauseDefinite:
 				return clauseDefinite
-			}
-			if pythonBuiltinMaySubtype(thrownBuiltin, expectedType) {
+			case clauseUncertain:
 				uncertain = true
 			}
 			continue
@@ -533,23 +505,6 @@ func guardValue(lang string, v *Value) (bool, bool) {
 	}
 }
 
-// hasMayThrowOp reports whether any executed operation in ops is not proven
-// non-throwing (it has failure exits, is unresolved/unknown, or lacks a complete summary).
-func hasMayThrowOp(ops []*Operation) bool {
-	for _, op := range ops {
-		if op == nil || op.Total {
-			continue
-		}
-		if len(op.FailureExits) > 0 || op.Unknown || op.Summary == nil {
-			return true
-		}
-		if !op.Summary.Complete && len(op.Summary.Effects) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func (fc frameControlFlow) lowerTryClauses(e event) []catchClause {
 	f := fc.f
 	var clauses []catchClause
@@ -576,7 +531,16 @@ func (fc frameControlFlow) lowerTryClauses(e event) []catchClause {
 
 func (w *walker) enterCatchClause(cl catchClause, branch route, tryAt Span, catch bool) []route {
 	sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
-	markCaughtThrow(&branch, tryAt)
+	if branch.exit == "call_throw" {
+		// The exception's type is known only through the clause that caught it.
+		branch.thrownKind, branch.thrown, branch.thrownBuiltin, branch.thrownCheck = throwUnknown, nil, "", nil
+		if cl.scope == catchException {
+			branch.thrownKind = throwException
+		}
+		isSentinel = false
+	} else {
+		markCaughtThrow(&branch, tryAt)
+	}
 	if cl.region != nil {
 		branch.Regions = append(branch.Regions, cl.region)
 	}
@@ -620,12 +584,13 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 			break
 		}
 	}
-	prevForkCall := w.forkCallThrows
+	prevScope := w.throwScope
 	if len(i.clauses) > 0 {
-		w.forkCallThrows = true
+		w.scopes++
+		w.throwScope = w.scopes
 	}
 	bodyRoutes := w.execute(i.body, []route{r}, canCatchAssertion || catch)
-	w.forkCallThrows = prevForkCall
+	w.throwScope = prevScope
 
 	var out []route
 	for _, branch := range bodyRoutes {
@@ -656,22 +621,13 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 			for _, cl := range i.clauses {
 				switch matchCatchClause(cl.scope, throwException) {
 				case clauseDefinite:
-					hb := branch
-					hb.exit = ""
-					if cl.region != nil {
-						hb.Regions = append(hb.Regions, cl.region)
-					}
-					branches = append(branches, w.execute(cl.body, []route{hb}, catch)...)
+					branches = append(branches, w.enterCatchClause(cl, branch, i.at, catch)...)
 					definitelyCaught = true
 				case clauseUncertain:
 					branch.Unknown = true
 					branch.Construct = true
 					if hb, ok := w.fork(branch); ok {
-						hb.exit = ""
-						if cl.region != nil {
-							hb.Regions = append(hb.Regions, cl.region)
-						}
-						branches = append(branches, w.execute(cl.body, []route{hb}, catch)...)
+						branches = append(branches, w.enterCatchClause(cl, hb, i.at, catch)...)
 					}
 				}
 				if definitelyCaught {
@@ -689,7 +645,7 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 			if i.cleanupRegion != nil {
 				b.Regions = append(b.Regions, i.cleanupRegion)
 			}
-			out = append(out, w.finish(i.cleanup, b, catch)...)
+			out = append(out, w.finish(i.cleanup, b, catch, false)...)
 		}
 	}
 	return out

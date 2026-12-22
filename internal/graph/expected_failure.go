@@ -15,29 +15,6 @@ const (
 	rootFailureUnknown
 )
 
-func isKnownNarrowPythonBuiltin(name string) bool {
-	switch name {
-	case "ArithmeticError", "AssertionError", "AttributeError", "BlockingIOError",
-		"BrokenPipeError", "BufferError", "BytesWarning", "ChildProcessError",
-		"ConnectionAbortedError", "ConnectionError", "ConnectionRefusedError",
-		"ConnectionResetError", "DeprecationWarning", "EOFError", "EncodingWarning",
-		"FileExistsError", "FileNotFoundError", "FloatingPointError", "FutureWarning",
-		"GeneratorExit", "IOError", "ImportError", "ImportWarning", "IndentationError",
-		"IndexError", "InterruptedError", "IsADirectoryError", "KeyError",
-		"KeyboardInterrupt", "LookupError", "MemoryError", "ModuleNotFoundError",
-		"NameError", "NotADirectoryError", "NotImplementedError", "OSError",
-		"OverflowError", "PendingDeprecationWarning", "PermissionError",
-		"ProcessLookupError", "RecursionError", "ReferenceError", "ResourceWarning",
-		"RuntimeError", "RuntimeWarning", "StopAsyncIteration", "StopIteration",
-		"SyntaxError", "SyntaxWarning", "SystemError", "SystemExit", "TabError",
-		"TimeoutError", "TypeError", "UnboundLocalError", "UnicodeDecodeError",
-		"UnicodeEncodeError", "UnicodeError", "UnicodeTranslateError",
-		"UnicodeWarning", "UserWarning", "ValueError", "Warning", "ZeroDivisionError":
-		return true
-	}
-	return false
-}
-
 func isKnownNarrowJSBuiltinError(name string) bool {
 	switch name {
 	case "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
@@ -375,40 +352,6 @@ func ValueDependsOn(v, target *Value) bool {
 	return false
 }
 
-func hasCheckStep(steps []instruction) bool {
-	for _, s := range steps {
-		if s.op == "check" && s.check != nil && s.check.Kind != "inert" {
-			return true
-		}
-		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
-			return true
-		}
-		for _, cl := range s.clauses {
-			if hasCheckStep(cl.body) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func hasCallStep(steps []instruction) bool {
-	for _, s := range steps {
-		if s.operation != nil && !s.operation.Total {
-			return true
-		}
-		if hasCallStep(s.body) || hasCallStep(s.other) {
-			return true
-		}
-		for _, cl := range s.clauses {
-			if hasCallStep(cl.body) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // IsBroadFailure derives whether c is a root expected-failure check whose
 // caught failure value is not inspected by any other reachable non-inert check.
 func (t *Test) IsBroadFailure(c *Check) bool {
@@ -696,23 +639,6 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 		}
 	}
 	return false, false
-}
-
-func countThrows(events []event, out *[]Span) {
-	for _, e := range events {
-		if e.op == "throw" {
-			*out = append(*out, e.at)
-		}
-		if len(e.body) > 0 {
-			countThrows(e.body, out)
-		}
-		if len(e.other) > 0 {
-			countThrows(e.other, out)
-		}
-		if len(e.cleanup) > 0 {
-			countThrows(e.cleanup, out)
-		}
-	}
 }
 
 // CompetingFailure derives a second failure site strictly inside c's own
