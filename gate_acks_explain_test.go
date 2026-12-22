@@ -51,21 +51,27 @@ rules:
     severity: medium
     claim: cannot_fail
     gate: true
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion never fails.
     advice: Replace constant assertion with a behavioral check.
-  - id: G_HIGH_ADMITS
+  - id: G_HIGH_NONGATED
     title: High non-gated assertion
     severity: high
-    claim: admits
+    claim: cannot_fail
     gate: false
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion.
     advice: Check real output.
 `
@@ -151,9 +157,9 @@ rules:
 		t.Fatalf("expected text output to explain hidden G_MED gate blocker, got:\n%s", textOut)
 	}
 
-	code, mdOut, _ := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--rule", "G_HIGH_ADMITS", "--format", "markdown")
+	code, mdOut, _ := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--rule", "G_HIGH_NONGATED", "--format", "markdown")
 	if code != 1 {
-		t.Fatalf("--rule G_HIGH_ADMITS must NOT suppress G_MED gate blocker, got exit %d", code)
+		t.Fatalf("--rule G_HIGH_NONGATED must NOT suppress G_MED gate blocker, got exit %d", code)
 	}
 	if !strings.Contains(mdOut, "### Gate failures") || !strings.Contains(mdOut, "G_MED") {
 		t.Fatalf("expected markdown output to explain hidden G_MED gate blocker, got:\n%s", mdOut)
@@ -193,10 +199,13 @@ rules:
     severity: high
     claim: cannot_fail
     gate: true
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion never fails.
     advice: "` + ruleAdvice + `"
 `
@@ -279,14 +288,30 @@ func TestAcknowledgementsCoverageAndBasePathNormalization(t *testing.T) {
 
 	rulesYAML := `schema: thinmint.rules/v1
 rules:
+  - id: ACK_HIGH
+    title: High constant assertion
+    severity: high
+    claim: cannot_fail
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion.
+    advice: Check behavior.
   - id: ACK_MED
     title: Medium constant assertion
     severity: medium
     claim: cannot_fail
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion.
     advice: Check behavior.
 `
@@ -318,10 +343,52 @@ rules:
 	if err := json.Unmarshal([]byte(out), &baseRep); err != nil {
 		t.Fatal(err)
 	}
-	if len(baseRep.Groups) != 1 || len(baseRep.Groups[0].Findings) != 1 {
-		t.Fatalf("expected 1 finding, got %+v", baseRep.Groups)
+	if len(baseRep.Groups) != 1 || len(baseRep.Groups[0].Findings) != 2 {
+		t.Fatalf("expected 1 mixed group with 2 findings (ACK_HIGH + ACK_MED), got %+v", baseRep.Groups)
 	}
-	liveID := baseRep.Groups[0].Findings[0].ID
+	var highID, medID string
+	for _, f := range baseRep.Groups[0].Findings {
+		switch f.Rule.ID {
+		case "ACK_HIGH":
+			highID = f.ID
+		case "ACK_MED":
+			medID = f.ID
+		}
+	}
+	if highID == "" || medID == "" {
+		t.Fatalf("expected both ACK_HIGH and ACK_MED findings, got %+v", baseRep.Groups[0].Findings)
+	}
+	liveID := medID
+
+	// 0. Mixed group where the higher-severity finding (ACK_HIGH) is acknowledged:
+	//    group severity MUST recompute to "medium" even on the default (--severity low) path,
+	//    and the group must drop under --severity high.
+	ackHighOnly := filepath.Join(t.TempDir(), "ack_high.yaml")
+	if err := os.WriteFile(ackHighOnly, []byte("schema: thinmint.ack/v1\nacknowledged:\n  - id: "+highID+"\n    reason: accepted high\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr = runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--acknowledged", ackHighOnly, "--format", "json")
+	if code != 0 {
+		t.Fatalf("default scan with ackHighOnly failed: %d %s", code, stderr)
+	}
+	var mixedRep engine.Report
+	if err := json.Unmarshal([]byte(out), &mixedRep); err != nil {
+		t.Fatal(err)
+	}
+	if len(mixedRep.Groups) != 1 || mixedRep.Groups[0].Severity != "medium" {
+		t.Fatalf("acknowledging high finding in mixed group must recompute group severity to medium on default path, got %+v", mixedRep.Groups)
+	}
+	code, out, stderr = runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--severity", "high", "--acknowledged", ackHighOnly, "--format", "json")
+	if code != 0 {
+		t.Fatalf("high-severity scan with ackHighOnly failed: %d %s", code, stderr)
+	}
+	var mixedHighRep engine.Report
+	if err := json.Unmarshal([]byte(out), &mixedHighRep); err != nil {
+		t.Fatal(err)
+	}
+	if len(mixedHighRep.Groups) != 0 {
+		t.Fatalf("mixed group with high finding acknowledged must not appear under --severity high, got %+v", mixedHighRep.Groups)
+	}
 
 	// Commit in-tree ack file with liveID at base.
 	inTreeAck := filepath.Join(repo, "acks.yaml")
@@ -428,10 +495,13 @@ rules:
     title: Local Python constant check
     severity: medium
     claim: cannot_fail
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion.
     advice: Check behavior.
     examples:
@@ -465,10 +535,13 @@ rules:
     title: Split surface examples
     severity: medium
     claim: cannot_fail
-    scope: assertion
-    where:
-      fact: positive_constant
-      subject: assertion
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
     risk: Constant assertion.
     advice: Check behavior.
     examples:

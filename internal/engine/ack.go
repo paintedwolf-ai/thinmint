@@ -142,6 +142,10 @@ func (r *Report) ApplyAcknowledgementsWithScope(acks map[string]string, baseAcks
 		}
 		if len(remaining) > 0 {
 			g.Findings = remaining
+			g.Severity = ""
+			for i := range remaining {
+				g.Severity = higher(g.Severity, remaining[i].Rule.Severity)
+			}
 			kept = append(kept, g)
 		}
 	}

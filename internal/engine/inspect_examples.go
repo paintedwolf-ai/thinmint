@@ -466,7 +466,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  fmt.Sprintf("supported surface %q lacks a passing match+clear pair", surf),
 				})
 			}
-		} else if o.RequireExamples {
+		} else if o.RequireExamples && cov.HasMatch && cov.HasControl {
 			for _, surf := range supportedSurfaces {
 				if (surfMatch[surf] || surfControl[surf]) && !(surfMatch[surf] && surfControl[surf]) {
 					rep.Total++

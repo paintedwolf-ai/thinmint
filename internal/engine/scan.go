@@ -155,25 +155,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 	}
 	r.analyzeFiles(p, o, current, old)
-	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
-		if o.OrderByClaim {
-			if o.Base != "" {
-				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
-					return ta - tb
-				}
-			}
-			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
-				return ra - rb
-			}
-		}
-		if a.Severity != b.Severity {
-			return levels[b.Severity] - levels[a.Severity]
-		}
-		if a.Declaration.Path != b.Declaration.Path {
-			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
-		}
-		return a.Declaration.Start - b.Declaration.Start
-	})
+	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
 		if a.Span.Path != b.Span.Path {
 			return strings.Compare(a.Span.Path, b.Span.Path)
@@ -205,25 +187,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
 	r.applyPresentationFilters(o)
-	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
-		if o.OrderByClaim {
-			if o.Base != "" {
-				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
-					return ta - tb
-				}
-			}
-			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
-				return ra - rb
-			}
-		}
-		if a.Severity != b.Severity {
-			return levels[b.Severity] - levels[a.Severity]
-		}
-		if a.Declaration.Path != b.Declaration.Path {
-			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
-		}
-		return a.Declaration.Start - b.Declaration.Start
-	})
+	r.sortGroups(o)
 	if o.Limit > 0 && len(r.Groups) > o.Limit {
 		r.Run.OmittedGroups = len(r.Groups) - o.Limit
 		r.Groups = r.Groups[:o.Limit]
@@ -712,6 +676,28 @@ func (r *Report) include(g *Group, _ Options) {
 		return strings.Compare(a.Rule.ID, b.Rule.ID)
 	})
 	r.Groups = append(r.Groups, g)
+}
+
+func (r *Report) sortGroups(o Options) {
+	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if o.OrderByClaim {
+			if o.Base != "" {
+				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
+					return ta - tb
+				}
+			}
+			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
+				return ra - rb
+			}
+		}
+		if a.Severity != b.Severity {
+			return levels[b.Severity] - levels[a.Severity]
+		}
+		if a.Declaration.Path != b.Declaration.Path {
+			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
+		}
+		return a.Declaration.Start - b.Declaration.Start
+	})
 }
 
 func (r *Report) applyPresentationFilters(o Options) {
