@@ -1,0 +1,87 @@
+obligation: "A type-only check in a branch counts as what that branch verifies, so the branch is not an unverified way through the test."
+pairs:
+- surface: ts
+  rule: T622
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { parse } from "./prod";
+
+test("runs", async () => {
+  const r = parse("a");
+  if (r.ok) {
+    expectTypeOf(r.value).toEqualTypeOf<string>();
+  } else {
+    expect(r.error).toBe(1);
+  }
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { parse } from "./prod";
+
+test("runs", async () => {
+  const r = parse("a");
+  if (r.ok) {
+    void r.value;
+  } else {
+    expect(r.error).toBe(1);
+  }
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { verify } from "lib";
+import { parse } from "./prod";
+
+test("runs", async () => {
+  const r = parse("a");
+  if (r.ok) {
+    verify(r.value);
+  } else {
+    expect(r.error).toBe(1);
+  }
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}

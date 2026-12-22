@@ -1,0 +1,65 @@
+obligation: "A member spelled like the result is another name"
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+class Box:
+    r = "ok"
+
+def test_subject():
+    r = compute(1)
+    box = Box()
+    box.r = r
+    assert isinstance(r, str)
+    match box.r:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(box.r)
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+class Box:
+    r = "ok"
+
+def test_subject():
+    r = compute(1)
+    box = Box()
+    assert isinstance(r, str)
+    match box.r:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(box.r)
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    box = box_elsewhere(r)
+    assert isinstance(r, str)
+    match box.r:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(box.r)

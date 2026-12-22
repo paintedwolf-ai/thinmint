@@ -1,0 +1,39 @@
+obligation: "The pattern must match the whole text"
+pairs:
+- surface: cpp
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cpp/positive/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "ab");
+    EXPECT_THAT(got, MatchesRegex("ab"));
+}
+-- cpp/control/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "xab");
+    EXPECT_THAT(got, MatchesRegex("ab"));
+}
+-- cpp/unknown/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "ab");
+    EXPECT_THAT(got, MatchesRegex(g()));
+}

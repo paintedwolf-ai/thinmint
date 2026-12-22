@@ -1,0 +1,41 @@
+obligation: "The check holds only at the start of the text"
+pairs:
+- surface: cs
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Xunit;
+using FluentAssertions;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.Should().Be("abc");
+    got.Should().StartWith("ab");
+  }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+using FluentAssertions;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.Should().Be("cab");
+    got.Should().StartWith("ab");
+  }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+using FluentAssertions;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.Should().Be("abc");
+    got.Should().StartWith(g());
+  }
+}

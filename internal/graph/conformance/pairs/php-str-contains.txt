@@ -1,0 +1,38 @@
+obligation: "str_contains inside a condition is membership"
+pairs:
+- surface: php
+  rule: kind_contains
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- php/positive/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertTrue(str_contains($got, "ab"));
+  }
+}
+-- php/control/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertFalse(str_contains($got, "ab"));
+  }
+}
+-- php/unknown/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertTrue(custom($got, "ab"));
+  }
+}

@@ -1,0 +1,35 @@
+obligation: "A leading ! negates the result of the whole method call"
+pairs:
+- surface: swift
+  rule: kind_excludes
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- swift/positive/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got = f(1)
+    XCTAssertTrue(!got.contains("ab"))
+  }
+}
+-- swift/control/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got = f(1)
+    XCTAssertTrue(got.contains("ab"))
+  }
+}
+-- swift/unknown/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got = f(1)
+    XCTAssertTrue(!got.custom("ab"))
+  }
+}

@@ -1,0 +1,41 @@
+obligation: "is() has the meaning of the matcher inside it, and an unlisted matcher leaves it unknown"
+pairs:
+- surface: java
+  rule: kind_equal
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got, is(equalTo(3)));
+  }
+}
+-- java/control/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got, is(not(equalTo(3))));
+  }
+}
+-- java/unknown/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got, is(custom(3)));
+  }
+}
