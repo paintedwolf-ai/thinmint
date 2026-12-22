@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -17,13 +18,7 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "package.json":
 		ps.packageName(dir, data)
 	case "go.mod":
-		for _, line := range strings.Split(string(data), "\n") {
-			line, _, _ = strings.Cut(line, "//")
-			if words := strings.Fields(line); len(words) == 2 && words[0] == "module" {
-				ps.roots = append(ps.roots, root{strings.Trim(words[1], "\"`"), dir})
-				return
-			}
-		}
+		ps.roots = append(ps.roots, goModules(dir, string(data))...)
 	case "Cargo.toml":
 		if crate := crateName(string(data)); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
@@ -51,4 +46,52 @@ func crateName(data string) string {
 		}
 	}
 	return crate
+}
+
+// goModules reads the module of a go.mod and those it replaces.
+func goModules(dir, data string) []root {
+	var out []root
+	required, block := map[string]string{}, ""
+	replace := map[string][]string{}
+	for _, line := range strings.Split(data, "\n") {
+		line, _, _ = strings.Cut(line, "//")
+		words := strings.Fields(line)
+		switch {
+		case len(words) == 0:
+			continue
+		case words[0] == ")":
+			block = ""
+			continue
+		case len(words) == 2 && words[1] == "(":
+			block = words[0]
+			continue
+		case block != "":
+			words = append([]string{block}, words...)
+		}
+		for i := range words {
+			words[i] = strings.Trim(words[i], "\"`")
+		}
+		switch {
+		case words[0] == "module" && len(words) == 2:
+			out = append(out, root{prefix: words[1], dir: dir})
+		case words[0] == "require" && len(words) == 3:
+			required[words[1]] = words[2]
+		case words[0] == "replace" && len(words) > 3:
+			replace[strings.Join(words[1:], " ")] = words[1:]
+		}
+	}
+	for _, words := range replace {
+		at := slices.Index(words, "=>")
+		if at < 1 || at+1 >= len(words) || at == 2 && required[words[0]] != "" && required[words[0]] != words[1] {
+			continue // or it replaces a version that is not used
+		}
+		r := root{prefix: words[0], replaces: true, within: dir}
+		if to := words[at+1]; strings.HasPrefix(to, "./") || strings.HasPrefix(to, "../") {
+			if to = path.Join(dir, to); to != ".." && !strings.HasPrefix(to, "../") {
+				r.dir = to
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }

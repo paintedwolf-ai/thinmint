@@ -77,7 +77,9 @@ type file struct {
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
 
-	late       []func() // names whose owner is known only once the whole file is read
+	late     []func() // names whose owner is known only once the whole file is read
+	excluded bool     // no build has the file
+
 	exportList func() (names []string, constant bool)
 }
 
@@ -95,6 +97,7 @@ func newFile(t *syntax.Tree) *file {
 	for _, add := range f.late {
 		add()
 	}
+	f.excluded = f.left()
 	f.exportList = sync.OnceValues(f.readExports)
 	return f
 }

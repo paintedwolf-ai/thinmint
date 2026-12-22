@@ -189,6 +189,15 @@ type ImportPath struct {
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
 	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
+	Tests      []string            `doc:"tests"`      // ends of the names of files that are only built with the tests beside them
+	Library    Library             `doc:"library"`
+}
+
+// Library lists the modules that come with the language, so that another file
+// with the name of one is not taken for it.
+type Library struct {
+	Version string   `doc:"version,required"` // of the language that the list is from
+	Modules []string `doc:"modules,required"`
 }
 
 // ImportConflict says what two wildcards that supply one name mean.
@@ -214,10 +223,11 @@ type Anchors struct {
 	Parent string `doc:"parent"` // the module around that one
 }
 
-// Exports says what a wildcard import supplies.
+// Exports says what a wildcard import supplies, and what others can name.
 type Exports struct {
-	List   string `doc:"list"`   // the variable that holds the names, such as __all__
-	Hidden string `doc:"hidden"` // without a list, names that start with this are left out
+	List    string `doc:"list"`    // the variable that holds the names, such as __all__
+	Hidden  string `doc:"hidden"`  // without a list, names that start with this are left out
+	Capital bool   `doc:"capital"` // only names that start with a capital letter are visible outside
 }
 
 // NamePath says how a full name is written.

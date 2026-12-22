@@ -86,7 +86,7 @@ func (q *query) around(c *climb, from syntax.Node) (Identity, bool) {
 			c.hidden = c.hidden || f.rules.ScopeClosure == language.Listed && !captures(s, c.name)
 		case syntax.Comprehension:
 			clauses := s.All(syntax.PartClauses)
-			c.inner = c.inner || len(clauses) == 0 || !inside(c.at, clauses[0].One(syntax.PartOver))
+			c.inner = c.inner || len(clauses) == 0 || !within(c.at, clauses[0].One(syntax.PartOver))
 		}
 	}
 	return Identity{}, false
@@ -99,7 +99,7 @@ func (c *climb) outside(s, from syntax.Node) bool {
 		return false
 	}
 	read := from == s.One(syntax.PartResult) || from.Kind() == syntax.Parameter &&
-		(inside(c.at, from.One(syntax.PartDefault)) || inside(c.at, from.One(syntax.PartType)))
+		(within(c.at, from.One(syntax.PartDefault)) || within(c.at, from.One(syntax.PartType)))
 	return read && !slices.ContainsFunc(c.file.named(s, c.name, c.role), func(d *decl) bool { return d.kind == typeParameter })
 }
 
