@@ -58,10 +58,7 @@ func scanRevisions(t *testing.T, base, working map[string]string, rules ...strin
 	git("commit", "--quiet", "-m", "base")
 	id := git("rev-parse", "HEAD")
 	write(working)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	r, err := engine.Scan(plan, engine.Options{Base: "HEAD", Severity: "low", Rules: rules, Workers: 2})
 	if err != nil {
 		t.Fatal(err)
