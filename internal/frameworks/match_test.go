@@ -241,6 +241,46 @@ names:
 	}
 }
 
+// Two alternatives that put a label in different places leave the operands open.
+func TestNamesOfAlternatives(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [cs]
+bind: [{import: m}]
+names:
+  eq:
+  - {takes: {types: [text], names: [want, got]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {types: [any, integer], names: [got, want]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {count: [1], names: [other]}, effect: check, kind: truthy}
+`, "")
+	m, _ := s.Row("cs", external("m", "eq"))
+	for name, c := range map[string]struct {
+		label   string
+		kind    ArgumentType
+		names   []string
+		unknown []string
+	}{
+		"text":          {"want", "text", []string{"want", "got"}, nil},
+		"no known type": {"want", "", []string{"want", "got"}, []string{"subject", "operands"}},
+		"another label": {"other", "", []string{"other"}, nil},
+	} {
+		call := Call{Count: 1, Labels: []string{c.label}}
+		call.Named = func(names []string) Call {
+			at := slices.Index(names, c.label)
+			return Call{Count: 1, Labels: call.Labels, Type: func(i int) ArgumentType {
+				if i != at {
+					return Absent
+				}
+				return c.kind
+			}}
+		}
+		r, unknown := m.Check(call)
+		if r == nil || !slices.Equal(r.Takes.Names, c.names) || !slices.Equal(unknown, c.unknown) {
+			t.Errorf("%s: got %+v, unknown %v", name, r, unknown)
+		}
+	}
+}
+
 // The arguments decide between overloads as in the language: the more exact one
 // is meant if it fits for certain.
 func TestMoreExactAlternative(t *testing.T) {

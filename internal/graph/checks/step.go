@@ -18,6 +18,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		return 1
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
+	s.Assumed = slices.Concat(s.Assumed, *in.assumed)
 	s.Subject = in.subject(&s, c)
 	s.Each = row.Each
 	in.replaces(&s)
@@ -71,6 +72,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	if row == nil {
 		return in, nil, nil
 	}
+	in.named(row)
 	for _, o := range row.Operands {
 		for _, at := range o.At {
 			if at.From == "link" || at.From == "stream" {
@@ -85,9 +87,18 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		in.later = append(in.later, l)
 	}
 	if in.later != nil {
+		in.parameters = nil
 		row, unknown = m.Check(in.facts())
+		in.named(row)
 	}
 	return in, row, unknown
+}
+
+// named places the arguments by the names that a row gives its parameters.
+func (c *call) named(row *frameworks.CheckRow) {
+	if row.Takes != nil {
+		c.parameters = row.Takes.Names
+	}
 }
 
 // subject finds what a row looks at. A link without one of its own looks at the

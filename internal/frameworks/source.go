@@ -77,6 +77,9 @@ func (s *Source) place(key string, v *docload.Node) error {
 	case counted && (key == "argument" || key == "rest" || key == "type_argument"):
 		s.Position, s.Several = position, key == "rest"
 	case key == "value":
+		if v.IsObject() {
+			return v.Errorf("only an option asks for a constant by name")
+		}
 		return s.Value.DecodeDoc(v)
 	default:
 		return v.Errorf("%q does not name a place in a call this way", key)
@@ -186,6 +189,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("an operand needs a role")
 	case o.Type == AnyType:
 		return n.Errorf("an operand without a type takes any")
+	case o.Type == MatcherType:
+		return n.Errorf("the role matcher takes a matcher")
+	case o.Default.Form == "name":
+		return n.Errorf("only an option asks for a constant by name")
 	case o.Role == AsTolerance && o.Default.Form != "" && !o.Default.number():
 		return n.Errorf("the default of a tolerance is a number")
 	case o.Role != AsCount && o.Counts != "":
@@ -203,6 +210,9 @@ func (o *Operand) source(v *docload.Node) error {
 	if v.IsList() {
 		places = v.List
 	}
+	if slices.ContainsFunc(places, isPosition) && slices.ContainsFunc(places, isLabel) {
+		return v.Errorf("names in takes gives the position of a label")
+	}
 	for _, v := range places {
 		var at Source
 		var err error
@@ -218,6 +228,13 @@ func (o *Operand) source(v *docload.Node) error {
 		o.At = append(o.At, at)
 	}
 	return nil
+}
+
+func isPosition(n *docload.Node) bool { _, ok := n.Count(); return ok }
+
+func isLabel(n *docload.Node) bool {
+	word, ok := n.Text()
+	return ok && !slices.Contains(sourceWords, word)
 }
 
 // Target is the binding that a double replaces: what a dotted path names, or a
