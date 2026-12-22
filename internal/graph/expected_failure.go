@@ -223,14 +223,22 @@ func (p pythonExpectedFailure) pythonExpectedFailureTypes(mgr *node) []string {
 	return types
 }
 
-// pythonExpectedFailureContract resolves both the root-failure status and any
-// positively resolved narrow exception types for a Python expected-failure manager.
-func (p pythonExpectedFailure) pythonExpectedFailureContract(mgr *node) (rootFailureStatus, []string) {
-	status := p.pythonExpectedFailureStatus(mgr)
-	if status == rootFailureFalse {
-		return status, p.pythonExpectedFailureTypes(mgr)
+// pythonExpectedFailureVariant returns the check variant for a Python
+// expected-failure manager ("warning", "root_failure", "unknown_failure", "typed:T1,T2", or "").
+func (p pythonExpectedFailure) pythonExpectedFailureVariant(mgr *node) string {
+	if entry, ok := p.pythonExpectedFailureEntry(mgr); ok && entry.Variant == "warning" {
+		return "warning"
 	}
-	return status, nil
+	switch p.pythonExpectedFailureStatus(mgr) {
+	case rootFailureTrue:
+		return "root_failure"
+	case rootFailureUnknown:
+		return "unknown_failure"
+	}
+	if types := p.pythonExpectedFailureTypes(mgr); len(types) > 0 {
+		return "typed:" + strings.Join(types, ",")
+	}
+	return ""
 }
 
 // webExpectedFailure classifies JS/TS toThrow matcher arguments using lexical bindings.
@@ -553,11 +561,13 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	case "unknown_failure":
 		return false, false
 	}
-	if len(c.expectedFailureTypes) == 0 {
+	rest, ok := strings.CutPrefix(c.Variant, "typed:")
+	if !ok || rest == "" {
 		return false, false
 	}
+	expected := strings.Split(rest, ",")
 	for _, ft := range op.FailureTypes {
-		if slices.Contains(c.expectedFailureTypes, ft) {
+		if slices.Contains(expected, ft) {
 			return true, true
 		}
 	}

@@ -839,7 +839,7 @@ func (f *frame) run(events []event) {
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)
-			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names, expectedFailureTypes: e.expectedFailureTypes})
+			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
 			f.run(e.body)
 			bodySteps := slices.Clone(f.steps[stepStart:])
 			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})

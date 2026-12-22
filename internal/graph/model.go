@@ -267,11 +267,10 @@ type Check struct {
 	// State changes at a possible write or effectful call.
 	State int
 	Span
-	Kind, Expr, Variant  string
-	expectedFailureTypes []string
-	Operands, Controls   []*Value
-	Message              *Value
-	Original             []string
+	Kind, Expr, Variant string
+	Operands, Controls  []*Value
+	Message             *Value
+	Original            []string
 }
 
 // LookupKind classifies whether a call has proven nullable-lookup semantics.

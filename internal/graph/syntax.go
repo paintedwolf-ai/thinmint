@@ -12,7 +12,6 @@ type event struct {
 	op, name, expr, variant                        string
 	args                                           []term
 	names                                          []string
-	expectedFailureTypes                           []string
 	settleKeys                                     []string
 	body, other, cleanup                           []event
 	declare, fatal, hasMsg, throws, settledUnknown bool

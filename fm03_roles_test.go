@@ -1239,6 +1239,9 @@ def lookup_only_key(x):
 def lookup_with_opaque(x):
     side_effect()
     raise KeyError("missing")
+
+def raise_user_warning(x):
+    raise UserWarning("not a warning emission")
 `
 	cases := []struct {
 		name      string
@@ -1314,6 +1317,20 @@ def test_case():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             astype(1)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "pytest.warns abstains even when callees raise UserWarning exception",
+			src: `import pytest
+from helpers import raise_user_warning
+
+def test_case():
+    with pytest.warns(UserWarning):
+        a = raise_user_warning("a")
+        raise_user_warning(a)
 `,
 			wantT627:  false,
 			wantT626:  false,
