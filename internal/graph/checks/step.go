@@ -123,8 +123,11 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
-		if at.Called {
+		switch {
+		case at.Called:
 			out.Called = c.called(s, out.Node)
+		case at.From == "block":
+			out.Called = s.Row.Kind != "" && (out.Use == "" || out.Use == "value")
 		}
 		return out
 	}
@@ -185,6 +188,10 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
+		if o.Role == frameworks.AsCount && o.Group != "" {
+			c.count(s, o, f)
+			return
+		}
 		if o.Role == frameworks.AsMatcher {
 			c.matcher(s, o, f, at.From == "rest")
 			return
@@ -223,6 +230,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		s.gap(c.node, "the value that is set is not known")
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
+	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
+		s.gap(c.node, "the type is inferred, and not written")
 	}
 }
 
@@ -414,6 +423,13 @@ func (c *chain) doubt(s *Step, starts bool) {
 		if slices.Contains(s.Unknown, f) && !slices.Contains(c.doubts, f) {
 			c.doubts = append(slices.Clone(c.doubts), f)
 		}
+	}
+	r := s.Row
+	if slices.Contains([]string{"double", "scoped_state", "ambient"}, r.Effect) || r.Sets != "" || r.Clears {
+		return // what a double does says nothing of how it was called
+	}
+	if slices.Contains(s.Unknown, "options") && !slices.Contains(c.doubts, "options") {
+		c.doubts = append(slices.Clone(c.doubts), "options")
 	}
 	c.gaps = slices.Concat(c.gaps, s.Gaps)
 }
