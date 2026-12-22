@@ -159,6 +159,7 @@ var Family = invariants.Family{
 			},
 			Check: func(r *invariants.Run) {
 				enginePkg := r.Go().Pkg("internal/engine")
+				door := r.FuncDecl("internal/engine", "gitCommand")
 				targets := append(
 					append([]invariants.Identity(nil), processExecTargets...),
 					invariants.Identity{Pkg: enginePkg, Name: "git"},
@@ -176,8 +177,10 @@ var Family = invariants.Family{
 						r.CallsTo(f, pkg.Syntax()[i], snib.ReportUse("call process and Git functions directly"), func(call *ast.CallExpr, id invariants.Identity) {
 							site := f.Site(call.Pos())
 							if id.Pkg != enginePkg {
-								if !r.Exempt(site + ":process") {
-									r.ReportAt(call.Pos(), site+":process", "process execution %s outside the Git door", id)
+								r.ReportAt(call.Pos(), site+":process", "process execution %s outside the Git door", id)
+								// The permission covers starting a process. The executable
+								// inside gitCommand is subject to a separate check.
+								if call.Pos() < door.Pos() || call.End() > door.End() {
 									return
 								}
 								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
