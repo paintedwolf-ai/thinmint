@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect    string       `doc:"effect,required" oneof:"check step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Effect    string       `doc:"effect,required" oneof:"check comparison step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
 	Kind      Kind         `doc:"kind"`
 	Compares  []Comparison `doc:"compares"`
 	Proper    bool         `doc:"proper"`
@@ -34,7 +34,7 @@ type CheckRow struct {
 	Negated string   `doc:"negated" oneof:"each"` // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"`
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference"`
 	Yields  string   `doc:"yields"` // the chain that continues here
 	Words   []string `doc:"words"`  // links that pass the subject on
 
@@ -106,8 +106,10 @@ func (r *CheckRow) kindFaults() []fault {
 	open := slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil })
 	return []fault{
 		{r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !r.has(AsMatcher), "a check needs a kind, a use, a matcher or what it constrains"},
-		{r.isNot("check") && r.Kind != "", "only a check has a kind"},
+		{r.isNot("check", "comparison") && r.Kind != "", "only a check or a comparison has a kind"},
 		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
+		{r.Effect == "comparison" && r.Kind == "", "a comparison needs a kind"},
+		{slices.Contains(r.Compares, "partial") && r.Kind != Superset, "compares: partial belongs to kind: superset"},
 		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
 		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
 		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
@@ -122,12 +124,12 @@ func (r *CheckRow) kindFaults() []fault {
 func (r *CheckRow) subjectFaults() []fault {
 	block := slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "block" })
 	return []fault{
-		{r.View != "" && r.isNot("check"), "only a check has a view"},
-		{r.Use != "" && r.isNot("check", "step", "protects"), "only a check, a step and what protects have a use"},
+		{r.View != "" && r.isNot("check", "comparison"), "only a check or a comparison has a view"},
+		{r.Use != "" && r.isNot("check", "comparison", "step", "protects"), "only a check, a step and what protects have a use"},
 		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
 		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
-		{r.has(AsMatcher) && r.isNot("check", "step", "double", "wildcard"), "nothing asks a matcher here"},
-		{r.has(AsKey) && r.isNot("check"), "only a check compares a key"},
+		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
+		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
 		{r.has(AsHandler) && r.isNot("protects"), "a handler belongs to effect: protects"},
 		{r.has(AsCondition) && r.SkipWhen == "" && r.CallsBack != "when", "nothing asks the condition"},
 	}
@@ -135,9 +137,11 @@ func (r *CheckRow) subjectFaults() []fault {
 
 func (r *CheckRow) chainFaults() []fault {
 	return []fault{
-		{(r.Negates != "" || r.Settles != "" || r.Evaluated != "") && r.isNot("check", "step"), "negates, settles and evaluated belong to a check or a step"},
+		{(r.Negates != "" || r.Settles != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates, settles and evaluated belong to a check or a step"},
 		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
 		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},
+		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
+		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
 		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
 		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
 	}

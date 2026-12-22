@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
@@ -18,18 +19,64 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 		if i < len(f.from) {
 			own.from = f.from[i : i+1]
 		}
-		if m, ok := c.read(n, start); ok {
+		from := c.origin(n)
+		if m, ok := c.read(from, start); ok {
 			c.claim(own)
 			c.matchers[n] = true
 			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Matcher: &m, Item: item})
 			continue
 		}
-		if len(c.names.Kinds(n)) == 0 {
+		switch {
+		case c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0: // a value
+		case !s.takesValue(o) || c.set.Near(c.surface, o.Group, c.names.Identity(from)):
 			c.claim(own)
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
+		default:
+			name := ""
+			if n.Kind() == syntax.Name {
+				name = n.Name()
+			}
+			s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoMatcher, Name: name, At: n})
 		}
 	}
+}
+
+// NoMatcher is the reason of the assumption that a value of no known type is
+// none that the check would ask.
+const NoMatcher = "no matcher is passed here"
+
+// takesValue reports whether the row reads what is no matcher as a value.
+func (s *Step) takesValue(matcher frameworks.Operand) bool {
+	return slices.ContainsFunc(s.Row.Operands, func(o frameworks.Operand) bool {
+		return o.Role != frameworks.AsMatcher && slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return slices.Contains(matcher.At, at) })
+	})
+}
+
+// origin follows a name to the expression that gives its value: the one that the
+// caller knows, or that of a constant.
+func (r *reader) origin(n syntax.Node) syntax.Node {
+	seen := map[syntax.Node]bool{}
+	for n.Valid() && !seen[n] {
+		seen[n] = true
+		if v, ok := r.known(n); ok && v.From.Valid() {
+			n = v.From
+			continue
+		}
+		if n.Kind() != syntax.Name {
+			break
+		}
+		id := r.names.Identity(n)
+		if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Binding || !id.Decl.Has(syntax.IsConstant) {
+			break
+		}
+		targets, values := id.Decl.All(syntax.PartTargets), id.Decl.All(syntax.PartValues)
+		if len(targets) != 1 || targets[0].Kind() != syntax.Name || len(values) != 1 {
+			break
+		}
+		n = values[0]
+	}
+	return n
 }
 
 // fold makes a check that only applies a matcher the check that the matcher

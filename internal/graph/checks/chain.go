@@ -9,8 +9,8 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// names is what a reader asks the resolver.
-type names interface {
+// Names is what a reader asks the resolver.
+type Names interface {
 	Identity(syntax.Node) resolve.Identity
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Kinds(syntax.Node) []string
@@ -19,7 +19,7 @@ type names interface {
 }
 
 type reader struct {
-	names   names
+	names   Names
 	set     *frameworks.Set
 	runners []string
 	known   Known

@@ -20,6 +20,10 @@ type call struct {
 	opened   map[syntax.Node]bool // the arguments of which the row asks for a member
 }
 
+func newCall(r *reader, l link) *call {
+	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
+}
+
 // found is what a source holds. If open is set, something there cannot be
 // placed.
 type found struct {

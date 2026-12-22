@@ -64,6 +64,17 @@ func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m M
 	return m, group, ok
 }
 
+// Near reports whether a name comes from where the matchers of a group do, so
+// that what it gives can be one that no table lists.
+func (s *Set) Near(surface, group string, id resolve.Identity) bool {
+	return slices.ContainsFunc(s.on(surface), func(t *Table) bool {
+		return t.group() == group && slices.ContainsFunc(t.Bind, func(b Binding) bool {
+			_, inside := id.In(b.Import)
+			return b.Import != "" && (inside || id.Outcome == resolve.External && id.Module != "" && strings.HasPrefix(b.Import, id.Module+separator(surface)))
+		})
+	})
+}
+
 // Link returns the rows of a name on the value that another row yields. The
 // name () is for calling that value.
 func (s *Set) Link(surface, chain, name string) (Match, bool) {

@@ -28,7 +28,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		}
 	}
 	in.leftovers(&s)
-	if row.Effect == "check" {
+	if row.Effect == "check" || row.Effect == "comparison" {
 		s.Joined, c.joined = c.joined, ""
 		r.settle(&s, c.negated(row))
 	}
@@ -41,7 +41,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 // choose picks the row for a link. A row can ask for links after its own, which
 // are known only when there is a row, so it is picked once without them.
 func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *frameworks.CheckRow, []string) {
-	in := &call{reader: r, link: rest[0], receiver: rest[0].object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
+	in := newCall(r, rest[0])
 	if c.name != "" {
 		in.receiver = c.subject.Node
 	}
@@ -140,7 +140,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			}
 			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
-				if m, ok := c.read(n, c.equal); ok {
+				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
 				}
 			}

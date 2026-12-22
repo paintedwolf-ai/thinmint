@@ -26,6 +26,8 @@ names:
   raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
   matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, then: {operands: [{expected: match}]}}]}
   options: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2, member: fold}, is: [true], then: {compares: [ignores_case]}}]}
+  waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
+  differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
   unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
   same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}]}
   which: [{takes: {types: [class]}, effect: check, kind: type, subject: none, operands: [{expected: 0}]}, {takes: {types: [pattern]}, effect: check, kind: pattern, subject: none, operands: [{expected: 0}]}]
@@ -221,6 +223,9 @@ func check(s Step) string {
 	if len(s.Gaps)+len(s.Unknown) > 0 {
 		b.WriteString("?")
 	}
+	if slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher }) {
+		b.WriteString(" assumed")
+	}
 	return b.String()
 }
 
@@ -296,7 +301,7 @@ func TestRead(t *testing.T) {
 		"matcher as a chain":              {then(expect(), "matches", then(st.Dot(st.Name("m"), "Not"), "Eq", num("3"))), "not_equal(x expected:3)"},
 		"matcher or value: value":         {then(expect(), "matches", on("m.is", num("3"))), "equal(x expected:3)"},
 		"matcher or value: matcher":       {then(expect(), "matches", on("m.is", on("m.not", on("m.eq", num("3"))))), "not_equal(x expected:3)"},
-		"matcher or value: not known":     {then(expect(), "matches", on("m.is", st.Name("y"))), "equal(x)?"},
+		"matcher or value: not known":     {then(expect(), "matches", on("m.is", st.Name("y"))), "equal(x expected:y) assumed"},
 		"element by a matcher":            {then(expect(), "has", on("m.eq", num("3"))), "contains(x matcher:{equal(- expected:3)})"},
 		"alternatives":                    {then(expect(), "matches", on("m.any", on("m.eq", num("3")), on("m.eq", num("4")))), "(x item:{equal(- expected:3)} item:{equal(- expected:4)})"},
 		"operand that is no matcher":      {then(expect(), "matches", st.Name("y")), "(x)?"},
@@ -320,6 +325,10 @@ func TestRead(t *testing.T) {
 		"spread hides the member":         {options(entry(text("fold"), yes()), more()), "equal(x expected:3)?"},
 		"object that is not written":      {on("call.options", num("3"), x(), st.Name("o")), "equal(x expected:3)?"},
 		"no object":                       {on("call.options", num("3"), x()), "equal(x expected:3)"},
+		"value from the matchers' module": {then(expect(), "matches", on("m.is", on("m.odd"))), "equal(x)?"},
+		"value from another module":       {then(expect(), "matches", on("m.is", on("call.odd"))), "equal(x expected:call) assumed"},
+		"operand that can be no value":    {then(expect(), "matches", on("call.odd")), "(x)?"},
+		"time limit":                      {on("call.waits", x(), num("3"), num("5")), "equal(x expected:3 limit:5)"},
 		"a matcher alone":                 {on("m.eq", num("3")), "nothing"},
 	} {
 		// The same source means the same on each surface that has the tables.
@@ -379,6 +388,39 @@ func TestReadContinuesAChain(t *testing.T) {
 		if got := said(r.read(both[1], set.Row)); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
 		}
+	}
+}
+
+func TestMatcherFromElsewhere(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	source := st.Block(on("m.eq", num("3")), text("a"), then(on("chain.expect", st.Name("x")), "matches", on("m.is", st.Name("y"))))
+	items := st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems).All(syntax.PartItems)
+	for want, from := range map[string]syntax.Node{
+		"equal(x expected:3)":         items[0],
+		"equal(x expected:y)":         items[1],
+		"equal(x expected:y) assumed": {},
+	} {
+		in := Context{Program: written{}, Set: set, Known: func(n syntax.Node) (Held, bool) { return Held{From: from}, n.Name() == "y" }}
+		if got := said(Read(in, items[2])); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}
+
+func TestComparison(t *testing.T) {
+	t.Parallel()
+	in := Context{Program: written{}, Set: load(t)}
+	one := st.File(t, st.Surface(t, "py"), "x", on("call.differs", num("3"), st.Name("x"))).Root().One(syntax.PartItems)
+	e, ok := Read(in, one)
+	if !ok || len(e.Steps) != 1 || check(e.Steps[0]) != "equal(x expected:3)" || e.Value.Is != "difference" {
+		t.Errorf("got %+v", e)
+	}
+	if nodes, open := At(in, one, frameworks.Source{From: "argument", Position: 1}); open || len(nodes) != 1 || shown(nodes[0]) != "x" {
+		t.Errorf("got %v, %v", nodes, open)
+	}
+	if f := Facts(in, one); f.Count != 2 || f.Type(0) != "real" || f.Type(1) != "" {
+		t.Errorf("got %d arguments of types %q and %q", f.Count, f.Type(0), f.Type(1))
 	}
 }
 

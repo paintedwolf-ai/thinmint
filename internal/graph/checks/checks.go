@@ -78,6 +78,7 @@ type Chain struct {
 // Held is what a caller knows of a value.
 type Held struct {
 	Identity resolve.Identity // what it is an instance of
+	From     syntax.Node      // the expression that gave the value, if one did
 	Chain    Chain
 }
 
@@ -93,7 +94,7 @@ type Known func(syntax.Node) (Held, bool)
 
 // Context is what a reading depends on beside the source.
 type Context struct {
-	Program *resolve.Program
+	Program Names // a resolve.Program
 	Set     *frameworks.Set
 	Runners []string // the frameworks that may run the code, or none if that is not known
 	Known   Known    // asked before the program. It may be nil.
@@ -112,6 +113,24 @@ func Read(in Context, call syntax.Node) (Expression, bool) {
 func Matcher(in Context, value syntax.Node) (Expression, bool) {
 	r := in.reader(value)
 	return r.read(value, r.equal)
+}
+
+// Facts is what a table needs to know of one call to choose its row.
+func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
+
+// At finds what a source names in one call. If open is set, something there
+// cannot be placed.
+func At(in Context, one syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	f := in.call(one).at(s)
+	return f.nodes, f.open
+}
+
+func (in Context) call(one syntax.Node) *call {
+	l := link{node: one}
+	if all := links(one); len(all) > 0 {
+		l = all[len(all)-1]
+	}
+	return newCall(in.reader(one), l)
 }
 
 func (in Context) reader(n syntax.Node) *reader {

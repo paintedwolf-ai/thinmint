@@ -82,6 +82,13 @@ func TestLoad(t *testing.T) {
 		{"skip of nothing", "", head + "  T: {registers: test, by: call, skip_when: unknown}", "belong to a skip"},
 		{"codec of a number", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: go_number}]}", "", "no codec"},
 		{"tolerance that is no number", head + "  eq: {effect: check, kind: equal, operands: [{tolerance: 2, default: small}]}", "", "is a number"},
+		{"comparison", head + "  eq: {effect: comparison, kind: equal, returns: difference}", "", ""},
+		{"comparison that says nothing", head + "  eq: {effect: comparison, kind: equal}", "", "returns passed or difference"},
+		{"comparison without a kind", head + "  eq: {effect: comparison, returns: passed}", "", "a comparison needs a kind"},
+		{"comparison that fails", head + "  eq: {effect: comparison, kind: equal, returns: passed, failure: throw}", "", "only a check or a failure fails"},
+		{"check that returns whether it held", head + "  eq: {effect: check, kind: equal, returns: passed}", "", ""},
+		{"check that returns a difference", head + "  eq: {effect: check, kind: equal, returns: difference}", "", "returns a difference"},
+		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
