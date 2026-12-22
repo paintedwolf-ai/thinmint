@@ -2,6 +2,8 @@
 # Assertions take expected before actual.
 # Equal(double, double, int) rounds both values to that many decimal places;
 # Equal(double, double, double) takes an absolute tolerance.
+# Subset and ProperSubset hold when the expected set contains the actual one, so
+# they are conditions.
 framework: xunit
 failure_mode: throw
 surfaces: [cs]
@@ -37,8 +39,8 @@ names:
   EndsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
   Matches: {effect: check, kind: pattern, operands: {expected: 0, actual: 1}, fatal: true}
   DoesNotMatch: {effect: check, kind: pattern, operands: {expected: 0, actual: 1}, negate: true, fatal: true}
-  Subset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
-  ProperSubset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
+  Subset: {effect: check, kind: condition, rest: true, fatal: true}
+  ProperSubset: {effect: check, kind: condition, rest: true, fatal: true}
   Superset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
   ProperSuperset: {effect: check, kind: contains, operands: {expected: 0, actual: 1}, fatal: true}
   IsType: {effect: check, kind: type, operands: {expected: 0, actual: 1}, fatal: true}

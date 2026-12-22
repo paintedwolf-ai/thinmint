@@ -1,6 +1,7 @@
 # Catch2 test registrations, sections, assertions, failures, and skips.
 # Approx compares within a relative epsilon by default.
 # REQUIRE* checks record the failure, then throw; CHECK* checks only record it.
+# CHECK_NOFAIL only reports a false expression. It cannot fail the test.
 framework: catch2
 surfaces: [cpp]
 bind:
@@ -70,7 +71,7 @@ names:
   CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
   CHECK_NOTHROW: {effect: check, kind: condition, rest: true, failure_mode: record}
   CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher, failure_mode: record}
-  CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
+  CHECK_NOFAIL: {effect: output}
   STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
   STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
 

@@ -747,7 +747,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
@@ -1008,6 +1008,8 @@ Code never interprets that name. `from` beside `ambient` names the runners, by t
 `framework` of their lifecycle tables, that supply the names: Ruby's `expect` is
 RSpec's in an RSpec test and Minitest's in a Minitest spec. If the runner is not
 known, or several fit, the rows apply together. A link named `()` is a call of the value itself.
+The longest name with a row counts, up to the first call: `expect.soft(x)` has its own
+row, and is no link on `expect`.
 `equality: true` beside `matcher` says that the group takes part in the equality of
 the language, as `unittest.mock.ANY` does in `==`. A matcher of such a group decides
 the comparison it stands in, also inside a collection. For an identity check it is an
@@ -1028,8 +1030,12 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, and `any`. A list or a map is none of the others. If only one alternative is left and it only may fit,
-its fields are unknown, since the call can be an overload that the table lacks.
+members, and `any`. An object or a map that is
+written as a literal is an `object`, since its keys are its members. Any other map only
+may be one, and a list is none of these. If only one alternative is left and it only may fit,
+its fields are unknown, since the call can be an overload that the table lacks. If
+several may fit, the fields on which they agree hold, so the alternatives of a name
+must cover every type that its arguments can have.
 
 `options` says what an argument changes:
 
@@ -1094,11 +1100,25 @@ The kinds are closed. A check rejects every value its kind does not accept.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
-`normalized`, `deep`, `partial`, `ignores_absent` and `same_type`. Without it the match is exact,
+`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own` and `method`. Without it the match is exact,
 by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
 with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. With `ignores_absent`, a key that holds the absent value of the language
-counts as missing. With `same_type`, both values must have the same type. Two checks accept
+counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
+identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
+number of elements on both sides, however many members an object has. `own` is the
+framework's own equality, neither stricter nor looser than `value.eq` throughout. Known
+of it is only that identical values are equal, unless they may be NaN, and that two
+different constants are not if both are integers, both texts or both truth values. With
+`method`, the equality method that the type declares decides, whatever `value.eq` does: that
+of a type in the tree is read, a scalar or a text equals the same value of the same type,
+with a boxed NaN equal to itself and 0.0 unequal to -0.0, an array equals only itself, and
+of any other type it is known only that identical values are equal, on an assumption.
+An overload for primitives has its own row by type. `loose`, `identical`, `own` and
+`method` exclude each other. `loose` says that the match accepts more than `value.eq`, and not how much.
+
+`each: true` says that every element of the subject must pass. With an empty subject
+nothing is checked. Its negation says that one element fails. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
 the model proves that one implies the other. A length check is `equal` with
 `view: size`.
@@ -1107,6 +1127,8 @@ the model proves that one implies the other. A length check is `equal` with
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
 difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+`zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
+`value.falsy` lists as empty too.
 
 ### Subject
 
@@ -1144,7 +1166,9 @@ source and does not resolve to one is an unknown over that region.
 
 An expected failure has an extent: the block, the rest of the test after it, or
 the whole body. It covers every path from where the extent begins to where it
-ends. It is satisfied only on a path where a failure it accepts leaves the
+ends. `never_accepts` lists failure types that pass through, though an accepted type
+covers them, as the framework's own assertion failure often does. It does not
+apply if the expected type is one of them or derives from one. It is satisfied only on a path where a failure it accepts leaves the
 extent. A path that leaves in another way, by reaching the end, by a return or
 with another failure, fails the check. A failure caught inside the extent does
 not leave it.
@@ -1153,7 +1177,8 @@ not leave it.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
-`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position` and `limit`. The sources
+`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
+`limit` and `result`. The sources
 are:
 
 | Source | Example |
@@ -1161,6 +1186,7 @@ are:
 | argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
+| `labeled` | every argument with a label that no other operand takes |
 | `type_argument: n` | `Assert.Throws<E>(...)` |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
@@ -1182,8 +1208,11 @@ are:
   With `path: true` it is a text that names a key inside a key.
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
+  `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
 - `group` on a `matcher` names the group of matchers that it can be.
+- With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
+  limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.
@@ -1196,6 +1225,8 @@ are:
   operand, and `is(m)` is a row with a `matcher` operand and no kind of its own.
   When an operand can be a matcher or a value, it is a matcher if it is a call
   with a matcher row, and a value if its type is established as something else.
+  A value that holds a matcher of the group in any part, such as an entry of a
+  collection or the start of a longer expression, leaves the check unknown.
   Otherwise it is a value on an [assumption](#assumptions).
 - An `operator` operand is a symbol, text or operator object that names one of
   the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
@@ -1234,6 +1265,7 @@ A row on a chain can be a check, a step, or both.
 
 | Field | Values |
 |---|---|
+| `members` | beside `yields`. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
@@ -1311,11 +1343,12 @@ change. Every call records the binding its callee was read from.
 
 | Field | Values |
 |---|---|
-| `replaces` | an operand that names a binding: a dotted path resolved as an import, or an object and a member. One that does not resolve is unknown. |
+| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
 | `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure` |
+| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure`. The operand `result` is what is set. Several in a row are used in order, one for each call. |
+| `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
 its block. An exit can also skip the statement that starts or ends it. After a
@@ -1347,7 +1380,9 @@ was read before the replacement began.
 
 `throws` is the full name of the type that is thrown. A table states it for all its
 rows, and a row can have its own. Whether a handler catches the failure follows from
-the bases of that type, and without `throws` it is unknown.
+the bases of that type, and without `throws` it is unknown. `derives` in the header gives
+the bases of the framework's own failure types, in the form of `failure.types`, up to
+ones that the language lists. A type without an entry stays unknown.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps

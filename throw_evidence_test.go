@@ -142,14 +142,17 @@ func TestExecutionOnlyRespectsExplicitFailure(t *testing.T) {
 		name, body string
 		reported   bool
 	}{
-		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError('bad')\n", false},
+		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError\n", false},
 		{"middle arm fails", "def test_a():\n    v = compute(1)\n    if v == 2:\n        pass\n    elif v == 3:\n        pytest.fail('bad')\n", false},
-		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError('bad')\ndef test_a():\n    verify(compute(1))\n", false},
+		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", false},
 		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", false},
-		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", true},
-		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
-		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError('bad')\n    finally:\n        return\n", true},
-		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError('bad')\n    finally:\n        x = 1\n", false},
+		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", true},
+		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", false},
+		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
+		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise AssertionError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", false},
+		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        return\n", true},
+		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError('bad')\n    finally:\n        return\n", false},
+		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        x = 1\n", false},
 		{"no failure statement", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

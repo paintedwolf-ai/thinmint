@@ -91,6 +91,17 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
+// Bases returns the direct bases of a failure type that a table describes. It is
+// false if none does, and then nothing is known of them.
+func (s *Set) Bases(surface, failure string) ([]string, bool) {
+	for _, t := range s.on(surface) {
+		if bases, ok := t.Derives[failure]; ok {
+			return bases, true
+		}
+	}
+	return nil, false
+}
+
 // Link returns the rows of a name on the value that another row yields. The
 // name () is for calling that value.
 func (s *Set) Link(surface, chain, name string) (Match, bool) {
