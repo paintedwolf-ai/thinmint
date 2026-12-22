@@ -31,7 +31,7 @@ func (f *frame) classifyAmbient(v *Value) (ambient, pure, total bool) {
 		if slices.Contains(f.u.params, name) {
 			return true
 		}
-		if bound := f.vars[name]; bound != nil && !(bound.Kind == "id" && bound.Raw == name) {
+		if bound := f.vars[name]; bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown) {
 			return true
 		}
 		return false
