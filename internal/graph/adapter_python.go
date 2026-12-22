@@ -162,7 +162,7 @@ func pythonAdapter() *adapter {
 							u.skipped = true
 						}
 					}
-					if entry.Effect == fw.LenientMark && !pythonHasStrictTrue(b.source, expr) {
+					if entry.Effect == fw.LenientMark && pythonUnconditionalLenientMark(b.source, expr) {
 						u.lenientMark = true
 					}
 				}
