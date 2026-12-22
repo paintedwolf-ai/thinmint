@@ -216,7 +216,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if kind(p) != "call_expression" || s.bindings == nil || s.bindings.web == nil {
 					return ""
 				}
-				if !(webBindingIndex{s, s.bindings.web}).suiteCall(p) {
+				if !(webBindingIndex{s}).suiteCall(p) {
 					return ""
 				}
 				return firstSuiteStringArg(s, p)

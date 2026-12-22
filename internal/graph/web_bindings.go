@@ -1,6 +1,10 @@
 package graph
 
-import fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+import (
+	"strings"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
 
 // Web bindings are scoped to one parse. An empty declaration blocks an outer
 // matcher, even if the local declaration appears after the use.
