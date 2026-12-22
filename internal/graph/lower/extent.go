@@ -37,14 +37,13 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	return nil
 }
 
-// subject runs the code that a check is about.
-func (r *reading) subject(s checks.Subject) {
+// subject runs the code that a check is about, and returns its result.
+func (r *reading) subject(s checks.Subject) *graph.Value {
 	if !s.Node.Valid() {
-		return
+		return nil
 	}
 	if s.Source.From == "block" && s.Node.Kind() != syntax.Lambda {
-		r.eval(s.Node)
-		return
+		return r.eval(s.Node)
 	}
 	v := r.valueOf(s.Node)
 	fn := r.about[v].runs
@@ -58,10 +57,9 @@ func (r *reading) subject(s checks.Subject) {
 		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", r.valueOf(a)})
 	}
 	if fn != nil {
-		c.apply(fn)
-		return
+		return c.apply(fn)
 	}
-	c.unresolved("unresolved call")
+	return c.unresolved("unresolved call")
 }
 
 // failures are the types that a check expects or a row accepts. Without one,
