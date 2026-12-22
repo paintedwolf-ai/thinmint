@@ -387,8 +387,35 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: parse.rs:4
+    span: parse.rs:6
     witness_type: "observation_trace"
+    files:
+      parse.rs: |
+        fn parse(x: i32) -> i32 { x }
+        #[test]
+        fn distinct_type() {
+            let a = parse(1);
+            let b = parse(2);
+            assert!(<dyn std::any::Any>::is::<i32>(&a));
+            assert!(<dyn std::any::Any>::is::<i32>(&b));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      parse.rs: |
+        fn parse(x: i32) -> i32 { x }
+        #[test]
+        fn distinct_content() {
+            let a = parse(1);
+            let b = parse(2);
+            assert!(<dyn std::any::Any>::is::<i32>(&a));
+            assert_eq!(a, 1);
+            assert!(<dyn std::any::Any>::is::<i32>(&b));
+        }
+  - name: rs_some_unknown
+    surface: rs
+    expect: unknown
     files:
       parse.rs: |
         fn parse(x: &str) -> Option<&str> { Some(x) }
@@ -396,17 +423,6 @@ rules:
         fn distinct_presence() {
             assert!(parse("a").is_some());
             assert!(parse("b").is_some());
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      parse.rs: |
-        fn parse(x: &str) -> Option<&str> { Some(x) }
-        #[test]
-        fn distinct_content() {
-            assert_eq!(parse("a"), Some("a"));
-            assert_eq!(parse("b"), Some("b"));
         }
   - name: go_control
     surface: go

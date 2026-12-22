@@ -374,11 +374,9 @@ rules:
         func TestPresence(t *testing.T) {
           assert.NotNil(t, tag("a"))
         }
-  - name: rs_match
+  - name: rs_some_unknown
     surface: rs
-    expect: match
-    span: pres.rs:4
-    witness_type: "typed_value"
+    expect: unknown
     files:
       pres.rs: |
         fn tag(x: &str) -> Option<&str> { Some(x) }
@@ -386,15 +384,15 @@ rules:
         fn presence_only() {
             assert!(tag("a").is_some());
         }
-  - name: rs_control
+  - name: rs_expect_unknown
     surface: rs
-    expect: clear
+    expect: unknown
     files:
       pres.rs: |
         fn tag(x: &str) -> Option<&str> { Some(x) }
         #[test]
-        fn content_checked() {
-            assert_eq!(tag("a"), Some("a"));
+        fn presence_expect() {
+            tag("a").expect("present");
         }
   - name: go_control
     surface: go
