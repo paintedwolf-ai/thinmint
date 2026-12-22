@@ -1,0 +1,18 @@
+# https://bun.com/docs/test/writing-tests. Bun follows Jest, and adds conditions.
+framework: bun
+surfaces: [js, ts, tsx]
+bind:
+- import: "bun:test"
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: bun-test}
+  it: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: bun-test}
+  xit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: bun-test}
+  xtest: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: bun-test}
+  describe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: bun-suite}
+  xdescribe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip], yields: bun-suite}
+  beforeAll: {registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  beforeEach: {registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  afterEach: {registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  afterAll: {registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  aroundEach: {registers: hook, by: call, when: around, each: test, order: written, body: {argument: 0}}
+  aroundAll: {registers: hook, by: call, when: around, each: scope, order: written, body: {argument: 0}}

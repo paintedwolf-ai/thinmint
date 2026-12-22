@@ -1,0 +1,15 @@
+# The same names without an import. More than one runner supplies them.
+framework: jest
+surfaces: [js, ts, tsx]
+like: jest
+bind:
+- ambient: true
+names:
+  test: {yields: web-test}
+  it: {yields: web-test}
+  fit: {yields: web-test}
+  xit: {yields: web-test}
+  xtest: {yields: web-test}
+  describe: {yields: web-suite}
+  fdescribe: {yields: web-suite}
+  xdescribe: {yields: web-suite}

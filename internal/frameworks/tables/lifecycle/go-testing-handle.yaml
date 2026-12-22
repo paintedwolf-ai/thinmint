@@ -1,0 +1,8 @@
+# What a running test registers through its handle.
+framework: testing
+surfaces: [go]
+bind:
+- provided: testing.T
+names:
+  Run: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, through: parameter, matched: position, provides: testing.T}
+  Cleanup: {registers: hook, by: call, when: after, each: test, order: reversed, body: {argument: 0}}

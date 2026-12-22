@@ -1,0 +1,17 @@
+framework: bun
+surfaces: [js, ts, tsx]
+bind:
+- chain: bun-suite
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  todo: {modifies: [skip]}
+  concurrent: {modifies: [tag]}
+  serial: {modifies: [tag]}
+  if: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  todoIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
+  (): {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}

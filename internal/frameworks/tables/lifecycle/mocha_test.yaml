@@ -1,0 +1,8 @@
+framework: mocha
+surfaces: [js, ts, tsx]
+bind:
+- chain: mocha-test
+- chain: web-test
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
