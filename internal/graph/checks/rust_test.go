@@ -11,7 +11,7 @@ import (
 
 // macros resolves every name to a macro of one crate.
 type macros struct {
-	written
+	fake
 	crate string
 }
 

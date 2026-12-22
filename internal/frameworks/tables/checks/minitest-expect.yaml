@@ -4,6 +4,7 @@ surfaces: [rb]
 bind: [{chain: minitest-expect}]
 failure: throw
 throws: "::Minitest::Assertion"
+derives: {"::Minitest::Assertion": "::Exception", "::Minitest::Skip": "::Minitest::Assertion"}
 names:
   must_be_empty: {effect: check, kind: empty, operands: [{message: 0}]}
   must_be_nil: {effect: check, kind: absent, operands: [{message: 0}]}

@@ -266,7 +266,7 @@ func (q *query) own(parts []part, name string, r role) []*decl {
 			}
 		}
 		for _, d := range p.file.members[name] {
-			if d.said.Kind() == syntax.Member && p.file.selfClass(d.said.One(syntax.PartObject)) == p.node {
+			if d.said.Kind() == syntax.Member && q.selfClass(p.file, d.said.One(syntax.PartObject)) == p.node {
 				at(d, p.node)
 			}
 		}
@@ -301,7 +301,7 @@ func (q *query) added(parts []part) []*added {
 
 // selfClass is the class whose object a name stands for inside a method, or
 // not Valid.
-func (f *file) selfClass(n syntax.Node) syntax.Node {
+func (q *query) selfClass(f *file, n syntax.Node) syntax.Node {
 	if !n.Valid() || n.Kind() != syntax.Name {
 		return syntax.Node{}
 	}
@@ -311,20 +311,21 @@ func (f *file) selfClass(n syntax.Node) syntax.Node {
 	if !f.rules.MemberSelf.FirstParameter {
 		return syntax.Node{}
 	}
-	for s := n.Parent(); s.Valid(); s = s.Parent() {
-		if s.Kind() != syntax.Function && s.Kind() != syntax.Lambda {
-			continue
-		}
-		for i, p := range s.All(syntax.PartParameters) {
-			target := p.One(syntax.PartTarget)
-			if !target.Valid() || target.Name() != n.Name() {
-				continue
-			}
-			if class := f.homeOf(s); i == 0 && s.Kind() == syntax.Function && class.Kind() == syntax.Class && !s.Has(syntax.IsStatic) {
-				return class
-			}
-			return syntax.Node{}
-		}
+	ds := inSight(f, n.Name(), n)
+	if len(ds) != 1 || ds[0].kind != parameter {
+		return syntax.Node{} // or it was given another value
+	}
+	fn := ds[0].home
+	if class := f.homeOf(fn); fn.Kind() == syntax.Function && class.Kind() == syntax.Class && !q.static(f, fn) &&
+		first(fn.All(syntax.PartParameters)) == ds[0].from {
+		return class
 	}
 	return syntax.Node{}
+}
+
+// static reports whether a function in a class body gets no object.
+func (q *query) static(f *file, fn syntax.Node) bool {
+	return fn.Has(syntax.IsStatic) || slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
+		return slices.Contains(f.rules.MemberSelf.Static, q.identity(a).FullName())
+	})
 }

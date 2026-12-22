@@ -129,6 +129,9 @@ func (f *file) exportList() (names []string, constant bool) {
 	if len(ds) > 1 || ds[0].conditional() || !value.Valid() || value.Kind() != syntax.Collection {
 		return nil, false
 	}
+	if changed(f.root, ds[0].said, list) {
+		return nil, false
+	}
 	names = []string{}
 	for _, e := range value.All(syntax.PartEntries) {
 		v := e.One(syntax.PartValue)
@@ -138,6 +141,15 @@ func (f *file) exportList() (names []string, constant bool) {
 		names = append(names, v.Literal().Value)
 	}
 	return names, true
+}
+
+// changed reports whether a list is named anywhere but where it is given its
+// value. Its names could be added to there.
+func changed(n, said syntax.Node, list string) bool {
+	if n.Kind() == syntax.Name && n.Name() == list && n != said {
+		return true
+	}
+	return slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return changed(c, said, list) })
 }
 
 // implicit looks among the names that a file sees without an import.

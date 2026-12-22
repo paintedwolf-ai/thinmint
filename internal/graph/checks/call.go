@@ -55,6 +55,17 @@ func (c *call) at(s frameworks.Source) found {
 			out.nodes = append(out.nodes, value(a))
 		}
 		return out
+	case "labeled":
+		var out found
+		for _, a := range c.arguments {
+			if a.Kind() == syntax.Argument && a.Attr(syntax.AttrSpread) == "map" {
+				return found{open: true}
+			}
+			if label(a) != "" && !c.claimed[a] {
+				out.present, out.from, out.nodes = true, append(out.from, a), append(out.nodes, value(a))
+			}
+		}
+		return out
 	case "type_argument":
 		if types := c.node.All(syntax.PartTypeArguments); c.node.Kind() == syntax.Call && s.Position < len(types) {
 			return holds(types[s.Position])
@@ -108,7 +119,7 @@ func (c *call) argument(s frameworks.Source) found {
 func (c *call) member(a syntax.Node, name string) found {
 	c.opened[a] = true
 	n := value(a)
-	if n.Kind() != syntax.Collection || !slices.Contains([]string{"map", "record"}, n.Attr(syntax.AttrForm)) {
+	if !written(n) {
 		_, constant := c.names.Constant(n)
 		return found{open: !constant}
 	}
@@ -242,6 +253,9 @@ var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number"
 // typeOf is empty if the type is not established, or can be several. A type that
 // no table can name is still known to be none of those.
 func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
+	if written(r.origin(n)) {
+		return "object"
+	}
 	if r.class(n) {
 		return "class"
 	}
@@ -265,9 +279,18 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 	return out
 }
 
+// written reports whether an expression writes a value with its members: an
+// object, or a map with keys.
+func written(n syntax.Node) bool {
+	return n.Kind() == syntax.Collection && slices.Contains([]string{"map", "record"}, n.Attr(syntax.AttrForm))
+}
+
 // class reports whether an expression names a class: one of the project, or a
-// failure type of the language.
+// failure type of the language or of a framework.
 func (r *reader) class(n syntax.Node) bool {
+	if n.Kind() == syntax.Type {
+		return true
+	}
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return false
 	}
@@ -276,5 +299,8 @@ func (r *reader) class(n syntax.Node) bool {
 		return id.Decl.Kind() == syntax.Class
 	}
 	types, name := n.Tree().Surface().Rules.FailureTypes, id.FullName()
+	if _, ok := r.set.Bases(r.surface, name); ok {
+		return true
+	}
 	return name != "" && (name == types.Root || types.Parents[name] != "")
 }
