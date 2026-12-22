@@ -42,6 +42,9 @@ type unitFailureInfo struct {
 	failureExits []Span
 	failureTypes []string
 	alwaysThrows bool
+	cannotThrow  bool
+	// generator marks a body that no plain call runs.
+	generator bool
 }
 
 // enclosure tells same-named tests in one file apart.
