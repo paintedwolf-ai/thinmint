@@ -1,5 +1,5 @@
 // Package lifecycle finds the tests of a file, with what runs around them and
-// what reaches them.
+// what reaches them. docs/frontend.md describes the rows it reads.
 package lifecycle
 
 import (
@@ -9,14 +9,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Test is one registered test.
+// Test is one registered test. It does not change after Discover returns it.
 type Test struct {
 	Name, Framework string
 	Declaration     syntax.Node
-	Body            syntax.Node // not Valid when it is outside the tree
-	Parent          *Test       // for a subtest
+	Body            syntax.Node // the block that runs, not Valid when it is outside the tree
+	Scopes          []Scope     // the classes and suites around it, outermost first
+	Parent          *Test       // for a subtest, the same for all its siblings
 	Runs            Verdict
-	Before, After   []Hook // as they run
+	Lenient         *Verdict // where a failure is tolerated, if anywhere
+	Before, After   []Hook   // as they run
 	Inputs          []Input
 	Rows            []Row
 	Expects         []checks.Step // a failure expected of the whole body
@@ -24,34 +26,59 @@ type Test struct {
 	Gaps            []Gap
 }
 
-// Verdict says whether a test runs. The zero value is not known.
+// Scope is a class or suite around a test.
+type Scope struct {
+	Node syntax.Node
+	Name string
+}
+
+// Condition holds when the expression has the value.
+type Condition struct {
+	At syntax.Node
+	Is bool
+}
+
+// Verdict says whether something applies. The zero value is not known. With
+// conditions it applies only if all of them hold.
 type Verdict struct {
 	Runs, Never bool
-	If          syntax.Node // the condition, if it depends on one
+	When        []Condition
 }
 
 // Hook is code that runs around a test.
 type Hook struct {
 	Body    syntax.Node
-	Scope   string // file, class, suite or function
-	Shared  bool   // it runs once for the scope and not for each test
-	Ordered bool   // its place among the hooks of its scope is documented
+	Around  syntax.Node // where the test runs inside it. The hook is then in Before and After
+	Scope   string      // file, class or suite
+	Shared  bool        // it runs once for the scope and not for each test
+	Ordered bool        // its place among the hooks of its scope is documented
+	Inputs  []Input
 }
 
-// Input is a value that reaches a test from outside its body.
+// Input is a value that reaches a test or hook from outside its body.
 type Input struct {
 	Target   syntax.Node // the parameter, field or name that holds it
+	Name     string
 	Through  string      // the values of the field through of a row
-	Provider syntax.Node // not Valid when it is outside the tree
+	Provider syntax.Node // a callable or a value, not Valid when it is outside the tree
 	Provided string      // the provided value whose members have rows
 	Shared   bool
+	Eager    bool    // made before the test even if nothing reads it
+	Inputs   []Input // what the provider takes
 }
 
-// Row is one set of inputs, in the order of the parameters.
+// Row is one set of inputs.
 type Row struct {
-	At     syntax.Node
-	Name   string
-	Values []syntax.Node
+	At    syntax.Node
+	Name  string
+	Cells []Cell
+}
+
+// Cell gives one parameter or loop variable its value. Without a node the value
+// is a text cut from a table.
+type Cell struct {
+	Target, Value syntax.Node
+	Text          string
 }
 
 // Result says how the framework judges what the body returns.
@@ -64,13 +91,16 @@ const (
 	ResultSettles Result = "settles"
 )
 
-// Gap is something outside the tree that could affect the test.
+// Gap is something that is not known and could affect the test.
 type Gap struct {
 	At      syntax.Node
 	Missing resolve.Identity
+	Reason  string
 }
 
-// Discover returns the tests of a file.
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) []*Test {
-	panic("tests are not discovered yet")
+// Unclassified is a declaration that may be a test, because a name on it
+// resolves neither to a row nor into the tree.
+type Unclassified struct {
+	Declaration, At syntax.Node
+	Missing         resolve.Identity
 }

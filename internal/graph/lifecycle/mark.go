@@ -1,0 +1,229 @@
+package lifecycle
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// answer is a condition as far as the source settles it.
+type answer uint8
+
+const (
+	unsettled answer = iota
+	yes
+	no
+)
+
+// mark is what the source says about whether a test runs. The zero value says
+// that nothing stops it.
+type mark struct {
+	never, unsure bool
+	when          []Condition
+	focus         []*focus // outermost first
+	lenient       *mark
+	expects       []role
+}
+
+// focus is a mark that keeps the tests outside it from running.
+type focus struct {
+	unsure bool
+	inner  bool // it holds another focus, which narrows it
+}
+
+func (m mark) and(o mark) mark {
+	m.never = m.never || o.never
+	m.unsure = m.unsure || o.unsure
+	m.when = slices.Concat(m.when, o.when)
+	m.expects = slices.Concat(m.expects, o.expects)
+	if len(o.focus) > 0 {
+		for _, f := range m.focus {
+			f.inner = true
+		}
+		m.focus = slices.Concat(m.focus, o.focus)
+	}
+	if o.lenient != nil {
+		m.lenient = o.lenient
+	}
+	return m
+}
+
+func (m mark) verdict() Verdict {
+	if m.never {
+		return Verdict{Never: true}
+	}
+	return Verdict{Runs: !m.unsure && len(m.when) == 0, When: m.when}
+}
+
+// narrowed applies the focus marks of the file to one test.
+func (e *engine) narrowed(m mark) mark {
+	if len(m.focus) > 0 && !m.focus[len(m.focus)-1].inner || len(e.focused) == 0 {
+		return m
+	}
+	if slices.ContainsFunc(e.focused, func(f *focus) bool { return !f.unsure }) {
+		m.never = true
+	} else {
+		m.unsure = true
+	}
+	return m
+}
+
+// given adds a condition to a mark.
+func (e *engine) given(m mark, at syntax.Node, is bool) mark {
+	switch e.truth(at) {
+	case unsettled:
+		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
+	case yes:
+		m.never = m.never || !is
+	case no:
+		m.never = m.never || is
+	}
+	return m
+}
+
+// markOf reads what a role says about running the test it is on.
+func (e *engine) markOf(r role) mark {
+	var m mark
+	for _, how := range r.row.Modifies {
+		switch how {
+		case "skip":
+			m = m.and(e.applies(r, false))
+		case "lenient":
+			lenient := e.applies(r, true)
+			m.lenient = &lenient
+		case "focus":
+			f := &focus{}
+			e.focused = append(e.focused, f)
+			m.focus = append(m.focus, f)
+		case "must_fail":
+			m.expects = append(m.expects, r)
+		}
+	}
+	m.unsure = m.unsure || r.unknownField("modifies")
+	return m
+}
+
+// applies says when the test may run beside a mark. For a mark that does not
+// stop the test, holds asks instead when the mark itself applies.
+func (e *engine) applies(r role, holds bool) mark {
+	at := e.first(r.at, r.row.Condition)
+	switch {
+	case r.unknownField("skip_when") || r.unknownField("condition") || r.row.SkipWhen == "unknown":
+		return mark{unsure: true}
+	case r.row.SkipWhen == "":
+		return mark{never: !holds}
+	case !at.Valid():
+		return mark{unsure: true}
+	case at.Kind() == syntax.Literal && at.Literal().Form != "bool":
+		return mark{unsure: true} // the framework evaluates it in its own way
+	}
+	return e.given(mark{}, at, (r.row.SkipWhen == "true") == holds)
+}
+
+// reached is one arm of a branch with what must hold to take it.
+type reached struct {
+	node syntax.Node
+	mark mark
+}
+
+// arms says when each arm of a branch is taken.
+func (e *engine) arms(branch syntax.Node, m mark) []reached {
+	var out []reached
+	subject := branch.One(syntax.PartSubject).Valid()
+	for _, arm := range branch.All(syntax.PartArms) {
+		if arm.Kind() != syntax.Arm {
+			continue
+		}
+		here, test := m, arm.One(syntax.PartTest)
+		switch {
+		case subject || len(arm.All(syntax.PartPatterns)) > 0:
+			here.unsure = true
+		case test.Valid():
+			here = e.given(m, test, true)
+			m = e.given(m, test, false)
+		}
+		out = append(out, reached{arm, here})
+	}
+	return out
+}
+
+// truth evaluates a condition from literals and the names the build settles.
+func (e *engine) truth(n syntax.Node) answer {
+	switch n.Kind() {
+	case syntax.Literal:
+		return boolean(n.Literal())
+	case syntax.Name:
+		if value, known := n.Tree().Surface().Rules.BuildNames[n.Name()]; known && inBuildCondition(n) {
+			return settled(value)
+		}
+	case syntax.OperatorNode:
+		return e.combined(n)
+	}
+	if c, ok := e.Constant(n); ok {
+		return boolean(c.Literal)
+	}
+	return unsettled
+}
+
+func (e *engine) combined(n syntax.Node) answer {
+	ops, operands := n.Ops(), n.All(syntax.PartOperands)
+	if len(ops) == 0 {
+		return unsettled
+	}
+	var stops answer // the operand value that settles the whole
+	switch ops[0] {
+	case syntax.OpNot:
+		return e.truth(operands[0]).not()
+	case syntax.OpAnd:
+		stops = no
+	case syntax.OpOr:
+		stops = yes
+	default:
+		return unsettled
+	}
+	out := stops.not()
+	for _, o := range operands {
+		switch e.truth(o) {
+		case stops:
+			return stops
+		case unsettled:
+			out = unsettled
+		}
+	}
+	return out
+}
+
+func (a answer) not() answer {
+	switch a {
+	case yes:
+		return no
+	case no:
+		return yes
+	}
+	return unsettled
+}
+
+func settled(v bool) answer {
+	if v {
+		return yes
+	}
+	return no
+}
+
+func boolean(v syntax.LiteralValue) answer {
+	if v.Form != "bool" || !v.Complete {
+		return unsettled
+	}
+	return settled(v.Value == "true")
+}
+
+// inBuildCondition reports whether a name stands in the test of a branch that
+// the build decides.
+func inBuildCondition(n syntax.Node) bool {
+	for child, p := n, n.Parent(); p.Valid(); child, p = p, p.Parent() {
+		if p.Kind() == syntax.Arm {
+			return p.One(syntax.PartTest) == child && p.Parent().Attr(syntax.AttrDecided) == "build"
+		}
+	}
+	return false
+}
