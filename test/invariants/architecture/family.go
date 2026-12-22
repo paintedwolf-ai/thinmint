@@ -13,18 +13,19 @@ import (
 )
 
 var allowedCheckFields = map[string]bool{
-	"CallSite": true,
-	"Fatal":    true,
-	"Caught":   true,
-	"State":    true,
-	"Span":     true,
-	"Kind":     true,
-	"Expr":     true,
-	"Variant":  true,
-	"Operands": true,
-	"Controls": true,
-	"Message":  true,
-	"Original": true,
+	"CallSite":         true,
+	"Fatal":            true,
+	"Caught":           true,
+	"State":            true,
+	"Span":             true,
+	"Kind":             true,
+	"Expr":             true,
+	"Variant":          true,
+	"ExpectedFailures": true,
+	"Operands":         true,
+	"Controls":         true,
+	"Message":          true,
+	"Original":         true,
 }
 
 var allowedTestFields = map[string]bool{

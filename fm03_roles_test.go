@@ -202,7 +202,7 @@ def test_unbound():
 			"test_inner_assert.py": `import pytest
 
 def test_inner_check():
-    with pytest.raises(ValueError):
+    with pytest.raises(Exception):
         x = prep()
         assert x == 1
         work(x)
@@ -1223,6 +1223,407 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 		})
 		if hasRule(rep, "T670") {
 			t.Fatalf("same-bound-result equality check must clear T670, got groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestTypedFailureCompatibilityControls(t *testing.T) {
+	const helpers = `
+def parse_cfg(x):
+    if not x:
+        raise ValueError("bad config")
+    return x
+
+def work(cfg):
+    if cfg == "x":
+        raise ValueError("bad work")
+
+def always_fail(x):
+    raise ValueError("always fails")
+
+def dead_after_return(x):
+    return x
+    raise ValueError("dead")
+
+def dead_under_false(x):
+    if False:
+        raise ValueError("dead")
+    return x
+
+async def async_always_fail(x):
+    raise ValueError("rejected coroutine")
+
+def gen_always_fail(x):
+    yield x
+    raise ValueError("generator stop")
+
+def nested_once(a, b):
+    if a:
+        if b:
+            raise ValueError("single nested exit")
+    return a
+
+def nested_twice(a, b):
+    if a:
+        raise ValueError("first exit")
+    if b:
+        raise ValueError("second exit")
+    return a
+
+def caught_locally(x):
+    try:
+        raise ValueError("caught")
+    except ValueError:
+        return x
+
+def lookup_key(x):
+    if not x:
+        raise KeyError("missing")
+    return x
+
+def raise_user_warning(x):
+    if not x:
+        raise UserWarning("not a warning emission")
+    return x
+
+class CustomErr(Exception):
+    pass
+
+def raise_custom(x):
+    if not x:
+        raise CustomErr("local")
+    return x
+`
+	const shadowedHelpers = `
+class ValueError(Exception):
+    pass
+
+def raise_shadowed(x):
+    if not x:
+        raise ValueError("shadowed")
+    return x
+`
+	cases := []struct {
+		name      string
+		src       string
+		wantT627  bool
+		wantT626  bool
+		wantTruth query.Truth
+		wantLabel string
+	}{
+		{
+			name: "two reachable conditional ValueError exits fire T627 with both sites",
+			src: `import pytest
+from helpers import parse_cfg, work
+
+def test_case(raw):
+    with pytest.raises(ValueError):
+        cfg = parse_cfg(raw)
+        work(cfg)
+`,
+			wantT627:  true,
+			wantT626:  false,
+			wantTruth: query.True,
+			wantLabel: "parse_cfg; work",
+		},
+		{
+			name: "dead raise after return is not a reachable failure exit",
+			src: `import pytest
+from helpers import dead_after_return, work
+
+def test_case(raw):
+    with pytest.raises(ValueError):
+        cfg = dead_after_return(raw)
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "dead raise under if False is not a reachable failure exit",
+			src: `import pytest
+from helpers import dead_under_false, work
+
+def test_case(raw):
+    with pytest.raises(ValueError):
+        cfg = dead_under_false(raw)
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "unconditional first throw makes second call unreachable and withholds T627",
+			src: `import pytest
+from helpers import always_fail, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = always_fail("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "unconditional first throw also withholds broad T626 and T627",
+			src: `import pytest
+from helpers import always_fail, work
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = always_fail("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "locally caught raise ValueError is not an escaping exit and abstains",
+			src: `import pytest
+from helpers import caught_locally, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = caught_locally("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "shadowed ValueError class in callee does not match builtin ValueError",
+			src: `import pytest
+from shadowed import raise_shadowed
+from helpers import work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = raise_shadowed("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "unrelated same-named local classes do not match by raw spelling",
+			src: `import pytest
+from helpers import raise_custom
+
+class CustomErr(Exception):
+    pass
+
+def test_case():
+    with pytest.raises(CustomErr):
+        cfg = raise_custom("x")
+        raise_custom(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "different builtin KeyError exit abstains conservatively under typed ValueError",
+			src: `import pytest
+from helpers import lookup_key, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = lookup_key("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "opaque parse_cfg and work abstain under typed ValueError",
+			src: `import pytest
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "opaque warning setup plus subject abstains under typed ValueError",
+			src: `import warnings
+import pytest
+
+def test_case():
+    with pytest.raises(ValueError):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            astype(1)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "pytest.warns abstains even when callees raise UserWarning exception",
+			src: `import pytest
+from helpers import raise_user_warning
+
+def test_case():
+    with pytest.warns(UserWarning):
+        a = raise_user_warning("a")
+        raise_user_warning(a)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "broad Exception contract still fires T626 and T627 for opaque calls",
+			src: `import pytest
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+			wantT627:  true,
+			wantT626:  true,
+			wantTruth: query.True,
+			wantLabel: "parse_cfg; work",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{
+				"helpers.py":   helpers,
+				"shadowed.py":  shadowedHelpers,
+				"test_case.py": tc.src,
+			})
+			if got := hasRule(rep, "T627"); got != tc.wantT627 {
+				t.Fatalf("Scan T627 = %v, want %v (groups=%+v)", got, tc.wantT627, rep.Groups)
+			}
+			if got := hasRule(rep, "T626"); got != tc.wantT626 {
+				t.Fatalf("Scan T626 = %v, want %v (groups=%+v)", got, tc.wantT626, rep.Groups)
+			}
+			if tc.wantLabel != "" {
+				found := findRuleFinding(rep, "T627")
+				if found == nil || found.Witness == nil || found.Witness.Value != tc.wantLabel {
+					t.Fatalf("T627 witness = %+v, want %q", found, tc.wantLabel)
+				}
+			}
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T627", "test_case.py::test_case")
+			if err != nil {
+				t.Fatalf("ExplainRule T627: %v", err)
+			}
+			matchedTruth := false
+			for _, b := range exp.Bindings {
+				if b.Truth == tc.wantTruth {
+					matchedTruth = true
+					break
+				}
+			}
+			if !matchedTruth {
+				t.Fatalf("ExplainRule T627 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
+			}
+		})
+	}
+
+	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
+			t.Fatalf("Add helpers.py: %v", err)
+		}
+		if err := idx.Add("test_nested.py", []byte(`import pytest
+from helpers import nested_once, nested_twice
+
+def test_one(a, b):
+    with pytest.raises(ValueError):
+        nested_once(a, b)
+
+def test_two(a, b):
+    with pytest.raises(ValueError):
+        nested_twice(a, b)
+`)); err != nil {
+			t.Fatalf("Add test_nested.py: %v", err)
+		}
+		tests := idx.Lowerer(nil)("test_nested.py")
+		findOp := func(testName, opName string) *graph.Operation {
+			for _, test := range tests {
+				if test.Name != testName {
+					continue
+				}
+				for _, op := range test.Operations {
+					if op.Name == opName {
+						return op
+					}
+				}
+			}
+			return nil
+		}
+		opOne := findOp("test_one", "nested_once")
+		if opOne == nil || len(opOne.FailureExits) != 1 {
+			t.Fatalf("nested_once must record exactly 1 failure exit, got %+v", opOne)
+		}
+		opTwo := findOp("test_two", "nested_twice")
+		if opTwo == nil || len(opTwo.FailureExits) != 2 {
+			t.Fatalf("nested_twice must record exactly 2 failure exits, got %+v", opTwo)
+		}
+		if opTwo.FailureExits[0] == opTwo.FailureExits[1] {
+			t.Fatalf("nested_twice failure exits must be distinct spans, got %+v", opTwo.FailureExits)
+		}
+	})
+
+	t.Run("literal parse_cfg(\"x\") reports modeled pair of operation spans under T627", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"helpers.py": helpers,
+			"test_lit.py": `import pytest
+from helpers import parse_cfg, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+		})
+		f := findRuleFinding(rep, "T627")
+		if f == nil || f.Witness == nil || f.Witness.Value != "parse_cfg; work" {
+			t.Fatalf("expected T627 modeled-site pair 'parse_cfg; work', got %+v", f)
+		}
+		if !hasRelatedSpan(f, "test_lit.py", 6) || !hasRelatedSpan(f, "test_lit.py", 7) {
+			t.Fatalf("expected Related spans for both test_lit.py:6 and :7, got %+v", f.Related)
+		}
+	})
+
+	t.Run("async and generator callees do not truncate subsequent reachable checks", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			call string
+		}{
+			{name: "async_always_fail", call: "async_always_fail(raw)"},
+			{name: "gen_always_fail", call: "gen_always_fail(raw)"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rep := lossScan(t, nil, map[string]string{
+					"helpers.py": helpers,
+					"test_case.py": fmt.Sprintf(`from helpers import %s
+
+def test_case(raw):
+    obj = %s
+    assert True
+`, tc.name, tc.call),
+				})
+				if !hasRule(rep, "T405") {
+					t.Fatalf("subsequent reachable check after %s must not be truncated; groups=%+v", tc.name, rep.Groups)
+				}
+			})
 		}
 	})
 }

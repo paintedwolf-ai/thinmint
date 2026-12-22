@@ -625,6 +625,38 @@ rules:
                 assert compute() == 1
                 return
             assert compute() == 1
+  - name: py_non_ambient_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        def test_local_return(flag):
+            if flag:
+                return
+            assert compute() == 1
+  - name: py_unmodeled_early_return_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        import os
+        def test_env_with_unmodeled():
+            if os.environ.get("CI"):
+                verify(compute())
+                return
+            assert compute() == 1
+  - name: py_unrelated_call_match
+    surface: py
+    expect: match
+    span: test_env.py:3
+    files:
+      test_env.py: |
+        import os
+        def test_env_with_unrelated():
+            if os.environ.get("CI"):
+                return
+            assert compute() == 1
+            mystery()
   - name: go_match
     surface: go
     expect: match
@@ -1044,6 +1076,20 @@ rules:
             items = collect(1)
             for got, want in zip(items, [1, 2]):
                 assert got == want
+  - name: py_outside_loop_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_check_outside_zip():
+            items = collect(1)
+            for got, want in zip(items, [1, 2]):
+                pass
+            assert items == [1, 2]
   - name: py_control
     surface: py
     expect: clear

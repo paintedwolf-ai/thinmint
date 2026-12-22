@@ -30,7 +30,7 @@ names:
   assertGreaterEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
   assertRaises: {effect: check, kind: throws, rest: true, context: expected_failure, root_types: [Exception, BaseException]}
   assertRaisesRegex: {effect: check, kind: throws, rest: true, context: expected_failure}
-  assertWarns: {effect: check, kind: throws, rest: true, context: expected_failure}
-  assertWarnsRegex: {effect: check, kind: throws, rest: true, context: expected_failure}
+  assertWarns: {effect: check, kind: throws, rest: true, context: expected_failure, variant: warning}
+  assertWarnsRegex: {effect: check, kind: throws, rest: true, context: expected_failure, variant: warning}
   skipTest: {effect: skip}
   skip: {effect: registration, registration: skip}

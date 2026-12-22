@@ -362,6 +362,8 @@ func (f *frame) call(v *Value) {
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
 	o.FailureExits = target.failureExits
+	o.FailureTypes = target.failureTypes
+	o.AlwaysThrows = target.alwaysThrows
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -849,7 +851,7 @@ func (f *frame) run(events []event) {
 			continue
 		case "with_expected":
 			stepStart := len(f.steps)
-			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
+			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names, expectedFailures: e.expectedFailures})
 			f.run(e.body)
 			bodySteps := slices.Clone(f.steps[stepStart:])
 			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})

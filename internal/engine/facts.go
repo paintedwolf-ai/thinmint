@@ -378,6 +378,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.MockSetup)
 		case "fallible":
 			return truth(!v.Total && !v.MockSetup)
+		case "compatible_failure":
+			ok, known := graph.OperationCompatibleFailure(v, other.(*graph.Check))
+			if !known {
+				return query.Unknown
+			}
+			return truth(ok)
 		case "multi_failure_exit":
 			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
