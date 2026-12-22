@@ -194,5 +194,6 @@ func kotlinAdapter() *adapter {
 				t.name = kotlinUnwrapName(s.text(callee))
 			},
 		},
+		valueSemanticsHooks: valueSemanticsHooks{typeSyntax: kotlinTypeSyntax},
 	}
 }

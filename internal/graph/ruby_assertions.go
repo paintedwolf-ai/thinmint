@@ -258,33 +258,26 @@ func (rl rubyAssertionLowerer) lowerRSpecSingleMatcher(t *fw.Table, outer, actua
 		return
 	}
 
-	// RSpec be_within(delta).of(expected): delta is tolerance, .of(...) is expected.
-	if mName == "be_within" {
-		if len(mArgs) == 2 {
-			check := event{
-				op:     "check",
-				name:   "allclose",
-				at:     b.span(outer),
-				expr:   b.text(outer),
-				fatal:  true,
-				throws: true,
-				args:   []term{actualTerm(), b.term(mArgs[1], 0), b.term(mArgs[0], 0)},
+	// A tolerance matcher such as be_within(delta) is completed by the link that
+	// names its expected value and the unit of the delta.
+	if entry := t.Names[mName]; entry.Kind == "allclose" {
+		link := field(matcherNode, "receiver")
+		meaning := entry.Labels[b.text(field(matcherNode, "method"))]
+		var check event
+		if len(mArgs) == 2 && field(link, "receiver") == nil && meaning != "" && !neg {
+			if meaning != fw.Absolute {
+				entry.Variant = meaning
 			}
-			if neg {
-				check.name = "condition"
-			}
-			add(check)
-			return
+			check = b.apply(entry, append([]*node{actualNode}, mArgs...))
+		} else {
+			check = unmodeledCheck(b.source, entry, append([]*node{actualNode}, mArgs...))
 		}
-		add(event{
-			op:     "check",
-			name:   "condition",
-			at:     b.span(outer),
-			expr:   b.text(outer),
-			fatal:  true,
-			throws: true,
-			args:   append([]term{actualTerm()}, b.terms(mArgs, 0)...),
-		})
+		if boundActual != nil {
+			rebindCheckActual(&check, *boundActual)
+		}
+		check.at = b.span(outer)
+		check.expr = b.text(outer)
+		add(check)
 		return
 	}
 

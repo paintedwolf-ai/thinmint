@@ -135,10 +135,233 @@ func isVariadicExtraOperands(e fw.Entry, argCount int) bool {
 		return false
 	}
 	switch e.Kind {
-	case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
+	case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes", "present":
 		return true
 	}
 	return false
+}
+
+// callArg is an argument with the name the call gives it, if any.
+type callArg struct {
+	label string
+	value *node
+}
+
+func unlabeledArgs(nodes []*node) []callArg {
+	out := make([]callArg, len(nodes))
+	for i, n := range nodes {
+		out[i].value = n
+	}
+	return out
+}
+
+// comparedArgs counts the leading arguments that hold compared values.
+func comparedArgs(e fw.Entry) int {
+	return max(slices.Index(e.Roles, fw.Actual), slices.Index(e.Roles, fw.Expected)) + 1
+}
+
+// boundCall is a call whose arguments sit at the positions its entry declares.
+type boundCall struct {
+	args      []*node
+	tolerance *node
+	meaning   string
+	message   bool
+}
+
+func (c *boundCall) place(i int, n *node) bool {
+	for len(c.args) <= i {
+		c.args = append(c.args, nil)
+	}
+	if c.args[i] != nil {
+		return false
+	}
+	c.args[i] = n
+	return true
+}
+
+func (c *boundCall) extra(meaning string, n *node) bool {
+	switch meaning {
+	case fw.Message:
+		dup := c.message
+		c.message = true
+		return !dup
+	case fw.Absolute, fw.Percent, fw.DecimalPlaces:
+		if c.tolerance != nil {
+			return false
+		}
+		c.tolerance, c.meaning = n, meaning
+		return true
+	}
+	return false
+}
+
+// bindCall resolves argument names and overloaded trailing arguments. It
+// fails when an argument has no established meaning.
+func bindCall(s source, e fw.Entry, args []callArg) (c boundCall, ok bool) {
+	need, pos := comparedArgs(e), 0
+	for _, a := range args {
+		switch at := slices.Index(e.Roles, a.label); {
+		case e.Labels[a.label] == fw.SourceLocation:
+			ok = true
+		case e.Rest || len(e.Roles) == 0:
+			ok = c.place(len(c.args), a.value)
+		case a.label == "" && (pos < need || e.Trailing == nil):
+			ok = c.place(pos, a.value)
+			pos++
+		case a.label == "":
+			ok = c.extra(e.Trailing[argumentType(s, a.value)], a.value)
+		case at >= 0:
+			ok = c.place(at, a.value)
+		case e.Labels[a.label] == fw.Message && slices.Contains(e.Roles, fw.Message):
+			ok = c.place(slices.Index(e.Roles, fw.Message), a.value)
+		default:
+			ok = c.extra(e.Labels[a.label], a.value)
+		}
+		if !ok {
+			return c, false
+		}
+	}
+	return c, !slices.Contains(c.args, nil)
+}
+
+// applyCall lowers a bound check whose arguments may be named or overloaded.
+func applyCall(s source, e fw.Entry, args []callArg) event {
+	c, ok := bindCall(s, e, args)
+	if !ok {
+		nodes := make([]*node, len(args))
+		for i, a := range args {
+			nodes[i] = a.value
+		}
+		return unmodeledCheck(s, e, nodes)
+	}
+	if c.tolerance != nil {
+		return applyTolerance(s, e, c.args, c.tolerance, c.meaning)
+	}
+	return s.apply(e, c.args)
+}
+
+// applyTolerance lowers an equality whose overload accepts a range of values.
+func applyTolerance(s source, e fw.Entry, compared []*node, tolerance *node, meaning string) event {
+	need := comparedArgs(e)
+	if len(compared) < need || (e.Kind != "equal" && e.Kind != "array_equal") {
+		return unmodeledCheck(s, e, append(slices.Clone(compared), tolerance))
+	}
+	e.Kind, e.Variant = "allclose", meaning
+	if meaning == fw.Absolute {
+		e.Variant = ""
+	}
+	e.Roles = append(slices.Clone(e.Roles[:need]), fw.Tolerance)
+	return s.apply(e, append(slices.Clone(compared[:need]), tolerance))
+}
+
+func unmodeledCheck(s source, e fw.Entry, args []*node) event {
+	return event{op: "check", name: "condition", fatal: e.Fatal, throws: e.FailureMode == fw.FailureThrow, args: s.terms(args, 0)}
+}
+
+// applyMessageFirst lowers an assertion whose optional message leads. A call
+// with one extra argument passes either that message or a trailing tolerance.
+func applyMessageFirst(s source, e fw.Entry, args []*node) (x event, ambiguous bool) {
+	need := comparedArgs(e)
+	switch extra := len(args) - need; {
+	case need == 1 && extra == 1:
+		return s.apply(e, args[1:]), false
+	case need == 2 && extra == 1:
+		first, last := argumentType(s, args[0]), argumentType(s, args[2])
+		if first == fw.Text {
+			return s.apply(e, args[1:]), false
+		}
+		for _, t := range []string{first, last} {
+			if t == fw.Integer || t == fw.Real {
+				return applyTolerance(s, e, args[:2], args[2], fw.Absolute), false
+			}
+		}
+		return unmodeledCheck(s, e, args), true
+	case need == 2 && extra == 2:
+		return applyTolerance(s, e, args[1:3], args[3], fw.Absolute), false
+	}
+	return s.apply(e, args), false
+}
+
+// applyBound lowers a call of a listed assertion under the binding that named it.
+func applyBound(s source, bind fw.Binding, e fw.Entry, args []callArg, at Span, add func(event)) event {
+	if !bind.MessageFirst {
+		return applyCall(s, e, args)
+	}
+	nodes := make([]*node, len(args))
+	for i, a := range args {
+		nodes[i] = a.value
+	}
+	check, ambiguous := applyMessageFirst(s, e, nodes)
+	if ambiguous {
+		add(event{op: "unknown", at: at, name: "ambiguous overload"})
+	}
+	return check
+}
+
+// typeSyntax says how one language spells the argument types that select an
+// overload. Declares returns the type text, or the initializer of an inferred
+// declaration, when a syntax node declares name.
+type typeSyntax struct {
+	literals map[string]string
+	types    map[string]string
+	declares func(s source, n *node, name string) (typ string, value *node, ok bool)
+}
+
+// argumentType returns the static type that syntax establishes for an
+// argument, or nothing when a declaration outside the file decides it.
+func argumentType(s source, n *node) string {
+	if s.adapter.typeSyntax == nil {
+		return ""
+	}
+	return s.adapter.typeSyntax.of(s, n, 0)
+}
+
+func (ts *typeSyntax) of(s source, n *node, d int) string {
+	if n == nil || d > 8 {
+		return ""
+	}
+	if t := ts.literals[kind(n)]; t != "" {
+		return t
+	}
+	switch kind(n) {
+	case "parenthesized_expression", "unary_expression", "prefix_unary_expression":
+		if n.NamedChildCount() == 1 {
+			return ts.of(s, n.NamedChild(0), d+1)
+		}
+	case "cast_expression":
+		return ts.types[s.text(field(n, "type"))]
+	case "binary_expression":
+		left, right := ts.of(s, field(n, "left"), d+1), ts.of(s, field(n, "right"), d+1)
+		switch op := s.text(field(n, "operator")); {
+		case op == "+" && (left == fw.Text || right == fw.Text):
+			return fw.Text
+		case !strings.Contains("+-*/", op) || op == "":
+			return ""
+		case left == fw.Real && right == fw.Integer, left == fw.Integer && right == fw.Real:
+			return fw.Real
+		case left == right && (left == fw.Real || left == fw.Integer):
+			return left
+		}
+	case "identifier":
+		return ts.declared(s, n, d)
+	}
+	return ""
+}
+
+// declared resolves a name to its innermost visible declaration.
+func (ts *typeSyntax) declared(s source, n *node, d int) string {
+	name := s.text(n)
+	for scope := n.Parent(); scope != nil; scope = scope.Parent() {
+		for _, c := range append([]*node{scope}, children(scope)...) {
+			if typ, value, ok := ts.declares(s, c, name); ok {
+				if typ != "" {
+					return ts.types[typ]
+				}
+				return ts.of(s, value, d+1)
+			}
+		}
+	}
+	return ""
 }
 
 func entryLiteralTerm(lit string, at Span) term {

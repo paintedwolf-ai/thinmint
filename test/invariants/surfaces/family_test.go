@@ -1,6 +1,7 @@
 package surfaces_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -131,6 +132,32 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 			Control:  goCtrl,
 		}, fw); st.Supported {
 			t.Fatalf("Go InDelta %s must fail conformance, got %+v", tc.name, st)
+		}
+	}
+
+	// The registered cell of each surface stops passing when its operands or
+	// tolerance change position, or when the tolerance disappears.
+	cells := graph.ConformanceFixtures(fw)
+	for surface, swaps := range map[string][]string{
+		"java":  {"f(1), 3.0, 0.1", "3.0, 0.1, f(1)", "3.0, f(1)"},
+		"kt":    {"f(1), 3.0, absoluteTolerance = 0.1", "3.0, f(1), absoluteTolerance = 0.5", "3.0, f(1)"},
+		"cs":    {"f(1), 3.0, 0.1", "3.0, 0.1, f(1)", "3.0, f(1)", "3.0, f(1), 1"},
+		"swift": {"3.0, f(1), accuracy: 0.1", "f(1), 0.1, accuracy: 3.0", "f(1), 3.0"},
+	} {
+		cell := cells[graph.ConformanceKey{Capability: "tolerances", Surface: surface}]
+		if st := graph.EvaluateConformanceCell("tolerances", cell, fw); !st.Supported {
+			t.Errorf("%s tolerance cell: %+v", surface, st)
+		}
+		valid := map[string]string{"java": "3.0, f(1), 0.1", "kt": "3.0, f(1), absoluteTolerance = 0.1", "cs": "3.0, f(1), 0.1", "swift": "f(1), 3.0, accuracy: 0.1"}[surface]
+		if !strings.Contains(cell.Positive, valid) {
+			t.Fatalf("%s tolerance cell does not call an assertion with %q", surface, valid)
+		}
+		for _, args := range swaps {
+			broken := cell
+			broken.Positive = strings.Replace(cell.Positive, valid, args, 1)
+			if st := graph.EvaluateConformanceCell("tolerances", broken, fw); st.Supported {
+				t.Errorf("%s tolerance cell accepts (%s)", surface, args)
+			}
 		}
 	}
 

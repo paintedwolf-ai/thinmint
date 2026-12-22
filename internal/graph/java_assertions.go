@@ -67,10 +67,7 @@ func (b *builder) javaLowerCall(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		if (javaAssertionLowerer{b}).emitMessageOrDelta(n, bind, entry, args, add) {
-			return true
-		}
-		check := b.apply(entry, args)
+		check := applyBound(b.source, bind, entry, unlabeledArgs(args), b.span(n), add)
 		check.at = b.span(n)
 		check.expr = b.text(n)
 		add(check)
@@ -99,95 +96,61 @@ func (b *builder) javaShadowed(n *node, obj, method string) bool {
 	return b.shadow[obj]
 }
 
+// javaTypeSyntax reads declared types of locals, fields and parameters.
+var javaTypeSyntax = &typeSyntax{
+	literals: map[string]string{
+		"string_literal": fw.Text, "text_block": fw.Text,
+		"decimal_integer_literal": fw.Integer, "hex_integer_literal": fw.Integer,
+		"octal_integer_literal": fw.Integer, "binary_integer_literal": fw.Integer,
+		"decimal_floating_point_literal": fw.Real, "hex_floating_point_literal": fw.Real,
+		"lambda_expression": fw.Callable, "method_reference": fw.Callable,
+	},
+	types: map[string]string{
+		"String": fw.Text, "Supplier<String>": fw.Callable,
+		"double": fw.Real, "Double": fw.Real, "float": fw.Real, "Float": fw.Real,
+		"int": fw.Integer, "Integer": fw.Integer, "long": fw.Integer, "Long": fw.Integer,
+		"short": fw.Integer, "byte": fw.Integer,
+	},
+	declares: func(s source, n *node, name string) (string, *node, bool) {
+		typ := s.text(field(n, "type"))
+		switch kind(n) {
+		case "local_variable_declaration", "field_declaration":
+			for _, c := range children(n) {
+				if kind(c) != "variable_declarator" || s.text(field(c, "name")) != name {
+					continue
+				}
+				if typ == "var" {
+					return "", field(c, "value"), true
+				}
+				return typ, nil, true
+			}
+		case "enhanced_for_statement", "resource", "catch_formal_parameter":
+			return typ, nil, s.text(field(n, "name")) == name
+		case "formal_parameters":
+			for _, c := range children(n) {
+				if s.text(field(c, "name")) == name {
+					return s.text(field(c, "type")), nil, true
+				}
+			}
+		case "lambda_expression":
+			params := field(n, "parameters")
+			if s.text(params) == name {
+				return "", nil, true
+			}
+			if kind(params) == "inferred_parameters" {
+				for _, c := range children(params) {
+					if s.text(c) == name {
+						return "", nil, true
+					}
+				}
+			}
+		}
+		return "", nil, false
+	},
+}
+
 type javaAssertionLowerer struct {
 	b *builder
-}
-
-func (jl javaAssertionLowerer) emitMessageOrDelta(n *node, bind fw.Binding, entry fw.Entry, args []*node, add func(event)) bool {
-	b := jl.b
-	if bind.MessageFirst {
-		need := javaRequiredArgs(entry)
-		if need == 1 && len(args) == 2 {
-			check := b.apply(entry, args[1:])
-			check.at = b.span(n)
-			check.expr = b.text(n)
-			add(check)
-			return true
-		}
-		if need == 2 && len(args) == 3 {
-			if javaIsStringExpr(args[0]) {
-				check := b.apply(entry, args[1:])
-				check.at = b.span(n)
-				check.expr = b.text(n)
-				add(check)
-				return true
-			}
-			if entry.Kind == "equal" && javaIsNumericLiteral(args[2]) {
-				add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[1], 0), b.term(args[0], 0), b.term(args[2], 0)}})
-				return true
-			}
-			add(event{op: "unknown", at: b.span(n), name: "ambiguous overload"})
-			add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: b.terms(args, 0)})
-			return true
-		}
-		if need == 2 && len(args) == 4 && entry.Kind == "equal" {
-			add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[2], 0), b.term(args[1], 0), b.term(args[3], 0)}})
-			return true
-		}
-		return false
-	}
-	if entry.Kind == "equal" && len(args) == 3 && javaIsNumericLiteral(args[2]) {
-		actualIdx, expectedIdx := 0, 1
-		if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
-			expectedIdx, actualIdx = 0, 1
-		}
-		add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
-		return true
-	}
-	return false
-}
-
-func javaIsStringExpr(n *node) bool {
-	if n == nil {
-		return false
-	}
-	switch kind(n) {
-	case "string_literal", "text_block":
-		return true
-	case "parenthesized_expression":
-		return n.NamedChildCount() == 1 && javaIsStringExpr(n.NamedChild(0))
-	case "binary_expression":
-		return javaIsStringExpr(field(n, "left")) || javaIsStringExpr(field(n, "right"))
-	}
-	return false
-}
-
-func javaIsNumericLiteral(n *node) bool {
-	if n == nil {
-		return false
-	}
-	switch kind(n) {
-	case "decimal_integer_literal", "decimal_floating_point_literal", "hex_integer_literal", "octal_integer_literal", "binary_integer_literal", "hex_floating_point_literal":
-		return true
-	case "unary_expression":
-		return n.NamedChildCount() == 1 && javaIsNumericLiteral(n.NamedChild(0))
-	case "parenthesized_expression":
-		return n.NamedChildCount() == 1 && javaIsNumericLiteral(n.NamedChild(0))
-	}
-	return false
-}
-
-func javaRequiredArgs(e fw.Entry) int {
-	if e.Kind == "predicate" {
-		return 1
-	}
-	need := 0
-	for i, r := range e.Roles {
-		if r == fw.Actual || r == fw.Expected {
-			need = i + 1
-		}
-	}
-	return need
 }
 
 func (b *builder) javaLowerFluent(t *fw.Table, role string, chain []*node, outer *node, add func(event)) bool {

@@ -1,5 +1,7 @@
 # Pest closure-based tests, hooks, and expect() chains.
 # Actual is passed to expect(); expected follows in the matcher method.
+# toContain takes any number of needles, and toHaveKey and toHaveProperty take
+# an expected value next, so none has a message in the third position.
 framework: pest
 failure_mode: throw
 surfaces: [php]
@@ -47,15 +49,15 @@ names:
   toBeFalsy: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
   toBeNull: {effect: check, kind: equal, operands: {actual: 0, message: 1}, literal: "null", fatal: true}
   toBeEmpty: {effect: check, kind: falsy, operands: {actual: 0, message: 1}, fatal: true}
-  toContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  toContainEqual: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  toContain: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  toContainEqual: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
   toStartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toEndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toHaveCount: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toHaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  toHaveKey: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  toHaveKey: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
   toHaveKeys: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
-  toHaveProperty: {effect: check, kind: present, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  toHaveProperty: {effect: check, kind: present, operands: {actual: 0, expected: 1}, fatal: true}
   toHaveProperties: {effect: check, kind: present, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toBeInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   toBeArray: {effect: check, kind: type, variant: array, operands: {actual: 0, message: 1}, fatal: true}

@@ -94,6 +94,7 @@ type loweringHooks struct {
 
 // valueSemanticsHooks groups optional frame and value-resolution hooks.
 type valueSemanticsHooks struct {
+	typeSyntax            *typeSyntax
 	callTarget            func(f *frame, v *Value) *unit
 	globalKey             func(p *program, u *unit, name string) string
 	isReversible          func(v *Value) bool

@@ -138,69 +138,102 @@ func kotlinIsStaticReceiver(n *node) bool {
 	return false
 }
 
-func (b *builder) kotlinOrderArgs(entry fw.Entry, rawArgs []*node, trailingLambda *node) ([]*node, bool) {
-	hasNamed := false
+// kotlinLabeledArgs keeps argument names; a trailing lambda is the last argument.
+func (s source) kotlinLabeledArgs(rawArgs []*node, trailingLambda *node) []callArg {
+	out := make([]callArg, 0, len(rawArgs)+1)
 	for _, a := range rawArgs {
+		arg := callArg{value: kotlinArgValue(a)}
 		if kind(a) == "value_argument" && a.NamedChildCount() == 2 {
-			hasNamed = true
-			break
+			arg.label = kotlinUnwrapName(s.text(a.NamedChild(0)))
 		}
-	}
-	if !hasNamed {
-		vals := make([]*node, 0, len(rawArgs)+1)
-		for _, a := range rawArgs {
-			vals = append(vals, kotlinArgValue(a))
-		}
-		if trailingLambda != nil {
-			vals = append(vals, trailingLambda)
-		}
-		return vals, true
-	}
-	// Map named arguments matching entry.Roles into positional order.
-	rolePos := map[string]int{}
-	for i, r := range entry.Roles {
-		if r != "" {
-			rolePos[r] = i
-		}
-	}
-	if len(rolePos) == 0 {
-		vals := make([]*node, 0, len(rawArgs)+1)
-		for _, a := range rawArgs {
-			vals = append(vals, kotlinArgValue(a))
-		}
-		if trailingLambda != nil {
-			vals = append(vals, trailingLambda)
-		}
-		return vals, true
-	}
-	ordered := make([]*node, len(entry.Roles))
-	pos := 0
-	for _, a := range rawArgs {
-		if kind(a) == "value_argument" && a.NamedChildCount() == 2 {
-			name := b.text(a.NamedChild(0))
-			idx, known := rolePos[name]
-			if !known {
-				return nil, false
-			}
-			ordered[idx] = a.NamedChild(1)
-		} else {
-			if pos < len(ordered) {
-				ordered[pos] = kotlinArgValue(a)
-			}
-			pos++
-		}
-	}
-	var out []*node
-	for _, v := range ordered {
-		if v == nil {
-			break
-		}
-		out = append(out, v)
+		out = append(out, arg)
 	}
 	if trailingLambda != nil {
-		out = append(out, trailingLambda)
+		out = append(out, callArg{value: trailingLambda})
 	}
-	return out, true
+	return out
+}
+
+// kotlinTypeSyntax reads declared types of properties and parameters.
+var kotlinTypeSyntax = &typeSyntax{
+	literals: map[string]string{
+		"string_literal": fw.Text, "multiline_string_literal": fw.Text,
+		"number_literal": fw.Integer, "float_literal": fw.Real, "lambda_literal": fw.Callable,
+	},
+	types: map[string]string{
+		"String": fw.Text, "String?": fw.Text, "() -> String": fw.Callable,
+		"Double": fw.Real, "Float": fw.Real, "Int": fw.Integer, "Long": fw.Integer,
+	},
+	declares: func(s source, n *node, name string) (string, *node, bool) {
+		// A declaration is a name followed by an optional type.
+		named := func(d *node) (typ string, ok bool) {
+			parts := children(d)
+			for i, c := range parts {
+				if kind(c) == "identifier" {
+					if i+1 < len(parts) {
+						typ = s.text(parts[i+1])
+					}
+					return typ, kotlinUnwrapName(s.text(c)) == name
+				}
+			}
+			return "", false
+		}
+		switch kind(n) {
+		case "property_declaration":
+			parts := children(n)
+			for i, c := range parts {
+				if kind(c) != "variable_declaration" {
+					continue
+				}
+				typ, ok := named(c)
+				if ok && typ == "" && i+1 < len(parts) {
+					return "", parts[i+1], true
+				}
+				return typ, nil, ok
+			}
+		case "variable_declaration":
+			typ, ok := named(n)
+			return typ, nil, ok
+		case "function_value_parameters", "lambda_parameters", "class_parameters":
+			for _, c := range children(n) {
+				if typ, ok := named(c); ok {
+					return typ, nil, true
+				}
+			}
+		case "primary_constructor":
+			for _, c := range children(n) {
+				for _, p := range children(c) {
+					if typ, ok := named(p); ok && kind(p) == "class_parameter" {
+						return typ, nil, true
+					}
+				}
+			}
+		}
+		return "", nil, false
+	},
+}
+
+// kotlinInfixMatcher applies a matcher built by an infix function, such as a
+// value with a tolerance, in place of the expected value.
+func (b *builder) kotlinInfixMatcher(e fw.Entry, actual, matcher *node) (event, bool) {
+	for kind(matcher) == "parenthesized_expression" && matcher.NamedChildCount() == 1 {
+		matcher = matcher.NamedChild(0)
+	}
+	if kind(matcher) != "infix_expression" || matcher.NamedChildCount() != 3 {
+		return event{}, false
+	}
+	op := kotlinUnwrapName(b.text(matcher.NamedChild(1)))
+	if b.kotlinShadowed(matcher, "", op) {
+		return event{}, false
+	}
+	_, _, m, _, ok := b.kotlinImports.resolveCall(b.source, "", op)
+	if !ok || m.Effect != fw.Check {
+		return event{}, false
+	}
+	if e.Kind != "equal" {
+		return unmodeledCheck(b.source, e, []*node{actual, matcher}), true
+	}
+	return b.apply(m, []*node{actual, matcher.NamedChild(0), matcher.NamedChild(2)}), true
 }
 
 func (b *builder) kotlinLowerCall(u *unit, n *node, add func(event)) bool {
@@ -219,11 +252,14 @@ func (b *builder) kotlinLowerCall(u *unit, n *node, add func(event)) bool {
 			return false
 		}
 		_, _, entry, _, ok := b.kotlinImports.resolveCall(b.source, "", op)
-		if !ok {
+		if !ok || entry.Kind == "allclose" { // builds a matcher, asserts nothing
 			return false
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
-			check := b.apply(entry, []*node{left, right})
+			check, matched := b.kotlinInfixMatcher(entry, left, right)
+			if !matched {
+				check = b.apply(entry, []*node{left, right})
+			}
 			check.at = b.span(n)
 			check.expr = b.text(n)
 			add(check)
@@ -311,7 +347,14 @@ func (b *builder) kotlinLowerCallExpr(u *unit, n *node, add func(event)) bool {
 				if entry.Kind == "type" && len(typeArgs) > 0 && len(vals) == 1 {
 					vals = append(vals, typeArgs[0])
 				}
-				check := b.apply(entry, vals)
+				var check event
+				matched := false
+				if len(vals) == 2 {
+					check, matched = b.kotlinInfixMatcher(entry, vals[0], vals[1])
+				}
+				if !matched {
+					check = b.apply(entry, vals)
+				}
 				check.at = b.span(n)
 				check.expr = b.text(n)
 				add(check)
@@ -342,21 +385,11 @@ func (b *builder) kotlinLowerCallExpr(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		args, orderedOK := b.kotlinOrderArgs(entry, rawArgs, trailingLambda)
-		if !orderedOK {
-			add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), args: b.terms(rawArgs, 0)})
-			return true
-		}
-		if bind.MessageFirst {
-			need := javaRequiredArgs(entry)
-			if need > 0 && len(args) > need && kind(args[0]) == "string_literal" {
-				args = args[1:]
-			}
-		}
+		args := b.kotlinLabeledArgs(rawArgs, trailingLambda)
 		if entry.Kind == "type" && len(typeArgs) > 0 && len(args) >= 1 {
-			args = []*node{args[0], typeArgs[0]}
+			args = []callArg{args[0], {value: typeArgs[0]}}
 		}
-		check := b.apply(entry, args)
+		check := applyBound(b.source, bind, entry, args, b.span(n), add)
 		check.at = b.span(n)
 		check.expr = b.text(n)
 		add(check)
