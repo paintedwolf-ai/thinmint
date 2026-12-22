@@ -135,9 +135,9 @@ func (m *mapping) reads(r *rule, seen map[string]bool) bool {
 		seen["field "+r.Field] = true
 	}
 	for name := range r.Ignores {
-		seen[name], seen["field "+name] = true, true
+		seen["field "+name] = true
 	}
-	for _, k := range r.Child {
+	for _, k := range slices.Concat(sortedKeys(r.Ignores), r.Child) {
 		seen[k] = true
 		for _, x := range m.groups[k] {
 			seen[x] = true

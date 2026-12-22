@@ -1,0 +1,401 @@
+# PHP, tree-sitter-php v0.25.2, grammar `php`. php.md holds the reasons and the results.
+grammar: php
+# Words that the grammar reads as names: `isset(…)` and the like, the hooks of a
+# property, the constants whose value depends on where they stand, and the
+# variables that every function sees.
+reserved: [isset, empty, die, exit, eval, get, set, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
+# Words that only introduce a construct whose entry says what it is.
+keywords: [abstract, and, array, as, break, case, catch, class, clone, const, continue, declare, default, do, echo, else, elseif, enddeclare, endfor, endforeach, endif, endswitch, endwhile, enum, exit, extends, encoding, final, finally, float, fn, for, foreach, function, global, goto, if, implements, include, include_once, instanceof, insteadof, int, interface, match, namespace, new, object, or, print, private, protected, public, readonly, require, require_once, return, static, strict_types, string, switch, throw, ticks, trait, try, unset, use, while, xor, list, bool, self, parent, "null", "yield from", yield]
+groups:
+  literal: [boolean, encapsed_string, float, heredoc, integer, nowdoc, "null", string]
+  primary_expression: [anonymous_function, array_creation_expression, arrow_function, class_constant_access_expression, dynamic_variable_name, function_call_expression, literal, member_access_expression, member_call_expression, name, nullsafe_member_access_expression, nullsafe_member_call_expression, object_creation_expression, parenthesized_expression, print_intrinsic, qualified_name, relative_name, scoped_call_expression, scoped_property_access_expression, shell_command_expression, subscript_expression, throw_expression, update_expression, variable_name]
+  expression: [assignment_expression, augmented_assignment_expression, binary_expression, cast_expression, clone_expression, conditional_expression, error_suppression_expression, include_expression, include_once_expression, match_expression, primary_expression, reference_assignment_expression, require_expression, require_once_expression, unary_op_expression, yield_expression]
+  statement: [break_statement, class_declaration, compound_statement, const_declaration, continue_statement, declare_statement, do_statement, echo_statement, empty_statement, enum_declaration, exit_statement, expression_statement, for_statement, foreach_statement, function_definition, function_static_declaration, global_declaration, goto_statement, if_statement, interface_declaration, named_label_statement, namespace_definition, namespace_use_declaration, return_statement, switch_statement, trait_declaration, try_statement, unset_statement, while_statement]
+  type: [disjunctive_normal_form_type, intersection_type, named_type, optional_type, primitive_type, union_type]
+  _name: [name, qualified_name, relative_name]
+  _parameter: [property_promotion_parameter, simple_parameter, variadic_parameter]
+  _member: [const_declaration, enum_case, method_declaration, property_declaration]
+  # What `break` and `continue` may leave, and where they stop looking outward.
+  _breakable: [anonymous_function, do_statement, for_statement, foreach_statement, function_definition, method_declaration, switch_statement, while_statement]
+  # The links of a chain. A null before `?->` skips the rest of them.
+  _safe: [nullsafe_member_access_expression, nullsafe_member_call_expression]
+  _link: [member_access_expression, member_call_expression, _safe, scoped_call_expression, scoped_property_access_expression, subscript_expression]
+shared:
+  annotations: {in: [{field: attributes}, {child: [attribute_group]}, {child: [attribute]}]}
+  parameters: {in: [{field: parameters}, {child: [_parameter]}]}
+  arguments: {in: [{field: arguments}, {child: [argument]}]}
+  loose_arguments: {in: [{child: [arguments]}, {child: [argument]}]}
+  body: {any: [{field: body, as: block}, {is: block}]}
+  statements: {is: block, parts: {items: {child: [statement]}}}
+  private: {in: [{child: [visibility_modifier]}, {child: ["'private'"]}]}
+  # A member's name has no `$`. `$a->$b` and `$a->{b()}` get it from a value.
+  member_name:
+    every: {field: name}
+    cases:
+    - {when: [{of: {item: true}, kind: [name]}], item: true}
+    - {is: opaque, set: {reason: a value names the member}, parts: {inside: {item: true}}}
+  bases: {every: {in: [{child: [base_clause, class_interface_clause]}, {child: [_name]}]}, is: type, parts: {name: {item: true}}}
+  # A trait's members come before the inherited ones.
+  traits: {every: {in: [{field: body}, {child: [use_declaration]}, {child: [_name]}]}, is: type, parts: {name: {item: true}}}
+  members: {in: [{field: body}, {all: [{child: [_member]}, {in: [{child: [use_declaration]}, {child: [use_list]}]}]}]}
+kinds:
+  program:
+    is: module
+    set: {name: {from: {in: [{child: [namespace_definition], where: [{lacks: {field: body}}]}, {field: name}]}}}
+    parts: {items: {child: [statement]}}
+    ignores: {text: it is printed and no code, php_tag: only opens the code}
+  text: {transparent: none}
+  text_interpolation: {transparent: none}
+  php_tag: {transparent: none}
+  php_end_tag: {transparent: none}
+  comment: {transparent: none}
+  sentinel_error: {opaque: the scanner never makes it}
+
+  # Names of other files
+  namespace_definition:
+    cases:
+    - {when: [{has: {field: body}}], is: class, set: {form: namespace, name: {from: {field: name}}}, parts: {members: {in: [{field: body}, {child: [statement]}]}}}
+    - {transparent: none}
+  namespace_name: {fold: {child: [name]}, is: member}
+  namespace_use_declaration:
+    cases:
+    - {when: [{has: {field: body}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}]}}, ignores: {type: a function and a class may share a name}}
+    - {child: [namespace_use_clause], ignores: {type: a function and a class may share a name}}
+  namespace_use_group: {opaque: the declaration reads it}
+  namespace_use_clause:
+    cases:
+    # In `use A\{B, C\D as E};` a longer name continues the path.
+    - when: [{parent: [namespace_use_group]}, {has: {child: [qualified_name]}}]
+      is: entry
+      parts: {value: {is: import, set: {form: whole}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [qualified_name]}}}}, names: {every: {field: alias}, is: entry, parts: {value: {item: true}}}}}}
+      ignores: {type: a function and a class may share a name}
+    - {when: [{parent: [namespace_use_group]}, {has: {field: alias}}], is: entry, parts: {key: {child: [name]}, value: {field: alias}}, ignores: {type: a function and a class may share a name}}
+    - {when: [{parent: [namespace_use_group]}], is: entry, parts: {value: {child: [name]}}, ignores: {type: a function and a class may share a name}}
+    - {is: import, set: {form: whole}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [name, qualified_name]}}}}, names: {every: {field: alias}, is: entry, parts: {value: {item: true}}}}, ignores: {type: a function and a class may share a name}}
+
+  # Statements
+  expression_statement: {child: [expression]}
+  compound_statement: {use: statements}
+  colon_block: {use: statements}
+  empty_statement: {transparent: none}
+  echo_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: echo, space: keyword}}, arguments: {child: [expression, sequence_expression], as: argument}}}
+  exit_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: exit, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  unset_statement: {is: binding, set: {removes: true}, parts: {targets: {child: [expression]}}}
+  global_declaration: {is: binding, set: {scope: module}, parts: {targets: {child: [variable_name, dynamic_variable_name]}}}
+  function_static_declaration: {child: [static_variable_declaration]}
+  # It keeps its value from one call to the next.
+  static_variable_declaration: {is: binding, set: {declares: true, scope: function}, parts: {targets: {field: name}, values: {is: opaque, set: {reason: the first call sets it and later calls keep it}, parts: {inside: {field: value}}}}}
+  declare_statement:
+    cases:
+    - {when: [{has: {child: [statement]}}], is: block, parts: {items: {child: [statement]}}, ignores: {declare_directive: how PHP compiles the file}}
+    - {transparent: none}
+  declare_directive: {transparent: none}
+  goto_statement: {opaque: goes on elsewhere in the function, jumps: true}
+  named_label_statement: {opaque: a goto can arrive here}
+  return_statement: {is: exit, set: {form: return}, parts: {value: {child: [expression]}}}
+  break_statement:
+    cases:
+    - {when: [{has: {child: [expression]}}], opaque: leaves several loops, jumps: true}
+    - {is: exit, set: {form: break}}
+  continue_statement:
+    cases:
+    - {when: [{has: {child: [expression]}}], opaque: leaves several loops, jumps: true}
+    # `switch` counts as a loop, so there it ends the switch.
+    - {when: [{nearest: {of: [_breakable], is: [switch_statement]}}], is: exit, set: {form: break}}
+    - {is: exit, set: {form: continue}}
+  if_statement: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: body, as: block}}}, {field: alternative}]}}}
+  else_if_clause: {is: arm, parts: {test: {field: condition}, body: {field: body, as: block}}}
+  else_clause: {is: arm, parts: {body: {field: body, as: block}}}
+  switch_statement: {is: branch, set: {breakable: true}, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [case_statement, default_statement]}]}}}
+  switch_block: {opaque: the statement reads its cases}
+  case_statement: {is: arm, set: {falls: true}, parts: {patterns: {is: pattern, set: {form: value, op: loose_eq}, parts: {value: {field: value}}}, body: {use: statements}}}
+  default_statement: {is: arm, set: {falls: true}, parts: {body: {use: statements}}}
+  while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {use: body}}}
+  do_statement: {is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {use: body}}}
+  for_statement: {is: loop, set: {form: while, tests: before}, parts: {init: {field: initialize}, test: {field: condition}, body: {use: body}, step: {field: update}}}
+  sequence_expression: {transparent: true}
+  foreach_statement: {is: loop, set: {form: each}, parts: {target: {child: [expression, by_ref, list_literal, pair], after: "'as'"}, over: {child: [expression], before: "'as'"}, body: {use: body}}}
+  pair: {is: entry, set: {by: {from: {in: [{child: [by_ref]}, {child: ["'&'"]}]}, values: {"&": reference}}}, parts: {key: {child: [expression], before: "'=>'"}, value: {any: [{in: [{child: [by_ref]}, {child: [expression]}]}, {child: [expression, list_literal], after: "'=>'"}]}}}
+  try_statement: {is: try, parts: {body: {field: body}, handlers: {child: [catch_clause]}, finally: {child: [finally_clause]}}}
+  catch_clause: {is: handler, parts: {types: {in: [{field: type}, {child: [named_type]}]}, target: {field: name}, body: {field: body}}}
+  type_list: {opaque: a handler reads its types}
+  finally_clause: {field: body}
+
+  # Declarations
+  const_declaration:
+    cases:
+    - when: [{parent: [declaration_list, enum_declaration_list]}]
+      every: {child: [const_element]}
+      is: field
+      set: {name: {from: {in: [{item: true}, {child: [name], before: "'='"}]}}, static: true, const: true, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, type: {field: type}, value: {in: [{item: true}, {child: [expression], after: "'='"}]}}
+      ignores: {abstract_modifier: no value depends on it, final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: no value depends on it, var_modifier: no value depends on it, visibility_modifier: only private is kept}
+    - every: {child: [const_element]}
+      is: binding
+      set: {declares: true, constant: true}
+      parts: {type: {field: type}, targets: {in: [{item: true}, {child: [name], before: "'='"}]}, values: {in: [{item: true}, {child: [expression], after: "'='"}]}}
+      ignores: {attributes: about the name and no value, abstract_modifier: not allowed here, final_modifier: not allowed here, readonly_modifier: not allowed here, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
+  const_element: {opaque: the declaration reads it}
+  function_definition: {is: function, set: {name: {from: {field: name}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {reference_modifier: the caller must ask for the reference too}}
+  method_declaration:
+    cases:
+    - {when: [{has: {field: name}}], escape: php_doc_tag}
+    - is: function
+      set: {name: {from: {field: name}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}
+      ignores: {final_modifier: no value depends on it, readonly_modifier: not allowed here, reference_modifier: the caller must ask for the reference too, var_modifier: not allowed here, visibility_modifier: only private is kept}
+  formal_parameters: {opaque: a function reads its parameters}
+  simple_parameter: {is: parameter, set: {label: {from: {in: [{field: name}, {child: [name]}]}}, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}, default: {field: default_value}}}
+  variadic_parameter: {is: parameter, set: {variadic: list, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}}}
+  property_promotion_parameter:
+    cases:
+    - {when: [{has: {child: [property_hook_list]}}], opaque: reading or writing the property runs code}
+    - is: parameter
+      set: {label: {from: {any: [{in: [{field: name}, {child: [name]}]}, {in: [{field: name}, {child: [variable_name]}, {child: [name]}]}]}}, member: true, by: {from: {in: [{field: name}, {child: ["'&'"]}]}, values: {"&": reference}}}
+      parts: {annotations: {use: annotations}, target: {any: [{in: [{field: name}, {child: [variable_name]}]}, {field: name}]}, type: {field: type}, default: {field: default_value}}
+      ignores: {visibility: the flag member says it, readonly: no value depends on it}
+  class_declaration:
+    cases:
+    - {when: [{has: {field: name}}], escape: php_doc_tag}
+    - is: class
+      set: {form: class, name: {from: {field: name}}, abstract: {has: {child: [abstract_modifier]}}}
+      parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}
+      ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
+  interface_declaration: {is: class, set: {form: interface, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
+  trait_declaration: {is: class, set: {form: class, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
+  enum_declaration: {is: class, set: {form: enum, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
+  enum_case: {is: field, set: {name: {from: {field: name}}, static: true, const: true}, parts: {annotations: {use: annotations}, value: {is: call, set: {form: construct}, parts: {arguments: {field: value, as: argument}}}}}
+  # The base of a class without a name is the call that makes its only object.
+  anonymous_class:
+    is: class
+    set: {form: object}
+    parts:
+      annotations: {use: annotations}
+      bases:
+        all:
+        - {use: traits}
+        - {is: call, set: {form: construct}, parts: {callee: {every: {in: [{child: [base_clause]}, {child: [_name]}]}, is: type, parts: {name: {item: true}}}, arguments: {use: loose_arguments}}}
+        - {every: {in: [{child: [class_interface_clause]}, {child: [_name]}]}, is: type, parts: {name: {item: true}}}
+      members: {use: members}
+    ignores: {abstract_modifier: not allowed here, final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
+  base_clause: {opaque: a class reads its bases}
+  class_interface_clause: {opaque: a class reads its bases}
+  declaration_list: {opaque: a class reads its members}
+  enum_declaration_list: {opaque: a class reads its members}
+  use_declaration: {opaque: a class reads its traits}
+  use_list: {opaque: picks or renames methods of traits}
+  use_as_clause: {opaque: renames a method of a trait}
+  use_instead_of_clause: {opaque: picks a method of a trait}
+  property_declaration:
+    every: {child: [property_element]}
+    is: field
+    set: {name: {from: {in: [{item: true}, {field: name}, {child: [name]}]}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}}
+    parts:
+      annotations: {use: annotations}
+      type: {field: type}
+      value: {in: [{item: true}, {field: default_value}]}
+      getter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [get]}]}]}
+      setter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [set]}]}]}
+    ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, var_modifier: no value depends on it, visibility_modifier: only private is kept}
+  property_element: {opaque: the declaration reads it}
+  property_hook_list: {opaque: the property reads its hooks}
+  property_hook: {is: function, set: {name: {from: {child: [name]}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, body: {field: body, as: block}}, ignores: {final: no value depends on it, reference_modifier: the caller must ask for the reference too}}
+  attribute_list: {opaque: the declaration reads it}
+  attribute_group: {opaque: the declaration reads it}
+  attribute:
+    cases:
+    - {when: [{has: {field: parameters}}], is: annotation, parts: {value: {is: call, set: {form: construct}, parts: {callee: {child: [_name]}, arguments: {in: [{field: parameters}, {child: [argument]}]}}}}}
+    - {is: annotation, parts: {value: {child: [_name]}}}
+  abstract_modifier: {transparent: none}
+  final_modifier: {transparent: none}
+  readonly_modifier: {transparent: none}
+  static_modifier: {transparent: none}
+  var_modifier: {transparent: none}
+  reference_modifier: {transparent: none}
+  visibility_modifier: {transparent: none}
+  operation: {transparent: none}
+
+  # Types
+  named_type: {is: type, parts: {name: {child: [_name]}}}
+  primitive_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  bottom_type: {is: type, parts: {name: {is: name, set: {text: never}}}}
+  optional_type: {child: [named_type, primitive_type], set: {nullable: true}}
+  union_type: {is: type, set: {form: union}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
+  intersection_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
+  disjunctive_normal_form_type: {is: type, set: {form: union}, parts: {arguments: {child: [intersection_type, named_type, optional_type, primitive_type]}}}
+  cast_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, binary: string, bool: bool, boolean: bool, double: float, float: float, int: int, integer: int, object: object, real: float, string: string, unset: "null"}}}}}}
+
+  # Functions as values. `static` keeps `$this` out of them.
+  anonymous_function: {is: lambda, set: {returns: self, value: explicit, static: {has: {field: static_modifier}}}, parts: {captures: {in: [{child: [anonymous_function_use_clause]}, {child: [by_ref, variable_name]}], as: entry}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {attributes: about the function and no value, reference_modifier: the caller must ask for the reference too}}
+  anonymous_function_use_clause: {opaque: a function reads what it captures}
+  arrow_function: {is: lambda, set: {returns: self, value: last, others: copy, static: {has: {field: static_modifier}}}, parts: {parameters: {use: parameters}, result: {field: return_type}, body: {field: body, as: block}}, ignores: {attributes: about the function and no value, reference_modifier: the caller must ask for the reference too}}
+
+  # Bindings. `scope.assignment` says that an assignment creates the name.
+  assignment_expression:
+    cases:
+    # `$a[] = x` puts x at the end of the array.
+    - {when: [{of: {field: left}, kind: [subscript_expression]}, {of: {in: [{field: left}, {child: [expression]}]}, count: 1}], is: binding, parts: {targets: {in: [{field: left}, {child: [expression]}]}, values: {is: collection, set: {form: list}, parts: {entries: {all: [{is: entry, set: {spread: list}, parts: {value: {in: [{field: left}, {child: [expression]}]}}}, {field: right, as: entry}]}}}}}
+    - {is: binding, parts: {targets: {field: left}, values: {field: right}}}
+  reference_assignment_expression:
+    cases:
+    - {when: [{of: {field: left}, kind: [subscript_expression]}, {of: {in: [{field: left}, {child: [expression]}]}, count: 1}], is: binding, parts: {targets: {in: [{field: left}, {child: [expression]}]}, values: {is: collection, set: {form: list}, parts: {entries: {all: [{is: entry, set: {spread: list}, parts: {value: {in: [{field: left}, {child: [expression]}]}}}, {is: entry, set: {by: reference}, parts: {value: {field: right}}}]}}}}}
+    - {is: binding, parts: {targets: {field: left}, values: {is: operator, set: {ops: address}, parts: {operands: {field: right}}}}}
+  augmented_assignment_expression: {is: binding, set: {op: {from: {field: operator}, values: {"**=": pow, "*=": mul, "/=": div, "%=": mod, "+=": add, "-=": sub, ".=": concat, "<<=": shl, ">>=": shr, "&=": bit_and, "^=": bit_xor, "|=": bit_or, "??=": coalesce}}}, parts: {targets: {field: left}, values: {field: right}}}
+  update_expression:
+    cases:
+    - {when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}], is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, value: "1"}}}}
+    - {is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: before}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, value: "1"}}}}
+  list_literal:
+    cases:
+    - when: [{has: {child: ["'=>'"]}}]
+      is: pattern
+      set: {form: record}
+      parts:
+        parts:
+          every: {split: "','"}
+          is: entry
+          set: {by: {from: {in: [{item: true}, {child: [by_ref]}, {child: ["'&'"]}]}, values: {"&": reference}}}
+          parts: {key: {in: [{item: true}, {child: [expression], before: "'=>'"}]}, value: {any: [{in: [{item: true}, {child: [by_ref]}, {child: [expression]}]}, {in: [{item: true}, {child: [expression, list_literal], after: "'=>'"}]}]}}
+    - {is: pattern, set: {form: list}, parts: {parts: {every: {split: "','", holes: true}, cases: [{when: [{has: {child: [by_ref]}}], in: [{item: true}, {child: [by_ref]}]}, {in: [{item: true}, {child: [expression, list_literal]}]}]}}}
+  by_ref: {is: entry, set: {by: reference}, parts: {value: {child: [expression]}}, ignores: {"'&'": the attribute says it}}
+
+  # Expressions
+  parenthesized_expression:
+    cases:
+    # In `($a?->b)->c` a null $a still reaches `->c`.
+    - {when: [{parent: [_link]}, {of: {child: [expression]}, kind: [_safe]}], child: [expression], set: {closed: true}}
+    - {transparent: true}
+  name:
+    cases:
+    - {when: [{has: {child: [expression]}}], opaque: a value names the constant}
+    - {when: [{of: {self: true}, word: [__CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__]}], is: name, set: {text: {from: {self: true}}, space: keyword}}
+    - {is: name, set: {text: {from: {self: true}}}}
+  # A full name such as `\A\B` is the identity itself. A shorter one starts at an
+  # import or in the namespace of the file.
+  qualified_name:
+    cases:
+    - {when: [{has: {in: [{self: true, before: namespace_name}, {field: prefix}]}}], is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it, namespace_name: the text has it}}
+    - {is: member, parts: {object: {field: prefix}, name: {child: [name]}}}
+  # So is `namespace\A`, which starts at the namespace of the file.
+  relative_name: {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it}}
+  relative_scope: {is: name, set: {text: {from: {self: true}}}}
+  variable_name:
+    cases:
+    - {when: [{of: {self: true}, word: [$GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]}], is: name, set: {text: {from: {self: true}}, space: global}, ignores: {name: the text has it}}
+    - {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it}}
+  dynamic_variable_name: {opaque: a value names the variable}
+  member_access_expression: {is: member, parts: {object: {field: object}, name: {use: member_name}}}
+  nullsafe_member_access_expression: {is: member, set: {optional: true}, parts: {object: {field: object}, name: {use: member_name}}}
+  scoped_property_access_expression: {is: member, set: {static: true}, parts: {object: {field: scope}, name: {every: {field: name}, cases: [{when: [{of: {item: true}, kind: [variable_name]}], in: [{item: true}, {child: [name]}]}, {is: opaque, set: {reason: a value names the member}, parts: {inside: {item: true}}}]}}}
+  class_constant_access_expression: {is: member, set: {static: true}, parts: {object: {child: [expression, relative_scope], at: 1}, name: {child: [expression], after: "'::'"}}}
+  subscript_expression:
+    cases:
+    # In a string `$a[key]` has a text for its key.
+    - {when: [{parent: [encapsed_string, heredoc_body, shell_command_expression]}, {of: {child: [expression], at: 2}, kind: [name]}], is: index, parts: {object: {child: [expression], at: 1}, keys: {is: literal, set: {form: text, value: {from: {child: [expression], at: 2}}}}}}
+    - {is: index, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
+  function_call_expression:
+    cases:
+    - {when: [{of: {field: function}, kind: [name]}, {of: {field: function}, word: [isset, empty, die, exit, eval]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: {from: {field: function}}, space: keyword}}, arguments: {use: arguments}}}
+    - {when: [{has: {in: [{field: arguments}, {child: [argument]}, {child: [argument_placeholder]}]}}], opaque: gives some arguments now and the others later}
+    # `f(...)` makes a function that passes on what it is given.
+    - {when: [{has: {in: [{field: arguments}, {child: [variadic_placeholder]}]}}], is: lambda, set: {returns: self, value: last}, parts: {parameters: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}, body: {is: block, parts: {items: {is: call, set: {form: plain}, parts: {callee: {field: function}, arguments: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}}}}}}, ignores: {arguments: the parameter stands for them}}
+    - {is: call, set: {form: plain}, parts: {callee: {field: function}, arguments: {use: arguments}}}
+  member_call_expression:
+    cases:
+    - {when: [{has: {in: [{field: arguments}, {child: [argument]}, {child: [argument_placeholder]}]}}], opaque: gives some arguments now and the others later}
+    # `f(...)` makes a function that passes on what it is given.
+    - {when: [{has: {in: [{field: arguments}, {child: [variadic_placeholder]}]}}], is: lambda, set: {returns: self, value: last}, parts: {parameters: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}, body: {is: block, parts: {items: {is: call, set: {form: plain}, parts: {callee: {is: member, parts: {object: {field: object}, name: {use: member_name}}}, arguments: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}}}}}}, ignores: {arguments: the parameter stands for them}}
+    - {is: call, set: {form: plain}, parts: {callee: {is: member, parts: {object: {field: object}, name: {use: member_name}}}, arguments: {use: arguments}}}
+  nullsafe_member_call_expression:
+    cases:
+    - {when: [{has: {in: [{field: arguments}, {child: [argument]}, {child: [argument_placeholder]}]}}], opaque: gives some arguments now and the others later}
+    # `f(...)` makes a function that passes on what it is given.
+    - {when: [{has: {in: [{field: arguments}, {child: [variadic_placeholder]}]}}], is: lambda, set: {returns: self, value: last}, parts: {parameters: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}, body: {is: block, parts: {items: {is: call, set: {form: plain}, parts: {callee: {is: member, set: {optional: true}, parts: {object: {field: object}, name: {use: member_name}}}, arguments: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}}}}}}, ignores: {arguments: the parameter stands for them}}
+    - {is: call, set: {form: plain}, parts: {callee: {is: member, set: {optional: true}, parts: {object: {field: object}, name: {use: member_name}}}, arguments: {use: arguments}}}
+  scoped_call_expression:
+    cases:
+    - {when: [{has: {in: [{field: arguments}, {child: [argument]}, {child: [argument_placeholder]}]}}], opaque: gives some arguments now and the others later}
+    # `f(...)` makes a function that passes on what it is given.
+    - {when: [{has: {in: [{field: arguments}, {child: [variadic_placeholder]}]}}], is: lambda, set: {returns: self, value: last}, parts: {parameters: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}, body: {is: block, parts: {items: {is: call, set: {form: plain}, parts: {callee: {is: member, set: {static: true}, parts: {object: {field: scope}, name: {use: member_name}}}, arguments: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}}}}}}, ignores: {arguments: the parameter stands for them}}
+    - {is: call, set: {form: plain}, parts: {callee: {is: member, set: {static: true}, parts: {object: {field: scope}, name: {use: member_name}}}, arguments: {use: arguments}}}
+  arguments: {opaque: a call reads its arguments}
+  argument:
+    cases:
+    - {when: [{has: {child: [variadic_unpacking]}}], is: argument, set: {spread: list}, parts: {value: {in: [{child: [variadic_unpacking]}, {child: [expression]}]}}, ignores: {reference_modifier: no longer allowed}}
+    - {is: argument, set: {label: {from: {field: name}}}, parts: {value: {child: [expression, argument_placeholder]}}, ignores: {reference_modifier: no longer allowed}}
+  argument_placeholder: {opaque: an argument that is given later}
+  variadic_placeholder: {opaque: arguments that are given later}
+  variadic_unpacking: {is: entry, set: {spread: list}, parts: {value: {child: [expression]}}, ignores: {"'...'": the attribute says it}}
+  object_creation_expression:
+    cases:
+    - {when: [{has: {child: [anonymous_class]}}], child: [anonymous_class]}
+    - {when: [{has: {child: [_name]}}], is: call, set: {form: construct}, parts: {callee: {is: type, parts: {name: {child: [_name]}}}, arguments: {use: loose_arguments}}}
+    # `new $a` takes the class from a value.
+    - {is: call, set: {form: construct}, parts: {callee: {child: [expression]}, arguments: {use: loose_arguments}}}
+  array_creation_expression:
+    cases:
+    - {when: [{has: {in: [{child: [array_element_initializer]}, {child: ["'=>'"]}]}}], is: collection, set: {form: map}, parts: {entries: {child: [array_element_initializer]}}}
+    - {is: collection, set: {form: list}, parts: {entries: {child: [array_element_initializer]}}}
+  array_element_initializer:
+    cases:
+    - {when: [{has: {child: ["'=>'"]}}], is: entry, set: {by: {from: {in: [{child: [by_ref]}, {child: ["'&'"]}]}, values: {"&": reference}}}, parts: {key: {child: [expression], before: "'=>'"}, value: {any: [{in: [{child: [by_ref]}, {child: [expression]}]}, {child: [expression], after: "'=>'"}]}}}
+    - {child: [by_ref, expression, variadic_unpacking], as: entry}
+  conditional_expression:
+    cases:
+    # `a ?: b` gives a if it is true, as `or` does in Python.
+    - {when: [{lacks: {field: body}}], is: operator, set: {ops: or}, parts: {operands: {all: [{field: condition}, {field: alternative}]}}}
+    - {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: body, as: block}}}, {is: arm, parts: {body: {field: alternative, as: block}}}]}}}
+  match_expression: {is: branch, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [match_conditional_expression, match_default_expression]}]}}}
+  match_block: {opaque: the expression reads its arms}
+  match_conditional_expression: {is: arm, parts: {patterns: {every: {in: [{field: conditional_expressions}, {child: [expression]}]}, is: pattern, set: {form: value, op: same}, parts: {value: {item: true}}}, body: {field: return_expression, as: block}}}
+  match_condition_list: {opaque: an arm reads its conditions}
+  match_default_expression: {is: arm, parts: {body: {field: return_expression, as: block}}}
+  throw_expression: {is: exit, set: {form: throw}, parts: {value: {child: [expression]}}}
+  yield_expression:
+    cases:
+    # `yield $a or $b` is `(yield $a) or $b`, but the grammar takes all of it.
+    - {when: [{of: {any: [{in: [{child: [array_element_initializer]}, {child: [binary_expression], after: "'=>'"}, {field: operator}]}, {in: [{child: [array_element_initializer]}, {child: [binary_expression]}, {field: operator}]}, {in: [{child: [binary_expression]}, {field: operator}]}]}, kind: ["'and'", "'or'", "'xor'"]}], opaque: the grammar gives it too much}
+    - {when: [{has: {child: ["'yield from'"]}}], is: yield, set: {form: each}, parts: {value: {child: [expression]}}}
+    # `yield $k => $v` gives a pair.
+    - {when: [{has: {in: [{child: [array_element_initializer]}, {child: ["'=>'"]}]}}], is: yield, set: {form: one}, parts: {value: {child: [array_element_initializer]}}}
+    - {is: yield, set: {form: one}, parts: {value: {in: [{child: [array_element_initializer]}, {child: [expression, by_ref]}]}}}
+  binary_expression:
+    cases:
+    - {when: [{of: {field: operator}, kind: ["'instanceof'"]}, {of: {field: right}, kind: [_name]}], is: conversion, set: {form: test}, parts: {value: {field: left}, type: {is: type, parts: {name: {field: right}}}}}
+    - {when: [{of: {field: operator}, kind: ["'instanceof'"]}], opaque: a value names the class}
+    # `a xor b` compares the truth of both.
+    - {when: [{of: {field: operator}, kind: ["'xor'"]}], is: operator, set: {ops: not_same}, parts: {operands: {every: {all: [{field: left}, {field: right}]}, is: operator, set: {ops: not}, parts: {operands: {item: true}}}}}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"!=": loose_ne, "!==": not_same, "%": mod, "&": bit_and, "&&": and, "*": mul, "**": pow, "+": add, "-": sub, ".": concat, "/": div, "<": lt, "<<": shl, "<=": le, "<=>": compare, "<>": loose_ne, "==": loose_eq, "===": same, ">": gt, ">=": ge, ">>": shr, "??": coalesce, "^": bit_xor, and: and, or: or, "|": bit_or, "|>": pipe, "||": or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  unary_op_expression: {is: operator, set: {ops: {from: {any: [{field: operator}, {child: ["'-'"]}]}, values: {"!": not, "+": pos, "-": neg, "~": bit_not}}}, parts: {operands: {any: [{field: argument}, {child: [integer]}]}}}
+  cast_expression: {is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
+  # `@a` hides the warnings of a and gives its value.
+  error_suppression_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "@", space: keyword}}, arguments: {child: [expression], as: argument}}}
+  clone_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: clone, space: keyword}}, arguments: {any: [{use: arguments}, {child: [expression], as: argument}]}}}
+  print_intrinsic:
+    cases:
+    # As with `yield`, `print $a and $b` is `(print $a) and $b`.
+    - {when: [{of: {in: [{child: [binary_expression]}, {field: operator}]}, kind: ["'and'", "'or'", "'xor'"]}], opaque: the grammar gives it too much}
+    - {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: print, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  include_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: include, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  include_once_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: include_once, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  require_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: require, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  require_once_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: require_once, space: keyword}}, arguments: {child: [expression], as: argument}}}
+
+  # Literals
+  integer: {decode: php_number}
+  float: {decode: php_number}
+  boolean: {is: literal, set: {form: bool, value: {from: {self: true}, values: {"true": "true", "True": "true", "TRUE": "true", "false": "false", "False": "false", "FALSE": "false"}}}}
+  "null": {is: literal, set: {form: "null"}}
+  string: {decode: php_string}
+  encapsed_string: {decode: php_string}
+  heredoc: {decode: php_heredoc}
+  nowdoc: {decode: php_heredoc}
+  # Backquotes run a program and give what it prints.
+  shell_command_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`", space: keyword}}, arguments: {is: argument, parts: {value: {self: true, decode: php_string}}}}}
+  string_content: {transparent: none}
+  escape_sequence: {transparent: none}
+  heredoc_body: {opaque: the string reads it}
+  heredoc_start: {transparent: none}
+  heredoc_end: {transparent: none}
+  nowdoc_body: {opaque: the string reads it}
+  nowdoc_string: {transparent: none}

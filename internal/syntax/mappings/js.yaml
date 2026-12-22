@@ -1,0 +1,85 @@
+# JavaScript with JSX. It restates what this version of the grammar writes otherwise.
+grammar: javascript
+like: tsx
+groups:
+  declaration:
+    - class_declaration
+    - function_declaration
+    - generator_function_declaration
+    - lexical_declaration
+    - using_declaration
+    - variable_declaration
+shared:
+  heritage:
+    every: {in: [{child: [class_heritage]}, {child: [expression]}]}
+    cases:
+      - {when: [{of: {item: true}, kind: [call_expression]}], item: true}
+      - {is: type, set: {form: named}, parts: {name: {item: true}}}
+kinds:
+  using_declaration:
+    is: resource
+    set: {async: {has: {field: kind, where: [{kind: ["'await'"]}]}}}
+    parts:
+      items:
+        every: {child: [variable_declarator]}
+        is: binding
+        set: {declares: true, scope: block, constant: true}
+        parts: {values: {in: [{item: true}, {field: value}]}, targets: {in: [{item: true}, {field: name}]}}
+      body: {any: [{following: [any], as: block}, {is: block}]}
+  formal_parameters:
+    every: {child: [pattern, assignment_pattern]}
+    cases:
+      - {when: [{of: {item: true}, kind: [rest_pattern]}], is: parameter, set: {variadic: list}, parts: {target: {in: [{item: true}, {child: [pattern]}]}}}
+      - {when: [{of: {item: true}, kind: [assignment_pattern]}], is: parameter, parts: {target: {in: [{item: true}, {field: left}]}, default: {in: [{item: true}, {field: right}]}}}
+      - {is: parameter, parts: {target: {item: true}}}
+  class_declaration:
+    is: class
+    set: {form: class, name: {from: {field: name}}}
+    parts: {annotations: {use: decorators}, bases: {use: heritage}, members: {field: body}}
+  class:
+    is: class
+    set: {form: class, name: {from: {field: name}}}
+    parts: {annotations: {field: decorator}, bases: {use: heritage}, members: {field: body}}
+  field_definition:
+    cases:
+      - {when: [{of: {field: property}, kind: [computed_property_name]}], opaque: a member whose name is computed}
+      - is: field
+        set: {name: {from: {field: property}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {field: property, where: [{kind: [private_property_identifier]}]}}}
+        parts: {annotations: {field: decorator}, value: {field: value}}
+  method_definition:
+    cases:
+      - {when: [{parent: [object]}, {has: {child: ["'get'"]}}], is: entry, parts: {key: {use: key}, value: {is: field, parts: {getter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
+      - {when: [{parent: [object]}, {has: {child: ["'set'"]}}], is: entry, parts: {key: {use: key}, value: {is: field, parts: {setter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
+      - when: [{parent: [object]}]
+        is: entry
+        parts:
+          key: {use: key}
+          value: {is: function, set: {async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}, parts: {parameters: {field: parameters}, body: {field: body}}}
+      - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
+      - when: [{has: {child: ["'get'", "'static get'"]}}]
+        is: field
+        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'", "'static get'"]}}, private: {has: {field: name, where: [{kind: [private_property_identifier]}]}}}
+        parts: {annotations: {field: decorator}, getter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}
+      - when: [{has: {child: ["'set'"]}}]
+        is: field
+        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {field: name, where: [{kind: [private_property_identifier]}]}}}
+        parts: {annotations: {field: decorator}, setter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}
+      - is: function
+        set: {name: {from: {field: name}, decode: js_name}, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}, static: {has: {child: ["'static'"]}}, private: {has: {field: name, where: [{kind: [private_property_identifier]}]}}}
+        parts: {annotations: {field: decorator}, parameters: {field: parameters}, body: {field: body}}
+  for_in_statement:
+    cases:
+      - {when: [{has: {field: kind, where: [{kind: ["'using'"]}]}}], opaque: each item is released at the end of its turn}
+      - when: [{has: {field: kind, where: [{kind: ["'var'"]}]}}]
+        is: loop
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
+        parts: {over: {field: right}, target: {is: binding, set: {declares: true, scope: function}, parts: {targets: {field: left}}}, body: {field: body, as: block}}
+        ignores: {kind: the case is chosen by it, value: an old form that gives the name a value before the loop}
+      - when: [{has: {field: kind}}]
+        is: loop
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
+        parts: {over: {field: right}, target: {field: left}, body: {field: body, as: block}}
+        ignores: {kind: the case is chosen by it, value: an old form that gives the name a value before the loop}
+      - is: loop
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
+        parts: {over: {field: right}, target: {is: binding, parts: {targets: {field: left}}}, body: {field: body, as: block}}
