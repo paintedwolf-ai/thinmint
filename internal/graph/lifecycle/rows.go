@@ -134,11 +134,14 @@ func (e *engine) loopRows(loop syntax.Node) ([]Row, bool) {
 // eachOf splits a call that runs a function for each element of its receiver.
 func eachOf(call syntax.Node) (over, target syntax.Node) {
 	over = call.One(syntax.PartCallee).One(syntax.PartObject)
-	callbacks := positional(call)
+	callbacks := call.All(syntax.PartArguments)
 	if block := call.One(syntax.PartBlock); block.Valid() {
 		callbacks = append(callbacks, block)
 	}
 	for _, n := range callbacks {
+		if n.Kind() == syntax.Argument {
+			n = n.One(syntax.PartValue)
+		}
 		if params := callableOf(n).parameters(); len(params) == 1 {
 			target = params[0]
 		}
@@ -157,7 +160,7 @@ func (e *engine) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 		if len(from.At) == 1 && from.At[0].From == "rest" {
 			return e.restRows(r, params)
 		}
-		if at := firstSource(r.at, from.At); at.Valid() {
+		if at, _ := e.first(r.at, from.At); at.Valid() {
 			if items, ok := e.elements(at); ok {
 				return e.eachRow(items, r, params)
 			}
@@ -172,10 +175,10 @@ func (e *engine) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 
 // restRows reads a call whose arguments are one row, or one row each.
 func (e *engine) restRows(r role, params []syntax.Node) ([]Row, bool) {
-	if spreads(r.at) {
+	args, ok := e.rest(r.at, r.row.Rows.At[0])
+	if !ok {
 		return nil, false
 	}
-	args := source(r.at, r.row.Rows.At[0])
 	if r.row.Rows.Reach == "value" {
 		return e.eachRow(args, r, params)
 	}
@@ -216,7 +219,7 @@ func (e *engine) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, true
 	}
-	at := firstSource(r.at, r.row.Rows.Names)
+	at, _ := e.first(r.at, r.row.Rows.Names)
 	if !at.Valid() {
 		return nil, false
 	}
@@ -258,7 +261,7 @@ func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
 
 // textRows cuts a table written as text into cells.
 func (e *engine) textRows(r role, params []syntax.Node) ([]Row, bool) {
-	at := firstSource(r.at, r.row.Rows.At)
+	at, _ := e.first(r.at, r.row.Rows.At)
 	if !at.Valid() || r.row.Rows.Separator == "" {
 		return nil, false
 	}

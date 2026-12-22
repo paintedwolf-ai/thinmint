@@ -5,97 +5,41 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// source returns what a call holds at a place, or nothing.
-func source(call syntax.Node, s frameworks.Source) []syntax.Node {
-	if call.Kind() != syntax.Call || s.Member != "" {
-		return nil
+// source returns what a call holds at a place. open is set if something there
+// cannot be placed.
+func (e *engine) source(call syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	switch call.Kind() {
+	case syntax.Call:
+		return checks.At(e.context(), call, s)
+	case syntax.Template:
+		return nil, true // a tag takes the text apart in its own way
 	}
-	switch s.From {
-	case "block":
-		return present(call.One(syntax.PartBlock))
-	case "receiver":
-		if callee := call.One(syntax.PartCallee); callee.Valid() {
-			return present(callee.One(syntax.PartObject))
-		}
-	case "type_argument":
-		return single(call.All(syntax.PartTypeArguments), s.Position)
-	case "argument":
-		if s.Label != "" {
-			return labeled(call, s.Label)
-		}
-		return single(positional(call), s.Position)
-	case "rest":
-		if args := positional(call); s.Position <= len(args) {
-			return args[s.Position:]
-		}
-	}
-	return nil
+	return nil, false
 }
 
-func labeled(call syntax.Node, label string) []syntax.Node {
-	for _, a := range call.All(syntax.PartArguments) {
-		if a.Kind() == syntax.Argument && a.Label() == label {
-			return present(a.One(syntax.PartValue))
+// first returns what the first of the places that a call has holds.
+func (e *engine) first(call syntax.Node, places []frameworks.Source) (n syntax.Node, open bool) {
+	for _, s := range places {
+		if nodes, open := e.source(call, s); open || len(nodes) > 0 {
+			return only(nodes), open
 		}
 	}
-	return nil
+	return n, false
 }
 
-// positional lists the arguments without a label, up to one whose number of
-// values is not written.
-func positional(call syntax.Node) []syntax.Node {
-	var out []syntax.Node
-	for _, a := range call.All(syntax.PartArguments) {
-		if a.Kind() != syntax.Argument || a.Attr(syntax.AttrSpread) == "list" {
-			break
-		}
-		if a.Label() == "" && a.Attr(syntax.AttrSpread) == "" {
-			out = append(out, a.One(syntax.PartValue))
-		}
-	}
-	return out
-}
+func (e *engine) context() checks.Context { return checks.Context{Program: e.program, Set: e.Set} }
 
-// spreads reports whether a call takes arguments that are not written out.
-func spreads(call syntax.Node) bool {
-	return call.Kind() == syntax.Call && slices.ContainsFunc(call.All(syntax.PartArguments), func(a syntax.Node) bool {
-		return a.Kind() != syntax.Argument || a.Attr(syntax.AttrSpread) != ""
-	})
-}
-
-func present(n syntax.Node) []syntax.Node {
-	if !n.Valid() {
-		return nil
-	}
-	return []syntax.Node{n}
-}
-
-func single(nodes []syntax.Node, i int) []syntax.Node {
-	if i >= len(nodes) {
-		return nil
-	}
-	return nodes[i : i+1]
-}
-
-func first(nodes []syntax.Node) syntax.Node {
+// only returns the first of some nodes, or none.
+func only(nodes []syntax.Node) syntax.Node {
 	if len(nodes) == 0 {
 		return syntax.Node{}
 	}
 	return nodes[0]
-}
-
-// firstSource returns what the first source that a call has holds.
-func firstSource(call syntax.Node, sources []frameworks.Source) syntax.Node {
-	for _, s := range sources {
-		if nodes := source(call, s); len(nodes) > 0 {
-			return nodes[0]
-		}
-	}
-	return syntax.Node{}
 }
 
 // names lists the names a role gives a declaration, or its own name.
@@ -103,9 +47,10 @@ func (e *engine) names(r role, decl syntax.Node) []string {
 	var out []string
 	for _, s := range r.row.Title {
 		if s.From == "value" {
-			out = append(out, s.Value)
+			out = append(out, s.Value.Text)
 		}
-		for _, n := range source(r.at, s) {
+		nodes, _ := e.source(r.at, s)
+		for _, n := range nodes {
 			out = append(out, e.title(n))
 		}
 	}

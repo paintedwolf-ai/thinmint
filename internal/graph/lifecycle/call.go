@@ -141,6 +141,10 @@ func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node
 	case !stated:
 		f.mark.never = true // there is nothing to run
 	}
+	if r.unfit {
+		f.mark.unsure = true
+		f.gaps = append(f.gaps, Gap{At: n, Reason: "the arguments fit no documented form of the call"})
+	}
 	if open.Valid() {
 		f.mark.unsure = true
 		f.gaps = append(f.gaps, Gap{At: open, Reason: unknownLink})

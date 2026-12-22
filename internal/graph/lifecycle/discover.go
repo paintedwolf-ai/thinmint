@@ -2,25 +2,17 @@ package lifecycle
 
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // program is what discovery asks the resolver.
 type program interface {
-	Identity(syntax.Node) resolve.Identity
-	Functions(syntax.Node) ([]syntax.Node, bool)
-	Constant(syntax.Node) (resolve.Constant, bool)
+	checks.Names
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base)
 	Declares(class syntax.Node) []syntax.Node
-}
-
-// tables is what discovery asks the framework tables.
-type tables interface {
-	Row(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool)
-	Link(surface, chain, name string) (frameworks.Match, bool)
-	Registrations(surface string) []frameworks.Match
 }
 
 // Discover returns the tests of a file in source order, and the declarations
@@ -29,8 +21,8 @@ func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test,
 	return discover(p, set, t)
 }
 
-func discover(p program, set tables, t *syntax.Tree) ([]*Test, []Unclassified) {
-	e := &engine{program: p, tables: set, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
+func discover(p program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
+	e := &engine{program: p, Set: set, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
 	file := e.file(t)
 	e.walk(t.Root(), place{scope: file, mark: file.mark})
 	out := make([]*Test, len(e.found))
@@ -45,7 +37,7 @@ func discover(p program, set tables, t *syntax.Tree) ([]*Test, []Unclassified) {
 
 type engine struct {
 	program
-	tables
+	*frameworks.Set
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
 	byName       map[string][]provision // by surface
 	found        []*found

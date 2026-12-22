@@ -56,9 +56,9 @@ func enclosing(n syntax.Node) syntax.Node {
 // bodyOf finds the code a registering call runs. known is false if the call
 // has something there that does not lead to one function.
 func (e *engine) bodyOf(r role) (c callable, stated, known bool) {
-	at := firstSource(r.at, r.row.Body)
+	at, open := e.first(r.at, r.row.Body)
 	if !at.Valid() {
-		return callable{}, false, !spreads(r.at)
+		return callable{}, false, !open && !r.unknownField("body")
 	}
 	if c := callableOf(at); c.valid() {
 		return c, true, true

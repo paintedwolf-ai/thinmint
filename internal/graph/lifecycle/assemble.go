@@ -20,7 +20,7 @@ func (e *engine) assemble(f *found) *Test {
 		Declaration: f.decl,
 		Body:        f.body.body(),
 		Runs:        e.narrowed(f.mark).verdict(),
-		Expects:     expects(f.mark.expects),
+		Expects:     e.expects(f.mark.expects),
 		Result:      Result(f.row.Result),
 		Gaps:        f.gaps,
 	}
@@ -57,7 +57,10 @@ func (e *engine) assemble(f *found) *Test {
 
 // within finds the class that an argument puts around the test.
 func (e *engine) within(f *found) []*scope {
-	n := firstSource(f.at, f.row.Within)
+	n, open := e.first(f.at, f.row.Within)
+	if open {
+		f.gaps = append(f.gaps, Gap{At: f.at, Reason: "the class around the test is not known"})
+	}
 	if !n.Valid() {
 		return nil
 	}
@@ -69,13 +72,13 @@ func (e *engine) within(f *found) []*scope {
 	return nil
 }
 
-func expects(roles []role) []checks.Step {
+func (e *engine) expects(roles []role) []checks.Step {
 	var out []checks.Step
 	for _, r := range roles {
 		step := checks.Step{At: r.at, Row: r.check, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				if n := firstSource(r.at, o.At); n.Valid() {
+				if n, _ := e.first(r.at, o.At); n.Valid() {
 					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Node: n})
 				}
 			}

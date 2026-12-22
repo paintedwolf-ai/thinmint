@@ -235,3 +235,13 @@ func (d *double) Declares(class syntax.Node) []syntax.Node {
 	}
 	return out
 }
+
+func (d *double) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
+
+// Kinds knows only what is written as a literal or a collection.
+func (d *double) Kinds(n syntax.Node) []string {
+	if n.Kind() == syntax.Literal || n.Kind() == syntax.Collection {
+		return []string{n.Attr(syntax.AttrForm)}
+	}
+	return nil
+}

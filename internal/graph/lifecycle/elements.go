@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -70,7 +71,7 @@ func (e *engine) unpack(n syntax.Node) ([]syntax.Node, bool) {
 
 // packed lists the arguments of a call that only holds them, as its row says.
 func (e *engine) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
-	if call.Kind() != syntax.Call || !call.One(syntax.PartCallee).Valid() || spreads(call) {
+	if call.Kind() != syntax.Call || !call.One(syntax.PartCallee).Valid() {
 		return nil, false
 	}
 	m, ok := e.Row(surface(call), e.Identity(call.One(syntax.PartCallee)))
@@ -81,14 +82,26 @@ func (e *engine) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 	if !r.registers("rows") || r.row.Rows == nil || r.row.Rows.Reach != reach || len(r.row.Rows.At) != 1 || r.row.Rows.At[0].From != "rest" {
 		return nil, false
 	}
-	return source(call, r.row.Rows.At[0]), true
+	return e.rest(call, r.row.Rows.At[0])
+}
+
+// rest lists arguments, and is false if they are not all written out.
+func (e *engine) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, bool) {
+	nodes, open := e.source(call, s)
+	return nodes, !open && !slices.ContainsFunc(call.All(syntax.PartArguments), func(a syntax.Node) bool {
+		return a.Kind() != syntax.Argument || a.Attr(syntax.AttrSpread) != ""
+	})
 }
 
 // memberRows reads the function, field or property that a row names. A source
 // without a name takes that of the test.
 func (e *engine) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
 	name := f.decl.Name()
-	if at := firstSource(r.at, r.row.Rows.At); at.Valid() {
+	at, open := e.first(r.at, r.row.Rows.At)
+	if open {
+		return nil, false
+	}
+	if at.Valid() {
 		text, ok := e.constantText(at)
 		if !ok {
 			return nil, false

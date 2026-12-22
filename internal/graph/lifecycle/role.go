@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -22,6 +23,7 @@ type role struct {
 	check      *frameworks.CheckRow
 	at         syntax.Node // the call whose arguments the row reads, or a name without any
 	id         resolve.Identity
+	unfit      bool     // the row says only what its alternatives share
 	unknown    []string // fields the source does not settle
 }
 
@@ -38,29 +40,18 @@ func (e *engine) roleOf(m frameworks.Match, at syntax.Node) role {
 			r.frameworks = append(r.frameworks, o.Framework)
 		}
 	}
-	call := e.call(at)
+	var call frameworks.Call
+	if at.Kind() == syntax.Call {
+		call = checks.Facts(e.context(), at)
+	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, _ = m.Check(call)
-	return r
-}
-
-// call tells the tables what a call holds.
-func (e *engine) call(at syntax.Node) frameworks.Call {
-	if at.Kind() != syntax.Call {
-		return frameworks.Call{}
+	if r.row == nil && r.check == nil {
+		// The arguments fit none of the alternatives, so which one runs is open.
+		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
+		r.unfit = r.row != nil
 	}
-	return frameworks.Call{Count: len(positional(at)), Value: func(s frameworks.Source) frameworks.Value {
-		if s.Member != "" {
-			s.Member = ""
-			return frameworks.Value{Known: len(source(at, s)) == 0 && !spreads(at)}
-		}
-		nodes := source(at, s)
-		if len(nodes) == 0 {
-			return frameworks.Value{Known: !spreads(at)}
-		}
-		text, known := e.constantText(nodes[0])
-		return frameworks.Value{Present: true, Known: known, Text: text}
-	}}
+	return r
 }
 
 func (e *engine) constantText(n syntax.Node) (string, bool) {
@@ -240,7 +231,7 @@ func (e *engine) takesOnly(n syntax.Node, typ string) bool {
 func parameterType(p syntax.Node) syntax.Node {
 	t := p.One(syntax.PartType)
 	for t.Valid() && t.Attr(syntax.AttrForm) == "pointer" {
-		t = first(t.All(syntax.PartArguments))
+		t = only(t.All(syntax.PartArguments))
 	}
 	return t
 }
