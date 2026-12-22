@@ -131,7 +131,7 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 
 	// Block expectation: expect { risky() }.to raise_error(...)
 	if expectBlk != nil && len(expectArgs) == 0 {
-		mName, mArgs := rubyUnwrapMatcher(b.source, matcherNode)
+		mName, mArgs, _, _ := rubyUnwrapMatcher(b.source, matcherNode)
 		entry, listed := t.Names[mName]
 		if !listed || (entry.Effect != fw.Check && entry.Effect != fw.Interaction) {
 			add(event{op: "unknown", at: b.span(outer), name: "custom matcher"})
@@ -189,7 +189,7 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 	}
 
 	// Unwrap chained matcher calls like receive(:ping).with(1).once or eq(3).
-	mName, mArgs := rubyUnwrapMatcher(b.source, matcherNode)
+	mName, mArgs, withArgs, metaArgs := rubyUnwrapMatcher(b.source, matcherNode)
 	if mName == "" {
 		add(event{op: "unknown", at: b.span(outer), name: "custom matcher"})
 		return true
@@ -218,7 +218,14 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 		return true
 	}
 
-	check := b.apply(entry, append([]*node{actualNode}, mArgs...))
+	checkArgs := mArgs
+	if entry.Effect == fw.Interaction && len(withArgs) > 0 {
+		for _, meta := range metaArgs {
+			add(event{op: "eval", at: b.span(meta), args: []term{b.term(meta, 0)}})
+		}
+		checkArgs = withArgs
+	}
+	check := b.apply(entry, append([]*node{actualNode}, checkArgs...))
 	rubyNormalizeEmptyCheck(&check, entry)
 	if neg {
 		rubyNegateCheck(&check)
@@ -229,39 +236,61 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 	return true
 }
 
-func rubyUnwrapMatcher(s source, n *node) (string, []*node) {
+func rubyUnwrapMatcher(s source, n *node) (name string, allArgs, withArgs, metaArgs []*node) {
 	if n == nil {
-		return "", nil
+		return "", nil, nil, nil
 	}
 	switch kind(n) {
 	case "identifier":
-		return s.text(n), nil
+		return s.text(n), nil, nil, nil
 	case "call":
-		// Walk down receiver chain (e.g. receive(:ping).with(1).once -> receive).
+		// Walk down receiver chain (e.g. receive(:ping).with(1).once -> receive),
+		// collecting steps outer-to-inner and then replaying inner-to-outer so
+		// argument order is preserved for every step.
 		cur := n
-		var withArgs, otherArgs []*node
+		type chainStep struct {
+			method string
+			args   []*node
+		}
+		var steps []chainStep
 		for depth := 0; depth < 8 && kind(cur) == "call" && field(cur, "receiver") != nil; depth++ {
-			stepArgs := children(field(cur, "arguments"))
-			if s.text(field(cur, "method")) == "with" {
-				withArgs = append(stepArgs, withArgs...)
-			} else {
-				otherArgs = append(stepArgs, otherArgs...)
-			}
+			steps = append(steps, chainStep{
+				method: s.text(field(cur, "method")),
+				args:   children(field(cur, "arguments")),
+			})
 			cur = field(cur, "receiver")
 		}
-		if kind(cur) == "call" && field(cur, "receiver") == nil {
-			mName := s.text(field(cur, "method"))
-			if (mName == "receive" || mName == "have_received") && len(withArgs) > 0 {
-				return mName, withArgs
+		// Reverse steps to inner-to-outer order while keeping each step's own args in order.
+		for i, j := 0, len(steps)-1; i < j; i, j = i+1, j-1 {
+			steps[i], steps[j] = steps[j], steps[i]
+		}
+		var rootName string
+		var rootArgs []*node
+		switch kind(cur) {
+		case "call":
+			if field(cur, "receiver") != nil {
+				return "", nil, nil, nil
 			}
-			rootArgs := children(field(cur, "arguments"))
-			return mName, append(rootArgs, append(withArgs, otherArgs...)...)
+			rootName = s.text(field(cur, "method"))
+			rootArgs = children(field(cur, "arguments"))
+		case "identifier":
+			rootName = s.text(cur)
+		default:
+			return "", nil, nil, nil
 		}
-		if kind(cur) == "identifier" {
-			return s.text(cur), append(withArgs, otherArgs...)
+		allArgs = append(allArgs, rootArgs...)
+		metaArgs = append(metaArgs, rootArgs...)
+		for _, st := range steps {
+			allArgs = append(allArgs, st.args...)
+			if st.method == "with" {
+				withArgs = append(withArgs, st.args...)
+			} else {
+				metaArgs = append(metaArgs, st.args...)
+			}
 		}
+		return rootName, allArgs, withArgs, metaArgs
 	}
-	return "", nil
+	return "", nil, nil, nil
 }
 
 func rubyBeComparison(op string, neg bool) string {

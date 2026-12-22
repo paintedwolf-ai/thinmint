@@ -1008,27 +1008,58 @@ def test_t637_ctrl():
 					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
 			}
 			if tc.rule == "T625" {
-				anyFact := func(rep *engine.FactReport, kind, factName, arg string, want query.Truth) bool {
-					for _, e := range rep.Entities {
-						if e.Kind != kind {
-							continue
-						}
-						for _, f := range e.Facts {
-							if f.Name == factName && (arg == "" || f.Arg == arg) && f.Truth == want {
-								return true
-							}
-						}
+				posExplain, err := engine.ExplainRule(plan, engine.Options{}, "T625", "test_pairs.py::"+tc.pos)
+				if err != nil {
+					t.Fatalf("ExplainRule(T625, %s): %v", tc.pos, err)
+				}
+				if len(posExplain.Bindings) != 1 || posExplain.Bindings[0].Truth != query.True {
+					t.Fatalf("T625 positive explain expected 1 true binding, got %+v", posExplain.Bindings)
+				}
+				sawUniversal, sawEmptyInput, sawIterable := false, false, false
+				for _, st := range posExplain.Bindings[0].Steps {
+					switch st.Op {
+					case "check.universal":
+						sawUniversal = st.Truth == query.True
+					case "check.empty_input":
+						sawEmptyInput = st.Truth == query.True
+					case "possibly_empty_iterable":
+						sawIterable = st.Truth == query.True
 					}
-					return false
 				}
-				if !anyFact(posRep, "Value", "quantifier_kind", "all", query.True) {
-					t.Fatalf("T625: expected Value.quantifier_kind(all)=true in positive; got entities=%+v", posRep.Entities)
+				if !sawUniversal || !sawEmptyInput || !sawIterable {
+					t.Fatalf("T625 positive explain missing subject.iterable proof steps (universal=%v empty_input=%v possibly_empty_iterable=%v): %+v",
+						sawUniversal, sawEmptyInput, sawIterable, posExplain.Bindings[0].Steps)
 				}
-				if anyFact(ctrlRep, "Value", "quantifier_kind", "all", query.True) {
-					t.Fatalf("T625: unexpected Value.quantifier_kind(all)=true in control; got entities=%+v", ctrlRep.Entities)
+				emptyProbePath := filepath.Join(t.TempDir(), "empty_input_probe.yaml")
+				const emptyProbeYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_EMPTY_INPUT
+  title: Probe check.empty_input
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      call: [check.empty_input, c]
+  witness: source_span
+  risk: Probe only.
+  advice: Probe only.
+`
+				if err := os.WriteFile(emptyProbePath, []byte(emptyProbeYAML), 0o644); err != nil {
+					t.Fatal(err)
 				}
-				if !anyFact(posRep, "Value", "possibly_empty_iterable", "", query.True) {
-					t.Fatalf("T625: expected Value.possibly_empty_iterable=true in positive; got entities=%+v", posRep.Entities)
+				emptyPlan, err := compile(emptyProbePath, false)
+				if err != nil {
+					t.Fatalf("compile empty_input probe: %v", err)
+				}
+				ctrlExplain, err := engine.ExplainRule(emptyPlan, engine.Options{}, "P_EMPTY_INPUT", "test_pairs.py::"+tc.ctrl)
+				if err != nil {
+					t.Fatalf("ExplainRule(P_EMPTY_INPUT, %s): %v", tc.ctrl, err)
+				}
+				if len(ctrlExplain.Bindings) != 1 || ctrlExplain.Bindings[0].Truth != query.Unknown {
+					t.Fatalf("T625 control expected check.empty_input=unknown on missing subject.iterable, got %+v", ctrlExplain.Bindings)
 				}
 			}
 		})

@@ -2015,35 +2015,41 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: CalcTest.php:6
+    span: tests/CalcTest.php:7
     witness_type: "paired_slice"
     files:
-      Calc.php: |
+      src/Calc.php: |
         <?php
-        function price($amount, $rate) { return $amount * (1.0 + $rate); }
-      CalcTest.php: |
+        namespace Shop;
+        class Calc {
+          public static function price(float $amount, float $rate): float { return $amount * (1.0 + $rate); }
+        }
+      tests/CalcTest.php: |
         <?php
-        require_once __DIR__ . '/Calc.php';
         use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
         class CalcTest extends TestCase {
           public function testWide(): void {
-            $this->assertEqualsWithDelta(120.0, price(100, 0.2), 1000.0);
+            $this->assertEqualsWithDelta(120.0, Calc::price(100, 0.2), 1000.0);
           }
         }
   - name: php_control
     surface: php
     expect: clear
     files:
-      Calc.php: |
+      src/Calc.php: |
         <?php
-        function price($amount, $rate) { return $amount * (1.0 + $rate); }
-      CalcTest.php: |
+        namespace Shop;
+        class Calc {
+          public static function price(float $amount, float $rate): float { return $amount * (1.0 + $rate); }
+        }
+      tests/CalcTest.php: |
         <?php
-        require_once __DIR__ . '/Calc.php';
         use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
         class CalcTest extends TestCase {
           public function testTight(): void {
-            $this->assertEqualsWithDelta(120.0, price(100, 0.2), 5.0);
+            $this->assertEqualsWithDelta(120.0, Calc::price(100, 0.2), 5.0);
           }
         }
   - name: cpp_match

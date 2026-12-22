@@ -281,3 +281,81 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 		})
 	}
 }
+
+// TestRubyPHPInteractionProjectionAndChainOrder verifies:
+// (a) mixed concrete + wildcard interaction calls bind wildcards cleanly while
+//
+//	clearing T610 and preserving independent metadata dependencies;
+//
+// (b) non-interaction matcher chains preserve inner-to-outer argument order.
+func TestRubyPHPInteractionProjectionAndChainOrder(t *testing.T) {
+	t.Run("ruby mixed wildcard preserves metadata dependency", func(t *testing.T) {
+		src := "RSpec.describe 'wild' do\n  it 'mixed' do\n    store = spy('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with('a', anything).exactly(compute_count).times\n  end\nend\n"
+		test := lowerSingleTest(t, "wild_spec.rb", src)
+		foundWild, foundConcrete := false, false
+		for _, c := range test.Checks {
+			if c.Kind == "interaction" {
+				for _, op := range c.Operands[1:] {
+					if op.Wildcard {
+						foundWild = true
+					} else {
+						foundConcrete = true
+					}
+				}
+			}
+		}
+		if !foundWild || !foundConcrete {
+			t.Fatalf("expected mixed wildcard + concrete operands in Ruby interaction check, got %+v", test.Checks)
+		}
+		foundMeta := false
+		for _, op := range test.Operations {
+			if op.Name == "compute_count" {
+				foundMeta = true
+			}
+		}
+		if !foundMeta {
+			t.Fatalf("expected metadata dependency compute_count to remain in test.Operations, got %+v", test.Operations)
+		}
+	})
+
+	t.Run("php mixed wildcard preserves metadata dependency", func(t *testing.T) {
+		src := "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass WildTest extends TestCase {\n  public function testMixed(): void {\n    $store = $this->createMock(Store::class);\n    $store->expects($this->exactly(computeCount()))->method('put')->with('a', $this->anything());\n  }\n}\n"
+		test := lowerSingleTest(t, "WildTest.php", src)
+		foundWild, foundConcrete := false, false
+		for _, c := range test.Checks {
+			if c.Kind == "interaction" {
+				for _, op := range c.Operands[1:] {
+					if op.Wildcard {
+						foundWild = true
+					} else {
+						foundConcrete = true
+					}
+				}
+			}
+		}
+		if !foundWild || !foundConcrete {
+			t.Fatalf("expected mixed wildcard + concrete operands in PHP interaction check, got %+v", test.Checks)
+		}
+		foundMeta := false
+		for _, op := range test.Operations {
+			if op.Name == "computeCount" {
+				foundMeta = true
+			}
+		}
+		if !foundMeta {
+			t.Fatalf("expected metadata dependency computeCount to remain in test.Operations, got %+v", test.Operations)
+		}
+	})
+
+	t.Run("ruby non-interaction chain preserves argument order", func(t *testing.T) {
+		src := "RSpec.describe 'chain' do\n  it 'order' do\n    expect(val).to be_within(0.1).of(1.0)\n  end\nend\n"
+		test := lowerSingleTest(t, "chain_spec.rb", src)
+		if len(test.Checks) != 1 || len(test.Checks[0].Operands) < 2 {
+			t.Fatalf("expected 1 check with operands, got %+v", test.Checks)
+		}
+		// be_within takes actual=0, expected=1 (root arg 0.1 first, then chained .of(1.0)).
+		if got := test.Checks[0].Operands[1].Raw; got != "0.1" {
+			t.Fatalf("expected non-interaction chain to preserve root arg 0.1 before .of(1.0), got %q", got)
+		}
+	})
+}
