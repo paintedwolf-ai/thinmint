@@ -262,6 +262,9 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 	if k, ok := r.names.Constant(n); ok && k.Literal.Form == "pattern" {
 		return "pattern"
 	}
+	if n.Has(syntax.IsCallable) {
+		return "callable"
+	}
 	if fns, complete := r.names.Functions(n); complete && len(fns) > 0 {
 		return "callable"
 	}
