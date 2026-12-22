@@ -288,7 +288,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("member", qValue, "value_flow", "Value is an element or attribute member of a composite value.", "value is unknown")
 	doc("call_value", qValue, "value_flow", "Value is the result of a call expression.", "value is unknown")
 	doc("used", qValue, "value_flow", "Value is referenced by at least one downstream operation or check.", "never")
-	doc("collection", qValue, "value_flow", "Value has statically established collection/list/array type.", "never")
+	doc("collection", qValue, "value_flow", "Value is a lowered collection, array, or map literal expression.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
 	doc("member_call", qValue, "value_flow", "Value is produced by calling a method on an object receiver.", "never")
 	doc("size", qValue, "size_projections", "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
@@ -395,6 +395,7 @@ var narrowConstructBindings = []narrowConstructBinding{
 	{key: "configured_value", parentCap: "interactions", construct: "configured_doubles"},
 	{key: "wildcard", parentCap: "interactions", construct: "wildcard_interactions"},
 	{key: "block_region", parentCap: "expected_failures", construct: "block_expected_failure"},
+	{key: "collection", parentCap: "value_flow", construct: "collection_literals"},
 }
 
 // factEligibility computes supported surfaces and per-surface exclusion reasons
