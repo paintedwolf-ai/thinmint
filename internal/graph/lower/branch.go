@@ -178,6 +178,15 @@ func (f flow) allFailed() bool {
 
 // condition is the value that decides whether an arm is taken.
 func (b *branching) condition(arm syntax.Node) *graph.Value {
+	guard := b.decides(arm)
+	if guard == nil {
+		guard = b.made(arm, "id")
+		guard.Unknown = true
+	}
+	return guard
+}
+
+func (b *branching) decides(arm syntax.Node) *graph.Value {
 	var guard *graph.Value
 	for _, p := range arm.All(syntax.PartPatterns) {
 		guard = b.either(guard, binder{b.walker}.matches(p, b.subject), p)

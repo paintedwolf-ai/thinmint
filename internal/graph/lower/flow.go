@@ -377,6 +377,10 @@ func (w *state) joined(values []*graph.Value) *graph.Value {
 // it is not known goes to both.
 func (w *state) split(guard *graph.Value) (yes, no flow) {
 	yes.env, no.env = w.now.env.push(), w.now.env.push()
+	if guard == nil {
+		yes.paths, no.paths = slices.Clone(w.now.paths), slices.Clone(w.now.paths)
+		return yes, no
+	}
 	for _, p := range w.now.paths {
 		is, known := w.truth(&p, guard)
 		if !known {
