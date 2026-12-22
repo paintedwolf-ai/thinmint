@@ -56,7 +56,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Member:        {"object name!", "static optional closed"},
 	Index:         {"object! keys*!", "optional closed"},
 	Name:          {"", "text=text space=value|type|macro|instance|global|keyword"},
-	Literal:       {"", "form=text|bytes|number|bool|null|pattern|symbol value=text complete"},
+	Literal:       {"", "form=text|bytes|number|bool|null|pattern|symbol value=text number=integer|real|character|imaginary|decimal type=text complete"},
 	Template:      {"parts* tag", "form=text|pattern|symbol"},
 	Collection:    {"type entries*:entry", "form=list|map|set|tuple|record"},
 	Entry:         {"key value!", "spread=list|map by=reference|copy space=function|type|value"},

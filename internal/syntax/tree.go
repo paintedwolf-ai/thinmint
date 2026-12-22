@@ -209,9 +209,11 @@ func (n Node) Ops() []Operator {
 // LiteralValue is a decoded literal. Value means nothing if it is not Complete.
 type LiteralValue struct {
 	Form, Value string
+	Number      string // what kind of number, where the language has several
+	Type        string // the type that the source states, as in 1L
 	Complete    bool
 }
 
 func (n Node) Literal() LiteralValue {
-	return LiteralValue{n.Attr(AttrForm), n.Attr(AttrValue), n.Has(IsComplete)}
+	return LiteralValue{n.Attr(AttrForm), n.Attr(AttrValue), n.Attr(AttrNumber), n.Attr(AttrType), n.Has(IsComplete)}
 }

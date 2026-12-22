@@ -46,6 +46,13 @@ func Lit(form, value string) *syntax.Draft {
 	return N(syntax.Literal, A(syntax.AttrForm, form), A(syntax.AttrValue, value), F(syntax.IsComplete))
 }
 
+// Number makes a complete number of the kind that number names.
+func Number(number, value string) *syntax.Draft {
+	d := Lit("number", value)
+	d.Attrs[syntax.AttrNumber] = number
+	return d
+}
+
 // Dot makes object.name.
 func Dot(object *syntax.Draft, name string) *syntax.Draft {
 	return N(syntax.Member, P(syntax.PartObject, object), P(syntax.PartName, Name(name)))

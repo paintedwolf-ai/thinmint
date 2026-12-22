@@ -332,7 +332,7 @@ kinds:
   # [x; n] evaluates x once and repeats the value n times.
   array_expression:
     cases:
-      - {when: [{has: {field: length}}], is: comprehension, set: {form: list}, parts: {clauses: {is: range, parts: {from: {is: literal, set: {form: number, value: "0"}}, to: {field: length}}}, entry: {child: [expression], as: entry}}, ignores: {attribute_item: a lint mark}}
+      - {when: [{has: {field: length}}], is: comprehension, set: {form: list}, parts: {clauses: {is: range, parts: {from: {is: literal, set: {form: number, number: integer, value: "0"}}, to: {field: length}}}, entry: {child: [expression], as: entry}}, ignores: {attribute_item: a lint mark}}
       - {is: collection, set: {form: list}, parts: {entries: {child: [expression, attribute_item], as: entry}}}
   tuple_expression: {is: collection, set: {form: tuple}, parts: {entries: {child: [expression, attribute_item], as: entry}}}
   unit_expression: {is: collection, set: {form: tuple}}
