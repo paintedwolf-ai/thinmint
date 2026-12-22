@@ -30,11 +30,11 @@ func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
 
 func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
 	for _, g := range rep.Groups {
-		if g.RuleID != ruleID {
+		if testSubstr != "" && !strings.Contains(g.Test, testSubstr) {
 			continue
 		}
 		for _, f := range g.Findings {
-			if testSubstr == "" || strings.Contains(f.Test, testSubstr) {
+			if f.RuleID == ruleID {
 				return true
 			}
 		}
