@@ -128,7 +128,7 @@ func (e *engine) supposed(n syntax.Node, s *scope) bool {
 		bases := boundBases(r.origin.Bind)
 		at, missing := syntax.Node{}, resolve.Identity{}
 		switch {
-		case c.Kind == "member" && len(bases) > 0 && s.kind == inClass && !s.derives(bases):
+		case c.Kind == "member" && len(bases) > 0 && s.kind == inClass && enclosing(n).Kind() == syntax.Class && !s.derives(bases):
 			if i := slices.IndexFunc(s.family(), func(c *scope) bool { return c.unread.At.Valid() }); i >= 0 {
 				at, missing = s.family()[i].unread.At, s.family()[i].unread.Identity
 			}
