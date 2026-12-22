@@ -21,17 +21,18 @@ type CheckRow struct {
 	Subject  []Source  `doc:"subject"` // the first one present is used
 	View     string    `doc:"view" oneof:"message size type text status file"`
 	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_end must_have holds_checks"`
-	Has      string    `doc:"has" oneof:"output symbol change time result"` // for must_have
+	Has      string    `doc:"has" oneof:"output symbol change time result warning"` // for must_have
 	Operands []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
+	Throws    string `doc:"throws"` // the full name of the type that is thrown
 	Block     string `doc:"block" oneof:"function inline"`
 	Evaluated string `doc:"evaluated" oneof:"run compile"`
 
 	Negates string   `doc:"negates" oneof:"next rest"`
 	Settles string   `doc:"settles" oneof:"value failure"`
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder"`
 	Yields  string   `doc:"yields"` // the chain that continues here
 	Words   []string `doc:"words"`  // links that pass the subject on
 
@@ -48,6 +49,17 @@ type CheckRow struct {
 
 	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
+}
+
+// raises fills in the type that a failing check throws, where the row and its
+// options do not say.
+func (r *CheckRow) raises(name string) {
+	if r.Failure == "throw" && r.Throws == "" {
+		r.Throws = name
+	}
+	for _, o := range r.Options {
+		o.row.raises(name)
+	}
 }
 
 func (r *CheckRow) takes() *Takes               { return r.Takes }
@@ -72,6 +84,10 @@ func (r *CheckRow) validate(n *docload.Node) error {
 		return n.Errorf("accepts_type belongs to kind: type")
 	case (r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil }):
 		return n.Errorf("within and outside take two bounds, each with included, and nothing else does")
+	case r.Throws != "" && r.Failure != "throw":
+		return n.Errorf("throws belongs to failure: throw")
+	case r.Returns == "holder" && r.Yields == "":
+		return n.Errorf("returns: holder needs yields")
 	case (r.Has != "") != (r.Use == "must_have"):
 		return n.Errorf("use: must_have needs has, and nothing else takes it")
 	}

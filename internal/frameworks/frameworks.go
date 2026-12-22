@@ -14,7 +14,10 @@ import (
 )
 
 // Set is the tables of one scan.
-type Set struct{ tables []*Table }
+type Set struct {
+	tables []*Table
+	places map[string]map[string][]place // by surface and the last part of a name
+}
 
 // Table binds rows to the names of one framework. It holds check rows or
 // lifecycle rows, by the directory it is in.
@@ -22,6 +25,7 @@ type Table struct {
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
+	Throws    string                 // the type that a failing check raises
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -34,6 +38,7 @@ type header struct {
 	Surfaces  []string      `doc:"surfaces,required"`
 	Like      string        `doc:"like"` // a table of the same directory whose rows this one takes
 	Bind      []Binding     `doc:"bind,required"`
+	Throws    string        `doc:"throws"` // for the rows of checks that throw and do not say what
 	Names     *docload.Node `doc:"names,required"`
 }
 
@@ -77,9 +82,15 @@ func load(files fs.FS, root string) (*Set, error) {
 			if err != nil {
 				return nil, err
 			}
+			for _, name := range sortedNames(t.Checks) {
+				for _, r := range t.Checks[name] {
+					r.raises(t.Throws)
+				}
+			}
 			s.tables = append(s.tables, t)
 		}
 	}
+	s.index()
 	return s, nil
 }
 
@@ -122,7 +133,7 @@ func open(doc *docload.Node, known map[string]*docload.Node) (*Table, *docload.N
 	if known[h.Framework] == nil {
 		known[h.Framework] = rows
 	}
-	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind}, rows, nil
+	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: h.Throws}, rows, nil
 }
 
 // merge returns base with the fields that over restates.
