@@ -1,0 +1,86 @@
+# Kotest's checks of collections and sequences. A given comparator, and one argument
+# of which nothing shows whether it is the collection or an element, leave the check unknown.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers.collections}, {extension: io.kotest.matchers.sequences}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldContain: {takes: {count: [1]}, effect: check, kind: contains, compares: [own], subject: receiver, operands: [{expected: 0}]}
+  shouldNotContain: {takes: {count: [1]}, effect: check, kind: excludes, compares: [own], subject: receiver, operands: [{expected: 0}]}
+  # All of them, in any order and next to others.
+  shouldContainAll:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: superset, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldNotContainAll:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: superset, compares: [method], negates: next, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: contains, compares: [method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: contains, compares: [method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: contains, compares: [method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: contains, compares: [method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  # These and no others, in this order.
+  shouldContainExactly:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [own], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [own], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [own], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [own], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [own], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldNotContainExactly:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [own], negates: next, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [own], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [own], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [own], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [own], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldContainExactlyInAnyOrder:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldNotContainExactlyInAnyOrder:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [ignores_order, elements, method], negates: next, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [ignores_order, elements, method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [ignores_order, elements, method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [ignores_order, elements, method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [ignores_order, elements, method], negates: next, subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldBeEmpty: {effect: check, kind: empty, subject: receiver}
+  shouldNotBeEmpty: {effect: check, kind: nonempty, subject: receiver}
+  shouldHaveSize: {effect: check, kind: equal, view: size, subject: receiver, operands: [{expected: 0}]}
+  shouldNotHaveSize: {effect: check, kind: not_equal, view: size, subject: receiver, operands: [{expected: 0}]}
+  shouldHaveCount: shouldHaveSize
+  shouldNotHaveCount: shouldNotHaveSize
+  shouldHaveAtLeastSize: {effect: check, kind: ge, view: size, subject: receiver, operands: [{bound: 0}]}
+  shouldHaveAtMostSize: {effect: check, kind: le, view: size, subject: receiver, operands: [{bound: 0}]}
+  shouldHaveAtLeastCount: shouldHaveAtLeastSize
+  shouldHaveAtMostCount: shouldHaveAtMostSize
+  # With a block it also runs that on the element.
+  shouldBeSingleton: {effect: check, kind: equal, view: size, subject: receiver, operands: [{expected: {value: 1}}]}
+  shouldNotBeSingleton: {effect: check, kind: not_equal, view: size, subject: receiver, operands: [{expected: {value: 1}}]}
+  # By ==, and by identity in the second.
+  shouldBeIn:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldNotBeIn:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldBeOneOf:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: one_of, compares: [identical], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: one_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: one_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: one_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: one_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  shouldNotBeOneOf:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: none_of, compares: [identical], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: none_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: none_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: none_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: none_of, compares: [identical], subject: receiver, operands: [{expected: {rest: 0}}]}

@@ -18,6 +18,7 @@ type imported struct {
 	fake
 	surface, runner string
 	modules         []string // an empty one stands for the names that a runner supplies
+	extends         bool     // a module may add functions to any value
 }
 
 func (w imported) Identity(n syntax.Node) resolve.Identity {
@@ -28,7 +29,11 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if !n.One(syntax.PartObject).Valid() { // ::StandardError
 			return resolve.Identity{Outcome: resolve.External, Members: []string{"::" + n.One(syntax.PartName).Name()}}
 		}
-		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
+		of := w.Identity(n.One(syntax.PartObject))
+		if !w.extends || of.Outcome == resolve.External {
+			return w.Member(of, n)
+		}
+		n = n.One(syntax.PartName)
 	case syntax.Name:
 	default:
 		return resolve.Identity{}
@@ -42,7 +47,7 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if _, ok := set.Row(w.surface, id, w.runner); ok {
 			return id
 		}
-		for _, group := range []string{"hamcrest", "rspec"} {
+		for _, group := range []string{"hamcrest", "kotest", "rspec"} {
 			if _, ok := set.Matcher(w.surface, group, id, w.runner); ok {
 				return id
 			}
@@ -71,6 +76,11 @@ func readsAll(t *testing.T, surface, file, runner string, names Names, cases []r
 
 func through(surface, runner string, modules ...string) Names {
 	return imported{surface: surface, runner: runner, modules: modules}
+}
+
+// extended is through, for modules that add functions to any value.
+func extended(surface string, modules ...string) Names {
+	return imported{surface: surface, modules: modules, extends: true}
 }
 
 func TestPythonSource(t *testing.T) {
@@ -236,6 +246,8 @@ func TestKotlinTestSource(t *testing.T) {
 		{"assertEquals(3.0, x, 0.1)", "equal close(x expected:3 tolerance:0.1)"},
 		{`assertEquals(3.0, x, 0.1) { "m" }`, "equal close(x expected:3 tolerance:0.1 message:lambda)"},
 		{"assertEquals(3, x, s)", "equal(x)?"},
+		{`assertEquals(actual = x, expected = 3, message = "m")`, "equal method(x expected:3 message:m)"},
+		{"assertEquals(expected = 3.0, actual = x, absoluteTolerance = 0.1)", "equal close(x expected:3 tolerance:0.1)"},
 		{"assertNotEquals(3, x)", "not_equal method(x expected:3)"},
 		{`assertNotSame(s, x) { "m" }`, "nonidentity(x expected:s message:lambda)"},
 		{`assertNull(x, "m")`, "absent(x message:m)"},
@@ -245,10 +257,10 @@ func TestKotlinTestSource(t *testing.T) {
 		{"assertIsNot<String>(x)", "not type(x expected:String)"},
 		{"assertIs(x)", "type(x)?"},
 		{`assertContains("abc", "a")`, "contains(abc expected:a)"},
-		{`assertContains("abc", "a", ignoreCase = true)`, "contains(abc expected:a)?"},
+		{`assertContains("abc", "a", ignoreCase = true)`, "contains ignores_case(abc expected:a)"},
 		{`assertContains("abc", "a", true)`, "contains ignores_case(abc expected:a)"},
 		{"assertContains(x, 3)", "(x)?"},
-		{"assertContentEquals(x, s)", "equal own(s expected:x)"},
+		{"assertContentEquals(x, s)", "equal elements method(s expected:x)"},
 		{"expect(3) { x }", "equal method(lambda called expected:3)"},
 		{`expect(3, "m") { x }`, "equal method(lambda called expected:3 message:m)"},
 		{"expect(3, { x })", "equal method(lambda called expected:3)"},
@@ -259,10 +271,97 @@ func TestKotlinTestSource(t *testing.T) {
 		{"assertFailsWith(IllegalStateException::class) { x }", "must_fail subtype(lambda failure:IllegalStateException)"},
 		{`assertFailsWith(IllegalStateException::class, "m") { x }`, "must_fail subtype(lambda failure:IllegalStateException message:m)"},
 		{"assertFailsWith(IllegalStateException::class, { x })", "must_fail subtype(lambda failure:IllegalStateException)"},
+		{`assertFailsWith<IllegalStateException>(message = "m") { x }`, "must_fail subtype(lambda failure:IllegalStateException message:m)"},
 		{"assertFailsWith { x }", "must_fail subtype(lambda)?"},
 		{"check(x)", "nothing"},
 	})
 	readsAll(t, "kt", kotlinTest, "", through("kt", "", "mine"), []reading{{"assertTrue { x }", "nothing"}})
+}
+
+func TestKotestSource(t *testing.T) {
+	t.Parallel()
+	const m = "io.kotest.matchers"
+	readsAll(t, "kt", kotlinTest, "", extended("kt", m, m+".nulls", m+".booleans", m+".equals", m+".types", m+".ints", m+".doubles", m+".comparables"), []reading{
+		{"x shouldBe 3", "equal own(x expected:3)"},
+		{"x.shouldBe(3)", "equal own(x expected:3)"},
+		{"x shouldNotBe 3", "not_equal own(x expected:3)"},
+		{"x shouldBe s", "equal own(x expected:s) assumed"},
+		{"x shouldBe beNull()", "absent(x)"},
+		{"x shouldBe be(3)", "equal own(x expected:3)"},
+		{"x shouldNotBe beNull()", "present(x)"},
+		{"x should beNull()", "absent(x)"},
+		{"x shouldNot beNull()", "present(x)"},
+		{"x shouldNot be(3)", "not_equal own(x expected:3)"},
+		{"x.should(beInstanceOf<String>())", "type(x expected:String)"},
+		{"x should beInstanceOf(String::class)", "type(x expected:String)"},
+		{"x should (beOfType<String>())", "type(x expected:String)"},
+		{"x should s", "(-)?"},
+		{"x should lt(3)", "lt(x bound:3)"},
+		{"x.shouldBeNull()", "absent(x)"},
+		{"x.shouldNotBeNull()", "present(x)"},
+		{"x.shouldBeTrue()", "equal(x expected:true)"},
+		{"x.shouldNotBeFalse()", "not_equal(x expected:false)"},
+		{"x.shouldBeInstanceOf<String>()", "type(x expected:String)"},
+		{"x.shouldNotBeInstanceOf<String>()", "not type(x expected:String)"},
+		{"x.shouldBeTypeOf<String>()", "type(x expected:String)"},
+		{"x shouldBeSameInstanceAs s", "identity(x expected:s)"},
+		{"x shouldBeEqual 3", "equal method(x expected:3)"},
+		{"x shouldBeGreaterThan 3", "gt(x bound:3)"},
+		{"x shouldBeAtMost 3", "le(x bound:3)"},
+		{"x.shouldBeZero()", "equal(x expected:0)"},
+		{"x.shouldBePositive()", "gt(x bound:0)"},
+		{"x.shouldBeBetween(1, 3)", "within(x bound:1 bound:3)"},
+		{"x.shouldBeBetween(1.0, 3.0, 0.1)", "?"},
+		{"x shouldBe (3.0 plusOrMinus 0.1)", "equal close(x expected:3 tolerance:0.1)"},
+		{"x.shouldBeShop()", "nothing"},
+	})
+	readsAll(t, "kt", kotlinTest, "", extended("kt", m, m+".string"), []reading{
+		{`s shouldContain "a"`, "contains(s expected:a)"},
+		{`s shouldNotContain "a"`, "excludes(s expected:a)"},
+		{"s shouldContain x", "(s expected:x)?"},
+		{`s shouldMatch "a+"`, "pattern(s expected:a+)"},
+		{`s shouldStartWith "a"`, "prefix(s expected:a)"},
+		{`s shouldNotEndWith "a"`, "not suffix(s expected:a)"},
+		{`s shouldContainIgnoringCase "a"`, "contains ignores_case(s expected:a)"},
+		{"s shouldHaveLength 3", "equal(s expected:3)"},
+		{"s shouldHaveMinLength 3", "ge(s bound:3)"},
+		{"s.shouldBeEmpty()", "empty(s)"},
+		{`s should startWith("a")`, "prefix(s expected:a)"},
+		{`s shouldNot include("a")`, "excludes(s expected:a)"},
+	})
+	readsAll(t, "kt", kotlinTest, "", extended("kt", m, m+".collections"), []reading{
+		{"x shouldContain 3", "contains own(x expected:3)"},
+		{"x shouldNotContain 3", "excludes own(x expected:3)"},
+		{"x.shouldContainExactly(1, 2)", "equal own(x item:1 item:2)"},
+		{"x shouldContainExactly s", "equal own(x)?"},
+		{"x.shouldContainAll(1, 2)", "contains method(x item:1 item:2)"},
+		{"x shouldHaveSize 3", "equal(x expected:3)"},
+		{"x shouldHaveAtLeastSize 3", "ge(x bound:3)"},
+		{"x.shouldBeEmpty()", "empty(x)"},
+		{"x.shouldNotBeEmpty()", "nonempty(x)"},
+		{"x should haveSize(3)", "equal(x expected:3)"},
+		{"x shouldNot contain(3)", "excludes own(x expected:3)"},
+		{"x.shouldBeOneOf(1, 2)", "one_of identical(x item:1 item:2)"},
+	})
+	readsAll(t, "kt", kotlinTest, "", extended("kt", m+".maps"), []reading{
+		{`x shouldContainKey "a"`, "has_key method(x expected:a)"},
+		{`x.shouldNotContainKey("a")`, "lacks_key method(x expected:a)"},
+		{`x.shouldContain("a", 3)`, "contains method(x key:a expected:3)"},
+		{`x shouldContain ("a" to 3)`, "?"},
+	})
+	readsAll(t, "kt", kotlinTest, "", extended("kt", "io.kotest.assertions.throwables", "io.kotest.assertions", m+".throwable"), []reading{
+		{"shouldThrow<IllegalStateException> { x }", "must_fail subtype(lambda failure:IllegalStateException)"},
+		{"shouldThrowExactly<IllegalStateException> { x }", "must_fail exact(lambda failure:IllegalStateException)"},
+		{"shouldThrow { x }", "must_fail subtype(lambda)?"},
+		{"shouldThrowAny { x }", "must_fail(lambda failure:kotlin.Throwable)"},
+		{`shouldThrowMessage("a") { x }`, "equal must_fail(lambda failure:kotlin.Throwable expected:a)"},
+		{"shouldNotThrowAny { x }", "must_not_fail(lambda)"},
+		{"shouldNotThrow<IllegalStateException> { x }", "must_not_fail(lambda)"},
+		{"shouldFail { x }", "must_fail subtype(lambda failure:kotlin.AssertionError)"},
+		{`x shouldHaveMessage "a"`, "equal loose(x expected:a)"},
+		{"x shouldHaveMessage s", "(x expected:s)?"},
+	})
+	readsAll(t, "kt", kotlinTest, "", extended("kt", "mine"), []reading{{"x shouldBe 3", "nothing"}})
 }
 
 func TestKotlinJUnitSource(t *testing.T) {
