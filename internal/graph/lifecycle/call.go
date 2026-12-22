@@ -129,7 +129,11 @@ func yields(r role) string {
 func (e *engine) walkCall(n syntax.Node, p place) bool {
 	roles, open := e.callRoles(n)
 	if len(roles) == 0 {
+		e.follow(n, p)
 		return false
+	}
+	if p.parent == nil && ofHandle(roles[0].origin.Bind) {
+		return false // only a test that runs can register what its handle offers
 	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
 	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
@@ -184,6 +188,9 @@ func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node
 }
 
 func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Node, p place) {
+	if r.row.Within != nil {
+		return // it runs a class that is found where it stands
+	}
 	body, _, known := e.bodyOf(r)
 	if !known || !body.valid() {
 		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
