@@ -3,6 +3,8 @@ package checks
 import (
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 )
 
 const pythonImports = `import unittest.mock
@@ -58,9 +60,29 @@ func TestMockRows(t *testing.T) {
 		"of a member":      {`mock.Mock().save.assert_called_once()`, "interaction(member count:1)"},
 		"last call":        {`Mock().assert_called_with(1, key=x)`, "interaction(- position:last item:1 item:x)"},
 		"only call":        {`Mock().assert_called_once_with(1)`, "interaction(- count:1 item:1)"},
+		"awaited":          {`Mock().assert_awaited()`, "unknown(-)"},
+		"several calls":    {`Mock().assert_has_calls([x])`, "unknown(- expected:collection)"},
+		"another member":   {`Mock().anything()`, ""},
 		"member of a spec": {`Mock(spec=x).save.assert_called()`, "?"},
 		"not known a mock": {`m.assert_called()`, "nothing"},
 	})
+}
+
+// TestEveryCheckOfAMockHasARow lists the assert methods of CPython 3.15's
+// unittest/mock.py. One without a row would be read as a mock of its own.
+func TestEveryCheckOfAMockHasARow(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	for _, name := range []string{
+		"assert_any_await", "assert_any_call", "assert_awaited", "assert_awaited_once", "assert_awaited_once_with",
+		"assert_awaited_with", "assert_called", "assert_called_once", "assert_called_once_with", "assert_called_with",
+		"assert_has_awaits", "assert_has_calls", "assert_not_awaited", "assert_not_called",
+	} {
+		m, _ := set.Link("py", "unittest-mock", name)
+		if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "check" {
+			t.Errorf("%s has no row that is a check", name)
+		}
+	}
 }
 
 // TestPythonEqualityRows reads values that decide themselves what they equal.
