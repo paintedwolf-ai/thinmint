@@ -1,0 +1,8 @@
+# The arguments of one call, as Called and Get give them.
+framework: testify-mock
+surfaces: [go]
+bind:
+- provided: github.com/stretchr/testify/mock.Arguments
+failure: record
+names:
+  Assert: {effect: check, kind: unknown, subject: receiver, operands: [{handle: 0}, {arguments: {rest: 1}}], returns: passed}

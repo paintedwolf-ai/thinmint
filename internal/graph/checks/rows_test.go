@@ -35,10 +35,10 @@ func (g given) Identity(n syntax.Node) resolve.Identity {
 type rowCase struct{ source, want string }
 
 // readRows reads source by the rows that come with thinmint.
-func readRows(t *testing.T, surface, around string, names map[string][]string, cases map[string]rowCase) {
+func readRows(t *testing.T, surface string, names map[string][]string, cases map[string]rowCase) {
 	t.Helper()
 	for name, c := range cases {
-		tree, err := syntax.Parse("x."+surface, st.Surface(t, surface), []byte(around+c.source))
+		tree, err := syntax.Parse("x."+surface, st.Surface(t, surface), []byte(c.source))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,11 +64,13 @@ func firstCall(n syntax.Node) syntax.Node {
 func TestExpectRows(t *testing.T) {
 	t.Parallel()
 	names := map[string][]string{
-		"jest":   {"@jest/globals", "expect"},
-		"vitest": {"vitest", "expect"},
-		"chai":   {"chai", "expect"},
-		"page":   {"@playwright/test", "expect"},
-		"types":  {"vitest", "expectTypeOf"},
+		"jest":      {"@jest/globals", "expect"},
+		"vitest":    {"vitest", "expect"},
+		"chai":      {"chai", "expect"},
+		"page":      {"@playwright/test", "expect"},
+		"types":     {"vitest", "expectTypeOf"},
+		"TypeError": {"globalThis", "TypeError"},
+		"expect":    {"", "expect"},
 	}
 	cases := map[string]rowCase{
 		"identity":                  {`jest(x).toBe(3)`, "identity(x expected:3)"},
@@ -121,6 +123,21 @@ func TestExpectRows(t *testing.T) {
 		"chai include deep members": {`chai(x).to.include.deep.members(y)`, "superset deep(x expected:y)"},
 		"chai size":                 {`chai(x).to.have.length(3)`, "equal(x expected:3)"},
 		"chai size above":           {`chai(x).to.have.length.above(3)`, "gt(x bound:3)"},
+		"chai nested":               {`chai(x).to.have.nested.property("a.b")`, "has_key(x key:a.b)"},
+		"chai deep key":             {`chai(x).to.have.deep.property("a", y)`, "has_key deep(x key:a expected:y)"},
+		"chai ordered":              {`chai(x).to.have.ordered.members(y)`, "equal in_order(x expected:y)"},
+		"chai deep ordered":         {`chai(x).to.have.deep.ordered.members(y)`, "equal deep in_order(x expected:y)"},
+		"chai throws":               {`chai(f).to.throw(TypeError, "a")`, "containsmust_fail(f failure:TypeError expected:a)"},
+		"chai message":              {`chai(x, "why").to.equal(3)`, "equal(x expected:3)"},
+		"in the document":           {`jest(x).toBeInTheDocument()`, "predicate(x)"},
+		"text of an element":        {`jest(x).toHaveTextContent("a")`, "contains normalized(x expected:a)"},
+		"attribute of an element":   {`jest(x).toHaveAttribute("a")`, "?"},
+		"snapshot":                  {`jest(x).toMatchSnapshot()`, "snapshot(x)"},
+		"settled":                   {`jest(x).resolves.toBe(3)`, "identity(x expected:3)"},
+		"playwright soft":           {`page.soft(x).toBeVisible()`, "predicate(x)"},
+		"playwright passes":         {`page(f).toPass({timeout: 5})`, "holds_checks(f limit:5)"},
+		"of any runner":             {`expect(x).toBe(3)`, "identity(x expected:3)"},
+		"of any runner, negated":    {`expect(x).not.toEqual(3)`, "not_equal deep ignores_absent(x expected:3)"},
 		"chai two flags":            {`chai(x).to.have.deep.nested.property("a", y)`, "?"},
 		"playwright text":           {`page(x).toHaveText("a")`, "equal normalized(x expected:a)"},
 		"playwright timeout":        {`page(x).toHaveText("a", {timeout: 5})`, "equal normalized(x expected:a limit:5)"},
@@ -130,7 +147,7 @@ func TestExpectRows(t *testing.T) {
 		"type":                      {`types(x).toEqualTypeOf(y)`, "type(x expected:y)"},
 	}
 	for _, surface := range []string{"js", "ts", "tsx"} {
-		readRows(t, surface, "", names, cases)
+		readRows(t, surface, names, cases)
 	}
 }
 
@@ -143,6 +160,10 @@ func TestAssertRows(t *testing.T) {
 		"tape":     {"tape", "Test"},
 		"sinon":    {"sinon"},
 		"fallback": {"node:assert", "default"},
+		"util":     {"node:util"},
+		"context":  {"node:test", "TestContext", "assert"},
+		"vi":       {"vitest", "vi"},
+		"console":  {"console"},
 		"screen":   {"@testing-library/react", "screen"},
 		"wait":     {"@testing-library/react", "waitFor"},
 	}
@@ -168,8 +189,15 @@ func TestAssertRows(t *testing.T) {
 		"tape end":           {`tape.end()`, "(-)"},
 		"sinon exactly":      {`sinon.assert.calledWithExactly(f, 3)`, "interaction deep(f item:3)"},
 		"sinon any":          {`sinon.assert.calledWithExactly(f, sinon.match.any)`, "interaction deep(f item:{})"},
-		"sinon prefix":       {`sinon.assert.calledWith(f, 3)`, "nothing"},
+		"sinon prefix":       {`sinon.assert.calledWith(f, 3)`, "unknown(f item:3)"},
+		"sinon order":        {`sinon.assert.callOrder(f, y)`, "unknown(- item:f item:y)"},
+		"sinon verify":       {`sinon.verifyAndRestore()`, "unknown(-)"},
 		"default import":     {`fallback.equal(x, 3)`, "equal loose(x expected:3)"},
+		"in a test context":  {`context.strictEqual(x, 3)`, "identity(x expected:3)"},
+		"comparison":         {`util.isDeepStrictEqual(x, 3)`, "equal deep same_type(x expected:3)"},
+		"vitest waits":       {`vi.waitFor(f, 500)`, "holds_checks(f limit:500)"},
+		"logs":               {`console.log(x)`, ""},
+		"tape failure":       {`tape.throws(f, /a/, "why")`, "patternmust_fail(f expected:/a/ message:why)"},
 		"found":              {`screen.getByText("a")`, "predicate(- item:a)"},
 		"not found is null":  {`screen.queryByText("a")`, ""},
 		"waits":              {`wait(f)`, "holds_checks(f)"},
@@ -177,68 +205,7 @@ func TestAssertRows(t *testing.T) {
 		"waits for mutation": {`wait(f, {container: x})`, "holds_checks(f)?"},
 	}
 	for _, surface := range []string{"js", "ts", "tsx"} {
-		readRows(t, surface, "", names, cases)
-	}
-}
-
-func TestGoRows(t *testing.T) {
-	t.Parallel()
-	names := map[string][]string{
-		"assert":  {"github.com/stretchr/testify/assert"},
-		"require": {"github.com/stretchr/testify/require"},
-		"a":       {"github.com/stretchr/testify/assert", "Assertions"},
-		"m":       {"github.com/stretchr/testify/mock", "Mock"},
-		"cmp":     {"github.com/google/go-cmp/cmp"},
-		"reflect": {"reflect"},
-		"strings": {"strings"},
-		"t":       {"testing", "T"},
-	}
-	const around = "package p\n\nfunc f() { "
-	cases := map[string]rowCase{
-		"equal":           {`assert.Equal(t, 3, x) }`, "equal deep same_type(x handle:t expected:3)"},
-		"not equal":       {`assert.NotEqual(t, 3, x) }`, "not_equal deep same_type(x handle:t expected:3)"},
-		"converted":       {`assert.EqualValues(t, 3, x) }`, "equal deep loose(x handle:t expected:3)"},
-		"with a format":   {`assert.Equalf(t, 3, x, "why") }`, "equal deep same_type(x handle:t expected:3 item:why)"},
-		"required":        {`require.Equal(t, 3, x) }`, "equal deep same_type(x handle:t expected:3)"},
-		"as a method":     {`a.Equal(3, x) }`, "equal deep same_type(x expected:3)"},
-		"empty":           {`assert.Empty(t, "0") }`, "empty(0 handle:t)"},
-		"size":            {`assert.Len(t, x, 3) }`, "equal(x handle:t expected:3)"},
-		"positive":        {`assert.Positive(t, x) }`, "gt(x handle:t bound:0)"},
-		"error":           {`assert.Error(t, err) }`, "present(err handle:t)"},
-		"no error":        {`assert.NoError(t, err) }`, "absent(err handle:t)"},
-		"close":           {`assert.InDelta(t, 3, x, 1) }`, "equal close(x handle:t expected:3 tolerance:1)"},
-		"in the end":      {`assert.Eventually(t, f, 5, 1) }`, "predicate(- handle:t predicate:f limit:5 limit:1)"},
-		"not a subset":    {`assert.NotSubset(t, x, y) }`, "not superset deep(x handle:t expected:y)"},
-		"sets its target": {`assert.ErrorAs(t, err, y) }`, "nothing"},
-		"called twice":    {`m.AssertNumberOfCalls(t, "Get", 2) }`, "interaction(m handle:t call:Get count:2)"},
-		"a failure":       {`t.Errorf("a") }`, ""},
-	}
-	readRows(t, "go", around, names, cases)
-	for _, name := range []string{"Empty", "NotEmpty"} {
-		m, ok := frameworks.Builtin().Row("go", resolve.Identity{Outcome: resolve.External, Module: names["assert"][0], Members: []string{name}})
-		if row, _ := m.Check(frameworks.Call{Count: 2}); !ok || !row.Zero {
-			t.Errorf("%s does not accept false and 0 as empty", name)
-		}
-	}
-
-	for source, want := range map[string]string{
-		`cmp.Equal(want, got) }`:         "equal deep same_type(got expected:want) passed",
-		`cmp.Diff(want, got) }`:          "equal deep same_type(got expected:want) difference",
-		`cmp.Diff(want, got, y) }`:       "equal deep same_type(got expected:want)? difference",
-		`reflect.DeepEqual(got, want) }`: "equal deep same_type(got expected:want) passed",
-		`strings.HasPrefix(got, "a") }`:  "prefix(got expected:a) passed",
-		`strings.EqualFold(got, "a") }`:  "equal ignores_case(got expected:a) passed",
-	} {
-		tree, err := syntax.Parse("x.go", st.Surface(t, "go"), []byte(around+source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		e, ok := Read(Context{Program: given{names: names}, Set: frameworks.Builtin()}, firstCall(tree.Root()))
-		if !ok || len(e.Steps) != 1 {
-			t.Errorf("%s: got %+v", source, e)
-		} else if got := check(e.Steps[0]) + " " + e.Value.Is; got != want {
-			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
-		}
+		readRows(t, surface, names, cases)
 	}
 }
 
@@ -250,9 +217,11 @@ func TestDoubleRows(t *testing.T) {
 		"vi":      {"vitest", "vi"},
 		"sinon":   {"sinon"},
 		"sandbox": {"sinon", "default"},
+		"runner":  {"", "jest"},
 	}
 	for source, want := range map[string]string{
 		`jest.fn()`:                                    "double original:not_called",
+		`runner.fn()`:                                  "double original:not_called",
 		`jest.fn(f)`:                                   "double original:not_called sets:implementation=f",
 		`jest.fn().mockReturnValue(3)`:                 "double original:not_called, double sets:value=3",
 		`jest.fn().mockResolvedValue(3)`:               "double original:not_called, double settles:value sets:value=3",
@@ -269,6 +238,9 @@ func TestDoubleRows(t *testing.T) {
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
 		`jest.fn().mockReset()`:                        "double original:not_called, ?",
 		`sinon.stub().rejects(e)`:                      "double original:not_called, double settles:failure sets:value=e",
+		`sinon.mock(shop).expects("price").once()`:     "step, double shop.price during:open original:not_called, check",
+		`sinon.mock(shop).verify()`:                    "step, check",
+		`sinon.stub().getCall(0).calledWith(3)`:        "double original:not_called, step, comparison",
 		`sinon.stub(shop)`:                             "?",
 		`sandbox.fake.returns(3)`:                      "double original:not_called sets:value=3",
 		`sandbox.stub().onFirstCall().returns(3)`:      "double original:not_called, ?",
@@ -311,4 +283,33 @@ func told(in Context, n syntax.Node) string {
 		out = append(out, "?")
 	}
 	return strings.Join(out, ", ")
+}
+
+// TestEveryCheckOfSinonHasARow lists the assertions of Sinon 22.1.0 in
+// src/sinon/assert.js, and what proxy.js and proxy-call.js ask of a double and of
+// one call. Without a row, a check would be read as a member that does nothing.
+func TestEveryCheckOfSinonHasARow(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	shared := strings.Fields("calledOn calledWith calledWithExactly calledWithMatch calledWithNew threw")
+	always := strings.Fields("called notCalled calledOnce calledTwice calledThrice calledOnceWith calledOnceWithExactly calledOnceWithMatch " +
+		"alwaysCalledOn alwaysCalledWith alwaysCalledWithExactly alwaysCalledWithMatch alwaysCalledWithNew alwaysThrew neverCalledWith neverCalledWithMatch")
+	order := strings.Fields("calledBefore calledAfter calledImmediatelyBefore calledImmediatelyAfter returned")
+	for _, name := range slices.Concat(shared, always, []string{"callCount", "callOrder", "match"}) {
+		m, _ := set.Row("ts", resolve.Identity{Outcome: resolve.External, Module: "sinon", Members: []string{"assert", name}})
+		if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "check" {
+			t.Errorf("assert.%s has no row that is a check", name)
+		}
+	}
+	for chain, names := range map[string][]string{
+		"sinon-double": slices.Concat(shared, always, order, []string{"alwaysReturned"}),
+		"sinon-call":   slices.Concat(shared, order, []string{"notCalledWith", "notCalledWithMatch"}),
+	} {
+		for _, name := range names {
+			m, _ := set.Link("ts", chain, name)
+			if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "comparison" {
+				t.Errorf("%s of %s has no row that is a comparison", name, chain)
+			}
+		}
+	}
 }

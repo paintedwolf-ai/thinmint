@@ -1,0 +1,153 @@
+package checks
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+const goFile = `package shop
+
+import (
+	"bytes"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
+)
+
+type Shop struct{ suite.Suite }
+
+type Store struct{ mock.Mock }
+
+`
+
+// TestGoRows resolves and reads the last statement of each function by the rows
+// that come with thinmint.
+func TestGoRows(t *testing.T) {
+	t.Parallel()
+	const (
+		test   = "func TestIt(t *testing.T) { "
+		method = "func (s *Shop) TestIt() { "
+	)
+	for source, want := range map[string]string{
+		test + `assert.Equal(t, 3, x) }`:                                                       "equal deep same_type(x handle:t expected:3) record, passed",
+		test + `assert.NotEqual(t, 3, x) }`:                                                    "not_equal deep same_type(x handle:t expected:3) record, passed",
+		test + `assert.EqualValues(t, 3, x) }`:                                                 "equal deep loose(x handle:t expected:3) record, passed",
+		test + `assert.Equalf(t, 3, x, "why") }`:                                               "equal deep same_type(x handle:t expected:3 item:why) record, passed",
+		test + `require.Equal(t, 3, x) }`:                                                      "equal deep same_type(x handle:t expected:3) end_test, passed",
+		test + `assert.New(t).Equal(3, x) }`:                                                   "equal deep same_type(x expected:3) record, passed",
+		test + `require.New(t).NoError(err) }`:                                                 "absent(err) end_test, passed",
+		test + `assert.Empty(t, "0") }`:                                                        "empty zero(0 handle:t) record, passed",
+		test + `assert.Len(t, x, 3) }`:                                                         "equal size(x handle:t expected:3) record, passed",
+		test + `assert.Positive(t, x) }`:                                                       "gt(x handle:t bound:0) record, passed",
+		test + `assert.Error(t, err) }`:                                                        "present(err handle:t) record, passed",
+		test + `assert.EqualError(t, err, "gone") }`:                                           "equal message(err handle:t expected:gone) record, passed",
+		test + `assert.InDelta(t, 3, x, 1) }`:                                                  "equal close(x handle:t expected:3 tolerance:1) record, passed",
+		test + `assert.WithinRange(t, x, y, z) }`:                                              "within(x handle:t bound:y bound:z) record, passed",
+		test + `assert.Eventually(t, f, 5, 1) }`:                                               "predicate(- handle:t predicate:f limit:5 limit:1) record, passed",
+		test + `assert.NotSubset(t, x, y) }`:                                                   "not superset deep(x handle:t expected:y) record, passed",
+		test + `assert.Regexp(t, "^a", x) }`:                                                   "pattern(x handle:t expected:^a) record, passed",
+		test + `assert.Panics(t, f) }`:                                                         "must_fail(f handle:t) record, passed",
+		test + `assert.PanicsWithError(t, "gone", f) }`:                                        "equalmust_fail message(f handle:t expected:gone) record, passed",
+		test + `assert.NotPanics(t, f) }`:                                                      "must_not_fail(f handle:t) record, passed",
+		test + `assert.ErrorAs(t, err, &y) }`:                                                  "nothing",
+		test + `require.FailNow(t, "why") }`:                                                   "failure end_test",
+		method + `s.Equal(3, x) }`:                                                             "equal deep same_type(x expected:3) record, passed",
+		method + `s.Require().Equal(3, x) }`:                                                   "equal deep same_type(x expected:3) end_test, passed",
+		method + `s.Assert().Nil(x) }`:                                                         "absent(x) record, passed",
+		`func check(t *testing.T, m *Store) { m.AssertNumberOfCalls(t, "Get", 2) }`:            "interaction(m handle:t call:Get count:2) record, passed",
+		`func check(t *testing.T, m *Store) { mock.AssertExpectationsForObjects(t, m) }`:       "interaction(m handle:t) record, passed",
+		`func check(t *testing.T, m *Store) { mock.AssertExpectationsForObjects(t, m, x) }`:    "unknown(- handle:t item:m item:x) record, passed",
+		`func check(t *testing.T, args mock.Arguments) { args.Assert(t, 3) }`:                  "unknown(args handle:t item:3) record, passed",
+		`func check(t *testing.T, m *Store) { if m.IsMethodCallable(t, "Get", 3) { } }`:        "unknown(m handle:t call:Get item:3), passed",
+		`func check(t *testing.T, m *Store) { m.AssertNotCalled(t, "Get", 3, mock.Anything) }`: "not interaction deep same_type(m handle:t call:Get item:{} item:3) assumed record, passed",
+		test + `t.Errorf("a") }`:                                                               "failure record",
+		test + `t.Fatal("a") }`:                                                                "failure end_test",
+		test + `t.Skip("a") }`:                                                                 "skip",
+		test + `t.Log("a") }`:                                                                  "output",
+		test + `t.Setenv("A", "b") }`:                                                          "scoped_state",
+		test + `func(t *testing.T) { t.Fail() }(t) }`:                                          "failure record",
+		`func FuzzIt(f *testing.F) { f.Fatal("a") }`:                                           "failure end_test",
+		`func check(tb testing.TB) { tb.Helper(); tb.Error() }`:                                "failure record",
+		test + `if testing.Short() { } }`:                                                      "ambient",
+		test + `if cmp.Equal(want, got) { } }`:                                                 "equal deep same_type(got expected:want), passed",
+		test + `d := cmp.Diff(want, got) }`:                                                    "equal deep same_type(got expected:want), difference",
+		test + `d := cmp.Diff(want, got, y) }`:                                                 "equal deep same_type(got expected:want)?, difference",
+		test + `if reflect.DeepEqual(got, want) { } }`:                                         "equal deep same_type(got expected:want), passed",
+		test + `if strings.HasPrefix(got, "a") { } }`:                                          "prefix(got expected:a), passed",
+		test + `if strings.EqualFold(got, "a") { } }`:                                          "equal ignores_case(got expected:a), passed",
+		test + `if bytes.Equal(got, want) { } }`:                                               "equal deep(got expected:want), passed",
+		test + `if errors.Is(err, want) { } }`:                                                 "contains(err expected:want), passed",
+	} {
+		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(goFile+source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tree.Losses()) > 0 {
+			t.Fatalf("%s does not parse", source)
+		}
+		set := frameworks.Builtin()
+		in := Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set}
+		items := tree.Root().All(syntax.PartItems)
+		body := items[len(items)-1].One(syntax.PartBody).All(syntax.PartItems)
+		if got := meaning(in, body[len(body)-1]); got != want {
+			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
+// meaning reads the first call in n that a row explains.
+func meaning(in Context, n syntax.Node) string {
+	if e, ok := Read(in, n); ok && n.Kind() == syntax.Call {
+		var out []string
+		for _, s := range e.Steps {
+			if s.Row.Effect == "step" {
+				continue
+			}
+			part := s.Row.Effect
+			if s.Row.Effect == "check" || s.Row.Effect == "comparison" {
+				part = stated(s)
+			}
+			if s.Row.Failure != "" {
+				part += " " + s.Row.Failure
+			}
+			out = append(out, part)
+		}
+		for range e.Gaps {
+			out = append(out, "?")
+		}
+		if is := e.Value.Is; is == "passed" || is == "difference" {
+			out = append(out, is)
+		}
+		return strings.Join(out, ", ")
+	}
+	for _, c := range n.Children() {
+		if m := meaning(in, c); m != "nothing" {
+			return m
+		}
+	}
+	return "nothing"
+}
+
+// stated is check with the view, and with what a row counts as empty.
+func stated(s Step) string {
+	head, rest, _ := strings.Cut(check(s), "(")
+	if s.Row.Zero {
+		head += " zero"
+	}
+	if s.Subject.View != "" {
+		head += " " + s.Subject.View
+	}
+	return head + "(" + rest
+}
