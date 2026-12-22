@@ -120,19 +120,18 @@ func (k kinds) below(name, above string) verdict {
 	if _, known := k.basesOf(above); !listed || !known {
 		return perhaps
 	}
+	best := no
 	for _, b := range bases {
-		if k.below(b, above) == yes {
-			return yes
-		}
+		best = max(best, k.below(b, above))
 	}
-	return no
+	return best
 }
 
 // basesOf gives the direct bases of a failure type that the language or a table
 // describes.
 func (k kinds) basesOf(name string) ([]string, bool) {
-	if parent, ok := k.rules.FailureTypes.Parents[name]; ok {
-		return []string{parent}, true
+	if parents, ok := k.rules.FailureTypes.Parents[name]; ok {
+		return parents, true
 	}
 	if name == k.rules.FailureTypes.Root {
 		return nil, true
