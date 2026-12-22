@@ -37,9 +37,7 @@ predicates:
   - name: custom.always_const
     params: [{c: Check}]
     where:
-      all:
-        - fact: [check_operator, c, constant]
-        - fact: [check_variant, c, always_true]
+      fact: [check_operator, c, constant]
 `
 	jsonRule := `{
   "schema": "thinmint.rules/v1",
@@ -283,7 +281,7 @@ rules:
       as: c
       where:
         not:
-          fact: [positive_constant, c]
+          fact: [check_operator, c, constant]
 `
 	negPlan, err := query.Compile([]query.Source{{Name: "neg.yaml", Data: []byte(negRuleYAML)}}, engine.Registry())
 	if err != nil {
