@@ -69,6 +69,13 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity, runners ...str
 	})
 }
 
+// AnyMatcher returns the rows of a value in whatever groups of matchers have it.
+func (s *Set) AnyMatcher(surface string, id resolve.Identity, runners ...string) (Match, bool) {
+	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
+		return t.group() != "" && t.reaches(surface, id, name, runners)
+	})
+}
+
 // Equal returns the rows of a matcher that takes part in the equality of the
 // language, with its group.
 func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m Match, group string, ok bool) {

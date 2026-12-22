@@ -300,7 +300,14 @@ func (c *call) facts() frameworks.Call {
 				}
 				return ""
 			}
-			return c.typeOf(value(positional[position]))
+			n := value(positional[position])
+			t := c.typeOf(n)
+			if t == "" {
+				if _, ok := c.read(c.origin(n), c.set.AnyMatcher); ok {
+					return frameworks.MatcherType
+				}
+			}
+			return t
 		},
 		Value: func(at frameworks.Source) frameworks.Value {
 			f := c.at(at)

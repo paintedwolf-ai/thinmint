@@ -436,7 +436,7 @@ func TestRead(t *testing.T) {
 		"overload with a part of one":     {on("call.that", x(), collection(on("m.eq", num("3")))), "(x)?"},
 		"overload with a text":            {on("call.that", x(), text("why")), "truthy(x message:why)"},
 		"overload with either":            {on("call.that", x(), st.Name("y")), "(x)?"},
-		"option for a function":           {on("call.finds", st.N(syntax.Lambda), x()), "contains(x predicate:lambda)"},
+		"option for a function":           {on("call.finds", lambda(num("1")), x()), "contains(x predicate:lambda)"},
 		"option for no function":          {on("call.finds", num("3"), x()), "contains(x expected:3)"},
 		"option for a value of no type":   {on("call.finds", st.Name("y"), x()), "contains(x expected:y) assumed"},
 		"option by the name of a value":   {on("call.compared", num("3"), x(), st.Dot(st.Dot(st.Name("m"), "Mode"), "Fold")), "equal ignores_case(x expected:3)"},
