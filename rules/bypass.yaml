@@ -1060,3 +1060,16 @@ rules:
             items = collect(1)
             for got, want in zip(items, [1, 2], strict=True):
                 assert got == want
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def collect(x):
+            return [x, x + 1]
+      test_zip.py: |
+        from prod import collect
+        def test_zip_dynamic_strict(flag):
+            items = collect(1)
+            for got, want in zip(items, [1, 2], strict=flag):
+                assert got == want

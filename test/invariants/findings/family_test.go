@@ -37,8 +37,24 @@ func TestFindingsFamilyInvariantsExist(t *testing.T) {
 		"workers-one-and-six-agree",
 		"changed-is-subset-of-full",
 		"unresolved-declaration-withholds-closed-check-findings",
+		"witness-replay-validates-admitting-candidates",
 	} {
 		_ = snibtest.Rule(t, findings.Family, name)
+	}
+}
+
+func TestWitnessCandidateValidation(t *testing.T) {
+	t.Parallel()
+	forbidden := []any{float64(1), float64(2)}
+	for _, valid := range []string{`""`, `0`, `false`, `[]`, `{}`} {
+		if err := findings.CheckWitnessCandidateNotNullAndNot(valid, forbidden); err != nil {
+			t.Errorf("valid candidate %s rejected: %v", valid, err)
+		}
+	}
+	for _, invalid := range []string{``, `not-json`, `[1,`, `null`, `[1, 2]`, `[1,2]`} {
+		if err := findings.CheckWitnessCandidateNotNullAndNot(invalid, forbidden); err == nil {
+			t.Errorf("invalid candidate %q should have been rejected", invalid)
+		}
 	}
 }
 

@@ -1897,6 +1897,18 @@ rules:
         from calc import price
         def test_tight():
             assert price(100, 0.2) == pytest.approx(120, abs=5)
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      calc.py: |
+        def price(amount, rate):
+            return amount * (1.0 + rate)
+      test_calc.py: |
+        import pytest
+        from calc import price
+        def test_dynamic_tol(tol):
+            assert price(100, 0.2) == pytest.approx(100, abs=tol)
   - name: go_match
     surface: go
     expect: match
