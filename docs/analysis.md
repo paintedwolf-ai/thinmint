@@ -71,7 +71,7 @@ A finding ID combines the rule, the owning declaration and the claim's subject. 
 - A pair claim belongs to both cases. A claim about a whole family belongs to the shared producer, and a table claim to its declaration, whichever cases were selected.
 - A suite with a computed label, an unmodeled wrapper and an unnamed namespace are recorded as such and never as the top level.
 
-With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved.
+With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved. When either revision of a test has a call that may hide a check, the change rules are not evaluated for it and the pair counts as unknown.
 
 ## Interpreting evidence
 

@@ -13,6 +13,36 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// Definitions that give the calls in expected-failure fixtures a known failure.
+// They follow the test, so the lines of its calls do not move.
+const (
+	failingPy = `
+def prep():
+    if broken:
+        raise ValueError("prep")
+    return 1
+
+def make_item():
+    if broken:
+        raise ValueError("item")
+    return 1
+
+def work(x):
+    if x < 0:
+        raise ValueError("work")
+    return x
+`
+	failingTS = `
+function prep() { if (broken) { throw new Error("prep"); } return 1; }
+function makeItem() { if (broken) { throw new Error("item"); } return 1; }
+function work(x) { if (x < 0) { throw new Error("work"); } return x; }
+`
+	failingRS = `
+fn prep() -> i32 { if BROKEN { panic!("prep"); } 1 }
+fn work(x: i32) -> i32 { if x < 0 { panic!("work"); } x }
+`
+)
+
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
 	t.Run("expected_failure fallibility: pure-but-partial vs known-total vs unresolved", func(t *testing.T) {
 		const helpers = `
@@ -21,6 +51,11 @@ def add_one(x):
 
 def div_one(x):
     return 1 / x
+
+def setup(x):
+    if x < 0:
+        raise ValueError("setup")
+    return x
 `
 		cases := []struct {
 			name      string
@@ -33,7 +68,7 @@ def div_one(x):
 			wantLine2 int
 		}{
 			{
-				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
+				name: "helper that fails only implicitly is not proven to fail",
 				body: `import pytest
 from helpers import div_one
 
@@ -42,12 +77,8 @@ def test_case():
         y = div_one(0)
         work(y)
 `,
-				wantT627:  true,
-				wantT626:  true,
-				wantLabel: "div_one; work",
-				wantPath:  "test_case.py",
-				wantLine:  6,
-				wantLine2: 7,
+				wantT627: false,
+				wantT626: false,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -63,17 +94,17 @@ def test_case():
 				wantT626: false,
 			},
 			{
-				name: "unresolved call plus subject is fallible and fires T626/T627",
+				name: "helper with a failure exit plus subject fires T626/T627",
 				body: `import pytest
-
+from helpers import setup
 def test_case():
     with pytest.raises(Exception):
-        y = unknown_setup()
+        y = setup(1)
         work(y)
 `,
 				wantT627:  true,
 				wantT626:  true,
-				wantLabel: "unknown_setup; work",
+				wantLabel: "setup; work",
 				wantPath:  "test_case.py",
 				wantLine:  5,
 				wantLine2: 6,
@@ -84,7 +115,7 @@ def test_case():
 			t.Run(tc.name, func(t *testing.T) {
 				rep := lossScan(t, nil, map[string]string{
 					"helpers.py":   helpers,
-					"test_case.py": tc.body,
+					"test_case.py": tc.body + failingPy,
 				})
 				got627 := hasRule(rep, "T627")
 				got626 := hasRule(rep, "T626")
@@ -117,7 +148,7 @@ def test_before():
     y = prep()
     with pytest.raises(Exception):
         work(y)
-`,
+` + failingPy,
 		})
 		if hasRule(beforeRep, "T626") || hasRule(beforeRep, "T627") {
 			t.Fatalf("prep() before expected_failure region must not be treated as competing; got groups=%+v", beforeRep.Groups)
@@ -131,7 +162,7 @@ def test_inside():
     with pytest.raises(Exception):
         y = prep()
         work(y)
-`,
+` + failingPy,
 		})
 		fInside := findRuleFinding(insideRep, "T626")
 		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep; work" || !hasRelatedSpan(fInside, "test_inside.py", 5) || !hasRelatedSpan(fInside, "test_inside.py", 6) {
@@ -147,7 +178,7 @@ def test_unrelated():
         prep()
     with pytest.raises(Exception):
         work(-1)
-`,
+` + failingPy,
 		})
 		if hasRule(unrelatedRep, "T626") {
 			t.Fatalf("unrelated earlier expected_failure region must not cause T626 on single-call region; got groups=%+v", unrelatedRep.Groups)
@@ -159,8 +190,8 @@ def test_unrelated():
 
 def test_nested():
     with pytest.raises(Exception):
-        work(make_item(), -1)
-`,
+        work(make_item())
+` + failingPy,
 		})
 		fNested := findRuleFinding(nestedRep, "T626")
 		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item; work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
@@ -176,7 +207,7 @@ def test_bound():
     with pytest.raises(Exception):
         prep()
         work(-1)
-`,
+` + failingPy,
 		})
 		if !hasRule(bound, "T626") || !hasRule(bound, "T627") {
 			t.Fatalf("expected bound pytest.raises(Exception) to fire T626 and T627, got groups=%d", len(bound.Groups))
@@ -190,7 +221,7 @@ def test_unbound():
     with raises(Exception):
         prep()
         work(-1)
-`,
+` + failingPy,
 		})
 		if hasRule(unbound, "T626") || hasRule(unbound, "T627") {
 			t.Fatalf("unbound local raises(Exception) without framework import must not bind expected_failure role; got groups=%+v", unbound.Groups)
@@ -206,7 +237,7 @@ def test_inner_check():
         x = prep()
         assert x == 1
         work(x)
-`,
+` + failingPy,
 		})
 		var t627Count int
 		for _, g := range rep.Groups {
@@ -227,12 +258,11 @@ def test_inner_check():
 	t.Run("js expected_failure closure stays resolved and avoids duplicate ops", func(t *testing.T) {
 		rep := lossScan(t, nil, map[string]string{
 			"schema.test.ts": `import { expect, test } from "vitest";
-import { z } from "zod";
 
 test("nested call in toThrow closure", () => {
-  expect(() => z.string().parse(buildInput())).toThrow();
+  expect(() => work(makeItem())).toThrow();
 });
-`,
+` + failingTS,
 		})
 		if rep.Run.Unresolved != 0 {
 			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.Unresolved)
@@ -251,9 +281,9 @@ test("nested call in toThrow closure", () => {
 #[should_panic]
 fn test_broad() {
     prep();
-    work();
+    work(1);
 }
-`,
+` + failingRS,
 		})
 		if !hasRule(broad, "T626") {
 			t.Fatalf("unqualified #[should_panic] with two fallible calls must fire T626")
@@ -264,9 +294,9 @@ fn test_broad() {
 #[should_panic(expected = "boom")]
 fn test_expected() {
     prep();
-    work();
+    work(1);
 }
-`,
+` + failingRS,
 		})
 		if hasRule(expected, "T626") {
 			t.Fatalf("#[should_panic(expected = ...)] must clear T626")
@@ -277,9 +307,9 @@ fn test_expected() {
 #[my_crate::should_panic]
 fn test_lookalike_panic() {
     prep();
-    work();
+    work(1);
 }
-`,
+` + failingRS,
 		})
 		if hasRule(lookalikePanic, "T626") {
 			t.Fatalf("qualified lookalike #[my_crate::should_panic] must not bind as built-in should_panic")
@@ -356,7 +386,7 @@ def test_caught_detail():
         prep()
         work(-1)
     assert "boom" in str(exc.value)
-`,
+` + failingPy,
 		})
 		if hasRule(rep, "T626") {
 			t.Fatalf("reachable inspection of caught exception value must clear T626, got groups=%+v", rep.Groups)
@@ -371,7 +401,7 @@ def test_inside():
     with pytest.raises(Exception):
         y = prep()
         work(y)
-`,
+` + failingPy,
 		}
 		bundled := findRuleFinding(lossScan(t, nil, files), "T626")
 		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep; work" {
@@ -504,7 +534,7 @@ def test_multi_alongside_other():
     with pytest.raises(Exception):
         multi_fail(1)
         work()
-`,
+` + failingPy,
 		})
 		fMulti := findRuleFinding(multiRep, "T626")
 		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail second failure exit" {
@@ -710,8 +740,8 @@ rules:
 def test_real():
     with pytest.raises(Exception):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    true,
 				wantRoot:    true,
 				wantNotRoot: false,
@@ -724,8 +754,8 @@ class Exception(ValueError):
 def test_shadow():
     with pytest.raises(Exception):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: true,
@@ -737,8 +767,8 @@ import pkg
 def test_pkg():
     with pytest.raises(pkg.Exception):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -750,8 +780,8 @@ from builtins import Exception as E
 def test_alias():
     with pytest.raises(E):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    true,
 				wantRoot:    true,
 				wantNotRoot: false,
@@ -762,8 +792,8 @@ def test_alias():
 def test_unres():
     with pytest.raises(CustomError):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -774,8 +804,8 @@ def test_unres():
 def test_tup_broad():
     with pytest.raises((Exception, ValueError)):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    true,
 				wantRoot:    true,
 				wantNotRoot: false,
@@ -787,8 +817,8 @@ import pkg
 def test_tup_pkg():
     with pytest.raises((pkg.Exception, ValueError)):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -797,9 +827,9 @@ def test_tup_pkg():
 				name: "js real global Error is broad root",
 				files: map[string]string{"real.test.ts": `import { expect, test } from "vitest";
 test("real error", () => {
-  expect(() => { prep(); work(); }).toThrow(Error);
+  expect(() => { prep(); work(1); }).toThrow(Error);
 });
-`},
+` + failingTS},
 				wantT626:    true,
 				wantRoot:    true,
 				wantNotRoot: false,
@@ -809,9 +839,9 @@ test("real error", () => {
 				files: map[string]string{"shadow.test.ts": `import { expect, test } from "vitest";
 class Error {}
 test("shadow error", () => {
-  expect(() => { prep(); work(); }).toThrow(Error);
+  expect(() => { prep(); work(1); }).toThrow(Error);
 });
-`},
+` + failingTS},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: true,
@@ -821,9 +851,9 @@ test("shadow error", () => {
 				files: map[string]string{"pkg.test.ts": `import { expect, test } from "vitest";
 import * as pkg from "./pkg";
 test("pkg error", () => {
-  expect(() => { prep(); work(); }).toThrow(pkg.Error);
+  expect(() => { prep(); work(1); }).toThrow(pkg.Error);
 });
-`},
+` + failingTS},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -834,8 +864,8 @@ test("pkg error", () => {
 def test_check_only():
     with pytest.raises(check=lambda e: True):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -846,8 +876,8 @@ def test_check_only():
 def test_root_check():
     with pytest.raises(Exception, check=lambda e: "boom" in str(e)):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: false,
@@ -858,8 +888,8 @@ def test_root_check():
 def test_kw_narrow():
     with pytest.raises(expected_exception=ValueError):
         prep()
-        work()
-`},
+        work(1)
+` + failingPy},
 				wantT626:    false,
 				wantRoot:    false,
 				wantNotRoot: true,
@@ -1539,8 +1569,9 @@ def test_case():
 			wantTruth: query.Unknown,
 		},
 		{
-			name: "broad Exception contract still fires T626 and T627 for opaque calls",
+			name: "broad Exception contract fires T626 and T627 for two failing calls",
 			src: `import pytest
+from helpers import parse_cfg, work
 
 def test_case():
     with pytest.raises(Exception):

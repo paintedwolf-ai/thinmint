@@ -175,6 +175,13 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Loop", v)
 		a.field(n, "element", v.Element)
 		n.Fields["checks"] = many(a, v.Checks)
+		// Only a loop over several sequences at once has modeled sources.
+		if v.Guard != nil && len(v.Guard.IterSources) > 0 {
+			n.Fields["sources"] = many(a, v.Guard.IterSources)
+		} else {
+			n.Fields["sources"] = []*node{}
+			incomplete(n, "sources")
+		}
 	case *graph.Region:
 		if v == nil {
 			return nil
@@ -379,9 +386,6 @@ func (a *arena) revision(c *change) fields {
 		incomplete(n, "losses")
 	}
 	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
-	if !c.before.ChecksClosed() || !c.after.ChecksClosed() {
-		incomplete(n, "added", "removed", "pairs")
-	}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
 }
 func deps(v *graph.Value) []*graph.Value {

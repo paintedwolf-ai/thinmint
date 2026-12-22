@@ -44,7 +44,7 @@ func Registry() query.Registry {
 			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
-			"Loop":                  {"element": "Value", "checks": "[]Check"},
+			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Loss":                  {"before": "ConstraintObservation", "after": "[]ConstraintObservation"},
