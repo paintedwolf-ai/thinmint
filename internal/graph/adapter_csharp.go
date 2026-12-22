@@ -104,10 +104,6 @@ func csharpAdapter() *adapter {
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				imp := s.buildCSharpImports(root)
 				m.pkg = imp.namespace
-				m.typeImports = imp.aliases
-			},
-			indexModule: func(_ *Index, s source, root *node, m *module) {
-				imp := s.buildCSharpImports(root)
 				m.typeImports = map[string]string{}
 				for ns := range imp.namespaceSet {
 					m.typeImports["using:"+ns] = ns
