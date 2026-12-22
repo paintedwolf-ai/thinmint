@@ -21,7 +21,7 @@ type Step struct {
 	Row      *frameworks.CheckRow // never nil
 	Unknown  []string             // fields on which the candidate rows differ
 	Gaps     []Gap                // arguments without a meaning
-	Kind     frameworks.Kind // for a check, after negation
+	Kind     frameworks.Kind      // for a check, after negation
 	Compares []frameworks.Comparison
 	Negated  bool // the kind has no opposite, so the check rejects what it accepts
 	Subject  Subject
