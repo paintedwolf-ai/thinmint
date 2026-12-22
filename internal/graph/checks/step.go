@@ -19,8 +19,13 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
 	s.Subject = in.subject(&s, c)
-	for _, o := range row.Operands {
-		in.operand(&s, o)
+	in.replaces(&s)
+	for _, last := range []bool{false, true} {
+		for _, o := range row.Operands { // the labels that are left come last
+			if slices.Contains(o.At, frameworks.Source{From: "labeled"}) == last {
+				in.operand(&s, o)
+			}
+		}
 	}
 	for _, o := range s.Operands {
 		if slices.Contains(s.Subject.Applied, o.Node) {
@@ -28,6 +33,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		}
 	}
 	in.leftovers(&s)
+	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
 		s.Joined, c.joined = c.joined, ""
 		r.settle(&s, c.negated(row))
@@ -99,6 +105,29 @@ func (c *call) subject(s *Step, on *chain) Subject {
 	return out
 }
 
+// replaces finds the binding that a double replaces.
+func (c *call) replaces(s *Step) {
+	t := s.Row.Replaces
+	if t == nil {
+		return
+	}
+	for _, x := range []struct {
+		at frameworks.Source
+		to *syntax.Node
+	}{{t.Path, &s.Replaces.Path}, {t.Object, &s.Replaces.Object}, {t.Member, &s.Replaces.Member}} {
+		if x.at.From == "" {
+			continue
+		}
+		f := c.at(x.at)
+		if len(f.nodes) != 1 {
+			s.gap(c.node, "what is replaced is missing")
+			continue
+		}
+		c.claim(f)
+		*x.to = f.nodes[0]
+	}
+}
+
 // after claims the arguments that follow one.
 func (c *call) after(a syntax.Node) []syntax.Node {
 	from := c.arguments[slices.Index(c.arguments, a)+1:]
@@ -134,11 +163,14 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			return
 		}
 		c.claim(f)
-		for _, n := range f.nodes {
+		for i, n := range f.nodes {
 			if c.matchers[n] {
 				continue
 			}
-			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"}
+			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest" || at.From == "labeled"}
+			if at.From == "labeled" {
+				v.Label = label(f.from[i])
+			}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
 				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
@@ -219,7 +251,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	case row.Returns == "nothing":
 		c.Chain = Chain{}
 	case row.Yields != "":
-		c.name, c.words = row.Yields, strings.Join(row.Words, " ")
+		c.name, c.words, c.members = row.Yields, strings.Join(row.Words, " "), row.Members == "same"
 	case row.Returns != "" && row.Returns != "chain":
 		c.Chain = Chain{}
 	case row.Words != nil:
@@ -247,6 +279,9 @@ func (r *reader) settle(s *Step, negated bool) {
 	states := s.Row
 	if s.States != nil {
 		states = s.States
+	}
+	if states.Each {
+		return // that one element fails is not that every one does
 	}
 	if states.Negated == "each" {
 		s.Kind, s.Negated = frameworks.Excludes, false
@@ -287,4 +322,18 @@ func (r *reader) ordered(s Subject) bool {
 		return t == "integer" || t == "text"
 	}
 	return false
+}
+
+// combined marks a check with two tolerances whose row does not say which of
+// them holds.
+func (s *Step) combined() {
+	tolerances := 0
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsTolerance {
+			tolerances++
+		}
+	}
+	if tolerances > 1 && s.Row.Combines == "" {
+		s.Unknown = append(slices.Clone(s.Unknown), "combines")
+	}
 }

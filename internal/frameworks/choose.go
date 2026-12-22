@@ -1,6 +1,7 @@
 package frameworks
 
 import (
+	"iter"
 	"reflect"
 	"slices"
 	"strings"
@@ -65,10 +66,10 @@ func (t *Takes) fits(c Call) answer {
 			have = c.Type(i)
 		}
 		switch {
-		case want == AnyType || have == want:
+		case want == AnyType || have == want || want == "real" && have == "integer":
 		case c.Count >= 0 && i >= c.Count:
 			return no
-		case have == "":
+		case have == "", have == "map" && want == "object": // a language can write its objects as maps
 			out = maybe
 		default:
 			return no
@@ -134,10 +135,10 @@ func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 	}
 	out := *fit[0]
 	var unknown []string
-	for i, key := range keys[R]() {
-		f := reflect.ValueOf(&out).Elem().Field(i)
+	for key, at := range fields[R]() {
+		f := reflect.ValueOf(&out).Elem().FieldByIndex(at)
 		differs := slices.ContainsFunc(fit, func(r *R) bool {
-			return !reflect.DeepEqual(f.Interface(), reflect.ValueOf(r).Elem().Field(i).Interface())
+			return !reflect.DeepEqual(f.Interface(), reflect.ValueOf(r).Elem().FieldByIndex(at).Interface())
 		})
 		switch {
 		case key == "takes" || key == "options": // they have been used
@@ -155,8 +156,8 @@ func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	out := *r
 	var unknown []string
-	for i, key := range keys[R]() {
-		field := func(r *R) reflect.Value { return reflect.ValueOf(r).Elem().Field(i) }
+	for key, at := range fields[R]() {
+		field := func(r *R) reflect.Value { return reflect.ValueOf(r).Elem().FieldByIndex(at) }
 		var set *R
 		open := false
 		for _, want := range []answer{yes, maybe} {
@@ -186,14 +187,16 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	return &out, unknown
 }
 
-// keys returns the key of each field of a row.
-func keys[R any]() []string {
-	t := reflect.TypeFor[R]()
-	out := make([]string, t.NumField())
-	for i := range out {
-		out[i], _, _ = strings.Cut(t.Field(i).Tag.Get("doc"), ",")
+// fields gives the key and the place of each field of a row, in order.
+func fields[R any]() iter.Seq2[string, []int] {
+	return func(yield func(string, []int) bool) {
+		for _, f := range reflect.VisibleFields(reflect.TypeFor[R]()) {
+			key, _, _ := strings.Cut(f.Tag.Get("doc"), ",")
+			if key != "" && !yield(key, f.Index) {
+				return
+			}
+		}
 	}
-	return out
 }
 
 // decodeRow reads a row and the row that each of its options gives.

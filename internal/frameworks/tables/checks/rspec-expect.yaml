@@ -3,6 +3,9 @@ surfaces: [rb]
 bind: [{chain: rspec-expect}]
 failure: throw
 throws: "::RSpec::Expectations::ExpectationNotMetError"
+derives:
+  "::RSpec::Expectations::ExpectationNotMetError": "::Exception"
+  "::RSpec::Expectations::MultipleExpectationsNotMetError": "::RSpec::Expectations::ExpectationNotMetError"
 names:
   to: {effect: check, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing}
   not_to: {effect: check, negates: next, operands: [{matcher: 0, group: rspec}, {message: 1}], returns: nothing}
