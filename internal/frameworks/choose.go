@@ -24,8 +24,8 @@ type Call struct {
 	Named  func(names []string) Call // the call with each labelled argument at the position of its name
 }
 
-// Absent is the type of a named parameter that has no argument.
-const Absent ArgumentType = "absent"
+// NoArgument is the type of a named parameter that has no argument.
+const NoArgument ArgumentType = "none"
 
 // by places the labelled arguments by the names of an alternative.
 func (c Call) by(t *Takes) Call {
@@ -122,7 +122,7 @@ func (t *Takes) fits(c Call) answer {
 		}
 		switch {
 		case want == AnyType || have == want || want == "real" && have == "integer":
-		case have == Absent, c.Count >= 0 && i >= c.Count && (t.Names == nil || len(c.Labels) == 0):
+		case have == NoArgument, c.Count >= 0 && i >= c.Count && (t.Names == nil || len(c.Labels) == 0):
 			return no
 		case have == "", have == "map" && want == "object": // a language can write its objects as maps
 			out = maybe
@@ -135,7 +135,7 @@ func (t *Takes) fits(c Call) answer {
 
 func (c Call) matches(position int, group string) answer {
 	switch {
-	case c.Type != nil && c.Type(position) == Absent, c.Count >= 0 && position >= c.Count && len(c.Labels) == 0:
+	case c.Type != nil && c.Type(position) == NoArgument, c.Count >= 0 && position >= c.Count && len(c.Labels) == 0:
 		return no
 	case c.Matcher == nil:
 		return maybe

@@ -296,7 +296,7 @@ func (c *call) facts() frameworks.Call {
 		Type: func(position int) frameworks.ArgumentType {
 			if position >= len(positional) || !positional[position].Valid() {
 				if whole && c.parameters != nil {
-					return frameworks.Absent
+					return frameworks.NoArgument
 				}
 				return ""
 			}
