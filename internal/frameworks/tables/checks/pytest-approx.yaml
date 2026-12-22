@@ -1,0 +1,17 @@
+# pytest 9.2, src/_pytest/approx.py. It takes part in ==. The larger tolerance holds, but abs
+# given alone is the only one. With both, and with nan_ok, the check is unknown.
+framework: pytest
+surfaces: [py]
+bind: [{import: pytest}, {matcher: pytest, equality: true}]
+names:
+  approx:
+    effect: check
+    kind: equal
+    compares: [close]
+    combines: max
+    operands:
+    - {expected: [0, expected]}
+    - {tolerance: [1, rel], unit: relative, default: "0.000001"}
+    - {tolerance: [2, abs], unit: absolute, default: "0.000000000001"}
+    options:
+    - {at: [{argument: 2}, {argument: abs}], then: {operands: [{expected: [0, expected]}, {tolerance: {value: 0}, unit: relative}, {tolerance: [2, abs], unit: absolute}]}}
