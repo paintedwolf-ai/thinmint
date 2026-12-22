@@ -76,6 +76,12 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 			out = append(out, e)
 		}
 	}
+	// The unknown that settled the answer is a cause whatever it touches.
+	if decisive != nil && len(decisive.Args) > 0 && a.byID[decisive.Args[0]] != nil {
+		if u, ok := a.byID[decisive.Args[0]].Data.(*graph.Unknown); ok {
+			add(u)
+		}
+	}
 	for _, u := range match.Unknowns {
 		switch v := raw.(type) {
 		case *constraintObservation:

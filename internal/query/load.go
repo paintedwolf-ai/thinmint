@@ -6,8 +6,8 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
-// Load reads only explicitly selected regular files, without descending into subdirectories.
-func Load(path string) ([]Source, error) {
+// LoadModules reads only explicitly selected regular files, without descending into subdirectories.
+func LoadModules(path string) ([]Source, error) {
 	raw, err := docload.Load(path)
 	if err != nil {
 		return nil, err

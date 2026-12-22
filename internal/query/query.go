@@ -43,8 +43,9 @@ type Node struct {
 }
 
 type Source struct {
-	Name string
-	Data []byte
+	Name    string
+	Data    []byte
+	Bundled bool // shipped with thinmint, so a clash is reported at the other definition
 }
 type Span struct {
 	File   string `json:"file"`
@@ -56,6 +57,7 @@ type Rule struct {
 	ID             string            `json:"id"`
 	Title          string            `json:"title"`
 	Scope          string            `json:"scope"`
+	About          string            `json:"about,omitempty"`
 	Severity       string            `json:"severity"`
 	Claim          string            `json:"claim"`
 	Gate           bool              `json:"gate,omitempty"`
@@ -102,6 +104,7 @@ type Plan struct {
 	Rules         []Rule
 	Predicates    []Predicate
 	Digest        string
+	Pack          *Pack // the explicitly selected pack, if any
 	SourceDigests map[string]string
 	rules         map[string]*expression
 	predicates    map[string]*expression
