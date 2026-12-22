@@ -1292,28 +1292,30 @@ def test_dynamic_single_loop_still_fires():
 `
 		report := scanSnippet(t, "test_loop_repeatability.py", src)
 		if hasAdapterRule(report, "test_repeatable_sequence_nested", "T621") {
-			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Findings)
+			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Groups)
 		}
 		var iterCount, dynNestedCount int
-		for _, f := range report.Findings {
-			if f.Rule.ID != "T621" {
-				continue
-			}
-			switch f.Test {
-			case "test_single_pass_iterator_nested":
-				iterCount++
-			case "test_uncertain_dynamic_nested_withholds_contradiction":
-				dynNestedCount++
+		for _, g := range report.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID != "T621" {
+					continue
+				}
+				switch g.Test {
+				case "test_single_pass_iterator_nested":
+					iterCount++
+				case "test_uncertain_dynamic_nested_withholds_contradiction":
+					dynNestedCount++
+				}
 			}
 		}
 		if iterCount < 2 {
-			t.Errorf("single-pass iterator iter(fetch()) must retain both outer empty and inner exhaustion T621 paths, got %d: %+v", iterCount, report.Findings)
+			t.Errorf("single-pass iterator iter(fetch()) must retain both outer empty and inner exhaustion T621 paths, got %d: %+v", iterCount, report.Groups)
 		}
 		if dynNestedCount != 1 {
-			t.Errorf("uncertain dynamic nested loop must withhold contradictory (1,0) inner path and emit exactly 1 outer T621, got %d: %+v", dynNestedCount, report.Findings)
+			t.Errorf("uncertain dynamic nested loop must withhold contradictory (1,0) inner path and emit exactly 1 outer T621, got %d: %+v", dynNestedCount, report.Groups)
 		}
 		if !hasAdapterRule(report, "test_dynamic_single_loop_still_fires", "T621") {
-			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Findings)
+			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Groups)
 		}
 	})
 }
