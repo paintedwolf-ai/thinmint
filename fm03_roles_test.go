@@ -1233,7 +1233,7 @@ def price(x):
     return x * 2
 
 def tax(x):
-    return x * 0.1
+    return x + 1
 `
 	t.Run("T609 positive patched subject fires", func(t *testing.T) {
 		rep := lossScan(t, nil, map[string]string{
