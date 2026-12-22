@@ -50,3 +50,4 @@ names:
   test.afterAll:
   - {takes: {types: [callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
   - {takes: {types: [text, callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  test.extend: {modifies: [tag], yields: playwright-test}

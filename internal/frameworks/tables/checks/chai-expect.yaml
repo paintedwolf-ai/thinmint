@@ -99,7 +99,7 @@ names:
   string: {effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   throw:
   - {takes: {count: [0]}, effect: check, use: must_fail, returns: matched, yields: chai}
-  - {takes: {count: [1, 3], types: [class]}, effect: check, operands: [{failure: 0}, {message: 2}], use: must_fail, returns: matched, yields: chai}
+  - {takes: {count: [1], types: [class]}, effect: check, operands: [{failure: 0}, {message: 2}], use: must_fail, returns: matched, yields: chai}
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 2}], use: must_fail, view: message, returns: matched, yields: chai}
   - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}, {message: 2}], use: must_fail, syntax: regex, view: message, returns: matched, yields: chai}
   - {takes: {types: [class, text]}, effect: check, kind: contains, operands: [{failure: 0}, {expected: 1}, {message: 2}], use: must_fail, view: message, returns: matched, yields: chai}

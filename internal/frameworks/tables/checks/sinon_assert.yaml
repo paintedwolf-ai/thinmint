@@ -1,0 +1,19 @@
+# https://sinonjs.org/concepts/assertions/. calledWith accepts a call with more arguments,
+# which has no row.
+framework: sinon-assert
+surfaces: [js, ts, tsx]
+bind:
+- import: sinon
+- import: sinon.default
+- chain: sinon-sandbox
+failure: throw
+names:
+  assert.called: {effect: check, kind: interaction, subject: {argument: 0}}
+  assert.notCalled: {effect: check, kind: interaction, subject: {argument: 0}, negates: next}
+  assert.calledOnce: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}]}
+  assert.calledTwice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 2}}]}
+  assert.calledThrice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 3}}]}
+  assert.callCount: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: 1}]}
+  assert.calledWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  assert.calledOnceWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}, {matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  assert.fail: {effect: failure, operands: [{message: 0}]}
