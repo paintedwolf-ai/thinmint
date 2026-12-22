@@ -348,6 +348,12 @@ func (t *Test) markTruncatingLoops() {
 				constrained = true
 				break
 			}
+			if c.Kind == "equal" && c.Variant != "negated" && len(c.Operands) >= 2 &&
+				!slices.Contains(l.Checks, c) && !SameView(c.Operands[0], c.Operands[1]) &&
+				(SameView(c.Operands[0], dyn) || SameView(c.Operands[1], dyn)) {
+				constrained = true
+				break
+			}
 			for _, op := range c.Operands {
 				if sz := SizeOf(op); sz != nil && SameView(sz, dyn) {
 					constrained = true
