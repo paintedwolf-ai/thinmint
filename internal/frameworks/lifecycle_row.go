@@ -22,11 +22,13 @@ type LifecycleRow struct {
 	SkipWhen  string   `doc:"skip_when" oneof:"true false unknown"`
 	Condition []Source `doc:"condition"`
 
-	Convention *Convention `doc:"convention"` // for by: convention
+	Convention *Convention `doc:"convention"`                      // for by: convention
+	Modifiers  []string    `doc:"modifiers" oneof:"public static"` // the runner takes only a declaration with all of them
 
 	When     string `doc:"when" oneof:"before after around"`
 	Each     string `doc:"each" oneof:"test scope"`
 	Order    string `doc:"order" oneof:"written reversed"` // among the hooks of one scope
+	First    bool   `doc:"first"`                          // before the scope's other hooks with the same when and each
 	Instance string `doc:"instance" oneof:"test scope"`
 
 	Through  string   `doc:"through" oneof:"field parameter lazy context"`
@@ -50,7 +52,7 @@ type Convention struct {
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
 	Base      string   `doc:"base"`
-	Escape    string   `doc:"escape"`  // a lifecycle escape of the syntax package: the check that the declaration carries
+	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without   []string `doc:"without"` // members that rule the declaration out
 }
 
@@ -72,7 +74,8 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "", "a lifecycle row registers, modifies or provides something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
-		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
+		{(r.Order != "" || r.First) && r.Registers != "hook", "only a hook has an order"},
+		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
 		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
 		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
 		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},
