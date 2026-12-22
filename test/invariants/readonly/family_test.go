@@ -81,7 +81,7 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, "internal/engine/build.go:runBuild:process")
 	})
 
 	t.Run("aliased and dot imports are caught", func(t *testing.T) {
@@ -104,7 +104,7 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/mutate.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/mutate.go", 3, "internal/engine/mutate.go:bad:checkout")
 		if !strings.Contains(res.Violations[0].Message, `"checkout"`) {
 			t.Fatalf("expected checkout violation, got %q", res.Violations[0])
 		}
@@ -187,7 +187,7 @@ func TestNoNetworkImports(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "internal/engine/fetch.go:net/http")
 	})
 }
 
@@ -211,7 +211,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, "internal/engine/write.go:save:WriteFile")
 	})
 
 	t.Run("os.File write method fails", func(t *testing.T) {
@@ -223,7 +223,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, "internal/engine/filewrite.go:trunc:Truncate")
 	})
 
 	t.Run("forbidden write function taken as a value fails", func(t *testing.T) {
@@ -235,7 +235,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, "internal/engine/writeval.go:leak:Create")
 	})
 }
 
@@ -259,7 +259,7 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "internal/engine/autoload.go:autoload")
 	})
 
 	t.Run("engine calling docload.Load or LoadWithLimits fails", func(t *testing.T) {
@@ -281,7 +281,7 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, "internal/engine/automodules.go:automodules")
 	})
 }
 
@@ -305,6 +305,6 @@ func TestNoModelClients(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "internal/engine/judge.go:github.com/openai/openai-go")
 	})
 }

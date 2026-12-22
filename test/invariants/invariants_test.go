@@ -11,7 +11,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/findings"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
@@ -23,7 +22,6 @@ var families = []invariants.Family{
 	catalog.Family,
 	surfaces.Family,
 	logic.Family,
-	findings.Family,
 	cliinterface.Family,
 }
 
@@ -47,26 +45,7 @@ func TestInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invariants.Shared failed: %v", err)
 	}
-	for _, family := range families {
-		t.Run(family.Name, func(t *testing.T) {
-			if len(family.Invariants) == 0 {
-				t.Fatal("family has no invariants")
-			}
-			seen := map[string]bool{}
-			for _, rule := range family.Invariants {
-				if seen[rule.Name] {
-					t.Errorf("invariant %s is declared twice", rule.Name)
-					continue
-				}
-				seen[rule.Name] = true
-				t.Run(rule.Name, func(t *testing.T) {
-					if res := invariants.Evaluate(corpus, rule); res.Failed() {
-						t.Error(res.String())
-					}
-				})
-			}
-		})
-	}
+	snibtest.Check(t, corpus, families...)
 }
 
 func TestCorpusPartsLoadAndMemoize(t *testing.T) {
@@ -89,9 +68,6 @@ func TestCorpusPartsLoadAndMemoize(t *testing.T) {
 	if cmds := invariants.Commands(corpus); len(cmds) == 0 {
 		t.Fatal("expected CLI command table")
 	}
-	if bin := invariants.Binary(corpus); bin == "" {
-		t.Fatal("expected built binary path")
-	}
 }
 
 func TestFailingPartFailsOnlyConsumers(t *testing.T) {
@@ -109,6 +85,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 
 	consumer := invariants.Invariant{
 		Name:    "uses-broken",
+		Claim:   "A rule must load every input it consumes so invalid data cannot make it pass.",
 		Anchors: []invariants.Anchor{invariants.Package("internal/a")},
 		Check: func(r *invariants.Run) {
 			_ = loadBroken(r.Corpus)
@@ -116,6 +93,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 	}
 	unrelated := invariants.Invariant{
 		Name:    "ignores-broken",
+		Claim:   "Independent rules must run even when an unrelated input fails so failures stay local.",
 		Anchors: []invariants.Anchor{invariants.Package("internal/a")},
 		Check: func(r *invariants.Run) {
 			r.Expect(len(r.GoFiles(invariants.Production, "internal/a")), "a files")

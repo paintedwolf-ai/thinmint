@@ -243,8 +243,6 @@ func (f *frame) call(v *Value) {
 		}
 	}
 	defer func() {
-		if len(o.Effects) > 0 {
-		}
 		if !o.Pure {
 			if o.Configuration == nil && !o.MockSetup {
 				clear(f.mocks)
@@ -716,8 +714,6 @@ func (f *frame) run(events []event) {
 			}
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
-				if !v.Origin.Pure {
-				}
 				if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && strings.Contains(v.Name, ".") && f.caller == nil {
 					(checkRecorder{f}).recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})
 					continue

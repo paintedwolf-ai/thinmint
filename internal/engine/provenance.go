@@ -99,11 +99,6 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 				if result := p.eval(x); result != query.True {
 					return result
 				}
-			case query.False:
-				// A closure defined earlier may read the result when called.
-				if operandTouchesSubject(a, arg, v, false) != query.False {
-					return query.Unknown
-				}
 			}
 		}
 	}
