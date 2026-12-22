@@ -21,6 +21,7 @@ type state struct {
 
 	controls    []*graph.Value
 	conditional bool     // the region is not entered on every path
+	level       int      // how many arms the code is in
 	handling    *failure // what the innermost handler caught
 
 	watcher

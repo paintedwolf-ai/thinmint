@@ -74,6 +74,56 @@ func TestFailingArmIsCheck(t *testing.T) {
 	}), "truthy a; fail", "truthy b")
 }
 
+// A check stands in the source whether or not the test gets to its failure.
+func TestFailingArmThatIsNotReached(t *testing.T) {
+	stops := func(value string) func() []draft {
+		return test(func() drafts {
+			return drafts{given(op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", value)), on("stop")), on("check", "b")}
+		})
+	}
+	expect(t, stops("2"), "not_equal ,; truthy b")
+	expect(t, stops("1"), "fail")
+	expect(t, test(func() drafts {
+		return drafts{given(op(syntax.OpEq, st.Name("x"), st.Lit("number", "2")), on("stop")), on("check", "b")}
+	}), "not_equal x,; truthy b")
+	for _, surface := range []string{"py", "js"} {
+		for name, want := range map[string]int{"stop": 1, "size": 0} {
+			w := lowered(t, surface, test(func() drafts {
+				return drafts{st.Let("f", lambda(when(arm(st.Block(on(name)), "x"))))}
+			})()...)
+			if len(w.test.Checks) != want {
+				t.Errorf("%s: %s in a function that does not run gave %d checks", surface, name, len(w.test.Checks))
+			}
+		}
+	}
+}
+
+func TestFailingArmAfterFailure(t *testing.T) {
+	expect(t, test(func() drafts {
+		return drafts{on("mark"), when(arm(st.Block(on("mark")), "x")), on("check", "b")}
+	}), "fail; falsy x; truthy b")
+	expect(t, test(func() drafts {
+		return drafts{on("mark"), when(arm(st.Block(on("size", "a")), "x")), on("check", "b")}
+	}), "fail; truthy b")
+	expect(t, test(func() drafts {
+		return drafts{on("mark"), when(arm(st.Block(on("other", "a")), "x")), on("check", "b")}
+	}), "fail; truthy b")
+}
+
+// A handler for one type may take what a call throws. The path is possible, and
+// everything on it is known.
+func TestHandlerOfOneTypeAroundCall(t *testing.T) {
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("other")), handler(st.Block(on("check", "a")), "TypeError")), on("check", "b")}
+	}), "truthy b", "caught throw; truthy a; truthy b")
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("size", "x")), handler(st.Block(on("check", "a")), "TypeError")), on("check", "b")}
+	}), "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{try(st.Block(on("check", "a")), handler(st.Block(), "Mystery")), on("check", "b")}
+	}), "truthy a; truthy b", "caught throw; truthy a; truthy b; unknown")
+}
+
 func TestHandlers(t *testing.T) {
 	caught := func(kind string) func() []draft {
 		return test(func() drafts {

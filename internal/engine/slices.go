@@ -77,10 +77,18 @@ func complementary(c *graph.Check, guard *graph.Value) query.Truth {
 	if c == nil || guard == nil || c.Kind == "condition" || guard.Unknown {
 		return query.Unknown
 	}
+	negated := false
+	for guard.Kind == "expression" && guard.Name == "!" && len(guard.Args) == 1 && guard.Args[0] != nil {
+		guard, negated = guard.Args[0], !negated
+	}
 	if guard.Kind != "expression" || len(guard.Args) != 2 || len(c.Operands) != 2 {
 		return query.False
 	}
-	if !(c.Kind == "equal" && (guard.Name == "!=" || guard.Name == "!==") || c.Kind == "not_equal" && (guard.Name == "==" || guard.Name == "===")) {
+	unequal := guard.Name == "!=" || guard.Name == "!=="
+	if !unequal && guard.Name != "==" && guard.Name != "===" {
+		return query.False
+	}
+	if unequal != negated != (c.Kind == "equal") || c.Kind != "equal" && c.Kind != "not_equal" {
 		return query.False
 	}
 	for i, arg := range guard.Args {

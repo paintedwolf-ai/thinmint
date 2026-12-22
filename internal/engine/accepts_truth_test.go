@@ -736,6 +736,16 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(eqTwoGuard)}); got != query.False {
 			t.Fatalf("complementary(eqNull, eqTwoGuard) = %s, want False", got)
 		}
+		for want, guard := range map[query.Truth]*graph.Value{
+			query.True:    {Kind: "expression", Name: "==", Args: []*graph.Value{x, nullVal}},
+			query.False:   neNullGuard,
+			query.Unknown: {Kind: "expression", Name: "==", Args: []*graph.Value{x, unkVal}},
+		} {
+			not := &graph.Value{Kind: "expression", Name: "!", Args: []*graph.Value{guard}}
+			if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(not)}); got != want {
+				t.Fatalf("complementary(eqNull, not %s) = %s, want %s", guard.Name, got, want)
+			}
+		}
 		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(unkGuard)}); got != query.Unknown {
 			t.Fatalf("complementary(eqNull, unkGuard) = %s, want Unknown", got)
 		}
