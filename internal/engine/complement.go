@@ -141,7 +141,8 @@ func (c guardedCheck) unrelated(null bool, guards ...*graph.Value) query.Truth {
 // leavesFree reports that the operand is part of a call result that can take
 // any value whatever the guards read. Another part of the same result leaves
 // this one free. A source outside the result does so only when the call is
-// known production code.
+// known production code and the source resolves to literals and resolved
+// calls. A parameter or unresolved name may itself derive from the result.
 func (c guardedCheck) leavesFree(operand *graph.Value, guards []*graph.Value) bool {
 	result := projectionRoot(operand)
 	if result == nil || result.Kind != "call" || result.Origin == nil {
@@ -165,16 +166,17 @@ func (c guardedCheck) leavesFree(operand *graph.Value, guards []*graph.Value) bo
 			continue
 		}
 		// A second call to the same function may repeat the first result.
-		if v.Origin != nil && (v.Origin.Unknown || v.Origin.Target == result.Origin.Target) {
+		if v.Kind == "call" && (v.Origin == nil || v.Origin.Unknown || v.Origin.Target == "" || v.Origin.Target == result.Origin.Target) {
 			return false
 		}
 		if _, ok := literal(v); ok || v.Kind == "null" {
 			continue
 		}
-		if !result.Origin.Production {
+		sources := c.flows.incoming[v]
+		if !result.Origin.Production || len(sources) == 0 && v.Kind != "call" {
 			return false
 		}
-		todo = append(todo, c.flows.incoming[v]...)
+		todo = append(todo, sources...)
 	}
 	return true
 }

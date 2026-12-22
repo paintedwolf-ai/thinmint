@@ -16,7 +16,7 @@ func TestCompare(t *testing.T){
  }
 }
 func TestOptional(t *testing.T){
- if enabled {
+ if enabled(3) {
   if render()!="ready" {t.Error()}
  }
 }
@@ -29,15 +29,15 @@ func TestOptionalMessage(t *testing.T){
  }
 }
 `,
-		"render.go": "package p\nfunc render() string {return \"ready\"}\n",
-		"view.py":   "def render():\n    return 'ready'\n",
-		"test_rows.py": `from view import render
+		"render.go": "package p\nfunc render() string {return \"ready\"}\nfunc enabled(n int) bool {return n > 2}\n",
+		"view.py":   "def render():\n    return 'ready'\n\ndef active(n):\n    return n > 2\n",
+		"test_rows.py": `from view import active, render
 def test_rows():
     for row in rows():
         if row.present:
             assert row.valid
 def test_optional():
-    if active:
+    if active(3):
         assert render() == "ready"
 `,
 	}

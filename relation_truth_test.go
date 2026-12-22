@@ -83,9 +83,15 @@ func TestComplementaryGuardTruth(t *testing.T) {
 		{"test_same_truthiness", "false", "", "r", "r"},
 		{"test_part_of_missing", "false", "", "r is not None", "r.size == 2"},
 
-		// The guard is not computed from the production result.
-		{"test_production_result", "false", "", "ready", "r == 2"},
-		{"test_input", "false", "", "n == 3", "r == 2"},
+		// A name settles nothing until its value resolves, and then only when
+		// that value does not derive from the checked result.
+		{"test_resolved_name", "false", "flag = tax(1) > 2", "flag", "r == 2"},
+		{"test_name_of_complement", "true", "flag = r != 2", "flag", "r == 2"},
+		{"test_name_reads_result", "unknown", "flag = r > 2", "flag", "r == 2"},
+		{"test_name_of_unresolved_call", "unknown", "flag = ghost(1)", "flag", "r == 2"},
+		{"test_name_from_parameter", "unknown", "flag = tax(n)", "flag", "r == 2"},
+		{"test_parameter", "unknown", "", "n", "r == 2"},
+		{"test_unresolved_name", "unknown", "", "ready", "r == 2"},
 		{"test_names", "unknown", "", "ready", "status == 2"},
 		{"test_named_equality", "unknown", "", "ready == 3", "status == 2"},
 		{"test_unresolved_result", "unknown", "g = ghost(n)", "ready", "g == 2"},
