@@ -103,7 +103,7 @@ func marked(t *testing.T, p *Program, s *sample) syntax.Node {
 			if n.Kind() == syntax.Function && n.Name() == text {
 				found = n
 			}
-		case int(span.Start) >= start && int(span.End) <= stop && source[span.Start:span.End] == text &&
+		case int(span.Start) >= start && int(span.End) <= stop && (!found.Valid() || span.Start >= found.Span().Start) && source[span.Start:span.End] == text &&
 			(n.Kind() == syntax.Name || n.Kind() == syntax.Member) &&
 			(!call || n.Parent().Kind() == syntax.Call && n.Parent().One(syntax.PartCallee) == n):
 			found = n
@@ -156,7 +156,7 @@ func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 	case s.constant != "":
 		c, ok := p.Constant(n)
 		c.Shared = slices.DeleteFunc(slices.Clone(c.Shared), func(call syntax.Node) bool { // the one at the place comes later
-			return call.Span().Start <= n.Span().Start && n.Span().End <= call.Span().End
+			return call.Tree() == n.Tree() && call.Span().Start <= n.Span().Start && n.Span().End <= call.Span().End
 		})
 		if got = shown(c, ok); !ok || len(c.Shared) > 0 {
 			return got, map[bool]string{true: "right", false: "unknown"}[s.constant == "varies"]

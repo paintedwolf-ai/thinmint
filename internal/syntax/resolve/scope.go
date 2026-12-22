@@ -19,24 +19,26 @@ const (
 	function
 	class
 	imported
+	removal
 )
 
 // decl is one place that gives a name a meaning. A variable has one for each
 // assignment, if assigning declares.
 type decl struct {
-	kind  declKind
-	name  string
-	node  syntax.Node // what an identity reports
-	said  syntax.Node // the node that states the name
-	from  syntax.Node // the construct that declares it
-	home  syntax.Node // the node that owns the name
-	value syntax.Node // what the whole name is given; not Valid if it is only a part or not known
-	typ   syntax.Node // the type it states
-	whole syntax.Node // the value that this name gets a part of
-	keys  []string    // the names that lead to that part
-	nth   int         // or its place among several results, from 1
-	entry syntax.Node // for an import that lists names
-	macro bool
+	kind    declKind
+	name    string
+	node    syntax.Node // what an identity reports
+	said    syntax.Node // the node that states the name
+	from    syntax.Node // the construct that declares it
+	home    syntax.Node // the node that owns the name
+	value   syntax.Node // what the whole name is given; not Valid if it is only a part or not known
+	typ     syntax.Node // the type it states
+	whole   syntax.Node // the value that this name gets a part of
+	keys    []string    // the names that lead to that part
+	entered syntax.Node // the resource whose opening gives the value
+	nth     int         // or its place among several results, from 1
+	entry   syntax.Node // for an import that lists names
+	macro   bool
 	// compares says that a pattern may compare with a constant of this name.
 	compares bool
 	// header says that the name is seen in the whole declaration and is no member.
@@ -75,7 +77,8 @@ type file struct {
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
 
-	excluded bool // no build has the file
+	late     []func() // names whose owner is known only once the whole file is read
+	excluded bool     // no build has the file
 
 	exportList func() (names []string, constant bool)
 }
@@ -91,6 +94,9 @@ func newFile(t *syntax.Tree) *file {
 		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
+	for _, add := range f.late {
+		add()
+	}
 	f.excluded = f.left()
 	f.exportList = sync.OnceValues(f.readExports)
 	return f
@@ -103,6 +109,23 @@ func (f *file) scope(n syntax.Node) *scope {
 		f.scopes[n] = s
 	}
 	return s
+}
+
+// add declares a name in its scope, or in the one that the scope says it lives in.
+func (w walker) add(d *decl) {
+	if s := w.scopes[d.home]; s != nil {
+		switch home := d.home; s.moved[d.name] {
+		case language.Module:
+			d.home = w.root
+		case language.Function:
+			w.late = append(w.late, func() {
+				d.home = w.declaring(d.name, home.Parent(), home, class)
+				w.file.add(d)
+			})
+			return
+		}
+	}
+	w.file.add(d)
 }
 
 func (f *file) add(d *decl) {
@@ -164,6 +187,10 @@ func (w walker) visit(n syntax.Node, at place) {
 	case syntax.Comprehension, syntax.Resource:
 		w.children(n, w.nested(n, at))
 	case syntax.Block:
+		if up := n.Parent(); w.rules.ScopeRedeclares == language.Reuses && at.block == up && at.function == up && up.One(syntax.PartBody) == n {
+			w.children(n, at) // the parameters and the body share one scope
+			return
+		}
 		if at.block.Kind() == syntax.Branch && at.block.Attr(syntax.AttrDecided) == "build" {
 			w.children(n, at)
 			return
@@ -213,7 +240,7 @@ func (w walker) home(scope string, at place) syntax.Node {
 }
 
 func (w walker) function(n syntax.Node, at place) {
-	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: at.block, macro: n.Attr(syntax.AttrSpace) == "macro"}
+	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
 	receiver := n.One(syntax.PartReceiver)
 	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() && !w.isSelf(receiver.One(syntax.PartTarget))
 	if extends {
@@ -262,7 +289,7 @@ func (w walker) parameters(n syntax.Node, at place) {
 }
 
 func (w walker) class(n syntax.Node, at place) {
-	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: at.block}
+	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: w.home("", at)}
 	if n.Attr(syntax.AttrForm) == "extension" {
 		d.typ = n.One(syntax.PartExtends)
 		w.added = append(w.added, d)

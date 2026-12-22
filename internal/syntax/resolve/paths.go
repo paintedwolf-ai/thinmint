@@ -17,6 +17,9 @@ type paths struct {
 	byBase  map[string][]string // files by their last element
 	roots   []root              // module prefixes from manifests, the longest first
 	crates  map[string][]string // directories by the name that other code uses for them
+
+	packages map[string][]string // directories by the name of the package they hold
+	mappings []mapping           // what configurations say of paths without a dot
 }
 
 // root is a directory that holds a module, under the prefix of its import
@@ -40,6 +43,7 @@ type found struct {
 
 const (
 	configured = "the project's configuration can give this path any meaning"
+	published  = "the manifest of a package in the tree says which file this is"
 	missing    = "the tree holds the package but not this part of it"
 	beyond     = "the path leads out of the outermost package"
 	library    = "the language has a module of this name, and the tree has another"
@@ -50,7 +54,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, packages: map[string][]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
@@ -84,6 +88,9 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 	case language.Relative:
 		dotted := text == "." || text == ".." || strings.HasPrefix(text, "./") || strings.HasPrefix(text, "../")
 		if rule.By == language.Relative && !dotted {
+			if len(ps.packagesOf(text)) > 0 {
+				return found{reason: published}
+			}
 			return found{} // the name of a package
 		}
 		return ps.at(rule, path.Join(path.Dir(from), text))
