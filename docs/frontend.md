@@ -347,7 +347,9 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `pipe`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `lazy`, `test_only`, `const`.
+`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
+class is `public` if the language makes it so where the source writes nothing, as in
+PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -567,7 +569,7 @@ binding and a branch.
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
   table does not list makes the node `opaque`.
-- `has: s`, for an attribute that is true or false
+- `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
 

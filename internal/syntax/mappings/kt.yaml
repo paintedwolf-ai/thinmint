@@ -24,6 +24,7 @@ shared:
   open: {in: [{child: [modifiers]}, {child: [inheritance_modifier]}, {child: ["'open'"]}]}
   override: {in: [{child: [modifiers]}, {child: [member_modifier]}, {child: ["'override'"]}]}
   private: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'private'"]}]}
+  hidden: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'internal'", "'private'", "'protected'"]}]}
   suspend: {in: [{child: [modifiers]}, {child: [function_modifier]}, {child: ["'suspend'"]}]}
   variable: {in: [{child: [variable_declaration]}, {child: [identifier]}]}
   variable_type: {in: [{child: [variable_declaration]}, {child: [_type]}]}
@@ -76,6 +77,7 @@ kinds:
       equal_members: {has: {in: [{child: [modifiers]}, {child: [class_modifier]}, {child: ["'data'", "'value'"]}]}}
       open: {has: {use: open}}
       private: {has: {use: private}}
+      public: {lacks: {use: hidden}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -85,17 +87,17 @@ kinds:
     ignores: {type_constraints: a bound changes no value, "'fun'": it lets a lambda stand for the interface}
   object_declaration:
     is: class
-    set: {name: {from: {field: name}, decode: kotlin_name}, form: object, private: {has: {use: private}}}
+    set: {name: {from: {field: name}, decode: kotlin_name}, form: object, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
   # Its members are also reached through the class around it.
   companion_object:
     cases:
     - when: [{has: {field: name}}]
       is: class
-      set: {name: {from: {field: name}, decode: kotlin_name}, form: object, static: true, private: {has: {use: private}}}
+      set: {name: {from: {field: name}, decode: kotlin_name}, form: object, static: true, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
       parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
     - is: class
-      set: {name: Companion, form: object, static: true, private: {has: {use: private}}}
+      set: {name: Companion, form: object, static: true, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
       parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
   object_literal: {is: class, set: {form: object}, parts: {bases: {use: bases}, members: {use: members}}}
   primary_constructor: {transparent: true, ignores: {"'constructor'": the kind says it}}
@@ -131,7 +133,7 @@ kinds:
   # ---- members
   secondary_constructor:
     is: function
-    set: {name: <init>, private: {has: {use: private}}}
+    set: {name: <init>, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts:
       annotations: {use: annotations}
       parameters: {use: parameters}
@@ -140,7 +142,7 @@ kinds:
   anonymous_initializer: {is: function, parts: {body: {child: [block]}}}
   function_declaration:
     is: function
-    set: {name: {from: {field: name}, decode: kotlin_name}, abstract: {has: {use: abstract}}, async: {has: {use: suspend}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}}
+    set: {name: {from: {field: name}, decode: kotlin_name}, abstract: {has: {use: abstract}}, async: {has: {use: suspend}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts:
       annotations: {use: annotations}
       receiver: {use: receiver}
@@ -210,7 +212,7 @@ kinds:
   parameter_modifier: {transparent: none, ignores: {any: what a function parameter may contain}}
   platform_modifier: {transparent: none, ignores: {any: one declaration has a body and the other has none}}
   property_modifier: {transparent: none}
-  visibility_modifier: {transparent: none, ignores: {"'internal'": a test that compiles uses only what it may see, "'protected'": a test that compiles uses only what it may see, "'public'": a test that compiles uses only what it may see}}
+  visibility_modifier: {transparent: none, ignores: {"'public'": it is the default}}
   variance_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   reification_modifier: {transparent: none}
   type_modifiers: {transparent: none}

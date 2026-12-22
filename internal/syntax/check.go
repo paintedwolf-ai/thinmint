@@ -454,10 +454,12 @@ func (c *checker) attributes(r *rule, s *shape) error {
 		}
 		from := w.From
 		switch {
-		case w.Has != nil && !flag:
-			return r.at.Errorf("%s is not true or false, so it cannot come from has", name)
+		case from == nil && w.constant == "" && !flag:
+			return r.at.Errorf("%s is not true or false, so it cannot come from has or lacks", name)
 		case w.Has != nil:
 			from = w.Has
+		case w.Lacks != nil:
+			from = w.Lacks
 		case from == nil:
 			continue
 		case w.Values == nil && (flag || values != nil):
