@@ -81,11 +81,12 @@ func (e *engine) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 	if call.Kind() != syntax.Call || !call.One(syntax.PartCallee).Valid() {
 		return nil, false
 	}
-	m, ok := e.Row(surface(call), e.Identity(call.One(syntax.PartCallee)))
+	id := e.Identity(call.One(syntax.PartCallee))
+	m, ok := e.Row(surface(call), id)
 	if !ok {
 		return nil, false
 	}
-	r := e.roleOf(m, call)
+	r := e.roleOf(m, call, id)
 	if !r.registers("rows") || r.row.Rows == nil || r.row.Rows.Reach != reach || len(r.row.Rows.At) != 1 || r.row.Rows.At[0].From != "rest" {
 		return nil, false
 	}

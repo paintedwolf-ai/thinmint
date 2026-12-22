@@ -23,6 +23,7 @@ type Test struct {
 	Expects         []checks.Step // a failure expected of the whole body
 	Result          Result
 	Gaps            []Gap
+	Assumed         []resolve.Assumption // what finding the test and its hooks relies on without evidence
 }
 
 // Scope is a class or suite around a test.
