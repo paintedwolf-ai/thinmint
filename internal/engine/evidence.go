@@ -139,6 +139,10 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectRelated(g, a, result, nil)
 }
 func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra []graph.Span) {
+	r.collectRelatedWithGroupID(g, g.ID, a, result, extra)
+}
+
+func (r *Report) collectRelatedWithGroupID(g *Group, idGroup string, a *arena, result query.Result, extra []graph.Span) {
 	r.Run.Unknown += result.Unknown
 	for _, d := range result.Diagnostics {
 		r.cut(g, d)
@@ -529,7 +533,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
-		f.ID = digest(m.Rule.ID, g.ID, bindingKey(data, f))
+		f.ID = digest(m.Rule.ID, idGroup, bindingKey(data, f))
 		g.Findings = append(g.Findings, f)
 	}
 }
@@ -596,7 +600,7 @@ func bindingKey(data any, f Finding) string {
 	case *checkPair:
 		return digest("checkpair", canonicalBinding(v.a.Expr), canonicalBinding(v.b.Expr))
 	case *casePair:
-		return digest("casepair", v.a.Name, v.b.Name)
+		return digest("casepair", qualifiedTestName(v.a), qualifiedTestName(v.b))
 	case *loss:
 		parts := []string{"loss", canonicalBinding(v.candidate)}
 		if v.before != nil && v.before.operation != nil {

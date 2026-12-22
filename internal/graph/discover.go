@@ -136,6 +136,115 @@ func (s source) discover(root *node) []unit {
 	return b.result
 }
 
+// enclosingContainer walks lexical ancestors of a test declaration to collect
+// enclosing class, module, namespace, or suite names (outermost to innermost)
+// so same-named tests in distinct containers never collide.
+func enclosingContainer(s source, n *node) string {
+	var parts []string
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if label := containerLabel(s, p); label != "" {
+			parts = append(parts, label)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	slices.Reverse(parts)
+	return strings.Join(parts, "::")
+}
+
+func containerLabel(s source, p *node) string {
+	switch kind(p) {
+	case "class_definition", "class_declaration", "struct_declaration",
+		"record_declaration", "interface_declaration", "enum_declaration",
+		"object_declaration", "namespace_declaration", "protocol_declaration",
+		"class_specifier", "struct_specifier", "namespace_definition",
+		"class", "module", "mod_item":
+		if nameNode := field(p, "name"); nameNode != nil {
+			return strings.TrimSpace(s.text(nameNode))
+		}
+		for _, c := range children(p) {
+			switch kind(c) {
+			case "identifier", "simple_identifier", "type_identifier", "constant", "namespace_identifier":
+				return strings.TrimSpace(s.text(c))
+			}
+		}
+	case "impl_item":
+		if typ := field(p, "type"); typ != nil {
+			return strings.TrimSpace(s.text(typ))
+		}
+	case "companion_object":
+		return "companion"
+	case "call_expression", "call", "function_call_expression":
+		return suiteCallLabel(s, p)
+	}
+	return ""
+}
+
+func suiteCallLabel(s source, p *node) string {
+	callee := field(p, "function")
+	if callee == nil {
+		callee = field(p, "method")
+	}
+	if callee == nil && p.NamedChildCount() > 0 {
+		callee = p.NamedChild(0)
+	}
+	if callee == nil {
+		return ""
+	}
+	calleeText := strings.TrimSpace(s.text(callee))
+	if !isSuiteCallee(calleeText) {
+		return ""
+	}
+	args := field(p, "arguments")
+	if args == nil {
+		for _, c := range children(p) {
+			if strings.Contains(kind(c), "argument") {
+				args = c
+				break
+			}
+		}
+	}
+	if args == nil {
+		return ""
+	}
+	for _, arg := range children(args) {
+		if arg == nil {
+			continue
+		}
+		if kind(arg) == "argument" && arg.NamedChildCount() > 0 {
+			arg = arg.NamedChild(0)
+		}
+		switch kind(arg) {
+		case "string", "string_literal", "interpreted_string_literal", "template_string", "line_string_literal":
+			if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
+				return label
+			}
+		case "constant", "scope_resolution":
+			if label := strings.TrimSpace(s.text(arg)); label != "" {
+				return label
+			}
+		}
+		break
+	}
+	return ""
+}
+
+func isSuiteCallee(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	// Strip chained modifiers like describe.only, describe.skip, describe.each, RSpec.describe.
+	parts := strings.Split(raw, ".")
+	for _, part := range parts {
+		switch strings.TrimSpace(part) {
+		case "describe", "fdescribe", "xdescribe", "context", "fcontext", "xcontext", "suite", "feature", "scenario", "given", "behavior":
+			return true
+		}
+	}
+	return false
+}
+
 func (b *builder) collect(n, body *node, name string, test bool, setup []event) {
 	if body == nil || name == "" {
 		return
@@ -153,6 +262,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 	}
 	if test {
 		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
+		u.container = enclosingContainer(b.source, n)
 	}
 	u.probe = b.membershipProbe(&u, body)
 	u.testingParamIndex = -1

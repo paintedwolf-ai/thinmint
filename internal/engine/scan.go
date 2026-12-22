@@ -415,10 +415,10 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	names := map[string]int{}
 	if old != nil {
 		for _, t := range previous {
-			priorNames[t.Name] = true
+			priorNames[qualifiedTestName(t)] = true
 		}
 		for _, t := range tests {
-			names[t.Name]++
+			names[qualifiedTestName(t)]++
 		}
 	}
 	var selected []selectedTest
@@ -430,19 +430,19 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			families[key] = append(families[key], t)
 		}
 		prev := paired[t]
+		qname := qualifiedTestName(t)
 		reason := ""
 		if old != nil {
-			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[t.Name] || names[t.Name] > 1)
+			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[qname] || names[qname] > 1)
 			if snapshotExpectationRewritten(old, current, t) {
 				reason = "expectation rewritten"
 			}
 		}
 
-		identity := t.Path
-		if prev != nil {
-			identity = prev.Path
-		}
-		key := declarationKey(identity, t.Name)
+		// Current declaration identity uses t.Path (separate from rename pairing)
+		// and resolved enclosing container so full and changed scans agree and
+		// same-named tests in distinct containers never collide.
+		key := declarationKey(t.Path, t.Container, t.Name)
 		counts[key]++
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
@@ -470,7 +470,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: declarationGroupID(identity, t.Name, counts[key]), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: groupIDForTestInFile(tests, t, ""), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
@@ -485,6 +485,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	}
 	type baseEval struct {
 		test      *graph.Test
+		prev      *graph.Test
 		group     *Group
 		prevGroup *Group
 	}
@@ -538,7 +539,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					roots := fields{"test": proot, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
 					prevRep.collect(prevGroup, pa, p.Eval("assertion", roots, pa.fact))
 				}
-				baseEvals = append(baseEvals, baseEval{test: t, group: g, prevGroup: prevGroup})
+				baseEvals = append(baseEvals, baseEval{test: t, prev: prev, group: g, prevGroup: prevGroup})
 			}
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
@@ -558,8 +559,31 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
 	}
-	r.compareFamilies(p, families, groups, false)
+	r.compareFamilies(p, tests, families, groups, false, "")
 	r.compareRows(p, tests, groups)
+
+	// Evaluate comparable base families and rows so pre-existing family/row
+	// findings enter baseFindingIDs (never falsely marked "new") and fixed ones
+	// appear in Resolved.
+	if old != nil && len(previous) > 0 && len(baseEvals) > 0 {
+		prevFamilies := map[string][]*graph.Test{}
+		for _, pt := range previous {
+			if key := bucket(pt); key != "" {
+				prevFamilies[key] = append(prevFamilies[key], pt)
+			}
+		}
+		prevGroups := map[*graph.Test]*Group{}
+		for _, be := range baseEvals {
+			prevGroups[be.prev] = be.prevGroup
+		}
+		pathOverride := ""
+		if len(tests) > 0 && tests[0].Path != previous[0].Path {
+			pathOverride = tests[0].Path
+		}
+		prevFamRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+		prevFamRep.compareFamilies(p, previous, prevFamilies, prevGroups, false, pathOverride)
+		prevFamRep.compareRows(p, previous, prevGroups)
+	}
 
 	// Reconcile base findings and resolved findings AFTER family/row evaluation.
 	// Never report a finding as Resolved if the declaration became unresolved.
@@ -763,26 +787,68 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	return ""
 }
 
-func declarationKey(identityPath, name string) string {
-	return digest(identityPath, name)
+func qualifiedTestName(t *graph.Test) string {
+	if t == nil {
+		return ""
+	}
+	if t.Container == "" {
+		return t.Name
+	}
+	return t.Container + "::" + t.Name
 }
 
-func declarationGroupID(identityPath, name string, ord int) string {
-	return digest(declarationKey(identityPath, name), fmt.Sprint(ord))
+func declarationKey(identityPath, container, name string) string {
+	if container == "" {
+		return digest(identityPath, name)
+	}
+	return digest(identityPath, container, name)
 }
 
 func groupIDForTest(tests []*graph.Test, target *graph.Test) string {
-	key := declarationKey(target.Path, target.Name)
+	return groupIDForTestInFile(tests, target, "")
+}
+
+// groupIDForTestInFile computes a stable declaration group ID. Unique
+// (path, container, name) declarations keep a body-independent ID; duplicate
+// same-container declarations are disambiguated by DeclarationHash so
+// inserting a new same-named test never transfers an acknowledgement.
+func groupIDForTestInFile(tests []*graph.Test, target *graph.Test, pathOverride string) string {
+	path := target.Path
+	if pathOverride != "" {
+		path = pathOverride
+	}
+	key := declarationKey(path, target.Container, target.Name)
+	total := 0
+	for _, t := range tests {
+		tp := t.Path
+		if pathOverride != "" {
+			tp = pathOverride
+		}
+		if declarationKey(tp, t.Container, t.Name) == key {
+			total++
+		}
+	}
+	if total <= 1 {
+		return digest(key, "1")
+	}
+	hashHex := fmt.Sprintf("%x", target.DeclarationHash)
 	ord := 0
 	for _, t := range tests {
-		if declarationKey(t.Path, t.Name) == key {
+		tp := t.Path
+		if pathOverride != "" {
+			tp = pathOverride
+		}
+		if declarationKey(tp, t.Container, t.Name) == key && t.DeclarationHash == target.DeclarationHash {
 			ord++
 		}
 		if t == target {
 			break
 		}
 	}
-	return declarationGroupID(target.Path, target.Name, ord)
+	if ord == 0 {
+		ord = 1
+	}
+	return digest(key, "dup", hashHex, fmt.Sprint(ord))
 }
 
 func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
@@ -792,10 +858,11 @@ func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
 			if t.ParseLoss() {
 				continue
 			}
-			if _, ok := m[t.Name]; ok {
-				m[t.Name] = nil
+			k := qualifiedTestName(t)
+			if _, ok := m[k]; ok {
+				m[k] = nil
 			} else {
-				m[t.Name] = t
+				m[k] = t
 			}
 		}
 		return m

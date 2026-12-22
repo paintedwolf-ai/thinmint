@@ -53,7 +53,7 @@ type unit struct {
 	returnsArray bool
 	body         packed
 	Span
-	name, lang, scope, owner                                             string
+	name, lang, scope, owner, container                                  string
 	params                                                               []string
 	events                                                               []event
 	test, skipped, unknown, dynamicRows, async, lenientMark, hasSubtests bool

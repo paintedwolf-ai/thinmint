@@ -24,7 +24,7 @@ type Test struct {
 	ReasonSites                  map[string]Span
 	ReasonShapes                 map[string]*CallShape
 	Span
-	Name, Lang                        string
+	Name, Lang, Container             string
 	Skipped, LenientMark, HasSubtests bool
 	Unknowns                          []*Unknown
 	Reasons, Dependencies             []string

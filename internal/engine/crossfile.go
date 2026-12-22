@@ -49,7 +49,7 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 			delete(families, k)
 		}
 	}
-	r.compareFamilies(p, families, groups, true)
+	r.compareFamilies(p, nil, families, groups, true, "")
 	for _, file := range pending {
 		for _, c := range file {
 			c.part.include(c.group, o)
@@ -62,7 +62,19 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 
 // Full scans also compare identical inputs across files. The second pass
 // consumes cross-file pairs only. Family-wide witnesses remain file-local.
-func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool) {
+func (r *Report) compareFamilies(p *query.Plan, fileTests []*graph.Test, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool, pathOverride string) {
+	canonicalIDFor := func(t *graph.Test, fallback string) string {
+		if t == nil {
+			return fallback
+		}
+		if len(fileTests) > 0 {
+			return groupIDForTestInFile(fileTests, t, pathOverride)
+		}
+		if g := groups[t]; g != nil {
+			return g.ID
+		}
+		return fallback
+	}
 	for _, key := range slices.Sorted(maps.Keys(families)) {
 		tests := families[key]
 		if len(tests) < 2 {
@@ -107,10 +119,15 @@ func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Tes
 			}
 			var related []graph.Span
 			anchor := g
+			canonical := tests[0]
 			if pair, ok := m.Subject.Data.(*casePair); ok {
+				canonical = pair.a
 				anchor = groups[pair.a]
-				if weak := a.weakerCase(m); weak != nil && groups[weak] != nil {
-					anchor = groups[weak]
+				if weak := a.weakerCase(m); weak != nil {
+					canonical = weak
+					if groups[weak] != nil {
+						anchor = groups[weak]
+					}
 				}
 				if anchor == nil {
 					anchor = groups[pair.b]
@@ -122,12 +139,14 @@ func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Tes
 			} else if across {
 				continue
 			} else if member, ok := m.Subject.Data.(*graph.Test); ok {
+				canonical = member
 				anchor = groups[member]
 				if anchor == nil {
 					continue
 				}
 			}
-			r.collectRelated(anchor, a, query.Result{Matches: []query.Match{m}}, related)
+			idGroup := canonicalIDFor(canonical, anchor.ID)
+			r.collectRelatedWithGroupID(anchor, idGroup, a, query.Result{Matches: []query.Match{m}}, related)
 		}
 	}
 }
