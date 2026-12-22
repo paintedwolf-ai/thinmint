@@ -8,6 +8,7 @@ pairs:
     fails: LC07
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
 - surface: kt
@@ -18,9 +19,9 @@ pairs:
     fails: LC07
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 package p
 
