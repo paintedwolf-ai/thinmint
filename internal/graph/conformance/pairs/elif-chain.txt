@@ -1,0 +1,124 @@
+obligation: "A later arm of an if chain can fail."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    v = compute(1)
+    if v == 2:
+        x = 1
+    elif v == 3:
+        raise AssertionError('x')
+    else:
+        x = 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    v = compute(1)
+    if v == 2:
+        x = 1
+    elif v == 3:
+        x = 3
+    else:
+        x = 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import bail
+
+
+def test_a():
+    v = compute(1)
+    if v == 2:
+        x = 1
+    elif v == 3:
+        bail()
+    else:
+        x = 2
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	v := compute(1)
+	if v == 2 {
+		v = 1
+	} else if v == 3 {
+		t.Fatal("x")
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	v := compute(1)
+	if v == 2 {
+		v = 1
+	} else if v == 3 {
+		v = 3
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	v := compute(1)
+	if v == 2 {
+		v = 1
+	} else if v == 3 {
+		vendorlib.Bail(t)
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }

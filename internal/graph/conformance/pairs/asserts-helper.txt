@@ -1,0 +1,53 @@
+obligation: "A helper declared as a type assertion fails only if its body does."
+pairs:
+- surface: ts
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- ts/positive/a.test.ts --
+import { compute } from './prod';
+function verify(v: number): asserts v is 2 {
+  if (v !== 2) {
+    throw new Error('x');
+  }
+}
+test('a', async () => {
+  verify(compute(1));
+});
+-- ts/positive/prod.ts --
+export function compute(x: number) {
+  return x + 1;
+}
+-- ts/control/a.test.ts --
+import { compute } from './prod';
+function verify(v: number): asserts v is 2 {
+  if (v !== 2) {
+    return;
+  }
+}
+test('a', async () => {
+  verify(compute(1));
+});
+-- ts/control/prod.ts --
+export function compute(x: number) {
+  return x + 1;
+}
+-- ts/unknown/a.test.ts --
+import { compute } from './prod';
+import { bail } from 'vendorlib';
+function verify(v: number): asserts v is 2 {
+  if (v !== 2) {
+    bail(v);
+  }
+}
+test('a', async () => {
+  verify(compute(1));
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number) {
+  return x + 1;
+}

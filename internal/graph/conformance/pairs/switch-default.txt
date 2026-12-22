@@ -1,0 +1,75 @@
+obligation: "The default arm of a switch can fail."
+pairs:
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	n := 0
+	switch compute(1) {
+	case 2:
+		n = 1
+	default:
+		panic("x")
+	}
+	_ = n
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	n := 0
+	switch compute(1) {
+	case 2:
+		n = 1
+	default:
+		n = 2
+	}
+	_ = n
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	n := 0
+	switch compute(1) {
+	case 2:
+		n = 1
+	default:
+		vendorlib.Bail(t)
+	}
+	_ = n
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }

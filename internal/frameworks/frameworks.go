@@ -182,6 +182,13 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 	if h.Recorded != nil && h.Failure == nil {
 		return nil, body{}, h.Recorded.Errorf("recorded stands beside failure")
 	}
+	if h.Names != nil && !slices.ContainsFunc(h.Bind, func(b Binding) bool { return b.Chain == "" }) {
+		for _, name := range h.Names.Keys() {
+			if strings.Contains(name, ".") {
+				return nil, body{}, h.Names.Object[name].Errorf("a chain is read one name at a time, so %q never matches", name)
+			}
+		}
+	}
 	b := body{h.Names, h.Failure, h.Recorded, h.Throws, h.Derives}
 	switch base, ok := known[h.Like]; {
 	case h.Like == "" && h.Names == nil:
