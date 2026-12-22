@@ -1,7 +1,6 @@
 # https://vitest.dev/api/vi. The original of a
 # spied method runs until another implementation is set. Resetting has no row, since what
-# a double does then depends on how it was made, and neither has a double that returns a
-# promise.
+# a double does then depends on how it was made.
 # A mocked module stays so for the whole file. With spy, its functions still run.
 framework: vitest-doubles
 surfaces: [js, ts, tsx]
@@ -11,7 +10,7 @@ bind:
 names:
   vi.fn:
   - {takes: {count: [0]}, effect: double, original: not_called, yields: jest-double}
-  - {takes: {count: [1]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: jest-double}
+  - {takes: {count: [1]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: jest-double}
   vi.spyOn:
   - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: jest-double}
   vi.mocked:
