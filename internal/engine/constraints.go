@@ -52,6 +52,8 @@ type constraint struct {
 	op    string
 	field string
 	want  answer
+	// boolIsNumber holds where a boolean is also an integer.
+	boolIsNumber bool
 }
 
 func (p constraint) eval(x answer) query.Truth {
@@ -73,18 +75,22 @@ func (p constraint) eval(x answer) query.Truth {
 		switch x.Kind {
 		case "bool", "number", "text":
 			return truth(x.empty())
+		case "float":
+			return truth(x.fraction() == 0)
 		}
 		return query.Unknown
 	case "truthy":
 		switch x.Kind {
 		case "bool", "number", "text":
 			return truth(!x.empty())
+		case "float":
+			return truth(x.fraction() != 0)
 		}
 		return query.Unknown
 	case "type":
-		return truth(x.Kind == p.want.Kind)
+		return truth(p.typeMatches(x.Kind))
 	case "not_type":
-		return truth(x.Kind != p.want.Kind)
+		return truth(!p.typeMatches(x.Kind))
 	case "field_type", "not_field_type":
 		if x.Kind != "object" || p.field == "" {
 			if p.op == "not_field_type" {
@@ -108,7 +114,12 @@ func (p constraint) eval(x answer) query.Truth {
 		case "text":
 			_, matched = val.(string)
 		case "number":
-			_, matched = val.(float64)
+			n, ok := val.(float64)
+			_, isBool := val.(bool)
+			matched = ok && n == math.Trunc(n) || isBool && p.boolIsNumber
+		case "float":
+			n, ok := val.(float64)
+			matched = ok && n != math.Trunc(n)
 		case "bool":
 			_, matched = val.(bool)
 		case "collection":
@@ -190,6 +201,9 @@ func (p constraint) eval(x answer) query.Truth {
 		}
 		return truth(hit == (p.op == "contains"))
 	}
+	if x.Kind == "float" && p.want.Kind == "number" {
+		return p.compareFraction(x.fraction(), p.want)
+	}
 	if x.Kind != p.want.Kind {
 		return query.Unknown
 	}
@@ -214,6 +228,7 @@ func (p constraint) eval(x answer) query.Truth {
 	}
 	return query.Unknown
 }
+
 func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 	if len(c.Operands) == 0 {
 		return nil, constraint{}, false
@@ -485,23 +500,6 @@ func scalarInput(v *graph.Value) (answer, bool) {
 
 const maxReplayCandidateLen = 16
 
-func normalizedTypeKind(raw string) string {
-	cleaned := strings.Trim(strings.TrimSpace(raw), "\"'`")
-	switch strings.ToLower(cleaned) {
-	case "str", "string":
-		return "text"
-	case "int", "float", "number", "i32", "i64", "u32", "u64":
-		return "number"
-	case "list", "array", "vec", "slice":
-		return "collection"
-	case "dict", "map", "object":
-		return "object"
-	case "bool", "boolean":
-		return "bool"
-	}
-	return ""
-}
-
 func concreteValueType(v *graph.Value) string {
 	if v == nil || v.Unknown {
 		return ""
@@ -583,7 +581,8 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		if len(c.Operands) < 2 {
 			return constraint{}, false
 		}
-		k := normalizedTypeKind(c.Operands[1].Raw)
+		lang := graph.Language(c.Path)
+		k := normalizedTypeKind(lang, c.Operands[1])
 		if k == "" {
 			return constraint{}, false
 		}
@@ -592,7 +591,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			if c.Variant == "negated" {
 				op = "not_type"
 			}
-			return constraint{op: op, want: answer{Kind: k}}, true
+			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
 		}
 		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
 			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
@@ -600,7 +599,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			if c.Variant == "negated" {
 				op = "not_field_type"
 			}
-			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}}, true
+			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
 		}
 		return constraint{}, false
 	}
@@ -656,6 +655,15 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 			}
 		}
 		return out
+	case "float":
+		// Halves are exact in binary64 and never integers.
+		out := []answer{{"float", "0.5"}, {"float", "-0.5"}}
+		for _, p := range checks {
+			if n := p.want.int(); p.want.Kind == "number" && n < 1<<51 && n > -(1<<51) {
+				out = append(out, answer{"float", strconv.FormatFloat(float64(n)+0.5, 'f', -1, 64)}, answer{"float", strconv.FormatFloat(float64(n)-0.5, 'f', -1, 64)})
+			}
+		}
+		return out
 	case "bool":
 		return []answer{{Kind: "bool", Raw: "false"}, {Kind: "bool", Raw: "true"}}
 	case "object":
@@ -670,6 +678,8 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 					obj[p.field] = ""
 				case "number":
 					obj[p.field] = 0
+				case "float":
+					obj[p.field] = 0.5
 				case "bool":
 					obj[p.field] = false
 				case "collection":
@@ -692,10 +702,11 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // against EVERY check and control-flow guard referencing or depending on
 // v.result in the owning test. Withholds (false) when the result type is
 // unresolved, when any check or control-flow guard depending on v.result is
-// unmodeled, or when no bounded candidate passes all constraints.
-func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bool) {
+// unmodeled, or when no bounded candidate passes all constraints. The gap
+// names a use that blocked replay.
+func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
-		return answer{}, false
+		return answer{}, replayGap{}, false
 	}
 	var owner *graph.Test
 	for _, t := range a.fileTests {
@@ -705,9 +716,16 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 		}
 	}
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
-		return answer{}, false
+		return answer{}, replayGap{}, false
 	}
-	return replayAlternativeForSubject(a, owner, v.result)
+	ans, ok := replayAlternativeForSubject(a, owner, v.result)
+	if !ok {
+		return answer{}, replayGap{}, false
+	}
+	if gap, blocked := replayGapFor(a, owner, v.result, ans.Kind); blocked {
+		return answer{}, gap, false
+	}
+	return ans, replayGap{}, true
 }
 
 // operandTouchesSubject reports whether v touches subject along the indexed
@@ -779,6 +797,7 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		}
 	}
 	d := domain{subject: subject, kind: subjectType(subject)}
+	checkedType := false
 	for _, c := range owner.Checks {
 		if c == nil || c.Kind == "inert" || owner.IsIdle(c) {
 			continue
@@ -807,10 +826,13 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 			return answer{}, false
 		}
 		if p.op == "type" {
-			if d.kind != "" && d.kind != p.want.Kind {
+			// A returned number literal does not say which numeric type it has.
+			refines := !checkedType && d.kind == "number" && p.want.Kind == "float"
+			if d.kind != "" && d.kind != p.want.Kind && !refines {
 				return answer{}, false
 			}
 			d.kind = p.want.Kind
+			checkedType = true
 		}
 		d.checks = append(d.checks, p)
 	}
