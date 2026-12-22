@@ -761,42 +761,14 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 	return replayAlternativeForSubject(a, owner, v.result)
 }
 
-// valueHasOpaqueReach reports whether v or any value in its bounded backward
-// slice carries explicit graph uncertainty (unknown value, closure, or
-// unresolved call) that could causally observe subject. An unresolved call
-// result that is a proven dataflow ancestor of subject (subject depends on it)
-// had to complete before subject was computed and cannot observe subject.
-func valueHasOpaqueReach(a *arena, v, subject *graph.Value) bool {
-	if v == nil {
-		return false
-	}
-	seen := map[*graph.Value]bool{}
-	todo := []*graph.Value{v}
-	for len(todo) > 0 {
-		if len(seen) >= 4096 {
-			return true
-		}
-		cur := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if cur == nil || seen[cur] {
-			continue
-		}
-		seen[cur] = true
-		if cur.Unknown || cur.Kind == "function" {
-			return true
-		}
-		if cur.Origin != nil && cur.Origin.Unknown {
-			if cur == subject || a == nil || a.depends(subject, cur) != query.True {
-				return true
-			}
-		}
-		todo = append(todo, cur.Deps...)
-		todo = append(todo, cur.Args...)
-	}
-	return false
-}
-
-func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
+// operandTouchesSubject reports whether v touches subject along the indexed
+// value-flow graph (a.incoming):
+//   - query.True if v reaches subject directly, via SameView/SizeOf, or via a.incoming;
+//   - query.Unknown if v's backward flow slice hits a closure, an unknown node that
+//     is not a proven shared input ancestor of subject, or (when opaqueUnresolvedCalls
+//     is true) an unresolved call that is not a proven dataflow ancestor of subject;
+//   - query.False when proven independent of subject.
+func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCalls bool) query.Truth {
 	if v == nil || subject == nil {
 		return query.False
 	}
@@ -806,15 +778,45 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	if sz := graph.SizeOf(v); sz != nil && graph.SameView(sz, subject) {
 		return query.True
 	}
-	if a != nil {
-		if dep := a.depends(v, subject); dep != query.False {
-			return dep
+	seen := map[*graph.Value]bool{}
+	todo := []*graph.Value{v}
+	uncertain := false
+	for len(todo) > 0 {
+		if len(seen) >= 4096 {
+			return query.Unknown
+		}
+		cur := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if cur == nil || seen[cur] {
+			continue
+		}
+		seen[cur] = true
+		if cur == subject {
+			return query.True
+		}
+		if cur.Kind == "function" {
+			uncertain = true
+		} else if cur.Unknown {
+			if a == nil || a.depends(subject, cur) != query.True {
+				uncertain = true
+			}
+		} else if opaqueUnresolvedCalls && cur.Origin != nil && cur.Origin.Unknown {
+			if a == nil || a.depends(subject, cur) != query.True {
+				uncertain = true
+			}
+		}
+		if a != nil {
+			todo = append(todo, a.incoming[cur]...)
 		}
 	}
-	if valueHasOpaqueReach(a, v, subject) {
+	if uncertain {
 		return query.Unknown
 	}
 	return query.False
+}
+
+func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
+	return operandTouchesSubject(a, v, subject, true)
 }
 
 func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (answer, bool) {

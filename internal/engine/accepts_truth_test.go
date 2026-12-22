@@ -928,13 +928,21 @@ rules:
 			t.Fatalf("eager prior ancestor check isolatedResult = %s, want True", got)
 		}
 
-		// Deferred closure defined before v and invoked later in a check:
-		// must NOT be bypassed by source order — isolatedResult stays Unknown.
+		// Unrelated lambda elsewhere in the test must NOT cause an unrelated
+		// check to withhold isolatedResult.
+		if got := evalIsolated(t, "test_unrelated_lambda.py",
+			"def test_t():\n    unused = lambda: 1\n    assert parse(2) == 4\n    r = compute('a')\n    assert 'a' in r\n",
+			"compute",
+		); got != query.True {
+			t.Fatalf("unrelated lambda check isolatedResult = %s, want True", got)
+		}
+
+		// Deferred capture passed into a check operand: isolatedResult stays Unknown.
 		if got := evalIsolated(t, "test_deferred.py",
-			"def test_t():\n    fn = lambda: r\n    r = compute('a')\n    assert 'a' in r\n    assert fn() == 'a!'\n",
+			"def test_t():\n    r = compute('a')\n    assert 'a' in r\n    assert check(lambda: r) == 'a!'\n",
 			"compute",
 		); got != query.Unknown {
-			t.Fatalf("deferred closure check isolatedResult = %s, want Unknown", got)
+			t.Fatalf("deferred capture check isolatedResult = %s, want Unknown", got)
 		}
 	})
 }

@@ -69,62 +69,12 @@ func (a *arena) observations(n *node, t *graph.Test) {
 	n.Fields["observations"] = groups
 }
 
-// isolatedCheckOperand reports whether check operand arg is provably independent
-// of result v without relying on source-span ordering. A shared input ancestor
-// of v (a.depends(v, cur) == True) cannot depend on v's own output; closures and
-// unresolved calls in a test that defines a closure remain Unknown.
-func isolatedCheckOperand(a *arena, arg, v *graph.Value, hasClosure bool) query.Truth {
-	if arg == nil || v == nil {
-		return query.True
-	}
-	seen := map[*graph.Value]bool{}
-	todo := []*graph.Value{arg}
-	uncertain := false
-	for len(todo) > 0 {
-		if len(seen) >= 4096 {
-			return query.Unknown
-		}
-		cur := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if cur == nil || seen[cur] {
-			continue
-		}
-		seen[cur] = true
-		if cur == v {
-			return query.False
-		}
-		if cur.Kind == "function" {
-			uncertain = true
-		} else if cur.Unknown {
-			if a.depends(v, cur) != query.True {
-				uncertain = true
-			}
-		} else if hasClosure && cur.Origin != nil && cur.Origin.Unknown {
-			if a.depends(v, cur) != query.True {
-				uncertain = true
-			}
-		}
-		todo = append(todo, a.incoming[cur]...)
-	}
-	if uncertain {
-		return query.Unknown
-	}
-	return query.True
-}
-
 // Other checks can constrain the same binding indirectly, through an
 // expected operand, projection or alias. Treat uncertain links as unknown.
 func (a *arena) isolatedResult(o *observation) query.Truth {
 	v := o.result
 	if v.Unknown || v.Killed || !o.test.Supports(v) || !jointPath(o.test) {
 		return query.Unknown
-	}
-	hasClosure := false
-	for _, val := range o.test.Values {
-		if val != nil && val.Kind == "function" {
-			hasClosure = true
-			break
-		}
 	}
 	for _, c := range o.test.Checks {
 		if c.Kind == "inert" || o.test.IsIdle(c) {
@@ -140,8 +90,11 @@ func (a *arena) isolatedResult(o *observation) query.Truth {
 			if graph.SameView(arg, v) {
 				return query.False
 			}
-			if indep := isolatedCheckOperand(a, arg, v, hasClosure); indep != query.True {
-				return indep
+			switch operandTouchesSubject(a, arg, v, false) {
+			case query.True:
+				return query.False
+			case query.Unknown:
+				return query.Unknown
 			}
 			if input := graph.SizeOf(v); input != nil && a.depends(arg, input) != query.False {
 				return query.Unknown
