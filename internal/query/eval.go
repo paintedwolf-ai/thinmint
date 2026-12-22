@@ -326,6 +326,15 @@ func decisiveCause(n *traceNode) *Step {
 	}
 	switch n.op {
 	case "all", "any":
+		if n.op == "all" && n.truth == Unknown {
+			for _, c := range n.children {
+				if c.op == "require_complete" && c.truth == Unknown {
+					if s := decisiveCause(c); s != nil {
+						return s
+					}
+				}
+			}
+		}
 		for _, c := range n.children {
 			if c.truth == n.truth {
 				if s := decisiveCause(c); s != nil {

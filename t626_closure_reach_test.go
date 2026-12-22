@@ -67,10 +67,11 @@ test("independent teardown", () => {
 			name:     "unresolved_alias_mutation_withholds",
 			file:     "ef_alias.test.ts",
 			testName: "unresolved alias",
-			src: `test("unresolved alias", () => {
+			src: `test("unresolved alias", (flag: boolean) => {
   const box = makeBox();
-  const alias = (() => box)();
-  alias.mutate();
+  const other = makeOther();
+  const alias = flag ? box : other;
+  touch(alias);
   expect(() => parse(box.read())).toThrow();
 });
 `,
