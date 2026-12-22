@@ -93,7 +93,7 @@ func pythonAdapter() *adapter {
 			return p.resolveImportedDef(key)
 		},
 		sizeOf: func(v *Value) *Value {
-			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 {
+			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 && (v.Origin == nil || v.Origin.Target == "") {
 				return v.Args[0]
 			}
 			return nil
@@ -447,12 +447,30 @@ func pythonAdapter() *adapter {
 				return false
 			},
 			classifyValue: func(f *frame, v *Value, x term) {
+				if v.Kind == "expression" && v.Name == "*" && len(v.Args) == 2 {
+					if c, ok := pythonRepeatCardinality(v.Args[0], v.Args[1]); ok {
+						v.iterationBound = c
+					}
+					return
+				}
 				if v.Kind != "call" {
 					return
 				}
 				if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
 					vc := valueClassifier{f}
 					switch v.Name {
+					case "range":
+						if vc.isShadowedIdent("range") {
+							v.iterationBound = opaque
+							return
+						}
+						if len(v.Args) == 1 {
+							arg := v.Args[0]
+							if sized := SizeOf(arg); sized != nil && (arg.Origin == nil || arg.Origin.Target == "") && !vc.isShadowedIdent("len") {
+								v.iterationBound = iterations(sized)
+							}
+						}
+						return
 					case "dict":
 						if !vc.isShadowedIdent("dict") {
 							v.StdKind = StdMapping
@@ -522,9 +540,6 @@ func pythonAdapter() *adapter {
 					arg := v.Args[0]
 					if last, ok := integer(arg); ok {
 						return sizeClass(last), true
-					}
-					if arg != nil && arg.Kind == "call" && arg.Name == "len" && len(arg.Args) == 1 {
-						return iterations(arg.Args[0]), true
 					}
 					if arg != nil && arg.Origin != nil && arg.Origin.Production {
 						return dynamic, true

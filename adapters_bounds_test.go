@@ -1117,6 +1117,22 @@ def test_indirect_use_through_runner():
     def runner():
         inner()
     runner()
+
+def test_eager_default_param_calls_local():
+    def verify():
+        assert work(1) == 2
+    def wrapper(x=verify()):
+        return x
+
+def test_blank_discard_call_vs_bare_ref():
+    def called():
+        assert work(1) == 2
+    _ = called()
+
+def test_blank_discard_bare_ref_still_unused():
+    def uncalled():
+        assert work(1) == 2
+    _ = uncalled
 `
 		findings := scanSnippet(t, "test_local_uses.py", src)
 		if !hasAdapterRule(findings, "test_unused_sibling", "T409") {
@@ -1127,6 +1143,15 @@ def test_indirect_use_through_runner():
 		}
 		if hasAdapterRule(findings, "test_indirect_use_through_runner", "T409") {
 			t.Errorf("indirectly invoked local function must NOT fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_eager_default_param_calls_local", "T409") {
+			t.Errorf("eager Python default param calling local verify() must NOT fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_blank_discard_call_vs_bare_ref", "T409") {
+			t.Errorf("Python _ = called() actually invokes called() and must NOT fire T409: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_blank_discard_bare_ref_still_unused", "T409") {
+			t.Errorf("bare _ = uncalled does not invoke uncalled and must still fire T409: %+v", findings)
 		}
 	})
 
@@ -1151,9 +1176,21 @@ def test_prod_range_len_still_vacuous():
     for i in range(len(xs)):
         assert xs[i] == 1
 `
+		shadowLenProd := `def len(xs):
+    return 0
+`
+		shadowLenTest := `from shadow_len import len
+
+def test_shadowed_len_not_proven_nonempty():
+    tgt = [1] * 4
+    for i in range(len(tgt)):
+        assert tgt[i] == 1
+`
 		findings := scanBundledAdapters(t, map[string]string{
 			"prod.py":              prod,
 			"test_range_bounds.py": testSrc,
+			"shadow_len.py":        shadowLenProd,
+			"test_shadow_len.py":   shadowLenTest,
 		})
 		if hasAdapterRule(findings, "test_repeat_nonempty_range_len", "T621") {
 			t.Errorf("[chunk] * 4 through range(len(...)) must NOT fire T621: %+v", findings)
@@ -1163,6 +1200,9 @@ def test_prod_range_len_still_vacuous():
 		}
 		if !hasAdapterRule(findings, "test_prod_range_len_still_vacuous", "T621") {
 			t.Errorf("production range(len(get_items())) must still fire T621: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_shadowed_len_not_proven_nonempty", "T621") {
+			t.Errorf("shadowed len returning 0 must NOT prove range(len([1]*4)) nonempty: %+v", findings)
 		}
 	})
 }

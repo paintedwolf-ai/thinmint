@@ -288,13 +288,6 @@ func iterations(v *Value) cardinality {
 			}
 		}
 		return dynamic
-	case "expression":
-		if ad != nil && ad.name == "py" && v.Name == "*" && len(v.Args) == 2 {
-			if c, ok := sequenceRepeatCardinality(v.Args[0], v.Args[1]); ok {
-				return c
-			}
-		}
-		return opaque
 	case "id":
 		if v.Name == "captured" {
 			return opaque
@@ -302,40 +295,6 @@ func iterations(v *Value) cardinality {
 		return dynamic
 	}
 	return opaque
-}
-
-func sequenceRepeatCardinality(a, b *Value) (cardinality, bool) {
-	if a == nil || b == nil {
-		return 0, false
-	}
-	var seq *Value
-	var mult int64
-	if a.Kind == "collection" {
-		if n, ok := integer(b); ok {
-			seq, mult = a, n
-		}
-	} else if b.Kind == "collection" {
-		if n, ok := integer(a); ok {
-			seq, mult = b, n
-		}
-	}
-	if seq == nil {
-		return 0, false
-	}
-	if mult <= 0 {
-		return empty, true
-	}
-	base := iterations(seq)
-	switch base {
-	case empty:
-		return empty, true
-	case once:
-		return sizeClass(mult), true
-	case multiple:
-		return multiple, true
-	default:
-		return opaque, true
-	}
 }
 
 // A captured array declaration is outside the callback's local flow graph.

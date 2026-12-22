@@ -187,3 +187,36 @@ func (f *frame) pythonIteration(v *Value, x term) {
 		v.iterationBound = bound
 	}
 }
+
+func pythonRepeatCardinality(a, b *Value) (cardinality, bool) {
+	if a == nil || b == nil {
+		return 0, false
+	}
+	var seq *Value
+	var mult int64
+	if a.Kind == "collection" {
+		if n, ok := integer(b); ok {
+			seq, mult = a, n
+		}
+	} else if b.Kind == "collection" {
+		if n, ok := integer(a); ok {
+			seq, mult = b, n
+		}
+	}
+	if seq == nil {
+		return 0, false
+	}
+	if mult <= 0 {
+		return empty, true
+	}
+	switch iterations(seq) {
+	case empty:
+		return empty, true
+	case once:
+		return sizeClass(mult), true
+	case multiple:
+		return multiple, true
+	default:
+		return opaque, true
+	}
+}

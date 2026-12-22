@@ -19,6 +19,15 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		}
 		switch kind(n) {
 		case "function_definition", "function_declaration":
+			// Eager default parameter values (e.g. Python `def f(x=verify()):`)
+			// evaluate at definition time in the enclosing scope.
+			if params := field(n, "parameters"); params != nil {
+				for _, p := range children(params) {
+					if kind(p) == "default_parameter" || kind(p) == "typed_default_parameter" {
+						walk(field(p, "value"), owner)
+					}
+				}
+			}
 			// Record references from this local function's body under its own
 			// name so they count only if this function is transitively used.
 			if fnName := strings.TrimSpace(b.text(field(n, "name"))); fnName != "" {
@@ -26,7 +35,8 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 			}
 			return
 		case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator":
-			// Blank discard `_ = check` in Go does not use `check`.
+			// Blank discard `_ = check` of a bare identifier does not invoke `check`,
+			// whereas `_ = verify()` evaluates the call.
 			l := field(n, "left")
 			if l == nil {
 				l = field(n, "name")
@@ -36,6 +46,10 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 				r = field(n, "value")
 			}
 			if l != nil && strings.TrimSpace(b.text(l)) == "_" {
+				if isBareIdentExpr(r) {
+					return
+				}
+				walk(r, owner)
 				return
 			}
 			// If RHS is a closure literal bound to a local name, attribute its
@@ -77,6 +91,16 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		}
 	}
 	return used
+}
+
+func isBareIdentExpr(n *node) bool {
+	if n == nil {
+		return false
+	}
+	if kind(n) == "expression_list" && n.NamedChildCount() == 1 {
+		n = n.NamedChild(0)
+	}
+	return kind(n) == "identifier" || kind(n) == "simple_identifier"
 }
 
 func isClosureLiteral(n *node) bool {
