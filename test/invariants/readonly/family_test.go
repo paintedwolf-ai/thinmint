@@ -168,6 +168,9 @@ func git(subcmd string, args ...string) (string, error) {
 	}{
 		{"dynamic executable", `exec.Command("git",`, `exec.Command(subcmd,`, 10, "gitCommand"},
 		{"indirect call", `c := exec.Command(`, `_ = exec.Command; c := exec.Command(`, 10, "gitCommand"},
+		{"reassigned verb", `b, err := gitCommand`, "subcmd = \"checkout\"\n\tb, err := gitCommand", 17, "git"},
+		{"mutated argument", `b, err := gitCommand`, "args[0] = \"--textconv\"\n\tb, err := gitCommand", 17, "git"},
+		{"address taken", `b, err := gitCommand`, "_ = &subcmd\n\tb, err := gitCommand", 17, "git"},
 		{"replacement verb", `gitCommand(subcmd, args...)`, `gitCommand("checkout", args...)`, 16, "git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

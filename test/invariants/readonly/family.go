@@ -125,6 +125,17 @@ func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bo
 		if !ok || call.Pos() < fn.Pos() || call.End() > fn.End() {
 			continue
 		}
+		// Object identity survives assignment. Require the call to be the
+		// first operation so neither parameter can change or escape first.
+		first, ok := fn.Body.List[0].(*ast.AssignStmt)
+		if !ok || len(first.Rhs) != 1 || ast.Unparen(first.Rhs[0]).Pos() != call.Pos() {
+			return false
+		}
+		for _, target := range first.Lhs {
+			if _, ok := target.(*ast.Ident); !ok {
+				return false
+			}
+		}
 		sig, ok := info.TypeOf(fn.Name).(*types.Signature)
 		if !ok || sig.Params().Len() != len(call.Args) {
 			return false
