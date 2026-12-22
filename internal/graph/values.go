@@ -830,6 +830,9 @@ func (f *frame) run(events []event) {
 			}
 		case "region":
 			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
+			if e.expr == "expected_failure" && e.variant == "closure" {
+				linkExpectedFailureClosureDeps(child.steps)
+			}
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":

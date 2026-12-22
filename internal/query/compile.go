@@ -193,7 +193,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 				s.fail("invalid witness %s for %s", r.Witness, typ)
 			}
 			if guard := compileCompleteness(&b, s.object["about"], r, sel, typ); guard != nil {
-				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{guard, sel.args[1]}}
+				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], guard}}
 			}
 			p.rules[r.ID] = sel
 		})

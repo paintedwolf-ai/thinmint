@@ -445,3 +445,37 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 	}
 	return nil, ""
 }
+
+// linkExpectedFailureClosureDeps attaches the resolved call results of a
+// single-call-expression expected-failure arrow closure to its Check.Subject
+// value so ReachesDetail checks actual shared dependencies instead of treating
+// the callback wrapper itself as an opaque unknown.
+func linkExpectedFailureClosureDeps(steps []instruction) {
+	var subj *Value
+	for _, st := range steps {
+		if st.check == nil || len(st.check.Operands) == 0 || st.check.Operands[0] == nil {
+			continue
+		}
+		op := st.check.Operands[0]
+		if op.Kind == "closure" {
+			subj = op
+			break
+		}
+		if op.Kind == "exception" && len(op.Deps) == 1 && op.Deps[0] != nil && op.Deps[0].Kind == "closure" {
+			subj = op.Deps[0]
+			break
+		}
+	}
+	if subj == nil {
+		return
+	}
+	for _, st := range steps {
+		if st.operation != nil {
+			for _, r := range st.operation.Results {
+				if r != nil && !slices.Contains(subj.Deps, r) {
+					subj.Deps = append(subj.Deps, r)
+				}
+			}
+		}
+	}
+}
