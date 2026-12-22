@@ -40,7 +40,7 @@ func (w *walker) asks(n syntax.Node, v *graph.Value) *graph.Value {
 	if w.about[v].matcher != nil || n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return v
 	}
-	if e, ok := w.Matcher(w.runners, w.holds, n); ok {
+	if e, ok := w.asMatcher(n); ok {
 		return w.reading().matcher(n, e)
 	}
 	return v
@@ -78,8 +78,22 @@ func (w *state) hasMatcher(v *graph.Value) bool {
 	})
 }
 
-// exact are the ways to compare that accept no value but an equal one.
-var exact = []frameworks.Comparison{"deep", "own", "method", "identical", "same_type"}
+// plainly says that a way to compare gives what plain equality does for a value
+// written in the source. No rule replays a check against any other value.
+func (w *state) plainly(by frameworks.Comparison, v *graph.Value) bool {
+	switch by {
+	case "deep", "same_type", "identical", "own", "method":
+	default:
+		return false
+	}
+	if v == nil {
+		return true
+	}
+	if l := w.about[v].literal; l != nil {
+		return l.Form != "null" && l.Number != "real" || by != "own" && by != "method"
+	}
+	return !holds(v) || by == "deep" || by == "same_type"
+}
 
 // tolerant writes a check that also accepts values near the expected one. It is
 // false if the facts have no form for the way the values are compared.

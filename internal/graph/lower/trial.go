@@ -72,6 +72,7 @@ func (t *trial) run() {
 		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
 	}
 	t.fileCode()
+	t.annotations()
 	t.gate()
 	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
 		t.self = t.made(t.Scopes[n-1].Node, "id")
@@ -106,6 +107,25 @@ func (t *trial) skipsAt(n syntax.Node) bool {
 }
 
 // gate leaves the test on every path where a condition keeps it from running.
+// annotations reads the rows of what stands on the test and on the classes
+// around it, where a row does more than the lifecycle says.
+func (t *trial) annotations() {
+	on := []syntax.Node{t.Declaration}
+	for _, s := range t.Scopes {
+		on = append(on, s.Node)
+	}
+	for _, n := range on {
+		if !n.Valid() || n.Kind() == syntax.Module {
+			continue
+		}
+		for _, a := range n.All(syntax.PartAnnotations) {
+			if e, ok := t.asRow(a); ok && slices.ContainsFunc(e.Steps, open) {
+				t.reading().steps(a, e)
+			}
+		}
+	}
+}
+
 func (t *trial) gate() {
 	skip := func() { t.sometimes(func() { t.leave(leaving{by: bySkip, settled: true}, t.Declaration) }) }
 	if t.Runs.Never {
@@ -204,7 +224,7 @@ func (t *trial) body() {
 		t.inputsOf(f, func() { v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }) })
 		t.judge(v)
 	}
-	for _, s := range t.Expects {
+	for _, s := range judged(checks.Expression{Steps: t.Expects}).Steps {
 		body := run
 		run = func() { t.reading().extent(s, body) }
 	}

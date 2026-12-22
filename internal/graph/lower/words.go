@@ -1,0 +1,138 @@
+package lower
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+)
+
+// built names what the lowering does with each key of a row and with each word
+// that the key can have. A key without words takes any. Whatever is not here
+// makes the answer unknown, so a new key or word is never silently left out.
+var built = map[string][]string{
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects"},
+
+	// What a check states. compares has its own rule in states.
+	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
+	"accepts_type": nil, "boxes": nil, // no rule replays a check of a type
+	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size"},
+
+	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
+	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run"},
+	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result"},
+
+	// The reader has followed these, and its steps say what came of them.
+	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
+	"yields": nil, "members": nil, "words": nil, "joins": {"and"},
+}
+
+// builtRoles are the operands whose role the lowering gives a meaning.
+var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher}
+
+// stating are the keys that say only what a check accepts. Without them the
+// check still runs where it stands, and what it means is not known.
+var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "operands", "matcher", "chain")
+
+// lacks lists the keys of a step that the lowering does not follow, and those
+// that the source leaves open.
+func lacks(s checks.Step) []string {
+	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
+	if s.States != nil {
+		out = unbuilt(reflect.ValueOf(s.States).Elem().FieldByName("Meaning"), out)
+	}
+	if s.Joined == checks.JoinOr {
+		out = append(out, "joins")
+	}
+	if s.Subject.View != "" && !slices.Contains(built["view"], s.Subject.View) {
+		out = append(out, "view")
+	}
+	for _, o := range s.Operands {
+		if !slices.Contains(builtRoles, o.Role) || o.Row.Pattern || o.Row.Format != "" || o.Row.Refers && s.Subject.Use != "must_fail" {
+			out = append(out, "operands")
+		}
+		if o.Matcher != nil && s.States == nil {
+			out = append(out, "matcher")
+		}
+	}
+	return out
+}
+
+func unbuilt(row reflect.Value, out []string) []string {
+	for i := range row.NumField() {
+		f, v := row.Type().Field(i), row.Field(i)
+		if f.Anonymous {
+			out = unbuilt(v, out)
+			continue
+		}
+		key, _, _ := strings.Cut(f.Tag.Get("doc"), ",")
+		words, ok := built[key]
+		if !v.IsZero() && (!ok || words != nil && slices.ContainsFunc(wordsOf(v), func(w string) bool { return !slices.Contains(words, w) })) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+func wordsOf(v reflect.Value) []string {
+	if v.Kind() != reflect.Slice {
+		return []string{v.String()}
+	}
+	var out []string
+	for i := range v.Len() {
+		out = append(out, v.Index(i).String())
+	}
+	return out
+}
+
+func keysOf(t reflect.Type, more ...string) []string {
+	for i := range t.NumField() {
+		key, _, _ := strings.Cut(t.Field(i).Tag.Get("doc"), ",")
+		more = append(more, key)
+	}
+	return more
+}
+
+// judged marks what the lowering does not follow in the steps of an expression.
+func judged(e checks.Expression) checks.Expression {
+	for i, s := range e.Steps {
+		if missing := lacks(s); len(missing) > len(s.Unknown) {
+			e.Steps = slices.Clone(e.Steps)
+			e.Steps[i].Unknown = missing
+		}
+	}
+	return e
+}
+
+// open says that a step does more than the lowering follows.
+func open(s checks.Step) bool {
+	return slices.ContainsFunc(s.Unknown, func(key string) bool { return !slices.Contains(stating, key) })
+}
+
+// opened records what a step may do that the lowering does not follow: check,
+// leave, and put something in the place of a function.
+func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	r.unsure = true
+	if s.Row.Effect == "check" {
+		c := r.newCheck(s.At, string(s.Kind))
+		c.Fatal = failing(s.Row)
+		r.states(c, s, subject, operands, false)
+		r.record(c)
+	}
+	v := r.effect(s, subject, operands)
+	c := call{walker: r.walker, at: s.At}
+	v.Origin.Unknown, v.Origin.Total, v.Origin.Pure = true, false, false
+	r.unknown(unknown{
+		reason:   "a row says " + strings.Join(slices.Compact(slices.Sorted(slices.Values(s.Unknown))), ", ") + ", which is not followed",
+		at:       s.At,
+		extent:   graph.CallExtent,
+		call:     v.Origin,
+		reach:    c.reachable(v, append(slices.Clone(operands), subject)),
+		mayCheck: true, mayExit: true,
+		replaces: slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
+	})
+	return v
+}

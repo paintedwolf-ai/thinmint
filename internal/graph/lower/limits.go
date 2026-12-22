@@ -17,6 +17,7 @@ type unknown struct {
 	call                     *graph.Operation
 	reach                    []*graph.Value
 	mayCheck, mayExit, jumps bool
+	replaces                 bool // it may put something in the place of a function
 }
 
 // unknown records what is not known. Where no path comes, it can do nothing.
@@ -24,7 +25,7 @@ func (w *state) unknown(u unknown) {
 	if !w.now.live() {
 		return
 	}
-	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps}
+	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
 	for _, v := range u.reach {
 		if v != nil && w.about[v].literal == nil && !slices.Contains(out.Reach, v) {
 			out.Reach = append(out.Reach, v)
@@ -34,6 +35,7 @@ func (w *state) unknown(u unknown) {
 	if !slices.Contains(w.test.Reasons, u.reason) {
 		w.test.Reasons = append(w.test.Reasons, u.reason)
 	}
+	w.replaced = w.replaced || u.replaces
 	if u.mayExit {
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
 	}

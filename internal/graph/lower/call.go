@@ -35,7 +35,7 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	if e, ok := w.asRow(n); ok {
 		return w.reading().steps(n, e)
 	}
-	if e, ok := w.Matcher(w.runners, w.holds, n); ok {
+	if e, ok := w.asMatcher(n); ok {
 		return w.reading().matcher(n, e)
 	}
 	return w.prepare(n).perform()
@@ -43,7 +43,14 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 
 // asRow gives the meaning that the tables have for a call.
 func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
-	return w.Read(w.runners, w.holds, n)
+	e, ok := w.Read(w.runners, w.holds, n)
+	return judged(e), ok
+}
+
+// asMatcher reads a value that an equality asks.
+func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
+	e, ok := w.Matcher(w.runners, w.holds, n)
+	return judged(e), ok
 }
 
 // holds says what a variable has in this activation.
@@ -121,6 +128,8 @@ func (c call) perform() *graph.Value {
 		}
 	}
 	switch {
+	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
+		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
 		return c.apply(known.runs)
 	case known.class.Valid():

@@ -16,7 +16,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	}
 	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
-	states(c, s, subject, operands, false)
+	r.states(c, s, subject, operands, false)
 	known := c.Kind != "condition"
 	condition := subject
 	if s.Kind == frameworks.Falsy && subject != nil {
@@ -35,7 +35,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
 	case of != nil && of.check == nil:
-		states(c, of.step, of.subject, of.operands, !held)
+		r.states(c, of.step, of.subject, of.operands, !held)
 	default:
 		compared(c, condition)
 	}
@@ -154,7 +154,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
 	c.Fatal = fatal
 	if of != nil && of.check == nil {
-		states(c, of.step, of.subject, of.operands, held)
+		w.states(c, of.step, of.subject, of.operands, held)
 	} else {
 		compared(c, w.expression(arm, "!", guard))
 	}
