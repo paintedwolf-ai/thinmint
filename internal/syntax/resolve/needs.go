@@ -172,7 +172,7 @@ func (n *need) inside(dir string) {
 		walk(n.file.root)
 	}
 	for word := range n.words {
-		if word == "" {
+		if word == "" || strings.Contains(word, "/") { // "/" would lead back here
 			continue
 		}
 		got := n.paths.under(n.file.rules.ImportPath, dir, word)

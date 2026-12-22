@@ -51,7 +51,8 @@ type nodeType struct {
 	Children nodeSlot            `json:"children"`
 }
 
-func nodeTypes(t *testing.T, grammar string) map[string]nodeType {
+// publishedFile reads a file that a grammar's module publishes.
+func publishedFile(t *testing.T, grammar, file string, into any) {
 	t.Helper()
 	at, ok := published[grammar]
 	if !ok {
@@ -61,14 +62,19 @@ func nodeTypes(t *testing.T, grammar string) map[string]nodeType {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), at.dir, "node-types.json"))
+	data, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), at.dir, file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var list []nodeType
-	if err := json.Unmarshal(data, &list); err != nil {
+	if err := json.Unmarshal(data, into); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func nodeTypes(t *testing.T, grammar string) map[string]nodeType {
+	t.Helper()
+	var list []nodeType
+	publishedFile(t, grammar, "node-types.json", &list)
 	out := map[string]nodeType{}
 	for _, n := range list {
 		out[n.name()] = n
@@ -148,7 +154,7 @@ func (m *mapping) reads(r *rule, seen map[string]bool) bool {
 		all = m.reads(x, seen) && all
 	}
 	for _, w := range r.Set {
-		for _, x := range []*rule{w.From, w.Has} {
+		for _, x := range []*rule{w.From, w.Has, w.Lacks} {
 			if x != nil {
 				m.reads(x, seen)
 			}
