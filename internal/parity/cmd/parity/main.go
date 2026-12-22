@@ -118,11 +118,11 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 	if repo != "" {
 		fmt.Fprintf(w, "repository: %s\n", repo)
 	}
-	fmt.Fprintf(w, "baseline:  version=%s catalog=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
-		orDash(d.BaseVersion), orDash(d.BaseCatalog), orDash(d.BaseFrameworks), orDash(d.BaseSource),
+	fmt.Fprintf(w, "baseline:  version=%s catalog=%s pack=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
+		orDash(d.BaseVersion), orDash(d.BaseCatalog), orDash(d.BasePack), orDash(d.BaseFrameworks), orDash(d.BaseSource),
 		d.FilesBefore, d.TestsBefore, d.UnresolvedBefore, d.TruncatedBefore)
-	fmt.Fprintf(w, "candidate: version=%s catalog=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
-		orDash(d.CandVersion), orDash(d.CandCatalog), orDash(d.CandFrameworks), orDash(d.CandSource),
+	fmt.Fprintf(w, "candidate: version=%s catalog=%s pack=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
+		orDash(d.CandVersion), orDash(d.CandCatalog), orDash(d.CandPack), orDash(d.CandFrameworks), orDash(d.CandSource),
 		d.FilesAfter, d.TestsAfter, d.UnresolvedAfter, d.TruncatedAfter)
 
 	switch d.Status() {

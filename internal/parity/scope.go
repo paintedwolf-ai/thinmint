@@ -48,6 +48,9 @@ func scopeLimitations(before, after *engine.Report) []string {
 	if before.Run.Catalog != after.Run.Catalog {
 		out = append(out, fmt.Sprintf("catalog_digest mismatch: baseline=%s candidate=%s", before.Run.Catalog, after.Run.Catalog))
 	}
+	if b, a := packIdentity(before), packIdentity(after); b != a {
+		out = append(out, fmt.Sprintf("pack mismatch: baseline=%s candidate=%s", b, a))
+	}
 	if before.Run.Frameworks != after.Run.Frameworks {
 		out = append(out, fmt.Sprintf("frameworks_digest mismatch: baseline=%s candidate=%s", before.Run.Frameworks, after.Run.Frameworks))
 	}
@@ -75,6 +78,14 @@ func scope(rep *engine.Report) string {
 		return wholeRepository
 	}
 	return strings.Join(parts, ", ")
+}
+
+func packIdentity(rep *engine.Report) string {
+	p := rep.Run.Pack
+	if p == nil {
+		return "none"
+	}
+	return fmt.Sprintf("%s (vocabulary %s, digest %s)", p.Name, p.Vocabulary, p.Digest)
 }
 
 func total(counts map[string]int) int {

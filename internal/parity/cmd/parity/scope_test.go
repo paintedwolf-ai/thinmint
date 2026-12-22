@@ -58,6 +58,12 @@ func TestParityOnScannerReports(t *testing.T) {
 	}
 	rules := write(filepath.Join(dir, "rules.yaml"), strings.Replace(scopeRules, "%s", "Never fails.", 1))
 	edited := write(filepath.Join(dir, "edited.yaml"), strings.Replace(scopeRules, "%s", "Cannot fail.", 1))
+	pack := func(name string) string {
+		root := filepath.Join(dir, name)
+		write(filepath.Join(root, "rules.yaml"), strings.Replace(scopeRules, "%s", "Never fails.", 1))
+		write(filepath.Join(root, "pack.yaml"), "schema: thinmint.pack/v1\nname: "+name+"\nvocabulary: thinmint.vocab/v1\nmodules:\n- rules.yaml\n")
+		return root
+	}
 	n := 0
 	scan := func(args ...string) string {
 		t.Helper()
@@ -97,6 +103,9 @@ func TestParityOnScannerReports(t *testing.T) {
 		{"different paths", scan("--rules-file", rules, "sub"), whole, 2, "incomplete", "different selections"},
 		{"same change", scan("--rules-file", rules, "--changed", "HEAD"), scan("--rules-file", rules, "--changed", "HEAD"), 0, "partial_parity", "changes since"},
 		{"direct against whole change", scan("--rules-file", rules, "--changed", "HEAD"), scan("--rules-file", rules, "--changed", "HEAD", "--direct"), 2, "incomplete", "different selections"},
+		{"same pack", scan("--rules-file", pack("team")), scan("--rules-file", pack("team")), 0, "complete_parity", ""},
+		{"another pack with the same rules", scan("--rules-file", pack("team")), scan("--rules-file", pack("other")), 0, "partial_parity", "pack mismatch: baseline=team"},
+		{"pack against a bundle", scan("--rules-file", pack("team")), whole, 0, "partial_parity", "candidate=none"},
 		{"another catalog", whole, scan("--rules-file", edited), 0, "partial_parity", "catalog_digest mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

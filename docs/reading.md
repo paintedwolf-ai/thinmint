@@ -59,8 +59,8 @@ Write one JSON report per build from the repository root, then run
 
 | Result | Exit | Meaning |
 |---|---|---|
-| complete parity | 0 | Two unfiltered whole-repository reports from the same source, catalog and framework tables agree, without warnings or truncation. |
-| partial parity | 0 | The reports agree within the listed limitations, such as the same paths or base on both sides, another catalog or framework digest, acknowledgements, warnings or truncation. |
+| complete parity | 0 | Two unfiltered whole-repository reports from the same source, catalog, rule pack and framework tables agree, without warnings or truncation. |
+| partial parity | 0 | The reports agree within the listed limitations, such as the same paths or base on both sides, another catalog, rule pack or framework digest, acknowledgements, warnings or truncation. |
 | diff | 1 | Findings, counts or resolution differ. |
 | incomplete | 2 | A display filter or `--limit` hid findings, the selections differ, or the candidate scan degraded. |
 

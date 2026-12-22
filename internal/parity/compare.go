@@ -60,6 +60,8 @@ type Provenance struct {
 	CandVersion    string `json:"cand_version,omitempty"`
 	BaseCatalog    string `json:"base_catalog,omitempty"`
 	CandCatalog    string `json:"cand_catalog,omitempty"`
+	BasePack       string `json:"base_pack,omitempty"`
+	CandPack       string `json:"cand_pack,omitempty"`
 	BaseFrameworks string `json:"base_frameworks,omitempty"`
 	CandFrameworks string `json:"cand_frameworks,omitempty"`
 	BaseSource     string `json:"base_source,omitempty"`
@@ -234,6 +236,8 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			CandVersion:    after.Run.Version,
 			BaseCatalog:    before.Run.Catalog,
 			CandCatalog:    after.Run.Catalog,
+			BasePack:       packIdentity(before),
+			CandPack:       packIdentity(after),
 			BaseFrameworks: before.Run.Frameworks,
 			CandFrameworks: after.Run.Frameworks,
 			BaseSource:     before.Run.Source,
