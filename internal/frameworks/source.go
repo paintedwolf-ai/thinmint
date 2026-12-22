@@ -17,6 +17,7 @@ type Source struct {
 	Value    Constant // for value
 	Member   string   // for argument: this member of an object that is written there
 	Applied  bool     // the arguments after this one are passed to it
+	Several  bool     // for rest, every argument from the position on, and not the statements that follow
 	Called   bool     // it is called if it is a function, and is a value if not
 }
 
@@ -74,7 +75,7 @@ func (s *Source) place(key string, v *docload.Node) error {
 	case labeled && (key == "argument" || key == "link"):
 		s.Label = label
 	case counted && (key == "argument" || key == "rest" || key == "type_argument"):
-		s.Position = position
+		s.Position, s.Several = position, key == "rest"
 	case key == "value":
 		return s.Value.DecodeDoc(v)
 	default:

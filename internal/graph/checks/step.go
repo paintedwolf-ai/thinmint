@@ -32,6 +32,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			s.gap(o.Node, "this argument goes to the subject as well")
 		}
 	}
+	if len(row.Subject) > 0 {
+		in.eitherSide(&s)
+	}
 	in.leftovers(&s)
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
@@ -39,7 +42,15 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		r.settle(&s, c.negated(row))
 	}
 	c.follow(row, s.Subject)
-	c.Steps = append(c.Steps, s)
+	switch {
+	case c.expects > 0 && row.Effect != "check":
+		c.Steps[c.expects-1].limit(s)
+	default:
+		c.Steps = append(c.Steps, s)
+		if row.Effect == "check" && row.Yields != "" && (row.Evaluated == "end" || s.has(frameworks.AsCall) || s.Kind == frameworks.Interaction) {
+			c.expects = len(c.Steps)
+		}
+	}
 	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
 	return 1 + len(in.later)
 }
@@ -84,7 +95,7 @@ func (c *call) subject(s *Step, on *chain) Subject {
 	}
 	for _, at := range s.Row.Subject {
 		out.Source = at
-		if at.From == "none" || at.From == "rest" { // the statements that follow
+		if at.From == "none" || at.From == "rest" && !at.Several { // the statements that follow
 			return out
 		}
 		f := c.at(at)
@@ -96,6 +107,9 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		}
 		c.claim(f)
 		out.Node = f.nodes[0]
+		if at.Several {
+			out.Others = f.nodes[1:]
+		}
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
@@ -145,7 +159,7 @@ func (c *call) after(a syntax.Node) []syntax.Node {
 func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
 
 // byEquality lists the kinds that ask the equality of the language.
-var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, frameworks.Contains, frameworks.Excludes}
+var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, frameworks.Contains, frameworks.Excludes, frameworks.OneOf, frameworks.NoneOf}
 
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
@@ -174,9 +188,16 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if at.From == "labeled" {
 				v.Label = label(f.from[i])
 			}
+			if o.Role == frameworks.AsCall && o.Refers {
+				if k, ok := c.names.Constant(n); !ok || k.Literal.Form != "text" {
+					s.gap(n, "the name of the expected call is not constant")
+				}
+			}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
 				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
+				} else if c.mentions(n, c.equal, map[syntax.Node]bool{}) {
+					s.gap(n, "a part of this value accepts more than itself")
 				}
 			}
 			s.Operands = append(s.Operands, v)

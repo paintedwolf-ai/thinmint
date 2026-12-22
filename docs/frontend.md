@@ -1105,6 +1105,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `within` | `outside` | is between two `bound` operands, each with `included`: whether the bound itself is inside |
 | `contains` | `excludes` | has the operand as an element or part |
 | `has_key` | `lacks_key` | has the operand as a key |
+| `one_of` | `none_of` | equals one of the expected values: one operand that is a list, or several |
 | `subset`, `superset` | none | has only, or at least, the operand's elements or entries. `proper` excludes equality. |
 | `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
 | `type`, `variant` | none | has that type, or is that case of a union |
@@ -1157,6 +1158,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. |
 | `block` | the call's trailing block, or the body of the `resource` the call opens |
 | `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
+| `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
 
 A list gives alternatives, and the first one present is used.
@@ -1274,6 +1276,7 @@ unknown.
 |---|---|
 | `run` | The check happens when control reaches it. This is the default. |
 | `compile` | The compiler or type checker makes the check. |
+| `end` | The check is made when the test ends, and covers the calls after its statement. |
 
 A compile-time check protects the build. It holds wherever it is written, so it
 has no region, no path and no order among the other checks, and an exit before it
@@ -1281,6 +1284,16 @@ does not skip it. It rejects types and never a value, so it is not a check of a
 result at run time. `expectTypeOf(x)` and `static_assert` are examples. The field
 belongs to the row that starts a chain and then holds for all its links. A test
 with only compile-time checks is not a test without checks.
+
+A check with `evaluated: end` expects a call before it is made. A path that does not
+reach the statement does not make the check. If something in the source ends it early
+or keeps it from being made, a row says so, and without that row the check is unknown.
+In the chain that such a check yields, or any check of one `call`, each link belongs to
+the one expected call: a step with `call`, `arguments` or `count` limits which calls
+count, and one with `sets` says what they give. A `count` in a link takes the place of
+one that the row states as a `value`. A `call` with `refers: declaration` is the name of
+the member, as in `method("save")`. A name that is not constant, no name, two numbers or a
+link without a row leave the whole check unknown.
 
 ### Links
 

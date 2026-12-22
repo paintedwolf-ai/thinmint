@@ -1,0 +1,45 @@
+obligation: "A failure behind a condition that is always false cannot happen."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    if compute(1) != 2:
+        raise AssertionError('x')
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    compute(1)
+    if False:
+        raise AssertionError('x')
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import bail
+
+
+def test_a():
+    compute(1)
+    if True:
+        bail()

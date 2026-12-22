@@ -1,0 +1,51 @@
+obligation: "The right side of a short-circuit operator can throw."
+pairs:
+- surface: php
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    Prod::compute(1) === 2 or throw new \Exception('x');
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    Prod::compute(1) === 2 or 3;
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    Prod::compute(1) === 2 or \Vendorlib\bail('x');
+  }
+}
