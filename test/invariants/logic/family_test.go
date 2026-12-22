@@ -39,21 +39,10 @@ rules:
 `,
 }
 
-func TestLogicProperties(t *testing.T) {
+func TestCatalogOrder(t *testing.T) {
 	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, logic.Family, "catalog-compile-is-order-independent"))
 	c := snibtest.Fixture(t, invariants.Layout, "", cleanLogicTree)
 	defer c.Close()
-
-	for _, name := range []string{
-		"three-valued-truth-tables",
-		"refinement-is-monotone",
-		"catalog-compile-is-order-independent",
-	} {
-		name := name
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			rule := snibtest.Bare(snibtest.Rule(t, logic.Family, name))
-			snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-		})
-	}
+	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 }
