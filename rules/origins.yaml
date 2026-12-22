@@ -1543,7 +1543,7 @@ rules:
   - name: rb_match
     surface: rb
     expect: match
-    span: write_spec.rb:4
+    span: write_spec.rb:5
     witness_type: "omitted write"
     files:
       lib.rb: |
@@ -1555,6 +1555,7 @@ rules:
         require_relative 'lib'
         RSpec.describe 'write' do
           it 'unchecked' do
+            obj = {}
             expect(enable(obj)).to eq(true)
           end
         end
@@ -1571,6 +1572,7 @@ rules:
         require_relative 'lib'
         RSpec.describe 'write' do
           it 'checked' do
+            obj = {}
             expect(enable(obj)).to eq(true)
             expect(obj.active).to eq(true)
           end

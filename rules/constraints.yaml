@@ -2015,7 +2015,7 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: tests/CalcTest.php:7
+    span: tests/CalcTest.php:6
     witness_type: "paired_slice"
     files:
       src/Calc.php: |

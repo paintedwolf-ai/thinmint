@@ -99,6 +99,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					continue
 				}
 			}
+			if kind(n) == "statements" || kind(n) == "function_body" {
+				if evs, ok := (inertLowerer{b}).inertStatementEvents(u, c, depth); ok {
+					events = append(events, evs...)
+					continue
+				}
+			}
 			events = append(events, sub(c)...)
 		}
 		leaveScopes()
