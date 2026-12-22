@@ -771,7 +771,13 @@ func (f *frame) run(events []event) {
 				inst.throwKind = throwRethrow
 			}
 			if len(e.args) > 0 {
+				stepStart := len(f.steps)
 				inst.guard = f.resolve(e.args[0])
+				for k := stepStart; k < len(f.steps); k++ {
+					if f.steps[k].operation != nil {
+						f.steps[k].inThrowExpr = true
+					}
+				}
 			}
 		case "if":
 			inst.guard = f.resolve(e.args[0])
@@ -811,24 +817,7 @@ func (f *frame) run(events []event) {
 			cf := frameControlFlow{f}
 			inst.body = cf.branch(e.body, nil, "", nil).steps
 			if e.op == "try" {
-				recordedNarrow := false
-				for _, cl := range e.other {
-					var caught *Value
-					if cl.expr != "" {
-						caught = f.add(&Value{Span: cl.at, Kind: "caught", Raw: cl.expr})
-					}
-					scope := parseCatchScope(cl.variant)
-					if scope == catchNarrow && !recordedNarrow {
-						f.test.constructUnknown("narrow exception handler", e.at)
-						recordedNarrow = true
-					}
-					inst.clauses = append(inst.clauses, catchClause{
-						at:     cl.at,
-						scope:  scope,
-						caught: caught,
-						body:   cf.branch(cl.body, nil, cl.expr, caught).steps,
-					})
-				}
+				inst.clauses = cf.lowerTryClauses(e)
 			}
 			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
 		case "region":

@@ -27,6 +27,7 @@ type instruction struct {
 	settleKeys              []string
 	throwKind               throwKind
 	unknown, throws         bool
+	inThrowExpr             bool
 	settled, settledUnknown bool
 }
 type route struct {
@@ -96,7 +97,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if w.assumed[i.operation] {
 					r.Assumptions = append(r.Assumptions, i.operation)
 				}
-				if w.forkCallThrows && hasMayThrowOp([]*Operation{i.operation}) {
+				if w.forkCallThrows && !i.inThrowExpr && hasMayThrowOp([]*Operation{i.operation}) {
 					if thrown, ok := w.fork(r); ok {
 						thrown.exit = "call_throw"
 						next = append(next, thrown)

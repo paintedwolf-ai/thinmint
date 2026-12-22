@@ -255,12 +255,14 @@ def test_after_raises():
 
 		// Post-block weak check is NOT suppressed when raise matches.
 		efWeak := lossScan(t, nil, map[string]string{
+			"prod.py": "def compute_text():\n    return 'ok'\n",
 			"test_ef_weak.py": `import pytest
+from prod import compute_text
 def test_after_raises_weak():
     with pytest.raises(ValueError):
         raise ValueError("boom")
-    x = 1
-    assert x == x
+    val = compute_text()
+    assert val == val
 `,
 		})
 		if !hasRule(efWeak, "T404") {

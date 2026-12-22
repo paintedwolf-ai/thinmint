@@ -221,13 +221,18 @@ func (t *Test) IsIdle(c *Check) bool {
 		}
 	}
 	onPath, known := t.OnModeledPath(c)
-	if !known || onPath {
+	if onPath {
 		return false
 	}
-	for _, ex := range t.Exits {
-		if t.ExitPrecedes(ex, c) {
-			return true
+	if !t.bodyControlIncomplete() {
+		for _, ex := range t.Exits {
+			if t.ExitPrecedes(ex, c) {
+				return true
+			}
 		}
+	}
+	if !known {
+		return false
 	}
 	if !inHandlerOrCleanup {
 		exited, exKnown := t.AllPathsExitBefore(c)

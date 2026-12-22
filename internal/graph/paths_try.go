@@ -202,6 +202,30 @@ func hasMayThrowOp(ops []*Operation) bool {
 	return false
 }
 
+func (fc frameControlFlow) lowerTryClauses(e event) []catchClause {
+	f := fc.f
+	var clauses []catchClause
+	recordedNarrow := false
+	for _, cl := range e.other {
+		var caught *Value
+		if cl.expr != "" {
+			caught = f.add(&Value{Span: cl.at, Kind: "caught", Raw: cl.expr})
+		}
+		scope := parseCatchScope(cl.variant)
+		if scope == catchNarrow && !recordedNarrow {
+			f.test.constructUnknown("narrow exception handler", e.at)
+			recordedNarrow = true
+		}
+		clauses = append(clauses, catchClause{
+			at:     cl.at,
+			scope:  scope,
+			caught: caught,
+			body:   fc.branch(cl.body, nil, cl.expr, caught).steps,
+		})
+	}
+	return clauses
+}
+
 func (w *walker) enterCatchClause(cl catchClause, branch route, tryAt Span, catch bool) []route {
 	sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 	markCaughtThrow(&branch, tryAt)
