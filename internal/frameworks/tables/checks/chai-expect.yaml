@@ -1,7 +1,7 @@
 # https://www.chaijs.com/api/bdd. A flag holds for the rest of the chain, and a chain
-# with two flags that no table lists is unknown. include with an object looks at its
-# members if the subject is an object too, so only a text or number has a row. keys,
-# change, increase and decrease have none.
+# with two flags that no table lists is unknown. include with an object means
+# either an element or, if the subject is an object too, its members. keys, change,
+# increase and decrease have no row.
 framework: chai-expect
 surfaces: [js, ts, tsx]
 bind:
@@ -67,6 +67,8 @@ names:
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   - {takes: {types: [integer]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [object]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [object]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}]}
   includes: include
   contain: include
   contains: include

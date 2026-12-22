@@ -2,6 +2,11 @@
 framework: jest-values
 surfaces: [js, ts, tsx]
 bind:
+- import: "@jest/globals"
+- import: "bun:test"
+- import: vitest
+- import: "@playwright/test"
+- {ambient: true, from: [jest, bun, vitest]}
 - matcher: jest
 names:
   expect.anything: {effect: check, kind: present, nulls: ["null", undefined]}
