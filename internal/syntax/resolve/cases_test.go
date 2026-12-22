@@ -84,7 +84,7 @@ func marked(t *testing.T, p *Program, s *sample) syntax.Node {
 	var walk func(syntax.Node)
 	walk = func(n syntax.Node) {
 		span := n.Span()
-		if int(span.Start) >= start && int(span.End) <= stop && source[span.Start:span.End] == text &&
+		if int(span.Start) >= start && int(span.End) <= stop && (!found.Valid() || span.Start >= found.Span().Start) && source[span.Start:span.End] == text &&
 			(n.Kind() == syntax.Name || n.Kind() == syntax.Member) &&
 			(!call || n.Parent().Kind() == syntax.Call && n.Parent().One(syntax.PartCallee) == n) {
 			found = n
