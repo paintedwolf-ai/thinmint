@@ -98,13 +98,13 @@ func (h *history) after(seen int, what any) int {
 }
 
 // record adds an event to every path of the current flow.
-func (w *walker) record(what any) {
+func (w *state) record(what any) {
 	for i := range w.now.paths {
 		w.recordOn(&w.now.paths[i], what)
 	}
 }
 
-func (w *walker) recordOn(p *path, what any) {
+func (w *state) recordOn(p *path, what any) {
 	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
@@ -147,13 +147,13 @@ type likeness struct {
 	unknown, failed bool
 }
 
-func (w *walker) likeness(p path, known int) likeness {
+func (w *state) likeness(p path, known int) likeness {
 	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed}
 }
 
 // merge keeps one of several paths that nothing can tell apart. Without room
 // for the rest, the paths become unknown.
-func (w *walker) merge(f flow) flow {
+func (w *state) merge(f flow) flow {
 	if len(f.paths) < 2 {
 		return f
 	}
@@ -176,7 +176,7 @@ func (w *walker) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.unknown(unknown{reason: "path limit", at: w.reading, extent: graph.VariableExtent})
+		w.unknown(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
 	}
 	if w.full {
 		out = w.collapse(out)
@@ -186,7 +186,7 @@ func (w *walker) merge(f flow) flow {
 
 // collapse makes one path of all that can go on together. It holds what they
 // all did, and is unknown because each of them did more.
-func (w *walker) collapse(paths []path) []path {
+func (w *state) collapse(paths []path) []path {
 	type group struct {
 		defers  *deferred
 		pending *leaving
@@ -228,7 +228,7 @@ func shared(a, b *choice) *choice {
 
 // settle makes one path of two that differ only in the truth of one condition.
 // Together they say nothing about it.
-func (w *walker) settle(paths []path) []path {
+func (w *state) settle(paths []path) []path {
 	at := map[likeness]int{}
 	out := paths[:0:0]
 next:
@@ -266,7 +266,7 @@ func without(c, drop *choice) *choice {
 }
 
 // relevant drops the choices about values that nothing holds any more.
-func (w *walker) relevant(e *env, c *choice) *choice {
+func (w *state) relevant(e *env, c *choice) *choice {
 	var kept []*choice
 	dropped := false
 	for x := c; x != nil; x = x.before {
@@ -288,7 +288,7 @@ func (w *walker) relevant(e *env, c *choice) *choice {
 
 // numberOf gives equal lists of choices the same number. The truth of open is
 // left out.
-func (w *walker) numberOf(c, open *choice) int {
+func (w *state) numberOf(c, open *choice) int {
 	n := 0
 	var list []*choice
 	for ; c != nil; c = c.before {
@@ -306,7 +306,7 @@ func (w *walker) numberOf(c, open *choice) int {
 
 // join brings flows back together. A binding that differs becomes a joined
 // value, and each path remembers which one it has.
-func (w *walker) join(base *env, flows ...flow) flow {
+func (w *state) join(base *env, flows ...flow) flow {
 	live := slices.DeleteFunc(slices.Clone(flows), func(f flow) bool { return !f.live() })
 	switch len(live) {
 	case 0:
@@ -354,7 +354,7 @@ func (w *walker) join(base *env, flows ...flow) flow {
 // joinKind is the kind of a value that differs between paths.
 const joinKind = "join"
 
-func (w *walker) joined(values []*graph.Value) *graph.Value {
+func (w *state) joined(values []*graph.Value) *graph.Value {
 	v := &graph.Value{Kind: joinKind, Unknown: true}
 	for _, x := range values {
 		if x == nil {
@@ -375,7 +375,7 @@ func (w *walker) joined(values []*graph.Value) *graph.Value {
 
 // split sends each path to the side that a condition has on it. A path on which
 // it is not known goes to both.
-func (w *walker) split(guard *graph.Value) (yes, no flow) {
+func (w *state) split(guard *graph.Value) (yes, no flow) {
 	yes.env, no.env = w.now.env.push(), w.now.env.push()
 	for _, p := range w.now.paths {
 		is, known := w.truth(&p, guard)
@@ -391,4 +391,20 @@ func (w *walker) split(guard *graph.Value) (yes, no flow) {
 		}
 	}
 	return yes, no
+}
+
+// fork starts a region whose end joins several flows, and returns the values
+// that all of them start from.
+func (w *state) fork() *env {
+	base := w.now.env
+	w.now.env = base.push()
+	return base
+}
+
+// sometimes runs code that not every path of the region reaches.
+func (w *state) sometimes(run func()) {
+	before := w.conditional
+	w.conditional = true
+	run()
+	w.conditional = before
 }

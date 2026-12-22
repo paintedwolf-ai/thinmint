@@ -21,7 +21,7 @@ const (
 // run evaluates a statement.
 func (w *walker) run(n syntax.Node) *graph.Value {
 	before := len(w.temps)
-	w.reading = n
+	w.statement = n
 	v := w.eval(n)
 	for _, s := range w.temps[before:] {
 		w.now.env.set(s, nil)
@@ -147,27 +147,6 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	return last
 }
 
-// made is a value of the source without inputs.
-func (w *walker) made(n syntax.Node, kind string) *graph.Value {
-	return w.keep(&graph.Value{Span: w.span(n), Kind: kind, Raw: w.text(n)})
-}
-
-func (w *walker) text(n syntax.Node) string { return n.Tree().Source(n.Span()) }
-
-// derived is a value that depends on others. A part without a value is left out.
-func (w *walker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
-	v := w.made(n, kind)
-	v.Args = slices.DeleteFunc(from, func(x *graph.Value) bool { return x == nil })
-	v.Deps = slices.Clone(v.Args)
-	return v
-}
-
-func (w *walker) expression(at syntax.Node, name string, args ...*graph.Value) *graph.Value {
-	v := w.derived(at, expressionKind, args...)
-	v.Name = name
-	return v
-}
-
 func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 	var out []*graph.Value
 	for _, n := range nodes {
@@ -176,29 +155,6 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 		}
 	}
 	return out
-}
-
-// literal makes the value of a literal. The facts write a text in quotes.
-func (w *walker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
-	v := w.made(n, l.Form)
-	v.Type = l.Form
-	if !l.Complete {
-		v.Unknown = true
-		return v
-	}
-	v.Raw = l.Value
-	switch l.Form {
-	case "text":
-		v.Raw = `"` + l.Value + `"`
-	case "null":
-		v.Raw = "null"
-	}
-	w.about[v] = about{literal: &l}
-	return v
-}
-
-func (w *walker) null(at syntax.Node) *graph.Value {
-	return w.literal(at, syntax.LiteralValue{Form: "null", Complete: true})
 }
 
 // read gives what a name holds. A name that the walk has not seen written keeps

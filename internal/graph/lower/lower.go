@@ -10,7 +10,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -67,55 +66,16 @@ func (l *Lowerer) Test(t *lifecycle.Test) *graph.Test {
 	return l.walk(t).test
 }
 
-// walker lowers one test.
-type walker struct {
-	*Lowerer
-	test  *graph.Test
-	rules *language.Rules
-
-	now    flow
-	out    []leaving
-	region *graph.Region
-	ends   *target // the function that is the test
-	place
-
-	controls    []*graph.Value
-	conditional bool     // the region is not entered on every path
-	handling    *failure // what the innermost handler caught
-
-	watcher
-	memory
-	bounds
-	order int
-}
-
-// watcher knows whether anything looks at how the code being read is left.
-type watcher struct {
-	watched  int
-	watching syntax.Node // the innermost region that looks
-	version  int         // goes up with everything a handler could notice
-	raisedAt int
-}
-
-// bounds counts what has a limit.
-type bounds struct {
-	nodes, frames int
-	most          int         // the most paths at one point
-	full          bool        // there were too many, and paths no longer split
-	reading       syntax.Node // the statement
-	reached       map[string]bool
-}
-
 func (l *Lowerer) walk(t *lifecycle.Test) *walker {
 	surface := t.Declaration.Tree().Surface()
-	w := &walker{
+	w := &walker{state{
 		Lowerer: l,
 		test:    &graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name},
-		rules:   &surface.Rules,
+		kinds:   kinds{l.meanings, &surface.Rules},
 		now:     flow{paths: []path{{}}, env: &env{}},
 		memory:  newMemory(),
 		bounds:  bounds{reached: map[string]bool{}},
-	}
+	}}
 	w.test.Span = w.span(t.Declaration)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.body(t)
@@ -132,37 +92,4 @@ func (w *walker) body(t *lifecycle.Test) {
 	w.frame = w.globals
 	f := &frame{function: functionAround(t.Body), up: w.globals}
 	w.activate(f, func() *graph.Value { return w.run(t.Body) })
-}
-
-func (w *walker) span(n syntax.Node) graph.Span {
-	s := n.Span()
-	return graph.Span{Path: n.Tree().Path(), Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
-}
-
-func (w *walker) nextOrder() int {
-	w.order++
-	return w.order
-}
-
-func (w *walker) newRegion(kind string, at syntax.Node, parent *graph.Region) *graph.Region {
-	r := &graph.Region{Kind: kind, Parent: parent, Span: w.span(at), Order: w.nextOrder()}
-	w.test.Regions = append(w.test.Regions, r)
-	return r
-}
-
-// in runs code in a region of its own. sometimes says that not every path of
-// the region around it enters.
-func (w *walker) in(kind string, at syntax.Node, sometimes bool, run func()) *graph.Region {
-	outer, conditional := w.region, w.conditional
-	r := w.newRegion(kind, at, outer)
-	w.region, w.conditional = r, conditional || sometimes
-	w.record(r)
-	run()
-	w.region, w.conditional = outer, conditional
-	return r
-}
-
-func (w *walker) keep(v *graph.Value) *graph.Value {
-	w.test.Values = append(w.test.Values, v)
-	return v
 }

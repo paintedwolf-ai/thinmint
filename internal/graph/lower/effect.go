@@ -7,7 +7,7 @@ import (
 )
 
 // mutated says that code may have changed any member of an object.
-func (w *walker) mutated(object *graph.Value) {
+func (w *state) mutated(object *graph.Value) {
 	object.Killed = true
 	w.test.HasWrites = true
 	w.loseMembers(object, object, map[*graph.Value]bool{})
@@ -15,7 +15,7 @@ func (w *walker) mutated(object *graph.Value) {
 
 // lose makes what a slot holds unknown. It depends on what it was and on what
 // may have written it.
-func (w *walker) lose(s *slot, by *graph.Value) {
+func (w *state) lose(s *slot, by *graph.Value) {
 	before := w.now.env.get(s)
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by}})
 	if before != nil {
@@ -34,7 +34,7 @@ func (s *slot) title() string {
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds.
-func (w *walker) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
+func (w *state) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
 	if object == nil || seen[object] {
 		return
 	}
@@ -59,7 +59,7 @@ func holds(v *graph.Value) bool {
 
 // escape notes that other code received a value and may run the functions in
 // it. It returns what those functions see, and loses what they write.
-func (w *walker) escape(v, by *graph.Value, depth int) []*graph.Value {
+func (w *state) escape(v, by *graph.Value, depth int) []*graph.Value {
 	if v == nil || depth > maxDepth {
 		return nil
 	}

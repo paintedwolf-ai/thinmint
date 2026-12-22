@@ -5,7 +5,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // Why control leaves a region. Every way of writing an exit gives one of these.
@@ -39,20 +38,13 @@ type leaving struct {
 	settled bool // no handler can stop it
 }
 
-// failure is what is known of something thrown.
-type failure struct {
-	types     []resolve.Identity // it is one of these, or something below them
-	assertion bool               // a check or a failing call of the framework raised it
-	unknown   bool               // it may be anything
-}
-
 func (l *leaving) thrown() bool {
 	return (l.by == byThrow || l.by == byFailure || l.by == bySkip) && !l.settled
 }
 
 // leave ends the current paths. The code that follows is still read, and is not
 // reached.
-func (w *walker) leave(l leaving, at syntax.Node) {
+func (w *state) leave(l leaving, at syntax.Node) {
 	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Order: w.nextOrder(), Unconditional: !w.conditional, Certain: true}
 	w.region.Exits = append(w.region.Exits, l.exit)
 	w.test.Exits = append(w.test.Exits, l.exit)
@@ -67,7 +59,7 @@ func (w *walker) leave(l leaving, at syntax.Node) {
 
 // recordFailure notes a failure after which the test goes on. It has no order,
 // because it ends nothing.
-func (w *walker) recordFailure(at syntax.Node, check *graph.Check) {
+func (w *state) recordFailure(at syntax.Node, check *graph.Check) {
 	w.now.paths = slices.Clone(w.now.paths)
 	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: w.span(at), Check: check, Unconditional: !w.conditional})
 	for i := range w.now.paths {
@@ -75,7 +67,7 @@ func (w *walker) recordFailure(at syntax.Node, check *graph.Check) {
 	}
 }
 
-func (w *walker) depart(l leaving) {
+func (w *state) depart(l leaving) {
 	l.flow = w.now
 	if w.now.live() {
 		w.out = append(w.out, l)
@@ -86,7 +78,7 @@ func (w *walker) depart(l leaving) {
 // mayLeave keeps a second flow, on which the operation did not complete. That
 // matters only where something looks at how the region is left. The condition
 // that calls complete holds for every other path, and is not repeated.
-func (w *walker) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
+func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	if w.watched == 0 || !w.now.live() || w.version == w.raisedAt && l.failure.unknown {
 		return
 	}
@@ -106,7 +98,7 @@ func (w *walker) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 
 // changed notes that a handler could tell the next exit from the one before. A
 // variable that ends with the region a handler belongs to makes no difference.
-func (w *walker) changed(s *slot) {
+func (w *state) changed(s *slot) {
 	if s != nil && s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching) {
 		return
 	}
@@ -114,7 +106,7 @@ func (w *walker) changed(s *slot) {
 }
 
 // exits runs code and returns how it is left, apart from reaching its end.
-func (w *walker) exits(run func()) []leaving {
+func (w *state) exits(run func()) []leaving {
 	outer := w.out
 	w.out = nil
 	run()
@@ -124,7 +116,7 @@ func (w *walker) exits(run func()) []leaving {
 }
 
 // watch is exits for code whose operations may fail in a way that matters.
-func (w *walker) watch(at syntax.Node, run func()) []leaving {
+func (w *state) watch(at syntax.Node, run func()) []leaving {
 	before, version := w.watching, w.raisedAt
 	w.watched++
 	w.watching, w.raisedAt = at, -1
@@ -136,7 +128,7 @@ func (w *walker) watch(at syntax.Node, run func()) []leaving {
 
 // take brings the exits that want this target back into the current flow, and
 // lets the others leave.
-func (w *walker) take(base *env, out []leaving, wants func(*leaving) bool) {
+func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
 	flows := []flow{w.now}
 	for _, l := range out {
 		if wants(&l) {
@@ -150,7 +142,7 @@ func (w *walker) take(base *env, out []leaving, wants func(*leaving) bool) {
 
 // cleanup runs code on every way out of a region, once. Each path remembers the
 // exit that waits. An exit of the code itself takes its place.
-func (w *walker) cleanup(base *env, out []leaving, run func()) {
+func (w *state) cleanup(base *env, out []leaving, run func()) {
 	flows := []flow{w.now}
 	var ended []leaving
 	for i := range out {
@@ -182,7 +174,7 @@ func (w *walker) cleanup(base *env, out []leaving, run func()) {
 }
 
 // resume lets the exits that waited go on.
-func (w *walker) resume(out []leaving) {
+func (w *state) resume(out []leaving) {
 	after := w.now
 	w.now = flow{env: after.env.push()}
 	byExit := map[*leaving][]path{}
@@ -202,4 +194,14 @@ func (w *walker) resume(out []leaving) {
 			w.out = append(w.out, l)
 		}
 	}
+}
+
+// catch is the flow of a failure after it was caught.
+func (w *state) catch(l leaving, accepts verdict) flow {
+	f := flow{slices.Clone(l.flow.paths), l.flow.env}
+	for i := range f.paths {
+		w.recordOn(&f.paths[i], caught{l.exit})
+		f.paths[i].unknown = f.paths[i].unknown || accepts == perhaps
+	}
+	return f
 }

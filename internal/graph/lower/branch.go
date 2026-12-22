@@ -28,14 +28,6 @@ func (w *walker) branch(n syntax.Node) *graph.Value {
 	return w.now.env.get(result)
 }
 
-// fork starts a region whose end joins several flows, and returns the values
-// that all of them start from.
-func (w *walker) fork() *env {
-	base := w.now.env
-	w.now.env = base.push()
-	return base
-}
-
 func (w *walker) arms(n syntax.Node, subject *graph.Value, base *env, result *slot) func() {
 	arms := n.All(syntax.PartArms)
 	if n.Attr(syntax.AttrOrder) == "any" || n.Attr(syntax.AttrDecided) == "build" {
@@ -231,12 +223,4 @@ func (w *walker) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Va
 		return left
 	}
 	return w.expression(at, symbol(op), left, value)
-}
-
-// sometimes runs code that not every path of the region reaches.
-func (w *walker) sometimes(run func()) {
-	before := w.conditional
-	w.conditional = true
-	run()
-	w.conditional = before
 }

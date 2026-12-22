@@ -32,7 +32,7 @@ func (c call) values() []*graph.Value {
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
 	if e, ok := w.Read(w.instance, n); ok {
-		return w.steps(n, e, map[syntax.Node]*graph.Value{})
+		return w.reading().steps(n, e)
 	}
 	return w.perform(w.prepare(n))
 }
@@ -85,14 +85,14 @@ func (w *walker) prepare(n syntax.Node) call {
 // prepared evaluates the parts of a deferred call now and makes the call later.
 func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.Read(w.instance, n); ok {
-		values := map[syntax.Node]*graph.Value{}
+		r := w.reading()
 		for _, s := range e.Steps {
-			w.valueOf(values, s.Subject.Node)
+			r.valueOf(s.Subject.Node)
 			for _, o := range s.Operands {
-				w.valueOf(values, o.Node)
+				r.valueOf(o.Node)
 			}
 		}
-		return func() { w.steps(n, e, values) }
+		return func() { r.steps(n, e) }
 	}
 	c := w.prepare(n)
 	return func() { w.perform(c) }
@@ -118,14 +118,6 @@ func (w *walker) perform(c call) *graph.Value {
 		return v
 	}
 	return w.unresolved(c, "unresolved call")
-}
-
-// isFailureType says that an identity is a type that the language declares for
-// failures. Making one does nothing else.
-func (w *walker) isFailureType(id resolve.Identity) bool {
-	name := id.FullName()
-	_, ok := w.rules.FailureTypes.Parents[name]
-	return name != "" && (ok || name == w.rules.FailureTypes.Root)
 }
 
 // apply uses the summary of a function where it says all that the test can

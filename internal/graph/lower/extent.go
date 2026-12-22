@@ -8,64 +8,64 @@ import (
 )
 
 // extent runs the subject of a check, and judges how it ends.
-func (w *walker) extent(s checks.Step, values map[syntax.Node]*graph.Value, run func()) *graph.Value {
-	operands := w.operands(s.Operands, values)
-	base := w.fork()
+func (r *reading) extent(s checks.Step, run func()) *graph.Value {
+	operands := r.operands(s.Operands)
+	base := r.fork()
 	if s.Row.Effect == "protects" {
-		out := w.watch(s.At, func() { w.in("body", s.At, false, run) })
-		return w.protected(s, base, out)
+		out := r.watch(s.At, func() { r.in("body", s.At, false, run) })
+		return r.protected(s, base, out)
 	}
 	switch s.Subject.Use {
 	case "must_fail":
 		var region *graph.Region
-		out := w.watch(s.At, func() { region = w.in("expected_failure", s.At, false, run) })
+		out := r.watch(s.At, func() { region = r.in("expected_failure", s.At, false, run) })
 		region.Variant = "block"
-		return w.expected(s, base, out, operands)
+		return r.expected(s, base, out, operands)
 	case "must_not_fail":
-		out := w.watch(s.At, run)
-		w.out = append(w.out, out...)
+		out := r.watch(s.At, run)
+		r.out = append(r.out, out...)
 	default:
 		run()
 	}
 	if s.Row.Effect != "check" || s.Subject.Use == "holds_checks" {
 		return nil
 	}
-	c := w.newCheck(s.At, string(s.Kind), operands...)
+	c := r.newCheck(s.At, string(s.Kind), operands...)
 	c.Fatal = failing(s.Row)
-	w.record(c)
+	r.record(c)
 	return nil
 }
 
 // subject runs the code that a check is about.
-func (w *walker) subject(s checks.Subject, values map[syntax.Node]*graph.Value) {
+func (r *reading) subject(s checks.Subject) {
 	if !s.Node.Valid() {
 		return
 	}
 	if s.Source.From == "block" && s.Node.Kind() != syntax.Lambda {
-		w.eval(s.Node)
+		r.eval(s.Node)
 		return
 	}
-	v := w.valueOf(values, s.Node)
-	fn := w.about[v].runs
+	v := r.valueOf(s.Node)
+	fn := r.about[v].runs
 	if fn == nil {
-		if fns, complete := w.Functions(s.Node); complete && len(fns) == 1 {
-			fn = &closure{node: fns[0], up: w.frameAround(fns[0])}
+		if fns, complete := r.Functions(s.Node); complete && len(fns) == 1 {
+			fn = &closure{node: fns[0], up: r.frameAround(fns[0])}
 		}
 	}
 	c := call{at: s.Node, callee: v}
 	for _, a := range s.Applied {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.valueOf(values, a)})
+		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", r.valueOf(a)})
 	}
 	if fn != nil {
-		w.apply(c, fn)
+		r.apply(c, fn)
 		return
 	}
-	w.unresolved(c, "unresolved call")
+	r.unresolved(c, "unresolved call")
 }
 
 // failures are the types that a check expects or a row accepts. Without one,
 // any failure will do.
-func (w *walker) failures(s checks.Step) []syntax.Node {
+func (r *reading) failures(s checks.Step) []syntax.Node {
 	var out []syntax.Node
 	for _, o := range s.Operands {
 		if o.Role == "failure" && o.Node.Valid() {
@@ -77,114 +77,84 @@ func (w *walker) failures(s checks.Step) []syntax.Node {
 
 // expected judges the extent of an expected failure. It holds on a path where a
 // failure that it accepts leaves the extent, and fails on every other.
-func (w *walker) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value) *graph.Value {
-	types := w.failures(s)
-	completed := w.now
+func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value) *graph.Value {
+	types := r.failures(s)
+	completed := r.now
 	var held []flow
 	var what failure
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
-			accepts = w.accepts(types, l.failure)
+			accepts = r.accepts(types, l.failure)
 		}
 		if accepts != no {
-			held = append(held, w.catch(l, accepts))
+			held = append(held, r.catch(l, accepts))
 			what = what.or(l.failure)
 		}
 		if accepts != yes {
-			w.out = append(w.out, l)
+			r.out = append(r.out, l)
 		}
 	}
-	w.now = completed
-	if w.now.live() {
-		w.sometimesIf(len(held) > 0, func() { w.fail(s.At, s.Row.Failure, failure{assertion: true}, nil) })
+	r.now = completed
+	if r.now.live() {
+		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row.Failure, failure{assertion: true}, nil) })
 	}
-	w.now = w.join(base, append(held, w.now)...)
-	c := w.newCheck(s.At, string(s.Kind), operands...)
+	r.now = r.join(base, append(held, r.now)...)
+	c := r.newCheck(s.At, string(s.Kind), operands...)
 	c.Fatal = failing(s.Row)
 	for _, t := range types {
-		c.ExpectedFailures = append(c.ExpectedFailures, w.typeName(t))
+		c.ExpectedFailures = append(c.ExpectedFailures, r.typeName(t))
 	}
-	c.Caught = w.keep(&graph.Value{Span: c.Span, Kind: "exception"})
-	w.about[c.Caught] = about{failure: &what}
-	w.record(c)
+	c.Caught = r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
+	r.about[c.Caught] = about{failure: &what}
+	r.record(c)
 	return c.Caught
 }
 
-func (w *walker) typeName(t syntax.Node) string {
-	id := w.Identity(t)
+func (r *reading) typeName(t syntax.Node) string {
+	id := r.Identity(t)
 	if id.Outcome == resolve.Definite {
 		return id.Decl.Name()
 	}
 	if name := id.FullName(); name != "" {
 		return name
 	}
-	return w.text(t)
+	return r.text(t)
 }
 
 // protected runs what a row says is like a try: suppress, runCatching or the
 // catch of a promise.
-func (w *walker) protected(s checks.Step, base *env, out []leaving) *graph.Value {
-	result := w.temporary()
-	ended := []flow{w.now}
-	types := w.failures(s)
+func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Value {
+	result := r.temporary()
+	ended := []flow{r.now}
+	types := r.failures(s)
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
-			accepts = w.acceptsNamed(s.Row.Accepts, types, l.failure)
+			accepts = r.acceptsNamed(s.Row.Accepts, types, l.failure)
 		}
 		if accepts != yes {
-			w.out = append(w.out, l)
+			r.out = append(r.out, l)
 		}
 		if accepts != no {
-			ended = append(ended, w.catch(l, accepts))
+			ended = append(ended, r.catch(l, accepts))
 		}
 	}
 	for _, o := range s.Operands {
 		if o.Role != "handler" || !o.Node.Valid() {
 			continue
 		}
-		w.now = w.join(base, ended[1:]...)
-		w.in("handler", o.Node, true, func() {
-			v := w.eval(o.Node)
-			if fn := w.about[v].runs; fn != nil {
-				w.set(result, w.enter(call{at: s.At, arguments: []argument{{}}}, fn))
+		r.now = r.join(base, ended[1:]...)
+		r.in("handler", o.Node, true, func() {
+			v := r.eval(o.Node)
+			if fn := r.about[v].runs; fn != nil {
+				r.set(result, r.enter(call{at: s.At, arguments: []argument{{}}}, fn))
 			}
 		})
-		ended = []flow{ended[0], w.now}
+		ended = []flow{ended[0], r.now}
 	}
-	w.now = w.join(base, ended...)
-	return w.now.env.get(result)
-}
-
-// acceptsNamed also takes the types that a row names in full.
-func (w *walker) acceptsNamed(names []string, types []syntax.Node, f failure) verdict {
-	if len(names) == 0 {
-		return w.accepts(types, f)
-	}
-	best := no
-	for _, name := range names {
-		switch {
-		case name == w.rules.FailureTypes.Root:
-			return yes
-		case f.unknown:
-			best = max(best, perhaps)
-		case f.assertion:
-			best = max(best, w.below(w.rules.FailureTypes.Assertion, name))
-		default:
-			for _, t := range f.types {
-				best = max(best, w.isNamed(t, name))
-			}
-		}
-	}
-	return best
-}
-
-func (w *walker) isNamed(t resolve.Identity, name string) verdict {
-	if t.Outcome == resolve.External {
-		return w.below(t.FullName(), name)
-	}
-	return perhaps
+	r.now = r.join(base, ended...)
+	return r.now.env.get(result)
 }
 
 // opens says how an item of a resource takes part in how the body ends: it
@@ -208,11 +178,11 @@ func (w *walker) opens(item syntax.Node) func(rest func()) *graph.Value {
 		return nil
 	}
 	return func(rest func()) *graph.Value {
-		values := map[syntax.Node]*graph.Value{}
+		r := w.reading()
 		for _, s := range e.Steps[:len(e.Steps)-1] {
-			w.step(s, values)
+			r.step(s)
 		}
-		v := w.extent(last, values, func() {
+		v := r.extent(last, func() {
 			w.bindItem(item, source)
 			rest()
 		})

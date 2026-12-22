@@ -1,0 +1,79 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// unknown is source or a call that the walk does not understand, with what it
+// can do. The two questions are kept apart: which values it reaches, and
+// whether it can hold a check or leave.
+type unknown struct {
+	reason                   string
+	at                       syntax.Node
+	extent                   graph.Extent
+	call                     *graph.Operation
+	reach                    []*graph.Value
+	mayCheck, mayExit, jumps bool
+}
+
+// unknown records what is not known. Where no path comes, it can do nothing.
+func (w *state) unknown(u unknown) {
+	if !w.now.live() {
+		return
+	}
+	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps}
+	for _, v := range u.reach {
+		if v != nil && w.about[v].literal == nil && !slices.Contains(out.Reach, v) {
+			out.Reach = append(out.Reach, v)
+		}
+	}
+	w.test.Unknowns = append(w.test.Unknowns, out)
+	if !slices.Contains(w.test.Reasons, u.reason) {
+		w.test.Reasons = append(w.test.Reasons, u.reason)
+	}
+	if u.mayExit {
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
+	}
+	if u.jumps {
+		w.now.paths = slices.Clone(w.now.paths)
+		for i := range w.now.paths {
+			w.now.paths[i].unknown = true
+		}
+		w.changed(nil)
+	}
+}
+
+// limit reports once that a bound was reached.
+func (w *state) limit(reason string) {
+	if !w.reached[reason] {
+		w.reached[reason] = true
+		w.test.Unresolvable(reason)
+	}
+}
+
+// exhausted counts the nodes that were read. After the bound nothing is read.
+func (w *state) exhausted() bool {
+	w.nodes++
+	if w.nodes <= maxNodes {
+		return false
+	}
+	w.limit("size limit")
+	return true
+}
+
+// variables lists the slots of the frames that the current code sees and that
+// hold something, in the order of their first use.
+func (w *state) variables() []*slot {
+	var out []*slot
+	for f := w.frame; f != nil; f = f.up {
+		for _, s := range w.byFrame[f] {
+			if w.now.env.get(s) != nil {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}

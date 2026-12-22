@@ -1,11 +1,8 @@
 package lower
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // try runs a body, sends what it throws to the handlers, and runs the cleanup
@@ -32,15 +29,6 @@ func (w *walker) try(n syntax.Node) *graph.Value {
 	})
 	return w.now.env.get(result)
 }
-
-// verdict answers whether something holds: no, perhaps or yes.
-type verdict int
-
-const (
-	no verdict = iota
-	perhaps
-	yes
-)
 
 // handle gives each failure to the first handler that accepts it. One that may
 // or may not be accepted goes on both ways.
@@ -75,16 +63,6 @@ func (w *walker) handle(base *env, out []leaving, handlers []syntax.Node, result
 	w.now = w.join(base, ended...)
 }
 
-// catch is the flow of a failure after it was caught.
-func (w *walker) catch(l leaving, accepts verdict) flow {
-	f := flow{slices.Clone(l.flow.paths), l.flow.env}
-	for i := range f.paths {
-		w.recordOn(&f.paths[i], caught{l.exit})
-		f.paths[i].unknown = f.paths[i].unknown || accepts == perhaps
-	}
-	return f
-}
-
 func (w *walker) handler(h syntax.Node, what failure, result *slot) {
 	outer := w.handling
 	w.handling = &what
@@ -100,99 +78,6 @@ func (w *walker) handler(h syntax.Node, what failure, result *slot) {
 		w.set(result, w.eval(h.One(syntax.PartBody)))
 	})
 	w.handling = outer
-}
-
-func (f failure) or(g failure) failure {
-	if len(f.types) == 0 && !f.unknown && !f.assertion {
-		return g
-	}
-	return failure{append(slices.Clone(f.types), g.types...), f.assertion && g.assertion, f.unknown || g.unknown || f.assertion != g.assertion}
-}
-
-// accepts says whether a handler that names these types takes a failure.
-func (w *walker) accepts(types []syntax.Node, f failure) verdict {
-	if len(types) == 0 {
-		return yes
-	}
-	best := no
-	for _, t := range types {
-		best = max(best, w.acceptsType(w.Identity(t), f))
-	}
-	return best
-}
-
-func (w *walker) acceptsType(handler resolve.Identity, f failure) verdict {
-	tree := w.rules.FailureTypes
-	name := handler.FullName()
-	if name != "" && name == tree.Root {
-		return yes
-	}
-	if handler.Outcome == resolve.Unknown || f.unknown {
-		return perhaps
-	}
-	if f.assertion {
-		if tree.Assertion == "" {
-			return perhaps
-		}
-		return w.below(tree.Assertion, name)
-	}
-	least, most := yes, no
-	for _, t := range f.types {
-		v := w.isKind(t, handler)
-		least, most = min(least, v), max(most, v)
-	}
-	if least == most {
-		return least
-	}
-	return perhaps
-}
-
-// below says whether a failure type of the language is the other one or
-// something under it. A name that the rules do not list may be either.
-func (w *walker) below(name, above string) verdict {
-	parents := w.rules.FailureTypes.Parents
-	for at, ok := name, true; ok; at, ok = parents[at] {
-		if at == above {
-			return yes
-		}
-	}
-	if _, known := parents[above]; !known {
-		return perhaps
-	}
-	return no
-}
-
-// isKind says whether an instance of one type is an instance of another.
-func (w *walker) isKind(t, of resolve.Identity) verdict {
-	switch t.Outcome {
-	case resolve.External:
-		if of.Outcome == resolve.Definite {
-			return no
-		}
-		if _, listed := w.rules.FailureTypes.Parents[t.FullName()]; !listed && t.FullName() != of.FullName() {
-			return perhaps
-		}
-		return w.below(t.FullName(), of.FullName())
-	case resolve.Definite:
-		classes, outside := w.Lineage(t.Decl)
-		if of.Outcome == resolve.Definite {
-			if slices.Contains(classes, of.Decl) {
-				return yes
-			}
-			for _, b := range outside {
-				if b.Outcome == resolve.Unknown {
-					return perhaps
-				}
-			}
-			return no
-		}
-		best := no
-		for _, b := range outside {
-			best = max(best, w.isKind(b.Identity, of))
-		}
-		return best
-	}
-	return perhaps
 }
 
 // resource opens its items in order, runs the body, and closes them on every

@@ -81,15 +81,15 @@ func changedSlots(base *env, flows []flow) []*slot {
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
-func (w *walker) slotOf(b resolve.Binding) *slot {
+func (w *state) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 
-func (w *walker) memberSlot(object *graph.Value, member string) *slot {
+func (w *state) memberSlot(object *graph.Value, member string) *slot {
 	return w.slot(slot{object: object, member: member})
 }
 
-func (w *walker) slot(key slot) *slot {
+func (w *state) slot(key slot) *slot {
 	s := w.slots[key]
 	if s == nil {
 		s = &slot{at: w.nextSlot(), frame: key.frame, name: key.name, object: key.object, member: key.member}
@@ -105,14 +105,14 @@ func (w *walker) slot(key slot) *slot {
 
 // put stores a value and notes where it is, so that a choice about a value that
 // is gone can be forgotten.
-func (w *walker) put(e *env, s *slot, v *graph.Value) {
+func (w *state) put(e *env, s *slot, v *graph.Value) {
 	e.set(s, v)
 	w.hold(holder{s, v}, v, 0)
 }
 
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
-func (w *walker) discover(s *slot, v *graph.Value) {
+func (w *state) discover(s *slot, v *graph.Value) {
 	if s.object != nil && s.object.Killed {
 		w.put(w.now.env, s, v)
 		return
@@ -121,7 +121,7 @@ func (w *walker) discover(s *slot, v *graph.Value) {
 	w.hold(holder{s, v}, v, 0)
 }
 
-func (w *walker) set(s *slot, v *graph.Value) {
+func (w *state) set(s *slot, v *graph.Value) {
 	s.written = true
 	w.put(w.now.env, s, v)
 	w.changed(s)
@@ -134,7 +134,7 @@ type holder struct {
 }
 
 // hold also notes the values that a condition on v looks at.
-func (w *walker) hold(h holder, v *graph.Value, depth int) {
+func (w *state) hold(h holder, v *graph.Value, depth int) {
 	if v == nil || depth > 4 || slices.Contains(w.holders[v], h) {
 		return
 	}
@@ -146,19 +146,19 @@ func (w *walker) hold(h holder, v *graph.Value, depth int) {
 	}
 }
 
-func (w *walker) held(e *env, v *graph.Value) bool {
+func (w *state) held(e *env, v *graph.Value) bool {
 	return slices.ContainsFunc(w.holders[v], func(h holder) bool { return e.get(h.slot) == h.root })
 }
 
 // temporary returns a slot for the value of a branch inside an expression. It
 // is cleared when the statement ends.
-func (w *walker) temporary() *slot {
+func (w *state) temporary() *slot {
 	s := &slot{at: w.nextSlot()}
 	w.temps = append(w.temps, s)
 	return s
 }
 
-func (w *walker) nextSlot() int {
+func (w *state) nextSlot() int {
 	w.used++
 	return w.used
 }

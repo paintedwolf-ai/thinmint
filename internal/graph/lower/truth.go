@@ -26,7 +26,7 @@ func symbol(op syntax.Operator) string {
 }
 
 // truth says whether a value is true in a condition on this path.
-func (w *walker) truth(p *path, v *graph.Value) (is, known bool) {
+func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
 	if c := p.choiceOf(v); c != nil && c.is == nil {
 		return c.truth, true
 	}
@@ -124,7 +124,7 @@ func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
 
 // mayRunUserCode says that an operator can be defined by the type of an
 // operand. It may then throw.
-func (w *walker) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
+func (w *state) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
 	if !slices.Contains(w.rules.OperatorUser, string(op)) {
 		return
 	}
@@ -134,7 +134,7 @@ func (w *walker) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*
 }
 
 // fails says that an operation of the language may not complete.
-func (w *walker) fails(operation string, at syntax.Node) {
+func (w *state) fails(operation string, at syntax.Node) {
 	if !slices.Contains(w.rules.FailureOperations, operation) {
 		return
 	}

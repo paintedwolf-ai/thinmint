@@ -4,7 +4,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // frame is one activation of a function. Its variables are slots of their own.
@@ -43,22 +42,6 @@ func within(n, outer syntax.Node) bool {
 		}
 	}
 	return false
-}
-
-func (w *walker) owner(b resolve.Binding) *frame { return w.activation(functionAround(b.Scope)) }
-
-func (w *walker) frameAround(declaration syntax.Node) *frame {
-	return w.activation(functionAround(declaration.Parent()))
-}
-
-// activation finds the frame of a function among those the current code sees.
-func (w *walker) activation(function syntax.Node) *frame {
-	for f := w.frame; f != nil && function.Valid(); f = f.up {
-		if f.function == function {
-			return f
-		}
-	}
-	return w.globals
 }
 
 // activate runs the body of a function. Its returns end here, after what it
