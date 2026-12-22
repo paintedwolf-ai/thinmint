@@ -4,7 +4,7 @@ A formatter returns text and an error. Its test checks the error, then searches 
 
 ## Querying the graph
 
-The full check and its actual and expected operands each have a slice. Assignments preserve binding identity. Repeated calls can yield distinct values.
+Each check has a slice covering its operands and controls. Assignments preserve binding identity. Repeated calls can yield distinct values.
 
 The query language exposes `values` (including the roots), `leaves` (values with no further modeled dependencies), and `operations` (contributing calls) on each slice. Edges follow arguments and dependencies, including supported receivers and returned values. A leaf can be an external input. Use `literal` to require a known scalar. Check `c.controls` directly to distinguish the guard from its branch. A result that decides whether an assertion runs can matter even when neither operand reads it.
 

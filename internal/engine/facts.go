@@ -501,9 +501,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
 	}
-	if name == "tracked_read" {
-		return truth(v.Tracked != "")
-	}
 	if name == "ambient" {
 		return truth(v.Ambient)
 	}

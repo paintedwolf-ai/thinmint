@@ -1,5 +1,18 @@
 schema: thinmint.rules/v1
 predicates:
+- name: check.unsettled
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, detached]
+        - not:
+            fact: [settled, r]
 - name: check.in_uninvoked_region
   params:
   - t: Test

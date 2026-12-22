@@ -30,7 +30,6 @@ rules:
         def test_example():
             result = process([1, 2])
             assert len(result) == 2
-            assert result[0] == 1
   - name: py_control
     surface: py
     expect: clear
@@ -42,8 +41,7 @@ rules:
         from prod import process
         def test_example():
             result = process([1, 2])
-            assert len(result) == 2
-            assert result[1] == 2
+            assert 2 in result
   - name: py_unknown
     surface: py
     expect: unknown
@@ -74,9 +72,6 @@ rules:
             if len(x) != 2 {
                 t.Fatal()
             }
-            if x[0] != 1 {
-                t.Fatal()
-            }
         }
   - name: go_control
     surface: go
@@ -90,7 +85,7 @@ rules:
         import "testing"
         func TestElements(t *testing.T) {
             x := process([]int{1, 2})
-            if len(x) != 2 {
+            if x[0] != 1 {
                 t.Fatal()
             }
             if x[1] != 2 {
@@ -126,7 +121,6 @@ rules:
         fn size() {
             let x = process([1, 2]);
             assert_eq!(x.len(), 2);
-            assert_eq!(x[0], 1);
         }
   - name: rs_control
     surface: rs
@@ -137,7 +131,7 @@ rules:
         #[test]
         fn both() {
             let x = process([1, 2]);
-            assert_eq!(x.len(), 2);
+            assert_eq!(x[0], 1);
             assert_eq!(x[1], 2);
         }
   - name: rs_unknown
@@ -165,7 +159,6 @@ rules:
         test("size", () => {
           const x = process([1, 2]);
           expect(x).toHaveLength(2);
-          expect(x).toContain(1);
         });
   - name: js_control
     surface: js
@@ -206,7 +199,6 @@ rules:
         test("size", () => {
           const x = process([1, 2]);
           expect(x).toHaveLength(2);
-          expect(x).toContain(1);
         });
   - name: ts_control
     surface: ts
@@ -247,7 +239,6 @@ rules:
         test("size", () => {
           const x = process([1, 2]);
           expect(x).toHaveLength(2);
-          expect(x).toContain(1);
         });
   - name: tsx_control
     surface: tsx
@@ -291,7 +282,6 @@ rules:
           it 'size' do
             x = process([1, 2])
             expect(x.length).to eq(2)
-            expect(x).to include(1)
           end
         end
   - name: rb_control
@@ -307,7 +297,6 @@ rules:
         RSpec.describe 'list' do
           it 'contains' do
             x = process([1, 2])
-            expect(x.length).to eq(2)
             expect(x).to include(2)
           end
         end

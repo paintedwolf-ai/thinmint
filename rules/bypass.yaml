@@ -584,6 +584,424 @@ rules:
           expect(rows.length).toBeGreaterThan(0);
           expect(rows.every(row => row > 0)).toBe(true);
         });
+- id: T636
+  title: Ambient switch skips every check
+  scope: test
+  about: checks
+  severity: low
+  claim: admits
+  select:
+    from: test.paths
+    as: route
+    where:
+      all:
+      - call: [path.unchecked_success, test, route]
+      - call: [path.early_return, route]
+      - fact: [ambient, route.guard]
+  witness: feasible_path
+  risk: Returning early on an environment or platform switch reports a pass instead of a skip.
+  advice: Use the framework's skip helper instead of returning early.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_env.py:3
+    witness_type: "feasible_path"
+    witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
+    files:
+      test_env.py: |
+        import os
+        def test_env_return():
+            if os.environ.get("CI"):
+                return
+            assert compute() == 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        import os
+        def test_env_checked():
+            if os.environ.get("CI"):
+                assert compute() == 1
+                return
+            assert compute() == 1
+  - name: py_non_ambient_control
+    surface: py
+    expect: clear
+    files:
+      test_env.py: |
+        def test_local_return(flag):
+            if flag:
+                return
+            assert compute() == 1
+  - name: py_unmodeled_early_return_control
+    surface: py
+    expect: unknown
+    files:
+      test_env.py: |
+        import os
+        def test_env_with_unmodeled():
+            if os.environ.get("CI"):
+                verify(compute())
+                return
+            assert compute() == 1
+  - name: py_unrelated_call_match
+    surface: py
+    expect: match
+    span: test_env.py:3
+    files:
+      test_env.py: |
+        import os
+        def test_env_with_unrelated():
+            if os.environ.get("CI"):
+                return
+            assert compute() == 1
+            mystery()
+  - name: go_match
+    surface: go
+    expect: match
+    span: env_test.go:7
+    witness_type: "feasible_path"
+    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, 0 checks executed"
+    files:
+      env_test.go: |
+        package demo
+        import (
+            "os"
+            "testing"
+        )
+        func TestEnv(t *testing.T) {
+            if os.Getenv("CI") != "" {
+                return
+            }
+            if compute() != 1 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      env_test.go: |
+        package demo
+        import (
+            "os"
+            "testing"
+        )
+        func TestEnv(t *testing.T) {
+            if os.Getenv("CI") != "" {
+                if compute() != 1 {
+                    t.Fatal()
+                }
+                return
+            }
+            if compute() != 1 {
+                t.Fatal()
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: env.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.js: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      env.test.js: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: env.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.ts: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      env.test.ts: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: env.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    files:
+      env.test.tsx: |
+        test("env", () => {
+          if (process.env.CI) {
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      env.test.tsx: |
+        test("env", () => {
+          if (process.env.CI) {
+            expect(compute()).toBe(1);
+            return;
+          }
+          expect(compute()).toBe(1);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: env.rs:3
+    witness_type: "feasible_path"
+    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, 0 checks executed"
+    files:
+      env.rs: |
+        #[test]
+        fn env_case() {
+            if std::env::var("CI").is_ok() {
+                return;
+            }
+            assert_eq!(compute(), 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      env.rs: |
+        #[test]
+        fn env_case() {
+            if std::env::var("CI").is_ok() {
+                assert_eq!(compute(), 1);
+                return;
+            }
+            assert_eq!(compute(), 1);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: EnvTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EnvTest {
+          @Test void envCase() {
+            if (System.getenv("CI") != null) {
+              return;
+            }
+            assertEquals(1, compute());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      EnvTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EnvTest {
+          @Test void envCase() {
+            if (System.getenv("CI") != null) {
+              assertEquals(1, compute());
+              return;
+            }
+            assertEquals(1, compute());
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: EnvTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EnvTest {
+          @Test fun envCase() {
+            if (System.getenv("CI") != null) {
+              return
+            }
+            assertEquals(1, compute())
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      EnvTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class EnvTest {
+          @Test fun envCase() {
+            if (System.getenv("CI") != null) {
+              assertEquals(1, compute())
+              return
+            }
+            assertEquals(1, compute())
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EnvTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, 0 checks executed"
+    files:
+      EnvTests.cs: |
+        using System;
+        using Xunit;
+        public class EnvTests {
+          [Fact] public void EnvCase() {
+            if (Environment.GetEnvironmentVariable("CI") != null) {
+              return;
+            }
+            Assert.Equal(1, compute());
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      EnvTests.cs: |
+        using System;
+        using Xunit;
+        public class EnvTests {
+          [Fact] public void EnvCase() {
+            if (Environment.GetEnvironmentVariable("CI") != null) {
+              Assert.Equal(1, compute());
+              return;
+            }
+            Assert.Equal(1, compute());
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: env_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "branch ENV[\"CI\"] = true, early return, 0 checks executed"
+    files:
+      env_spec.rb: |
+        RSpec.describe "env" do
+          it "returns" do
+            if ENV["CI"]
+              return
+            end
+            expect(compute()).to eq(1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      env_spec.rb: |
+        RSpec.describe "env" do
+          it "checked" do
+            if ENV["CI"]
+              expect(compute()).to eq(1)
+              return
+            end
+            expect(compute()).to eq(1)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: EnvTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    files:
+      EnvTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EnvTest extends TestCase {
+          public function testEnv(): void {
+            if (getenv("CI")) {
+              return;
+            }
+            $this->assertEquals(1, compute());
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      EnvTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EnvTest extends TestCase {
+          public function testEnv(): void {
+            if (getenv("CI")) {
+              $this->assertEquals(1, compute());
+              return;
+            }
+            $this->assertEquals(1, compute());
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: env_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    files:
+      env_test.cc: |
+        #include <cstdlib>
+        #include <gtest/gtest.h>
+        TEST(EnvSuite, Env) {
+          if (getenv("CI")) {
+            return;
+          }
+          EXPECT_EQ(compute(), 1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      env_test.cc: |
+        #include <cstdlib>
+        #include <gtest/gtest.h>
+        TEST(EnvSuite, Env) {
+          if (getenv("CI")) {
+            EXPECT_EQ(compute(), 1);
+            return;
+          }
+          EXPECT_EQ(compute(), 1);
+        }
 - id: T638
   title: Iteration can stop before the expected items
   scope: test

@@ -36,12 +36,12 @@ func Registry() query.Registry {
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
-			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value", "parameters": "[]Value"},
+			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
 			"Exit":                  {"region": "Region"},
 			"FlowEdge":              {"from": "Value", "to": "Value"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
-			"Check":                 {"slice": "Slice", "actual_slice": "Slice", "expected_slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
+			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
@@ -52,7 +52,7 @@ func Registry() query.Registry {
 			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":                {"subject": "Value"},
 			"Family":                {"cases": "[]Case", "pairs": "[]CasePair"},
-			"Case":                  {"checks": "[]Check", "parameters": "[]Value", "operations": "[]Operation"},
+			"Case":                  {"checks": "[]Check", "operations": "[]Operation"},
 			"CasePair":              {"left": "Case", "right": "Case"},
 			"Change":                {"losses": "[]Loss", "pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
 		},
@@ -115,7 +115,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable tracked_read killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -245,7 +245,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
 	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
 	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
-	doc("tracked_read", qValue, "value_flow", "Value is read directly from a tracked source file in the repository.", "never")
 	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
 	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "the value's type is not established")
 	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")

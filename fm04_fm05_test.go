@@ -753,21 +753,27 @@ rules:
 - id: P_STABLE
   title: Two checks of one binding
   scope: test
-  about: checks
   severity: low
   claim: admits
   select:
     from: test.checks
     as: item
     where:
-      exists:
-        from: test.checks
-        as: other
-        where:
-          all:
-          - not:
-              fact: [same, item, other]
-          - fact: [same, item.subject, other.subject]
+      all:
+      - not:
+          exists:
+            from: test.unknowns
+            as: unknown
+            where:
+              fact: [unknown_reaches, unknown, item.subject]
+      - exists:
+          from: test.checks
+          as: other
+          where:
+            all:
+            - not:
+                fact: [same, item, other]
+            - fact: [same, item.subject, other.subject]
   witness: paired_slice
   risk: Probe only.
   advice: Probe only.

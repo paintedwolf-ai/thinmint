@@ -31,15 +31,15 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses` and `test/invariants/catalog`):
 
-- **`primitive`** (75 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`primitive`** (74 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (10 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
 - **`replay`** (12 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **97** (`75` primitive + `10` derivable + `12` replay).
+Total live registered facts: **96** (`74` primitive + `10` derivable + `12` replay).
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (75)
+#### 1. Primitive Facts (74)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
@@ -83,7 +83,6 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `error_result` | `(Value)` | `unknown` if `Value.Unknown` |
 | `literal` | `(Value)` | `unknown` if `Value.Unknown` |
 | `immutable` | `(Value)` | `unknown` if `Value.Unknown` |
-| `tracked_read` | `(Value)` | Never `unknown` (tracks static read from repository file) |
 | `killed` | `(Value)` | `unknown` if `Value.Unknown` |
 | `text` | `(Value)` | `unknown` if `Value.Unknown` |
 | `empty_value` | `(Value)` | `unknown` if `Value.Unknown` |

@@ -96,10 +96,9 @@ func (a *arena) wrap(x any) *node {
 		if owner := a.checkOwner[v]; owner != nil {
 			n.Fields["regions"] = many(a, owner.EnclosingRegions(v))
 		}
-		n.Fields["slice"] = a.project(v, "all", slices.Concat(v.Operands, v.Controls))
+		n.Fields["slice"] = a.project(v, slices.Concat(v.Operands, v.Controls))
 		if len(v.Operands) > 0 {
 			a.field(n, "subject", v.Operands[0])
-			n.Fields["actual_slice"] = a.project(v, "subject", v.Operands[0:1])
 		}
 		if len(v.Operands) > 1 {
 			expected := v.Operands[1]
@@ -107,7 +106,6 @@ func (a *arena) wrap(x any) *node {
 				expected = item
 			}
 			a.field(n, "expected", expected)
-			n.Fields["expected_slice"] = a.project(v, "expected", v.Operands[1:2])
 		}
 		if v.Message != nil {
 			a.field(n, "message", v.Message)
@@ -240,7 +238,6 @@ func (a *arena) wrap(x any) *node {
 			incomplete(n, "constraints")
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
-		n.Fields["parameters"] = many(a, v.Parameters)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["paths"] = many(a, modeledPaths(v))
 		n.Fields["regions"] = many(a, v.Regions)
@@ -250,7 +247,7 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "flows", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "flows", "regions", "exits")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
 		}
@@ -342,11 +339,10 @@ func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 		c := a.make("Case", &struct{ t *graph.Test }{t})
 		c.Data = t
 		c.Fields["checks"] = many(a, t.Checks)
-		c.Fields["parameters"] = many(a, t.Parameters)
 		c.Fields["operations"] = many(a, t.Operations)
 		a.insights(t)
 		if !t.ChecksClosed() {
-			incomplete(c, "checks", "operations", "parameters")
+			incomplete(c, "checks", "operations")
 		}
 		for _, other := range cases {
 			if len(pairs) >= 4096 {

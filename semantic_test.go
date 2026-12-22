@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Keep the expected distinctions in the source fixture. Each file is an
@@ -141,64 +140,5 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	}
 	if report.Run.Tests != 3 || len(report.Groups) != 1 || report.Groups[0].Test != "external" {
 		t.Fatalf("unexpected loop witnesses %+v", report.Groups)
-	}
-}
-
-func TestSearchProvenance(t *testing.T) {
-	// The parsed value controls exercise the same file read without checking raw text.
-	files := map[string]string{
-		"data.txt": "name=bird",
-		"test_search.py": `def test_search():
-    raw=Path("data.txt").read_text()
-    assert re.search("name",raw.strip()[:10])
-def test_parsed():
-    assert "name" in parse(Path("data.txt").read_text())
-`,
-		"search_test.go": `package p
-func TestSearch(t *testing.T){ raw,err:=os.ReadFile("data.txt"); if err!=nil{ t.Fatal(err) }; if !strings.Contains(strings.TrimSpace(string(raw)), "name"){ t.Fatal() } }
-func TestParsed(t *testing.T){ raw,_:=os.ReadFile("data.txt"); if !strings.Contains(parse(raw), "name"){t.Fatal()} }`,
-		"check.rs": `#[test] fn search(){let raw=std::fs::read_to_string("data.txt").unwrap();assert!(raw.trim().contains("name"));}
-#[test] fn parsed(){let raw=std::fs::read_to_string("data.txt").unwrap();assert!(parse(raw).contains("name"));}`,
-	}
-	for _, ext := range []string{"js", "ts", "tsx"} {
-		files["search.test."+ext] = `it("search",()=>{const raw=readFileSync("data.txt","utf8"); expect(raw.slice(0,10)).toMatch(/name/)})
-it("parsed",()=>{const raw=readFileSync("data.txt","utf8"); expect(parse(raw)).toMatch(/name/)})`
-	}
-	scanRevisions(t, files, files)
-	p, err := query.Compile([]query.Source{{Name: "tracked-read.yaml", Data: []byte(`schema: thinmint.rules/v1
-rules:
-- id: XTrackedRead
-  title: Tracked read check
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - any:
-        - fact: [check_operator, item, contains]
-        - fact: [check_operator, item, pattern]
-      - fact: [tracked_read, item.subject]
-  witness: source_span
-  risk: Tracked read probe
-  advice: Probe only
-`)}}, engine.Registry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true, Rules: []string{"XTrackedRead"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r.Diagnostics) != 12 {
-		t.Fatalf("missing declarations %+v", r.Diagnostics)
-	}
-	for _, u := range r.Diagnostics {
-		want := slices.Contains([]string{"test_search", "TestSearch", "search"}, u.Test)
-		if slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return g.Test == u.Test && g.Declaration == u.Declaration }) != want {
-			t.Errorf("unexpected search classification %+v", u)
-		}
 	}
 }
