@@ -1,0 +1,163 @@
+package conformance_test
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lower"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// finished lists the surfaces whose pairs must all hold through the common
+// tree.
+var finished = map[string]bool{}
+
+// reading is what the common tree gave for the files of one case.
+type reading struct {
+	tests        map[string][]*graph.Test
+	unclassified int
+}
+
+func readCore(files map[string]string) (*reading, error) {
+	var trees []*syntax.Tree
+	support := map[string][]byte{}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		surface, ok := language.ForPath(path)
+		if !ok {
+			support[path] = []byte(files[path])
+			continue
+		}
+		tree, err := syntax.Parse(path, surface, []byte(files[path]))
+		if err != nil {
+			return nil, err
+		}
+		trees = append(trees, tree)
+	}
+	set := frameworks.Builtin()
+	program := resolve.New(trees, support, set, nil)
+	l := lower.New(program, set)
+	out := &reading{tests: map[string][]*graph.Test{}}
+	for _, tree := range trees {
+		tests, open := lifecycle.Discover(program, set, tree)
+		out.unclassified += len(open)
+		for _, t := range tests {
+			out.tests[tree.Path()] = append(out.tests[tree.Path()], l.Tests(t)...)
+		}
+	}
+	return out, nil
+}
+
+// answer is the outcome of one case and what the facts give as unknown.
+func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *reading) {
+	defer func() {
+		if at := recover(); at != nil {
+			got, detail = "panic", fmt.Sprint(at, "\n", string(debug.Stack()))
+		}
+	}()
+	ex := query.Example{Name: "case", Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}
+	if c.Target != "" {
+		ex.Target = c.Target
+	}
+	rule := p.Rule
+	if c.Rule != "" {
+		rule = c.Rule
+	}
+	plan.Rules = slices.Clone(plan.Rules)
+	for i := range plan.Rules {
+		if plan.Rules[i].ID == rule {
+			plan.Rules[i].Examples = []query.Example{ex}
+		}
+	}
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}, Front: func(files map[string]string) (map[string][]*graph.Test, error) {
+		var err error
+		if r, err = readCore(files); err != nil {
+			return nil, err
+		}
+		return r.tests, nil
+	}})
+	if err != nil {
+		return "error", err.Error(), r
+	}
+	if len(rep.Failures) == 0 {
+		return c.Expect[0], "", r
+	}
+	return rep.Failures[0].Got, rep.Failures[0].Detail, r
+}
+
+// reasons lists what the tests of a case leave open.
+func (r *reading) reasons() string {
+	if r == nil {
+		return ""
+	}
+	var out []string
+	for _, path := range slices.Sorted(maps.Keys(r.tests)) {
+		for _, t := range r.tests[path] {
+			for _, u := range t.Unknowns {
+				out = append(out, fmt.Sprintf("%s:%d %s", path, u.Site.Line, u.Reason))
+			}
+		}
+	}
+	if r.unclassified > 0 {
+		out = append(out, fmt.Sprintf("%d declarations that may be tests", r.unclassified))
+	}
+	slices.Sort(out)
+	return strings.Join(slices.Compact(out), "; ")
+}
+
+// TestPairsThroughCommonTree runs the pairs of each surface through the
+// parser, the resolver, the tables, discovery and lowering. An answer that is
+// unknown where the source settles it is counted apart from a wrong one. Set
+// THINMINT_CORE_SURFACE to see one surface case by case.
+func TestPairsThroughCommonTree(t *testing.T) {
+	plan := *pairPlan(t)
+	only := os.Getenv("THINMINT_CORE_SURFACE")
+	type tally struct{ holds, unknown, wrong int }
+	totals := map[string]*tally{}
+	for _, o := range loadPairs(t) {
+		for _, p := range o.Pairs {
+			if only != "" && p.Surface != only || only == "" && !finished[p.Surface] {
+				continue
+			}
+			if totals[p.Surface] == nil {
+				totals[p.Surface] = &tally{}
+			}
+			sum, cases := totals[p.Surface], p.cases()
+			for _, name := range slices.Sorted(maps.Keys(cases)) {
+				c := *cases[name]
+				c.Fails = "" // an exemption is for the adapters
+				got, detail, r := answer(plan, p, &c)
+				msg, kind := c.judge(got, detail), "wrong"
+				switch {
+				case msg == "":
+					sum.holds++
+					continue
+				case got == "unknown":
+					sum.unknown++
+					kind = "unknown"
+				default:
+					sum.wrong++
+				}
+				report := t.Logf
+				if finished[p.Surface] {
+					report = t.Errorf
+				}
+				report("%s %s/%s/%s: %s [%s]", kind, o.file, p.Surface, name, msg, r.reasons())
+			}
+		}
+	}
+	for _, s := range slices.Sorted(maps.Keys(totals)) {
+		t.Logf("%s: %d hold, %d unknown, %d wrong", s, totals[s].holds, totals[s].unknown, totals[s].wrong)
+	}
+}
