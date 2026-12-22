@@ -13,6 +13,7 @@ import (
 const goFile = `package shop
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
 	"strings"
@@ -66,6 +67,10 @@ func TestGoRows(t *testing.T) {
 		method + `s.Require().Equal(3, x) }`:                                                   "equal deep same_type(x expected:3) end_test, passed",
 		method + `s.Assert().Nil(x) }`:                                                         "absent(x) record, passed",
 		`func check(t *testing.T, m *Store) { m.AssertNumberOfCalls(t, "Get", 2) }`:            "interaction(m handle:t call:Get count:2) record, passed",
+		`func check(t *testing.T, m *Store) { mock.AssertExpectationsForObjects(t, m) }`:       "interaction(m handle:t) record, passed",
+		`func check(t *testing.T, m *Store) { mock.AssertExpectationsForObjects(t, m, x) }`:    "unknown(- handle:t item:m item:x) record, passed",
+		`func check(t *testing.T, args mock.Arguments) { args.Assert(t, 3) }`:                  "unknown(args handle:t item:3) record, passed",
+		`func check(t *testing.T, m *Store) { if m.IsMethodCallable(t, "Get", 3) { } }`:        "unknown(m handle:t call:Get item:3), passed",
 		`func check(t *testing.T, m *Store) { m.AssertNotCalled(t, "Get", 3, mock.Anything) }`: "not interaction deep same_type(m handle:t call:Get item:{} item:3) assumed record, passed",
 		test + `t.Errorf("a") }`:                                                               "failure record",
 		test + `t.Fatal("a") }`:                                                                "failure end_test",
@@ -82,6 +87,7 @@ func TestGoRows(t *testing.T) {
 		test + `if reflect.DeepEqual(got, want) { } }`:                                         "equal deep same_type(got expected:want), passed",
 		test + `if strings.HasPrefix(got, "a") { } }`:                                          "prefix(got expected:a), passed",
 		test + `if strings.EqualFold(got, "a") { } }`:                                          "equal ignores_case(got expected:a), passed",
+		test + `if bytes.Equal(got, want) { } }`:                                               "equal deep(got expected:want), passed",
 		test + `if errors.Is(err, want) { } }`:                                                 "contains(err expected:want), passed",
 	} {
 		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(goFile+source))
