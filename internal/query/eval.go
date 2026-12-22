@@ -122,6 +122,14 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	return res, nil
 }
 
+// withheld reports whether the guard for about: checks already leaves every
+// candidate unknown. Running out of budget then hides no finding.
+func (e *evaluation) withheld(sel *expression, f *frame) bool {
+	e.budget = maxVisits
+	guard := sel.args[1].args[1]
+	return e.completeness(guard, f) != True && e.budget >= 0
+}
+
 func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 	sel := p.rules[r.ID]
 	e.budget = maxVisits
@@ -186,6 +194,9 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 	}
 	if e.budget < 0 {
 		res.Unknown++
+		if r.About == "checks" && e.withheld(sel, &f) {
+			return
+		}
 		res.Bounded = true
 		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
 	}

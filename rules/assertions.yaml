@@ -1165,6 +1165,330 @@ rules:
         fn computed() {
             assert_eq!(compute(), 2);
         }
+  - name: py_empty_prefix_match
+    surface: py
+    expect: match
+    files:
+      test_affix.py: |
+        def test_affix():
+            text = "abc"
+            assert text.startswith("")
+  - name: py_empty_suffix_match
+    surface: py
+    expect: match
+    files:
+      test_affix.py: |
+        def test_affix():
+            text = "abc"
+            assert text.endswith("")
+  - name: py_custom_prefix_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_affix.py: |
+        class Custom:
+            def startswith(self, value):
+                return False
+
+        def test_affix():
+            assert Custom().startswith("")
+  - name: py_custom_suffix_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_affix.py: |
+        class Custom:
+            def endswith(self, value):
+                return False
+
+        def test_affix():
+            assert Custom().endswith("")
+  - name: rs_empty_prefix_match
+    surface: rs
+    expect: match
+    files:
+      affix.rs: |
+        #[test]
+        fn affix() {
+            let text = "abc";
+            assert!(text.starts_with(""));
+        }
+  - name: rs_custom_prefix_control
+    surface: rs
+    expect: clear
+    files:
+      affix.rs: |
+        struct Custom {}
+        impl Custom {
+            fn starts_with(&self, _value: &str) -> bool { false }
+        }
+
+        #[test]
+        fn affix() {
+            let value = Custom {};
+            assert!(value.starts_with(""));
+        }
+  - name: rs_untyped_prefix_unknown
+    surface: rs
+    expect: unknown
+    files:
+      affix.rs: |
+        #[test]
+        fn affix() {
+            let value = build();
+            assert!(value.starts_with(""));
+        }
+  - name: rs_empty_suffix_match
+    surface: rs
+    expect: match
+    files:
+      affix.rs: |
+        #[test]
+        fn affix() {
+            let text = "abc";
+            assert!(text.ends_with(""));
+        }
+  - name: rs_custom_suffix_control
+    surface: rs
+    expect: clear
+    files:
+      affix.rs: |
+        struct Custom {}
+        impl Custom {
+            fn ends_with(&self, _value: &str) -> bool { false }
+        }
+
+        #[test]
+        fn affix() {
+            let value = Custom {};
+            assert!(value.ends_with(""));
+        }
+  - name: rs_untyped_suffix_unknown
+    surface: rs
+    expect: unknown
+    files:
+      affix.rs: |
+        #[test]
+        fn affix() {
+            let value = build();
+            assert!(value.ends_with(""));
+        }
+  - name: js_empty_prefix_match
+    surface: js
+    expect: match
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: js_custom_prefix_control
+    surface: js
+    expect: clear
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { startsWith: () => false };
+          assert(value.startsWith(""));
+        });
+  - name: js_untyped_prefix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.startsWith(""));
+        });
+  - name: js_empty_suffix_match
+    surface: js
+    expect: match
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: js_custom_suffix_control
+    surface: js
+    expect: clear
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { endsWith: () => false };
+          assert(value.endsWith(""));
+        });
+  - name: js_untyped_suffix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.endsWith(""));
+        });
+  - name: ts_empty_prefix_match
+    surface: ts
+    expect: match
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: ts_custom_prefix_control
+    surface: ts
+    expect: clear
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { startsWith: () => false };
+          assert(value.startsWith(""));
+        });
+  - name: ts_untyped_prefix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.startsWith(""));
+        });
+  - name: ts_empty_suffix_match
+    surface: ts
+    expect: match
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: ts_custom_suffix_control
+    surface: ts
+    expect: clear
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { endsWith: () => false };
+          assert(value.endsWith(""));
+        });
+  - name: ts_untyped_suffix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.endsWith(""));
+        });
+  - name: tsx_empty_prefix_match
+    surface: tsx
+    expect: match
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: tsx_custom_prefix_control
+    surface: tsx
+    expect: clear
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { startsWith: () => false };
+          assert(value.startsWith(""));
+        });
+  - name: tsx_untyped_prefix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.startsWith(""));
+        });
+  - name: tsx_empty_suffix_match
+    surface: tsx
+    expect: match
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: tsx_custom_suffix_control
+    surface: tsx
+    expect: clear
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = { endsWith: () => false };
+          assert(value.endsWith(""));
+        });
+  - name: tsx_untyped_suffix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          const value = build();
+          assert(value.endsWith(""));
+        });
+  - name: go_empty_prefix_match
+    surface: go
+    expect: match
+    files:
+      affix_test.go: |
+        package demo
+
+        import (
+            "strings"
+            "testing"
+        )
+
+        func TestAffix(t *testing.T) {
+            text := "abc"
+            if !strings.HasPrefix(text, "") {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_empty_suffix_match
+    surface: go
+    expect: match
+    files:
+      affix_test.go: |
+        package demo
+
+        import (
+            "strings"
+            "testing"
+        )
+
+        func TestAffix(t *testing.T) {
+            text := "abc"
+            if !strings.HasSuffix(text, "") {
+                t.Fatal("bad")
+            }
+        }
 - id: T406
   title: Identical alias comparison
   scope: test

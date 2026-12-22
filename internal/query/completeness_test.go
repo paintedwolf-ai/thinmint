@@ -305,6 +305,24 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 			t.Fatal("proof lists an unknown that does not matter")
 		}
 	}
+	// Running out of budget is reported only when it could have hidden a finding.
+	slow, err := Compile([]Source{{Name: "r.yaml", Data: []byte(completenessRule("test", "checks", "test.checks", "{exists: {from: test.checks, as: c, where: {fact: [weak, c]}}}"))}}, completenessRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	absent := func(name string, args []any) Truth {
+		if name == "unknown_extent" && args[0].(*Node).ID == "gap" && args[1] == "construct" {
+			return True
+		}
+		return False
+	}
+	for _, id := range []string{"gap", "other"} {
+		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode("Unknown", id, map[string]any{"reach": []*Node{}})}
+		r := slow.Eval("test", roots, absent)
+		if hidden := id != "gap"; r.Bounded != hidden || (len(r.Diagnostics) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
+			t.Fatalf("unknown %s: %+v", id, r)
+		}
+	}
 	// A walk that cannot finish is reported, never taken as an answer.
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
 	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || !r.Bounded || len(r.Diagnostics) == 0 {
