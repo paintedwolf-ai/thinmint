@@ -55,6 +55,7 @@ type rule struct {
 	Set    map[string]*with `doc:"set"`
 	Every  *rule            `doc:"every"`
 	Fold   *rule            `doc:"fold"`
+	Start  *rule            `doc:"start"` // what fold begins with
 	Decode string           `doc:"decode"`
 
 	Field     string   `doc:"field"`
@@ -63,6 +64,8 @@ type rule struct {
 	Following []string `doc:"following"` // any takes every later sibling
 	Self      bool     `doc:"self"`
 	Item      bool     `doc:"item"`
+	SoFar     bool     `doc:"so_far"` // what fold has made
+	Nested    *rule    `doc:"nested"` // what it finds, what it finds in that, and so on
 	In        []*rule  `doc:"in"`
 	Any       []*rule  `doc:"any"`
 	All       []*rule  `doc:"all"`
@@ -135,6 +138,8 @@ func (r *rule) each(edit func(*rule) *rule) {
 	}
 	one(&r.Every)
 	one(&r.Fold)
+	one(&r.Start)
+	one(&r.Nested)
 	for name := range r.Parts {
 		r.Parts[name] = edit(r.Parts[name])
 	}
@@ -152,7 +157,7 @@ func (r *rule) each(edit func(*rule) *rule) {
 // inner returns the rules written inside r, apart from those of its tests.
 func (r *rule) inner() []*rule {
 	out := slices.Concat(r.Cases, r.In, r.Any, r.All)
-	for _, x := range []*rule{r.Every, r.Fold} {
+	for _, x := range []*rule{r.Every, r.Fold, r.Start, r.Nested} {
 		if x != nil {
 			out = append(out, x)
 		}
