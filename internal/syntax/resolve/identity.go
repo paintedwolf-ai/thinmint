@@ -85,12 +85,20 @@ func (id Identity) FullName() string {
 
 // In gives the names that lead from a module or type to an External identity.
 // It is false if the identity is not inside it. An import can stop at any part
-// of a path, so unittest with mock, patch is in unittest.mock as patch.
+// of a path, so unittest with mock, patch is in unittest.mock as patch. The name
+// of the module can be written in full, with the root of the surface in front.
 func (id Identity) In(module string) ([]string, bool) {
 	if id.Outcome != External {
 		return nil, false
 	}
 	at := id.Module
+	if id.style.apart && at != "" {
+		if at == module {
+			return id.Members, true
+		}
+		at = ""
+	}
+	module = strings.TrimPrefix(module, id.style.root)
 	for i := 0; ; i++ {
 		if at == module {
 			return id.Members[i:], true

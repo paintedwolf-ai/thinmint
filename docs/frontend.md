@@ -152,6 +152,7 @@ func Load(path string) (*Set, error)
 func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
 func (s *Set) Link(surface, chain, name string) (Match, bool)
 func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
+func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
 func (s *Set) Ambient(surface, name string) bool
@@ -699,7 +700,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
 | `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
-| `scope.hoists` | set of functions, types, bindings, imports | What is visible before it is declared? |
+| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. A function that runs later sees all of it. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
@@ -956,6 +957,10 @@ names:
 `chain` and `matcher` take a name that only joins tables: a row with
 `yields: assertj` produces what a table bound with `chain: assertj` continues.
 Code never interprets that name. A link named `()` is a call of the value itself.
+`equality: true` beside `matcher` says that the group takes part in the equality of
+the language, as `unittest.mock.ANY` does in `==`. A matcher of such a group decides
+the comparison it stands in, also inside a collection. For an identity check it is an
+ordinary object.
 A binding of macros has `space: macro` beside it. A macro needs no assumption that
 nothing else declares the name.
 
@@ -968,7 +973,8 @@ differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, or both. `any` is a
-type that every argument has.
+type that every argument has. If only one alternative is left and it only may fit,
+its fields are unknown, since the call can be an overload that the table lacks.
 
 `options` says what an argument changes:
 
@@ -1064,7 +1070,7 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 | `must_fail` | It is run and must fail. An operand can limit how. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
-| `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time` or `result`. |
+| `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
 | `holds_checks` | It is run and the checks inside count, each with its own meaning. |
 
 With a use other than `value`, the subject is a callable or a block and is
@@ -1152,11 +1158,15 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call) |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), or `holder` |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
-FluentAssertions' `Which` is a step with `returns: matched`.
+FluentAssertions' `Which` is a step with `returns: matched`. With `returns: holder` the
+value holds what the check caught, and `yields` names the chain that reads it, as
+`pytest.raises` does. The holder is empty until its block has ended.
+
+`negates` on a row that is itself a check negates that check.
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
@@ -1249,6 +1259,10 @@ was read before the replacement began.
 | `end_test` | The test ends, and deferred calls run. No handler stops it. | `t.Fatal` |
 | `end_process` | Nothing runs after it. | `exit` |
 | `unknown` | One of these. | |
+
+`throws` is the full name of the type that is thrown. A table states it for all its
+rows, and a row can have its own. Whether a handler catches the failure follows from
+the bases of that type, and without `throws` it is unknown.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps

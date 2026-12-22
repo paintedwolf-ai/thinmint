@@ -6,13 +6,17 @@ rules:
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: shares
-  scope.hoists: [functions, imports]
+  scope.hoists: {module: [functions, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions]}
   scope.members: qualified
   scope.files: file
   scope.spaces: []
   scope.implicit: []
   scope.redeclares: reuses
-  import.path: {by: relative, suffixes: ["", .js, .jsx, .json, .ts, .tsx, /index.js, /index.jsx, /index.json, /index.ts, /index.tsx]}
+  import.path:
+    by: relative
+    suffixes: ["", .js, .jsx, .json, .ts, .tsx, /index.js, /index.jsx, /index.json, /index.ts, /index.tsx]
+    replaces: {.js: [.js, .ts, .tsx], .jsx: [.jsx, .tsx, .ts], .mjs: [.mjs, .mts], .cjs: [.cjs, .cts]}
+    configured: ["#", "$", "/", "@/", "~"]
   import.binds: none
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {require: relative}
@@ -41,6 +45,7 @@ rules:
     bigint: integer
     boolean: bool
     globalThis.Array: list
+    globalThis.Map: map
     globalThis.Set: set
     globalThis.Uint8Array: bytes
     globalThis.Buffer: bytes
@@ -63,6 +68,6 @@ rules:
       globalThis.SyntaxError: globalThis.Error
       globalThis.TypeError: globalThis.Error
       globalThis.URIError: globalThis.Error
-  failure.operations: [null_member, divide, iterate, unpack, unbound]
+  failure.operations: [null_member, divide, iterate, unpack, unbound, membership, type_test]
   failure.effect: throw
   build.names: {}

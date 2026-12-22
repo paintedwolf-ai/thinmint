@@ -1,0 +1,29 @@
+# TypeScript without JSX, and with the cast `<T>x`.
+grammar: typescript
+like: tsx
+groups:
+  expression:
+    - primary_expression
+    - as_expression
+    - assignment_expression
+    - augmented_assignment_expression
+    - await_expression
+    - binary_expression
+    - instantiation_expression
+    - internal_module
+    - new_expression
+    - satisfies_expression
+    - ternary_expression
+    - type_assertion
+    - unary_expression
+    - update_expression
+    - yield_expression
+kinds:
+  type_assertion: {is: conversion, set: {form: cast}, parts: {value: {child: [expression]}, type: {child: [type_arguments]}}}
+  # Without the cases for JSX.
+  string: {decode: js_string}
+  spread_element:
+    cases:
+      - {when: [{parent: [object]}], is: entry, set: {spread: map}, parts: {value: {child: [expression]}}}
+      - {when: [{parent: [array]}], is: entry, set: {spread: list}, parts: {value: {child: [expression]}}}
+      - {is: argument, set: {spread: list}, parts: {value: {child: [expression]}}}

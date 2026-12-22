@@ -123,14 +123,19 @@ type rowType[R any] interface {
 
 // choose gives the row for one call: the alternatives that fit, with their
 // options applied. It names the fields that the source leaves open or on which
-// the rows differ, and leaves them empty. It is nil if no row fits.
+// the rows differ, and leaves them empty. It is nil if no row fits. If one row
+// is left and it only may fit, the call can be an overload that the table does
+// not list, and everything it says is unknown.
 func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 	var fit []*R
 	open := map[string]bool{}
+	sure := false
 	for _, r := range rows {
-		if P(r).takes().fits(c) == no {
+		fits := P(r).takes().fits(c)
+		if fits == no {
 			continue
 		}
+		sure = sure || fits == yes
 		r, unknown := apply[R, P](r, c)
 		fit = append(fit, r)
 		for _, key := range unknown {
@@ -150,7 +155,7 @@ func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 		switch {
 		case key == "takes" || key == "options": // they have been used
 			f.SetZero()
-		case differs || open[key]:
+		case differs || open[key] || !sure && len(fit) == 1 && !f.IsZero():
 			f.SetZero()
 			unknown = append(unknown, key)
 		}
