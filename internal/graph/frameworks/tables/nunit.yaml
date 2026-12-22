@@ -1,8 +1,8 @@
 # NUnit attributes, classic assertions and constraint model (NUnit.Framework).
 # Classic Assert.AreEqual takes expected before actual; Assert.That takes actual before constraint.
 # Assert.ReportFailure records the failure on the test result before it throws.
-# EquivalentTo ignores order, and AssignableFrom asks whether the expected type can
-# hold the actual type, so they are conditions.
+# EquivalentTo ignores order, and AssignableFrom asks whether the actual type can
+# hold the expected type, so they are conditions.
 framework: nunit
 failure_mode: record_throw
 surfaces: [cs]
