@@ -12,6 +12,12 @@ type Document struct{ s *syntax }
 
 // Decode reads one module. Errors carry file, line and column.
 func Decode(src Source) (d Document, err error) {
+	err = located(func() { d.s = (&reader{Source: src}).parse() })
+	return d, err
+}
+
+// located runs fn and returns the first issue it raises with its position.
+func located(fn func()) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			i, ok := r.(issue)
@@ -21,8 +27,8 @@ func Decode(src Source) (d Document, err error) {
 			err = fmt.Errorf("%s:%d:%d: %s", i.File, i.Line, i.Column, i.msg)
 		}
 	}()
-	r := reader{Source: src}
-	return Document{r.parse()}, nil
+	fn()
+	return nil
 }
 
 func (d Document) Span() Span { return d.s.Span }

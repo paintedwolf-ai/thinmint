@@ -858,6 +858,8 @@ func (f *frame) run(events []event) {
 			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
 			if e.expr != "expected_failure" {
 				(doubleTracker{f}).deferDoubles(ops)
+			} else if e.variant == "closure" {
+				linkExpectedFailureClosureDeps(child.steps)
 			}
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue

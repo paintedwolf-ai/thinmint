@@ -592,6 +592,7 @@ rules:
 - id: T702
   title: Only execution is checked
   scope: test
+  about: checks
   severity: low
   claim: cannot_fail
   select:
@@ -632,7 +633,7 @@ rules:
             assert compute(1) == 2
   - name: py_control_unresolved_helper
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def compute(x):

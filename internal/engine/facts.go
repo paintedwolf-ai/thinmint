@@ -652,7 +652,13 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "immutable":
 		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
 	case "text":
-		return truth(v.Type == "text" || v.Kind == "text")
+		switch {
+		case v.Type == "text" || v.Kind == "text":
+			return query.True
+		case v.Type != "" || lit || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float":
+			return query.False
+		}
+		return query.Unknown
 	case "empty_value":
 		return truth(lit && x.empty())
 	case "always_truthy":

@@ -19,9 +19,38 @@ Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-f
 
 Run `thinmint rules validate PATH` and `thinmint rules test PATH` before scanning. The [JSON Schema](thinmint.rules.schema.json) describes structural syntax. The [compiler](../internal/query/compile.go) additionally checks types, identifiers, references, cycles, witness compatibility and work bounds. Regenerate the vocabulary and schema with `thinmint rules reference` and `thinmint rules schema`.
 
+### Completeness
+
+An unknown can hide a check that would refute a claim. The engine marks operations, paths, loops and other collections incomplete when an unknown can hide a member, so quantifiers over them already return unknown. Checks are different. A rule must say which ones its conclusion depends on, so an unrelated unknown does not withhold it:
+
+- `about: result` when the selected `Value` or `Observation` is all that matters. Unknown when an unknown reaches it.
+- `about: check` when the selected `Check` is all that matters. Unknown when an unknown reaches one of its operands or hides a construct or the declaration.
+- `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test or hides a construct or the declaration. A call given only the testing handle does not count.
+
+A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
+
+The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, `every`, a negated `exists` and any `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
+
+### Rule packs
+
+A directory with a `pack.yaml` or `pack.json` manifest is a pack:
+
+```yaml
+schema: thinmint.pack/v1
+name: project-rules
+vocabulary: thinmint.vocab/v1
+modules:
+  - lib/predicates.yaml
+  - rules.json
+```
+
+Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only listed modules are read. Each is a regular file inside the pack, named by one clean relative path. Links, a second manifest and a predicate that redefines a bundled one are errors. The JSON report records the pack's name, vocabulary, digest and modules. A pack inside the scanned checkout is never loaded. Framework tables are separate and need `--frameworks-file`.
+
+`vocabulary` is the contract between a pack and this program: the scopes, types, facts and witnesses in the [reference](operators.md), the expression operators above and the bundled predicates. Removing one or changing what it means takes a new version, and a pack for another version is rejected. Adding one does not.
+
 ### Combining counterevidence
 
-Use `test.complete(test)` only when a claim needs a declaration with no unknown of any extent. `test.closed_checks(test)` holds when no unknown can hold a check on a value under test, for claims about every check in the test. `test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
+`test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
 
 For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
 
