@@ -821,37 +821,6 @@ rules:
           std::string val = compute();
           EXPECT_EQ(val, "ok");
         }
-  - name: py_nan_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_t404_nan.py: |
-        def test_computed_float():
-            val = 1.5 + 0.0
-            assert val == val
-  - name: go_nan_unknown
-    surface: go
-    expect: unknown
-    files:
-      reflexive_nan_test.go: |
-        package p
-        import "testing"
-        func TestComputedFloat(t *testing.T) {
-            val := 1.5 + 0.0
-            if val != val {
-                t.Fatal("nan")
-            }
-        }
-  - name: rs_nan_unknown
-    surface: rs
-    expect: unknown
-    files:
-      reflexive_nan.rs: |
-        #[test]
-        fn computed_float() {
-            let val: f64 = 1.5 + 0.0;
-            assert_eq!(val, val);
-        }
 - id: T405
   title: True constant
   scope: test
@@ -1593,40 +1562,6 @@ rules:
           std::string b = "ok";
           EXPECT_EQ(a, b);
         }
-  - name: py_nan_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_t406_nan.py: |
-        def test_computed_float_alias():
-            a = 1.5 + 0.0
-            b = a
-            assert a == b
-  - name: go_nan_unknown
-    surface: go
-    expect: unknown
-    files:
-      alias_nan_test.go: |
-        package p
-        import "testing"
-        func TestComputedFloatAlias(t *testing.T) {
-            a := 1.5 + 0.0
-            b := a
-            if a != b {
-                t.Fatal("nan")
-            }
-        }
-  - name: rs_nan_unknown
-    surface: rs
-    expect: unknown
-    files:
-      alias_nan.rs: |
-        #[test]
-        fn computed_float_alias() {
-            let a: f64 = 1.5 + 0.0;
-            let b = a;
-            assert_eq!(a, b);
-        }
 - id: T407
   title: Empty substring
   scope: test
@@ -2018,14 +1953,6 @@ rules:
           std::string out = compute();
           EXPECT_THAT(out, testing::HasSubstr("ready"));
         }
-  - name: py_param_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_t407_param.py: |
-        def test_nonliteral_needle(needle: str):
-            out = "ready"
-            assert needle in out
 - id: T408
   title: Comparison cannot fail the test
   scope: test

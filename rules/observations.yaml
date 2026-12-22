@@ -572,6 +572,15 @@ rules:
             rows = fetch()
             assert len(rows) < 4
             assert len(rows) > 0
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_bound.py: |
+        def test_case():
+            rows = fetch()
+            verify(rows)
+            assert len(rows) < 4
   - name: go_match
     surface: go
     expect: match
