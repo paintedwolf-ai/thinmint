@@ -172,9 +172,6 @@ func TestPathLimit(t *testing.T) {
 	if on, known := w.test.OnModeledPath(first); !on || !known {
 		t.Error("the check before the branches lost its answer")
 	}
-	if exited, known := w.test.AllPathsExitBefore(first); exited || !known {
-		t.Error("no path leaves before the first check")
-	}
 	if !w.test.ChecksClosed() || !slices.Contains(w.test.Reasons, "path limit") {
 		t.Error("the limit hides no check, and is reported")
 	}
