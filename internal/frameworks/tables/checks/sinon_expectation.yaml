@@ -1,0 +1,18 @@
+# What an expectation allows is checked at each call too, except the least number.
+framework: sinon-mock
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-expectation
+failure: throw
+names:
+  atLeast: {effect: step, operands: [{arguments: 0}]}
+  atMost: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  never: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  once: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  twice: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  thrice: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  exactly: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  withArgs: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  withExactArgs: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  "on": {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], yields: sinon-expectation}
+  verify: {effect: check, kind: unknown}

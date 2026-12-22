@@ -1,0 +1,19 @@
+# https://sinonjs.org/concepts/spy-call/. One call of a double.
+framework: sinon-call
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-call
+names:
+  calledOn: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  returned: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  threw: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithNew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithExactly: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  notCalledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  notCalledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}

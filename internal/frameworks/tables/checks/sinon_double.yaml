@@ -4,6 +4,7 @@ framework: sinon-double
 surfaces: [js, ts, tsx]
 bind:
 - chain: sinon-double
+- chain: sinon-expectation
 names:
   returns: {effect: double, sets: value, operands: [{result: 0}]}
   throws:
@@ -24,3 +25,29 @@ names:
   calledThrice: {effect: comparison, kind: interaction, operands: [{count: {value: 3}}], returns: passed}
   calledWithExactly: {effect: comparison, kind: interaction, operands: [{matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}
   calledOnceWithExactly: {effect: comparison, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}
+  calledOn: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  returned: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  threw: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithNew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledOn: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithExactly: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysReturned: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysThrew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithNew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledOnceWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledOnceWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  neverCalledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  neverCalledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  getCall: {effect: step, operands: [{arguments: {rest: 0}}], yields: sinon-call}
+  firstCall: {effect: step, yields: sinon-call}
+  secondCall: {effect: step, yields: sinon-call}
+  thirdCall: {effect: step, yields: sinon-call}
+  lastCall: {effect: step, yields: sinon-call}
