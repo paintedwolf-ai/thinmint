@@ -6,7 +6,7 @@ rules:
   scope.assignment: declares
   scope.closure: reads
   scope.nested: reads
-  scope.hoists: {}
+  scope.hoists: {later: [functions, types, bindings, constants, imports]}
   scope.members: qualified
   scope.files: file
   scope.spaces: []
