@@ -50,6 +50,11 @@ type ExampleTestReport struct {
 // declaration under production scope (test, assertion, family, change) and
 // structured witness semantics, checked against the capability matrix.
 func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
+	for _, id := range o.Rules {
+		if !slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.ID == id }) {
+			return nil, fmt.Errorf("unknown rule %q", id)
+		}
+	}
 	conventions := o.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
@@ -461,8 +466,24 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  fmt.Sprintf("supported surface %q lacks a passing match+clear pair", surf),
 				})
 			}
+		} else if o.RequireExamples && cov.HasMatch && cov.HasControl {
+			for _, surf := range supportedSurfaces {
+				if (surfMatch[surf] || surfControl[surf] || surfUnknown[surf]) && !(surfMatch[surf] && surfControl[surf]) {
+					rep.Total++
+					rep.Failures = append(rep.Failures, ExampleFailure{
+						RuleID:  rule.ID,
+						Surface: surf,
+						Expect:  "match+clear",
+						Got:     "missing_surface",
+						Detail:  fmt.Sprintf("surface %q lacks a passing match+clear pair", surf),
+					})
+				}
+			}
 		}
 		rep.Coverage = append(rep.Coverage, cov)
+	}
+	if rep.Total == 0 {
+		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil
 }
