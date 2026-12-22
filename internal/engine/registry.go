@@ -103,7 +103,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
-	add(FactClassPrimitive, "skipped has_subtests lenient_mark", "Test")
+	add(FactClassPrimitive, "skipped has_subtests lenient_mark explicit_failure", "Test")
 	add(FactClassDerivable, "joint_path", "Test")
 
 	// Check facts.
@@ -355,6 +355,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "never")
 	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
+	doc("explicit_failure", qCompare, "declarations", "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete or no paths are modeled")
 	doc("nonexact", qCompare, "declared_rows", "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
 	doc("same_shape", qCompare, "declared_rows", "Two cases have identical assertion shapes.", "never")
 	doc("same_setup", qCompare, "declared_rows", "Two cases share identical setup steps.", "never")

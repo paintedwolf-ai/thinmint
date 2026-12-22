@@ -43,6 +43,9 @@ type unitFailureInfo struct {
 	failureExits []Span
 	failureTypes []string
 	alwaysThrows bool
+	cannotThrow  bool
+	// generator marks a body that no plain call runs.
+	generator bool
 }
 
 type unit struct {
