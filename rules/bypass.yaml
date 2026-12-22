@@ -634,9 +634,9 @@ rules:
             if flag:
                 return
             assert compute() == 1
-  - name: py_closed_checks_unknown
+  - name: py_unmodeled_early_return_control
     surface: py
-    expect: unknown
+    expect: clear
     files:
       test_env.py: |
         import os
