@@ -746,4 +746,52 @@ def test_similar_spelling():
 			}
 		}
 	})
+
+	t.Run("js_process_env_direct_vs_deep_and_effectful_index", func(t *testing.T) {
+		src := `test("direct_prop", () => {
+  const v = process.env.APP_MODE;
+  expect(v).toBe("prod");
+});
+test("deep_prop_can_throw", () => {
+  const v = process.env.APP_MODE.deep;
+  expect(v).toBe("prod");
+});
+test("effectful_index", () => {
+  const v = process.env[computeKey()];
+  expect(v).toBe("prod");
+});
+`
+		tests := lowerGraphTests(t, "env.test.js", src)
+		byName := map[string]*graph.Test{}
+		for _, gt := range tests {
+			byName[gt.Name] = gt
+		}
+		if gt := byName["direct_prop"]; gt == nil || len(gt.Checks) != 1 || !gt.Checks[0].Operands[0].Ambient {
+			t.Errorf("direct_prop: expected Ambient=true on process.env.APP_MODE")
+		}
+		if gt := byName["deep_prop_can_throw"]; gt == nil || len(gt.Checks) != 1 {
+			t.Fatalf("deep_prop_can_throw: missing test/check")
+		} else {
+			v := gt.Checks[0].Operands[0]
+			if !v.Ambient {
+				t.Errorf("deep_prop_can_throw: expected Ambient=true on process.env.APP_MODE.deep")
+			}
+		}
+		if gt := byName["effectful_index"]; gt == nil || len(gt.Checks) != 1 {
+			t.Fatalf("effectful_index: missing test/check")
+		} else {
+			var sawCompute bool
+			for _, op := range gt.Operations {
+				if op.Name == "computeKey" {
+					sawCompute = true
+					if op.Pure || op.Total {
+						t.Errorf("effectful_index: computeKey() must remain non-pure/non-total, got %+v", op)
+					}
+				}
+			}
+			if !sawCompute {
+				t.Errorf("effectful_index: expected computeKey operation in %+v", gt.Operations)
+			}
+		}
+	})
 }

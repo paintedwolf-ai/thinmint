@@ -66,13 +66,28 @@ func ambientTarget(lang string, v *Value, shadowed func(string) bool, mod module
 			return "ENV[]", true
 		}
 	case "js", "ts", "tsx":
+		isDirectProcessEnv := func(x *Value) bool {
+			return x != nil && x.Kind == "member" && x.Name == "env" && len(x.Args) == 1 && x.Args[0] != nil && x.Args[0].Raw == "process" && !shadowed("process")
+		}
 		if v.Kind == "member" && len(v.Args) == 1 && v.Args[0] != nil {
-			if (v.Args[0].Raw == "process" && v.Name == "env" && !shadowed("process")) || v.Args[0].Ambient {
+			if v.Args[0].Raw == "process" && v.Name == "env" && !shadowed("process") {
 				return "process.env", true
 			}
+			if isDirectProcessEnv(v.Args[0]) {
+				return "process.env.prop", true
+			}
+			if v.Args[0].Ambient {
+				// Chained access like process.env.KEY.deep can throw TypeError when KEY is absent.
+				return "process.env.deep", true
+			}
 		}
-		if v.Kind == "expression" && v.Name == "index" && len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Ambient {
-			return "process.env", true
+		if v.Kind == "expression" && v.Name == "index" && len(v.Args) >= 1 && v.Args[0] != nil {
+			if isDirectProcessEnv(v.Args[0]) {
+				return "process.env[]", true
+			}
+			if v.Args[0].Ambient {
+				return "process.env.deep", true
+			}
 		}
 	case "go":
 		if v.Kind == "call" && len(v.Args) == 1 && hasMod {
@@ -142,8 +157,17 @@ func ambientSemantics(canonical string, v *Value) (pure, total bool) {
 	case "System.Environment.GetEnvironmentVariable":
 		keyOK := len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
 		return true, keyOK
-	default:
+	case "process.env", "process.env.prop", "sys.platform", "os.environ", "os.Getenv", "os.LookupEnv", "std::env::var", "getenv":
 		return true, true
+	case "process.env[]":
+		if len(v.Args) >= 2 && isLiteralAmbientArg(v.Args[1]) {
+			return true, true
+		}
+		return false, false
+	case "process.env.deep":
+		return true, false
+	default:
+		return false, false
 	}
 }
 
