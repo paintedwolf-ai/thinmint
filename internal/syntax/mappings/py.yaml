@@ -206,7 +206,7 @@ kinds:
   # `scope.assignment` says that an assignment creates the name.
   assignment:
     cases:
-    - {when: [{nearest: {of: [class_definition, function_definition, lambda], is: [class_definition]}}, {parent: [expression_statement]}, {of: {field: left}, kind: [identifier]}, {lacks: {field: right, where: [{kind: [assignment, augmented_assignment]}]}}], is: field, set: {name: {from: {field: left}}}, parts: {type: {field: type}, value: {field: right}}}
+    - {when: [{nearest: {of: [class_definition, function_definition, lambda], is: [class_definition]}}, {parent: [expression_statement]}, {of: {field: left}, kind: [identifier]}, {lacks: {field: right, where: [{kind: [assignment, augmented_assignment]}]}}], is: field, set: {name: {from: {field: left}}, static: true}, parts: {type: {field: type}, value: {field: right}}}
     - {is: binding, parts: {targets: {field: left}, type: {field: type}, values: {field: right}}}
   augmented_assignment: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "//=": floor_div, "%=": mod, "**=": pow, "@=": matmul, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
   named_expression: {is: binding, parts: {targets: {field: name}, values: {field: value}}}
