@@ -173,7 +173,7 @@ def test_unresolved_suppresses_dependent_claim():
 def test_unresolved_preserves_local_tautology():
     x = compute_list(1)
     missing_helper(x)
-    assert True
+    assert (1, "message")
 `
 
 func TestFindingBehavior(t *testing.T) {
