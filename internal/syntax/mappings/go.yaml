@@ -98,7 +98,8 @@ kinds:
   # File
   source_file:
     cases:
-      - when: [{has: {child: [comment], before: package_clause}}]
+      # The name of the file is a condition too, so every file goes there.
+      - when: [{has: {child: [package_clause]}}]
         escape: go_build_line
       - is: module
         set: {name: {from: {in: [{child: [package_clause]}, {child: [package_identifier]}]}}}
