@@ -17,4 +17,8 @@ names:
   todoIf: skipIf
   each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
   for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
-  (): {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles}
+  extend: {modifies: [tag], yields: bun-test}
+  # An object is what extend is given on a test that extend made.
+  ():
+  - {takes: {count: [1], types: [object]}, modifies: [tag], yields: bun-test}
+  - {takes: {count: [1, 2, 3]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, yields: bun-test}
