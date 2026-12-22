@@ -558,6 +558,25 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 	})
 
+	t.Run("independent_prior_opaque_use_does_not_withhold", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"case.test.ts": "import { expect, test } from 'vitest';\ntest('t', async () => {\n  const pr = schema.parse(Promise.resolve({ name: 'Bobby' }));\n  expect(pr).toBeInstanceOf(Promise);\n  const result = await pr;\n  expect(typeof result).toBe('object');\n  expect(typeof result.name).toBe('string');\n});\n",
+		}, "case.test.ts", "await")
+		if !ok || ans.Kind != "object" || ans.Raw != `{"name":""}` {
+			t.Fatalf("independent prior opaque check before await must not withhold, got ok=%v ans=%+v", ok, ans)
+		}
+	})
+
+	t.Run("later_opaque_call_in_check_withholds_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).toBe('string');\n  expect(externalCheck()).toBe(true);\n});\n",
+		}, "case.test.js", "compute")
+		if ok {
+			t.Fatalf("later opaque call that could observe subject must withhold replay witness, got %+v", ans)
+		}
+	})
+
 	t.Run("closure_reading_subject_withholds_witness", func(t *testing.T) {
 		ans, ok := replayCase(t, map[string]string{
 			"prod.py":      "def compute():\n    return 'n1'\n",
@@ -705,25 +724,151 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("flows_to_populated_in_family_and_table_scope", func(t *testing.T) {
-		idx := &graph.Index{}
-		src := "def test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\n" +
-			"def test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n"
-		if err := idx.Add("test_fam.py", []byte(src)); err != nil {
+	t.Run("flows_to_custom_rules_in_family_and_table_scopes", func(t *testing.T) {
+		ruleYAML := func(scope, rootField string) string {
+			return `schema: thinmint.rules/v1
+rules:
+- id: F_POS
+  title: Positive flows_to in ` + scope + `
+  scope: ` + scope + `
+  severity: low
+  claim: admits
+  select:
+    from: ` + rootField + `
+    as: group
+    where:
+      exists:
+        from: group.cases
+        as: item
+        where:
+          exists:
+            from: item.operations
+            as: op
+            where:
+              exists:
+                from: op.arguments
+                as: arg
+                where:
+                  exists:
+                    from: op.results
+                    as: res
+                    where:
+                      fact: [flows_to, arg, res]
+  witness: source_span
+  risk: Positive flow probe.
+  advice: None.
+- id: F_REV
+  title: Reverse flows_to in ` + scope + `
+  scope: ` + scope + `
+  severity: low
+  claim: admits
+  select:
+    from: ` + rootField + `
+    as: group
+    where:
+      exists:
+        from: group.cases
+        as: item
+        where:
+          exists:
+            from: item.operations
+            as: op
+            where:
+              exists:
+                from: op.arguments
+                as: arg
+                where:
+                  exists:
+                    from: op.results
+                    as: res
+                    where:
+                      fact: [flows_to, res, arg]
+  witness: source_span
+  risk: Reverse flow probe.
+  advice: None.
+- id: F_CROSS
+  title: Cross-case flows_to in ` + scope + `
+  scope: ` + scope + `
+  severity: low
+  claim: admits
+  select:
+    from: ` + rootField + `
+    as: group
+    where:
+      exists:
+        from: group.pairs
+        as: pair
+        where:
+          exists:
+            from: pair.left.operations
+            as: lop
+            where:
+              exists:
+                from: pair.right.operations
+                as: rop
+                where:
+                  exists:
+                    from: lop.arguments
+                    as: arg
+                    where:
+                      exists:
+                        from: rop.results
+                        as: res
+                        where:
+                          fact: [flows_to, arg, res]
+  witness: source_span
+  risk: Cross-case flow probe.
+  advice: None.
+`
+		}
+
+		// 1. Family scope: two sibling tests in the same file.
+		famPlan, err := query.Compile([]query.Source{{Name: "fam.yaml", Data: []byte(ruleYAML("family", "families"))}}, Registry())
+		if err != nil {
+			t.Fatalf("compile family rules: %v", err)
+		}
+		famIdx := &graph.Index{}
+		if err := famIdx.Add("test_fam.py", []byte("def test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\ndef test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(nil)("test_fam.py")
-		if len(tests) != 2 {
-			t.Fatalf("expected 2 tests, got %d", len(tests))
+		famTests := famIdx.Lowerer(nil)("test_fam.py")
+		if len(famTests) != 2 {
+			t.Fatalf("expected 2 family tests, got %d", len(famTests))
 		}
-		a := newArena()
-		_ = a.family(tests)
-		op := tests[0].Operations[0]
-		if len(op.Arguments) != 1 || len(op.Results) != 1 {
-			t.Fatalf("unexpected op shape: %+v", op)
+		fa := newArena()
+		famNode := fa.family(famTests)
+		famRes := famPlan.Eval("family", fields{"families": []*node{famNode}}, fa.fact)
+		gotFam := map[string]int{}
+		for _, m := range famRes.Matches {
+			gotFam[m.Rule.ID]++
 		}
-		if got := a.fact("flows_to", []any{a.wrap(op.Arguments[0]), a.wrap(op.Results[0])}); got != query.True {
-			t.Fatalf("flows_to(arg, result) in family scope = %s, want True", got)
+		if gotFam["F_POS"] != 1 || gotFam["F_REV"] != 0 || gotFam["F_CROSS"] != 0 {
+			t.Fatalf("family scope flows_to matches = %v, want F_POS=1 F_REV=0 F_CROSS=0", gotFam)
+		}
+
+		// 2. Table scope: parametrized test rows sharing one declaration span.
+		tblPlan, err := query.Compile([]query.Source{{Name: "tbl.yaml", Data: []byte(ruleYAML("table", "tables"))}}, Registry())
+		if err != nil {
+			t.Fatalf("compile table rules: %v", err)
+		}
+		tblIdx := &graph.Index{}
+		tblSrc := "import pytest\n@pytest.mark.parametrize('x,want', [(1, 2), (3, 4)])\ndef test_row(x, want):\n    y = f(x)\n    assert y == want\n"
+		if err := tblIdx.Add("test_tbl.py", []byte(tblSrc)); err != nil {
+			t.Fatal(err)
+		}
+		tblTests := tblIdx.Lowerer(nil)("test_tbl.py")
+		if len(tblTests) < 2 {
+			t.Fatalf("expected >=2 table rows, got %d", len(tblTests))
+		}
+		ta := newArena()
+		tblNode := ta.family(tblTests)
+		tblRes := tblPlan.Eval("table", fields{"tables": []*node{tblNode}}, ta.fact)
+		gotTbl := map[string]int{}
+		for _, m := range tblRes.Matches {
+			gotTbl[m.Rule.ID]++
+		}
+		if gotTbl["F_POS"] != 1 || gotTbl["F_REV"] != 0 || gotTbl["F_CROSS"] != 0 {
+			t.Fatalf("table scope flows_to matches = %v, want F_POS=1 F_REV=0 F_CROSS=0", gotTbl)
 		}
 	})
 }
