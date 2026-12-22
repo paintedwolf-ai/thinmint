@@ -32,6 +32,9 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 		return nil
 	}
 	c := r.newCheck(s.At, string(s.Kind), operands...)
+	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
+		c.Kind = "condition"
+	}
 	c.Fatal = failing(s.Row)
 	r.record(c)
 	return nil
@@ -100,6 +103,9 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	}
 	r.now = r.join(base, append(held, r.now)...)
 	c := r.newCheck(s.At, string(s.Kind), operands...)
+	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
+		c.Kind = "condition"
+	}
 	c.Fatal = failing(s.Row)
 	for _, t := range types {
 		c.ExpectedFailures = append(c.ExpectedFailures, r.typeName(t))

@@ -28,7 +28,8 @@ type state struct {
 	kinds
 	memory
 	bounds
-	order int
+	replaced bool // a double may answer in the place of any function
+	order    int
 }
 
 // watcher knows whether anything looks at how the code being read is left.

@@ -677,8 +677,8 @@ A node that is not `complete` could contain anything that is legal there. It has
 all three effects, and it reads and may write every binding visible to it. An invoked
 closure is a call and a body, so its checks count.
 
-`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit` and `Jumps`. They decide
-which answers become unknown:
+`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
+They decide which answers become unknown:
 
 | Answer | Unknown when |
 |---|---|
@@ -688,6 +688,7 @@ which answers become unknown:
 | The value of the node, and of a binding in `writes` after it | always. It depends on everything the node read. Before the node, the binding keeps its value. |
 | A handler or the extent of an expected failure is entered or left, a replacement started or ended, or cleanup ran | the node `may_exit` and leaving there would change the answer |
 | Later code runs | the node `jumps` |
+| A call runs the function it names | a row before it says `replaces`, `during` or `ends` in a way that is not followed, or a link of its chain has no row |
 
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states
