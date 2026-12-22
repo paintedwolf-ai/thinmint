@@ -216,6 +216,8 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied}
 	}
 	switch {
+	case row.Returns == "nothing":
+		c.Chain = Chain{}
 	case row.Yields != "":
 		c.name, c.words = row.Yields, strings.Join(row.Words, " ")
 	case row.Returns != "" && row.Returns != "chain":
@@ -239,8 +241,8 @@ func returned(row *frameworks.CheckRow, chain string) string {
 func (r *reader) settle(s *Step, negated bool) {
 	s.fold()
 	s.Negated = s.Negated != negated
-	if !s.Negated {
-		return
+	if !s.Negated || s.Subject.Use != "" && s.Subject.Use != "value" {
+		return // to fail in no such way is more than to fail in another
 	}
 	states := s.Row
 	if s.States != nil {
