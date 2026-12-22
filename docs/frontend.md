@@ -1087,9 +1087,9 @@ Another constant of the same type is another value, and any other name may hold 
 are unknown if that cannot be decided, or if two options that apply disagree. The
 types are those of `takes`, and `failure`: a class of the failure types or an instance
 of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning. If `callable` is the only type
-they ask for, the row itself is for every other value, and a value of no known type is
-taken for no function. The check records that assumption.
+and it has none that they name, the argument has no meaning. If they ask for
+one type only, the row itself is for every other. If that type is `callable`, a value of no
+known type is taken for no function, and the check records that assumption.
 
 A key, a list or a text that says nothing where it stands does not load.
 

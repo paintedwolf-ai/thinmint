@@ -419,7 +419,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 			return nil, err
 		}
 		options[i].row, options[i].sets = set, o.Then.Keys()
-		options[i].only = o.Type == CallableType && !slices.ContainsFunc(options, func(x Option[R]) bool {
+		options[i].only = o.Type != "" && !slices.ContainsFunc(options, func(x Option[R]) bool {
 			return x.Type != "" && x.Type != o.Type && slices.Equal(x.At, o.At)
 		})
 	}
