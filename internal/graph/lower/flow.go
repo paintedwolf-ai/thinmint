@@ -13,7 +13,7 @@ type path struct {
 	known   *choice
 	defers  *deferred
 	seen    int      // stands for the checks and exits so far, in order
-	pending *leaving // the exit that waits while cleanup runs
+	pending *waiting // the exits that wait while cleanup runs
 	unknown bool     // the path may not be possible from some point on
 	failed  bool     // a failure was recorded and the test goes on
 }
@@ -143,7 +143,7 @@ func (p *path) choiceOf(v *graph.Value) *choice {
 type likeness struct {
 	seen, known     int
 	defers          *deferred
-	pending         *leaving
+	pending         *waiting
 	unknown, failed bool
 }
 
@@ -189,7 +189,7 @@ func (w *state) merge(f flow) flow {
 func (w *state) collapse(paths []path) []path {
 	type group struct {
 		defers  *deferred
-		pending *leaving
+		pending *waiting
 	}
 	at := map[group]int{}
 	out := paths[:0:0]

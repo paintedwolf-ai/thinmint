@@ -28,13 +28,7 @@ func (p *passing) take(is func(argument) bool) (argument, bool) {
 
 // pass binds the parameters of the function that was entered.
 func (c call) pass(fn *closure) {
-	parameters := fn.node.All(syntax.PartParameters)
-	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
-		c.bind(r, fn.self)
-	} else if fn.self != nil && c.rules.MemberSelf.FirstParameter && len(parameters) > 0 && !fn.node.Has(syntax.IsStatic) {
-		c.bind(parameters[0], fn.self)
-		parameters = parameters[1:]
-	}
+	parameters := c.passSelf(fn)
 	spread := slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread })
 	left := passing{slices.Clone(c.arguments)}
 	for _, p := range parameters {
@@ -54,6 +48,18 @@ func (c call) pass(fn *closure) {
 			c.bind(p, nil)
 		}
 	}
+}
+
+// passSelf binds the current object and returns the other parameters.
+func (c call) passSelf(fn *closure) []syntax.Node {
+	parameters := fn.node.All(syntax.PartParameters)
+	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
+		c.bind(r, fn.self)
+	} else if fn.self != nil && c.rules.MemberSelf.FirstParameter && len(parameters) > 0 && !fn.node.Has(syntax.IsStatic) {
+		c.bind(parameters[0], fn.self)
+		return parameters[1:]
+	}
+	return parameters
 }
 
 func parameterName(p syntax.Node) string {

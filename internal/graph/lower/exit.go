@@ -140,56 +140,84 @@ func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
 	w.now = w.join(base, flows...)
 }
 
-// cleanup runs code on every way out of a region, once. Each path remembers the
-// exit that waits. An exit of the code itself takes its place.
+// waiting is the exits that a path makes after the cleanup it is in, the
+// innermost first. A path that only reached the end of a region has no exit.
+type waiting struct {
+	before *waiting
+	exit   *leaving
+}
+
+// cleaning is code that runs on every way out of a region, once.
+type cleaning struct {
+	out   []leaving // the exits that wait
+	ended []leaving // those that nothing runs after
+}
+
+// cleanup runs code on every way out of a region. Each path remembers the exit
+// that waits. An exit of the code itself takes its place.
 func (w *state) cleanup(base *env, out []leaving, run func()) {
-	flows := []flow{w.now}
-	var ended []leaving
-	for i := range out {
-		l := &out[i]
+	c := w.wait(base, out)
+	w.proceed(c, w.exits(run))
+}
+
+// wait brings the ways out of a region together for the code that follows.
+func (w *state) wait(base *env, out []leaving) *cleaning {
+	c := &cleaning{}
+	for _, l := range out {
 		if l.by == byEnd {
-			ended = append(ended, *l)
-			continue
+			c.ended = append(c.ended, l)
+		} else {
+			c.out = append(c.out, l)
 		}
-		f := flow{slices.Clone(l.flow.paths), l.flow.env}
-		for j := range f.paths {
-			f.paths[j].pending = l
-		}
-		flows = append(flows, f)
+	}
+	flows := []flow{push(w.now, nil)}
+	for i := range c.out {
+		flows = append(flows, push(c.out[i].flow, &c.out[i]))
 	}
 	w.now = w.join(base, flows...)
-	inner := w.exits(run)
+	return c
+}
+
+func push(f flow, l *leaving) flow {
+	made := map[*waiting]*waiting{}
+	f.paths = slices.Clone(f.paths)
+	for i := range f.paths {
+		p := &f.paths[i]
+		if made[p.pending] == nil {
+			made[p.pending] = &waiting{p.pending, l}
+		}
+		p.pending = made[p.pending]
+	}
+	return f
+}
+
+// proceed lets the exits that waited go on after the cleanup, which was itself
+// left by inner.
+func (w *state) proceed(c *cleaning, inner []leaving) {
 	for _, l := range inner {
+		l.flow.paths = slices.Clone(l.flow.paths)
 		for i := range l.flow.paths {
 			p := &l.flow.paths[i]
-			if p.pending != nil && !p.pending.settled {
-				w.recordOn(p, caught{p.pending.exit})
-				p.pending = nil
+			if x := p.pending.exit; x != nil && !x.settled {
+				w.recordOn(p, caught{x.exit})
 			}
+			p.pending = p.pending.before
 		}
 		w.out = append(w.out, l)
 	}
-	w.out = append(w.out, ended...)
-	w.resume(out)
-}
-
-// resume lets the exits that waited go on.
-func (w *state) resume(out []leaving) {
+	w.out = append(w.out, c.ended...)
 	after := w.now
 	w.now = flow{env: after.env.push()}
 	byExit := map[*leaving][]path{}
 	for _, p := range after.paths {
-		waiting := p.pending
-		p.pending = nil
-		if waiting == nil {
-			w.now.paths = append(w.now.paths, p)
-			continue
-		}
-		byExit[waiting] = append(byExit[waiting], p)
+		x := p.pending.exit
+		p.pending = p.pending.before
+		byExit[x] = append(byExit[x], p)
 	}
-	for i := range out {
-		if paths := byExit[&out[i]]; paths != nil {
-			l := out[i]
+	w.now.paths = byExit[nil]
+	for i := range c.out {
+		if paths := byExit[&c.out[i]]; paths != nil {
+			l := c.out[i]
 			l.flow = flow{paths, after.env.push()}
 			w.out = append(w.out, l)
 		}

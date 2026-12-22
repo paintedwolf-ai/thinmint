@@ -133,6 +133,7 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 
 func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
 func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
+func (written) Handle(string, string) bool                            { return true }
 func (written) Row(syntax.Node) *frameworks.CheckRow                  { return nil }
 func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base) {
 	return []syntax.Node{c}, nil
@@ -199,7 +200,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	tree := st.File(t, st.Surface(t, surface), "test", items...)
 	fn := tree.Root().All(syntax.PartItems)[0]
 	l := &Lowerer{meanings: written{tree.Root()}}
-	return l.walk(&lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody)})
+	return l.walk(&lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}, nil, 0)
 }
 
 // on makes a call of a name with names as arguments.

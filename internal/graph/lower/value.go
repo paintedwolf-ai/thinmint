@@ -35,6 +35,13 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 	if !n.Valid() || w.exhausted() {
 		return nil
 	}
+	if in := w.frame.inside; in != nil && !in.ran && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield) {
+		var v *graph.Value
+		if n.Kind() == syntax.Yield {
+			v = w.eval(n.One(syntax.PartValue))
+		}
+		return w.handOver(in, v)
+	}
 	var v *graph.Value
 	if skipsSome(n) {
 		v = w.optionalChain(n, func() *graph.Value { return w.node(n) })
@@ -159,8 +166,11 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 
 // read gives what a name holds. A name that the walk has not seen written keeps
 // one value, so that two reads of it agree.
-func (w *state) read(n syntax.Node) *graph.Value {
+func (w *walker) read(n syntax.Node) *graph.Value {
 	id := w.Identity(n)
+	if id.Outcome == resolve.Unknown && w.lazy[n.Name()] != nil {
+		return w.supply(n.Name())
+	}
 	if id.Binding == (resolve.Binding{}) {
 		v := w.made(n, "id")
 		w.declared(v, id, nil)
@@ -172,6 +182,28 @@ func (w *state) read(n syntax.Node) *graph.Value {
 	}
 	v := w.first(n, id)
 	w.discover(s, v)
+	return v
+}
+
+// supply makes a lazy value when it is first read, and gives it again after.
+func (w *walker) supply(name string) *graph.Value {
+	in := w.lazy[name]
+	s := w.slotOf(resolve.Binding{Scope: in.Target, Name: name})
+	if v := w.now.env.get(s); v != nil {
+		return v
+	}
+	var v *graph.Value
+	switch p := in.Provider; {
+	case p.Valid() && (p.Kind() == syntax.Function || p.Kind() == syntax.Lambda):
+		v = call{walker: w, at: p}.enter(&closure{node: p, up: w.globals, self: w.frame.self})
+	case p.Valid():
+		v = w.eval(p)
+	}
+	if v == nil {
+		v = w.made(in.Target, "id")
+		v.Unknown = true
+	}
+	w.put(w.now.env, s, v)
 	return v
 }
 

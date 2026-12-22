@@ -40,7 +40,12 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 	}
 	left, right := condition.Args[0], condition.Args[1]
 	if kinds, ok := comparisons[condition.Name]; ok {
-		c.Kind, c.Operands = string(kinds[at]), []*graph.Value{left, right}
+		c.Operands = []*graph.Value{left, right}
+		if !positive && kinds[0].Ordered() && left.Type != "integer" && left.Type != "text" {
+			c.Kind, c.Variant = string(kinds[0]), "negated" // NaN is on neither side
+			return
+		}
+		c.Kind = string(kinds[at])
 	} else if condition.Name == symbol(syntax.OpIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
 	} else if condition.Name == symbol(syntax.OpNotIn) {

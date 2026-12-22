@@ -33,6 +33,7 @@ type meanings interface {
 	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base)
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
+	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
 }
 
@@ -55,6 +56,9 @@ func (p program) Matcher(runners []string, known checks.Known, value syntax.Node
 	return checks.Matcher(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, value)
 }
 
+// Handle is false until the tables can say it.
+func (p program) Handle(surface, provided string) bool { return false }
+
 func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	m, _ := p.set.Row(n.Tree().Surface().Name, p.Identity(n))
 	row, _ := m.Check(frameworks.Call{})
@@ -66,38 +70,14 @@ func New(p *resolve.Program, set *frameworks.Set) *Lowerer {
 	return &Lowerer{meanings: program{p, set}}
 }
 
-// Test lowers one test.
-func (l *Lowerer) Test(t *lifecycle.Test) *graph.Test {
-	return l.walk(t).test
-}
-
-func (l *Lowerer) walk(t *lifecycle.Test) *walker {
-	surface := t.Declaration.Tree().Surface()
-	w := &walker{state{
-		Lowerer: l,
-		test:    &graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name},
-		kinds:   kinds{l.meanings, &surface.Rules},
-		now:     flow{paths: []path{{}}, env: &env{}},
-		memory:  newMemory(),
-		bounds:  bounds{reached: map[string]bool{}},
-	}}
-	if t.Framework != "" {
-		w.runners = []string{t.Framework}
+// Tests lowers one registered test, once for each row of inputs.
+func (l *Lowerer) Tests(t *lifecycle.Test) []*graph.Test {
+	if len(t.Rows) == 0 {
+		return []*graph.Test{l.walk(t, nil, 0).test}
 	}
-	w.test.Span = w.span(t.Declaration)
-	w.region = w.newRegion("body", t.Declaration, nil)
-	w.body(t)
-	w.uncalled()
-	w.finish()
-	return w
-}
-
-func (w *walker) body(t *lifecycle.Test) {
-	if !t.Body.Valid() {
-		w.unknown(unknown{reason: "the body is outside the tree", at: t.Declaration, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
-		return
+	var out []*graph.Test
+	for i := range t.Rows {
+		out = append(out, l.walk(t, &t.Rows[i], i).test)
 	}
-	w.frame = w.globals
-	f := &frame{function: functionAround(t.Body), up: w.globals}
-	w.activate(f, func() *graph.Value { return w.run(t.Body) })
+	return out
 }

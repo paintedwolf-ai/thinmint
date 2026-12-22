@@ -7,6 +7,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -176,6 +177,7 @@ type memory struct {
 	about            map[*graph.Value]about
 	globals          *frame
 	closures         []*closure
+	lazy             map[string]*lifecycle.Input // values that are made when they are first read
 }
 
 // about is what the walk knows of a value and the facts do not say.
@@ -195,6 +197,7 @@ func newMemory() memory {
 	return memory{
 		history: newHistory(), choices: newHistory(),
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{}, about: map[*graph.Value]about{},
+		lazy:    map[string]*lifecycle.Input{},
 		globals: &frame{},
 	}
 }

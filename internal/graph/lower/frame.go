@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -15,6 +17,7 @@ type frame struct {
 	target   *target
 	site     *graph.Span // the call in the test that led here
 	depth    int
+	inside   *inside // what runs in the middle of it
 }
 
 // closure is a function with the activation whose variables it sees.
@@ -50,23 +53,29 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	outer := w.place
 	w.place = place{frame: f}
-	f.target = &target{node: f.function, frame: f}
-	if w.ends == nil {
-		w.ends = f.target
+	if f.target == nil {
+		f.target = &target{node: f.function, frame: f}
 	}
 	run := func() {
 		if v := body(); v != nil {
 			w.set(result, v)
 		}
 	}
+	defers := w.summary(f.function).defers
 	left := w.exits(func() {
-		if !w.summary(f.function).defers {
+		if !defers {
 			run()
 			return
 		}
 		out := w.watch(f.function, run)
 		w.cleanup(base, out, func() { w.runDeferred(f) })
 	})
+	if in := f.inside; in != nil && in.held != nil {
+		from := len(w.out)
+		w.proceed(in.held, left)
+		left = slices.Clone(w.out[from:])
+		w.out = w.out[:from]
+	}
 	w.place = outer
 	for i := range left {
 		if l := &left[i]; l.to == f.target {
@@ -85,7 +94,15 @@ func (w *walker) bodyOf(fn syntax.Node) *graph.Value {
 	if !body.Valid() {
 		return nil
 	}
-	v := w.eval(body)
+	return w.ending(fn, w.eval(body))
+}
+
+// ending is the value of a function whose body ended with v.
+func (w *walker) ending(fn syntax.Node, v *graph.Value) *graph.Value {
+	if !fn.Valid() {
+		return nil
+	}
+	body := fn.One(syntax.PartBody)
 	last := fn.Attr(syntax.AttrValue) == "last"
 	switch w.rules.ReturnLast {
 	case language.Body:
@@ -159,6 +176,17 @@ func (w *walker) nested(n syntax.Node) *graph.Value {
 	w.about[v].runs.self = nil
 	binder{w}.bindName(n, v)
 	return v
+}
+
+// handOver runs what is further in, in the middle of a function. The rest of the
+// function runs however that ends, and none of its handlers sees a failure.
+func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
+	in.ran = true
+	base := w.fork()
+	var sent *graph.Value
+	out := w.watch(w.frame.function, func() { sent = in.run(v) })
+	in.held = w.wait(base, out)
+	return sent
 }
 
 // uncalled reads the functions that the test makes and nothing can run.
