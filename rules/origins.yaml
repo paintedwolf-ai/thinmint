@@ -2800,12 +2800,12 @@ rules:
     as: op
     where:
       all:
-      - fact: [production, op]
       - exists:
-          from: test.operations
+          from: test.patches
           as: patch
           where:
             fact: [replaces, patch, op]
+      - fact: [production, op]
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
@@ -3215,7 +3215,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "source_span"
-    witness_value: "make_item"
+    witness_value: "make_item; work"
     files:
       test_ef.py: |
         import pytest
@@ -3236,7 +3236,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.js: |
         test("broad", () => {
@@ -3255,7 +3255,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.ts: |
         test("broad", () => {
@@ -3274,7 +3274,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.tsx: |
         test("broad", () => {
@@ -3293,7 +3293,7 @@ rules:
     expect: match
     span: ef_test.rs:5
     witness_type: "source_span"
-    witness_value: "make_item"
+    witness_value: "make_item; work"
     files:
       ef_test.rs: |
         fn make_item() -> i32 { panic!("prep") }

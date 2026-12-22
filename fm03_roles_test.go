@@ -1,13 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
@@ -27,6 +30,7 @@ def div_one(x):
 			wantLabel string
 			wantPath  string
 			wantLine  int
+			wantLine2 int
 		}{
 			{
 				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
@@ -40,9 +44,10 @@ def test_case():
 `,
 				wantT627:  true,
 				wantT626:  true,
-				wantLabel: "div_one",
+				wantLabel: "div_one; work",
 				wantPath:  "test_case.py",
 				wantLine:  6,
+				wantLine2: 7,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -68,9 +73,10 @@ def test_case():
 `,
 				wantT627:  true,
 				wantT626:  true,
-				wantLabel: "unknown_setup",
+				wantLabel: "unknown_setup; work",
 				wantPath:  "test_case.py",
 				wantLine:  5,
+				wantLine2: 6,
 			},
 		}
 
@@ -94,8 +100,8 @@ def test_case():
 					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != tc.wantLabel {
 						t.Fatalf("expected T626 competing-site witness value %q, got %+v", tc.wantLabel, found)
 					}
-					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) {
-						t.Fatalf("expected T626 Related to contain competing site %s:%d, got %+v", tc.wantPath, tc.wantLine, found.Related)
+					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) || !hasRelatedSpan(found, tc.wantPath, tc.wantLine2) {
+						t.Fatalf("expected T626 Related to contain both competing sites %s:%d and %s:%d, got %+v", tc.wantPath, tc.wantLine, tc.wantPath, tc.wantLine2, found.Related)
 					}
 				}
 			})
@@ -128,8 +134,8 @@ def test_inside():
 `,
 		})
 		fInside := findRuleFinding(insideRep, "T626")
-		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep" || !hasRelatedSpan(fInside, "test_inside.py", 5) {
-			t.Fatalf("expected T626 inside region with witness 'prep' and related test_inside.py:5, got %+v", fInside)
+		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep; work" || !hasRelatedSpan(fInside, "test_inside.py", 5) || !hasRelatedSpan(fInside, "test_inside.py", 6) {
+			t.Fatalf("expected T626 inside region with witness 'prep; work' and related test_inside.py:5,6, got %+v", fInside)
 		}
 
 		// 3. Unrelated earlier expected_failure region -> must CLEAR T626 on second single-call region.
@@ -157,8 +163,8 @@ def test_nested():
 `,
 		})
 		fNested := findRuleFinding(nestedRep, "T626")
-		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
-			t.Fatalf("expected T626 nested call with witness 'make_item' and related test_nested.py:5, got %+v", fNested)
+		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item; work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
+			t.Fatalf("expected T626 nested call with witness 'make_item; work' and related test_nested.py:5, got %+v", fNested)
 		}
 	})
 
@@ -368,8 +374,8 @@ def test_inside():
 `,
 		}
 		bundled := findRuleFinding(lossScan(t, nil, files), "T626")
-		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep" {
-			t.Fatalf("expected bundled T626 witness 'prep', got %+v", bundled)
+		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep; work" {
+			t.Fatalf("expected bundled T626 witness 'prep; work', got %+v", bundled)
 		}
 
 		renamedYAML := `schema: thinmint.rules/v1
@@ -478,8 +484,8 @@ rules:
 			if got.Witness.Type != bundled.Witness.Type || got.Witness.Value != bundled.Witness.Value {
 				t.Fatalf("%s: Witness = %+v, want %+v", variant.name, got.Witness, bundled.Witness)
 			}
-			if !hasRelatedSpan(got, "test_inside.py", 5) {
-				t.Fatalf("%s: expected Related to contain test_inside.py:5, got %+v", variant.name, got.Related)
+			if !hasRelatedSpan(got, "test_inside.py", 5) || !hasRelatedSpan(got, "test_inside.py", 6) {
+				t.Fatalf("%s: expected Related to contain both test_inside.py:5 and test_inside.py:6, got %+v", variant.name, got.Related)
 			}
 		}
 
@@ -569,11 +575,11 @@ def test_outside_in_proof():
 `,
 		})
 		fOut := findRuleFinding(outsideRep, "T626")
-		if fOut == nil || fOut.Witness == nil || fOut.Witness.Value != "inner_a" {
-			t.Fatalf("proof with extra outside fallible op must select inside 'inner_a', got %+v", fOut)
+		if fOut == nil || fOut.Witness == nil || fOut.Witness.Value != "inner_a; inner_b" {
+			t.Fatalf("proof with extra outside fallible op must select inside 'inner_a; inner_b', got %+v", fOut)
 		}
-		if !hasRelatedSpan(fOut, "test_outside_proof.py", 6) {
-			t.Fatalf("expected Related to contain test_outside_proof.py:6, got %+v", fOut.Related)
+		if !hasRelatedSpan(fOut, "test_outside_proof.py", 6) || !hasRelatedSpan(fOut, "test_outside_proof.py", 7) {
+			t.Fatalf("expected Related to contain both test_outside_proof.py:6 and :7, got %+v", fOut.Related)
 		}
 
 		// Proof-scope control 2: predicate proves a different expected_failure region earlier in
@@ -645,11 +651,11 @@ def test_two_regions_in_proof():
 `,
 		})
 		fOther := findRuleFinding(otherRegionRep, "T626")
-		if fOther == nil || fOther.Witness == nil || fOther.Witness.Value != "second_a" {
-			t.Fatalf("proof with earlier unrelated expected_failure region must select matched region's 'second_a', got %+v", fOther)
+		if fOther == nil || fOther.Witness == nil || fOther.Witness.Value != "second_a; second_b" {
+			t.Fatalf("proof with earlier unrelated expected_failure region must select matched region's 'second_a; second_b', got %+v", fOther)
 		}
-		if !hasRelatedSpan(fOther, "test_two_regions_proof.py", 8) {
-			t.Fatalf("expected Related to contain test_two_regions_proof.py:8, got %+v", fOther.Related)
+		if !hasRelatedSpan(fOther, "test_two_regions_proof.py", 8) || !hasRelatedSpan(fOther, "test_two_regions_proof.py", 9) {
+			t.Fatalf("expected Related to contain both test_two_regions_proof.py:8 and :9, got %+v", fOther.Related)
 		}
 	})
 
@@ -949,4 +955,393 @@ func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
 		}
 	}
 	return false
+}
+
+func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
+	cases := []struct {
+		name         string
+		src          string
+		wantMatch    bool
+		wantTruth    query.Truth
+		wantDecisive string
+	}{
+		{
+			name: "unrelated lambda preserves T670 finding",
+			src: `def test_case():
+    unused = lambda: 1
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+`,
+			wantMatch: true,
+			wantTruth: query.True,
+		},
+		{
+			name: "deferred lambda capture defined before subject withholds T670",
+			src: `def test_case():
+    fn = lambda: out
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    assert fn() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.Unknown,
+			wantDecisive: "isolated_result",
+		},
+		{
+			name: "deferred nested def defined before subject withholds T670",
+			src: `def test_case():
+    def read_out():
+        return out
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    assert read_out() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.Unknown,
+			wantDecisive: "isolated_result",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{"test_case.py": tc.src})
+			if got := hasRule(rep, "T670"); got != tc.wantMatch {
+				t.Fatalf("Scan T670 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
+			}
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T670", "test_case.py::test_case")
+			if err != nil {
+				t.Fatalf("ExplainRule T670: %v", err)
+			}
+			found := false
+			for _, b := range exp.Bindings {
+				if b.Truth != tc.wantTruth {
+					continue
+				}
+				if tc.wantDecisive == "" || (b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("ExplainRule T670 missing binding truth=%s decisive=%q; bindings=%+v", tc.wantTruth, tc.wantDecisive, exp.Bindings)
+			}
+		})
+	}
+}
+
+func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
+	scanCases := []struct {
+		name     string
+		src      string
+		wantT621 bool
+	}{
+		{
+			name: "assigned tuple with opaque lambda element is nonempty",
+			src: `def test_case():
+    int_funcs = (int, lambda x: x.__int__())
+    for int_func in int_funcs:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "inline tuple with opaque lambda element is nonempty",
+			src: `def test_case():
+    for int_func in (int, lambda x: x.__int__()):
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "assigned list with opaque lambda element is nonempty",
+			src: `def test_case():
+    int_funcs = [int, lambda x: x.__int__()]
+    for int_func in int_funcs:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "inline list with opaque lambda element is nonempty",
+			src: `def test_case():
+    for int_func in [int, lambda x: x.__int__()]:
+        assert int_func(0) == 0
+`,
+			wantT621: false,
+		},
+		{
+			name: "assigned empty tuple fires T621",
+			src: `def test_case():
+    xs = ()
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "assigned empty list fires T621",
+			src: `def test_case():
+    xs = []
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "dynamic iterable fires T621",
+			src: `def test_case():
+    xs = load_funcs()
+    for fn in xs:
+        assert fn(0) == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "one-element tuple destructuring binds empty list and fires T621",
+			src: `def test_case():
+    (xs,) = ([],)
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "scalar assignment of one-element tuple containing empty list is nonempty",
+			src: `def test_case():
+    xs = ([],)
+    for x in xs:
+        assert x == []
+`,
+			wantT621: false,
+		},
+		{
+			name: "unparenthesized one-element tuple with trailing comma is nonempty",
+			src: `def test_case():
+    xs = [],
+    for x in xs:
+        assert x == []
+`,
+			wantT621: false,
+		},
+		{
+			name: "ordinary multi-target destructuring binds empty element and fires T621",
+			src: `def test_case():
+    a, b = ([], [1])
+    for x in a:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "ordinary multi-target destructuring binds nonempty element and clears T621",
+			src: `def test_case():
+    a, b = ([], [1])
+    for x in b:
+        assert x == 1
+`,
+			wantT621: false,
+		},
+	}
+
+	for _, tc := range scanCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{"test_iter.py": tc.src})
+			if got := hasRule(rep, "T621"); got != tc.wantT621 {
+				t.Fatalf("Scan T621 = %v, want %v (groups=%+v)", got, tc.wantT621, rep.Groups)
+			}
+		})
+	}
+
+	// Verify starred expansions do NOT assume nonempty, while concrete elements do.
+	cardCases := []struct {
+		name         string
+		src          string
+		wantPossible bool
+		wantKnown    bool
+	}{
+		{
+			name:         "assigned starred tuple alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = (*items,)\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "unparenthesized starred tuple alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = *items,\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "assigned starred list alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = [*items]\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "starred tuple with concrete element is nonempty",
+			src:          "def test_case(items):\n    xs = (*items, int)\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    true,
+		},
+		{
+			name:         "assigned tuple with opaque lambda is nonempty",
+			src:          "def test_case():\n    xs = (int, lambda x: x.__int__())\n    for x in xs:\n        assert x(0) == 0\n",
+			wantPossible: false,
+			wantKnown:    true,
+		},
+	}
+	for _, tc := range cardCases {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := &graph.Index{}
+			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
+				t.Fatal(err)
+			}
+			tests := idx.Lowerer(nil)("test_card.py")
+			if len(tests) != 1 || len(tests[0].Loops) != 1 {
+				t.Fatalf("expected 1 test with 1 loop, got %d tests", len(tests))
+			}
+			possible, known := graph.EmptyIteration(tests[0].Loops[0].Guard)
+			if possible != tc.wantPossible || known != tc.wantKnown {
+				t.Fatalf("EmptyIteration = (possible=%v, known=%v), want (possible=%v, known=%v)", possible, known, tc.wantPossible, tc.wantKnown)
+			}
+		})
+	}
+
+	// Same-bound-result control for T670: binding the output once and asserting
+	// equality clears T670, whereas checking only membership on an unshared call fires.
+	t.Run("same_bound_result_control_clears_T670", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"test_bound.py": `def test_repr():
+    rs = make_gen()
+    out = repr(rs)
+    assert "Generator" in out
+    assert out == "Generator(PCG64)"
+`,
+		})
+		if hasRule(rep, "T670") {
+			t.Fatalf("same-bound-result equality check must clear T670, got groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestT609AndT611BudgetAndUncertaintyControls(t *testing.T) {
+	const shop = `
+def price(x):
+    return x * 2
+
+def tax(x):
+    return x + 1
+`
+	t.Run("T609 positive patched subject fires", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `from unittest.mock import patch
+import shop
+
+def test_subject_patched():
+    with patch("shop.price", return_value=10):
+        assert shop.price(5) == 10
+`,
+		})
+		if !hasRule(rep, "T609") {
+			t.Fatalf("expected T609 on patched subject, got groups=%+v", rep.Groups)
+		}
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+	})
+
+	t.Run("T609 no-patch control clears without truncation", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `import shop
+
+def test_unpatched():
+    assert shop.price(5) == 10
+`,
+		})
+		if hasRule(rep, "T609") {
+			t.Fatalf("unexpected T609 without patch, got groups=%+v", rep.Groups)
+		}
+		exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T609", "test_shop.py::test_unpatched")
+		if err != nil {
+			t.Fatalf("ExplainRule T609: %v", err)
+		}
+		for _, b := range exp.Bindings {
+			if b.Truth != query.False {
+				t.Fatalf("no-patch binding truth = %s, want False", b.Truth)
+			}
+		}
+	})
+
+	t.Run("T609 unresolved target with patch preserves Unknown", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `from unittest.mock import patch
+
+def test_unresolved():
+    with patch("shop.price", return_value=10):
+        assert mystery(5) == 10
+`,
+		})
+		if hasRule(rep, "T609") {
+			t.Fatalf("unresolved target must not fire T609, got groups=%+v", rep.Groups)
+		}
+		exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T609", "test_shop.py::test_unresolved")
+		if err != nil {
+			t.Fatalf("ExplainRule T609: %v", err)
+		}
+		sawUnknown := false
+		for _, b := range exp.Bindings {
+			if b.Truth == query.Unknown {
+				sawUnknown = true
+			}
+		}
+		if !sawUnknown {
+			t.Fatalf("expected Unknown binding for unresolved target under patch; bindings=%+v", exp.Bindings)
+		}
+	})
+
+	t.Run("T609 and T611 stay within tuple budget on many unresolved operations", func(t *testing.T) {
+		var sb strings.Builder
+		sb.WriteString("import shop\ndef test_many():\n    unused = shop.tax(1)\n")
+		for i := range 120 {
+			fmt.Fprintf(&sb, "    v%d = ext_call(%d)\n", i, i)
+		}
+		for i := range 60 {
+			fmt.Fprintf(&sb, "    assert v%d == %d\n", i, i)
+		}
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py":      shop,
+			"test_many.py": sb.String(),
+		})
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("expected 0 truncations on 120-op 60-check test, got %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+		if hasRule(rep, "T609") {
+			t.Fatalf("unexpected T609 without patch on many-op test")
+		}
+	})
+
+	t.Run("T611 fires on disconnected pure total production call when checks are closed", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_disc.py": `import shop
+
+def test_unused():
+    unused = shop.tax(1)
+    got = shop.price(2)
+    assert got == 4
+`,
+		})
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+		if !hasRule(rep, "T611") {
+			t.Fatalf("expected T611 on disconnected shop.tax(1), got groups=%+v", rep.Groups)
+		}
+	})
 }
