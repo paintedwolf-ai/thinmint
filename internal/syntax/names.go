@@ -153,6 +153,7 @@ const (
 	IsBreakable  Flag = "breakable"
 	IsFalls      Flag = "falls"
 	IsOptional   Flag = "optional"
+	IsClosed     Flag = "closed"
 	IsInclusive  Flag = "inclusive"
 	IsOwnSelf    Flag = "own_self"
 	IsReexport   Flag = "reexport"

@@ -4,6 +4,7 @@ package language
 
 import (
 	"embed"
+	"fmt"
 	"path"
 	"strings"
 
@@ -47,6 +48,7 @@ const (
 	Relative    Choice = "relative"
 	Root        Choice = "root"
 	Include     Choice = "include"
+	Directory   Choice = "directory"
 	Last        Choice = "last"
 	First       Choice = "first"
 	Path        Choice = "path"
@@ -116,6 +118,10 @@ type ImportRules struct {
 	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first path members none"`
 	ImportConflict ImportConflict `doc:"import.conflict,required"`
 	ImportImplicit Implicit       `doc:"import.implicit,required"`
+
+	ImportCalls   map[string]Choice `doc:"import.calls,required" oneof:"relative root"` // functions that load a file, and how each reads its path
+	ImportAnchors Anchors           `doc:"import.anchors,required"`
+	ImportExports Exports           `doc:"import.exports,required"`
 }
 
 // NameRules say what a name or a member refers to.
@@ -125,6 +131,7 @@ type NameRules struct {
 	MemberDynamic  []string `doc:"member.dynamic,required"`
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	NamePath       NamePath `doc:"name.path,required"`
 	NameCalls      Choice   `doc:"name.calls,required" oneof:"yes no"`
 	NameCase       []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
 	NameSuffix     string   `doc:"name.suffix,required"`                             // empty when annotations have none
@@ -138,8 +145,8 @@ type ValueRules struct {
 	ValueFalsy   []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
 	ValueEq      Choice              `doc:"value.eq,required" oneof:"value identity primitive coerces"`
 	ValueCopies  []Choice            `doc:"value.copies,required" oneof:"record collection"`
-	ValueTypes   map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple null"` // what the values of a built-in type are
-	OperatorUser []string            `doc:"operator.user,required"`                                                                    // operators of the tree, and truth, text and iterate
+	ValueTypes   map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"` // what the values of a built-in type are
+	OperatorUser []string            `doc:"operator.user,required"`                                                                           // operators of the tree, and truth, text and iterate
 }
 
 // RunRules say what runs and how it ends.
@@ -150,15 +157,17 @@ type RunRules struct {
 	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
 	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
-	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match"`
+	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test"`
 	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
 	BuildNames        map[string]bool `doc:"build.names,required"`
 }
 
 // ImportPath says how an import path names a file.
 type ImportPath struct {
-	By       Choice   `doc:"by,required" oneof:"relative package root include module"`
-	Suffixes []string `doc:"suffixes"` // tried in order after the path
+	By         Choice              `doc:"by,required" oneof:"relative package declared directory root include module"`
+	Suffixes   []string            `doc:"suffixes"`   // tried in order after the path
+	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
+	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
 }
 
 // ImportConflict says what two wildcards that supply one name mean.
@@ -169,16 +178,38 @@ type ImportConflict struct {
 	Macro    Choice `doc:"macro,required" oneof:"error overloads last"`
 }
 
-// Implicit is what a file sees without writing an import.
+// Implicit is what a file sees without writing an import. An ambient name is
+// written in full, and its last part is what the file sees. One without a path
+// belongs to the only module, if there is one.
 type Implicit struct {
 	Modules []string `doc:"modules"`
 	Ambient []string `doc:"ambient"`
 }
 
-// Self names the current object and its base.
+// Anchors are the words that start a path at a fixed place.
+type Anchors struct {
+	Root   string `doc:"root"`   // the outermost module
+	Self   string `doc:"self"`   // the module around the path
+	Parent string `doc:"parent"` // the module around that one
+}
+
+// Exports says what a wildcard import supplies.
+type Exports struct {
+	List   string `doc:"list"`   // the variable that holds the names, such as __all__
+	Hidden string `doc:"hidden"` // without a list, names that start with this are left out
+}
+
+// NamePath says how a full name is written.
+type NamePath struct {
+	Separator string `doc:"separator,required"`
+	Root      string `doc:"root"` // what the full name of a declaration starts with
+}
+
+// Self names the current object, its base and its type.
 type Self struct {
 	Names          []string `doc:"names"`
 	Base           []string `doc:"base"`
+	Type           []string `doc:"type"`
 	FirstParameter bool     `doc:"first_parameter"`
 }
 
@@ -232,6 +263,9 @@ func Decode(src docload.Source) (*Surface, error) {
 	if err := docload.Into(n, s); err != nil {
 		return nil, err
 	}
+	if err := s.Rules.ImportImplicit.check(s.Rules.NamePath); err != nil {
+		return nil, n.Object["rules"].Object["import.implicit"].Errorf("%v", err)
+	}
 	types := s.Rules.FailureTypes
 	for child, parent := range types.Parents {
 		if _, ok := types.Parents[parent]; !ok && parent != types.Root {
@@ -239,6 +273,18 @@ func Decode(src docload.Source) (*Surface, error) {
 		}
 	}
 	return s, nil
+}
+
+func (i Implicit) check(path NamePath) error {
+	if path.Root != "" {
+		return nil // the name of a declaration does not hold its module
+	}
+	for _, name := range i.Ambient {
+		if len(i.Modules) != 1 && !strings.Contains(name, path.Separator) {
+			return fmt.Errorf("%s does not say which module supplies it", name)
+		}
+	}
+	return nil
 }
 
 // Surfaces returns every surface in the order of their names.
