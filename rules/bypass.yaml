@@ -648,7 +648,7 @@ rules:
   - name: py_unrelated_call_match
     surface: py
     expect: match
-    span: test_env.py:4
+    span: test_env.py:3
     files:
       test_env.py: |
         import os
