@@ -1088,7 +1088,11 @@ different constants are not if both are integers, both texts or both truth value
 of a type in the tree is read, a scalar or a text equals the same value of the same type,
 with a boxed NaN equal to itself and 0.0 unequal to -0.0, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
-An overload for primitives has its own row by type. `loose`, `identical`, `own` and
+Two numbers with the same value are unknown if their types
+differ or are not settled, since a compiler can widen one of them, and two reals that
+differ are unequal only if their types are the same. With `deep` beside `method`, the
+elements of lists and arrays are compared, also of those inside, and the members of an
+object are not. `loose`, `identical`, `own` and
 `method` exclude each other. `loose` says that the match accepts more than `value.eq`, and not how much.
 
 `each: true` says that every element of the subject must pass. With an empty subject
@@ -1117,7 +1121,11 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 A list gives alternatives, and the first one present is used.
 `applied: true` on an argument passes the arguments after it to that callable.
 So `subject: [block, {argument: 1, applied: true}]` reads both
-`with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`.
+`with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`. With `applied: known`
+the check calls the argument if it is a function and looks at what it returns, and at the
+argument itself if not, as JUnit's `assertTrue` does. A comparison, a negation or a
+literal shows that it is a value. If its type is not known, it is a value on the
+[assumption](#assumptions) "no function is passed here".
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
@@ -1128,7 +1136,7 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 | Use | Meaning |
 |---|---|
 | `value` | The subject's value is compared. This is the default. |
-| `must_fail` | It is run and must fail. An operand can limit how. |
+| `must_fail` | It is run and must fail. An operand can limit how. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
@@ -1243,7 +1251,7 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, or `difference`: a value that is empty if it held |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, or `difference`: a value that is empty if it held |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.

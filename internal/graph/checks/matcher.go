@@ -137,3 +137,35 @@ func (e *Expression) single() (Step, bool) {
 	}
 	return last, last.Row.Effect == "check"
 }
+
+// NoFunction is the reason of the assumption that a value of no known type is
+// none that the check would call.
+const NoFunction = "no function is passed here"
+
+// tests are the operators that give a truth value and never a function.
+var tests = []syntax.Operator{
+	syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
+	syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpMatches, syntax.OpNotMatches, syntax.OpNot,
+}
+
+// called reports whether the check calls a subject that can be a function or a
+// value.
+func (c *call) called(s *Step, n syntax.Node) bool {
+	from := c.origin(n)
+	switch t := c.typeOf(from); {
+	case from.Kind() == syntax.Lambda || t == "callable":
+		return true
+	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
+		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
+		return false
+	case from.Kind() == syntax.Member: // it can be the method itself
+		s.gap(n, "this can be a function that the check calls")
+		return false
+	}
+	name := ""
+	if n.Kind() == syntax.Name {
+		name = n.Name()
+	}
+	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoFunction, Name: name, At: n})
+	return false
+}
