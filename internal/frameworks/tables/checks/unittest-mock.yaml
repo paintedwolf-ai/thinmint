@@ -1,0 +1,86 @@
+# CPython 3.15, Lib/unittest/mock.py. Any member of a mock is another mock, unless it has a
+# spec. new_callable, patch.multiple and mock_open have no meaning here.
+framework: unittest-mock
+surfaces: [py]
+bind: [{import: unittest.mock}, {import: mock}]
+names:
+  Mock:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: same
+    operands: [{message: name}]
+    options:
+    - {at: {argument: return_value}, then: {sets: value, operands: [{message: name}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: wraps}, then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}, {argument: spec_set}], then: {members: fixed}}
+  MagicMock: Mock
+  NonCallableMock: Mock
+  NonCallableMagicMock: Mock
+  PropertyMock: Mock
+  AsyncMock:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: same
+    settles: value
+    operands: [{message: name}]
+    options:
+    - {at: {argument: return_value}, then: {sets: value, operands: [{message: name}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, settles: failure, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: wraps}, then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}, {argument: spec_set}], then: {members: fixed}}
+  create_autospec:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: fixed
+    operands: [{arguments: [0, spec]}]
+    options:
+    - {at: {argument: return_value}, then: {sets: value, operands: [{arguments: [0, spec]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [0, spec]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [0, spec]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [0, spec]}, {result: side_effect}]}}
+  # Without new it makes a mock, or an AsyncMock if the target is an async function.
+  patch:
+    effect: double
+    replaces: {argument: 0}
+    during: block
+    original: not_called
+    yields: unittest-patch
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [3, create]}]
+    options:
+    - {at: [{argument: 1}, {argument: new}], then: {sets: binding, operands: [{arguments: [3, create]}, {result: [1, new]}]}}
+    - {at: {argument: return_value}, then: {sets: value, operands: [{arguments: [3, create]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [3, create]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [3, create]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [3, create]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, then: {sets: original, operands: [{arguments: [3, create]}, {result: wraps}]}}
+    - {at: [{argument: 2}, {argument: spec}, {argument: 4}, {argument: spec_set}, {argument: 5}, {argument: autospec}], then: {members: fixed}}
+  patch.object:
+    effect: double
+    replaces: {object: 0, member: 1}
+    during: block
+    original: not_called
+    yields: unittest-patch
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [4, create]}]
+    options:
+    - {at: [{argument: 2}, {argument: new}], then: {sets: binding, operands: [{arguments: [4, create]}, {result: [2, new]}]}}
+    - {at: {argument: return_value}, then: {sets: value, operands: [{arguments: [4, create]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [4, create]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [4, create]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [4, create]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, then: {sets: original, operands: [{arguments: [4, create]}, {result: wraps}]}}
+    - {at: [{argument: 3}, {argument: spec}, {argument: 5}, {argument: spec_set}, {argument: 6}, {argument: autospec}], then: {members: fixed}}
+  # The entries of the dictionary are restored.
+  patch.dict: {effect: scoped_state, during: block, yields: unittest-patch, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  patch.stopall: {effect: double, ends: all}

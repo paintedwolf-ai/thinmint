@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/functions.html
+framework: python
+surfaces: [py]
+bind: [{import: builtins}]
+names:
+  # The second argument can be a tuple of types, of which one is enough.
+  isinstance: {effect: comparison, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  len: {effect: size, subject: {argument: 0}}
+  open: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}

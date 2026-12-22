@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/os.html
+framework: python
+surfaces: [py]
+bind: [{import: os}]
+names:
+  getenv: {effect: ambient, operands: [{arguments: [0, key]}, {arguments: [1, default]}]}
+  environ.get: getenv
