@@ -395,7 +395,8 @@ var Family = invariants.Family{
 	Name: "findings",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "renaming-and-formatting-preserve-findings",
+			Name:  "renaming-and-formatting-preserve-findings",
+			Claim: "Renaming and formatting preserve the findings that describe the same behavior.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
@@ -423,7 +424,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "locality-of-unrelated-tests",
+			Name:  "locality-of-unrelated-tests",
+			Claim: "Adding an unrelated test cannot change another test's findings.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
@@ -450,7 +452,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "workers-one-and-six-agree",
+			Name:  "workers-one-and-six-agree",
+			Claim: "Changing worker count cannot change findings or their ordering.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
@@ -473,7 +476,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "changed-is-subset-of-full",
+			Name:  "changed-is-subset-of-full",
+			Claim: "Changed-file findings must agree with the corresponding full scan.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
@@ -510,7 +514,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "unresolved-declaration-withholds-closed-check-findings",
+			Name:  "unresolved-declaration-withholds-closed-check-findings",
+			Claim: "An unresolved declaration prevents findings based on a complete set of checks.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
@@ -585,7 +590,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "witness-replay-validates-admitting-candidates",
+			Name:  "witness-replay-validates-admitting-candidates",
+			Claim: "Replaying a witness must identify an admitting candidate for each finding.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Scan"),
 			},
