@@ -1145,7 +1145,8 @@ not leave it.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
-`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position` and `limit`. The sources
+`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
+`limit` and `result`. The sources
 are:
 
 | Source | Example |
@@ -1314,7 +1315,8 @@ change. Every call records the binding its callee was read from.
 | `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure` |
+| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure`. The operand `result` is what is set. Several in a row are used in order, one for each call. |
+| `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
 its block. An exit can also skip the statement that starts or ends it. After a
