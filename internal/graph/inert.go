@@ -111,29 +111,31 @@ func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]even
 	return nil, false
 }
 
-// inertBlockChild handles statement-level discarded comparisons in languages
-// (such as Kotlin and Swift) whose statements appear directly under
-// function_body or statements rather than expression_statement. Restricting to
-// a test function's own body guarantees trailing expressions consumed as
-// implicit returns or predicates in lambdas, closures, or helpers are never
-// treated as inert.
+// inertBlockChild handles statement-level discarded comparisons in Kotlin and
+// Swift, where statements appear directly under function_body, block, or
+// statements rather than expression_statement. Walking up only through those
+// containers to function_declaration guarantees trailing expressions consumed
+// as implicit returns or predicates in lambdas, closures, or branch expressions
+// are never treated as inert.
 func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) ([]event, bool) {
-	if parent == nil {
+	if parent == nil || (il.b.lang != "kt" && il.b.lang != "swift") {
 		return nil, false
 	}
 	pk := kind(parent)
-	if pk != "statements" && pk != "function_body" {
+	if pk != "statements" && pk != "function_body" && pk != "block" {
 		return nil, false
 	}
-	gp := parent.Parent()
-	if gp == nil {
-		return nil, false
+	for p := parent; p != nil; p = p.Parent() {
+		switch kind(p) {
+		case "statements", "block", "function_body":
+			continue
+		case "function_declaration":
+			return il.inertStatementEvents(u, child, depth)
+		default:
+			return nil, false
+		}
 	}
-	gpk := kind(gp)
-	if gpk != "function_declaration" && gpk != "function_body" {
-		return nil, false
-	}
-	return il.inertStatementEvents(u, child, depth)
+	return nil, false
 }
 
 func hasActiveCheck(evs []event) bool {
