@@ -160,6 +160,10 @@ def test_seq_unrelated_unknown():
     other = make_other()
     opaque_verify(other)
     assert len(xs) == 2
+
+def test_seq_unresolved_producer():
+    xs = unknown_process([1, 2])
+    assert len(xs) == 2
 `
 	repo := initIdentityRepo(t, map[string]string{
 		"prod.py":     "def process(xs):\n    return xs\n",
@@ -216,15 +220,23 @@ def test_seq_unrelated_unknown():
 		t.Fatalf("test_seq_weak: expected Truth=true binding, got %+v", weakRep.Bindings)
 	}
 
-	// 2. Strong control -> does not match and has zero blocking unknowns.
+	// 2. Strong control -> selected process binding evaluates to definite False
+	// (rejected replacement, not replay Unknown) with zero blocking unknowns.
 	strongRep := checkWhyNot("test_seq_strong")
 	if hasMatch(strongRep) {
 		t.Fatalf("test_seq_strong: unexpectedly matched")
 	}
+	var sawStrongFalse bool
 	for _, b := range strongRep.Bindings {
 		if len(b.Blocking) != 0 {
 			t.Errorf("test_seq_strong: binding %s has unexpected blocking unknowns: %+v", b.SubjectID, b.Blocking)
 		}
+		if b.Label == "process([1, 2])" && b.Truth == query.False {
+			sawStrongFalse = true
+		}
+	}
+	if !sawStrongFalse {
+		t.Fatalf("test_seq_strong: expected process([1, 2]) binding to evaluate to definite False, got %+v", strongRep.Bindings)
 	}
 
 	// 3. Related unknown on xs -> Unknown abstention with unknown_reaches decisive step and opaque_verify blocking unknown.
@@ -260,6 +272,22 @@ def test_seq_unrelated_unknown():
 	}
 	if !sawCompletePassAndReplayCause {
 		t.Fatalf("test_seq_unrelated_unknown: expected require_complete=true and Decisive=accepts_sequence on process([1, 2]), got %+v", unrelRep.Bindings)
+	}
+
+	// 4b. Unresolved producer -> abstains (Unknown) when sequenceResultEstablished
+	// cannot establish a sequence result.
+	unresProdRep := checkWhyNot("test_seq_unresolved_producer")
+	if hasMatch(unresProdRep) {
+		t.Fatalf("test_seq_unresolved_producer: unexpectedly matched")
+	}
+	var sawUnresProdUnknown bool
+	for _, b := range unresProdRep.Bindings {
+		if b.Label == "unknown_process([1, 2])" && b.Truth == query.Unknown {
+			sawUnresProdUnknown = true
+		}
+	}
+	if !sawUnresProdUnknown {
+		t.Fatalf("test_seq_unresolved_producer: expected Unknown abstention on unknown_process([1, 2]), got %+v", unresProdRep.Bindings)
 	}
 
 	// 5. Real engine ExplainRule on a negated about:check rule distinguishes definite

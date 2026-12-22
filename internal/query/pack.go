@@ -22,20 +22,32 @@ type PackInfo struct {
 
 var packManifestNames = []string{"pack.yaml", "pack.yml", "pack.json"}
 
-// IsPackDir reports whether p is a directory containing a pack manifest
-// (including a symlinked manifest, so LoadPack fails closed rather than falling
-// back to directory glob loading).
-func IsPackDir(p string) bool {
-	info, err := os.Lstat(p)
-	if err != nil || !info.IsDir() {
-		return false
+// findPackManifests returns every pack manifest entry (pack.yaml, pack.yml,
+// pack.json) present in dir via Lstat in canonical order.
+func findPackManifests(dir string) ([]string, error) {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
 	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, fmt.Errorf("%s: rule pack must be a non-symlink directory", dir)
+	}
+	var found []string
 	for _, name := range packManifestNames {
-		if _, err := os.Lstat(filepath.Join(p, name)); err == nil {
-			return true
+		candidate := filepath.Join(dir, name)
+		if _, err := os.Lstat(candidate); err == nil {
+			found = append(found, candidate)
 		}
 	}
-	return false
+	return found, nil
+}
+
+// IsPackDir reports whether p is a directory containing one or more pack
+// manifests (including symlinked or conflicting manifests, so LoadPack fails
+// closed rather than falling back to directory glob loading).
+func IsPackDir(p string) bool {
+	found, err := findPackManifests(p)
+	return err == nil && len(found) > 0
 }
 
 // LoadPack loads a rule pack directory using docload.DefaultLimits.
@@ -45,33 +57,31 @@ func LoadPack(dir string) (PackInfo, []Source, error) {
 	return LoadPackWithLimits(dir, docload.DefaultLimits())
 }
 
-// LoadPackWithLimits loads a rule pack directory containing a pack.yaml
+// LoadPackWithLimits loads a rule pack directory containing a single pack.yaml
 // (or pack.yml / pack.json) manifest and only its declared rule/predicate
 // modules, enforcing docload.Limits cumulatively across the entire pack and
 // rejecting symlinks on every path component.
 func LoadPackWithLimits(dir string, lim docload.Limits) (PackInfo, []Source, error) {
-	info, err := os.Lstat(dir)
+	found, err := findPackManifests(dir)
 	if err != nil {
 		return PackInfo{}, nil, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return PackInfo{}, nil, fmt.Errorf("%s: rule pack must be a non-symlink directory", dir)
-	}
-	manifestPath := ""
-	for _, name := range packManifestNames {
-		candidate := filepath.Join(dir, name)
-		if st, err := os.Lstat(candidate); err == nil {
-			if st.Mode()&os.ModeSymlink != 0 {
-				return PackInfo{}, nil, fmt.Errorf("symlink in rule pack manifest: %s", name)
-			}
-			if st.Mode().IsRegular() {
-				manifestPath = candidate
-				break
-			}
-		}
-	}
-	if manifestPath == "" {
+	if len(found) == 0 {
 		return PackInfo{}, nil, fmt.Errorf("%s: missing pack.yaml manifest", dir)
+	}
+	if len(found) > 1 {
+		return PackInfo{}, nil, fmt.Errorf("%s: conflicting pack manifests: %s", dir, strings.Join(found, ", "))
+	}
+	manifestPath := found[0]
+	st, err := os.Lstat(manifestPath)
+	if err != nil {
+		return PackInfo{}, nil, err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return PackInfo{}, nil, fmt.Errorf("symlink in rule pack manifest: %s", filepath.Base(manifestPath))
+	}
+	if !st.Mode().IsRegular() {
+		return PackInfo{}, nil, fmt.Errorf("%s: rule pack manifest must be a regular file", manifestPath)
 	}
 	manifestSources, err := docload.LoadWithLimits(manifestPath, lim)
 	if err != nil {
@@ -133,7 +143,7 @@ func LoadPackWithLimits(dir string, lim docload.Limits) (PackInfo, []Source, err
 			return PackInfo{}, nil, item.Errorf("module path must be a relative slash-separated path inside the pack")
 		}
 		canon := path.Clean(rawRel)
-		if canon == "." || canon == ".." || strings.HasPrefix(canon, "../") || strings.Contains(rawRel, "..") {
+		if canon == "." || canon == ".." || strings.HasPrefix(canon, "../") || hasParentPathComponent(rawRel) {
 			return PackInfo{}, nil, item.Errorf("module path %q escapes pack directory", rawRel)
 		}
 		if seen[canon] {
@@ -198,4 +208,13 @@ func rejectSymlinkComponents(root, canon string) error {
 		}
 	}
 	return nil
+}
+
+func hasParentPathComponent(raw string) bool {
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if part == ".." {
+			return true
+		}
+	}
+	return false
 }

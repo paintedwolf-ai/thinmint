@@ -718,6 +718,53 @@ predicates:
 	if err == nil || !strings.Contains(err.Error(), "thinmint.vocab/v0") || !strings.Contains(err.Error(), VocabularyVersion) {
 		t.Fatalf("expected vocabulary mismatch error naming both versions, got %v", err)
 	}
+
+	// 6. Filename containing literal ".." (e.g. v1..v2.yaml) loads cleanly, while
+	// parent-directory traversal components ("../" and "nested/../") are rejected.
+	if err := os.WriteFile(filepath.Join(dir, "v1..v2.yaml"), []byte(yamlMod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dotdotManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - v1..v2.yaml\n  - nested/rules.json\n"
+	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(dotdotManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, srcs, err := LoadPack(dir); err != nil || len(srcs) != 2 {
+		t.Fatalf("expected v1..v2.yaml to load cleanly (ignoring undeclared.yaml), got err=%v len=%d", err, len(srcs))
+	}
+	for _, badRel := range []string{"../outside.yaml", "nested/../preds.yaml"} {
+		travManifest := "schema: thinmint.pack/v1\nname: acme-rules\nvocabulary: " + VocabularyVersion + "\nmodules:\n  - " + badRel + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(travManifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LoadPack(dir); err == nil || !strings.Contains(err.Error(), "escapes") {
+			t.Fatalf("expected traversal path %q to be rejected, got %v", badRel, err)
+		}
+	}
+
+	// 7. Conflicting pack manifests (pack.yaml + pack.json) must fail closed
+	// naming both paths, while an ordinary bundle directory without a manifest
+	// has IsPackDir == false.
+	if err := os.WriteFile(filepath.Join(dir, "pack.yaml"), []byte(dotdotManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	jsonManifest := `{"schema":"thinmint.pack/v1","name":"acme-rules","vocabulary":"` + VocabularyVersion + `","modules":["preds.yaml"]}`
+	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(jsonManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !IsPackDir(dir) {
+		t.Fatal("expected IsPackDir to be true when conflicting manifests exist")
+	}
+	_, _, err = LoadPack(dir)
+	if err == nil || !strings.Contains(err.Error(), "pack.yaml") || !strings.Contains(err.Error(), "pack.json") {
+		t.Fatalf("expected conflicting manifests error naming both pack.yaml and pack.json, got %v", err)
+	}
+	plainDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(plainDir, "preds.yaml"), []byte(yamlMod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if IsPackDir(plainDir) {
+		t.Fatal("expected ordinary bundle dir without manifest to have IsPackDir == false")
+	}
 }
 
 func TestCompletenessGuardIgnoresAuthorPredicatesAndValidatesRegistry(t *testing.T) {
