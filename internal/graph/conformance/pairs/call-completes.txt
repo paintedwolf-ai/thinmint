@@ -1,0 +1,156 @@
+obligation: "A handler is entered only if a call in its block can throw."
+pairs:
+- surface: js
+  rule: T409
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+- surface: kt
+  rule: T409
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [clear, unknown]
+-- js/positive/a.test.js --
+import { compute } from './prod';
+import { risky, noop, field } from './prod';
+test('a', async () => {
+  try {
+    risky();
+    return;
+  } catch (e) {
+    const x = 1;
+  }
+  expect(compute(1)).toBe(2);
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+export function risky() {
+  throw new Error('x');
+}
+export function noop() {}
+export function field(o) {
+  return o.a.b;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+import { risky, noop, field } from './prod';
+test('a', async () => {
+  try {
+    noop();
+    return;
+  } catch (e) {
+    const x = 1;
+  }
+  expect(compute(1)).toBe(2);
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+export function risky() {
+  throw new Error('x');
+}
+export function noop() {}
+export function field(o) {
+  return o.a.b;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { risky, noop, field } from './prod';
+import { missing } from 'vendorlib';
+test('a', async () => {
+  try {
+    missing();
+    return;
+  } catch (e) {
+    const x = 1;
+  }
+  expect(compute(1)).toBe(2);
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+export function risky() {
+  throw new Error('x');
+}
+export function noop() {}
+export function field(o) {
+  return o.a.b;
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+package p
+object Prod {
+  fun compute(x: Int): Int { return x + 1 }
+  fun risky() { throw RuntimeException("x") }
+  fun noop() {}
+}
+-- kt/positive/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  @Test fun a() {
+    try {
+      Prod.risky()
+      return
+    } catch (e: Throwable) {
+      val x = 1
+    }
+    assertEquals(2, Prod.compute(1))
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+package p
+object Prod {
+  fun compute(x: Int): Int { return x + 1 }
+  fun risky() { throw RuntimeException("x") }
+  fun noop() {}
+}
+-- kt/control/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  @Test fun a() {
+    try {
+      Prod.noop()
+      return
+    } catch (e: Throwable) {
+      val x = 1
+    }
+    assertEquals(2, Prod.compute(1))
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+package p
+object Prod {
+  fun compute(x: Int): Int { return x + 1 }
+  fun risky() { throw RuntimeException("x") }
+  fun noop() {}
+}
+-- kt/unknown/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import vendorlib.missing
+class ATest {
+  @Test fun a() {
+    try {
+      missing()
+      return
+    } catch (e: Throwable) {
+      val x = 1
+    }
+    assertEquals(2, Prod.compute(1))
+  }
+}
