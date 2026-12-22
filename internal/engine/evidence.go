@@ -436,11 +436,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				label := labelFirst + "; " + labelSecond
 				assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
 				if hasRootFailure {
-					if len(first.FailureExits) > 0 && len(second.FailureExits) > 0 {
-						assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
-					} else {
-						assumption = "Totality is unproved for at least one competing operation in this broad expected-failure scope."
-					}
+					assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
 			}

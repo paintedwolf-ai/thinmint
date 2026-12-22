@@ -20,7 +20,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Exit`  region Region
 - `Family`  cases []Case, pairs []CasePair
 - `FlowEdge`  from Value, to Value
-- `Loop`  checks []Check, element Value
+- `Loop`  checks []Check, element Value, sources []Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
