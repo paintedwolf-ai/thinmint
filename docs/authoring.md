@@ -48,7 +48,7 @@ modules:
 
 Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only listed modules are read. Each is a regular file inside the pack, named by one clean relative path. Links, a second manifest and a predicate that redefines a bundled one are errors. The JSON report records the pack's name, vocabulary, digest and modules. A pack inside the scanned checkout is never loaded. Framework tables are separate and need `--frameworks-file`.
 
-`vocabulary` is the contract between a pack and this program: the scopes, types, facts and witnesses in the [reference](operators.md), the expression operators above and the bundled predicates. Removing one or changing what it means takes a new version, and a pack for another version is rejected. Adding one does not.
+`vocabulary` is the contract between a pack and this program: the scopes, types, facts and witnesses in the [reference](operators.md), the expression operators above and the bundled predicates. A pack for another version is rejected. Until the first tagged release, the vocabulary can change without a new version. After that, removing an entry or changing what it means takes a new version. Adding one does not.
 
 ### Combining counterevidence
 
