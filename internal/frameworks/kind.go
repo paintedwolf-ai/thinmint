@@ -26,6 +26,8 @@ const (
 	Excludes    Kind = "excludes"
 	HasKey      Kind = "has_key"
 	LacksKey    Kind = "lacks_key"
+	OneOf       Kind = "one_of"
+	NoneOf      Kind = "none_of"
 	Subset      Kind = "subset"
 	Superset    Kind = "superset"
 	Prefix      Kind = "prefix"
@@ -44,7 +46,7 @@ const (
 // opposites pairs the kinds that negation exchanges. The others have none.
 var opposites = [][2]Kind{
 	{Equal, NotEqual}, {Identity, Nonidentity}, {Truthy, Falsy}, {Absent, Present}, {Empty, Nonempty},
-	{Lt, Ge}, {Le, Gt}, {Within, Outside}, {Contains, Excludes}, {HasKey, LacksKey},
+	{Lt, Ge}, {Le, Gt}, {Within, Outside}, {Contains, Excludes}, {HasKey, LacksKey}, {OneOf, NoneOf},
 }
 
 var unpaired = []Kind{Subset, Superset, Prefix, Suffix, Pattern, Type, Variant, Predicate, Throws, EndsProcess, Interaction, Snapshot, Unmodeled}
