@@ -181,6 +181,10 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
+		if o.Role == frameworks.AsCount && o.Group != "" {
+			c.count(s, o, f)
+			return
+		}
 		if o.Role == frameworks.AsMatcher {
 			c.matcher(s, o, f, at.From == "rest")
 			return
