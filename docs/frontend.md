@@ -523,7 +523,7 @@ kinds:
 | `transparent: none` | Trivia. It has no meaning and no children to keep. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
-| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
+| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
 
 ### Selectors
 
@@ -542,6 +542,8 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `is: kind` | a new common node made from the same grammar node |
 | `every: s` with `is: kind` or `cases` | one new common node for each thing `s` finds. Inside it, `item: true` is that thing. |
 | `fold: s` with `is: member` | one member of a member for a flat list. A single item stays as it is. |
+| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. C++ builds `int (*f)(int)` this way. |
+| `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
 | `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, is a pattern that takes anything. |
 
