@@ -50,9 +50,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if target == nil || target.EndByte()-target.StartByte() > 128 {
 					return "", nil, false
 				}
-				fn := s.text(target)
 				_, _, isBoundTest := (webBindingIndex{s}).callRoleAndMods(n, "test", "test_skip")
-				if !isBoundTest && !jsTest.MatchString(fn) && (webBindingIndex{s}).role(target, 0) != "tape" {
+				if !isBoundTest && (webBindingIndex{s}).role(target, 0) != "tape" {
 					return "", nil, false
 				}
 				a := field(n, "arguments")

@@ -423,7 +423,7 @@ func (wb webBindingIndex) callRoleAndMods(call *node, baseRole, skipRole string)
 		}
 		mod := s.text(prop)
 		switch mod {
-		case "skip", "todo", "fixme", "only", "concurrent", "sequential", "shuffle", "fails":
+		case "skip", "todo", "fixme", "only", "concurrent", "sequential", "serial", "shuffle", "fails":
 			mods = append(mods, mod)
 		default:
 			return "", nil, false

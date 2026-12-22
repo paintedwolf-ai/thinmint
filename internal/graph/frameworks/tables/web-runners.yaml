@@ -145,6 +145,9 @@ bind:
     export: suite
     role: suite
   - import: "node:test"
+    export: default
+    role: test
+  - import: "node:test"
     export: test
     role: test
   - import: "node:test"

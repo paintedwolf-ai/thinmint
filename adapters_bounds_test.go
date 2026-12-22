@@ -1336,6 +1336,9 @@ class RealUnitSuite(unittest.TestCase):
         self.assertEqual(1, 1)
 `
 		report := scanSnippet(t, "test_classes.py", src)
+		if report.Run.Tests != 2 {
+			t.Errorf("expected exactly 2 collected Python tests (test_own_method and test_real_case), got %d", report.Run.Tests)
+		}
 		if hasAdapterRule(report, "test_helper_method", "T405") {
 			t.Errorf("unrelated class deriving from ordinary base must NOT be collected as a test class: %+v", report.Groups)
 		}
@@ -1367,6 +1370,9 @@ myTest('active aliased test', () => {
 });
 `
 		report := scanSnippet(t, "alias_skip.test.ts", src)
+		if report.Run.Tests != 3 || report.Run.Skipped != 2 {
+			t.Errorf("expected 3 discovered tests with 2 skipped, got tests=%d skipped=%d", report.Run.Tests, report.Run.Skipped)
+		}
 		if hasAdapterRule(report, "aliased skip", "T405") {
 			t.Errorf("imported alias myTest.skip must be marked skipped: %+v", report.Groups)
 		}
@@ -1375,6 +1381,24 @@ myTest('active aliased test', () => {
 		}
 		if !hasAdapterRule(report, "active aliased test", "T405") {
 			t.Errorf("active imported alias myTest must still be analyzed: %+v", report.Groups)
+		}
+	})
+
+	t.Run("web_shadowed_and_unrelated_test_not_collected", func(t *testing.T) {
+		src := `const test = (name: string, fn: () => void) => fn();
+const obj = { test: (name: string, fn: () => void) => fn() };
+
+test('shadowed local test', () => {
+  expect(1).toBe(1);
+});
+
+obj.test('unrelated object test', () => {
+  expect(1).toBe(1);
+});
+`
+		report := scanSnippet(t, "shadow_unrelated.test.ts", src)
+		if report.Run.Tests != 0 {
+			t.Errorf("shadowed local test and unrelated obj.test must NOT be collected, got tests=%d", report.Run.Tests)
 		}
 	})
 }
