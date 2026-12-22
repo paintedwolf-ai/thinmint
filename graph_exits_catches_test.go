@@ -749,4 +749,96 @@ def test_shadowed():
 			t.Fatalf("shadowed local ValueError in expected_failure must preserve Unknown path, paths=%+v", shadowedEF.Paths)
 		}
 	})
+
+	t.Run("417 distinct call-failure prefixes with and without intermediate check plus path-budget bound", func(t *testing.T) {
+		hasOpName := func(ops []*graph.Operation, name string) bool {
+			for _, op := range ops {
+				if op != nil && op.Name == name {
+					return true
+				}
+			}
+			return false
+		}
+
+		// Without check between first() and guarded second(): both prefixes must be distinct.
+		noMid := lowerSingleForExits(t, "distinct_no_mid.test.js", `test('distinct prefixes', () => {
+  try {
+    first();
+    if (flag) {
+      second();
+    }
+    expect(after()).toBe(1);
+  } catch (e) {
+    expect(inHandler()).toBe(2);
+  }
+});
+`)
+		if len(noMid.Checks) != 2 {
+			t.Fatalf("expected 2 checks, got %d", len(noMid.Checks))
+		}
+		afterC, handlerC := noMid.Checks[0], noMid.Checks[1]
+		sawFirstOnly, sawSecondWithGuard := false, false
+		for _, p := range noMid.Paths {
+			if !slices.Contains(p.Checks, handlerC) || slices.Contains(p.Checks, afterC) {
+				continue
+			}
+			if hasOpName(p.Operations, "first") && !hasOpName(p.Operations, "second") && p.Guard == nil {
+				sawFirstOnly = true
+			}
+			if hasOpName(p.Operations, "first") && hasOpName(p.Operations, "second") && p.Guard != nil && p.TookThen {
+				sawSecondWithGuard = true
+			}
+		}
+		if !sawFirstOnly || !sawSecondWithGuard {
+			t.Fatalf("expected both distinct prefixes (firstOnly=%v, secondWithGuard=%v)", sawFirstOnly, sawSecondWithGuard)
+		}
+
+		// With check between first() and guarded second(): first prefix excludes between(), second includes it.
+		withMid := lowerSingleForExits(t, "distinct_with_mid.test.js", `test('distinct prefixes with mid check', () => {
+  try {
+    first();
+    expect(between()).toBe(1);
+    if (flag) {
+      second();
+    }
+  } catch (e) {
+    expect(inHandler()).toBe(2);
+  }
+});
+`)
+		if len(withMid.Checks) != 2 {
+			t.Fatalf("expected 2 checks, got %d", len(withMid.Checks))
+		}
+		betweenC, h2C := withMid.Checks[0], withMid.Checks[1]
+		sawFirstWithoutBetween, sawSecondWithBetween := false, false
+		for _, p := range withMid.Paths {
+			if !slices.Contains(p.Checks, h2C) {
+				continue
+			}
+			if hasOpName(p.Operations, "first") && !hasOpName(p.Operations, "second") && !slices.Contains(p.Checks, betweenC) {
+				sawFirstWithoutBetween = true
+			}
+			if hasOpName(p.Operations, "first") && hasOpName(p.Operations, "second") && slices.Contains(p.Checks, betweenC) && p.Guard != nil && p.TookThen {
+				sawSecondWithBetween = true
+			}
+		}
+		if !sawFirstWithoutBetween || !sawSecondWithBetween {
+			t.Fatalf("expected distinct prefixes around between check (firstWithout=%v, secondWith=%v)", sawFirstWithoutBetween, sawSecondWithBetween)
+		}
+
+		// Bound case: exhausting walker path slots inside try reports conservative path budget uncertainty.
+		bounded := lowerSingleForExits(t, "bounded_try.test.js", `test('bounded try', () => {
+  try { a1(); a2(); } catch (e) {}
+  try { b1(); b2(); } catch (e) {}
+  try { c1(); c2(); } catch (e) {}
+  try { d1(); d2(); } catch (e) {}
+  try { e1(); e2(); } catch (e) {}
+  try { f1(); f2(); } catch (e) {}
+  expect(done()).toBe(1);
+});
+`)
+		if !bounded.Incomplete() || !slices.Contains(bounded.Reasons, "path budget") {
+			t.Fatalf("expected path budget uncertainty when try call_throw branches exceed slots, incomplete=%v reasons=%v", bounded.Incomplete(), bounded.Reasons)
+		}
+	})
 }
