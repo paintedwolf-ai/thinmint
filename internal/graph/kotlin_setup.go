@@ -339,7 +339,7 @@ func (b *builder) kotlinIndexKotestBlock(specs *kotlinSpecIndex, info *kotlinCla
 					specs.byCallID[stmt.Id()] = &kotlinSpecTest{
 						name:    prefix + "/" + title,
 						body:    lambda,
-						skipped: skipped,
+						skipped: skipped || strings.HasPrefix(title, "!"),
 						cls:     info,
 						vars:    copyBoolMap(curVars),
 						before:  slices.Clone(curBefore),
@@ -353,7 +353,7 @@ func (b *builder) kotlinIndexKotestBlock(specs *kotlinSpecIndex, info *kotlinCla
 				if method == "config" {
 					title := trim(b.text(callee.NamedChild(0)))
 					if title != "" {
-						cfgSkip := skipped
+						cfgSkip := skipped || strings.HasPrefix(title, "!")
 						for _, arg := range args {
 							if kind(arg) == "value_argument" && arg.NamedChildCount() == 2 &&
 								b.text(arg.NamedChild(0)) == "enabled" && b.text(arg.NamedChild(1)) == "false" {
@@ -410,7 +410,7 @@ func (b *builder) kotlinIndexKotestBlock(specs *kotlinSpecIndex, info *kotlinCla
 					specs.byCallID[stmt.Id()] = &kotlinSpecTest{
 						name:    fullName,
 						body:    lambda,
-						skipped: skipped,
+						skipped: skipped || strings.HasPrefix(title, "!"),
 						cls:     info,
 						vars:    copyBoolMap(curVars),
 						before:  slices.Clone(curBefore),
@@ -418,7 +418,7 @@ func (b *builder) kotlinIndexKotestBlock(specs *kotlinSpecIndex, info *kotlinCla
 					}
 				}
 			case "suite":
-				b.kotlinIndexKotestBlock(specs, info, lambda, fullName, skipped, curVars, curBefore, curAfter)
+				b.kotlinIndexKotestBlock(specs, info, lambda, fullName, skipped || strings.HasPrefix(title, "!"), curVars, curBefore, curAfter)
 			case "skip":
 				switch fnName {
 				case "xtest", "xit":

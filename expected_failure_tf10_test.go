@@ -353,12 +353,12 @@ func TestRubyPHPInteractionProjectionAndChainOrder(t *testing.T) {
 	t.Run("ruby non-interaction chain preserves argument order", func(t *testing.T) {
 		src := "RSpec.describe 'chain' do\n  it 'order' do\n    expect(val).to be_within(0.1).of(1.0)\n  end\nend\n"
 		test := lowerSingleTest(t, "chain_spec.rb", src)
-		if len(test.Checks) != 1 || len(test.Checks[0].Operands) < 2 {
-			t.Fatalf("expected 1 check with operands, got %+v", test.Checks)
+		if len(test.Checks) != 1 || len(test.Checks[0].Operands) < 3 {
+			t.Fatalf("expected 1 allclose check with 3 operands, got %+v", test.Checks)
 		}
-		// be_within takes actual=0, expected=1 (root arg 0.1 first, then chained .of(1.0)).
-		if got := test.Checks[0].Operands[1].Raw; got != "0.1" {
-			t.Fatalf("expected non-interaction chain to preserve root arg 0.1 before .of(1.0), got %q", got)
+		// be_within(0.1).of(1.0) lowers to allclose(actual=val, expected=1.0, tolerance=0.1).
+		if test.Checks[0].Kind != "allclose" || test.Checks[0].Operands[1].Raw != "1.0" || test.Checks[0].Operands[2].Raw != "0.1" {
+			t.Fatalf("expected be_within(0.1).of(1.0) -> allclose(val, 1.0, 0.1), got kind=%q operands=%+v", test.Checks[0].Kind, test.Checks[0].Operands)
 		}
 	})
 }
