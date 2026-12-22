@@ -44,6 +44,7 @@ type Run struct {
 	Base                   string         `json:"base,omitempty"`
 	Request                *Request       `json:"request"`
 	UnanalyzedPaths        []Unanalyzed   `json:"unanalyzed_paths"`
+	WithoutTests           []string       `json:"-"` // named paths known to hold no tests
 	Catalog                string         `json:"catalog_digest"`
 	Pack                   *query.Pack    `json:"pack,omitempty"`
 	Frameworks             string         `json:"frameworks_digest"`

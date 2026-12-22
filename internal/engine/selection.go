@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -20,7 +21,7 @@ type Request struct {
 	Direct   bool     `json:"direct"`
 }
 
-// Unanalyzed is a named path from which no test file could be analyzed.
+// Unanalyzed is a named path that may hold tests, none of which were read.
 type Unanalyzed struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
@@ -36,8 +37,9 @@ func sortedSet(items []string) []string {
 
 func (s *snapshot) recordSelection(run *Run, o Options) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
-	run.UnanalyzedPaths = append([]Unanalyzed{}, s.unanalyzed...)
-	for _, u := range s.unanalyzed {
+	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
+	run.WithoutTests = s.named.empty
+	for _, u := range s.named.unanalyzed {
 		run.Warnings = append(run.Warnings, u.String())
 	}
 }
@@ -47,17 +49,22 @@ func (s *snapshot) recordSelection(run *Run, o Options) {
 type selection struct {
 	names    []string
 	coverage map[string]*coverage
-	// opaque holds nonregular index entries such as links and submodules.
-	opaque map[string]string
+	// modes holds the index mode of named files and of nonregular entries.
+	modes map[string]string
+	// unanalyzed names may hold tests that were not read. Empty names are
+	// known to hold none.
+	unanalyzed []Unanalyzed
+	empty      []string
 }
 
 type coverage struct {
-	tracked, tests, read int
-	failure              string
+	tracked, tests int
+	read           []string
+	failure        string
 }
 
 func newSelection(names []string) *selection {
-	s := &selection{coverage: map[string]*coverage{}, opaque: map[string]string{}}
+	s := &selection{coverage: map[string]*coverage{}, modes: map[string]string{}}
 	for _, name := range names {
 		name = path.Clean(name)
 		if s.coverage[name] == nil {
@@ -83,8 +90,8 @@ func (s *selection) covering(file string, visit func(*coverage)) bool {
 }
 
 func (s *selection) track(file, mode string) {
-	if !strings.HasPrefix(mode, "100") {
-		s.opaque[file] = mode
+	if s.coverage[file] != nil || !strings.HasPrefix(mode, "100") {
+		s.modes[file] = mode
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
 }
@@ -98,7 +105,7 @@ func (s *selection) read(file, warning string) {
 	s.covering(file, func(c *coverage) {
 		c.tests++
 		if warning == "" {
-			c.read++
+			c.read = append(c.read, file)
 		} else if c.failure == "" {
 			c.failure = warning
 		}
@@ -118,61 +125,81 @@ func (s *selection) missing(root checkout) error {
 	return nil
 }
 
-func (s *selection) unanalyzed(root checkout) ([]Unanalyzed, error) {
-	var out []Unanalyzed
+// settle classifies every name. A readable test file is analyzed unless
+// parsed reports that syntax errors reach all of its tests.
+func (s *selection) settle(root checkout, parsed func(string) bool) error {
 	for _, name := range s.names {
+		c := s.coverage[name]
+		if slices.ContainsFunc(c.read, parsed) {
+			continue
+		}
 		reason, err := s.reason(root, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if reason != "" {
-			out = append(out, Unanalyzed{Path: name, Reason: reason})
+		if reason == "" {
+			s.empty = append(s.empty, name)
+		} else {
+			s.unanalyzed = append(s.unanalyzed, Unanalyzed{Path: name, Reason: reason})
 		}
 	}
-	return out, nil
+	return nil
 }
 
-// reason explains why a name produced no analysis. It is empty when a test
-// file was read and for a tracked directory that contains no test files.
+// reason explains why tests under a name may have been missed. It is empty
+// for a file that is not a test file and for a tracked directory without any.
 func (s *selection) reason(root checkout, name string) (string, error) {
 	c := s.coverage[name]
-	if c.read > 0 {
+	if s.otherFile(root, name) {
 		return "", nil
 	}
 	if excluded(name) {
 		return "in an excluded directory", nil
 	}
-	if isSymlink(root.file(name)) {
+	info, statErr := os.Lstat(root.file(name))
+	if statErr == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "symbolic link", nil
 	}
 	for p := name; p != "."; p = path.Dir(p) {
-		if s.opaque[p] == "160000" {
+		if s.modes[p] == "160000" {
 			return "in a submodule", nil
 		}
 	}
-	info, statErr := os.Lstat(root.file(name))
 	directory := statErr == nil && info.IsDir()
 	switch {
 	case c.tracked == 0 && directory:
 		return "no file in it is tracked by Git", nil
 	case c.tracked == 0:
 		return "not tracked by Git", nil
-	case c.tests > 0 && directory:
-		return fmt.Sprintf("none of its %d test files could be read", c.tests), nil
 	case statErr != nil:
 		return "missing from the work tree", nil
+	case len(c.read) > 0:
+		return "syntax errors reach every test", nil
+	case c.tests > 0 && directory:
+		return fmt.Sprintf("none of its %d test files could be read", c.tests), nil
 	case c.tests > 0:
 		return strings.TrimPrefix(c.failure, name+": "), nil
-	case !directory && graph.Language(name) == "":
-		return "unsupported file type", nil
-	case !directory:
-		return "not recognized as a test file", nil
 	}
 	untracked, err := untrackedTests(name)
 	if err != nil || untracked == 0 {
 		return "", err
 	}
 	return fmt.Sprintf("its only test files (%d) are not tracked by Git", untracked), nil
+}
+
+// otherFile reports a file whose name, and whose target's name if it is a
+// link, is not that of a test file. Its state cannot hide a test.
+func (s *selection) otherFile(root checkout, name string) bool {
+	if graph.TestFile(name) {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(root.file(name))
+	if err != nil {
+		_, linkErr := os.Lstat(root.file(name))
+		return linkErr != nil && strings.HasPrefix(s.modes[name], "100")
+	}
+	info, err := os.Stat(target)
+	return err == nil && info.Mode().IsRegular() && !graph.TestFile(filepath.ToSlash(target))
 }
 
 // untrackedTests counts test files under a directory that Git neither tracks

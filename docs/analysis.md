@@ -39,14 +39,13 @@ Path arguments name literal files and directories and resolve from the working d
 
 Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded.
 
-Each named path is analyzed or listed in `run.unanalyzed_paths` and on stderr with its reason:
+Each named path has one of three outcomes:
 
-- it is untracked, excluded, a symbolic link or in a submodule
-- it is a file of an unsupported type or one that is not recognized as a test file
-- it is missing from the work tree or too large to read, or a directory where this holds for every test file
-- it is a directory whose only test files are untracked
+- **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
+- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/graph/parser.go), so tests in a file with another name are not found.
+- **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
 
-A tracked directory without test files is a complete, empty analysis. A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
+A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
 
 ### Selected declarations
 

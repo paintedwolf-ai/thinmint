@@ -10,13 +10,25 @@ the repository.
 
 | Exit code | Meaning |
 |---|---|
-| `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). A named directory without test files counts as clean. |
+| `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). |
 | `1` | `--gate` was requested and at least one unacknowledged `cannot_fail` finding from a rule declaring `gate: true` is present (under `--changed BASE`, only findings whose stable identity was absent at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths), even if other paths were clean. |
 
 A proven gate failure takes precedence over an unanalyzed path, so a run with both
-exits `1` and lists both. Name directories or test files. Production files and
-untracked files yield no analysis and make the gate incomplete.
+exits `1` and lists both.
+
+With `--gate`, each named path counts as follows. A hook can therefore pass every
+changed file.
+
+| Path | Example | Effect |
+|---|---|---|
+| analyzed | a tracked test file or a directory containing one | findings decide between `0` and `1` |
+| nothing to analyze | `README.md`, a production source file, a directory without tests | none |
+| not analyzed | an untracked or linked test file, an excluded or untracked directory, an unreadable or unparsable test file | `2` |
+
+Without `--gate` a path that was not analyzed is a warning and the scan exits `0`.
+A path that does not exist exits `2` in both modes, so leave deleted files out of
+the list.
 
 There is no threshold, count, or percentage flag. Gating is defined strictly by
 rule metadata (`gate: true`), claim class (`cannot_fail`), acknowledgement

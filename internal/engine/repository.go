@@ -35,8 +35,7 @@ type snapshot struct {
 	support  int
 	// parsed tracks which paths have been indexed when demand-loading.
 	parsed map[string]bool
-	// unanalyzed holds named paths that produced no analysis.
-	unanalyzed []Unanalyzed
+	named  *selection
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -165,6 +164,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		return nil, err
 	}
 	named := newSelection(paths)
+	s.named = named
 	type file struct {
 		path, oid     string
 		size          int
@@ -335,9 +335,6 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		}
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
-	if s.unanalyzed, err = named.unanalyzed(root); err != nil {
-		return nil, err
-	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
 	s.index = index
 	if demand != nil && len(demand) > 0 {
@@ -479,11 +476,15 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 
 func (s *snapshot) finish() error {
 	s.lower = s.index.Lowerer(s.tracked)
-	for path, affected := range s.index.ParseLoss() {
+	loss := s.index.ParseLoss()
+	for path, affected := range loss {
 		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))
 	}
 	slices.Sort(s.warnings)
-	return nil
+	return s.named.settle(s.root, func(file string) bool {
+		_, lossy := loss[file]
+		return !lossy || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.ParseLoss() })
+	})
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.

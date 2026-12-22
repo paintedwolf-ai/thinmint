@@ -351,6 +351,9 @@ func run(args []string) error {
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
 	}
+	if len(r.Run.WithoutTests) > 0 {
+		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
+	}
 	enc := json.NewEncoder(os.Stdout)
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), engine.FormatAckSummary(r.Run.Acknowledged), len(r.Groups))

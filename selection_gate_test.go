@@ -87,23 +87,28 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"vendor/test_v.py":         weakTest,
 		"notes/readme.md":          "notes\n",
 		"gone/test_gone.py":        strongTest,
+		"gone/calc.py":             "x = 1\n",
+		"vendor/readme.md":         "notes\n",
 		"huge/test_huge.py":        strings.Repeat("# padding\n", 450_000),
 		"mixed/calc.py":            "def add(a, b):\n    return a + b\n",
+		"broken/test_broken.py":    "def test_a():\n    assert ((True\n",
+		"partial/test_partial.py":  strongTest + "\ndef test_broken():\n    assert ((True\n",
 	})
 	writeGateFiles(t, repo, map[string]string{
 		"untracked_test.py":   weakTest,
 		"loose/test_loose.py": weakTest,
 		"mixed/test_new.py":   weakTest,
+		"loose/helper.py":     "x = 1\n",
 	})
 	if err := os.RemoveAll(filepath.Join(repo, "gone")); err != nil {
 		t.Fatal(err)
 	}
-	for link, target := range map[string]string{"test_link.py": "test_good.py", "linked": "weak"} {
+	for link, target := range map[string]string{"test_link.py": "test_good.py", "linked": "weak", "NOTES.md": "notes/readme.md", "plain.py": "test_good.py"} {
 		if err := os.Symlink(target, filepath.Join(repo, link)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	runGit(t, repo, "add", "test_link.py")
+	runGit(t, repo, "add", "test_link.py", "NOTES.md")
 
 	for _, tc := range []struct {
 		name   string
@@ -127,8 +132,19 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"deleted directory", []string{"gone"}, 2, "missing from the work tree"},
 		{"oversized file", []string{"huge/test_huge.py"}, 2, "larger than 4 MiB"},
 		{"unreadable directory", []string{"huge"}, 2, "none of its 1 test files"},
-		{"production file", []string{"calc.py"}, 2, "not recognized as a test file"},
-		{"unsupported file", []string{"notes/readme.md"}, 2, "unsupported file type"},
+		{"production file", []string{"calc.py"}, 0, ""},
+		{"document", []string{"notes/readme.md"}, 0, ""},
+		{"untracked production file", []string{"loose/helper.py"}, 0, ""},
+		{"excluded document", []string{"vendor/readme.md"}, 0, ""},
+		{"deleted production file", []string{"gone/calc.py"}, 0, ""},
+		{"link to a document", []string{"NOTES.md"}, 0, ""},
+		{"plain link to a test file", []string{"plain.py"}, 2, "symbolic link"},
+		{"broken file", []string{"broken/test_broken.py"}, 2, "syntax errors reach every test"},
+		{"directory with only broken tests", []string{"broken"}, 2, "syntax errors reach every test"},
+		{"one broken test beside a sound one", []string{"partial/test_partial.py"}, 0, ""},
+		{"changed files of every kind", []string{"calc.py", "notes/readme.md", "quiet", "test_good.py"}, 0, ""},
+		{"document beside a finding", []string{"notes/readme.md", "weak/test_weak.py"}, 1, ""},
+		{"document beside a bad path", []string{"notes/readme.md", "vendor"}, 2, "excluded directory"},
 		{"good path beside a bad one", []string{"test_good.py", "untracked_test.py"}, 2, "not tracked by Git"},
 		{"bad path beside a good one", []string{"vendor", "test_good.py"}, 2, "excluded directory"},
 		{"finding beside a bad path", []string{"weak", "untracked_test.py"}, 1, "not tracked by Git"},
@@ -151,13 +167,22 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		})
 	}
 
+	// Paths known to hold no tests are mentioned but are not warnings.
+	_, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", "calc.py", "test_good.py", "quiet")
+	if !strings.Contains(stderr, "nothing to analyze: calc.py, quiet\n") {
+		t.Errorf("paths without tests are not named:\n%s", stderr)
+	}
+	if warnings := strings.Join(decodeGateReport(t, out).Run.Warnings, "\n"); strings.Contains(warnings, "calc.py") || strings.Contains(warnings, "quiet") {
+		t.Errorf("paths without tests must not warn: %s", warnings)
+	}
+
 	for _, args := range [][]string{{"absent_test.py"}, {"test_good.py", "absent_test.py"}, {t.TempDir()}, {""}} {
 		if code, out, stderr := runBinary(t, bin, repo, append([]string{"scan"}, args...)...); code != 2 || out != "" {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out, stderr)
 		}
 	}
 
-	_, out, _ := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "markdown", "vendor")
+	_, out, _ = runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "markdown", "vendor")
 	if !strings.Contains(out, "Gate: **incomplete**") || strings.Contains(out, "**passed**") {
 		t.Errorf("markdown must not report a passed gate:\n%s", out)
 	}
