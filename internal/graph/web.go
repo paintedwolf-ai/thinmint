@@ -127,7 +127,11 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 		if len(matcherArgs) == 0 {
 			status = rootFailureTrue
 		} else if len(matcherArgs) == 1 {
-			status = (webExpectedFailure{s.source}).webRootFailureArg(entry, matcherArgs[0])
+			wef := webExpectedFailure{s.source}
+			status = wef.webRootFailureArg(entry, matcherArgs[0])
+			if status == rootFailureFalse {
+				check.expectedFailureTypes = wef.webExpectedFailureTypes(matcherArgs[0])
+			}
 		}
 		if status == rootFailureUnknown && check.variant == "" {
 			check.variant = "unknown_failure"

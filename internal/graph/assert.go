@@ -168,7 +168,7 @@ func (cr checkRecorder) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, Operands: ops}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, ExpectedFailureTypes: slices.Clone(e.expectedFailureTypes), Operands: ops}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}

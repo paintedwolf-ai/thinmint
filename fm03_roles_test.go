@@ -1173,3 +1173,149 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 		}
 	})
 }
+
+func TestTypedFailureCompatibilityControls(t *testing.T) {
+	const helpers = `
+def parse_cfg(x):
+    raise ValueError("bad config")
+
+def work(cfg):
+    raise ValueError("bad work")
+
+def lookup_only_key(x):
+    raise KeyError("missing")
+
+def lookup_with_opaque(x):
+    side_effect()
+    raise KeyError("missing")
+`
+	cases := []struct {
+		name      string
+		src       string
+		wantT627  bool
+		wantT626  bool
+		wantTruth query.Truth
+		wantLabel string
+	}{
+		{
+			name: "two known compatible ValueError exits fire T627 with both sites",
+			src: `import pytest
+from helpers import parse_cfg, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+			wantT627:  true,
+			wantT626:  false,
+			wantTruth: query.True,
+			wantLabel: "parse_cfg; work",
+		},
+		{
+			name: "known incompatible closed KeyError exit plus ValueError clears T627",
+			src: `import pytest
+from helpers import lookup_only_key, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = lookup_only_key("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "KeyError exit with nested opaque call abstains under typed ValueError",
+			src: `import pytest
+from helpers import lookup_with_opaque, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = lookup_with_opaque("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "opaque parse_cfg and work abstain under typed ValueError",
+			src: `import pytest
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "opaque warning setup plus subject abstains under typed ValueError",
+			src: `import warnings
+import pytest
+
+def test_case():
+    with pytest.raises(ValueError):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            astype(1)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "broad Exception contract still fires T626 and T627 for opaque calls",
+			src: `import pytest
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+			wantT627:  true,
+			wantT626:  true,
+			wantTruth: query.True,
+			wantLabel: "parse_cfg; work",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{
+				"helpers.py":   helpers,
+				"test_case.py": tc.src,
+			})
+			if got := hasRule(rep, "T627"); got != tc.wantT627 {
+				t.Fatalf("Scan T627 = %v, want %v (groups=%+v)", got, tc.wantT627, rep.Groups)
+			}
+			if got := hasRule(rep, "T626"); got != tc.wantT626 {
+				t.Fatalf("Scan T626 = %v, want %v (groups=%+v)", got, tc.wantT626, rep.Groups)
+			}
+			if tc.wantLabel != "" {
+				found := findRuleFinding(rep, "T627")
+				if found == nil || found.Witness == nil || found.Witness.Value != tc.wantLabel {
+					t.Fatalf("T627 witness = %+v, want %q", found, tc.wantLabel)
+				}
+			}
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T627", "test_case.py::test_case")
+			if err != nil {
+				t.Fatalf("ExplainRule T627: %v", err)
+			}
+			matchedTruth := false
+			for _, b := range exp.Bindings {
+				if b.Truth == tc.wantTruth {
+					matchedTruth = true
+					break
+				}
+			}
+			if !matchedTruth {
+				t.Fatalf("ExplainRule T627 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
+			}
+		})
+	}
+}

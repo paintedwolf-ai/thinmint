@@ -160,7 +160,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.adapter.enrichUnit(b, &u, n, body)
 	}
 	if !test && u.loss == nil {
-		u.failureExits = collectFailureExits(b.source, body)
+		u.failureExits, u.failureTypes, u.failureExitsClosed = collectFailureExitInfo(b.source, body)
 	}
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.

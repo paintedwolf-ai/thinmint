@@ -179,6 +179,50 @@ func (p pythonExpectedFailure) pythonExpectedFailureArgs(mgr *node) (excNode *no
 	return excNode, hasFilterKw, hasUnknownKw, false
 }
 
+// pythonExpectedFailureTypes extracts positively resolved narrow exception type
+// names from a bound Python expected-failure manager call. Returns nil when
+// keyword filters (such as match=), splats, or unresolved types are present.
+func (p pythonExpectedFailure) pythonExpectedFailureTypes(mgr *node) []string {
+	excNode, hasFilterKw, hasUnknownKw, hasSplat := p.pythonExpectedFailureArgs(mgr)
+	if hasFilterKw || hasUnknownKw || hasSplat || excNode == nil {
+		return nil
+	}
+	var collect func(*node) ([]string, bool)
+	collect = func(arg *node) ([]string, bool) {
+		if arg == nil {
+			return nil, false
+		}
+		if kind(arg) == "tuple" {
+			items := children(arg)
+			if len(items) == 0 {
+				return nil, false
+			}
+			var out []string
+			for _, item := range items {
+				sub, ok := collect(item)
+				if !ok {
+					return nil, false
+				}
+				out = append(out, sub...)
+			}
+			return out, true
+		}
+		builtin, isLocalClass, ok := p.pythonBuiltinIdentity(arg)
+		if isLocalClass {
+			return []string{p.b.text(arg)}, true
+		}
+		if ok && isKnownNarrowPythonBuiltin(builtin) {
+			return []string{builtin}, true
+		}
+		return nil, false
+	}
+	types, ok := collect(excNode)
+	if !ok {
+		return nil
+	}
+	return types
+}
+
 // webExpectedFailure classifies JS/TS toThrow matcher arguments using lexical bindings.
 type webExpectedFailure struct {
 	s source
@@ -364,11 +408,34 @@ func (t *Test) IsBroadFailure(c *Check) bool {
 	return true
 }
 
-func collectFailureExits(s source, body *node) []Span {
-	if body == nil {
+// webExpectedFailureTypes extracts a positively resolved narrow error type name
+// from a JS/TS toThrow matcher argument.
+func (w webExpectedFailure) webExpectedFailureTypes(arg *node) []string {
+	s := w.s
+	if arg == nil || kind(arg) != "identifier" {
 		return nil
 	}
-	var exits []Span
+	name := s.text(arg)
+	if s.bindings != nil && s.bindings.web != nil {
+		if _, binding, bound := (webBindingIndex{s}).lookup(arg); bound {
+			if binding.isClass {
+				return []string{name}
+			}
+			return nil
+		}
+	}
+	if isKnownNarrowJSBuiltinError(name) {
+		return []string{name}
+	}
+	return nil
+}
+
+func collectFailureExitInfo(s source, body *node) (exits []Span, types []string, closed bool) {
+	if body == nil {
+		return nil, nil, false
+	}
+	closed = true
+	raiseCtorCalls := map[*node]bool{}
 	traverse(body, func(n *node) bool {
 		if n != body {
 			switch kind(n) {
@@ -378,25 +445,116 @@ func collectFailureExits(s source, body *node) []Span {
 				return false
 			}
 		}
+		if n.IsError() || n.IsMissing() {
+			closed = false
+			return true
+		}
 		switch kind(n) {
-		case "raise_statement", "throw_statement", "throw_expression":
+		case "raise_statement":
 			exits = append(exits, s.span(n))
+			ch := children(n)
+			if len(ch) == 0 {
+				closed = false
+				return true
+			}
+			expr := ch[0]
+			switch kind(expr) {
+			case "call":
+				fn := field(expr, "function")
+				if kind(fn) == "identifier" {
+					raiseCtorCalls[expr] = true
+					if name := s.text(fn); name != "" && !slices.Contains(types, name) {
+						types = append(types, name)
+					}
+				} else {
+					closed = false
+				}
+			case "identifier":
+				if name := s.text(expr); name != "" && !slices.Contains(types, name) {
+					types = append(types, name)
+				}
+			default:
+				closed = false
+			}
+		case "throw_statement", "throw_expression":
+			exits = append(exits, s.span(n))
+			ch := children(n)
+			if len(ch) == 0 {
+				closed = false
+				return true
+			}
+			expr := ch[0]
+			if kind(expr) == "new_expression" || kind(expr) == "object_creation_expression" {
+				ctor := field(expr, "constructor")
+				if ctor == nil {
+					ctor = field(expr, "type")
+				}
+				if kind(ctor) == "identifier" || kind(ctor) == "type_identifier" {
+					raiseCtorCalls[expr] = true
+					if name := s.text(ctor); name != "" && !slices.Contains(types, name) {
+						types = append(types, name)
+					}
+				} else {
+					closed = false
+				}
+			} else {
+				closed = false
+			}
 		case "control_transfer_statement":
 			if n.ChildCount() > 0 && s.text(n.Child(0)) == "throw" {
 				exits = append(exits, s.span(n))
+				closed = false
 			}
 		case "macro_invocation":
 			if s.text(field(n, "macro")) == "panic" {
 				exits = append(exits, s.span(n))
 			}
+			closed = false
 		case "call_expression":
 			if s.text(field(n, "function")) == "panic" {
 				exits = append(exits, s.span(n))
 			}
+			if !raiseCtorCalls[n] {
+				closed = false
+			}
+		case "call", "method_invocation", "invocation_expression",
+			"function_call_expression", "member_call_expression", "scoped_call_expression":
+			if !raiseCtorCalls[n] {
+				closed = false
+			}
 		}
 		return true
 	})
-	return exits
+	return exits, types, closed
+}
+
+// OperationCompatibleFailure reports whether op can satisfy the expected-failure
+// contract c. Returns (false, false) when typed compatibility is unresolved.
+func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool) {
+	if op == nil || c == nil || c.Kind != "throws" {
+		return false, true
+	}
+	if op.Total || op.MockSetup {
+		return false, true
+	}
+	switch c.Variant {
+	case "root_failure", "any":
+		return true, true
+	case "unknown_failure":
+		return false, false
+	}
+	if len(c.ExpectedFailureTypes) == 0 {
+		return false, false
+	}
+	for _, ft := range op.FailureTypes {
+		if slices.Contains(c.ExpectedFailureTypes, ft) {
+			return true, true
+		}
+	}
+	if op.FailureExitsClosed && !op.Unknown {
+		return false, true
+	}
+	return false, false
 }
 
 func countThrows(events []event, out *[]Span) {
@@ -430,7 +588,7 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 		}
 		var mayFail []*Operation
 		for _, op := range r.Operations {
-			if !op.Total && !op.MockSetup {
+			if ok, known := OperationCompatibleFailure(op, c); known && ok {
 				mayFail = append(mayFail, op)
 			}
 		}
