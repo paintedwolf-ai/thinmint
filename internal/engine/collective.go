@@ -90,7 +90,7 @@ func (a *arena) weakerCase(m query.Match) *graph.Test {
 }
 
 // Include every static row before applying path or revision selection.
-func (r *Report) compareRows(p *query.Plan, tests []*graph.Test, groups map[*graph.Test]*Group) {
+func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test, groups map[*graph.Test]*Group) {
 	rows := map[graph.Span][]*graph.Test{}
 	for _, t := range tests {
 		if len(t.Parameters) > 0 {
@@ -113,7 +113,14 @@ func (r *Report) compareRows(p *query.Plan, tests []*graph.Test, groups map[*gra
 		if a.sliceLimit {
 			r.cut(group, "table slice limit")
 		}
-		r.collect(group, a, p.Eval("table", fields{"tables": []*node{family}}, a.fact))
+		result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
+		matches := result.Matches
+		result.Matches = nil
+		r.collect(group, a, result)
+		for _, m := range matches {
+			owner, covered := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, a.weakerCase(m), func(t *graph.Test) string { return ids.tests[t] })
+			r.collectOwned(group, owner, covered, a, query.Result{Matches: []query.Match{m}}, nil)
+		}
 		if a.observationLimit {
 			r.cut(group, "observation limit")
 		}

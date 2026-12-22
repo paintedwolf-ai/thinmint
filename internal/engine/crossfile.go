@@ -49,7 +49,7 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 			delete(families, k)
 		}
 	}
-	r.compareFamilies(p, families, groups, true)
+	r.compareFamilies(p, nil, families, groups, true)
 	for _, file := range pending {
 		for _, c := range file {
 			c.part.include(c.group, o)
@@ -62,7 +62,11 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 
 // Full scans also compare identical inputs across files. The second pass
 // consumes cross-file pairs only. Family-wide witnesses remain file-local.
-func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool) {
+func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool) {
+	id := func(t *graph.Test) string { return groups[t].ID }
+	if ids != nil {
+		id = func(t *graph.Test) string { return ids.tests[t] }
+	}
 	for _, key := range slices.Sorted(maps.Keys(families)) {
 		tests := families[key]
 		if len(tests) < 2 {
@@ -106,10 +110,11 @@ func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Tes
 				continue
 			}
 			var related []graph.Span
+			var weak *graph.Test
 			anchor := g
 			if pair, ok := m.Subject.Data.(*casePair); ok {
 				anchor = groups[pair.a]
-				if weak := a.weakerCase(m); weak != nil && groups[weak] != nil {
+				if weak = a.weakerCase(m); weak != nil && groups[weak] != nil {
 					anchor = groups[weak]
 				}
 				if anchor == nil {
@@ -127,7 +132,12 @@ func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Tes
 					continue
 				}
 			}
-			r.collectRelated(anchor, a, query.Result{Matches: []query.Match{m}}, related)
+			whole := ""
+			if ids != nil {
+				whole = ids.family(tests)
+			}
+			owner, cases := claimOwner(m.Subject.Data, whole, tests, weak, id)
+			r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}}, related)
 		}
 	}
 }

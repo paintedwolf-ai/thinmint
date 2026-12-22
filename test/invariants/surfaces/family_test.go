@@ -1,6 +1,7 @@
 package surfaces_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -137,6 +138,32 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 		}
 	}
 
+	// The registered cell of each surface stops passing when its operands or
+	// tolerance change position, or when the tolerance disappears.
+	cells := graph.ConformanceFixtures(fw)
+	for surface, swaps := range map[string][]string{
+		"java":  {"f(1), 3.0, 0.1", "3.0, 0.1, f(1)", "3.0, f(1)"},
+		"kt":    {"f(1), 3.0, absoluteTolerance = 0.1", "3.0, f(1), absoluteTolerance = 0.5", "3.0, f(1)"},
+		"cs":    {"f(1), 3.0, 0.1", "3.0, 0.1, f(1)", "3.0, f(1)", "3.0, f(1), 1"},
+		"swift": {"3.0, f(1), accuracy: 0.1", "f(1), 0.1, accuracy: 3.0", "f(1), 3.0"},
+	} {
+		cell := cells[graph.ConformanceKey{Capability: "tolerances", Surface: surface}]
+		if st := graph.EvaluateConformanceCell("tolerances", cell, fw); !st.Supported {
+			t.Errorf("%s tolerance cell: %+v", surface, st)
+		}
+		valid := map[string]string{"java": "3.0, f(1), 0.1", "kt": "3.0, f(1), absoluteTolerance = 0.1", "cs": "3.0, f(1), 0.1", "swift": "f(1), 3.0, accuracy: 0.1"}[surface]
+		if !strings.Contains(cell.Positive, valid) {
+			t.Fatalf("%s tolerance cell does not call an assertion with %q", surface, valid)
+		}
+		for _, args := range swaps {
+			broken := cell
+			broken.Positive = strings.Replace(cell.Positive, valid, args, 1)
+			if st := graph.EvaluateConformanceCell("tolerances", broken, fw); st.Supported {
+				t.Errorf("%s tolerance cell accepts (%s)", surface, args)
+			}
+		}
+	}
+
 	// Checks operand order: actual == expected passes; swapped expected == actual fails.
 	if st := graph.EvaluateConformanceCell("checks", graph.ConformanceCell{
 		Path:     "test_chk.py",
@@ -144,6 +171,40 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 		Control:  "def test_ctrl():\n    unknown_helper(f(1))\n",
 	}, fw); st.Supported {
 		t.Fatalf("swapped checks operands (3 == f(1)) must fail conformance, got %+v", st)
+	}
+}
+
+func TestSurfaceViolations(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, file, key string }{
+		{"every-cell-is-supported-or-reasoned", "internal/graph/capabilities.go", "py:framework"},
+		{"framework-tables-bind-registered-surfaces", "internal/graph/frameworks/f.go", "pytest:unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, tc.name))
+			for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
+				c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
+				defer c.Close()
+				surface := graph.SurfaceInfo{Name: "py", Extensions: []string{".py"}, DefaultFramework: "pytest", Capabilities: map[string]graph.CapabilityStatus{"checks": {Supported: true}}}
+				table := &frameworks.Table{Framework: "pytest", Surfaces: []string{"py"}, Bindings: []frameworks.Binding{{Kind: "import", Value: "pytest"}}}
+				if want == snibtest.Violates {
+					switch tc.name {
+					case "every-cell-is-supported-or-reasoned":
+						surface.DefaultFramework = ""
+					case "framework-tables-bind-registered-surfaces":
+						table.Surfaces = []string{"unknown"}
+					}
+				}
+				mat := invariants.Matrix{Surfaces: []graph.SurfaceInfo{surface}, Capabilities: []graph.CapabilityInfo{{ID: "checks"}}}
+				invariants.Part(c, "capability matrix", func() (invariants.Matrix, error) { return mat, nil })
+				invariants.Part(c, "framework tables", func() (*frameworks.Set, error) { return &frameworks.Set{Tables: []*frameworks.Table{table}}, nil })
+				result := invariants.Evaluate(c, rule)
+				snibtest.Expect(t, result, want, 1)
+				if want == snibtest.Violates {
+					snibtest.ExpectSite(t, result.Violations, tc.file, 3, tc.key)
+				}
+			}
+		})
 	}
 }
 

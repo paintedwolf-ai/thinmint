@@ -80,7 +80,7 @@ end
 		t.Fatalf("omitted-delta check = %+v, want allclose with 2 operands", cOmitted)
 	}
 	requireProdOrigin("omitted_default_delta", cOmitted)
-	if _, _, _, _, st := approxSpec(tests[1], cOmitted); st != query.Unknown {
+	if _, st := approxSpec(tests[1], cOmitted); st != query.Unknown {
 		t.Errorf("omitted-delta approxSpec state = %v, want Unknown", st)
 	}
 	if got := wideTolerance(tests[1], cOmitted); got != query.Unknown {
@@ -92,8 +92,8 @@ end
 	if cEps.Kind != "condition" {
 		t.Fatalf("assert_in_epsilon check kind = %q, want condition", cEps.Kind)
 	}
-	if got := wideTolerance(tests[2], cEps); got != query.False {
-		t.Errorf("assert_in_epsilon wideTolerance = %v, want False", got)
+	if got := wideTolerance(tests[2], cEps); got != query.Unknown {
+		t.Errorf("assert_in_epsilon wideTolerance = %v, want Unknown", got)
 	}
 
 	// Exact equality control is neither allclose nor wide tolerance.

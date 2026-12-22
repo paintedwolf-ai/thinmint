@@ -129,3 +129,33 @@ func TestNoHeuristicFactNames(t *testing.T) {
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 }
+
+func TestCompiledCatalog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, file, key string
+		mutate          func(*invariants.Corpus)
+	}{
+		{"unique-ids-and-resolved-references", "rules/r.yaml", "rule:T900", func(c *invariants.Corpus) { p := invariants.Catalog(c); p.Rules = append(p.Rules, p.Rules[0]) }},
+		{"yaml-and-json-normalize-identically", "rules/r.yaml", "catalog:json:digest", func(c *invariants.Corpus) { invariants.Catalog(c).Digest = "yaml-only" }},
+		{"rules-carry-required-metadata", "rules/r.yaml", "T900:advice", func(c *invariants.Corpus) { invariants.Catalog(c).Rules[0].Advice = "" }},
+		{"no-heuristic-fact-names", "internal/engine/registry.go", "fact:assertion_count", func(c *invariants.Corpus) { invariants.Registry(c).Facts["assertion_count"] = []string{"Check"} }},
+		{"every-fact-explicitly-classified", "internal/engine/registry.go", "fact:check_operator", func(c *invariants.Corpus) { delete(invariants.Registry(c).FactDocs, "check_operator") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := snibtest.Bare(snibtest.Rule(t, catalog.Family, tc.name))
+			for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
+				c := snibtest.Fixture(t, invariants.Layout, "", cleanCatalogTree)
+				defer c.Close()
+				if want == snibtest.Violates {
+					tc.mutate(c)
+				}
+				res := invariants.Evaluate(c, rule)
+				snibtest.Expect(t, res, want, 1)
+				if want == snibtest.Violates {
+					snibtest.ExpectSite(t, res.Violations, tc.file, 3, tc.key)
+				}
+			}
+		})
+	}
+}

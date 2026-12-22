@@ -55,6 +55,7 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 		"scope":        f.Rule.Scope,
 		"limitations":  g.Reasons,
 		"omitted":      f.Omitted,
+		"baseUnknown":  f.BaseUnknown,
 		"proof":        f.Proof,
 		"ruleLocation": f.Rule.Span,
 		"span":         f.Span,
@@ -288,7 +289,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			for _, g := range ordered {
 				for _, f := range g.Findings {
 					switch {
-					case g.AmbiguousBase:
+					case r.BaseUnknown(g, f.ID):
 						ambiguousCount++
 					case r.IsNewFinding(g, f.ID):
 						newCount++
@@ -303,13 +304,13 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				fmt.Fprintln(w, "\nNo new findings.")
 			} else {
 				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool {
-					return !g.AmbiguousBase && r.IsNewFinding(g, f.ID)
+					return r.IsNewFinding(g, f.ID)
 				})
 				writeTable("Existing findings on edited declarations", func(g *engine.Group, f engine.Finding) bool {
-					return !g.AmbiguousBase && !r.IsNewFinding(g, f.ID) && engine.IsEditedDeclaration(g)
+					return !r.BaseUnknown(g, f.ID) && !r.IsNewFinding(g, f.ID) && engine.IsEditedDeclaration(g)
 				})
 				writeTable("Findings with ambiguous base comparison", func(g *engine.Group, f engine.Finding) bool {
-					return g.AmbiguousBase
+					return r.BaseUnknown(g, f.ID)
 				})
 			}
 			if untouchedPreExisting > 0 {

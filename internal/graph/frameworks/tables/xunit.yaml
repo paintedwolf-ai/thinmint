@@ -1,8 +1,11 @@
 # xUnit.net attributes and assertions (Xunit).
 # Assertions take expected before actual.
+# Equal(double, double, int) rounds both values to that many decimal places;
+# Equal(double, double, double) takes an absolute tolerance.
 framework: xunit
 failure_mode: throw
 surfaces: [cs]
+labels: {precision: decimal_places, tolerance: absolute, userMessage: message}
 bind:
   - import: Xunit
     label: xunit
@@ -14,8 +17,8 @@ names:
   InlineData: {effect: registration, registration: rows, variant: inline}
   MemberData: {effect: registration, registration: rows, variant: dynamic}
   ClassData: {effect: registration, registration: rows, variant: dynamic}
-  Equal: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
-  NotEqual: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, fatal: true}
+  Equal: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, trailing: {integer: decimal_places, real: absolute}, fatal: true}
+  NotEqual: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, trailing: {integer: decimal_places, real: absolute}, fatal: true}
   StrictEqual: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}
   NotStrictEqual: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, fatal: true}
   Equivalent: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, fatal: true}

@@ -45,11 +45,11 @@ var Family = invariants.Family{
 				seenRules := map[string]bool{}
 				for _, rule := range plan.Rules {
 					if strings.TrimSpace(rule.ID) == "" {
-						r.Report("rule at %s:%d has empty ID", rule.Span.File, rule.Span.Line)
+						r.ReportInput(catalogSite(rule.Span, "rule:missing-id"), "rule at %s:%d has empty ID", rule.Span.File, rule.Span.Line)
 						continue
 					}
 					if seenRules[rule.ID] {
-						r.Report("duplicate rule ID %s", rule.ID)
+						r.ReportInput(catalogSite(rule.Span, "rule:"+rule.ID), "duplicate rule ID %s", rule.ID)
 					}
 					seenRules[rule.ID] = true
 				}
@@ -57,11 +57,11 @@ var Family = invariants.Family{
 				seenPreds := map[string]bool{}
 				for _, pred := range plan.Predicates {
 					if strings.TrimSpace(pred.Name) == "" {
-						r.Report("predicate at %s:%d has empty name", pred.Span.File, pred.Span.Line)
+						r.ReportInput(catalogSite(pred.Span, "predicate:missing-name"), "predicate at %s:%d has empty name", pred.Span.File, pred.Span.Line)
 						continue
 					}
 					if seenPreds[pred.Name] {
-						r.Report("duplicate predicate name %s", pred.Name)
+						r.ReportInput(catalogSite(pred.Span, "predicate:"+pred.Name), "duplicate predicate name %s", pred.Name)
 					}
 					seenPreds[pred.Name] = true
 				}
@@ -76,6 +76,7 @@ var Family = invariants.Family{
 			},
 			Check: func(r *invariants.Run) {
 				orig := invariants.Catalog(r.Corpus)
+				r.Expect(len(orig.Rules), "compiled rules")
 				var jsonSources []query.Source
 				for _, dir := range []string{"predicates", "rules"} {
 					for _, f := range r.Tree(dir, ".yaml", ".yml", ".json") {
@@ -99,13 +100,13 @@ var Family = invariants.Family{
 					r.Fatalf("compile JSON-normalized catalog: %v", err)
 				}
 				if orig.Digest != recompiled.Digest {
-					r.Report("YAML digest %s != JSON-normalized digest %s", orig.Digest, recompiled.Digest)
+					r.ReportInput(catalogSite(orig.Rules[0].Span, "catalog:json:digest"), "YAML digest %s != JSON-normalized digest %s", orig.Digest, recompiled.Digest)
 				}
 				if len(orig.Rules) != len(recompiled.Rules) {
-					r.Report("YAML rules %d != JSON rules %d", len(orig.Rules), len(recompiled.Rules))
+					r.ReportInput(catalogSite(orig.Rules[0].Span, "catalog:json:rules"), "YAML rules %d != JSON rules %d", len(orig.Rules), len(recompiled.Rules))
 				}
 				if len(orig.Predicates) != len(recompiled.Predicates) {
-					r.Report("YAML predicates %d != JSON predicates %d", len(orig.Predicates), len(recompiled.Predicates))
+					r.ReportInput(catalogSite(orig.Rules[0].Span, "catalog:json:predicates"), "YAML predicates %d != JSON predicates %d", len(orig.Predicates), len(recompiled.Predicates))
 				}
 			},
 		},
@@ -168,18 +169,18 @@ var Family = invariants.Family{
 				for name := range reg.Facts {
 					meta, ok := reg.FactDocs[name]
 					if !ok {
-						r.Report("fact %q has no FactDocs entry", name)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q has no FactDocs entry", name)
 						continue
 					}
 					switch meta.Class {
 					case "primitive", "derivable", "replay":
 					default:
-						r.Report("fact %q has unclassified or invalid class %q", name, meta.Class)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q has unclassified or invalid class %q", name, meta.Class)
 					}
 				}
 				for name := range reg.FactDocs {
 					if _, ok := reg.Facts[name]; !ok {
-						r.Report("FactDocs entry %q is not registered in Facts", name)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "FactDocs entry %q is not registered in Facts", name)
 					}
 				}
 			},

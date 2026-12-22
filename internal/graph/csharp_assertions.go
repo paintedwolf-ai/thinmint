@@ -28,6 +28,67 @@ func csharpSplitName(s source, n *node) (string, []*node) {
 	return s.text(n), nil
 }
 
+// csharpLabeledArgs keeps the names of a call's named arguments.
+func csharpLabeledArgs(s source, n *node) []callArg {
+	out := unlabeledArgs(csharpCallArgs(n))
+	for i, a := range children(field(n, "arguments")) {
+		if kind(a) == "argument" {
+			out[i].label = s.text(field(a, "name"))
+		}
+	}
+	return out
+}
+
+// csharpTypeSyntax reads declared types of locals, members and parameters.
+var csharpTypeSyntax = &typeSyntax{
+	call: "invocation_expression", toText: ".ToString()",
+	literals: map[string]string{
+		"string_literal": fw.Text, "verbatim_string_literal": fw.Text,
+		"raw_string_literal": fw.Text, "interpolated_string_expression": fw.Text,
+		"integer_literal": fw.Integer, "real_literal": fw.Real, "lambda_expression": fw.Callable,
+	},
+	types: map[string]string{
+		"string": fw.Text, "string?": fw.Text, "String": fw.Text,
+		"double": fw.Real, "float": fw.Real,
+		"int": fw.Integer, "long": fw.Integer, "short": fw.Integer, "byte": fw.Integer,
+	},
+	declares: func(s source, n *node, name string) (string, *node, bool) {
+		if kind(n) == "local_declaration_statement" || kind(n) == "field_declaration" {
+			for _, c := range children(n) {
+				if kind(c) == "variable_declaration" {
+					n = c
+				}
+			}
+		}
+		typ := s.text(field(n, "type"))
+		switch kind(n) {
+		case "variable_declaration":
+			for _, c := range children(n) {
+				if kind(c) != "variable_declarator" || s.text(field(c, "name")) != name {
+					continue
+				}
+				if typ == "var" && c.NamedChildCount() == 2 {
+					return "", c.NamedChild(1), true
+				}
+				return typ, nil, true
+			}
+		case "property_declaration":
+			return typ, nil, s.text(field(n, "name")) == name
+		case "foreach_statement":
+			return typ, nil, s.text(field(n, "left")) == name
+		case "parameter_list":
+			for _, c := range children(n) {
+				if s.text(field(c, "name")) == name {
+					return s.text(field(c, "type")), nil, true
+				}
+			}
+		case "lambda_expression":
+			return "", nil, s.text(field(n, "parameters")) == name
+		}
+		return "", nil, false
+	},
+}
+
 func csharpCallArgs(n *node) []*node {
 	argList := field(n, "arguments")
 	if argList == nil {
@@ -99,7 +160,7 @@ func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
 		return false
 	}
 
-	args := csharpCallArgs(n)
+	args := csharpLabeledArgs(b.source, n)
 
 	// 2. Check static / type-qualified framework calls: Assert.Equal, ClassicAssert.AreEqual,
 	// Assert.That, Should.Throw, StringAssert.Contains, static imports.
@@ -107,7 +168,7 @@ func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
 		if !b.csharpShadowed(n, objText, method) {
 			if t, _, entry, role, ok := b.csharpImports.resolveCall(b.source, objText, method); ok {
 				if role == "nunit-that" {
-					return b.csharpLowerNUnitThat(t, n, args, add)
+					return b.csharpLowerNUnitThat(t, n, csharpCallArgs(n), add)
 				}
 				return b.csharpEmitEntry(u, n, entry, args, typeArgs, add)
 			}
@@ -118,9 +179,9 @@ func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
 	if objNode != nil && strings.HasPrefix(method, "Should") && !b.csharpImports.localMethods[method] && !b.shadow[method] {
 		if t, _, ok := b.fw.Bound(b.lang, fw.Import, "Shouldly"); ok {
 			if entry, listed := t.Names[method]; listed {
-				extArgs := append([]*node{objNode}, args...)
+				extArgs := append([]callArg{{value: objNode}}, args...)
 				if entry.Kind == "type" && len(typeArgs) == 1 && len(args) == 0 {
-					extArgs = []*node{objNode, typeArgs[0]}
+					extArgs = []callArg{{value: objNode}, {value: typeArgs[0]}}
 				}
 				return b.csharpEmitEntry(u, n, entry, extArgs, nil, add)
 			}
@@ -131,7 +192,7 @@ func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
 	if objNode != nil && b.csharpImports.hasNamespace("Moq") && !b.csharpImports.localMethods[method] && !b.shadow[method] {
 		if t, _, ok := b.fw.Bound(b.lang, fw.Import, "Moq"); ok {
 			if entry, listed := t.Names[method]; listed && entry.Effect == fw.Interaction {
-				allArgs := append([]*node{objNode}, args...)
+				allArgs := append([]*node{objNode}, csharpCallArgs(n)...)
 				check := b.apply(entry, allArgs)
 				check.at = b.span(n)
 				check.expr = b.text(n)
@@ -144,7 +205,7 @@ func (b *builder) csharpLowerCall(u *unit, n *node, add func(event)) bool {
 	return false
 }
 
-func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeArgs []*node, add func(event)) bool {
+func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args []callArg, typeArgs []*node, add func(event)) bool {
 	if entry.Registration == "skip" {
 		u.skipped = true
 		add(event{op: "skip", at: b.span(n)})
@@ -154,15 +215,12 @@ func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeAr
 	case fw.Check, fw.Interaction:
 		if entry.Kind == "type" && len(typeArgs) == 1 && len(args) == 1 {
 			if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected {
-				args = []*node{typeArgs[0], args[0]}
+				args = []callArg{{value: typeArgs[0]}, args[0]}
 			} else {
-				args = []*node{args[0], typeArgs[0]}
+				args = []callArg{args[0], {value: typeArgs[0]}}
 			}
 		}
-		if (csharpAssertionLowerer{b}).emitDeltaEqual(n, entry, args, add) {
-			return true
-		}
-		check := b.apply(entry, args)
+		check := applyCall(b.source, entry, args)
 		check.at = b.span(n)
 		check.expr = b.text(n)
 		add(check)
@@ -224,32 +282,6 @@ type csharpAssertionLowerer struct {
 	b *builder
 }
 
-func (cl csharpAssertionLowerer) emitDeltaEqual(n *node, entry fw.Entry, args []*node, add func(event)) bool {
-	b := cl.b
-	if entry.Kind != "equal" || len(args) != 3 || !csharpIsNumericLiteral(args[2]) {
-		return false
-	}
-	actualIdx, expectedIdx := 0, 1
-	if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
-		expectedIdx, actualIdx = 0, 1
-	}
-	add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
-	return true
-}
-
-func csharpIsNumericLiteral(n *node) bool {
-	if n == nil {
-		return false
-	}
-	switch kind(n) {
-	case "integer_literal", "real_literal":
-		return true
-	case "prefix_unary_expression", "parenthesized_expression":
-		return n.NamedChildCount() == 1 && csharpIsNumericLiteral(n.NamedChild(0))
-	}
-	return false
-}
-
 func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
 	return (csharpAssertionLowerer{b}).lowerFluent(actual, steps, outer, add)
 }
@@ -275,7 +307,7 @@ func (cl csharpAssertionLowerer) lowerFluent(actual *node, steps []*node, outer 
 	for _, step := range steps {
 		fn := field(step, "function")
 		method, typeArgs := csharpSplitName(b.source, field(fn, "name"))
-		stepArgs := csharpCallArgs(step)
+		stepArgs := csharpLabeledArgs(b.source, step)
 		entry, listed := t.Lookup(method)
 		if !listed {
 			add(event{
@@ -283,7 +315,7 @@ func (cl csharpAssertionLowerer) lowerFluent(actual *node, steps []*node, outer 
 				name: "condition",
 				at:   b.span(step),
 				expr: b.text(outer),
-				args: append([]term{actualTerm()}, b.terms(stepArgs, 0)...),
+				args: append([]term{actualTerm()}, b.terms(csharpCallArgs(step), 0)...),
 			})
 			emitted = true
 			continue
@@ -292,11 +324,11 @@ func (cl csharpAssertionLowerer) lowerFluent(actual *node, steps []*node, outer 
 			continue
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
-			callArgs := append([]*node{actual}, stepArgs...)
+			callArgs := append([]callArg{{value: actual}}, stepArgs...)
 			if entry.Kind == "type" && len(typeArgs) == 1 && len(stepArgs) == 0 {
-				callArgs = []*node{actual, typeArgs[0]}
+				callArgs = []callArg{{value: actual}, {value: typeArgs[0]}}
 			}
-			check := b.apply(entry, callArgs)
+			check := applyCall(b.source, entry, callArgs)
 			if boundActual != nil {
 				rebindCheckActual(&check, *boundActual)
 			}
@@ -327,14 +359,21 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 	}
 	actual, constraint := args[0], args[1]
 
-	// Unwrap NUnit constraint modifiers like .IgnoreCase, .Within(0.01), .NoClip.
+	// Unwrap constraint modifiers. A tolerance widens the comparison; any other
+	// modifier that changes what is compared leaves the constraint unmodeled.
 	neg := false
+	var tolerance *node
+	meaning := fw.Absolute
 	cur := constraint
 	for depth := 0; depth < 8 && cur != nil; depth++ {
 		if kind(cur) == "member_access_expression" {
 			prop := b.text(field(cur, "name"))
 			switch prop {
-			case "IgnoreCase", "NoClip", "Ordered", "Unique":
+			case "NoClip":
+				cur = field(cur, "expression")
+				continue
+			case "Percent":
+				meaning = fw.Percent
 				cur = field(cur, "expression")
 				continue
 			}
@@ -344,9 +383,15 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 			if kind(fn) == "member_access_expression" {
 				m, _ := csharpSplitName(b.source, field(fn, "name"))
 				switch m {
-				case "Within", "Using", "Percent", "Ulps", "After":
+				case "After":
 					cur = field(fn, "expression")
 					continue
+				case "Within":
+					if within := csharpCallArgs(cur); tolerance == nil && len(within) == 1 {
+						tolerance = within[0]
+						cur = field(fn, "expression")
+						continue
+					}
 				}
 			}
 		}
@@ -362,6 +407,8 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 		leafTypes []*node
 		hasCount  bool
 		hasNone   bool
+		hasSome   bool
+		unlisted  bool
 	)
 
 	walkConstraint := func(c *node) bool {
@@ -390,6 +437,10 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 					hasNone = true
 				case "Count", "Length":
 					hasCount = true
+				case "Some":
+					hasSome = true
+				default:
+					unlisted = true
 				}
 				c = field(c, "expression")
 			case "identifier":
@@ -416,16 +467,34 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 		return true
 	}
 
+	unmodeled := func() bool {
+		check := unmodeledCheck(b.source, fw.Entry{Fatal: true, FailureMode: t.FailureMode}, []*node{actual, constraint})
+		check.at, check.expr = b.span(n), b.text(n)
+		add(check)
+		return true
+	}
+	scoped := hasNone || hasSome || hasCount
+	if unlisted || (tolerance == nil && meaning != fw.Absolute) || (tolerance != nil && (scoped || neg || leafName != "EqualTo")) {
+		return unmodeled()
+	}
+	if hasSome || hasCount && leafName != "EqualTo" {
+		if neg || hasNone || hasCount || leafName != "EqualTo" || len(leafArgs) != 1 {
+			return unmodeled()
+		}
+		add(event{op: "check", name: "contains", at: b.span(n), expr: b.text(n), fatal: true, throws: t.FailureMode == fw.FailureThrow, args: b.terms([]*node{actual, leafArgs[0]}, 0)})
+		return true
+	}
+
 	if hasNone {
 		if !neg && leafName == "EqualTo" && len(leafArgs) == 1 {
-			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: b.terms([]*node{actual, leafArgs[0]}, 0)})
+			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: t.FailureMode == fw.FailureThrow, args: b.terms([]*node{actual, leafArgs[0]}, 0)})
 			return true
 		}
 		if !neg && leafName == "Null" && len(leafArgs) == 0 {
-			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: []term{b.term(actual, 0), {kind: "null", at: b.span(n)}}})
+			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: t.FailureMode == fw.FailureThrow, args: []term{b.term(actual, 0), {kind: "null", at: b.span(n)}}})
 			return true
 		}
-		add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: b.terms(append([]*node{actual}, leafArgs...), 0)})
+		add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: true, throws: t.FailureMode == fw.FailureThrow, args: b.terms(append([]*node{actual}, leafArgs...), 0)})
 		return true
 	}
 
@@ -448,7 +517,12 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 	if entry.Kind == "type" && len(leafTypes) == 1 && len(leafArgs) == 0 {
 		callArgs = []*node{actual, leafTypes[0]}
 	}
-	check := b.apply(entry, callArgs)
+	var check event
+	if tolerance != nil {
+		check = applyTolerance(b.source, entry, callArgs, tolerance, meaning)
+	} else {
+		check = b.apply(entry, callArgs)
+	}
 	if neg {
 		csharpNegateCheck(&check)
 	}
