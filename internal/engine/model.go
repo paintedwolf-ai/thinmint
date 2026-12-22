@@ -279,7 +279,7 @@ func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 		}
 	}
 	n.Fields["patches"] = patches
-	if v.Widest() > graph.VariableExtent {
+	if v.Widest() > graph.VariableExtent || slices.ContainsFunc(v.Unknowns, func(u *graph.Unknown) bool { return u.MayReplace }) {
 		incomplete(n, "patches")
 	}
 	var checkedOps []*node

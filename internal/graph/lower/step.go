@@ -15,6 +15,7 @@ type reading struct {
 	*walker
 	values map[syntax.Node]*graph.Value
 	result *graph.Value // of the function that the row runs
+	unsure bool         // a link before did something that is not followed
 }
 
 func (w *walker) reading() *reading {
@@ -25,6 +26,9 @@ func (w *walker) reading() *reading {
 func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	made := make([]*graph.Value, len(e.Steps))
 	for i, s := range e.Steps {
+		if r.unsure {
+			s.Unknown = append(slices.Clone(s.Unknown), "chain")
+		}
 		made[i] = r.step(s)
 	}
 	if len(e.Gaps) > 0 {
@@ -64,7 +68,7 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	}
 	v := c.operation()
 	v.Origin.Unknown = true
-	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true})
+	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
 	return v
 }
 
@@ -76,8 +80,9 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 	v, ok := r.values[n]
 	if !ok {
 		v = r.eval(n)
-		if on := r.about[v].subject; on != nil {
-			v = on // the value is a chain that was started before
+		if of := r.about[v]; of.subject != nil {
+			r.unsure = r.unsure || of.chain.Settles != ""
+			v = of.subject // the value is a chain that was started before
 		}
 		r.values[n] = v
 	}
@@ -86,7 +91,11 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 
 func (r *reading) step(s checks.Step) *graph.Value {
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
-		return r.extent(s, func() { r.result = r.subject(s.Subject) })
+		v := r.extent(s, func() { r.result = r.subject(s.Subject) })
+		if open(s) {
+			return r.opened(s, r.result, nil)
+		}
+		return v
 	}
 	var subject *graph.Value
 	if s.Subject.Called {
@@ -98,6 +107,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	for _, g := range s.Gaps {
 		r.valueOf(g.At)
 	}
+	if subject != nil && s.Subject.View == "size" {
+		subject = r.size(s.At, subject)
+	}
 	switch h := r.handled(s); {
 	case h == no:
 		return r.effect(s, subject, operands)
@@ -106,6 +118,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		v.Origin.Unknown = true
 		r.unknown(unknown{reason: "a check through a value that may be another test", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: append(operands, subject), mayCheck: true, mayExit: true})
 		return v
+	}
+	if open(s) {
+		return r.opened(s, subject, operands)
 	}
 	switch s.Row.Effect {
 	case "comparison":
@@ -172,6 +187,13 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	case "size":
 		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
 	}
+	return v
+}
+
+// size is the number of elements of a value that a check asks for.
+func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
+	v := r.derived(at, "call", of)
+	v.SizeKind, v.Type = graph.SizeStandard, "number"
 	return v
 }
 

@@ -196,12 +196,12 @@ func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expr
 	if !ok {
 		return checks.Expression{}, false
 	}
-	s := checks.Step{At: call, Row: &row, Kind: row.Kind, Subject: checks.Subject{Use: row.Use}}
+	s := checks.Step{At: call, Row: &row, Kind: row.Kind, Compares: row.Compares, Joined: checks.Join(row.Joins), Subject: checks.Subject{Use: row.Use, View: row.View}}
 	var values []syntax.Node
 	for _, a := range call.All(syntax.PartArguments) {
 		values = append(values, a.One(syntax.PartValue))
 	}
-	operand := map[string]frameworks.Role{"skip": frameworks.AsCondition, "check": frameworks.AsExpected}[row.Effect]
+	operand := map[string]frameworks.Role{"skip": frameworks.AsCondition, "check": frameworks.AsExpected, "comparison": frameworks.AsExpected}[row.Effect]
 	if callee.Name() == "on" {
 		s.Operands = []checks.Operand{{Role: frameworks.AsHandle, Node: values[0]}}
 		values = values[1:]
