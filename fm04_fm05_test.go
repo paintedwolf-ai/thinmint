@@ -130,7 +130,7 @@ def test_active_check_control():
 
 func TestFM05ScopedUnknownVsUnseenChecks(t *testing.T) {
 	// An unknown confined to an unrelated receiver (free.mutate()) must not reach
-	// box, while an unknown on box (box.mutate()) reaches box and withholds T406/T601-class findings.
+	// box, while an unknown on box (box.mutate()) reaches box and withholds findings on it.
 	src := `class Box {
   size: number = 1;
   mutate() {}
@@ -236,148 +236,7 @@ def test_literal_self_comparison():
 		t.Fatalf("T406 must not flag test_distinct_invocations_same_target (two separate compute() invocations)")
 	}
 	if !flagged["test_literal_self_comparison"] {
-		t.Fatalf("expected T406 on test_literal_self_comparison (same_origin(v, v) holds even with nil Origin), got %v", flagged)
-	}
-}
-
-func TestFM04SameOriginTruthTableAndNegation(t *testing.T) {
-	// Verify all 5 cases of value.same_origin(a, b) AND its negation not(value.same_origin(a, b)):
-	// 1. same value without origin -> True (not -> False)
-	// 2. distinct values with same origin -> True (not -> False)
-	// 3. distinct values with different origins -> False (not -> True)
-	// 4. distinct values with one origin absent:
-	//    - call result vs literal -> False (not -> True)
-	//    - call result vs non-literal parameter (origin absent) -> Unknown (not -> Unknown)
-	// 5. distinct values with both origins absent:
-	//    - two distinct literals -> False (not -> True)
-	//    - two distinct non-literal parameters -> Unknown (not -> Unknown)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	evalPair := func(fileName, src, testName string, negated bool) query.Truth {
-		t.Helper()
-		ruleYAML := `schema: thinmint.rules/v1
-rules:
-  - id: X999
-    title: probe same_origin
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.checks
-      as: item
-      where:
-        call: [value.same_origin, item.subject, item.expected]
-    witness: source_span
-    risk: probe
-    advice: probe
-`
-		if negated {
-			ruleYAML = `schema: thinmint.rules/v1
-rules:
-  - id: X999
-    title: probe not same_origin
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.checks
-      as: item
-      where:
-        not:
-          call: [value.same_origin, item.subject, item.expected]
-    witness: source_span
-    risk: probe
-    advice: probe
-`
-		}
-		ruleDir := t.TempDir()
-		rulePath := filepath.Join(ruleDir, "probe.yaml")
-		if err := os.WriteFile(rulePath, []byte(ruleYAML), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		initFactTestRepo(t, map[string]string{fileName: src})
-		probePlan, err := compile(rulePath, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = plan
-		rep, err := engine.ExplainRule(probePlan, engine.Options{}, "X999", fileName+"::"+testName)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(rep.Bindings) != 1 {
-			t.Fatalf("%s (neg=%v): expected 1 check binding, got %d", testName, negated, len(rep.Bindings))
-		}
-		return rep.Bindings[0].Truth
-	}
-
-	cases := []struct {
-		file    string
-		name    string
-		src     string
-		wantPos query.Truth
-		wantNeg query.Truth
-	}{
-		{
-			file:    "test_probe.py",
-			name:    "test_same_value_no_origin",
-			src:     "def test_same_value_no_origin():\n    x = 'a'\n    y = x\n    assert x == y\n",
-			wantPos: query.True,
-			wantNeg: query.False,
-		},
-		{
-			file:    "probe_test.go",
-			name:    "TestDistinctValuesSameOrigin",
-			src:     "package p\nimport \"testing\"\nfunc pair() (string, string) { return \"a\", \"b\" }\nfunc TestDistinctValuesSameOrigin(t *testing.T) {\n\ta, b := pair()\n\tif a != b {\n\t\tt.Fatal(\"mismatch\")\n\t}\n}\n",
-			wantPos: query.True,
-			wantNeg: query.False,
-		},
-		{
-			file:    "test_probe.py",
-			name:    "test_different_origins",
-			src:     "def f():\n    return 1\ndef test_different_origins():\n    a = f()\n    b = f()\n    assert a == b\n",
-			wantPos: query.False,
-			wantNeg: query.True,
-		},
-		{
-			file:    "test_probe.py",
-			name:    "test_one_origin_absent_literal",
-			src:     "def f():\n    return 1\ndef test_one_origin_absent_literal():\n    a = f()\n    assert a == 1\n",
-			wantPos: query.False,
-			wantNeg: query.True,
-		},
-		{
-			file:    "test_probe.py",
-			name:    "test_one_origin_absent_param",
-			src:     "def f():\n    return 1\ndef test_one_origin_absent_param(p):\n    a = f()\n    assert a == p\n",
-			wantPos: query.Unknown,
-			wantNeg: query.Unknown,
-		},
-		{
-			file:    "test_probe.py",
-			name:    "test_both_origins_absent_literals",
-			src:     "def test_both_origins_absent_literals():\n    assert 'a' == 'b'\n",
-			wantPos: query.False,
-			wantNeg: query.True,
-		},
-		{
-			file:    "test_probe.py",
-			name:    "test_both_origins_absent_params",
-			src:     "def test_both_origins_absent_params(p, q):\n    assert p == q\n",
-			wantPos: query.Unknown,
-			wantNeg: query.Unknown,
-		},
-	}
-
-	for _, tc := range cases {
-		if got := evalPair(tc.file, tc.src, tc.name, false); got != tc.wantPos {
-			t.Errorf("%s: same_origin = %s, want %s", tc.name, got, tc.wantPos)
-		}
-		if got := evalPair(tc.file, tc.src, tc.name, true); got != tc.wantNeg {
-			t.Errorf("%s: not(same_origin) = %s, want %s", tc.name, got, tc.wantNeg)
-		}
+		t.Fatalf("expected T406 on test_literal_self_comparison, got %v", flagged)
 	}
 }
 
@@ -888,7 +747,31 @@ final class PhpClosureCaptureTest extends TestCase {
 		"PhpClosureCaptureTest.php": phpSrc,
 	})
 
-	plan, err := compile("", false)
+	// Two checks see one unchanged binding.
+	plan, err := query.Compile([]query.Source{{Name: "stable.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: P_STABLE
+  title: Two checks of one binding
+  scope: test
+  about: checks
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      exists:
+        from: test.checks
+        as: other
+        where:
+          all:
+          - not:
+              fact: [same, item, other]
+          - fact: [same, item.subject, other.subject]
+  witness: paired_slice
+  risk: Probe only.
+  advice: Probe only.
+`)}}, engine.Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -940,52 +823,52 @@ final class PhpClosureCaptureTest extends TestCase {
 		return false
 	}
 
-	if !hasRule("StableRepeatedLiteral", "T631") {
-		t.Fatalf("expected T631 on unmutated repeated literal check; groups=%+v", rep.Groups)
+	if !hasRule("StableRepeatedLiteral", "P_STABLE") {
+		t.Fatalf("expected P_STABLE on unmutated repeated literal check; groups=%+v", rep.Groups)
 	}
-	if !hasRule("WriteToOtherBindingLeavesSubjectStable", "T631") {
-		t.Fatalf("expected T631 when escaping callback mutates a different binding; groups=%+v", rep.Groups)
+	if !hasRule("WriteToOtherBindingLeavesSubjectStable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when escaping callback mutates a different binding; groups=%+v", rep.Groups)
 	}
-	if hasRule("EscapingCallbackMutatesCapturedSubject", "T631") {
-		t.Fatalf("T631 must be withheld when an escaping callback mutates the captured subject")
+	if hasRule("EscapingCallbackMutatesCapturedSubject", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when an escaping callback mutates the captured subject")
 	}
-	if hasRule("DirectCallCallbackMutatesCapturedSubject", "T631") {
-		t.Fatalf("T631 must be withheld when a callback argument mutates the captured subject")
+	if hasRule("DirectCallCallbackMutatesCapturedSubject", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when a callback argument mutates the captured subject")
 	}
-	if hasRule("genuine_alias_ambiguity", "T690") {
-		t.Fatalf("T690 must be withheld when the checked result depends on an unmodeled JSX expression alongside a non-empty unknown call")
+	if hasRule("genuine_alias_ambiguity", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when the checked result depends on an unmodeled JSX expression alongside a non-empty unknown call")
 	}
-	if !hasRule("independent_object_literal_options", "T690") {
-		t.Fatalf("expected T690 when an earlier unresolved call only passes static object-literal keys unrelated to output; groups=%+v", rep.Groups)
+	if !hasRule("independent_object_literal_options", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when an earlier unresolved call only passes static object-literal keys unrelated to output; groups=%+v", rep.Groups)
 	}
-	if !hasRule("shadowed_callback_param_keeps_outer_stable", "T631") {
-		t.Fatalf("expected T631 when callback parameter shadows outer count; groups=%+v", rep.Groups)
+	if !hasRule("shadowed_callback_param_keeps_outer_stable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when callback parameter shadows outer count; groups=%+v", rep.Groups)
 	}
-	if !hasRule("shadowed_callback_local_keeps_outer_stable", "T631") {
-		t.Fatalf("expected T631 when callback local shadows outer count; groups=%+v", rep.Groups)
+	if !hasRule("shadowed_callback_local_keeps_outer_stable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when callback local shadows outer count; groups=%+v", rep.Groups)
 	}
-	if hasRule("captured_callback_write_withholds_outer_pair", "T631") {
-		t.Fatalf("T631 must be withheld when callback mutates captured outer count")
+	if hasRule("captured_callback_write_withholds_outer_pair", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when callback mutates captured outer count")
 	}
-	if hasRule("default_param_write_withholds_outer_pair", "T631") {
-		t.Fatalf("T631 must be withheld when callback default initializer mutates captured outer count")
+	if hasRule("default_param_write_withholds_outer_pair", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when callback default initializer mutates captured outer count")
 	}
-	if !hasRule("default_param_read_keeps_outer_stable", "T631") {
-		t.Fatalf("expected T631 when callback default initializer only reads outer count; groups=%+v", rep.Groups)
+	if !hasRule("default_param_read_keeps_outer_stable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when callback default initializer only reads outer count; groups=%+v", rep.Groups)
 	}
-	if hasRule("loop_local_shadow_does_not_hide_trailing_outer_write", "T631") {
-		t.Fatalf("T631 must be withheld when a trailing outer write follows a loop-local shadow")
+	if hasRule("loop_local_shadow_does_not_hide_trailing_outer_write", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when a trailing outer write follows a loop-local shadow")
 	}
-	if !hasRule("loop_local_shadow_without_trailing_write_keeps_outer_stable", "T631") {
-		t.Fatalf("expected T631 when only a loop-local binding is mutated inside the callback; groups=%+v", rep.Groups)
+	if !hasRule("loop_local_shadow_without_trailing_write_keeps_outer_stable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when only a loop-local binding is mutated inside the callback; groups=%+v", rep.Groups)
 	}
-	if !hasRule("testLocalClosureVarKeepsOuterStable", "T631") {
-		t.Fatalf("expected T631 when PHP anonymous_function writes an uncaptured local $x; groups=%+v", rep.Groups)
+	if !hasRule("testLocalClosureVarKeepsOuterStable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when PHP anonymous_function writes an uncaptured local $x; groups=%+v", rep.Groups)
 	}
-	if !hasRule("testByValueUseKeepsOuterStable", "T631") {
-		t.Fatalf("expected T631 when PHP anonymous_function captures $x by value; groups=%+v", rep.Groups)
+	if !hasRule("testByValueUseKeepsOuterStable", "P_STABLE") {
+		t.Fatalf("expected P_STABLE when PHP anonymous_function captures $x by value; groups=%+v", rep.Groups)
 	}
-	if hasRule("testByRefUseWithholdsOuterPair", "T631") {
-		t.Fatalf("T631 must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
+	if hasRule("testByRefUseWithholdsOuterPair", "P_STABLE") {
+		t.Fatalf("P_STABLE must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
 	}
 }

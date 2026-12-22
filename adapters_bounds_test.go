@@ -69,6 +69,16 @@ func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
 	return idx.Lowerer(map[string]bool{path: true})(path)
 }
 
+// guardsOnAmbient reports whether the named test branches on an environment or
+// platform read.
+func guardsOnAmbient(tests []*graph.Test, name string) bool {
+	return slices.ContainsFunc(tests, func(gt *graph.Test) bool {
+		return gt.Name == name && slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+			return p.Guard != nil && p.Guard.Ambient
+		})
+	})
+}
+
 func TestJSResourceBounds(t *testing.T) {
 	cases := []struct {
 		name string
@@ -265,7 +275,7 @@ class BangSpec : FunSpec({
 }
 
 func TestFluentChainSingleSubject(t *testing.T) {
-	t.Run("assertj_fluent_chain_defeats_T310_and_T670", func(t *testing.T) {
+	t.Run("assertj_fluent_chain_defeats_T307", func(t *testing.T) {
 		files := map[string]string{
 			"src/main/java/Formatter.java": `public class Formatter {
   public static String format(String s) { return s + "!"; }
@@ -281,22 +291,22 @@ class FormatterTest {
   }
 
   @Test
-  void echoOnlyMatchesT310() {
+  void echoOnlyMatchesT307() {
     assertThat(Formatter.format("red")).contains("red");
   }
 }
 `,
 		}
 		rep := scanBundledAdapters(t, files)
-		if hasRuleForTest(rep, "T310", "chainedClears") || hasRuleForTest(rep, "T670", "chainedClears") {
-			t.Errorf("AssertJ fluent chain with .isEqualTo must clear T310 and T670, groups=%+v", rep.Groups)
+		if hasRuleForTest(rep, "T307", "chainedClears") {
+			t.Errorf("AssertJ fluent chain with .isEqualTo must clear T307, groups=%+v", rep.Groups)
 		}
-		if !hasRuleForTest(rep, "T310", "echoOnlyMatchesT310") {
-			t.Errorf("AssertJ .contains alone must still trigger T310, groups=%+v", rep.Groups)
+		if !hasRuleForTest(rep, "T307", "echoOnlyMatchesT307") {
+			t.Errorf("AssertJ .contains alone must still trigger T307, groups=%+v", rep.Groups)
 		}
 	})
 
-	t.Run("fluentassertions_chain_defeats_T310_and_T670", func(t *testing.T) {
+	t.Run("fluentassertions_chain_defeats_T307", func(t *testing.T) {
 		files := map[string]string{
 			"Formatter.cs": `public static class Formatter {
   public static string Format(string s) => s + "!";
@@ -312,22 +322,22 @@ public class FormatterTests {
   }
 
   [Fact]
-  public void EchoOnlyMatchesT310() {
+  public void EchoOnlyMatchesT307() {
     Formatter.Format("red").Should().Contain("red");
   }
 }
 `,
 		}
 		rep := scanBundledAdapters(t, files)
-		if hasRuleForTest(rep, "T310", "ChainedClears") || hasRuleForTest(rep, "T670", "ChainedClears") {
-			t.Errorf("FluentAssertions chain with .And.Be must clear T310 and T670, groups=%+v", rep.Groups)
+		if hasRuleForTest(rep, "T307", "ChainedClears") {
+			t.Errorf("FluentAssertions chain with .And.Be must clear T307, groups=%+v", rep.Groups)
 		}
-		if !hasRuleForTest(rep, "T310", "EchoOnlyMatchesT310") {
-			t.Errorf("FluentAssertions .Contain alone must still trigger T310, groups=%+v", rep.Groups)
+		if !hasRuleForTest(rep, "T307", "EchoOnlyMatchesT307") {
+			t.Errorf("FluentAssertions .Contain alone must still trigger T307, groups=%+v", rep.Groups)
 		}
 	})
 
-	t.Run("pest_fluent_chain_defeats_T310_and_T670", func(t *testing.T) {
+	t.Run("pest_fluent_chain_defeats_T307", func(t *testing.T) {
 		files := map[string]string{
 			"src/Formatter.php": `<?php
 function format_tag(string $s): string { return $s . '!'; }
@@ -343,15 +353,15 @@ test('echo_only_matches', function () {
 `,
 		}
 		rep := scanBundledAdapters(t, files)
-		if hasRuleForTest(rep, "T310", "chained_clears") || hasRuleForTest(rep, "T670", "chained_clears") {
-			t.Errorf("Pest fluent chain with ->toBe must clear T310 and T670, groups=%+v", rep.Groups)
+		if hasRuleForTest(rep, "T307", "chained_clears") {
+			t.Errorf("Pest fluent chain with ->toBe must clear T307, groups=%+v", rep.Groups)
 		}
-		if !hasRuleForTest(rep, "T310", "echo_only_matches") {
-			t.Errorf("Pest ->toContain alone must still trigger T310, groups=%+v", rep.Groups)
+		if !hasRuleForTest(rep, "T307", "echo_only_matches") {
+			t.Errorf("Pest ->toContain alone must still trigger T307, groups=%+v", rep.Groups)
 		}
 	})
 
-	t.Run("rspec_and_chain_defeats_T310_and_T670", func(t *testing.T) {
+	t.Run("rspec_and_chain_defeats_T307", func(t *testing.T) {
 		files := map[string]string{
 			"lib/formatter.rb": `def format_tag(s)
   s + "!"
@@ -371,11 +381,11 @@ end
 `,
 		}
 		rep := scanBundledAdapters(t, files)
-		if hasRuleForTest(rep, "T310", "chained_clears") || hasRuleForTest(rep, "T670", "chained_clears") {
-			t.Errorf("RSpec .and eq(...) must clear T310 and T670, groups=%+v", rep.Groups)
+		if hasRuleForTest(rep, "T307", "chained_clears") {
+			t.Errorf("RSpec .and eq(...) must clear T307, groups=%+v", rep.Groups)
 		}
-		if !hasRuleForTest(rep, "T310", "echo_only_matches") {
-			t.Errorf("RSpec include alone must still trigger T310, groups=%+v", rep.Groups)
+		if !hasRuleForTest(rep, "T307", "echo_only_matches") {
+			t.Errorf("RSpec include alone must still trigger T307, groups=%+v", rep.Groups)
 		}
 	})
 }
@@ -857,8 +867,8 @@ TEST(EnvSuite, LocalGetenv) {
   EXPECT_EQ(work(1), 2);
 }
 `
-		if f := scanSnippet(t, "local_env_test.cc", cppLocal); hasAdapterRule(f, "EnvSuite.LocalGetenv", "T636") {
-			t.Errorf("C++ local getenv def must not fire T636: %+v", f)
+		if f := lowerGraphTests(t, "local_env_test.cc", cppLocal); guardsOnAmbient(f, "EnvSuite.LocalGetenv") {
+			t.Errorf("C++ local getenv def must not be an ambient read")
 		}
 
 		// C++ namespaced bare getenv must NOT guess stdlib, while std::getenv resolves.
@@ -874,8 +884,8 @@ TEST(EnvSuite, StdGetenv) {
   EXPECT_EQ(work(1), 2);
 }
 `
-		if f := scanSnippet(t, "ns_env_test.cc", cppNs); !hasAdapterRule(f, "EnvSuite.StdGetenv", "T636") {
-			t.Errorf("C++ std::getenv must fire T636: %+v", f)
+		if f := lowerGraphTests(t, "ns_env_test.cc", cppNs); !guardsOnAmbient(f, "EnvSuite.StdGetenv") {
+			t.Errorf("C++ std::getenv must be an ambient read")
 		}
 
 		// PHP local getenv def, namespaced bare getenv vs \getenv, and array argument non-totality.
@@ -889,8 +899,8 @@ class LocalEnvTest extends TestCase {
   }
 }
 `
-		if f := scanSnippet(t, "LocalEnvTest.php", phpLocal); hasAdapterRule(f, "LocalEnvTest::testLocal", "T636") {
-			t.Errorf("PHP local getenv def must not fire T636: %+v", f)
+		if f := lowerGraphTests(t, "LocalEnvTest.php", phpLocal); guardsOnAmbient(f, "LocalEnvTest::testLocal") {
+			t.Errorf("PHP local getenv def must not be an ambient read")
 		}
 
 		phpNs := `<?php
@@ -911,14 +921,13 @@ class NsEnvTest extends TestCase {
   }
 }
 `
-		phpNsFindings := scanSnippet(t, "NsEnvTest.php", phpNs)
-		if hasAdapterRule(phpNsFindings, "NsEnvTest::testBareInNamespace", "T636") {
-			t.Errorf("PHP bare getenv inside namespace must not fire T636: %+v", phpNsFindings)
-		}
-		if !hasAdapterRule(phpNsFindings, "NsEnvTest::testRootQualifiedInNamespace", "T636") {
-			t.Errorf("PHP \\getenv inside namespace must fire T636: %+v", phpNsFindings)
-		}
 		phpTests := lowerGraphTests(t, "NsEnvTest.php", phpNs)
+		if guardsOnAmbient(phpTests, "NsEnvTest::testBareInNamespace") {
+			t.Errorf("PHP bare getenv inside namespace must not be an ambient read")
+		}
+		if !guardsOnAmbient(phpTests, "NsEnvTest::testRootQualifiedInNamespace") {
+			t.Errorf("PHP \\getenv inside namespace must be an ambient read")
+		}
 		for _, gt := range phpTests {
 			if gt.Name == "NsEnvTest::testArrayArgNotTotal" {
 				for _, op := range gt.Operations {
@@ -936,8 +945,8 @@ test("module_shadowed_process", () => {
   expect(work(1)).toBe(2);
 });
 `
-		if f := scanSnippet(t, "mod_shadow.test.js", jsModShadow); hasAdapterRule(f, "module_shadowed_process", "T636") {
-			t.Errorf("module-level shadowed process must not fire T636: %+v", f)
+		if f := lowerGraphTests(t, "mod_shadow.test.js", jsModShadow); guardsOnAmbient(f, "module_shadowed_process") {
+			t.Errorf("module-level shadowed process must not be an ambient read")
 		}
 
 		jsSuiteShadow := `describe("s", () => {
@@ -948,8 +957,8 @@ test("module_shadowed_process", () => {
   });
 });
 `
-		if f := scanSnippet(t, "suite_shadow.test.js", jsSuiteShadow); hasAdapterRule(f, "suite_shadowed_process", "T636") {
-			t.Errorf("enclosing-suite shadowed process must not fire T636: %+v", f)
+		if f := lowerGraphTests(t, "suite_shadow.test.js", jsSuiteShadow); guardsOnAmbient(f, "suite_shadowed_process") {
+			t.Errorf("enclosing-suite shadowed process must not be an ambient read")
 		}
 
 		jsNodeImport := `import process from "node:process";
@@ -958,8 +967,8 @@ test("node_process_import", () => {
   expect(work(1)).toBe(2);
 });
 `
-		if f := scanSnippet(t, "node_import.test.js", jsNodeImport); !hasAdapterRule(f, "node_process_import", "T636") {
-			t.Errorf("import process from node:process must fire T636: %+v", f)
+		if f := lowerGraphTests(t, "node_import.test.js", jsNodeImport); !guardsOnAmbient(f, "node_process_import") {
+			t.Errorf("import process from node:process must be an ambient read")
 		}
 	})
 
@@ -1043,57 +1052,6 @@ describe.custom()("arbitrary_curry", () => {
 		curriedAndDynamic := "describe.skip.each([1, 2])(`dynamic ${name}`, () => {\n  it(\"skipped_with_dynamic_label\", () => {\n    expect(1).toBe(1);\n  });\n});\n"
 		if f := scanSnippet(t, "dynamic_label.test.js", curriedAndDynamic); hasAdapterRule(f, "skipped_with_dynamic_label", "T405") {
 			t.Errorf("describe.skip.each with dynamic template label must still inherit skip: %+v", f)
-		}
-	})
-
-	t.Run("python_unconditional_lenient_mark_controls", func(t *testing.T) {
-		src := `import sys
-import sysconfig
-import pytest
-
-@pytest.mark.xfail
-def test_unconditional_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(condition=sysconfig.get_config_var("Py_DEBUG") not in (None, 0, "0"), reason="debug")
-def test_conditional_kw_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(sys.platform == "win32", reason="win")
-def test_conditional_pos_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(False, reason="off")
-def test_explicit_false_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(strict=flag)
-def test_dynamic_strict_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(raises=ValueError)
-def test_raises_restricted_xfail():
-    assert work(1) == 2
-
-@pytest.mark.xfail(run=False, reason="no run")
-def test_run_false_xfail():
-    assert work(1) == 2
-`
-		findings := scanSnippet(t, "test_lenient_controls.py", src)
-		if !hasAdapterRule(findings, "test_unconditional_xfail", "T637") {
-			t.Errorf("plain @pytest.mark.xfail must fire T637: %+v", findings)
-		}
-		for _, control := range []string{
-			"test_conditional_kw_xfail",
-			"test_conditional_pos_xfail",
-			"test_explicit_false_xfail",
-			"test_dynamic_strict_xfail",
-			"test_raises_restricted_xfail",
-			"test_run_false_xfail",
-		} {
-			if hasAdapterRule(findings, control, "T637") {
-				t.Errorf("%s must NOT fire unconditional T637: %+v", control, findings)
-			}
 		}
 	})
 

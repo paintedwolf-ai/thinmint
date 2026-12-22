@@ -50,8 +50,8 @@ func familyReplacement(tests []*graph.Test, mode string) (answer, bool) {
 			}
 		}
 	case "success", "empty":
-		x, ok := replacement(tests[0], ds[0].subject, mode)
-		if !ok {
+		x, accepted := replacementTruth(tests[0], ds[0].subject, mode)
+		if accepted != query.True {
 			return answer{}, false
 		}
 		for _, d := range ds[1:] {

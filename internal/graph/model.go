@@ -24,20 +24,20 @@ type Test struct {
 	ReasonSites                  map[string]Span
 	ReasonShapes                 map[string]*CallShape
 	Span
-	Name, Lang                        string
-	Skipped, LenientMark, HasSubtests bool
-	Unknowns                          []*Unknown
-	Reasons, Dependencies             []string
-	Checks                            []*Check
-	Values                            []*Value
-	Operations                        []*Operation
-	Loops                             []*Loop
-	Paths                             []*Path
-	Regions                           []*Region
-	Exits                             []*Exit
-	Flows                             []*FlowEdge
-	Parameters                        []*Value
-	checkOrder                        map[*Check]int
+	Name, Lang            string
+	Skipped, HasSubtests  bool
+	Unknowns              []*Unknown
+	Reasons, Dependencies []string
+	Checks                []*Check
+	Values                []*Value
+	Operations            []*Operation
+	Loops                 []*Loop
+	Paths                 []*Path
+	Regions               []*Region
+	Exits                 []*Exit
+	Flows                 []*FlowEdge
+	Parameters            []*Value
+	checkOrder            map[*Check]int
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -298,15 +298,6 @@ type Check struct {
 	Original            []string
 }
 
-// LookupKind classifies whether a call has proven nullable-lookup semantics.
-type LookupKind uint8
-
-const (
-	LookupNone LookupKind = iota
-	LookupNullable
-	LookupUnknown
-)
-
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
 
@@ -326,7 +317,6 @@ const (
 	StdCollection
 	StdText
 	StdMapping
-	StdDOM
 )
 
 // ApproxKind classifies a bound approximate-equality wrapper call.
@@ -338,26 +328,12 @@ const (
 	ApproxUnknown
 )
 
-// NormalizerKind classifies a bound collection-normalizing wrapper call
-// (such as Python's builtin set, frozenset, or sorted). Emitted by adapters
-// from parsed syntax and binding certainty.
-type NormalizerKind uint8
-
-const (
-	NormalizerNone NormalizerKind = iota
-	NormalizerSet
-	NormalizerOrder
-	NormalizerUnknown
-)
-
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
-	ShapeKind      ShapeKind
-	LookupKind     LookupKind
-	SizeKind       SizeKind
-	StdKind        StdKind
-	ApproxKind     ApproxKind
-	NormalizerKind NormalizerKind
+	ShapeKind  ShapeKind
+	SizeKind   SizeKind
+	StdKind    StdKind
+	ApproxKind ApproxKind
 }
 
 // Read connects a derived value to its static read site and tracked input.
@@ -394,11 +370,11 @@ type Value struct {
 	IterSources    []*Value
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                                              string
-	Args, Deps                                                                                                               []*Value
-	Receiver                                                                                                                 *Value
-	Origin                                                                                                                   *Operation
-	Unknown, Killed, Used, Reversible, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
+	Kind, Raw, Name, Type, Tracked, Constructed                                                                  string
+	Args, Deps                                                                                                   []*Value
+	Receiver                                                                                                     *Value
+	Origin                                                                                                       *Operation
+	Unknown, Killed, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
@@ -426,7 +402,6 @@ type Operation struct {
 	standardContains bool
 	cannotThrow      bool
 	Discarded        bool
-	WriteState       int
 	goResults        []string
 	Membership       *Membership
 	Summary          *Summary
@@ -434,13 +409,13 @@ type Operation struct {
 	Configuration    *Operation
 	AsyncResponse    bool
 	Span
-	Name, Target, StableTarget, PatchTarget                             string
-	Results, Arguments                                                  []*Value
-	Effects                                                             []*Effect
-	FailureExits                                                        []Span
-	FailureTypes                                                        []string
-	AlwaysThrows                                                        bool
-	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
+	Name, Target, StableTarget, PatchTarget     string
+	Results, Arguments                          []*Value
+	Effects                                     []*Effect
+	FailureExits                                []Span
+	FailureTypes                                []string
+	AlwaysThrows                                bool
+	Production, Pure, Total, MockSetup, Unknown bool
 }
 
 type Effect struct {

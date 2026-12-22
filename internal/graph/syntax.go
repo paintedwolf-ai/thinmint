@@ -25,7 +25,6 @@ type term struct {
 	iterArgIndices                           []int
 	shape                                    ShapeKind
 	stdKind                                  StdKind
-	lookupKind                               LookupKind
 	approxKind                               ApproxKind
 	memberCall, awaited                      bool
 	at                                       Span
@@ -63,10 +62,10 @@ type unit struct {
 	returnsArray bool
 	body         packed
 	Span
-	name, lang, scope, owner                                             string
-	params                                                               []string
-	events                                                               []event
-	test, skipped, unknown, dynamicRows, async, lenientMark, hasSubtests bool
+	name, lang, scope, owner                                string
+	params                                                  []string
+	events                                                  []event
+	test, skipped, unknown, dynamicRows, async, hasSubtests bool
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.

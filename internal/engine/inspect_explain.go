@@ -105,10 +105,6 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 			if valueAffectedByUnknown(a, v, u) || u.Extent >= graph.ConstructExtent {
 				add(u)
 			}
-		case *observation:
-			if valueAffectedByUnknown(a, v.result, u) || u.Extent >= graph.ConstructExtent {
-				add(u)
-			}
 		case *graph.Check:
 			affected := u.Extent >= graph.ConstructExtent || (v.Kind == "condition" && u.Site == v.Span)
 			if !affected {

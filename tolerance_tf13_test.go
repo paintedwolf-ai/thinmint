@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestTF13TolerancesAndNormalizations(t *testing.T) {
+func TestTF13Tolerances(t *testing.T) {
 	cases := []struct {
 		name  string
 		rule  string
@@ -28,42 +28,6 @@ func TestTF13TolerancesAndNormalizations(t *testing.T) {
 				"test_calc.py": "import pytest\nfrom calc import price\n\ndef test_tight():\n    assert price(100, 0.2) == pytest.approx(120, abs=5)\n",
 			},
 			want: false,
-		},
-		{
-			name: "T682 set(normalize(xs)) reports",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return [x.lower() for x in xs]\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_set():\n    assert set(normalize(['A', 'B'])) == {'a', 'b'}\n",
-			},
-			want: true,
-		},
-		{
-			name: "T682 set(normalize(xs)) with length check clears",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return [x.lower() for x in xs]\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_set_len():\n    got = normalize(['A', 'B'])\n    assert len(got) == 2\n    assert set(got) == {'a', 'b'}\n",
-			},
-			want: false,
-		},
-		{
-			name: "T682 production function returning set clears",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def unique(xs):\n    return {x.lower() for x in xs}\n",
-				"test_norm.py": "from norm import unique\n\ndef test_unique():\n    assert set(unique(['A', 'B'])) == {'a', 'b'}\n",
-			},
-			want: false,
-		},
-		{
-			name: "T682 sorted(normalize(xs)) reports",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return [x.lower() for x in xs]\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_sorted():\n    assert sorted(normalize(['B', 'A'])) == ['a', 'b']\n",
-			},
-			want: true,
 		},
 	}
 

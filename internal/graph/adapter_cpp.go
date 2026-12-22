@@ -84,9 +84,6 @@ func cppAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".what") || strings.HasSuffix(v.Name, "->what") || strings.HasSuffix(v.Name, ".c_str") || strings.HasSuffix(v.Name, ".str")) && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			hasAddressOf:   true,
 			unwrapCast:     true,

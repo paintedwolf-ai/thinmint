@@ -700,11 +700,6 @@ TEST(RowTest, Single) {
 	cells[ConformanceKey{"snapshots", "php"}] = ConformanceCell{
 		Unsupported: "pest snapshot layout (.pest/snapshots/) not modeled",
 	}
-	cells[ConformanceKey{"lenient_marks", "py"}] = ConformanceCell{
-		Path:     "test_mark.py",
-		Positive: "import pytest\n@pytest.mark.xfail\ndef test_lenient():\n    assert f(1) == 3\n",
-		Control:  "import pytest\n@pytest.mark.xfail(strict=True)\ndef test_strict():\n    assert f(1) == 3\n",
-	}
 
 	addPrimitiveConformanceCells(cells)
 	fillUnsupportedConformanceCells(cells, conventions)

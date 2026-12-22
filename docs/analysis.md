@@ -5,7 +5,7 @@
 1. The repository reader asks Git for tracked entries. Revision comparisons use raw commit blobs, without checkout, smudge filters or project build commands. A tracked content search relies on membership in the selected snapshot. It does not verify that the searched text occurs.
 2. [Adapters](../internal/graph) lower Tree-sitter nodes into declarations, checks, operations, control flow and value dependencies. Parser trees are freed after each file. A shared definition index lets workers lower one test file at a time. A declaration can expand into multiple static cases.
 3. [The compiler](../internal/query) reads YAML and JSON modules into one typed plan. It resolves named predicate calls and validates selectors against the [registry](../internal/engine/registry.go). The generic evaluator uses three truth values and bounded quantification.
-4. [The analysis engine](../internal/engine) supplies facts about the test graph, families of similar cases and revision pairs. A positive proof can provide source spans, a feasible path, an implication or a replayed alternative result. Reports group evidence by declaration. Order is independent of worker scheduling.
+4. [The analysis engine](../internal/engine) supplies facts about the test graph, families of similar cases and revision pairs. A positive proof can provide source spans, a feasible path or a replayed alternative result. Reports group evidence by declaration. Order is independent of worker scheduling.
 
 ## Supported surfaces
 
@@ -50,8 +50,8 @@ Use `thinmint scan --changed HEAD` for a working-tree review. Paths select liter
 
 - **Value flow.** Aliases can share a binding. Separate calls have distinct results. [Assertion slices](slices.md) trace dependencies, [function summaries](summaries.md) follow helpers and [operation observations](operation-observations.md) show what each call contributes.
 - **Paths.** A production invariant unknown to thinmint may exclude a modeled path at runtime.
-- **Alternative results.** [Replay](substitutions.md) tests a candidate against the modeled constraints. [Observation groups](observations.md) isolate individual outputs. Failure to construct a candidate leaves the question open.
-- **Families.** [Case comparisons](domains.md) can expose interchangeable results. Review the member spans, differences in setup and omitted cases before generalizing.
+- **Alternative results.** [Replay](substitutions.md) tests a candidate against the modeled constraints. Failure to construct a candidate leaves the question open.
+- **Families.** [Family replay](substitutions.md) can show one answer that passes every case. Review the member spans, differences in setup and omitted cases before generalizing.
 - **Changes.** A source edit can affect callers and tracked reads. Unresolved imports and ambiguous renames can hide impacts. Only comparable base evidence supports a claim of lost protection.
 
 **Result-dependent returns.** T623 requires an unchecked successful return on the equality side of a single comparison with a literal. On the opposite side the test must actually check the same resolved pure result against a different value. For example, returning when the result is zero and otherwise requiring four lets a broken implementation returning zero pass. Independent environment switches, skipped tests and unknown cleanup do not establish this path. See [the predicate](../predicates/paths.yaml).

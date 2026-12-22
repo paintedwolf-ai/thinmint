@@ -47,66 +47,39 @@ def test_truth():
     assert scale(-1)<0
 def test_right():
     assert scale(1)>0
-`, nil, []string{"T633", "T308", "T403", "T643"}},
+`, nil, []string{"T633", "T308"}},
 		{"literal", `def test_left():
     assert scale(17)==34
 def test_right():
     assert scale(18)==36
-`, nil, []string{"T402", "T403", "T642", "T643", "T644", "T308"}},
-		{"exact", `def test_left():
-    assert scale(3)==6
-def test_duplicate():
-    assert scale(3)==6
-`, []string{"T402", "T642"}, nil},
+`, nil, []string{"T633", "T308", "T648"}},
 		{"state", `def test_state():
     assert changed(1)==changed(1)
 def test_other():
     assert changed(1)==changed(1)
-`, nil, []string{"T605", "T402", "T642"}},
-		{"different_setup", `def test_left():
-    init(1)
-    assert scale(3)==6
-def test_right():
-    init(2)
-    assert scale(3)==6
-`, nil, []string{"T402", "T642"}},
+`, nil, []string{"T605"}},
 		{"echo", `def test_echo():
     result=label("red")
     assert "red" in result
     assert scale(3)==6
-`, []string{"T310"}, nil},
+`, []string{"T307"}, nil},
 		{"guarded", `def test_echo():
     result=label("red")
     alias=result
     assert "red" in alias
     assert result=="red!"
-`, nil, []string{"T310", "T301", "T307"}},
+`, nil, []string{"T307"}},
 		{"independent", `def test_calls():
     x=scale(3)
     assert x==scale(3)
     assert x==6
 `, nil, []string{"T605"}},
-		{"mutated", `def test_effect():
-    x=scale(3)
-    assert x==6
-    emit(x)
-    assert x==6
-`, nil, []string{"T631", "T632"}},
 		{"mixed_subjects", `def test_negative():
     assert scale(-1)<0
     assert label("a")=="a!"
 def test_positive():
     assert scale(1)>0
 `, nil, []string{"T633"}},
-		{"unrelated", `def test_first():
-    assert scale(1)==2
-def test_second():
-    assert scale(3)==6
-def test_fourth():
-    assert scale(3)==6
-def test_third():
-    assert scale(3)==6
-`, []string{"T402"}, nil},
 	}
 	for _, c := range cases {
 		src["test_"+c.name+".py"] = "from lib import scale,label,changed,equal\n" + c.code
@@ -131,28 +104,6 @@ def test_third():
 				}
 				for _, f := range g.Findings {
 					hits = append(hits, f.Rule.ID)
-					if g.Test == "test_first" && f.Rule.ID == "T402" {
-						t.Error("unrelated case used as family anchor")
-					}
-				}
-			}
-			if c.name == "unrelated" {
-				count := 0
-				for _, g := range report.Groups {
-					if g.Declaration.Path != path {
-						continue
-					}
-					for _, f := range g.Findings {
-						if f.Rule.ID == "T402" {
-							count++
-							if len(f.Related) < 2 {
-								t.Error("missing duplicate declarations")
-							}
-						}
-					}
-				}
-				if count != 1 {
-					t.Errorf("got %d duplicate reports for one set", count)
 				}
 			}
 			if !analyzed {

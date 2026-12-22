@@ -10,13 +10,12 @@ import (
 )
 
 type analysis struct {
-	p          *program
-	test       *Test
-	active     map[*unit]bool
-	budget     int
-	targets    int
-	state      int
-	writeState int
+	p       *program
+	test    *Test
+	active  map[*unit]bool
+	budget  int
+	targets int
+	state   int
 }
 
 type frame struct {
@@ -35,7 +34,7 @@ type frame struct {
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
-	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, LenientMark: u.lenientMark, HasSubtests: u.hasSubtests}
+	t := &Test{DeclarationHash: u.fingerprint, ContextHash: p.files[u.Path].contextHash, Span: u.Span, Framework: p.files[u.Path].framework, Name: name, Lang: u.lang, Skipped: u.skipped, HasSubtests: u.hasSubtests}
 	if u.loss != nil {
 		t.lost = true
 		t.declarationUnknown("parse loss", *u.loss)
@@ -105,7 +104,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
+	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {
@@ -178,9 +177,6 @@ func (f *frame) resolve(x term) *Value {
 		f.vars[x.raw] = v
 	}
 	if x.kind == "call" {
-		if len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0].Type == "text" && ad.isReversible != nil {
-			v.Reversible = ad.isReversible(v)
-		}
 		f.call(v)
 		if v.Origin != nil && v.Origin.Target == "" {
 			if x.iterBound != dynamic {
@@ -212,7 +208,7 @@ func (f *frame) resolve(x term) *Value {
 		}
 	}
 	if x.kind != "call" {
-		if o, impure := makeAmbientScope(f.u.lang, f.u.Path, f.u.name, f.u.params, f.vars, f.p.files).evalNonCall(v, f.writeState); o != nil {
+		if o, impure := makeAmbientScope(f.u.lang, f.u.Path, f.u.name, f.u.params, f.vars, f.p.files).evalNonCall(v); o != nil {
 			f.test.Operations = append(f.test.Operations, o)
 			f.steps = append(f.steps, instruction{at: v.Span, operation: o})
 			if impure {
@@ -235,7 +231,7 @@ func (f *frame) resolve(x term) *Value {
 }
 
 func (f *frame) call(v *Value) {
-	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}, WriteState: f.writeState}
+	o := &Operation{Span: v.Span, Name: v.Name, Arguments: v.Args, Results: []*Value{v}}
 	v.Origin = o
 	ad := adapterFor(f.u.lang)
 	if ad.onCallOp != nil {
@@ -248,7 +244,6 @@ func (f *frame) call(v *Value) {
 	}
 	defer func() {
 		if len(o.Effects) > 0 {
-			f.writeState++
 		}
 		if !o.Pure {
 			if o.Configuration == nil && !o.MockSetup {
@@ -455,9 +450,6 @@ func (f *frame) call(v *Value) {
 		if v.Type == "" {
 			v.Type = child.ret[0].Type
 		}
-		if child.ret[0].Kind == "expression" || child.ret[0].Kind == "call" {
-			o.Transforms = true
-		}
 		for _, r := range child.ret[1:] {
 			o.Results = append(o.Results, f.add(&Value{Span: v.Span, Origin: o, Kind: "slot", Deps: []*Value{r}, Type: r.Type}))
 		}
@@ -485,14 +477,7 @@ func (f *frame) call(v *Value) {
 			}
 		}
 	}
-	for _, r := range child.ret {
-		if r != nil {
-			raw := strings.TrimSpace(r.Raw)
-			if r.Kind == "set" || r.Name == "set" || r.Name == "frozenset" || r.Name == "new Set" || strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "set(") {
-				o.ReturnsSet = true
-			}
-		}
-	}
+
 	if straight && !o.Unknown && len(child.ret) == 1 {
 		o.Returned = child.ret[0]
 	}
@@ -570,7 +555,6 @@ func (f *frame) write(e event) {
 	}
 	clear(f.mocks)
 	f.state++
-	f.writeState++
 	x := e.args[0]
 	if x.kind == "expression_list" && len(x.args) > 0 {
 		x = x.args[0]
@@ -733,7 +717,6 @@ func (f *frame) run(events []event) {
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 				if !v.Origin.Pure {
-					f.writeState++
 				}
 				if v.Double && v.DoubleAutoMembers && !v.DoubleConfigured && strings.Contains(v.Name, ".") && f.caller == nil {
 					(checkRecorder{f}).recordCheck(event{op: "check", at: e.at, name: "inert", expr: v.Raw}, []*Value{v})

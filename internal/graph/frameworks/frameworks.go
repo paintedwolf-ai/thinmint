@@ -30,11 +30,10 @@ const (
 	Double          = "double"
 	Wildcard        = "wildcard"
 	Ambient         = "ambient"
-	LenientMark     = "lenient_mark"
 	None            = "none"
 )
 
-var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Registration, Double, Wildcard, Ambient, LenientMark, None}
+var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Registration, Double, Wildcard, Ambient, None}
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.

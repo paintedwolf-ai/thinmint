@@ -1,21 +1,12 @@
 package engine
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func checksKey(t *graph.Test, shape bool) string {
-	keys := make([]string, len(t.Checks))
-	for i, c := range t.Checks {
-		keys[i] = checkKey(c, shape)
-	}
-	slices.Sort(keys)
-	return strings.Join(keys, "\x01")
-}
 func producer(t *graph.Test) *graph.Value {
 	if len(t.Checks) == 0 || len(t.Checks[0].Operands) == 0 {
 		return nil

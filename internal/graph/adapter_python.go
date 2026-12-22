@@ -98,9 +98,6 @@ func pythonAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == source
-		},
 		adapterFlags: adapterFlags{
 			functionScopedBind: true,
 			hasPathParent:      true,
@@ -161,9 +158,6 @@ func pythonAdapter() *adapter {
 						if pythonUnconditionalSkipMark(b.source, itemText, expr) {
 							u.skipped = true
 						}
-					}
-					if entry.Effect == fw.LenientMark && pythonUnconditionalLenientMark(b.source, expr) {
-						u.lenientMark = true
 					}
 				}
 				applyDecorators := func(target *node) {
@@ -423,9 +417,6 @@ func pythonAdapter() *adapter {
 			},
 		},
 		valueSemanticsHooks: valueSemanticsHooks{
-			isReversible: func(v *Value) bool {
-				return v.Name == ".decode" && v.Args[0].Name == ".encode"
-			},
 			onCallValue: func(f *frame, v *Value, x term) {
 				f.pythonIteration(v, x)
 				if (v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") && len(v.Args) == 1 {
@@ -478,58 +469,13 @@ func pythonAdapter() *adapter {
 							v.StdKind = StdMapping
 						}
 						return
-					case "set", "frozenset":
-						if vc.isShadowedIdent(v.Name) {
-							v.NormalizerKind = NormalizerUnknown
-						} else {
+					case "set", "frozenset", "sorted":
+						if !vc.isShadowedIdent(v.Name) {
 							v.StdKind = StdCollection
-							v.NormalizerKind = NormalizerSet
-						}
-						return
-					case "sorted":
-						if vc.isShadowedIdent(v.Name) {
-							v.NormalizerKind = NormalizerUnknown
-						} else {
-							v.StdKind = StdCollection
-							v.NormalizerKind = NormalizerOrder
 						}
 						return
 					}
 				}
-				if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
-					return
-				}
-				if v.Name == "os.environ.get" && !slices.Contains(f.u.params, "os") && f.vars["os"] == nil {
-					if v.Origin != nil && v.Origin.Target != "" && v.Origin.Target != "ambient:os.environ.get" {
-						v.LookupKind = LookupNone
-						return
-					}
-					if file, ok := f.p.files[f.u.Path]; ok && file.pyImports["os"] == "os" {
-						v.LookupKind = LookupNullable
-						return
-					}
-					v.LookupKind = LookupUnknown
-					return
-				}
-				if v.Origin != nil && v.Origin.Target != "" {
-					v.LookupKind = LookupNone
-					return
-				}
-				var recv *Value
-				if x.receiver != "" && v.Name == x.receiver+".get" {
-					recv = f.vars[x.receiver]
-				} else if len(v.Deps) == 2 {
-					recv = v.Deps[1]
-				}
-				if recv == nil {
-					v.LookupKind = LookupUnknown
-					return
-				}
-				if recv.ShapeKind == MappingLiteral || recv.StdKind == StdMapping {
-					v.LookupKind = LookupNullable
-					return
-				}
-				v.LookupKind = LookupUnknown
 			},
 			callCardinality: func(v *Value) (cardinality, bool) {
 				if v.Name != "range" {

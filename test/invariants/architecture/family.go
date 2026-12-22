@@ -40,7 +40,6 @@ var allowedTestFields = map[string]bool{
 	"Name":            true,
 	"Lang":            true,
 	"Skipped":         true,
-	"LenientMark":     true,
 	"HasSubtests":     true,
 	"Unknowns":        true,
 	"Reasons":         true,

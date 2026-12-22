@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func expectedSnapshotPath(testPath string) string {

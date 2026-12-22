@@ -289,7 +289,14 @@ rules:
     where:
       all:
       - call: [check.reachable, test, item]
-      - call: [check.unsettled, test, item]
+      - exists:
+          from: item.regions
+          as: region
+          where:
+            all:
+            - fact: [region_kind, region, detached]
+            - not:
+                fact: [settled, region]
   witness: source_span
   risk: Probe
   advice: Probe

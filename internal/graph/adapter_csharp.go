@@ -90,12 +90,6 @@ func csharpAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			if v.Kind == "member" && v.Name == "Message" && len(v.Args) == 1 && v.Args[0] == source {
-				return true
-			}
-			return v.Kind == "call" && strings.HasSuffix(v.Name, ".ToString") && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			unwrapCast:     true,
 			skipDirectCall: true,

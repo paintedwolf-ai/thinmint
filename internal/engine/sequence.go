@@ -25,6 +25,9 @@ func sequenceResultEstablished(v *graph.Value) bool {
 // Build both an accepted reference and a distinct accepted replacement.
 // Neither value is a prediction of the real implementation's output.
 func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
+	if graph.SizeOf(v) != nil {
+		return answer{}, query.False
+	}
 	if v.Kind != "call" || v.Unknown || v.Killed || v.Origin == nil || !sequenceResultEstablished(v) {
 		return answer{}, query.Unknown
 	}
