@@ -156,7 +156,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) []*decl {
 		}
 		if c.file.before(d, c.at, s) {
 			seen = append(seen, d)
-		} else {
+		} else if slices.Contains(c.file.rules.ScopeHoists.Later, hoisted[d.kind]) {
 			later = append(later, d)
 		}
 	}

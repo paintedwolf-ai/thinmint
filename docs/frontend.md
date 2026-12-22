@@ -738,7 +738,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
 | `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
-| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. A function that runs later sees all of it. |
+| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
@@ -747,7 +747,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, path, members, none | What local name does a whole import create? |
 | `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
-| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? |
+| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
@@ -826,7 +826,8 @@ state. A rule never names a framework, a file or a detector.
 `suffixes` are tried in order after the path. `replaces` says which suffixes a
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
-a path is unknown, and never external.
+a path is unknown, and never external. `bundled` names the directories that hold
+copies of other packages under their import paths, such as Go's `vendor`.
 
 ### Operations that can fail
 
@@ -902,6 +903,15 @@ wildcard imports, implicit imports.
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
   as an ambient name, as Python's builtins are. Otherwise it is unknown.
+
+- A declaration in the tree also has a full name, if the source or a manifest
+  states one. In Go it comes from `go.mod` and the directory, in Python from the
+  packages around the file, and in Java, Kotlin, C# and PHP from what the file
+  declares. A table then describes a library whose own source is scanned. The
+  declaration also has each name through which it was reached, so
+  `_pytest.raises.raises` is `pytest.raises` too. If only the layout suggests the
+  module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
+  is never `testing`.
 
 **A name in the space `keyword`** is never looked up. **A `function` whose name
 resolves to a macro**, through a `#define` in the tree or a row bound by an include,

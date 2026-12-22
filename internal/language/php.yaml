@@ -6,7 +6,7 @@ rules:
   scope.assignment: declares
   scope.closure: listed
   scope.nested: none
-  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants]}
+  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants], later: [functions, types, constants]}
   scope.members: qualified
   scope.files: loaded
   scope.spaces: [function, type]
