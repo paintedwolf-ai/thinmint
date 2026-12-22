@@ -36,13 +36,3 @@ type Base struct {
 // as a function without a result until the preprocessor runs. The outcome is
 // Unknown if it could be either. It is false for an ordinary function.
 func (p *Program) Macro(function syntax.Node) (Identity, bool) { return Identity{}, false }
-
-// Kinds lists what the value of an expression can be, in the words of the rule
-// value.types. It is empty if the type is not established or is not built in.
-func (p *Program) Kinds(syntax.Node) []string { return nil }
-
-// Constant evaluates an expression that is fixed in the source.
-func (p *Program) Constant(syntax.Node) (Constant, bool) { return Constant{}, false }
-
-// Touches lists the bindings read, written and captured inside a node.
-func (p *Program) Touches(syntax.Node) Touch { return Touch{} }
