@@ -101,8 +101,7 @@ func intoStruct(n *Node, v reflect.Value) error {
 		return n.Errorf("expected an object")
 	}
 	known := map[string]bool{}
-	for i := range v.NumField() {
-		f := v.Type().Field(i)
+	for _, f := range reflect.VisibleFields(v.Type()) { // with those of embedded structs
 		key, option, _ := strings.Cut(f.Tag.Get("doc"), ",")
 		if key == "" {
 			continue
@@ -115,7 +114,7 @@ func intoStruct(n *Node, v reflect.Value) error {
 			}
 			continue
 		}
-		if err := into(value, v.Field(i), f.Tag.Get("oneof")); err != nil {
+		if err := into(value, v.FieldByIndex(f.Index), f.Tag.Get("oneof")); err != nil {
 			return err
 		}
 	}
