@@ -452,7 +452,8 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   the resource's exits.
 - **`defer`** evaluates a call's callee and arguments where it is written, runs
   the call when the named scope ends, and runs the last one first. A deferred
-  block evaluates everything when it runs.
+  block evaluates everything when it runs. A `spawn` of a call also evaluates
+  the callee and arguments where it is written, and only the call runs elsewhere.
 - **Patterns** test and bind. A bound name depends on the part of the subject it
   names. Whether a bare name binds or compares is the rule `pattern.name`. A
   `value` pattern compares with its `op`, or by `eq` without one. A `record`
@@ -628,6 +629,11 @@ if every descendant was mapped or is a token or trivia. It is false for a
 without giving a reason why nothing is left out, and for anything that contains one
 of these. No mapping states it.
 
+The tree has a greatest depth, so that every stage can recurse over it. Source that
+is nested deeper is an opaque node with that reason, which is not complete. A long
+chain of calls or of one operator counts too. So does the length of a number: past a
+limit its value is not `complete`.
+
 A node that is not modeled answers two questions, and they are kept apart.
 **Value reach:** which values could it have checked or changed? **Declaration
 effect:** could it hide a check or end the test? A construct that reads only `n`
@@ -739,7 +745,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text and iterate | Which operators can a type define? |
 | `call.order` | left, unspecified | In what order are arguments evaluated? |
-| `call.async` | eager, inline, deferred | When does the body of an async function run? |
+| `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
