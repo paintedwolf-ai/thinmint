@@ -450,28 +450,28 @@ rules:
     witness_type: "observation_trace"
     files:
       prod.h: |
-        int parse(int x) { return x; }
+        inline const char* parse(const char* x) { return x; }
       parse_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
         TEST(ParseSuite, Distinct) {
-          EXPECT_TRUE(parse(1));
-          EXPECT_TRUE(parse(2));
+          EXPECT_NE(parse("a"), nullptr);
+          EXPECT_NE(parse("b"), nullptr);
         }
   - name: cpp_control
     surface: cpp
     expect: clear
     files:
       prod.h: |
-        int parse(int x) { return x; }
+        inline const char* parse(const char* x) { return x; }
       parse_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
         TEST(ParseSuite, Content) {
-          auto x = parse(1);
-          EXPECT_TRUE(x);
-          EXPECT_EQ(x, 1);
-          EXPECT_TRUE(parse(2));
+          auto x = parse("a");
+          EXPECT_NE(x, nullptr);
+          EXPECT_STREQ(x, "a");
+          EXPECT_NE(parse("b"), nullptr);
         }
 - id: T701
   title: Result and fields checked only by type
