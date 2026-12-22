@@ -28,7 +28,7 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 		}
 	}
 	for _, v := range t.Values {
-		if v == subject || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || a.depends(v, subject) == query.False {
+		if v == subject || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
 			continue
 		}
 		return replayGap{v.Span, "an operation that may receive the result and could fail"}, true
@@ -38,12 +38,24 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 			continue
 		}
 		for _, arg := range op.Arguments {
-			if a.depends(arg, subject) != query.False {
+			if mayReceive(a, arg, subject) {
 				return replayGap{op.Span, "an effect that may receive the result"}, true
 			}
 		}
 	}
 	return replayGap{}, false
+}
+
+// mayReceive reports whether subject can reach v. An unknown route counts. A
+// value that subject was computed from came first and cannot receive it.
+func mayReceive(a *arena, v, subject *graph.Value) bool {
+	switch a.depends(v, subject) {
+	case query.True:
+		return true
+	case query.False:
+		return false
+	}
+	return a.depends(subject, v) != query.True
 }
 
 // siblingResult reports another result bound by the statement that produced
