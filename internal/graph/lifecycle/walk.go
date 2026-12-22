@@ -113,6 +113,9 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 		return
 	}
 	for _, r := range open(roles) {
+		if r.id.Outcome == resolve.Definite {
+			continue // a function of the project's own registers nothing by itself
+		}
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
 }
