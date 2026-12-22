@@ -1,0 +1,30 @@
+framework: junit5
+surfaces: [java, kt]
+bind:
+- import: org.junit.jupiter.params
+names:
+  ParameterizedTest: {registers: test, by: annotation, composed: true, instance: test, result: ignored}
+  provider.ValueSource:
+    by: annotation
+    modifies: [rows]
+    rows:
+      source: values
+      at: [{argument: strings}, {argument: ints}, {argument: longs}, {argument: doubles}, {argument: floats}, {argument: shorts}, {argument: bytes}, {argument: chars}, {argument: booleans}, {argument: classes}]
+      reach: value
+  provider.CsvSource:
+    by: annotation
+    modifies: [rows]
+    rows: {source: text, at: [{argument: 0}, {argument: value}], separator: ",", reach: position}
+    options:
+    - {at: [{argument: delimiter}, {argument: delimiterString}, {argument: textBlock}, {argument: nullValues}, {argument: emptyValue}, {argument: quoteCharacter}, {argument: useHeadersInDisplayName}], then: {rows: {source: generated}}}
+  provider.MethodSource: {by: annotation, modifies: [rows], rows: {source: member, at: [{argument: 0}, {argument: value}], reach: position}}
+  provider.FieldSource: provider.MethodSource
+  provider.EnumSource: {by: annotation, modifies: [rows], rows: {source: generated}}
+  provider.CsvFileSource: provider.EnumSource
+  provider.ArgumentsSource: provider.EnumSource
+  provider.NullSource: provider.EnumSource
+  provider.EmptySource: provider.EnumSource
+  provider.NullAndEmptySource: provider.EnumSource
+  provider.Arguments.of: {registers: rows, by: call, rows: {source: values, at: rest, reach: position}}
+  provider.Arguments.arguments: provider.Arguments.of
+  provider.Arguments.argumentSet: {registers: rows, by: call, title: {argument: 0}, rows: {source: values, at: {rest: 1}, reach: position}}

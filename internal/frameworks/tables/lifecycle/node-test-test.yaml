@@ -1,0 +1,10 @@
+# Only counts under --test-only or without isolation. A todo test runs, and may fail.
+framework: node:test
+surfaces: [js, ts, tsx]
+bind:
+- chain: node-test
+names:
+  only: {modifies: [focus], skip_when: unknown}
+  skip: {modifies: [skip]}
+  todo: {modifies: [lenient]}
+  expectFailure: {modifies: [must_fail]}

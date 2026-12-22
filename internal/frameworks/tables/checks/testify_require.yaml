@@ -1,0 +1,9 @@
+# The same names, where a failure ends the test.
+framework: testify-require
+surfaces: [go]
+like: testify
+bind:
+- import: github.com/stretchr/testify/require
+failure: end_test
+names:
+  New: {yields: testify-require}

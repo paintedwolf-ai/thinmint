@@ -1,0 +1,32 @@
+# https://vitest.dev/api/expect. Vitest builds on Chai, so its negation holds for the
+# whole chain and Chai's links work as well. A snapshot that differs throws.
+framework: vitest-matchers
+surfaces: [js, ts, tsx]
+like: jest-matchers
+bind:
+- chain: vitest
+- chain: web-expect
+throws: chai.AssertionError
+failure: throw
+names:
+  not: {effect: step, negates: rest}
+  toMatchSnapshot:
+  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: throw, throws: Error}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{message: 0}], failure: throw, throws: Error}
+  toMatchInlineSnapshot:
+  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: throw, throws: Error}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{expected: 0}], failure: throw, throws: Error}
+  toThrowErrorMatchingSnapshot: {effect: check, kind: snapshot, operands: [{message: 0}], use: must_fail, view: message, failure: throw, throws: Error}
+  toThrowErrorMatchingInlineSnapshot: {effect: check, kind: snapshot, operands: [{expected: 0}], use: must_fail, view: message, failure: throw, throws: Error}
+  toBeNullable: {effect: check, kind: absent, nulls: ["null", undefined]}
+  toBeTypeOf: {effect: check, kind: equal, operands: [{expected: 0}], view: type}
+  toBeOneOf: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: receiver}], compares: [deep, ignores_absent]}
+  toSatisfy: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
+  toThrowError: toThrow
+  toHaveBeenCalledOnce: {effect: check, kind: interaction, operands: [{count: {value: 1}}]}
+  toHaveBeenCalledExactlyOnceWith: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
+  toBeCalled: toHaveBeenCalled
+  toBeCalledTimes: toHaveBeenCalledTimes
+  toBeCalledWith: toHaveBeenCalledWith
+  lastCalledWith: toHaveBeenLastCalledWith
+  nthCalledWith: toHaveBeenNthCalledWith

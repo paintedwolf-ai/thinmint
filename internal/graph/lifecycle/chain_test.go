@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +28,15 @@ names:
   skip: {modifies: [skip]}
   quick: {modifies: [tag]}
   each: {modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}, yields: test-each}
+  extend: {modifies: [tag], yields: made}
+`
+
+const madeRows = `framework: one
+surfaces: [js, py]
+bind: [{chain: made}]
+names:
+  (): {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, yields: made}
+  skip: {modifies: [skip]}
 `
 
 const eachRows = `framework: one
@@ -53,7 +63,7 @@ names:
 func chainTables(t *testing.T, more ...string) *frameworks.Set {
 	t.Helper()
 	dir := t.TempDir()
-	files := append([]string{strings.Replace(chainRows, "%", "one", 1), linkRows, eachRows, suiteRows, suiteEachRows}, more...)
+	files := append([]string{strings.Replace(chainRows, "%", "one", 1), linkRows, eachRows, suiteRows, suiteEachRows, madeRows}, more...)
 	for _, d := range []string{"checks", "lifecycle"} {
 		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -192,6 +202,41 @@ func TestAlternativesAndMembers(t *testing.T) {
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
 			}
+		}
+	}
+}
+
+func TestAVariableThatHoldsAChain(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		value *syntax.Draft
+		call  string
+		want  string
+	}{
+		"called":            {st.Call(dotted("test.extend"), list()), "own", "a runs"},
+		"with a link":       {st.Call(dotted("test.extend"), list()), "own.skip", "a never"},
+		"another value":     {st.Call(dotted("other.extend"), list()), "own", ""},
+		"a value not known": {st.Call(dotted("test.odd"), list()), "own", ""},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			tree := st.File(t, st.Surface(t, surface), "a", st.Let("own", c.value), st.Call(dotted(c.call), text("a"), arrow(nil)))
+			tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), tree)
+			own := slices.DeleteFunc(tests, func(t *Test) bool { return t.Name != "a" })
+			if got := summary(own); got != c.want {
+				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
+			}
+		}
+	}
+}
+
+func TestARecordIsOneRowValue(t *testing.T) {
+	t.Parallel()
+	record := st.N(syntax.Collection, st.A(syntax.AttrForm, "map"), st.P(syntax.PartEntries, st.N(syntax.Entry, st.P(syntax.PartKey, text("size")), st.P(syntax.PartValue, num("1")))))
+	for param, rows := range map[string]int{"x": 1, "size": 0} {
+		tree := st.File(t, st.Surface(t, "js"), "a", st.Call(st.Call(dotted("test.each"), list(record)), text("a"), arrow([]string{param})))
+		tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), tree)
+		if len(tests) != 1 || len(tests[0].Rows) != rows || (len(tests[0].Gaps) > 0) != (rows == 0) {
+			t.Errorf("%s: got %+v", param, tests)
 		}
 	}
 }

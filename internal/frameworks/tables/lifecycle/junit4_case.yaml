@@ -1,0 +1,8 @@
+framework: junit4
+surfaces: [java, kt]
+bind:
+- base: junit.framework.TestCase
+names:
+  test: {registers: test, by: convention, convention: {prefix: test, kind: member}, result: ignored}
+  setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
+  tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test}
