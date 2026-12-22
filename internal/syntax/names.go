@@ -156,6 +156,8 @@ const (
 	IsMustMatch  Flag = "must_match"
 	IsCallable   Flag = "callable"
 	IsUnscoped   Flag = "unscoped"
+	IsCopied     Flag = "copied"
+	IsEverywhere Flag = "everywhere"
 	IsFalls      Flag = "falls"
 	IsOptional   Flag = "optional"
 	IsClosed     Flag = "closed"

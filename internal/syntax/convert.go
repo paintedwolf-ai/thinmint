@@ -15,8 +15,10 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
-	trees   []*ts.Tree          // what parse made, kept until the file is converted
-	item    *item               // what every is looking at
+	trees   []*ts.Tree // what parse made, kept until the file is converted
+	item    *item      // what every is looking at
+	tights  map[uintptr]tight
+	chained map[uintptr]bool    // nodes that the first one of their chain groups
 	read    map[uintptr]bool    // nodes that a rule read whole
 	passed  map[uintptr]bool    // nodes a selector went through
 	claimed map[uintptr]uintptr // siblings that a node takes, with that node
