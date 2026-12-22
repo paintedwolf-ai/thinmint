@@ -581,6 +581,20 @@ func monkeypatchContext(b *builder, mgr *node) bool {
 	return kind(mgr) == "call" && strings.HasSuffix(b.text(field(mgr, "function")), ".context")
 }
 
+// pythonDoubleBlock brackets the interval in which a with-item patches. An
+// item bound to a name has already been evaluated by that binding.
+func pythonDoubleBlock(b *builder, mgr, alias *node, enter, exits []event) (entered, exited []event) {
+	patches := pythonPatchManager(b, mgr)
+	if !patches && (alias == nil || !monkeypatchContext(b, mgr)) {
+		return enter, exits
+	}
+	at := b.span(mgr)
+	if alias == nil {
+		enter = append(enter, event{op: "eval", at: at, args: []term{b.term(mgr, 0)}})
+	}
+	return append(enter, doubleScope(at, "enter")), append([]event{doubleScope(at, "exit")}, exits...)
+}
+
 // doubleAttempt marks events whose block may end early and still continue.
 func doubleAttempt(at Span, body ...event) []event {
 	return append(append([]event{doubleScope(at, "attempt")}, body...), doubleScope(at, "attempted"))

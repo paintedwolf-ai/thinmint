@@ -34,9 +34,9 @@ Every fact registered in [internal/engine/registry.go](../internal/engine/regist
 
 - **`primitive`** (89 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (23 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (domain-entailment solver facts `implies`/`nonexact`/`strict_subset`/`equivalent_domain`, structural case-key comparisons, recursive `scalar_projection`, `wide_tolerance`, `normalized_equality`, `joint_path`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `independent_expectation`, `isolated_result`, `identity_projection`, and `equivalent`).
-- **`replay`** (14 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
+- **`replay`** (16 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **128** (`89` primitive + `23` derivable + `14` replay).
+Total live registered facts: **128** (`89` primitive + `23` derivable + `16` replay).
 
 ### Complete Live Registry Inventory
 
@@ -132,7 +132,7 @@ Total live registered facts: **128** (`89` primitive + `23` derivable + `14` rep
 | `item_iteration` | `(Loop)` | Never `unknown` (`Loop.Items`) |
 | `truncating_loop` | `(Loop)` | Never `unknown` (`Loop.Truncating`) |
 
-#### 2. Replay Facts (14)
+#### 2. Replay Facts (16)
 
 | Fact | Signature | Unknown & Definite-False Semantics |
 | --- | --- | --- |
