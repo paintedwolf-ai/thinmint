@@ -32,6 +32,8 @@ func TestRegistration(t *testing.T) {
 		want          string
 	}{
 		"a convention":                 {"py", "test_a.py", []*syntax.Draft{st.Func("test_a"), st.Func("helper")}, "test_a runs"},
+		"inside another function":      {"py", "test_a.py", []*syntax.Draft{st.Func("helper", st.Func("test_a"))}, ""},
+		"inside a test":                {"py", "test_a.py", []*syntax.Draft{class("TestA", nil, with(st.Func("test_a", st.Func("test_b")), takes("self")))}, "TestA/test_a runs"},
 		"a file the runner skips":      {"py", "a.py", []*syntax.Draft{st.Func("test_a")}, ""},
 		"a class by convention":        {"py", "test_a.py", []*syntax.Draft{class("TestA", nil, member("test_a"))}, "TestA/test_a runs"},
 		"a class the convention omits": {"py", "test_a.py", []*syntax.Draft{class("TestA", nil, member("__init__"), member("test_a"))}, ""},

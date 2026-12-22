@@ -199,6 +199,9 @@ func declaredName(n syntax.Node) string {
 // standsAs reports whether the declaration is of the kind the convention asks
 // for, in a class that the runner reads.
 func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
+	if in := enclosing(n); !in.Valid() || in.Kind() != syntax.Module && in.Kind() != syntax.Class {
+		return false // no runner sees what a function declares inside
+	}
 	switch r.row.Convention.Kind {
 	case "class":
 		return n.Kind() == syntax.Class && (len(bases) == 0 || s.derives(bases))
