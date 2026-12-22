@@ -9,6 +9,7 @@ rules:
   scope.hoists: {class: [functions, types, bindings, constants]}
   scope.redeclares: none
   scope.members: bare
+  scope.defaults: around
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
