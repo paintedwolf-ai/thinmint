@@ -1,0 +1,65 @@
+obligation: "A called closure reads the captured result"
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    def verify():
+        match r:
+            case "ok":
+                pass
+            case _:
+                raise AssertionError(r)
+
+    verify()
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    def verify(r):
+        match r:
+            case "ok":
+                pass
+            case _:
+                raise AssertionError(r)
+
+    verify("ok")
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    def verify():
+        match r:
+            case "ok":
+                pass
+            case _:
+                raise AssertionError(r)
+
+    run_elsewhere(verify)

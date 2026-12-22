@@ -1,0 +1,57 @@
+obligation: "Every require function ends the test on failure, listed in the table or not"
+pairs:
+- surface: go
+  rule: always_reached
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+-- go/positive/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+    require.IsIncreasing(t, got)
+    assert.Equal(t, 3, len(got))
+}
+-- go/control/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+    assert.IsIncreasing(t, got)
+    assert.Equal(t, 3, len(got))
+}
+-- go/unknown/x_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	check := func(xs any) { assert.IsIncreasing(t, xs) }
+	if strict() {
+		check = func(xs any) { require.IsIncreasing(t, xs) }
+	}
+	check(got)
+	assert.Equal(t, 3, len(got))
+}

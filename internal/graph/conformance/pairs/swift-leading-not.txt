@@ -1,0 +1,35 @@
+obligation: "A leading ! negates the whole comparison of an integer"
+pairs:
+- surface: swift
+  rule: kind_ge
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- swift/positive/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got: Int = f(1)
+    XCTAssertTrue(!(got < 3))
+  }
+}
+-- swift/control/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got: Int = f(1)
+    XCTAssertTrue(got < 3)
+  }
+}
+-- swift/unknown/XTests.swift --
+import XCTest
+final class XTests: XCTestCase {
+  func testX() {
+    let got: Int = f(1)
+    XCTAssertTrue(!check(got, 3))
+  }
+}

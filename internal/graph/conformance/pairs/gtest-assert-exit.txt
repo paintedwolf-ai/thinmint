@@ -1,0 +1,36 @@
+obligation: "The checked code must end the process, which is not a thrown exception"
+pairs:
+- surface: cpp
+  rule: kind_throws
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cpp/positive/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    ASSERT_EXIT(f(1), ExitedWithCode(1), "");
+}
+-- cpp/control/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    ASSERT_ANY_THROW(f(1));
+}
+-- cpp/unknown/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    CUSTOM_DEATH(f(1), "");
+}

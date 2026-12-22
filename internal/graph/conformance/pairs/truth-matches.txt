@@ -1,0 +1,42 @@
+obligation: "The pattern must match the whole text"
+pairs:
+- surface: java
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- java/positive/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo("ab");
+    assertThat(got).matches("ab");
+  }
+}
+-- java/control/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo("xab");
+    assertThat(got).matches("ab");
+  }
+}
+-- java/unknown/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo("ab");
+    assertThat(got).matches(g());
+  }
+}

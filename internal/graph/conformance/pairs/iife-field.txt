@@ -1,0 +1,134 @@
+obligation: "A closure reads an object that holds the result"
+pairs:
+- surface: js
+  rule: T703
+  target: "shape.test.js::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+- surface: ts
+  rule: T703
+  target: "shape.test.ts::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+- surface: tsx
+  rule: T703
+  target: "shape.test.tsx::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+-- js/positive/prod.js --
+export function compute(x) { return "ok"; }
+-- js/positive/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { v: r };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});
+-- js/control/prod.js --
+export function compute(x) { return "ok"; }
+-- js/control/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { r: "ok" };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.r).toBe("ok"); })();
+});
+-- js/unknown/prod.js --
+export function compute(x) { return "ok"; }
+-- js/unknown/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = boxElsewhere(r);
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/positive/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { v: r };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});
+-- ts/control/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/control/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { r: "ok" };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.r).toBe("ok"); })();
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/unknown/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = boxElsewhere(r);
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});
+-- tsx/positive/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/positive/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { v: r };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});
+-- tsx/control/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/control/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = { r: "ok" };
+  expect(typeof r).toBe("string");
+  (() => { expect(box.r).toBe("ok"); })();
+});
+-- tsx/unknown/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/unknown/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const box = boxElsewhere(r);
+  expect(typeof r).toBe("string");
+  (() => { expect(box.v).toBe("ok"); })();
+});

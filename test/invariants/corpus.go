@@ -35,16 +35,13 @@ type (
 
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
 var (
-	Evaluate      = snib.Evaluate
-	File          = snib.File
-	Dir           = snib.Dir
-	GoPath        = snib.GoPath
-	Package       = snib.Package
-	Decl          = snib.Decl
-	Func          = snib.Func
-	Production    = snib.Production
-	LiteralString = snib.LiteralString
-	TypeName      = snib.TypeName
+	Evaluate   = snib.Evaluate
+	GoPath     = snib.GoPath
+	Package    = snib.Package
+	Decl       = snib.Decl
+	Func       = snib.Func
+	Production = snib.Production
+	TypeName   = snib.TypeName
 )
 
 // Part memoizes a derived input on c under name.
