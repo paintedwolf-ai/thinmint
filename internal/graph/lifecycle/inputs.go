@@ -40,7 +40,7 @@ func (in *inputs) fields() []Input {
 			continue
 		}
 		for _, c := range s.family() {
-			for _, m := range c.node.All(syntax.PartMembers) {
+			for _, m := range in.members(c.node) {
 				if value := valueOf(m); m.Kind() == syntax.Field && value.Valid() {
 					out = append(out, Input{Target: m, Name: m.Name(), Through: "field", Provider: value, Shared: m.Has(syntax.IsStatic)})
 				}
@@ -76,19 +76,22 @@ func (in *inputs) lazy() []Input {
 }
 
 // of lists the inputs of the parameters of a function that the framework calls.
-// supplied holds those that a row of values fills.
+// supplied holds those that a row of values fills. They come before a value that
+// the framework provides by position.
 func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Node) []Input {
 	var out []Input
 	matched := ""
 	if r.row != nil && r.row.Through == "parameter" {
 		matched = r.row.Matched
 	}
-	for i, p := range c.parameters() {
+	provided := false
+	for _, p := range c.parameters() {
 		if slices.Contains(supplied, p) {
 			continue
 		}
 		switch {
-		case matched == "position" && i == 0:
+		case matched == "position" && !provided:
+			provided = true
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 		case p.One(syntax.PartDefault).Valid():
 		case matched == "name":
@@ -116,6 +119,9 @@ func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
 	}
 	if d.unknownField("shared") {
 		in.gap(p, "how long a provided value lives is not known")
+	}
+	if d.row.Rows != nil || d.unknownField("rows") {
+		in.gap(p, "a provider supplies more than one value")
 	}
 	input.Provider = d.body.node
 	if slices.Contains(in.active, d.decl) || len(in.active) > maxProviders {

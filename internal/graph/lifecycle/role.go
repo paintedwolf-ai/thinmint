@@ -15,12 +15,14 @@ const maxComposed = 8 // annotations that stand on annotations
 
 // role is what one row makes of a declaration or call.
 type role struct {
-	origin  frameworks.Origin
-	row     *frameworks.LifecycleRow // with its options applied, nil if no lifecycle row matched
-	check   *frameworks.CheckRow
-	at      syntax.Node // the call whose arguments the row reads, or a name without any
-	id      resolve.Identity
-	unknown []string // fields the source does not settle
+	origin frameworks.Origin
+
+	frameworks []string                 // more than one can have the name
+	row        *frameworks.LifecycleRow // with its options applied, nil if no lifecycle row matched
+	check      *frameworks.CheckRow
+	at         syntax.Node // the call whose arguments the row reads, or a name without any
+	id         resolve.Identity
+	unknown    []string // fields the source does not settle
 }
 
 func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
@@ -31,6 +33,11 @@ func (r role) registers(what string) bool { return r.row != nil && r.row.Registe
 // calls.
 func (e *engine) roleOf(m frameworks.Match, at syntax.Node) role {
 	r := role{origin: m.From[0], at: at}
+	for _, o := range m.From {
+		if !slices.Contains(r.frameworks, o.Framework) {
+			r.frameworks = append(r.frameworks, o.Framework)
+		}
+	}
 	call := e.call(at)
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, _ = m.Check(call)
@@ -194,7 +201,7 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	case "field":
 		return n.Kind() == syntax.Field || n.Kind() == syntax.Binding
 	case "function":
-		return n.Kind() == syntax.Function && s.kind != inClass
+		return n.Kind() == syntax.Function && s.kind != inClass && !n.One(syntax.PartReceiver).Valid()
 	}
 	if n.Kind() != syntax.Function || s.kind != inClass {
 		return false
@@ -202,7 +209,7 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	if len(bases) > 0 {
 		return s.derives(bases)
 	}
-	return s.suite.registers("suite") && s.suite.origin.Framework == r.origin.Framework
+	return s.suite.registers("suite") && slices.Contains(s.suite.frameworks, r.origin.Framework)
 }
 
 func inFiles(name string, globs []string) bool {

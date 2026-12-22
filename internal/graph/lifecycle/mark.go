@@ -92,11 +92,16 @@ func (e *engine) markOf(r role) mark {
 			lenient := e.applies(r, true)
 			m.lenient = &lenient
 		case "focus":
-			f := &focus{}
+			f := &focus{unsure: r.row.SkipWhen == "unknown" || r.unknownField("skip_when")}
 			e.focused = append(e.focused, f)
 			m.focus = append(m.focus, f)
 		case "must_fail":
-			m.expects = append(m.expects, r)
+			if r.row.SkipWhen == "" && !r.unknownField("skip_when") {
+				m.expects = append(m.expects, r)
+				continue
+			}
+			lenient := e.applies(r, true) // it must fail only at times
+			m.lenient = &lenient
 		}
 	}
 	m.unsure = m.unsure || r.unknownField("modifies")

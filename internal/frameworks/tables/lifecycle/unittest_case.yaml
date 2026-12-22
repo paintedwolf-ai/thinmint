@@ -1,0 +1,13 @@
+framework: unittest
+surfaces: [py]
+bind:
+- base: unittest.TestCase
+- base: unittest.IsolatedAsyncioTestCase
+names:
+  test: {registers: test, by: convention, convention: {prefix: test, kind: member}, result: ignored}
+  setUpClass: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
+  tearDownClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
+  setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  asyncSetUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  asyncTearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}

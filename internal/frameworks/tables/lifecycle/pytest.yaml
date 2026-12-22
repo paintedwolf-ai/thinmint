@@ -1,0 +1,63 @@
+framework: pytest
+surfaces: [py]
+bind:
+- import: pytest
+names:
+  fixture:
+    registers: provider
+    by: annotation
+    title: [{argument: name}]
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+    options:
+    - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
+    - {at: {argument: autouse}, is: [true], then: {when: before}}
+    - {at: {argument: params}, then: {rows: {source: values, at: {argument: params}}}}
+  yield_fixture:
+    registers: provider
+    by: annotation
+    title: [{argument: name}]
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+    options:
+    - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
+    - {at: {argument: autouse}, is: [true], then: {when: before}}
+    - {at: {argument: params}, then: {rows: {source: values, at: {argument: params}}}}
+  param:
+    registers: rows
+    by: call
+    rows: {source: values, at: rest, reach: position}
+    options:
+    - {at: {argument: marks}, then: {rows: {source: generated}}}
+  mark.parametrize:
+    by: annotation
+    modifies: [rows]
+    rows: {source: product, at: [{argument: 1}, {argument: argvalues}], reach: names, names: [{argument: 0}, {argument: argnames}]}
+    options:
+    - {at: [{argument: 2}, {argument: indirect}], is: [true], then: {rows: {source: generated}}}
+  mark.skip: {by: annotation, modifies: [skip]}
+  mark.skipif: {by: annotation, modifies: [skip], skip_when: "true", condition: [{argument: 0}, {argument: condition}]}
+  mark.xfail:
+    by: annotation
+    modifies: [lenient]
+    options:
+    - {at: [{argument: 0}, {argument: condition}], then: {skip_when: "true", condition: [{argument: 0}, {argument: condition}]}}
+    - {at: {argument: strict}, is: [true], then: {modifies: [must_fail]}}
+    - {at: {argument: run}, is: [false], then: {modifies: [skip]}}
+  mark.filterwarnings: {by: annotation, modifies: [tag]}
+  cache: {registers: provider, through: parameter, matched: name, provides: pytest.Cache}
+  capfd: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  capfdbinary: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  caplog: {registers: provider, through: parameter, matched: name, provides: pytest.LogCaptureFixture}
+  capsys: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  capsysbinary: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  monkeypatch: {registers: provider, through: parameter, matched: name, provides: pytest.MonkeyPatch}
+  pytestconfig: {registers: provider, through: parameter, matched: name, provides: pytest.Config, shared: true}
+  pytester: {registers: provider, through: parameter, matched: name, provides: pytest.Pytester}
+  recwarn: {registers: provider, through: parameter, matched: name, provides: pytest.WarningsRecorder}
+  request: {registers: provider, through: parameter, matched: name, provides: pytest.FixtureRequest}
+  tmp_path: {registers: provider, through: parameter, matched: name, provides: pathlib.Path}
+  tmp_path_factory: {registers: provider, through: parameter, matched: name, provides: pytest.TempPathFactory, shared: true}
+  tmpdir: {registers: provider, through: parameter, matched: name, provides: py.path.local}

@@ -1,0 +1,11 @@
+framework: unittest
+surfaces: [py]
+bind:
+- import: unittest
+names:
+  TestCase: {registers: suite, by: base, instance: test}
+  IsolatedAsyncioTestCase: {registers: suite, by: base, instance: test}
+  skip: {by: annotation, modifies: [skip]}
+  skipIf: {by: annotation, modifies: [skip], skip_when: "true", condition: [{argument: 0}, {argument: condition}]}
+  skipUnless: {by: annotation, modifies: [skip], skip_when: "false", condition: [{argument: 0}, {argument: condition}]}
+  expectedFailure: {by: annotation, modifies: [must_fail]}

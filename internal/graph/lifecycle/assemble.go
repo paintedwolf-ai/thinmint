@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -15,7 +16,7 @@ func (e *engine) assemble(f *found) *Test {
 	scopes := append(f.scope.chain(), e.within(f)...)
 	t := &Test{
 		Name:        joined(e.names(f.role, f.decl)),
-		Framework:   f.origin.Framework,
+		Framework:   f.framework(),
 		Declaration: f.decl,
 		Body:        f.body.body(),
 		Runs:        e.narrowed(f.mark).verdict(),
@@ -41,7 +42,15 @@ func (e *engine) assemble(f *found) *Test {
 	e.addRows(t, f)
 	in := &inputs{engine: e, scopes: scopes, gaps: &t.Gaps}
 	t.Inputs = append(in.fields(), in.lazy()...)
-	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, rowTargets(t.Rows))...)
+	supplied := rowTargets(t.Rows)
+	for _, s := range scopes {
+		in.of(s.body, role{}, s.node, supplied) // a suite's own parameters have only rows
+	}
+	reads := f.role
+	if f.noRows {
+		reads = role{} // the rows may fill any of the parameters
+	}
+	t.Inputs = append(t.Inputs, in.of(f.body, reads, f.decl, supplied)...)
 	e.addHooks(t, f, scopes, in)
 	return t
 }
@@ -74,4 +83,28 @@ func expects(roles []role) []checks.Step {
 		out = append(out, step)
 	}
 	return out
+}
+
+// candidates lists the frameworks that the test can belong to: those that its
+// own registration and each suite around it have in common.
+func (f *found) candidates() []string {
+	out := f.frameworks
+	for _, s := range f.scope.chain() {
+		if s.kind == inSuite {
+			out = shared(out, s.suite.frameworks)
+		}
+	}
+	return out
+}
+
+// framework is empty unless one framework is established.
+func (f *found) framework() string {
+	if all := f.candidates(); len(all) == 1 {
+		return all[0]
+	}
+	return ""
+}
+
+func shared(a, b []string) []string {
+	return slices.DeleteFunc(slices.Clone(a), func(s string) bool { return !slices.Contains(b, s) })
 }

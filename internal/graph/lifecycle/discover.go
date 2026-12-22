@@ -13,6 +13,7 @@ type program interface {
 	Constant(syntax.Node) (resolve.Constant, bool)
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base)
+	Declares(class syntax.Node) []syntax.Node
 }
 
 // tables is what discovery asks the framework tables.
@@ -30,7 +31,8 @@ func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test,
 
 func discover(p program, set tables, t *syntax.Tree) ([]*Test, []Unclassified) {
 	e := &engine{program: p, tables: set, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
-	e.walk(t.Root(), place{scope: e.file(t)})
+	file := e.file(t)
+	e.walk(t.Root(), place{scope: file, mark: file.mark})
 	out := make([]*Test, len(e.found))
 	made := map[*found]*Test{}
 	for i, f := range e.found {
@@ -59,6 +61,8 @@ type found struct {
 	body   callable
 	others []role // the other roles on the same declaration or chain
 	gaps   []Gap
+
+	noRows bool // it has rows that cannot be read
 }
 
 // place is where the walk is.

@@ -65,7 +65,7 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 	family := s.family()
 	for i, c := range family {
 		for _, d := range c.hooks {
-			if d.mark.never || overridden(d, family[i+1:]) {
+			if d.mark.never || e.overridden(d, family[i+1:]) || foreign(d, f) && twin(c.hooks, d, f) {
 				continue
 			}
 			if reason := doubt(d, f); reason != "" {
@@ -77,6 +77,9 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 				Ordered: d.row.Order != "" || alone(c.hooks, d),
 				Inputs:  in.within(s).of(d.body, d.role, d.decl, nil),
 			}
+			if at := returnsCode(d.body); at.Valid() {
+				*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
+			}
 			if d.row.When == "around" || d.registers("provider") {
 				h.Around = aroundOf(d.body)
 			}
@@ -84,6 +87,15 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 		}
 	}
 	return out
+}
+
+// foreign reports whether a hook belongs only to other frameworks than the test.
+func foreign(d declared, f *found) bool { return len(shared(d.frameworks, f.candidates())) == 0 }
+
+// twin reports whether the framework of the test reads the same declaration as
+// a hook of its own.
+func twin(hooks []declared, d declared, f *found) bool {
+	return slices.ContainsFunc(hooks, func(o declared) bool { return o.decl == d.decl && !foreign(o, f) })
 }
 
 // doubt says why it is not known whether or when a hook runs for the test.
@@ -95,7 +107,7 @@ func doubt(d declared, f *found) string {
 		return "a hook is registered under a condition"
 	case d.unknownField("when") || d.unknownField("each") || d.unknownField("shared"):
 		return "when a hook runs is not known"
-	case d.origin.Framework != f.origin.Framework:
+	case foreign(d, f):
 		return "a hook belongs to another framework than the test"
 	}
 	return ""
@@ -114,16 +126,36 @@ func alone(all []declared, d declared) bool {
 }
 
 // overridden reports whether a derived class declares the same method.
-func overridden(d declared, derived []*scope) bool {
+func (e *engine) overridden(d declared, derived []*scope) bool {
 	if d.decl.Kind() != syntax.Function || d.decl.Has(syntax.IsPrivate) {
 		return false
 	}
 	takes := len(d.decl.All(syntax.PartParameters))
 	return slices.ContainsFunc(derived, func(s *scope) bool {
-		return slices.ContainsFunc(s.node.All(syntax.PartMembers), func(m syntax.Node) bool {
+		return slices.ContainsFunc(e.members(s.node), func(m syntax.Node) bool {
 			return m.Kind() == syntax.Function && m.Name() == d.decl.Name() && !m.Has(syntax.IsPrivate) && len(m.All(syntax.PartParameters)) == takes
 		})
 	})
+}
+
+// returnsCode finds a function that a hook returns itself.
+func returnsCode(c callable) syntax.Node {
+	body := c.body()
+	items := []syntax.Node{body}
+	if body.Kind() == syntax.Block {
+		items = body.All(syntax.PartItems)
+	}
+	if len(items) == 0 {
+		return syntax.Node{}
+	}
+	last := items[len(items)-1]
+	if last.Kind() == syntax.Exit && last.Attr(syntax.AttrForm) == "return" {
+		last = last.One(syntax.PartValue)
+	}
+	if last.Valid() && last.Kind() == syntax.Lambda {
+		return last
+	}
+	return syntax.Node{}
 }
 
 // aroundOf finds where an around hook runs the test: its yield, or the use of
@@ -177,7 +209,7 @@ func (e *engine) constructor(s *scope, in *inputs) (Hook, bool) {
 		if s.suite.row == nil || s.suite.row.Instance == "" {
 			break
 		}
-		for _, m := range c.node.All(syntax.PartMembers) {
+		for _, m := range e.members(c.node) {
 			if m.Kind() != syntax.Function || m.Name() != name || name == "" {
 				continue
 			}

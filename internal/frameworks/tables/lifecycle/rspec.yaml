@@ -1,0 +1,256 @@
+framework: rspec
+surfaces: [rb]
+bind:
+- ambient: true
+- import: RSpec
+names:
+  describe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  context:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  example_group:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  feature:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  xdescribe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [skip]
+  xcontext:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [skip]
+  xfeature:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [skip]
+  fdescribe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [focus]
+  fcontext:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [focus]
+  ffeature:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [focus]
+  it:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  specify:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  example:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  scenario:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    options:
+    - {at: {argument: skip}, then: {modifies: [skip]}}
+    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, then: {modifies: [must_fail]}}
+    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+  xit:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  xspecify:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  xexample:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  xscenario:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  skip:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  fit:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  fspecify:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  fexample:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  fscenario:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  focus:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  pending:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [must_fail]
+  shared_examples: {registers: suite, by: call, title: {argument: 0}, body: block, modifies: [skip], skip_when: unknown}
+  shared_examples_for: {registers: suite, by: call, title: {argument: 0}, body: block, modifies: [skip], skip_when: unknown}
+  shared_context: {registers: suite, by: call, title: {argument: 0}, body: block, modifies: [skip], skip_when: unknown}
+  before:
+    registers: hook
+    by: call
+    when: before
+    each: test
+    order: written
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  append_before:
+    registers: hook
+    by: call
+    when: before
+    each: test
+    order: written
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  after:
+    registers: hook
+    by: call
+    when: after
+    each: test
+    order: reversed
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  prepend_after:
+    registers: hook
+    by: call
+    when: after
+    each: test
+    order: reversed
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  around:
+    registers: hook
+    by: call
+    when: around
+    each: test
+    order: written
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  let: {registers: provider, by: call, title: {argument: 0}, body: block, through: lazy}
+  let!: {registers: provider, by: call, title: {argument: 0}, body: block, through: lazy, when: before}
+  subject: {registers: provider, by: call, title: [{value: subject}, {argument: 0}], body: block, through: lazy}
+  subject!: {registers: provider, by: call, title: [{value: subject}, {argument: 0}], body: block, through: lazy, when: before}

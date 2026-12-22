@@ -7,6 +7,9 @@ import "github.com/paintedwolf-ai/thinmint/internal/syntax"
 type callable struct{ node syntax.Node }
 
 func callableOf(n syntax.Node) callable {
+	if !n.Valid() {
+		return callable{}
+	}
 	switch n.Kind() {
 	case syntax.Function, syntax.Lambda, syntax.Block:
 		return callable{n}

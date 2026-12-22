@@ -101,7 +101,7 @@ func (e *engine) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool
 			continue
 		}
 		for _, c := range s.family() {
-			for _, m := range c.node.All(syntax.PartMembers) {
+			for _, m := range e.members(c.node) {
 				if m != f.decl && declaredName(m) == name {
 					match = append(match, m)
 				}

@@ -8,78 +8,79 @@ import (
 
 const called = "()" // the link that calls what a row yields
 
-// link is one step of a chain: a member read, or a call of one.
-type link struct {
-	node syntax.Node // the call, or the member if nothing calls it
+// step is one part of a chain such as a.b(1).c: a name, a member, or a call.
+type step struct {
 	name string
+	expr syntax.Node // what is resolved to find the row of the chain up to here
+	node syntax.Node // the call of that part, or the part itself if nothing calls it
 }
 
-// unchain splits a.b(1).c into the call or name it starts from and its links.
-func unchain(n syntax.Node) (syntax.Node, []link) {
-	var links []link
+// steps splits a chain, the start first.
+func steps(n syntax.Node) []step {
+	var out []step
 	for {
-		on, l := n, link{node: n}
+		on := n
 		if n.Kind() == syntax.Call {
 			on = n.One(syntax.PartCallee)
-			if !on.Valid() {
-				break
-			}
-			if on.Kind() == syntax.Call {
-				l.name = called
-				links, n = append(links, l), on
-				continue
-			}
 		}
-		if on.Kind() != syntax.Member || !holdsCall(on) {
-			break
+		if on.Kind() == syntax.Template {
+			if n.Kind() == syntax.Call {
+				out = append(out, step{called, n, n})
+			}
+			n, on = on, on.One(syntax.PartTag)
 		}
-		l.name = on.One(syntax.PartName).Name()
-		links, n = append(links, l), on.One(syntax.PartObject)
+		switch {
+		case !on.Valid():
+			return nil
+		case on.Kind() == syntax.Call:
+			out = append(out, step{called, n, n})
+			n = on
+			continue
+		case on.Kind() != syntax.Member:
+			out = append(out, step{"", on, n})
+			slices.Reverse(out)
+			return out
+		}
+		out = append(out, step{on.One(syntax.PartName).Name(), on, n})
+		n = on.One(syntax.PartObject)
 	}
-	slices.Reverse(links)
-	return n, links
 }
 
-// holdsCall reports whether a member is reached through a call.
-func holdsCall(member syntax.Node) bool {
-	for n := member.One(syntax.PartObject); n.Valid(); n = n.One(syntax.PartObject) {
-		if n.Kind() == syntax.Call {
-			return true
-		}
-		if n.Kind() != syntax.Member {
-			return false
-		}
-	}
-	return false
-}
-
-// callRoles reads the rows of a call and of the links on what it yields. open
-// is the first link without a row.
+// callRoles reads the rows of a chain. It starts at the longest part that has a
+// row and takes each further part as a link. open is the first link without a
+// row.
 func (e *engine) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
-	start, links := unchain(n)
-	if start.Kind() != syntax.Call {
-		return nil, open
+	chain := steps(n)
+	for i := len(chain) - 1; i >= 0; i-- {
+		if chain[i].name == called {
+			continue
+		}
+		m, ok := e.Row(surface(n), e.Identity(chain[i].expr))
+		if !ok {
+			continue
+		}
+		// The arguments belong to the call that ends the names.
+		at := slices.IndexFunc(chain[i:], func(s step) bool { return s.node.Kind() != syntax.Member && s.node.Kind() != syntax.Name })
+		if at < 0 {
+			return nil, open
+		}
+		return e.linkRoles(e.roleOf(m, chain[i+at].node), chain[i+1:])
 	}
-	callee := start.One(syntax.PartCallee)
-	if !callee.Valid() {
-		return nil, open
-	}
-	m, ok := e.Row(surface(n), e.Identity(callee))
-	if !ok {
-		return nil, open
-	}
-	at := e.roleOf(m, start)
-	roles = append(roles, at)
-	chain := yields(at)
+	return nil, open
+}
+
+func (e *engine) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
+	roles = append(roles, start)
+	chain := yields(start)
 	for _, l := range links {
-		m, ok := e.Link(surface(n), chain, l.name)
+		m, ok := e.Link(surface(l.node), chain, l.name)
 		if !ok {
 			return roles, l.node
 		}
-		at = e.roleOf(m, l.node)
-		roles = append(roles, at)
+		r := e.roleOf(m, l.node)
+		roles = append(roles, r)
 		// A plain link goes on with the same chain. A call makes something new.
-		if next := yields(at); next != "" || l.name == called {
+		if next := yields(r); next != "" || l.name == called {
 			chain = next
 		}
 	}
@@ -99,7 +100,10 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	if len(roles) == 0 {
 		return false
 	}
-	i := slices.IndexFunc(roles, func(r role) bool { return r.row != nil && r.row.Registers != "" && r.row.Registers != "rows" })
+	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
+	for i >= 0 && (roles[i].row == nil || roles[i].row.Registers == "" || roles[i].registers("rows")) {
+		i--
+	}
 	if i < 0 {
 		return e.walkCallback(n, roles, p)
 	}
@@ -110,7 +114,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	case r.registers("test") || r.registers("factory"):
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
-		e.callSuite(n, r, others, p)
+		e.callSuite(n, r, others, open, p)
 	case r.registers("hook") || r.registers("provider"):
 		body, _, known := e.bodyOf(r)
 		p.scope.add(declared{role: r, decl: n, body: body, names: e.names(r, n), mark: p.mark, scope: p.scope})
@@ -123,6 +127,8 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	return true
 }
 
+const unknownLink = "a link on the registration is not known"
+
 func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node, p place) {
 	body, stated, known := e.bodyOf(r)
 	f := &found{role: r, decl: n, body: body, others: others, place: p}
@@ -134,22 +140,24 @@ func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node
 	}
 	if open.Valid() {
 		f.mark.unsure = true
-		f.gaps = append(f.gaps, Gap{At: open, Reason: "a link on the registration is not known"})
+		f.gaps = append(f.gaps, Gap{At: open, Reason: unknownLink})
 	}
 	e.register(f)
 }
 
-func (e *engine) callSuite(n syntax.Node, r role, others []role, p place) {
+func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Node, p place) {
 	body, _, known := e.bodyOf(r)
-	s := &scope{kind: inSuite, node: n, name: joined(e.names(r, syntax.Node{})), outer: p.scope, suite: r}
-	for _, o := range append([]role{r}, others...) {
-		if o.row != nil {
-			s.mark = s.mark.and(e.markOf(o))
-		}
-	}
 	if !known || !body.valid() {
-		s.gaps = append(s.gaps, Gap{At: n, Reason: "the body of a suite is not known"})
+		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
 		return
+	}
+	s := &scope{kind: inSuite, node: n, name: joined(e.names(r, syntax.Node{})), outer: p.scope, suite: r, body: body}
+	for _, o := range append([]role{r}, others...) {
+		s.annotate(e, o)
+	}
+	if open.Valid() {
+		s.mark.unsure = true
+		s.gaps = append(s.gaps, Gap{At: open, Reason: unknownLink})
 	}
 	inside := place{scope: s, mark: p.mark.and(s.mark), loops: p.loops, parent: p.parent, direct: true}
 	e.walkAll(body.body().All(syntax.PartItems), inside)

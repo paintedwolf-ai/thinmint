@@ -21,8 +21,10 @@ type scope struct {
 	node      syntax.Node
 	name      string
 	outer     *scope
-	suite     role // what makes a class or call a suite, if anything
+	body      callable // of a suite that a call registers
+	suite     role     // what makes a class or call a suite, if anything
 	mark      mark
+	rows      []role // annotations that supply rows to each test
 	hooks     []declared
 	providers []declared
 	lineage   []*scope // a class and its bases, the outermost base first
@@ -97,15 +99,15 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 	for _, base := range outside {
 		e.readBase(s, base)
 	}
-	for _, r := range e.roles(n, s) {
+	roles := e.roles(n, s)
+	s.gaps = append(s.gaps, openGaps(roles)...)
+	for _, r := range roles {
 		if r.registers("suite") && s.suite.row == nil {
 			s.suite = r
 		}
-		if r.row != nil {
-			s.mark = s.mark.and(e.markOf(r))
-		}
+		s.annotate(e, r)
 	}
-	e.declareAll(n.All(syntax.PartMembers), s, mark{})
+	e.declareAll(e.members(n), s, mark{})
 	return s
 }
 
@@ -126,6 +128,17 @@ func (e *engine) readBase(s *scope, base resolve.Base) {
 	case r.registers("provider"):
 		s.providers = append(s.providers, declared{role: r, decl: base.At, scope: s})
 	}
+}
+
+// members lists what a class declares in its body and elsewhere.
+func (e *engine) members(class syntax.Node) []syntax.Node {
+	out := class.All(syntax.PartMembers)
+	for _, m := range e.Declares(class) {
+		if !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // declareAll reads the hooks, providers and marks among the items of a file or
@@ -150,7 +163,11 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 			continue
 		}
 		if c := r.row.Convention; c != nil && c.Kind == "field" {
-			s.mark = s.mark.and(e.listedMarks(n))
+			listed := e.listed(n)
+			s.gaps = append(s.gaps, openGaps(listed)...)
+			for _, r := range listed {
+				s.annotate(e, r)
+			}
 			continue
 		}
 		s.add(declared{role: r, decl: n, body: callableOf(n), names: e.names(r, n), mark: m, scope: s})
@@ -167,23 +184,26 @@ func (s *scope) add(d declared) {
 	}
 }
 
-// listedMarks reads the value of a variable as annotations of its scope.
-func (e *engine) listedMarks(n syntax.Node) mark {
-	value := valueOf(n)
-	if !value.Valid() {
-		return mark{unsure: true}
+// annotate applies an annotation of a scope to all its tests.
+func (s *scope) annotate(e *engine, r role) {
+	if r.row == nil {
+		return
 	}
-	items := []syntax.Node{value}
-	if value.Kind() == syntax.Collection {
-		items = entryValues(value)
+	s.mark = s.mark.and(e.markOf(r))
+	if r.row.Rows != nil || r.unknownField("rows") {
+		s.rows = append(s.rows, r)
 	}
-	var out mark
+}
+
+// listed reads the value of a variable as annotations of its scope.
+func (e *engine) listed(n syntax.Node) []role {
+	items := present(valueOf(n))
+	if len(items) == 1 && items[0].Kind() == syntax.Collection {
+		items = entryValues(items[0])
+	}
+	var out []role
 	for _, item := range items {
-		for _, r := range e.annotation(item, 0) {
-			if r.row != nil {
-				out = out.and(e.markOf(r))
-			}
-		}
+		out = append(out, e.annotation(item, 0)...)
 	}
 	return out
 }

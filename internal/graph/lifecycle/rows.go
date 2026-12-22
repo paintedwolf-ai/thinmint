@@ -14,25 +14,21 @@ const maxRows = 256
 func (e *engine) addRows(t *Test, f *found) {
 	var listed []Row
 	var products [][]Row
-	params := f.body.parameters()
-	if f.row.Through == "parameter" && f.row.Matched == "position" && len(params) > 0 {
-		params = params[1:]
-	}
 	for _, loop := range f.loops {
 		rows, ok := e.loopRows(loop)
 		if !ok {
-			t.unreadRows(loop)
+			f.unreadRows(t, loop)
 			return
 		}
 		products = append(products, rows)
 	}
-	for _, r := range append([]role{f.role}, f.others...) {
+	for _, r := range f.sources() {
 		if r.row == nil || r.row.Rows == nil && !r.unknownField("rows") {
 			continue
 		}
-		rows, ok := e.sourceRows(r, params, f)
+		rows, ok := e.sourceRows(r.role, r.params, f)
 		if !ok {
-			t.unreadRows(r.at)
+			f.unreadRows(t, r.at)
 			return
 		}
 		if r.row.Rows.Source == "product" {
@@ -46,13 +42,42 @@ func (e *engine) addRows(t *Test, f *found) {
 	}
 	rows, ok := product(products)
 	if !ok {
-		t.unreadRows(f.decl)
+		f.unreadRows(t, f.decl)
 		return
 	}
 	t.Rows = rows
 }
 
-func (t *Test) unreadRows(at syntax.Node) {
+// sourced is a role that can supply rows, with the parameters they fill.
+type sourced struct {
+	role
+	params []syntax.Node
+}
+
+// sources lists the roles that can supply rows, those of the scopes first. The
+// rows of a class reach its tests, and those of a called suite its own body.
+func (f *found) sources() []sourced {
+	var out []sourced
+	own := f.body.parameters()
+	for _, s := range f.scope.chain() {
+		params := own
+		if s.kind == inSuite {
+			params = s.body.parameters()
+		}
+		for _, c := range s.family() {
+			for _, r := range c.rows {
+				out = append(out, sourced{r, params})
+			}
+		}
+	}
+	for _, r := range append([]role{f.role}, f.others...) {
+		out = append(out, sourced{r, own})
+	}
+	return out
+}
+
+func (f *found) unreadRows(t *Test, at syntax.Node) {
+	f.noRows = true
 	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known"})
 }
 

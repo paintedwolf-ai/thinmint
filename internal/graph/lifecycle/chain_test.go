@@ -1,0 +1,154 @@
+package lifecycle
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+const chainRows = `framework: %
+surfaces: [js, py]
+bind: [{ambient: true}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, yields: test, through: parameter, matched: position, provides: done}
+  suite: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: suite}
+  maybe: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [focus], skip_when: unknown}
+`
+
+const linkRows = `framework: one
+surfaces: [js, py]
+bind: [{chain: test}]
+names:
+  skip: {modifies: [skip]}
+  quick: {modifies: [tag]}
+  each: {modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}, yields: test-each}
+`
+
+const eachRows = `framework: one
+surfaces: [js, py]
+bind: [{chain: test-each}]
+names:
+  (): {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, through: parameter, matched: position, provides: done}
+`
+
+const suiteRows = `framework: one
+surfaces: [js, py]
+bind: [{chain: suite}]
+names:
+  each: {modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}, yields: suite-each}
+`
+
+const suiteEachRows = `framework: one
+surfaces: [js, py]
+bind: [{chain: suite-each}]
+names:
+  (): {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
+`
+
+func chainTables(t *testing.T, more ...string) *frameworks.Set {
+	t.Helper()
+	dir := t.TempDir()
+	files := append([]string{strings.Replace(chainRows, "%", "one", 1), linkRows, eachRows, suiteRows, suiteEachRows}, more...)
+	for _, d := range []string{"checks", "lifecycle"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, "lifecycle", string(rune('a'+i))+".yaml"), []byte(f), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set, err := frameworks.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+func arrow(params []string, body ...*syntax.Draft) *syntax.Draft {
+	return with(st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(body...))), takes(params...))
+}
+
+func TestChains(t *testing.T) {
+	t.Parallel()
+	table := list(list(num("1"), num("2")), list(num("3"), num("4")))
+	template := func(tag string) *syntax.Draft { return st.N(syntax.Template, st.P(syntax.PartTag, dotted(tag))) }
+	for name, c := range map[string]struct {
+		item   *syntax.Draft
+		want   string
+		rows   int
+		inputs string
+		gap    string
+	}{
+		"plain":                     {st.Call(dotted("test"), text("a"), arrow(nil)), "a runs", 0, "", ""},
+		"a provided value":          {st.Call(dotted("test"), text("a"), arrow([]string{"done"})), "a runs", 0, "done=done", ""},
+		"names that nothing calls":  {st.Call(dotted("test.quick.skip"), text("a"), arrow(nil)), "a never", 0, "", ""},
+		"in another order":          {st.Call(dotted("test.skip.quick"), text("a"), arrow(nil)), "a never", 0, "", ""},
+		"a link without a row":      {st.Call(dotted("test.odd"), text("a"), arrow(nil)), "a unknown", 0, "", unknownLink},
+		"a link after the call":     {st.Call(st.Dot(st.Call(dotted("test"), text("a"), arrow(nil)), "skip")), "a never", 0, "", ""},
+		"rows, then the test":       {st.Call(st.Call(dotted("test.each"), table), text("a"), arrow([]string{"x", "y"})), "a runs", 2, "", ""},
+		"rows, then a value":        {st.Call(st.Call(dotted("test.each"), table), text("a"), arrow([]string{"x", "y", "end"})), "a runs", 2, "end=done", ""},
+		"rows that are not known":   {st.Call(st.Call(dotted("test.each"), st.Name("odd")), text("a"), arrow([]string{"x"})), "a runs", 0, "", "the rows of the test are not known; " + unsupplied},
+		"rows in a tagged template": {st.Call(template("test.each"), text("a"), arrow([]string{"x"})), "a runs", 0, "", "the rows of the test are not known; " + unsupplied},
+		"rows of a suite":           {st.Call(st.Call(dotted("suite.each"), table), text("s"), arrow([]string{"x", "y"}, st.Call(dotted("test"), text("a"), arrow(nil)))), "s/a runs", 2, "", ""},
+		"a suite without rows":      {st.Call(dotted("suite"), text("s"), arrow([]string{"x"}, st.Call(dotted("test"), text("a"), arrow(nil)))), "s/a runs", 0, "", unsupplied},
+		"a suite with an odd link":  {st.Call(dotted("suite.odd"), text("s"), arrow(nil, st.Call(dotted("test"), text("a"), arrow(nil)))), "s/a unknown", 0, "", unknownLink},
+		"a name with no row":        {st.Call(dotted("other.test"), text("a"), arrow(nil)), "", 0, "", ""},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			tree := st.File(t, st.Surface(t, surface), "a", c.item)
+			tests, _ := discover(&double{ambient: []string{"test", "suite"}}, chainTables(t), tree)
+			if got := summary(tests); got != c.want {
+				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
+			}
+			if len(tests) != 1 {
+				continue
+			}
+			var inputs []string
+			for _, in := range tests[0].Inputs {
+				inputs = append(inputs, in.Name+"="+in.Provided)
+			}
+			if len(tests[0].Rows) != c.rows || strings.Join(inputs, " ") != c.inputs || gaps(tests[0]) != c.gap {
+				t.Errorf("%s in %s: got %d rows, inputs %q, gaps %q", name, surface, len(tests[0].Rows), inputs, gaps(tests[0]))
+			}
+		}
+	}
+}
+
+func TestFocusThatDependsOnAFlag(t *testing.T) {
+	t.Parallel()
+	tree := st.File(t, st.Surface(t, "js"), "a", st.Call(dotted("maybe"), text("a"), arrow(nil)), st.Call(dotted("test"), text("b"), arrow(nil)))
+	tests, _ := discover(&double{ambient: []string{"test", "maybe"}}, chainTables(t), tree)
+	if got := summary(tests); got != "a runs, b unknown" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFrameworkIsWhatTheRegistrationsShare(t *testing.T) {
+	t.Parallel()
+	other := strings.Replace(chainRows, "%", "two", 1)
+	only := "framework: two\nsurfaces: [js]\nbind: [{import: plugin}]\nnames:\n  suite: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}\n"
+	test := st.Call(dotted("test"), text("a"), arrow(nil))
+	for name, c := range map[string]struct {
+		tables []string
+		item   *syntax.Draft
+		want   string
+	}{
+		"one runner has the name":   {nil, test, "one"},
+		"two have it":               {[]string{other}, test, ""},
+		"the suite settles which":   {[]string{other, only}, st.Call(dotted("plugin.suite"), text("s"), arrow(nil, test)), "two"},
+		"a suite that both of them": {[]string{other}, st.Call(dotted("suite"), text("s"), arrow(nil, test)), ""},
+	} {
+		tree := st.File(t, st.Surface(t, "js"), "a", c.item)
+		tests, _ := discover(&double{ambient: []string{"test", "suite"}, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, c.tables...), tree)
+		if len(tests) != 1 || tests[0].Framework != c.want {
+			t.Errorf("%s: got %d tests, framework %q", name, len(tests), tests[0].Framework)
+		}
+	}
+}

@@ -84,6 +84,14 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	if !body.Valid() {
 		return // a signature runs nothing
 	}
+	if receiver := n.One(syntax.PartReceiver); receiver.Valid() && p.scope.kind == inFile {
+		if of := e.Identity(receiver.One(syntax.PartType)); of.Outcome == resolve.Definite && of.Decl.Kind() == syntax.Class {
+			p.scope = e.class(of.Decl, p.scope)
+			for _, c := range p.scope.family() {
+				p.mark = p.mark.and(c.mark)
+			}
+		}
+	}
 	roles := e.roles(n, p.scope)
 	i := slices.IndexFunc(roles, func(r role) bool { return r.registers("test") || r.registers("factory") })
 	if i < 0 {
@@ -97,19 +105,36 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	e.register(&found{role: roles[i], decl: n, body: callableOf(n), others: others, place: p})
 }
 
-// unexplained keeps a declaration whose annotations may make it a test. A name
-// that the language itself supplies does not.
+// unexplained keeps a declaration whose annotations may make it a test.
 func (e *engine) unexplained(n syntax.Node, roles []role) {
 	if slices.ContainsFunc(roles, func(r role) bool { return r.row != nil }) {
 		return
 	}
-	implicit := n.Tree().Surface().Rules.ImportImplicit.Modules
-	for _, r := range roles {
-		if r.check != nil || r.id.Outcome == resolve.External && slices.ContainsFunc(implicit, func(m string) bool { _, ok := r.id.In(m); return ok }) {
-			continue
-		}
+	for _, r := range open(roles) {
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
+}
+
+// open lists the roles of annotations that nothing explains. A name that the
+// language itself supplies means nothing to a test.
+func open(roles []role) []role {
+	return slices.DeleteFunc(slices.Clone(roles), func(r role) bool {
+		if r.row != nil || r.check != nil {
+			return true
+		}
+		return slices.ContainsFunc(r.at.Tree().Surface().Rules.ImportImplicit.Modules, func(m string) bool {
+			_, ok := r.id.In(m)
+			return ok
+		})
+	})
+}
+
+func openGaps(roles []role) []Gap {
+	var out []Gap
+	for _, r := range open(roles) {
+		out = append(out, Gap{At: r.at, Missing: r.id, Reason: "what an annotation does to the test is not known"})
+	}
+	return out
 }
 
 // register keeps a test and finds the subtests in its body.
@@ -119,6 +144,7 @@ func (e *engine) register(f *found) {
 			f.mark = f.mark.and(e.markOf(r))
 		}
 	}
+	f.gaps = append(f.gaps, openGaps(f.others)...)
 	e.found = append(e.found, f)
 	if !f.body.valid() || f.body.node.Tree() != f.decl.Tree() {
 		return
