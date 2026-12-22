@@ -16,6 +16,7 @@ type Names interface {
 	Kinds(syntax.Node) []string
 	Functions(syntax.Node) ([]syntax.Node, bool)
 	Constant(syntax.Node) (resolve.Constant, bool)
+	Spelling(syntax.Node) (string, bool)
 }
 
 type reader struct {
