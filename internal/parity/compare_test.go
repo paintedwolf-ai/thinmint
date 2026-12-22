@@ -927,37 +927,65 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		{
 			name:   "checks_delta",
 			mutate: func(r *engine.Report) { r.Run.Checks = 3 },
-			check:  func(t *testing.T, d Diff) { if d.ChecksDelta != 3 { t.Fatalf("ChecksDelta=%d", d.ChecksDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.ChecksDelta != 3 {
+					t.Fatalf("ChecksDelta=%d", d.ChecksDelta)
+				}
+			},
 		},
 		{
 			name:   "skipped_delta",
 			mutate: func(r *engine.Report) { r.Run.Skipped = 2 },
-			check:  func(t *testing.T, d Diff) { if d.SkippedDelta != 2 { t.Fatalf("SkippedDelta=%d", d.SkippedDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.SkippedDelta != 2 {
+					t.Fatalf("SkippedDelta=%d", d.SkippedDelta)
+				}
+			},
 		},
 		{
 			name:   "unrecognized_delta",
 			mutate: func(r *engine.Report) { r.Run.Unrecognized = 1 },
-			check:  func(t *testing.T, d Diff) { if d.UnrecognizedDelta != 1 { t.Fatalf("UnrecognizedDelta=%d", d.UnrecognizedDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.UnrecognizedDelta != 1 {
+					t.Fatalf("UnrecognizedDelta=%d", d.UnrecognizedDelta)
+				}
+			},
 		},
 		{
 			name:   "unknown_relations_delta",
 			mutate: func(r *engine.Report) { r.Run.Unknown = 4 },
-			check:  func(t *testing.T, d Diff) { if d.UnknownDelta != 4 { t.Fatalf("UnknownDelta=%d", d.UnknownDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.UnknownDelta != 4 {
+					t.Fatalf("UnknownDelta=%d", d.UnknownDelta)
+				}
+			},
 		},
 		{
 			name:   "acknowledged_delta",
 			mutate: func(r *engine.Report) { r.Run.Acknowledged = 1 },
-			check:  func(t *testing.T, d Diff) { if d.AcknowledgedDelta != 1 { t.Fatalf("AcknowledgedDelta=%d", d.AcknowledgedDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.AcknowledgedDelta != 1 {
+					t.Fatalf("AcknowledgedDelta=%d", d.AcknowledgedDelta)
+				}
+			},
 		},
 		{
 			name:   "acknowledged_cannot_fail_delta",
 			mutate: func(r *engine.Report) { r.Run.AcknowledgedCertain = 1 },
-			check:  func(t *testing.T, d Diff) { if d.AcknowledgedCertainDelta != 1 { t.Fatalf("AcknowledgedCertainDelta=%d", d.AcknowledgedCertainDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.AcknowledgedCertainDelta != 1 {
+					t.Fatalf("AcknowledgedCertainDelta=%d", d.AcknowledgedCertainDelta)
+				}
+			},
 		},
 		{
 			name:   "stale_acknowledgements_delta",
 			mutate: func(r *engine.Report) { r.Run.StaleAcknowledgements = 2 },
-			check:  func(t *testing.T, d Diff) { if d.StaleAcknowledgementsDelta != 2 { t.Fatalf("StaleAcknowledgementsDelta=%d", d.StaleAcknowledgementsDelta) } },
+			check: func(t *testing.T, d Diff) {
+				if d.StaleAcknowledgementsDelta != 2 {
+					t.Fatalf("StaleAcknowledgementsDelta=%d", d.StaleAcknowledgementsDelta)
+				}
+			},
 		},
 	}
 

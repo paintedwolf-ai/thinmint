@@ -554,11 +554,11 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				return nil, fmt.Errorf("duplicate finding ID %q (in %s::%s and %s::%s)", f.ID, prev.Path, prev.Test, g.Declaration.Path, g.Test)
 			}
 			var (
-				witnessType, witness, witnessValidatedValue  string
-				witnessCause, witnessRejectingKind           string
-				witnessGroundSite, witnessSecondSite         string
-				witnessCallName, assumptions                 string
-				witnessValidated                             bool
+				witnessType, witness, witnessValidatedValue string
+				witnessCause, witnessRejectingKind          string
+				witnessGroundSite, witnessSecondSite        string
+				witnessCallName, assumptions                string
+				witnessValidated                            bool
 			)
 			if f.Witness != nil {
 				witnessType = f.Witness.Type
