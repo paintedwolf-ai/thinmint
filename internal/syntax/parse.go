@@ -3,6 +3,7 @@ package syntax
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 
@@ -32,6 +33,11 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
+	}
+	for _, x := range c.kinds[m.grammar.root].Cases {
+		if x.Escape != "" && slices.ContainsFunc(x.When, func(t *test) bool { return slices.Contains(t.Kind, "ERROR") }) {
+			c.top = x
+		}
 	}
 	root, err := c.parse(src)
 	if err != nil {
