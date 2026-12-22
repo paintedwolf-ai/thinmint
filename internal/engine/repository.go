@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"crypto/sha1"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -20,6 +22,7 @@ import (
 )
 
 type snapshot struct {
+	root     checkout
 	files    map[string]string
 	oids     map[string]string
 	selected map[string]bool
@@ -32,6 +35,8 @@ type snapshot struct {
 	support  int
 	// parsed tracks which paths have been indexed when demand-loading.
 	parsed map[string]bool
+	// unanalyzed holds named paths that produced no analysis.
+	unanalyzed []Unanalyzed
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -56,12 +61,16 @@ func blobOID(b []byte) string {
 func gitCommand(subcmd string, args ...string) *exec.Cmd {
 	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
 	c := exec.Command("git", full...)
-	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=0")
 	return c
 }
 func git(subcmd string, args ...string) (string, error) {
 	b, e := gitCommand(subcmd, args...).Output()
 	if e != nil {
+		var exit *exec.ExitError
+		if errors.As(e, &exit) && len(exit.Stderr) > 0 {
+			return "", fmt.Errorf("git %s failed: %w: %s", subcmd, e, strings.TrimSpace(string(exit.Stderr)))
+		}
 		return "", fmt.Errorf("git %s failed: %w", subcmd, e)
 	}
 	return string(b), nil
@@ -80,84 +89,6 @@ func commitRevision(ref string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// BaseFileStatus classifies the result of looking up a path at a base revision.
-type BaseFileStatus int
-
-const (
-	BaseFilePresent BaseFileStatus = iota
-	BaseFileAbsent
-	BaseFileExternal
-	BaseFileMissingHistory
-)
-
-func repoRelativePath(path string) (string, bool) {
-	if path == "" {
-		return "", false
-	}
-	rootOut, err := git("rev-parse", "--show-toplevel")
-	if err != nil {
-		return "", false
-	}
-	root := strings.TrimSpace(rootOut)
-	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = resolved
-	}
-	abs := path
-	if !filepath.IsAbs(abs) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return "", false
-		}
-		abs = filepath.Join(wd, path)
-	}
-	abs = filepath.Clean(abs)
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
-	} else if dirResolved, derr := filepath.EvalSymlinks(filepath.Dir(abs)); derr == nil {
-		abs = filepath.Join(dirResolved, filepath.Base(abs))
-	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil {
-		return "", false
-	}
-	rel = filepath.ToSlash(filepath.Clean(rel))
-	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "/") {
-		return "", false
-	}
-	return rel, true
-}
-
-// ReadBaseRevisionFile resolves path against the checkout root and reads the
-// corresponding tracked file at rev. Absolute paths inside the checkout are
-// normalized to repository-relative paths; paths outside the checkout return
-// BaseFileExternal; invalid revisions or git failures return
-// BaseFileMissingHistory so missing history is never conflated with a known
-// absent file (BaseFileAbsent).
-func ReadBaseRevisionFile(rev, path string) ([]byte, BaseFileStatus) {
-	if rev == "" || path == "" {
-		return nil, BaseFileMissingHistory
-	}
-	rel, ok := repoRelativePath(path)
-	if !ok {
-		return nil, BaseFileExternal
-	}
-	commit, err := commitRevision(rev)
-	if err != nil {
-		return nil, BaseFileMissingHistory
-	}
-	entry, err := git("ls-tree", "-z", commit, "--", rel)
-	if err != nil {
-		return nil, BaseFileMissingHistory
-	}
-	if strings.TrimSpace(entry) == "" {
-		return nil, BaseFileAbsent
-	}
-	out, err := git("cat-file", "-p", commit+":"+rel)
-	if err != nil {
-		return nil, BaseFileMissingHistory
-	}
-	return []byte(out), BaseFilePresent
-}
 func excluded(path string) bool {
 	for _, part := range strings.Split(path, "/") {
 		switch part {
@@ -170,24 +101,26 @@ func excluded(path string) bool {
 
 const fileLimit = 4 << 20
 
-func workingFile(path string) ([]byte, error) {
-	if !filepath.IsLocal(path) {
+// workingFile reads a repository-relative path without following links.
+func (c checkout) workingFile(rel string) ([]byte, error) {
+	if !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return nil, fmt.Errorf("outside root")
 	}
-	for d := filepath.Dir(path); d != "."; d = filepath.Dir(d) {
-		info, e := os.Lstat(d)
+	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
+		info, e := os.Lstat(c.file(d))
 		if e != nil || !info.IsDir() {
 			return nil, fmt.Errorf("unsafe parent")
 		}
 	}
-	info, e := os.Lstat(path)
+	name := c.file(rel)
+	info, e := os.Lstat(name)
 	if e != nil || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("missing or nonregular")
 	}
 	if info.Size() > fileLimit {
 		return nil, fmt.Errorf("larger than 4 MiB")
 	}
-	f, e := os.Open(path)
+	f, e := os.Open(name)
 	if e != nil {
 		return nil, e
 	}
@@ -200,7 +133,7 @@ func workingFile(path string) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	end, e := os.Lstat(path)
+	end, e := os.Lstat(name)
 	if e != nil || !os.SameFile(info, end) || !info.ModTime().Equal(end.ModTime()) || int64(len(b)) != info.Size() {
 		return nil, fmt.Errorf("file changed during scan")
 	}
@@ -209,55 +142,29 @@ func workingFile(path string) ([]byte, error) {
 
 // snapshotOf reads the committed blobs of rev, or the index and working tree
 // when rev is empty. A committed snapshot never reads the index or the
-// working tree, so local edits and unmerged entries cannot affect it.
+// working tree, so local edits and unmerged entries cannot affect it. Paths
+// are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
 	return buildSnapshot(rev, paths, workers, conventions, reuse, nil)
 }
 
 func buildSnapshot(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
 	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
+	root, err := openCheckout()
+	if err != nil {
+		return nil, err
+	}
+	s.root = root
 	var list string
-	var err error
 	if rev != "" {
-		list, err = git("ls-tree", "-rlz", rev, "--", ".")
+		list, err = git("ls-tree", "-rlz", "--full-tree", rev)
 	} else {
-		list, err = git("ls-files", "--stage", "-z")
+		list, err = git("ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) > 0 {
-		var selected string
-		var e error
-		if rev != "" {
-			selected, e = git("ls-tree", append([]string{"-r", "--name-only", "-z", rev, "--"}, paths...)...)
-		} else {
-			selected, e = git("ls-files", append([]string{"-z", "--"}, paths...)...)
-		}
-		if e != nil {
-			return nil, fmt.Errorf("invalid path selection: %w", e)
-		}
-		for _, p := range paths {
-			if rev != "" {
-				entry, lerr := git("ls-tree", "-z", rev, "--", p)
-				if lerr != nil || strings.TrimSpace(entry) == "" {
-					return nil, fmt.Errorf("path %q not found at %s", p, rev)
-				}
-			} else {
-				if _, serr := os.Lstat(p); serr != nil {
-					matched, lerr := git("ls-files", "-z", "--", p)
-					if lerr != nil || strings.TrimSpace(matched) == "" {
-						return nil, fmt.Errorf("path %q not found", p)
-					}
-				}
-			}
-		}
-		for _, p := range strings.Split(selected, "\x00") {
-			if p != "" {
-				s.selected[p] = true
-			}
-		}
-	}
+	named := newSelection(paths)
 	type file struct {
 		path, oid     string
 		size          int
@@ -269,10 +176,16 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 	h := sha256.New()
 	for _, entry := range strings.Split(list, "\x00") {
 		header, path, ok := strings.Cut(entry, "\t")
-		if !ok || excluded(path) {
+		if !ok {
 			continue
 		}
 		cols := strings.Fields(header)
+		if len(cols) >= 3 {
+			named.track(path, cols[0])
+		}
+		if excluded(path) {
+			continue
+		}
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
 			s.warnings = append(s.warnings, path+": nonregular entry")
@@ -285,7 +198,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		if strings.HasSuffix(path, ".snap") {
 			if rev != "" {
 				s.oids[path] = cols[2]
-			} else if data, rerr := workingFile(path); rerr == nil {
+			} else if data, rerr := s.root.workingFile(path); rerr == nil {
 				s.oids[path] = blobOID(data)
 			}
 		}
@@ -293,7 +206,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" && filepath.Base(path) != "Cargo.toml" {
 			continue
 		}
-		if len(paths) == 0 {
+		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
 			s.selected[path] = true
 		}
 		it := file{path: path}
@@ -311,6 +224,9 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			s.support++
 		}
 		inputs = append(inputs, it)
+	}
+	if err := named.missing(root); err != nil {
+		return nil, err
 	}
 	index := &graph.Index{Frameworks: conventions}
 	if workers == 0 {
@@ -337,7 +253,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 				f := &inputs[j.i]
 				var e error
 				if rev == "" {
-					j.b, e = workingFile(f.path)
+					j.b, e = s.root.workingFile(f.path)
 					if e == nil {
 						f.oid = blobOID(j.b)
 					}
@@ -412,11 +328,15 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			s.bad[f.path] = true
 			s.warnings = append(s.warnings, f.warning)
 		}
+		named.read(f.path, f.warning)
 		s.files[f.path] = f.hash
 		if f.oid != "" && f.warning == "" {
 			s.oids[f.path] = f.oid
 		}
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
+	}
+	if s.unanalyzed, err = named.unanalyzed(root); err != nil {
+		return nil, err
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
 	s.index = index
@@ -446,7 +366,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			}
 			if rev == "" {
 				for _, p := range next {
-					if b, e := workingFile(p); e == nil {
+					if b, e := s.root.workingFile(p); e == nil {
 						_ = index.Add(p, b)
 					}
 				}
@@ -492,7 +412,7 @@ func (s *snapshot) parseWorking(seeds map[string]bool, workers int) {
 			go func() {
 				defer wg.Done()
 				for p := range jobs {
-					if b, e := workingFile(p); e == nil {
+					if b, e := s.root.workingFile(p); e == nil {
 						_ = s.index.Add(p, b)
 					}
 				}
@@ -528,7 +448,7 @@ func (s *snapshot) parseWorking(seeds map[string]bool, workers int) {
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
 func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err error) {
-	list, err := git("ls-tree", "-rlz", base, "--", ".")
+	list, err := git("ls-tree", "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
 	}

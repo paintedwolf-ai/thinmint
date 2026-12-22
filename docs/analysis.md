@@ -31,7 +31,24 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 ## Revision selection
 
-Use `thinmint scan --changed HEAD` for a working-tree review. Paths select literal files and directories in the working tree.
+Use `thinmint scan --changed HEAD` for a working-tree review.
+
+### Paths
+
+Path arguments name literal files and directories and resolve from the working directory. Reports, finding IDs and acknowledgement lookups use paths relative to the repository root, so a finding has the same ID wherever the scan starts. Without arguments, a scan from a subdirectory reports that directory. Support definitions always come from the whole repository. thinmint requires a Git work tree and exits 2 outside one.
+
+Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded.
+
+Each named path is analyzed or listed in `run.unanalyzed_paths` and on stderr with its reason:
+
+- it is untracked, excluded, a symbolic link or in a submodule
+- it is a file of an unsupported type or one that is not recognized as a test file
+- it is missing from the work tree or too large to read, or a directory where this holds for every test file
+- it is a directory whose only test files are untracked
+
+A tracked directory without test files is a complete, empty analysis. A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
+
+### Selected declarations
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations.
 

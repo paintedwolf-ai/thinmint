@@ -42,6 +42,8 @@ type Run struct {
 	OperatorVersion        string         `json:"operator_version"`
 	Source                 string         `json:"source_digest"`
 	Base                   string         `json:"base,omitempty"`
+	Request                *Request       `json:"request"`
+	UnanalyzedPaths        []Unanalyzed   `json:"unanalyzed_paths"`
 	Catalog                string         `json:"catalog_digest"`
 	Frameworks             string         `json:"frameworks_digest"`
 	Files                  int            `json:"files"`

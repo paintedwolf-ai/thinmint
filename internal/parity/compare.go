@@ -3,11 +3,7 @@
 package parity
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -60,12 +56,14 @@ type ChangedEntry struct {
 
 // Provenance identifies the versions and digests of the compared reports.
 type Provenance struct {
-	BaseVersion string `json:"base_version,omitempty"`
-	CandVersion string `json:"cand_version,omitempty"`
-	BaseCatalog string `json:"base_catalog,omitempty"`
-	CandCatalog string `json:"cand_catalog,omitempty"`
-	BaseSource  string `json:"base_source,omitempty"`
-	CandSource  string `json:"cand_source,omitempty"`
+	BaseVersion    string `json:"base_version,omitempty"`
+	CandVersion    string `json:"cand_version,omitempty"`
+	BaseCatalog    string `json:"base_catalog,omitempty"`
+	CandCatalog    string `json:"cand_catalog,omitempty"`
+	BaseFrameworks string `json:"base_frameworks,omitempty"`
+	CandFrameworks string `json:"cand_frameworks,omitempty"`
+	BaseSource     string `json:"base_source,omitempty"`
+	CandSource     string `json:"cand_source,omitempty"`
 }
 
 // ScanCounts holds core file, support-file, test, check, and resolution counts and deltas.
@@ -125,6 +123,9 @@ type DiagnosticsDiff struct {
 	ParseLossAfter        []string `json:"parse_loss_after,omitempty"`
 	ParseLossAdded        []string `json:"parse_loss_added,omitempty"`
 	ParseLossRemoved      []string `json:"parse_loss_removed,omitempty"`
+	BeforeFilterChanged   []string `json:"before_filter_changed,omitempty"`
+	AcknowledgedAdded     []string `json:"acknowledged_added,omitempty"`
+	AcknowledgedRemoved   []string `json:"acknowledged_removed,omitempty"`
 	LanguagesChanged      []string `json:"languages_changed,omitempty"`
 	UnknownExtentsChanged []string `json:"unknown_extents_changed,omitempty"`
 	UnknownCausesChanged  []string `json:"unknown_causes_changed,omitempty"`
@@ -167,18 +168,21 @@ func (d Diff) Empty() bool {
 		d.StaleAcknowledgementsDelta == 0 &&
 		len(d.WarningsAdded) == 0 && len(d.WarningsRemoved) == 0 &&
 		len(d.ParseLossAdded) == 0 && len(d.ParseLossRemoved) == 0 &&
+		len(d.BeforeFilterChanged) == 0 &&
+		len(d.AcknowledgedAdded) == 0 && len(d.AcknowledgedRemoved) == 0 &&
 		len(d.LanguagesChanged) == 0 &&
 		len(d.UnknownExtentsChanged) == 0 && len(d.UnknownCausesChanged) == 0
 }
 
-// CompleteParity reports whether before and after agree completely with zero
-// observed scan limitations (no truncation, warnings, or parse loss).
+// CompleteParity reports whether two whole-repository reports from one catalog
+// and framework set agree completely with zero observed limitations.
 func (d Diff) CompleteParity() bool {
 	return d.Empty() && len(d.ObservedLimitations) == 0
 }
 
 // PartialParity reports whether before and after agree over all observed data
-// while carrying identical scan limitations (truncation, warnings, or parse loss).
+// while carrying limitations such as a narrower scope, another catalog,
+// truncation, warnings or parse loss.
 func (d Diff) PartialParity() bool {
 	return d.Empty() && len(d.ObservedLimitations) > 0
 }
@@ -195,122 +199,6 @@ func (d Diff) Status() string {
 	default:
 		return "diff"
 	}
-}
-
-// DecodeReport decodes and validates a JSON report from raw bytes, failing closed
-// on empty input, syntax errors, trailing data, missing required production fields,
-// stripped/inconsistent groups, or duplicate finding IDs.
-func DecodeReport(data []byte) (*engine.Report, error) {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 {
-		return nil, fmt.Errorf("empty report")
-	}
-	if trimmed[0] != '{' {
-		return nil, fmt.Errorf("report JSON must be an object")
-	}
-	dec := json.NewDecoder(bytes.NewReader(trimmed))
-	var rep engine.Report
-	if err := dec.Decode(&rep); err != nil {
-		return nil, fmt.Errorf("decode report: %w", err)
-	}
-	var extra any
-	if err := dec.Decode(&extra); err != io.EOF {
-		if err == nil {
-			return nil, fmt.Errorf("decode report: trailing data after JSON object")
-		}
-		return nil, fmt.Errorf("decode report: trailing data: %w", err)
-	}
-	if err := ValidateReport(&rep); err != nil {
-		return nil, err
-	}
-	return &rep, nil
-}
-
-// LoadReport reads a JSON report file, failing closed on read, decode, or
-// structural validation error.
-func LoadReport(path string) (*engine.Report, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read report %s: %w", path, err)
-	}
-	rep, err := DecodeReport(data)
-	if err != nil {
-		return nil, fmt.Errorf("report %s: %w", path, err)
-	}
-	return rep, nil
-}
-
-// ValidateReport checks that rep is a well-formed production thinmint report:
-// expected schema, required metadata/maps, non-negative counts, non-nil groups
-// consistent with run.after_filter, no null group entries, and unique non-empty
-// finding IDs.
-func ValidateReport(rep *engine.Report) error {
-	if rep == nil {
-		return fmt.Errorf("nil report")
-	}
-	if rep.Run.Schema != ExpectedSchema {
-		return fmt.Errorf("invalid report schema %q (want %q)", rep.Run.Schema, ExpectedSchema)
-	}
-	if rep.Run.Version == "" {
-		return fmt.Errorf("missing required run.version")
-	}
-	if rep.Run.OperatorVersion == "" {
-		return fmt.Errorf("missing required run.operator_version")
-	}
-	if rep.Run.Source == "" {
-		return fmt.Errorf("missing required run.source_digest")
-	}
-	if rep.Run.Catalog == "" {
-		return fmt.Errorf("missing required run.catalog_digest")
-	}
-	if rep.Run.Frameworks == "" {
-		return fmt.Errorf("missing required run.frameworks_digest")
-	}
-	if rep.Run.Languages == nil {
-		return fmt.Errorf("missing required run.languages map")
-	}
-	if rep.Run.Before == nil {
-		return fmt.Errorf("missing required run.before_filter map")
-	}
-	if rep.Run.After == nil {
-		return fmt.Errorf("missing required run.after_filter map")
-	}
-	if rep.Groups == nil {
-		return fmt.Errorf("missing required groups array")
-	}
-	if rep.Run.Files < 0 || rep.Run.Support < 0 || rep.Run.Tests < 0 || rep.Run.Checks < 0 ||
-		rep.Run.Skipped < 0 || rep.Run.Unrecognized < 0 || rep.Run.Unresolved < 0 ||
-		rep.Run.Unknown < 0 || rep.Run.Truncated < 0 || rep.Run.OmittedGroups < 0 ||
-		rep.Run.Acknowledged < 0 || rep.Run.AcknowledgedCertain < 0 || rep.Run.StaleAcknowledgements < 0 {
-		return fmt.Errorf("report contains negative run count")
-	}
-
-	groupBySev := map[string]int{}
-	for i, g := range rep.Groups {
-		if g == nil {
-			return fmt.Errorf("groups[%d] is null", i)
-		}
-		if len(g.Findings) == 0 {
-			return fmt.Errorf("groups[%d] (%s::%s) has missing or empty findings", i, g.Declaration.Path, g.Test)
-		}
-		groupBySev[g.Severity]++
-	}
-	afterTotal := 0
-	for sev, want := range rep.Run.After {
-		if want < 0 {
-			return fmt.Errorf("run.after_filter[%q] is negative (%d)", sev, want)
-		}
-		afterTotal += want
-		if got := groupBySev[sev]; got != want {
-			return fmt.Errorf("groups count for severity %q (%d) does not match run.after_filter (%d)", sev, got, want)
-		}
-	}
-	if len(rep.Groups) != afterTotal {
-		return fmt.Errorf("groups count (%d) does not match run.after_filter total (%d)", len(rep.Groups), afterTotal)
-	}
-
-	_, err := indexEntries(rep)
-	return err
 }
 
 // Compare matches findings by stable Finding.ID. Line-only shifts leave
@@ -342,12 +230,14 @@ func Compare(before, after *engine.Report) (Diff, error) {
 
 	d := Diff{
 		Provenance: Provenance{
-			BaseVersion: before.Run.Version,
-			CandVersion: after.Run.Version,
-			BaseCatalog: before.Run.Catalog,
-			CandCatalog: after.Run.Catalog,
-			BaseSource:  before.Run.Source,
-			CandSource:  after.Run.Source,
+			BaseVersion:    before.Run.Version,
+			CandVersion:    after.Run.Version,
+			BaseCatalog:    before.Run.Catalog,
+			CandCatalog:    after.Run.Catalog,
+			BaseFrameworks: before.Run.Frameworks,
+			CandFrameworks: after.Run.Frameworks,
+			BaseSource:     before.Run.Source,
+			CandSource:     after.Run.Source,
 		},
 		ScanCounts: ScanCounts{
 			FilesBefore:        before.Run.Files,
@@ -397,6 +287,7 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			WarningsAfter:         sortedUnique(after.Run.Warnings),
 			ParseLossBefore:       parseLossSet(before),
 			ParseLossAfter:        parseLossSet(after),
+			BeforeFilterChanged:   countMapDiff(before.Run.Before, after.Run.Before),
 			LanguagesChanged:      countMapDiff(before.Run.Languages, after.Run.Languages),
 			UnknownExtentsChanged: countMapDiff(before.Run.Unknowns.Extents, after.Run.Unknowns.Extents),
 			UnknownCausesChanged:  countMapDiff(before.Run.Unknowns.Causes, after.Run.Unknowns.Causes),
@@ -406,12 +297,15 @@ func Compare(before, after *engine.Report) (Diff, error) {
 	d.WarningsAdded, d.WarningsRemoved = stringSetDiff(d.WarningsBefore, d.WarningsAfter)
 	d.ParseLossAdded, d.ParseLossRemoved = stringSetDiff(d.ParseLossBefore, d.ParseLossAfter)
 
+	d.AcknowledgedAdded, d.AcknowledgedRemoved = stringSetDiff(acknowledgedIDs(before), acknowledgedIDs(after))
+
 	// Record all observed scan limitations transparently, even when identical
 	// across baseline and candidate.
 	if before.Run.Source != after.Run.Source {
 		d.ObservedLimitations = append(d.ObservedLimitations,
 			fmt.Sprintf("source_digest mismatch: baseline=%s candidate=%s", before.Run.Source, after.Run.Source))
 	}
+	d.ObservedLimitations = append(d.ObservedLimitations, scopeLimitations(before, after)...)
 	if before.Run.Truncated > 0 || after.Run.Truncated > 0 {
 		d.ObservedLimitations = append(d.ObservedLimitations,
 			fmt.Sprintf("truncated: baseline=%d candidate=%d", before.Run.Truncated, after.Run.Truncated))
@@ -428,6 +322,8 @@ func Compare(before, after *engine.Report) (Diff, error) {
 		d.ObservedLimitations = append(d.ObservedLimitations,
 			fmt.Sprintf("parse_loss: baseline=%d candidate=%d", len(d.ParseLossBefore), len(d.ParseLossAfter)))
 	}
+
+	d.IncompleteReasons = append(d.IncompleteReasons, hiddenReasons(before, after)...)
 
 	// Flag scan degradation, --limit truncation, or missing/inconsistent diagnostic coverage as Incomplete.
 	if before.Run.OmittedGroups > 0 {

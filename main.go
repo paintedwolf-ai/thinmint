@@ -40,6 +40,12 @@ func (e gateError) Error() string {
 	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
 }
 
+type unanalyzedError struct{ count int }
+
+func (e unanalyzedError) Error() string {
+	return fmt.Sprintf("gate incomplete: %d named path(s) not analyzed", e.count)
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
@@ -109,15 +115,21 @@ func run(args []string) error {
 	}
 	if cmd == "facts" {
 		o.Frameworks = conventions
+		targets := slices.Clone(rest)
+		for i := range targets {
+			if targets[i], err = engine.ResolveDeclaration(rest[i]); err != nil {
+				return err
+			}
+		}
 		if *diffMode {
 			if len(rest) != 2 {
 				return errors.New("facts --diff requires two PATH::TEST arguments")
 			}
-			left, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+			left, err := engine.InspectFacts(o, targets[0], *entityFilter, *factFilter)
 			if err != nil {
 				return err
 			}
-			right, err := engine.InspectFacts(o, rest[1], *entityFilter, *factFilter)
+			right, err := engine.InspectFacts(o, targets[1], *entityFilter, *factFilter)
 			if err != nil {
 				return err
 			}
@@ -131,7 +143,7 @@ func run(args []string) error {
 		if len(rest) != 1 {
 			return errors.New("facts requires one PATH::TEST argument")
 		}
-		rep, err := engine.InspectFacts(o, rest[0], *entityFilter, *factFilter)
+		rep, err := engine.InspectFacts(o, targets[0], *entityFilter, *factFilter)
 		if err != nil {
 			return err
 		}
@@ -261,7 +273,11 @@ func run(args []string) error {
 			return errors.New("expected a finding ID or PATH::TEST with --rule")
 		}
 		if len(o.Rules) == 1 && strings.Contains(rest[0], "::") {
-			rep, err := engine.ExplainRule(plan, o, o.Rules[0], rest[0])
+			target, err := engine.ResolveDeclaration(rest[0])
+			if err != nil {
+				return err
+			}
+			rep, err := engine.ExplainRule(plan, o, o.Rules[0], target)
 			if err != nil {
 				return err
 			}
@@ -279,6 +295,7 @@ func run(args []string) error {
 	}
 	var acks map[string]string
 	var baseAcks map[string]string
+	var baseProblem error
 	if *ackPath != "" {
 		ackSources, err := query.Load(*ackPath)
 		if err != nil {
@@ -289,20 +306,25 @@ func run(args []string) error {
 			return err
 		}
 		if o.Base != "" {
-			rawBase, status := engine.ReadBaseRevisionFile(o.Base, *ackPath)
+			baseSources, status, err := engine.ReadBaseModules(o.Base, *ackPath)
 			switch status {
 			case engine.BaseFilePresent:
-				if parsed, err := engine.DecodeAcknowledgements([]query.Source{{Name: *ackPath, Data: rawBase}}); err == nil {
-					baseAcks = parsed
-				}
+				baseAcks, baseProblem = engine.DecodeAcknowledgements(baseSources)
 			case engine.BaseFileAbsent:
 				baseAcks = map[string]string{}
+			case engine.BaseFileUnreadable:
+				baseProblem = err
 			}
+		}
+	}
+	// An explained ID is looked up in the whole repository unless paths follow it.
+	if o.Explain == "" || len(rest) > 0 {
+		if o.Paths, err = engine.ResolvePaths(rest); err != nil {
+			return err
 		}
 	}
 	o.Diagnostics = *format == "json"
 	o.OrderByClaim = *format == "text" || *format == "markdown"
-	o.Paths = rest
 	o.Acknowledgements = acks
 	o.BaseAcknowledgements = baseAcks
 	r, err := engine.Scan(plan, o)
@@ -316,6 +338,14 @@ func run(args []string) error {
 		for _, f := range gatedList {
 			gated[f.ID] = true
 		}
+	}
+	if baseProblem != nil {
+		problem := fmt.Sprintf("base acknowledgements unusable, additions not compared: %v", baseProblem)
+		r.Run.Warnings = append(r.Run.Warnings, problem)
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(problem))
+	}
+	for _, u := range r.Run.UnanalyzedPaths {
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
 	}
 	enc := json.NewEncoder(os.Stdout)
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
@@ -357,6 +387,9 @@ func run(args []string) error {
 			}
 		}
 		return gateError{count: len(gated)}
+	}
+	if n := len(r.Run.UnanalyzedPaths); *gate && n > 0 {
+		return unanalyzedError{count: n}
 	}
 	return nil
 }

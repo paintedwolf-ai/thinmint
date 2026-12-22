@@ -118,11 +118,11 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 	if repo != "" {
 		fmt.Fprintf(w, "repository: %s\n", repo)
 	}
-	fmt.Fprintf(w, "baseline:  version=%s catalog=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
-		orDash(d.BaseVersion), orDash(d.BaseCatalog), orDash(d.BaseSource),
+	fmt.Fprintf(w, "baseline:  version=%s catalog=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
+		orDash(d.BaseVersion), orDash(d.BaseCatalog), orDash(d.BaseFrameworks), orDash(d.BaseSource),
 		d.FilesBefore, d.TestsBefore, d.UnresolvedBefore, d.TruncatedBefore)
-	fmt.Fprintf(w, "candidate: version=%s catalog=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
-		orDash(d.CandVersion), orDash(d.CandCatalog), orDash(d.CandSource),
+	fmt.Fprintf(w, "candidate: version=%s catalog=%s frameworks=%s source=%s files=%d tests=%d unresolved=%d truncated=%d\n",
+		orDash(d.CandVersion), orDash(d.CandCatalog), orDash(d.CandFrameworks), orDash(d.CandSource),
 		d.FilesAfter, d.TestsAfter, d.UnresolvedAfter, d.TruncatedAfter)
 
 	switch d.Status() {
@@ -135,7 +135,7 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 		fmt.Fprintln(w, "status: COMPLETE PARITY (empty diff, no scan limitations)")
 		return
 	case "partial_parity":
-		fmt.Fprintln(w, "status: PARTIAL PARITY (observed data agrees; scan limitations present)")
+		fmt.Fprintln(w, "status: PARTIAL PARITY (observed data agrees within the limitations below)")
 		for _, lim := range d.ObservedLimitations {
 			fmt.Fprintf(w, "  limitation: %s\n", lim)
 		}
@@ -157,6 +157,15 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 			d.FilesDelta, d.SupportDelta, d.TestsDelta, d.ChecksDelta, d.SkippedDelta, d.UnrecognizedDelta,
 			d.UnresolvedDelta, d.UnknownDelta, d.TruncatedDelta, d.OmittedGroupsDelta,
 			d.AcknowledgedDelta, d.StaleAcknowledgementsDelta)
+	}
+	if len(d.BeforeFilterChanged) > 0 {
+		fmt.Fprintf(w, "before_filter_changed: %s\n", strings.Join(d.BeforeFilterChanged, ", "))
+	}
+	if len(d.AcknowledgedAdded) > 0 {
+		fmt.Fprintf(w, "acknowledged_added: %s\n", strings.Join(d.AcknowledgedAdded, ", "))
+	}
+	if len(d.AcknowledgedRemoved) > 0 {
+		fmt.Fprintf(w, "acknowledged_removed: %s\n", strings.Join(d.AcknowledgedRemoved, ", "))
 	}
 	if len(d.LanguagesChanged) > 0 {
 		fmt.Fprintf(w, "languages_changed: %s\n", strings.Join(d.LanguagesChanged, ", "))

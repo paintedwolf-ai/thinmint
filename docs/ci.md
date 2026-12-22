@@ -10,9 +10,13 @@ the repository.
 
 | Exit code | Meaning |
 |---|---|
-| `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). |
+| `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). A named directory without test files counts as clean. |
 | `1` | `--gate` was requested and at least one unacknowledged `cannot_fail` finding from a rule declaring `gate: true` is present (under `--changed BASE`, only findings whose stable identity was absent at `BASE` fail the gate). |
-| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. |
+| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths), even if other paths were clean. |
+
+A proven gate failure takes precedence over an unanalyzed path, so a run with both
+exits `1` and lists both. Name directories or test files. Production files and
+untracked files yield no analysis and make the gate incomplete.
 
 There is no threshold, count, or percentage flag. Gating is defined strictly by
 rule metadata (`gate: true`), claim class (`cannot_fail`), acknowledgement
@@ -21,7 +25,8 @@ status, and absence at `--changed BASE`.
 ### Streams and Git History
 
 - **Standard output** carries the report only (`text`, `json`, `sarif`, or `markdown`).
-- **Standard error** carries summary counts and error messages.
+- **Standard error** carries summary counts, unanalyzed paths and error messages.
+- **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`.
 - `--changed BASE` reads Git objects directly (`rev-parse`, `ls-tree`, `cat-file`). A pipeline needs Git history containing `BASE` (e.g. `fetch-depth: 0` or fetching the base commit) and needs **no build** of the scanned project.
 
 ## Reference Pipelines
@@ -110,6 +115,11 @@ acknowledged:
 Acknowledged findings are omitted from text output, retained in JSON and SARIF
 with their reason (as a SARIF `external` suppression), and never fail `--gate`.
 Entries that match no finding are reported as stale without changing exit status.
+
+With `--changed BASE`, entries absent from the same path at `BASE` are reported as
+added. If the file at `BASE` is malformed or unreadable, a warning says so and no
+additions are reported. This does not change exit status, so a change can repair
+the file.
 
 ## Rollout
 

@@ -141,6 +141,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Files = len(current.files)
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
+	current.recordSelection(&r.Run, o)
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {

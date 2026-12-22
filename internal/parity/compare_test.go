@@ -50,6 +50,8 @@ func makeReport(line int, ids ...string) *engine.Report {
 			Languages:       map[string]int{"go": 1},
 			Before:          map[string]int{},
 			After:           after,
+			Request:         &engine.Request{Paths: []string{}, Severity: "low", Rules: []string{}},
+			UnanalyzedPaths: []engine.Unanalyzed{},
 		},
 		Groups: groups,
 		DiagnosticsSummary: &engine.Breakdown{
@@ -995,8 +997,11 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			},
 		},
 		{
-			name:   "acknowledged_delta",
-			mutate: func(r *engine.Report) { r.Run.Acknowledged = 1 },
+			name: "acknowledged_delta",
+			mutate: func(r *engine.Report) {
+				r.Run.Acknowledged = 1
+				r.Acknowledged = []engine.AcknowledgedFinding{{ID: "id-9"}}
+			},
 			check: func(t *testing.T, d Diff) {
 				if d.AcknowledgedDelta != 1 {
 					t.Fatalf("AcknowledgedDelta=%d", d.AcknowledgedDelta)
@@ -1013,8 +1018,11 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			},
 		},
 		{
-			name:   "stale_acknowledgements_delta",
-			mutate: func(r *engine.Report) { r.Run.StaleAcknowledgements = 2 },
+			name: "stale_acknowledgements_delta",
+			mutate: func(r *engine.Report) {
+				r.Run.StaleAcknowledgements = 2
+				r.StaleAcknowledgements = []engine.Acknowledgement{{ID: "id-8"}, {ID: "id-9"}}
+			},
 			check: func(t *testing.T, d Diff) {
 				if d.StaleAcknowledgementsDelta != 2 {
 					t.Fatalf("StaleAcknowledgementsDelta=%d", d.StaleAcknowledgementsDelta)

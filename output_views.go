@@ -189,6 +189,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if gateEnabled {
 		if len(gated) > 0 {
 			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
+			fmt.Fprintf(w, "Gate: **incomplete** (%d named path(s) not analyzed)\n\n", n)
 		} else {
 			fmt.Fprintf(w, "Gate: **passed**\n\n")
 		}
@@ -202,6 +204,9 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		}
 	}
 	fmt.Fprintln(w)
+	for _, u := range r.Run.UnanalyzedPaths {
+		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+	}
 
 	// 1. Gating findings first when --gate failed (uses full gated list even if --limit truncated Groups).
 	if gateEnabled && len(gated) > 0 {
