@@ -211,9 +211,17 @@ func (f *frame) resolve(x term) *Value {
 			f.test.declarationUnknown("shadowed quantifier", f.test.Span)
 		}
 	}
-	if isAmbientRead(v.Name, v.Raw) {
-		v.Ambient = true
-	} else if v.Origin == nil || !v.Origin.Production {
+	if x.kind != "call" {
+		if o, impure := makeAmbientScope(f.u.lang, f.u.Path, f.u.name, f.u.params, f.vars, f.p.files).evalNonCall(v, f.writeState); o != nil {
+			f.test.Operations = append(f.test.Operations, o)
+			f.steps = append(f.steps, instruction{at: v.Span, operation: o})
+			if impure {
+				clear(f.mocks)
+				f.state++
+			}
+		}
+	}
+	if !v.Ambient && (v.Origin == nil || !v.Origin.Production) {
 		for _, d := range v.Deps {
 			if d != nil && d.Ambient {
 				v.Ambient = true
@@ -261,11 +269,16 @@ func (f *frame) call(v *Value) {
 	if f.resolveDoubleCall(v, o) {
 		return
 	}
-	if isAmbientRead(v.Name, v.Raw) {
-		v.Ambient = true
-		o.Pure = true
-		o.Target = "ambient:" + v.Name
-		return
+	target := f.callTarget(v)
+	if target == nil {
+		if canonical, ok := makeAmbientScope(f.u.lang, f.u.Path, f.u.name, f.u.params, f.vars, f.p.files).resolve(v); ok {
+			pure, total := ambientSemantics(canonical, v)
+			v.Ambient = true
+			o.Target = "ambient:" + v.Name
+			o.Pure = pure
+			o.Total = total
+			return
+		}
 	}
 	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
 		if ad.isTextView != nil && ad.isTextView(f, v) {
@@ -312,7 +325,6 @@ func (f *frame) call(v *Value) {
 			}
 		}
 	}
-	target := f.callTarget(v)
 	if target == nil {
 		if callee := f.vars[v.Name]; callee != nil {
 			v.Deps = append(v.Deps, callee)
@@ -495,7 +507,7 @@ func totalExpr(t term) bool {
 		return allTotalExprs(t.args)
 	case "expression":
 		switch t.name {
-		case "+", "-", "*", "==", "!=":
+		case "+", "-", "*", "==", "!=", "interpolate":
 		default:
 			return false
 		}

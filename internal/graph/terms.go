@@ -364,8 +364,15 @@ func (s source) term(n *node, d int) term {
 		t.kind = "id"
 	case "simple_symbol", "hash_key_symbol", "property_identifier":
 		t.kind = "text"
-	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal":
-		t.kind = "text"
+	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal", "interpolated_string_expression":
+		if interp := extractInterpolations(n); len(interp) > 0 {
+			t.kind = "expression"
+			t.name = "interpolate"
+			t.typ = "text"
+			t.args = s.terms(interp, d+1)
+		} else {
+			t.kind = "text"
+		}
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
 		if _, ok := ParseInt(strings.ReplaceAll(strings.TrimRight(t.raw, "uUlL"), "'", "")); ok {
 			t.kind = "number"

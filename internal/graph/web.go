@@ -158,6 +158,10 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
 							return
 						}
+						if (kind(c) == "member_expression" || kind(c) == "subscript_expression") && kind(c.Parent()) != "call_expression" {
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
+							return
+						}
 						for i := uint(0); i < c.NamedChildCount(); i++ {
 							walkCalls(c.NamedChild(i))
 						}
