@@ -1047,7 +1047,7 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 // ExplainRule traces (BudgetExhausted and decisive late binding).
 func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	var prefix strings.Builder
-	prefix.WriteString("import pytest\n\ndef test_late_check(flag):\n    x = compute(1)\n")
+	prefix.WriteString("import pytest\nfrom helpers import step_a, step_b\n\ndef test_late_check(flag):\n    x = compute(1)\n")
 	for i := 0; i < 60; i++ {
 		prefix.WriteString("    if flag:\n        assert x == 1\n")
 	}
@@ -1060,7 +1060,10 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
-		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"test_late.py": src})
+		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
+			"helpers.py":   "def step_a():\n    raise ValueError('a')\ndef step_b():\n    raise ValueError('b')\n",
+			"test_late.py": src,
+		})
 		plan, err := compile("", false)
 		if err != nil {
 			t.Fatal(err)

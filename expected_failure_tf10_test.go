@@ -122,7 +122,8 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			name: "T627 raises block with parse then subject reports",
 			rule: "T627",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_multi():\n    with pytest.raises(ValueError):\n        cfg = parse_cfg('x')\n        work(cfg)\n",
+				"helpers.py": "def parse_cfg(x):\n    raise ValueError('bad')\ndef work(cfg):\n    raise ValueError('bad')\n",
+				"test_ef.py": "import pytest\nfrom helpers import parse_cfg, work\n\ndef test_multi():\n    with pytest.raises(ValueError):\n        cfg = parse_cfg('x')\n        work(cfg)\n",
 			},
 			want: true,
 		},
