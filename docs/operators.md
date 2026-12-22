@@ -20,7 +20,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Exit`  region Region
 - `Family`  cases []Case, pairs []CasePair
 - `FlowEdge`  from Value, to Value
-- `Loop`  checks []Check, element Value
+- `Loop`  checks []Check, element Value, sources []Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
@@ -70,7 +70,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, cs, rb, php, swift, cpp]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [surfaces: py, js, ts, tsx, rs]
-- `complementary(Check, Value)` — Check asserts the logical complement of a branch guard expression on the same value. (unknown when: check is unmodeled or guard/operand is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `complementary(Check, Value)` — Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check. (unknown when: check is unmodeled or guard/operand is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [surfaces: py, js, ts, tsx]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -90,13 +90,14 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: target backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `immutable(Value)` — Value is proven immutable (primitive, literal, or unmutated binding). (unknown when: aliasing or mutation cannot be ruled out) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs]

@@ -45,7 +45,11 @@ predicates:
         as: check
         where:
           all:
-            - call: [value.observes, check, loop.element]
+            - exists:
+                from: check.operands
+                as: operand
+                where:
+                  fact: [input_to, loop.element, operand]
             - call: [check.positive_element, check]
 
   - name: path.checked_alternative
@@ -100,13 +104,13 @@ predicates:
             as: guard
             where:
               all:
-              - call: [guard.reads_result, t, guard]
+              - call: [value.reads_result, t, guard]
               - not:
                   call: [check.compared_by, c, guard]
 
-  # Does this guard depend on something the test obtained by calling code?
-  - name: guard.reads_result
-    params: [{t: Test}, {guard: Value}]
+  # Does this value depend on something the test obtained by calling code?
+  - name: value.reads_result
+    params: [{t: Test}, {value: Value}]
     where:
       exists:
         from: t.operations
@@ -116,7 +120,7 @@ predicates:
             from: op.results
             as: result
             where:
-              fact: [flows_to, result, guard]
+              fact: [flows_to, result, value]
 
   # Does the guard already read both sides of this comparison?
   - name: check.compared_by
