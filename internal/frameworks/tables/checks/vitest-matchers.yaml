@@ -22,11 +22,16 @@ names:
   toBeTypeOf: {effect: check, kind: equal, operands: [{expected: 0}], view: type}
   toBeOneOf: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: receiver}], compares: [deep, ignores_absent]}
   toSatisfy: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
-  toThrowError: toThrow
   toHaveBeenCalledOnce: {effect: check, kind: interaction, operands: [{count: {value: 1}}]}
   toHaveBeenCalledExactlyOnceWith: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
-  toBeCalled: toHaveBeenCalled
-  toBeCalledTimes: toHaveBeenCalledTimes
-  toBeCalledWith: toHaveBeenCalledWith
-  lastCalledWith: toHaveBeenLastCalledWith
-  nthCalledWith: toHaveBeenNthCalledWith
+  toHaveResolved: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  toHaveResolvedTimes: toHaveResolved
+  toHaveResolvedWith: toHaveResolved
+  toHaveLastResolvedWith: toHaveResolved
+  toHaveNthResolvedWith: toHaveResolved
+  toHaveBeenCalledBefore: toHaveResolved
+  toHaveBeenCalledAfter: toHaveResolved
+  toHaveBeenExhausted: toHaveResolved
+  toMatchFileSnapshot: toHaveResolved
+  toMatchAriaSnapshot: toHaveResolved
+  toMatchAriaInlineSnapshot: toHaveResolved

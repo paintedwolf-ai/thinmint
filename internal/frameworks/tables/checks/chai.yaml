@@ -8,4 +8,4 @@ names:
   expect: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: chai}
   expect.fail:
   - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
-  - {takes: {count: [2, 3, 4]}, effect: failure, operands: [{expected: 1}, {message: 2}, {operator: 3}]}
+  - {takes: {count: [2, 3, 4]}, effect: failure, operands: [{arguments: 0}, {expected: 1}, {message: 2}, {operator: 3}]}

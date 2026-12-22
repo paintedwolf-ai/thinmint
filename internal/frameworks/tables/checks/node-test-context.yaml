@@ -27,7 +27,7 @@ names:
   doesNotReject: doesNotThrow
   fail:
   - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
-  - {takes: {count: [3, 4, 5]}, effect: failure, operands: [{expected: 1}, {message: 2}, {operator: 3}, {arguments: {rest: 4}}]}
+  - {takes: {count: [3, 4, 5]}, effect: failure, operands: [{arguments: 0}, {expected: 1}, {message: 2}, {operator: 3}, {arguments: {rest: 4}}]}
   equal: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
   notEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
   deepEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, loose]}

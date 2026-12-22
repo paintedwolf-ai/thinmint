@@ -16,7 +16,7 @@ names:
   - {takes: {count: [1]}, effect: double, sets: value, operands: [{result: 0}], settles: failure}
   callsFake: {effect: double, sets: implementation, operands: [{result: 0}]}
   callThrough: {effect: double, original: called}
-  resetHistory: {effect: step}
+  resetHistory: {effect: step, clears: true}
   restore: {effect: double, ends: this, returns: nothing}
   called: {effect: comparison, kind: interaction, returns: passed}
   notCalled: {effect: comparison, kind: interaction, negates: next, returns: passed}
@@ -51,3 +51,11 @@ names:
   secondCall: {effect: step, yields: sinon-call}
   thirdCall: {effect: step, yields: sinon-call}
   lastCall: {effect: step, yields: sinon-call}
+  callCount: {effect: step, returns: record}
+  args: callCount
+  returnValues: callCount
+  thisValues: callCount
+  exceptions: callCount
+  firstArg: callCount
+  lastArg: callCount
+  getCalls: callCount

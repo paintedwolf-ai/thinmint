@@ -163,6 +163,38 @@ names:
 	}
 }
 
+func TestOptionsByType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+names:
+  Mock:
+    effect: double
+    options:
+    - {at: {argument: x}, type: failure, then: {sets: failure}}
+    - {at: {argument: x}, type: callable, then: {sets: implementation}}
+`, "")
+	m, _ := s.Row("py", external("m", "Mock"))
+	for name, c := range map[string]struct {
+		x             Value
+		sets, unknown string
+	}{
+		"absent":                  {Value{Known: true}, "", ""},
+		"failure":                 {Value{Present: true, Type: "class", Failure: Is}, "failure", ""},
+		"failure of its own type": {Value{Present: true, Failure: Is}, "failure", ""},
+		"function":                {Value{Present: true, Type: "callable", Failure: Not}, "implementation", ""},
+		"type not known":          {Value{Present: true}, "", "sets"},
+		"no failure, not known":   {Value{Present: true, Failure: Not}, "", "sets"},
+		"type of no option":       {Value{Present: true, Type: "integer", Failure: Not}, "", "options"},
+	} {
+		r, unknown := m.Check(Call{Value: func(Source) Value { return c.x }})
+		if r.Sets != c.sets || strings.Join(unknown, " ") != c.unknown {
+			t.Errorf("%s: got sets=%q unknown %v", name, r.Sets, unknown)
+		}
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a

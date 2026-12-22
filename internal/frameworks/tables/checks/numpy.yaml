@@ -1,0 +1,7 @@
+# https://numpy.org/doc/stable/reference/generated/numpy.errstate.html and numpy.printoptions.html
+framework: numpy
+surfaces: [py]
+bind: [{import: numpy}]
+names:
+  errstate: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  printoptions: errstate
