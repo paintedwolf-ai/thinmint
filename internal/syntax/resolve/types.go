@@ -21,8 +21,11 @@ func (q *query) established(n syntax.Node) Identity {
 	}
 	switch n.Kind() {
 	case syntax.Name, syntax.Member:
-		if class := f.selfClass(n); class.Valid() {
+		if class := q.selfClass(f, n); class.Valid() {
 			return Identity{Outcome: Definite, Decl: class}
+		}
+		if t := switched(f, n); t.Valid() {
+			return q.identity(t)
 		}
 		if id := q.identity(n); !id.names() && id.Binding.Name != "" {
 			return q.typeOfBinding(id.Binding)
@@ -53,6 +56,34 @@ func (q *query) established(n syntax.Node) Identity {
 		}
 	}
 	return unknown(untyped)
+}
+
+// switched is the type that a name has inside one arm of a branch that declares
+// it and chooses by its type, as in switch v := x.(type). An arm for several
+// types leaves the type as it was.
+func switched(f *file, n syntax.Node) syntax.Node {
+	if n.Kind() != syntax.Name {
+		return syntax.Node{}
+	}
+	ds := inSight(f, n.Name(), n)
+	if len(ds) != 1 || ds[0].from.Kind() != syntax.Binding {
+		return syntax.Node{}
+	}
+	branch := ds[0].from.Parent()
+	if branch.Kind() != syntax.Branch || branch.One(syntax.PartSubject) != ds[0].from {
+		return syntax.Node{}
+	}
+	arm := n.Parent()
+	for arm.Valid() && arm.Parent() != branch {
+		arm = arm.Parent()
+	}
+	if !arm.Valid() || arm.Kind() != syntax.Arm {
+		return syntax.Node{}
+	}
+	if patterns := arm.All(syntax.PartPatterns); len(patterns) == 1 && patterns[0].Attr(syntax.AttrForm) == "type" {
+		return patterns[0].One(syntax.PartType)
+	}
+	return syntax.Node{}
 }
 
 // typeOfBinding is the type that all values of a variable, field or parameter have.
@@ -112,7 +143,7 @@ func (q *query) typeOfDecl(d *decl) Identity {
 			return q.typ(d.whole)
 		}
 	case d.kind == parameter && d.said.Valid():
-		if class := q.fileOf(d.said).selfClass(d.said); class.Valid() {
+		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
 			return Identity{Outcome: Definite, Decl: class}
 		}
 	case d.from.Kind() == syntax.Loop:

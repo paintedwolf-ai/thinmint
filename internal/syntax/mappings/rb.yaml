@@ -414,4 +414,4 @@ kinds:
     cases:
     - {when: [{of: {child: [_statement]}, count: 1}], child: [_statement]}
     - {when: [{has: {child: [_statement]}}], is: block, parts: {items: {child: [_statement]}}}
-    - {is: literal, set: {form: text, value: ""}}
+    - {is: literal, set: {form: text}}

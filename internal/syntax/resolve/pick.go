@@ -240,20 +240,29 @@ func (q *query) assignments(f *file, d *decl) []*decl {
 // finds reports whether the name at a node is the variable that d declares,
 // without asking what the variable holds.
 func finds(f *file, n syntax.Node, d *decl) bool {
-	c := &climb{asking: asking{file: f, name: d.name, at: n, role: valueSpace}}
+	ds := inSight(f, d.name, n)
+	switch {
+	case len(ds) == 0:
+		return f.tree != d.node.Tree()
+	case f.rules.ScopeRedeclares == language.New:
+		return ds[len(ds)-1] == d
+	}
+	return ds[0].home == d.home
+}
+
+// inSight lists the declarations of a variable that its own file shows at a node.
+func inSight(f *file, name string, n syntax.Node) []*decl {
+	c := &climb{asking: asking{file: f, name: name, at: n, role: valueSpace}}
 	from := n
 	for s := n.Parent(); s.Valid(); from, s = s, s.Parent() {
 		if s.Kind() == syntax.Class {
 			continue
 		}
 		if ds := c.visible(s, partOf(s, from)); len(ds) > 0 {
-			if f.rules.ScopeRedeclares == language.New {
-				return ds[len(ds)-1] == d
-			}
-			return ds[0].home == d.home
+			return ds
 		}
 	}
-	return f.tree != d.node.Tree()
+	return nil
 }
 
 // alias gives what a value names, if it does nothing but name a function, a

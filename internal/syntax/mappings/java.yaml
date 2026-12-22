@@ -377,8 +377,8 @@ kinds:
   array_access: {is: index, parts: {object: {field: array}, keys: {field: index}}}
   method_reference:
     cases:
-    - {when: [{has: {child: ["'new'"]}}], is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {is: name, set: {text: <init>}}}, ignores: {type_arguments: the compiler infers the same method}}
-    - {is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {child: [identifier], after: "'::'"}}, ignores: {type_arguments: the compiler infers the same method}}
+    - {when: [{has: {child: ["'new'"]}}], is: member, set: {callable: true}, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {is: name, set: {text: <init>}}}, ignores: {type_arguments: the compiler infers the same method}}
+    - {is: member, set: {callable: true}, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {child: [identifier], after: "'::'"}}, ignores: {type_arguments: the compiler infers the same method}}
   class_literal: {child: [_type]}
   lambda_expression:
     cases:
@@ -406,8 +406,8 @@ kinds:
     - {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr, ">>>=": ushr}}}, parts: {values: {field: right}, targets: {field: left}}}
   update_expression:
     cases:
-    - {when: [{has: {child: ["'++'", "'--'"], after: _expression}}], is: binding, set: {gives: before, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
-    - {is: binding, set: {gives: after, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+    - {when: [{has: {child: ["'++'", "'--'"], after: _expression}}], is: binding, set: {gives: before, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
+    - {is: binding, set: {gives: after, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
   binary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr, ">>>": ushr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   unary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos, "~": bit_not}}}, parts: {operands: {field: operand}}}
   ternary_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {is: arm, parts: {body: {field: alternative}}}]}}}
@@ -434,7 +434,7 @@ kinds:
   string_fragment: {transparent: none}
   multiline_string_fragment: {transparent: none}
   escape_sequence: {transparent: none}
-  character_literal: {decode: java_text}
+  character_literal: {decode: java_character}
   decimal_integer_literal: {decode: java_number}
   hex_integer_literal: {decode: java_number}
   octal_integer_literal: {decode: java_number}
