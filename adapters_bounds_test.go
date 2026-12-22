@@ -1334,10 +1334,31 @@ class TestConcrete(MixinChecks):
 class RealUnitSuite(unittest.TestCase):
     def test_real_case(self):
         self.assertEqual(1, 1)
+
+class TransitiveChild(RealUnitSuite):
+    def test_transitive_case(self):
+        self.assertEqual(1, 1)
+
+class CycleA(CycleB):
+    def test_cycle_a(self):
+        assert 1 == 1
+
+class CycleB(CycleA):
+    pass
+
+class DupBase(unittest.TestCase):
+    pass
+
+class DupBase:
+    pass
+
+class AmbiguousChild(DupBase):
+    def test_ambiguous_case(self):
+        assert 1 == 1
 `
 		report := scanSnippet(t, "test_classes.py", src)
-		if report.Run.Tests != 2 {
-			t.Errorf("expected exactly 2 collected Python tests (test_own_method and test_real_case), got %d", report.Run.Tests)
+		if report.Run.Tests != 3 {
+			t.Errorf("expected exactly 3 collected Python tests (test_own_method, test_real_case, test_transitive_case), got %d", report.Run.Tests)
 		}
 		if hasAdapterRule(report, "test_helper_method", "T405") {
 			t.Errorf("unrelated class deriving from ordinary base must NOT be collected as a test class: %+v", report.Groups)
@@ -1345,11 +1366,20 @@ class RealUnitSuite(unittest.TestCase):
 		if hasAdapterRule(report, "test_from_mixin", "T405") {
 			t.Errorf("non-Test* mixin must NOT be collected directly without inheritance expansion: %+v", report.Groups)
 		}
+		if hasAdapterRule(report, "test_cycle_a", "T405") {
+			t.Errorf("cyclic non-TestCase class must NOT be collected: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_ambiguous_case", "T405") {
+			t.Errorf("ambiguous duplicate base class must NOT be collected: %+v", report.Groups)
+		}
 		if !hasAdapterRule(report, "test_own_method", "T405") {
 			t.Errorf("Test* class own test method must be collected: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_real_case", "T405") {
 			t.Errorf("resolved unittest.TestCase subclass must be collected: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_transitive_case", "T405") {
+			t.Errorf("transitive unittest.TestCase subclass must be collected: %+v", report.Groups)
 		}
 	})
 

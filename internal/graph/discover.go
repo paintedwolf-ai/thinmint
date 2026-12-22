@@ -56,7 +56,6 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyClasses            *pyClassIndex
 	pyAssigned           map[string]bool
 	javaClasses          *javaClassIndex
 	kotlinClasses        *kotlinClassIndex
