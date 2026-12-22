@@ -695,7 +695,8 @@ func callReceiverNode(call *node) *node {
 
 // receiverReach returns the values that a discarded call can touch through a
 // receiver described by receiverTerm.
-func (f *frame) receiverReach(recv term) []*Value {
+func (cc callConfinement) receiverReach(recv term) []*Value {
+	f := cc.f
 	var touched []*Value
 	project := false
 	for _, arg := range recv.args {

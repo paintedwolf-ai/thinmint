@@ -756,7 +756,7 @@ func (f *frame) run(events []event) {
 				}
 				reach := slices.Clone(v.Deps)
 				if len(e.args) == 2 {
-					reach = append(reach, f.receiverReach(e.args[1])...)
+					reach = append(reach, (callConfinement{f}).receiverReach(e.args[1])...)
 				}
 				if f.u.receiver != "" {
 					touchesRecv := e.args[0].receiver == f.u.receiver || slices.ContainsFunc(e.args[0].args, func(a term) bool {

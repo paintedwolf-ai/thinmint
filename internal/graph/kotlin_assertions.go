@@ -439,19 +439,15 @@ func (b *builder) kotlinLowerFluent(t *fw.Table, role string, chain []*node, out
 		}
 		return b.kotlinLowerFluentSteps(t, thatArgs[0], chain[2:], outer, add)
 
-	case "assertj", "truth":
+	case "assertj", "truth", "assertk":
 		if len(rootArgs) == 0 {
 			add(event{op: "unknown", at: b.span(outer), name: "missing assertion operand"})
 			return true
+		}
+		if role == "assertk" {
+			return kotlinLowerAssertk(b, t, rootArgs[0], chain[1:], outer, add)
 		}
 		return b.kotlinLowerFluentSteps(t, rootArgs[0], chain[1:], outer, add)
-
-	case "assertk":
-		if len(rootArgs) == 0 {
-			add(event{op: "unknown", at: b.span(outer), name: "missing assertion operand"})
-			return true
-		}
-		return kotlinLowerAssertk(b, t, rootArgs[0], chain[1:], outer, add)
 	}
 	return false
 }

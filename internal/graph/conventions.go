@@ -25,10 +25,10 @@ func rebindCheckActual(c *event, actual term) {
 // actual, then expected, whatever positions the framework uses.
 func (s source) apply(e fw.Entry, args []*node) (out event) {
 	defer func() {
-		if out.op == "check" && e.FailureMode == fw.FailureThrow {
-			out.throws = true
+		if out.op == "check" {
+			out.throws = out.throws || e.FailureMode == fw.FailureThrow
+			out.static = e.Static
 		}
-		out.static = out.op == "check" && e.Static
 	}()
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {

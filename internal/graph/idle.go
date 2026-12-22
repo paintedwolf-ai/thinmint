@@ -44,14 +44,8 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator":
 			// Blank discard `_ = check` of a bare identifier does not invoke `check`,
 			// whereas `_ = verify()` evaluates the call.
-			l := field(n, "left")
-			if l == nil {
-				l = field(n, "name")
-			}
-			r := field(n, "right")
-			if r == nil {
-				r = field(n, "value")
-			}
+			l := firstNode(field(n, "left"), field(n, "name"))
+			r := firstNode(field(n, "right"), field(n, "value"))
 			if l != nil && strings.TrimSpace(b.text(l)) == "_" {
 				if isBareIdentExpr(r) {
 					return
@@ -88,6 +82,12 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 	for _, stmt := range children(body) {
 		walk(stmt, "")
 	}
+	followReferences(used, edges)
+	return used
+}
+
+// followReferences adds to used every name that a used name refers to.
+func followReferences(used map[string]bool, edges map[string][]string) {
 	queue := make([]string, 0, len(used))
 	for name := range used {
 		queue = append(queue, name)
@@ -102,7 +102,6 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 			}
 		}
 	}
-	return used
 }
 
 // namesLocal reports whether n can refer to a local function. PHP calls a
