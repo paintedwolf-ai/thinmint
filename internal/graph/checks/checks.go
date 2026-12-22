@@ -19,6 +19,7 @@ type Expression struct {
 type Step struct {
 	At       syntax.Node
 	Row      *frameworks.CheckRow // never nil
+	States   *frameworks.CheckRow // the matcher's row, if that says what the check accepts
 	Unknown  []string             // fields on which the candidate rows differ
 	Gaps     []Gap                // arguments without a meaning
 	Kind     frameworks.Kind      // for a check, after negation
@@ -42,8 +43,8 @@ type Subject struct {
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
 	Role    string
-	Node    syntax.Node
-	Label   string
+	Row     frameworks.Operand
+	Node    syntax.Node // not Valid when Value states it
 	Value   string      // what the name itself states, as the true in toBeTrue
 	Matcher *Expression // when the operand is a matcher
 }
@@ -73,8 +74,13 @@ type Gap struct {
 type Known func(syntax.Node) (resolve.Identity, bool)
 
 // Read gives the meaning of a whole chain or call. It evaluates nothing, and
-// asks known, which may be nil, before the program. It is false if no part of
-// the call has a row.
+// asks known, which may be nil, before the program. It is false if the
+// outermost part has no meaning of its own: no row, or a use of what a check
+// returned.
 func Read(p *resolve.Program, set *frameworks.Set, known Known, call syntax.Node) (Expression, bool) {
-	panic("checks are not read yet")
+	if known == nil {
+		known = func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }
+	}
+	r := &reader{names: p, set: set, known: known, surface: call.Tree().Surface().Name}
+	return r.read(call, r.set.Row)
 }

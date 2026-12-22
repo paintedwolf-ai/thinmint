@@ -1,0 +1,236 @@
+package checks
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// step reads the first of these links by its row and adds it to the chain. It
+// returns how many links it used.
+func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resolve.Assumption) int {
+	in, row, unknown := r.choose(c, rest, m)
+	if row == nil {
+		c.stop(rest[0].node, "no row of this name takes these arguments")
+		return 1
+	}
+	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
+	s.Subject = in.subject(&s, c)
+	for _, o := range row.Operands {
+		in.operand(&s, o)
+	}
+	in.leftovers(&s)
+	if row.Effect == "check" {
+		s.Joined, c.joined = c.joined, ""
+		s.settle(c.negated(row))
+	}
+	c.follow(row, s.Subject)
+	c.Steps = append(c.Steps, s)
+	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1}
+	return 1 + len(in.later)
+}
+
+// choose picks the row for a link. A row can ask for links after its own, which
+// are known only when there is a row, so it is picked once without them.
+func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *frameworks.CheckRow, []string) {
+	in := &call{reader: r, link: rest[0], receiver: rest[0].object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}}
+	if c.name != "" {
+		in.receiver = c.subject.Node
+	}
+	row, unknown := m.Check(in.facts())
+	if row == nil {
+		return in, nil, nil
+	}
+	for _, o := range row.Operands {
+		for _, at := range o.At {
+			if at.From == "link" || at.From == "stream" {
+				in.at(at)
+			}
+		}
+	}
+	for i, l := range rest[1:] {
+		if !slices.Contains(in.asked, l.name) && (i > 0 || !slices.Contains(in.asked, "*")) {
+			break
+		}
+		in.later = append(in.later, l)
+	}
+	if in.later != nil {
+		row, unknown = m.Check(in.facts())
+	}
+	return in, row, unknown
+}
+
+// subject finds what a row looks at. A link without one of its own looks at the
+// subject of the chain.
+func (c *call) subject(s *Step, on *chain) Subject {
+	out := Subject{View: s.Row.View, Use: s.Row.Use}
+	if len(s.Row.Subject) == 0 {
+		out.Source, out.Node, out.Applied = on.subject.Source, on.subject.Node, on.subject.Applied
+		return out
+	}
+	for _, at := range s.Row.Subject {
+		out.Source = at
+		if at.From == "none" || at.From == "rest" { // the statements that follow
+			return out
+		}
+		f := c.at(at)
+		if f.open {
+			return out // the argument that hides it has no meaning either
+		}
+		if !f.present || len(f.nodes) == 0 {
+			continue
+		}
+		c.claim(f)
+		out.Node = f.nodes[0]
+		if at.Applied {
+			out.Applied = c.after(f.from[0])
+		}
+		return out
+	}
+	s.gap(c.node, "the subject is missing")
+	return out
+}
+
+// after claims the arguments that follow one.
+func (c *call) after(a syntax.Node) []syntax.Node {
+	from := c.arguments[slices.Index(c.arguments, a)+1:]
+	c.claim(found{from: from})
+	out := make([]syntax.Node, len(from))
+	for i, n := range from {
+		out[i] = value(n)
+	}
+	return out
+}
+
+func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
+
+// operand adds what a row's operand holds in this call.
+func (c *call) operand(s *Step, o frameworks.Operand) {
+	for _, at := range o.At {
+		f := c.at(at)
+		if !f.present {
+			continue
+		}
+		if at.From == "value" {
+			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: at.Value})
+			return
+		}
+		if o.Type != "" && !c.typed(o, f) {
+			continue
+		}
+		if o.Role == "matcher" {
+			c.matcher(s, o, f)
+			return
+		}
+		c.claim(f)
+		for _, n := range f.nodes {
+			if c.matchers[n] {
+				continue
+			}
+			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
+		}
+		return
+	}
+	switch {
+	case o.Default != "":
+		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
+	case o.Role == "expected" && s.Row.Kind != "" || o.Role == "bound":
+		s.gap(c.node, "the "+o.Role+" value is missing")
+	}
+}
+
+// typed reports whether the arguments have the type that an operand takes. One
+// whose type is not established has no meaning, since it can be another operand.
+func (c *call) typed(o frameworks.Operand, f found) bool {
+	for _, n := range f.nodes {
+		have := c.typeOf(n)
+		widened := o.Type == "real" && have == "integer"
+		if o.Type != frameworks.AnyType && have != o.Type && !widened {
+			return false
+		}
+	}
+	return true
+}
+
+// leftovers records the arguments that nothing in the row gives a meaning. Any
+// of them could change what the check accepts.
+func (c *call) leftovers(s *Step) {
+	arguments := slices.Clone(c.arguments)
+	for _, l := range c.later {
+		arguments = append(arguments, l.arguments...)
+	}
+	if b := c.node; b.Kind() == syntax.Call && b.One(syntax.PartBlock).Valid() {
+		arguments = append(arguments, b.One(syntax.PartBlock))
+	}
+	for _, a := range arguments {
+		if !c.claimed[a] {
+			s.gap(value(a), "the row gives this argument no meaning")
+		}
+	}
+}
+
+// negated reports whether a check is negated, by the links before it and by its
+// own row.
+func (c *chain) negated(row *frameworks.CheckRow) bool {
+	out := c.next != c.rest
+	c.next = false
+	return out != (row.Negates != "")
+}
+
+// follow moves the chain on from a row.
+func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
+	if row.Effect == "step" {
+		c.next = c.next != (row.Negates == "next")
+		c.rest = c.rest != (row.Negates == "rest")
+		if row.Joins != "" {
+			c.joined = Join(row.Joins)
+		}
+	}
+	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
+		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied}
+	}
+	switch {
+	case row.Yields != "":
+		c.name, c.words = row.Yields, row.Words
+	case row.Returns != "" && row.Returns != "chain":
+		c.name, c.words = "", nil
+	case row.Words != nil:
+		c.words = row.Words
+	}
+}
+
+func returned(row *frameworks.CheckRow, chain string) string {
+	switch {
+	case row.Returns != "":
+		return row.Returns
+	case chain != "":
+		return "chain"
+	}
+	return "nothing"
+}
+
+// settle takes in what a matcher says, and then the negation.
+func (s *Step) settle(negated bool) {
+	s.fold()
+	s.Negated = s.Negated != negated
+	if !s.Negated {
+		return
+	}
+	several := 0
+	for _, o := range s.Operands {
+		if o.Role == "tolerance" {
+			return
+		}
+		if o.Role == "expected" {
+			several++
+		}
+	}
+	if several > 1 || slices.Contains(s.Compares, "close") {
+		return
+	}
+	if k, ok := s.Kind.Negate(); ok {
+		s.Kind, s.Negated = k, false
+	}
+}

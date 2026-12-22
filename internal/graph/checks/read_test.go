@@ -1,0 +1,314 @@
+package checks
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+// tables holds one small framework for each form.
+var tables = map[string]string{
+	"call": `
+framework: call
+surfaces: [py, js]
+bind: [{import: call}]
+names:
+  equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real, unit: absolute}, {message: 2, type: text}]}
+  cased: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]}
+  raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
+  logged: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: stream}]}
+  "true": [{takes: {count: [1]}, effect: check, kind: truthy, subject: {argument: 0}}, {takes: {count: [2]}, effect: check, kind: truthy, subject: {argument: 1}, operands: [{message: 0}]}]
+`,
+	"chain": `
+framework: chain
+surfaces: [py, js]
+bind: [{import: chain}]
+names:
+  expect: {effect: step, subject: {argument: 0}, yields: expect, words: [to, be]}
+`,
+	"links": `
+framework: links
+surfaces: [py, js]
+bind: [{chain: expect}]
+names:
+  equal: {effect: check, kind: equal, operands: [{expected: 0}]}
+  near: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: {link: by}, unit: absolute}]}
+  not: {effect: step, negates: next}
+  never: {effect: step, negates: rest}
+  and: {effect: step, subject: {argument: 0}}
+  prefix: {effect: check, kind: prefix, operands: [{expected: 0}]}
+  matches: {effect: check, operands: [{matcher: 0, group: m}]}
+  mismatches: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
+  has: {effect: check, kind: contains, operands: [{matcher: 0, group: m}, {expected: 0}]}
+`,
+	"matchers": `
+framework: matchers
+surfaces: [py, js]
+bind: [{import: m}, {matcher: m}]
+names:
+  eq: {effect: check, kind: equal, operands: [{expected: 0}]}
+  is: {effect: check, kind: equal, operands: [{matcher: 0, group: m}, {expected: 0}]}
+  not: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
+  any: {effect: check, joins: or, operands: [{matcher: {rest: 0}, group: m}]}
+  Not: {effect: step, negates: next, yields: more}
+`,
+	"more": `
+framework: more
+surfaces: [py, js]
+bind: [{chain: more}]
+names:
+  Eq: {effect: check, kind: equal, operands: [{expected: 0}]}
+`,
+}
+
+func load(t *testing.T) *frameworks.Set {
+	t.Helper()
+	dir := t.TempDir()
+	for _, d := range []string{"checks", "lifecycle"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range tables {
+		if err := os.WriteFile(filepath.Join(dir, "checks", name+".yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set, err := frameworks.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+// written resolves only what a test imports, by the first name of a path, and
+// knows only the types of literals.
+type written struct{}
+
+func (w written) Identity(n syntax.Node) resolve.Identity {
+	switch n.Kind() {
+	case syntax.Call:
+		return w.Identity(n.One(syntax.PartCallee))
+	case syntax.Member:
+		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
+	case syntax.Name:
+		if slices.Contains([]string{"call", "chain", "m"}, n.Name()) {
+			return resolve.Identity{Outcome: resolve.External, Module: n.Name()}
+		}
+	}
+	return resolve.Identity{}
+}
+
+func (written) Member(of resolve.Identity, n syntax.Node) resolve.Identity {
+	if of.Outcome == resolve.External {
+		of.Members = append(slices.Clone(of.Members), n.One(syntax.PartName).Name())
+	}
+	return of
+}
+
+func (written) Kinds(n syntax.Node) []string {
+	if n.Kind() != syntax.Literal {
+		return nil
+	}
+	form := n.Literal().Form
+	if form == "number" {
+		form = "float"
+	}
+	return []string{form}
+}
+
+func (written) Functions(syntax.Node) ([]syntax.Node, bool) { return nil, false }
+
+func (written) Constant(n syntax.Node) (resolve.Constant, bool) {
+	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
+}
+
+type draft = *syntax.Draft
+
+// on calls path, such as call.equal, with arguments.
+func on(path string, arguments ...draft) draft {
+	object, name, _ := strings.Cut(path, ".")
+	return st.Call(st.Dot(st.Name(object), name), arguments...)
+}
+
+func then(object draft, name string, arguments ...draft) draft {
+	return st.Call(st.Dot(object, name), arguments...)
+}
+
+func text(s string) draft { return st.Lit("text", s) }
+func num(s string) draft  { return st.Lit("number", s) }
+
+func labeled(name string, v draft) draft {
+	return st.N(syntax.Argument, st.A(syntax.AttrLabel, name), st.P(syntax.PartValue, v))
+}
+
+func spreading(v draft) draft {
+	return st.N(syntax.Argument, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, v))
+}
+
+// said writes what a read expression checks. A check with a gap ends in ?.
+func said(e Expression, ok bool) string {
+	if !ok {
+		return "nothing"
+	}
+	var out []string
+	for _, s := range e.Steps {
+		if s.Row.Effect == "check" {
+			out = append(out, check(s))
+		}
+	}
+	for range e.Gaps {
+		out = append(out, "?")
+	}
+	return strings.Join(out, "; ")
+}
+
+func check(s Step) string {
+	var b strings.Builder
+	if s.Negated {
+		b.WriteString("not ")
+	}
+	fmt.Fprintf(&b, "%s%s", s.Kind, s.Subject.Use)
+	for _, c := range s.Compares {
+		fmt.Fprintf(&b, " %s", c)
+	}
+	b.WriteString("(" + shown(s.Subject.Node))
+	for _, a := range s.Subject.Applied {
+		b.WriteString(" applied:" + shown(a))
+	}
+	for _, o := range s.Operands {
+		v := o.Value
+		if o.Matcher != nil {
+			v = "{" + said(*o.Matcher, true) + "}"
+		} else if o.Node.Valid() {
+			v = shown(o.Node)
+		}
+		fmt.Fprintf(&b, " %s:%s", o.Role, v)
+	}
+	b.WriteString(")")
+	if len(s.Gaps)+len(s.Unknown) > 0 {
+		b.WriteString("?")
+	}
+	return b.String()
+}
+
+func shown(n syntax.Node) string {
+	switch {
+	case !n.Valid():
+		return "-"
+	case n.Kind() == syntax.Name:
+		return n.Name()
+	case n.Kind() == syntax.Literal:
+		return n.Literal().Value
+	}
+	return string(n.Kind())
+}
+
+func TestRead(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	x := func() draft { return st.Name("x") }
+	expect := func() draft { return on("chain.expect", x()) }
+	for name, c := range map[string]struct {
+		source draft
+		want   string
+	}{
+		"call":                            {on("call.equal", num("3"), x()), "equal(x expected:3)"},
+		"operand by type":                 {on("call.equal", num("3"), x(), num("1")), "equal(x expected:3 tolerance:1)"},
+		"another type at that place":      {on("call.equal", num("3"), x(), text("m")), "equal(x expected:3 message:m)"},
+		"type not established":            {on("call.equal", num("3"), x(), st.Name("y")), "equal(x expected:3)?"},
+		"argument the row does not know":  {on("call.equal", num("3"), x(), num("1"), num("9")), "equal(x expected:3 tolerance:1)?"},
+		"label the row does not know":     {on("call.equal", num("3"), x(), labeled("strict", num("1"))), "equal(x expected:3)?"},
+		"spread hides the arguments":      {on("call.equal", spreading(st.Name("xs"))), "equal(-)?"},
+		"missing operand":                 {on("call.equal"), "equal(-)?"},
+		"option":                          {on("call.cased", num("3"), x(), st.Lit("bool", "true")), "equal ignores_case(x expected:3)"},
+		"option not taken":                {on("call.cased", num("3"), x(), st.Lit("bool", "false")), "equal(x expected:3)"},
+		"option not known":                {on("call.cased", num("3"), x(), st.Name("flag")), "equal(x expected:3)?"},
+		"alternative by count":            {on("call.true", x()), "truthy(x)"},
+		"other alternative":               {on("call.true", text("m"), x()), "truthy(x message:m)"},
+		"no alternative":                  {on("call.true", text("m"), x(), x()), "?"},
+		"applied subject":                 {on("call.raises", st.Name("E"), st.Name("f"), num("1")), "must_fail(f applied:1 failure:E)"},
+		"stream":                          {st.N(syntax.OperatorNode, st.A(syntax.AttrOps, "shl"), st.P(syntax.PartOperands, on("call.logged", num("3"), x()), text("m"))), "equal(x expected:3 message:m)"},
+		"name of the project":             {on("mine.equal", num("3"), x()), "nothing"},
+		"use of what a check returns":     {then(on("call.raises", st.Name("E"), st.Name("f")), "message"), "nothing"},
+		"chain":                           {then(expect(), "equal", num("3")), "equal(x expected:3)"},
+		"argument the link does not know": {then(expect(), "equal", num("3"), num("4")), "equal(x expected:3)?"},
+		"words":                           {then(st.Dot(st.Dot(expect(), "to"), "be"), "equal", num("3")), "equal(x expected:3)"},
+		"two checks":                      {then(then(expect(), "equal", num("3")), "prefix", num("4")), "equal(x expected:3); prefix(x expected:4)"},
+		"later link as operand":           {then(then(expect(), "near", num("3")), "by", num("1")), "equal(x expected:3 tolerance:1)"},
+		"argument of the later link":      {then(then(expect(), "near", num("3")), "by", num("1"), num("2")), "equal(x expected:3 tolerance:1)?"},
+		"negates the next":                {then(then(st.Dot(expect(), "not"), "equal", num("3")), "equal", num("4")), "not_equal(x expected:3); equal(x expected:4)"},
+		"negates the rest":                {then(then(st.Dot(expect(), "never"), "equal", num("3")), "equal", num("4")), "not_equal(x expected:3); not_equal(x expected:4)"},
+		"negates twice":                   {then(st.Dot(st.Dot(expect(), "not"), "not"), "equal", num("3")), "equal(x expected:3)"},
+		"kind without an opposite":        {then(st.Dot(expect(), "not"), "prefix", num("3")), "not prefix(x expected:3)"},
+		"negated tolerance":               {then(then(st.Dot(expect(), "not"), "near", num("3")), "by", num("1")), "not equal(x expected:3 tolerance:1)"},
+		"new subject":                     {then(then(then(expect(), "equal", num("3")), "and", st.Name("y")), "equal", num("4")), "equal(x expected:3); equal(y expected:4)"},
+		"link without a row":              {then(then(then(expect(), "equal", num("3")), "odd"), "equal", num("4")), "equal(x expected:3); ?"},
+		"matcher":                         {then(expect(), "matches", on("m.eq", num("3"))), "equal(x expected:3)"},
+		"argument the matcher ignores":    {then(expect(), "matches", on("m.eq", num("3"), num("4"))), "equal(x expected:3)?"},
+		"negated by the link":             {then(expect(), "mismatches", on("m.eq", num("3"))), "not_equal(x expected:3)"},
+		"negated by the matcher":          {then(expect(), "matches", on("m.not", on("m.eq", num("3")))), "not_equal(x expected:3)"},
+		"negated by both":                 {then(expect(), "mismatches", on("m.not", on("m.eq", num("3")))), "equal(x expected:3)"},
+		"matcher as a chain":              {then(expect(), "matches", then(st.Dot(st.Name("m"), "Not"), "Eq", num("3"))), "not_equal(x expected:3)"},
+		"matcher or value: value":         {then(expect(), "matches", on("m.is", num("3"))), "equal(x expected:3)"},
+		"matcher or value: matcher":       {then(expect(), "matches", on("m.is", on("m.not", on("m.eq", num("3"))))), "not_equal(x expected:3)"},
+		"matcher or value: not known":     {then(expect(), "matches", on("m.is", st.Name("y"))), "equal(x)?"},
+		"element by a matcher":            {then(expect(), "has", on("m.eq", num("3"))), "contains(x matcher:{equal(- expected:3)})"},
+		"alternatives":                    {then(expect(), "matches", on("m.any", on("m.eq", num("3")), on("m.eq", num("4")))), "(x matcher:{equal(- expected:3)} matcher:{equal(- expected:4)})"},
+		"operand that is no matcher":      {then(expect(), "matches", st.Name("y")), "(x)?"},
+		"a matcher alone":                 {on("m.eq", num("3")), "nothing"},
+	} {
+		// The same source means the same on each surface that has the tables.
+		for _, surface := range []string{"py", "js"} {
+			tree := st.File(t, st.Surface(t, surface), "x", c.source)
+			r := &reader{names: written{}, set: set, surface: surface, known: func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }}
+			if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
+				t.Errorf("%s, %s:\ngot  %s\nwant %s", surface, name, got, c.want)
+			}
+		}
+	}
+}
+
+func TestReadUsesWhatTheCallerKnows(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	for name, c := range map[string]struct {
+		module string
+		want   string
+	}{
+		"a value that has the row": {"call", "equal(x expected:3)"},
+		"a value that has none":    {"other", "nothing"},
+	} {
+		tree := st.File(t, st.Surface(t, "py"), "x", on("t.equal", num("3"), st.Name("x")))
+		known := func(n syntax.Node) (resolve.Identity, bool) {
+			return resolve.Identity{Outcome: resolve.External, Module: c.module}, n.Name() == "t"
+		}
+		r := &reader{names: written{}, set: set, surface: "py", known: known}
+		if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
+			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+func TestBlockSubject(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	call := on("call.raises", st.Name("E"))
+	tree := st.File(t, st.Surface(t, "py"), "x", st.N(syntax.Resource, st.P(syntax.PartItems, call), st.P(syntax.PartBody, st.Block(st.Name("f")))))
+	e, ok := Read(resolve.New([]*syntax.Tree{tree}, nil, set), set, nil, tree.Root().One(syntax.PartItems).One(syntax.PartItems))
+	if ok {
+		t.Fatalf("an unresolved name has no row, got %+v", e)
+	}
+	r := &reader{names: written{}, set: set, surface: "py", known: func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }}
+	if got := said(r.read(tree.Root().One(syntax.PartItems).One(syntax.PartItems), set.Row)); got != "must_fail(block failure:E)" {
+		t.Errorf("got %s", got)
+	}
+}
