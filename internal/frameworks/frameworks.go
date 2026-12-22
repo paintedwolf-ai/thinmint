@@ -4,10 +4,12 @@ package frameworks
 
 import (
 	"embed"
+	"errors"
 	"io/fs"
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -36,7 +38,7 @@ func (s *Set) Tables() []*Table { return s.tables }
 type header struct {
 	Framework string        `doc:"framework,required"`
 	Surfaces  []string      `doc:"surfaces,required"`
-	Like      string        `doc:"like"` // a table of the same directory whose rows this one takes
+	Like      string        `doc:"like"` // the file, without its ending, of an earlier table whose rows this one takes
 	Bind      []Binding     `doc:"bind,required"`
 	Throws    string        `doc:"throws"`  // for the rows of checks that throw and do not say what
 	Failure   *docload.Node `doc:"failure"` // for the checks and failures that do not say
@@ -66,41 +68,60 @@ func Builtin() *Set { return defaults }
 // load reads checks/*.yaml and lifecycle/*.yaml under root.
 func load(files fs.FS, root string) (*Set, error) {
 	s := &Set{}
+	var errs []error // one for each file, so that its author sees them all
 	for _, dir := range []string{"checks", "lifecycle"} {
 		sources, err := read(files, path.Join(root, dir))
 		if err != nil {
 			return nil, err
 		}
-		known := map[string]body{} // the first table of each framework, for like
+		known := map[string]body{} // by the name of the file, for like
 		for _, src := range sources {
-			doc, err := docload.Decode(src)
+			t, err := table(src, dir, known)
 			if err != nil {
-				return nil, err
-			}
-			t, b, err := open(doc, known)
-			if err != nil {
-				return nil, err
-			}
-			if dir == "checks" {
-				t.Checks, err = decodeRows[CheckRow](b.stated())
-			} else if b.failure != nil || b.throws != "" {
-				err = doc.Errorf("failure and throws are about checks")
-			} else {
-				t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
-			}
-			if err != nil {
-				return nil, err
-			}
-			for _, name := range sortedNames(t.Checks) {
-				for _, r := range t.Checks[name] {
-					r.raises(t.Throws)
-				}
+				errs = append(errs, err)
+				continue
 			}
 			s.tables = append(s.tables, t)
 		}
 	}
+	if errs != nil {
+		return nil, errors.Join(errs...)
+	}
 	s.index()
 	return s, nil
+}
+
+// table reads one file and adds its body to known.
+func table(src docload.Source, dir string, known map[string]body) (*Table, error) {
+	doc, err := docload.Decode(src)
+	if err == nil {
+		err = stated(doc, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	t, b, err := open(doc, known)
+	if err != nil {
+		return nil, err
+	}
+	known[strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))] = b
+	switch {
+	case dir == "checks":
+		t.Checks, err = decodeRows[CheckRow](b.stated())
+	case b.failure != nil || b.throws != "":
+		err = doc.Errorf("failure and throws are about checks")
+	default:
+		t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range sortedNames(t.Checks) {
+		for _, r := range t.Checks[name] {
+			r.raises(t.Throws)
+		}
+	}
+	return t, nil
 }
 
 func read(files fs.FS, dir string) ([]docload.Source, error) {
@@ -117,6 +138,29 @@ func read(files fs.FS, dir string) ([]docload.Source, error) {
 		out = append(out, docload.Source{Name: path.Join(dir, e.Name()), Data: data})
 	}
 	return out, nil
+}
+
+// stated rejects what is written and says nothing: an empty list, object or
+// text. Only a constant can be an empty text.
+func stated(n *docload.Node, key string) error {
+	text, isText := n.Text()
+	switch {
+	case n.Object != nil && len(n.Object) == 0, n.List != nil && len(n.List) == 0:
+		return n.Errorf("this is empty")
+	case isText && text == "" && !slices.Contains([]string{"value", "default", "is"}, key):
+		return n.Errorf("this text is empty")
+	}
+	for _, x := range n.List {
+		if err := stated(x, key); err != nil {
+			return err
+		}
+	}
+	for _, k := range n.Keys() {
+		if err := stated(n.Object[k], k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // open reads a table's header and returns its body, merged with that of the
@@ -137,12 +181,9 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 		return nil, body{}, doc.Errorf("a table needs names, or another table that it is like")
 	case h.Like == "":
 	case !ok:
-		return nil, body{}, doc.Object["like"].Errorf("no table before this one describes %q", h.Like)
+		return nil, body{}, doc.Object["like"].Errorf("no file before this one is %q", h.Like)
 	default:
 		b = b.over(base)
-	}
-	if _, ok := known[h.Framework]; !ok {
-		known[h.Framework] = b
 	}
 	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws}, b, nil
 }
