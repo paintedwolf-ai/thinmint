@@ -563,21 +563,21 @@ rules:
 			file:     "handle_val_test.go",
 			testName: "TestHandlePlusValue",
 			src:      "package p\nimport \"testing\"\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 		{
 			name:     "unrelated_receiver",
 			file:     "unrelated_recv.test.ts",
 			testName: "unrelated_recv",
 			src:      "test('unrelated_recv', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 		{
 			name:     "construct_unknown",
 			file:     "construct_closed_test.go",
 			testName: "TestConstructClosed",
 			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 	}
 

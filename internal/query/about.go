@@ -43,6 +43,9 @@ func (o ownerRef) equal(other ownerRef) bool {
 }
 
 func (o ownerRef) remap(args []*expression) ownerRef {
+	if o.slot == -1 && o.root != "" {
+		return o
+	}
 	if o.slot < 0 || o.slot >= len(args) {
 		return invalidOwner()
 	}
@@ -70,9 +73,17 @@ func (o ownerRef) label() string {
 	return base + "." + strings.Join(o.fields, ".")
 }
 
+func canonicalOwner(o ownerRef) ownerRef {
+	if o.slot == -1 && o.root == "change" && len(o.fields) == 1 && (o.fields[0] == "before" || o.fields[0] == "after") {
+		return ownerRef{root: o.fields[0], slot: -1}
+	}
+	return o
+}
+
 func ownerSliceContains(list []ownerRef, target ownerRef) bool {
+	ct := canonicalOwner(target)
 	for _, o := range list {
-		if o.equal(target) {
+		if canonicalOwner(o).equal(ct) {
 			return true
 		}
 	}
@@ -80,11 +91,14 @@ func ownerSliceContains(list []ownerRef, target ownerRef) bool {
 }
 
 type declUniversal struct {
-	span    Span
-	op      string
-	negated bool
-	field   string
-	owner   ownerRef
+	span      Span
+	op        string
+	negated   bool
+	ownerType string
+	field     string
+	needsDecl bool
+	owner     ownerRef
+	viaSlot   int // >= 0 when owner must be resolved from caller's slotOwners[viaSlot]
 }
 
 var checkClosureFields = map[string]bool{
@@ -99,13 +113,18 @@ func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, 
 	reg := b.c.reg
 	if reg.Fields["Test"]["unknowns"] == "[]Unknown" {
 		slotTypes := make([]string, 8)
+		slotOwners := make([]ownerRef, 8)
+		for i := range slotOwners {
+			slotOwners[i] = invalidOwner()
+		}
 		if sel.slot >= 0 && sel.slot < len(slotTypes) {
 			slotTypes[sel.slot] = typ
+			slotOwners[sel.slot] = derivedTestOwner(reg, b.root, slotTypes, slotOwners, sel.args[0])
 		}
 		testOwner := ownerRef{root: "test", slot: -1}
-		universals := findDeclarationUniversals(b.c, b.root, slotTypes, sel.args[1], false, map[string]bool{})
+		universals := findDeclarationUniversals(b.c, b.root, slotTypes, slotOwners, sel.args[1], false, map[string]bool{})
 		for _, u := range universals {
-			needsDecl := !checkClosureFields[u.field]
+			needsDecl := u.needsDecl
 			isRootTest := b.root["test"] == "Test" && u.owner.equal(testOwner)
 			ok := isRootTest && (r.About == "declaration" || (!needsDecl && r.About == "checks"))
 			if !ok {
@@ -113,22 +132,29 @@ func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, 
 				if u.negated {
 					desc = "negated " + u.op
 				}
+				ot := u.ownerType
+				if ot == "" {
+					ot = "Test"
+				}
+				if !u.owner.valid() {
+					panic(issue{u.span, "declaration-wide " + desc + " over " + ot + "." + u.field + " cannot be guarded for completeness; " + ot + " has no Test completeness target"})
+				}
 				if isRootTest {
 					want := "about: declaration"
 					if !needsDecl {
 						want = "about: checks or about: declaration"
 					}
 					if r.About != "" {
-						panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " cannot be guarded by about: " + r.About + "; use " + want + " or a local collection"})
+						panic(issue{u.span, "declaration-wide " + desc + " over " + ot + "." + u.field + " cannot be guarded by about: " + r.About + "; use " + want + " or a local collection"})
 					}
-					panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " requires " + want})
+					panic(issue{u.span, "declaration-wide " + desc + " over " + ot + "." + u.field + " requires " + want})
 				}
 				label := u.owner.label()
 				want := "complete: [declaration, " + label + "]"
 				if !needsDecl {
 					want = "complete: [checks, " + label + "] or " + want
 				}
-				panic(issue{u.span, "declaration-wide " + desc + " over Test." + u.field + " (" + label + ") requires " + want})
+				panic(issue{u.span, "declaration-wide " + desc + " over " + ot + "." + u.field + " (" + label + ") requires " + want})
 			}
 		}
 	}
@@ -138,7 +164,23 @@ func compileCompleteness(b *binder, aboutNode *syntax, r Rule, sel *expression, 
 	return buildAboutGuard(b, aboutNode, r, sel, typ)
 }
 
-func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTypes []string, e *expression, neg bool, seen map[string]bool) []declUniversal {
+func derivedTestOwner(reg Registry, rootTypes map[string]string, slotTypes []string, slotOwners []ownerRef, from *expression) ownerRef {
+	if from == nil || from.op != "ref" || len(from.fields) == 0 {
+		return invalidOwner()
+	}
+	rootType := refRootType(rootTypes, slotTypes, from)
+	ownerFields := from.fields[:len(from.fields)-1]
+	ownerType := resolveFieldType(reg, rootType, ownerFields)
+	if ownerType == "Test" {
+		return ownerRef{root: from.name, slot: from.slot, fields: slices.Clone(ownerFields)}
+	}
+	if from.slot >= 0 && from.slot < len(slotOwners) && slotOwners[from.slot].valid() {
+		return slotOwners[from.slot]
+	}
+	return invalidOwner()
+}
+
+func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTypes []string, slotOwners []ownerRef, e *expression, neg bool, seen map[string]bool) []declUniversal {
 	if e == nil {
 		return nil
 	}
@@ -160,8 +202,8 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 			}
 		}
 		for _, a := range e.args {
-			for _, u := range findDeclarationUniversals(c, rootTypes, slotTypes, a, neg, seen) {
-				if ownerSliceContains(declGuarded, u.owner) || (ownerSliceContains(checksGuarded, u.owner) && checkClosureFields[u.field]) {
+			for _, u := range findDeclarationUniversals(c, rootTypes, slotTypes, slotOwners, a, neg, seen) {
+				if ownerSliceContains(declGuarded, u.owner) || (ownerSliceContains(checksGuarded, u.owner) && !u.needsDecl) {
 					continue
 				}
 				out = append(out, u)
@@ -169,16 +211,16 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		}
 	case "any":
 		for _, a := range e.args {
-			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, a, neg, seen)...)
+			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, slotOwners, a, neg, seen)...)
 		}
 	case "not":
 		if len(e.args) > 0 {
-			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, e.args[0], !neg, seen)...)
+			out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, slotOwners, e.args[0], !neg, seen)...)
 		}
 	case "compare":
 		for _, a := range e.args {
 			if a != nil && a.op == "count" {
-				out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, a, false, seen)...)
+				out = append(out, findDeclarationUniversals(c, rootTypes, slotTypes, slotOwners, a, false, seen)...)
 			}
 		}
 	case "every", "none", "exists", "count":
@@ -191,18 +233,49 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 			ownerFields := from.fields[:len(from.fields)-1]
 			ownerType := resolveFieldType(c.reg, rootType, ownerFields)
 			field := from.fields[len(from.fields)-1]
-			if ownerType == "Test" && field != "unknowns" {
-				isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
-				if isUniv {
-					owner := ownerRef{root: from.name, slot: from.slot, fields: slices.Clone(ownerFields)}
-					out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, field: field, owner: owner})
+			isUniv := e.op == "count" || ((e.op == "every" || e.op == "none") && !neg) || (e.op == "exists" && neg)
+			if isUniv {
+				switch ownerType {
+				case "Test":
+					if field != "unknowns" {
+						owner := ownerRef{root: from.name, slot: from.slot, fields: slices.Clone(ownerFields)}
+						out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, ownerType: ownerType, field: field, needsDecl: !checkClosureFields[field], owner: owner, viaSlot: -1})
+					}
+				case "Path", "Region", "Loop":
+					if field == "checks" {
+						owner := invalidOwner()
+						viaSlot := -1
+						if from.slot >= 0 && from.slot < len(slotOwners) {
+							if slotOwners[from.slot].valid() {
+								owner = slotOwners[from.slot]
+							} else if rootTypes == nil && len(ownerFields) == 0 {
+								viaSlot = from.slot
+							}
+						}
+						out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, ownerType: ownerType, field: field, needsDecl: false, owner: owner, viaSlot: viaSlot})
+					}
+				case "Case":
+					if field == "checks" {
+						out = append(out, declUniversal{span: e.span, op: e.op, negated: neg, ownerType: ownerType, field: field, needsDecl: false, owner: invalidOwner(), viaSlot: -1})
+					}
+				case "Change":
+					switch field {
+					case "added", "removed", "values", "losses", "pairs":
+						// Change diffs compare before and after checks; either incomplete side can conceal a missing check.
+						out = append(out,
+							declUniversal{span: e.span, op: e.op, negated: neg, ownerType: ownerType, field: field, needsDecl: false, owner: ownerRef{root: "before", slot: -1}, viaSlot: -1},
+							declUniversal{span: e.span, op: e.op, negated: neg, ownerType: ownerType, field: field, needsDecl: false, owner: ownerRef{root: "after", slot: -1}, viaSlot: -1},
+						)
+					}
 				}
 			}
 		}
-		// Recurse into quantifier body with item binding type.
+		// Recurse into quantifier body with item binding type and derived Test owner.
 		nextSlots := append([]string(nil), slotTypes...)
+		nextOwners := append([]ownerRef(nil), slotOwners...)
 		if e.slot >= 0 && e.slot < len(nextSlots) {
 			nextSlots[e.slot] = refItemType(c.reg, rootType, from.fields)
+			nextOwners[e.slot] = derivedTestOwner(c.reg, rootTypes, slotTypes, slotOwners, from)
 		}
 		bodyNeg := neg
 		if e.op == "none" {
@@ -210,7 +283,7 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		} else if e.op == "count" {
 			bodyNeg = false
 		}
-		out = append(out, findDeclarationUniversals(c, rootTypes, nextSlots, e.args[1], bodyNeg, seen)...)
+		out = append(out, findDeclarationUniversals(c, rootTypes, nextSlots, nextOwners, e.args[1], bodyNeg, seen)...)
 	case "call":
 		predBody := c.plan.predicates[e.name]
 		if predBody == nil || seen[e.name] {
@@ -219,18 +292,39 @@ func findDeclarationUniversals(c *compiler, rootTypes map[string]string, slotTyp
 		seen[e.name] = true
 		sig := c.signatures[e.name]
 		childSlots := make([]string, 8)
+		childOwners := make([]ownerRef, 8)
+		for i := range childOwners {
+			childOwners[i] = invalidOwner()
+		}
 		for i, t := range sig {
 			if i < len(childSlots) {
 				childSlots[i] = t
 			}
 		}
-		sub := findDeclarationUniversals(c, nil, childSlots, predBody, neg, seen)
+		sub := findDeclarationUniversals(c, nil, childSlots, childOwners, predBody, neg, seen)
 		delete(seen, e.name)
 		// Remap each child parameter owner back to the caller's actual argument
-		// reference, preserving any nested field suffix (e.g. #0.before -> change.before).
+		// reference, preserving derived Test owners for Path/Region/Loop parameters.
 		for _, u := range sub {
 			u.span = e.span
-			u.owner = u.owner.remap(e.args)
+			if u.viaSlot >= 0 {
+				u.owner = invalidOwner()
+				if u.viaSlot < len(e.args) {
+					arg := e.args[u.viaSlot]
+					if arg != nil && arg.op == "ref" && arg.slot >= 0 && arg.slot < len(slotOwners) && slotOwners[arg.slot].valid() {
+						u.owner = slotOwners[arg.slot]
+						u.viaSlot = -1
+					} else if rootTypes == nil && arg != nil && arg.op == "ref" && arg.slot >= 0 && len(arg.fields) == 0 {
+						u.viaSlot = arg.slot
+					} else {
+						u.viaSlot = -1
+					}
+				} else {
+					u.viaSlot = -1
+				}
+			} else {
+				u.owner = u.owner.remap(e.args)
+			}
 			out = append(out, u)
 		}
 	}
@@ -277,6 +371,8 @@ func refItemType(reg Registry, rootType string, fields []string) string {
 // guards and the `complete:` expression operator compile through it directly,
 // never trusting author-defined predicates by name.
 func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *expression) *expression {
+	savedSlots := b.slots
+	defer func() { b.slots = savedSlots }()
 	reg := b.c.reg
 	sp := node.Span
 
@@ -314,13 +410,11 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 				}},
 			},
 		}
-		return &expression{
-			op:            "none",
-			name:          "$u",
-			completeScope: "checks",
-			completeOwner: ownerFromRef(testRef),
-			span:          sp,
-			slot:          uSlot,
+		guard := &expression{
+			op:   "none",
+			name: "$u",
+			span: sp,
+			slot: uSlot,
 			args: []*expression{
 				unknownsRef,
 				{op: "any", span: sp, args: []*expression{
@@ -329,6 +423,14 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 					nonHandle,
 				}},
 			},
+		}
+		return &expression{
+			op:            "require_complete",
+			name:          "checks",
+			completeScope: "checks",
+			completeOwner: ownerFromRef(testRef),
+			span:          sp,
+			args:          []*expression{guard},
 		}
 
 	case "declaration":
@@ -345,14 +447,20 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 				})
 			}
 		}
+		guard := &expression{
+			op:   "none",
+			name: "$u",
+			span: sp,
+			slot: uSlot,
+			args: []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
+		}
 		return &expression{
-			op:            "none",
-			name:          "$u",
+			op:            "require_complete",
+			name:          "declaration",
 			completeScope: "declaration",
 			completeOwner: ownerFromRef(testRef),
 			span:          sp,
-			slot:          uSlot,
-			args:          []*expression{unknownsRef, {op: "any", span: sp, args: extents}},
+			args:          []*expression{guard},
 		}
 
 	default:
@@ -364,6 +472,8 @@ func buildTestCompletenessGuard(b *binder, node *syntax, scope string, testRef *
 // buildAboutGuard compiles a rule's declared `about` scope into a compiler-owned
 // completeness guard over the registry's existing unknown primitives.
 func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ string) *expression {
+	savedSlots := b.slots
+	defer func() { b.slots = savedSlots }()
 	reg := b.c.reg
 	sp := aboutNode.Span
 
@@ -376,7 +486,7 @@ func buildAboutGuard(b *binder, aboutNode *syntax, r Rule, sel *expression, typ 
 	var guard *expression
 	switch r.About {
 	case "checks", "declaration":
-		guard = buildTestCompletenessGuard(b, aboutNode, r.About, testRef)
+		return buildTestCompletenessGuard(b, aboutNode, r.About, testRef)
 
 	case "result":
 		if _, ok := reg.Facts["unknown_reaches"]; !ok {

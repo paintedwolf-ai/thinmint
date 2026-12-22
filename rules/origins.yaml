@@ -3681,7 +3681,7 @@ rules:
             caught = false
             begin
               parse('{')
-            rescue Exception
+            rescue ::Exception
               caught = true
             end
             expect(caught).to eq(true)
@@ -3718,7 +3718,7 @@ rules:
             $caught = false;
             try {
               parse('{');
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
               $caught = true;
             }
             $this->assertTrue($caught);
@@ -3787,7 +3787,7 @@ rules:
           bool caught = false;
           try {
             parse("{");
-          } catch (const std::exception&) {
+          } catch (...) {
             caught = true;
           }
           EXPECT_TRUE(caught);

@@ -2158,6 +2158,8 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
+        - complete: [checks, before]
+        - complete: [checks, after]
         - not:
             fact: [skipped, after]
         - exists:
@@ -4443,6 +4445,8 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
+        - complete: [checks, before]
+        - complete: [checks, after]
         - not:
             exists:
               from: change.removed

@@ -633,7 +633,7 @@ rules:
             assert compute(1) == 2
   - name: py_control_unresolved_helper
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def compute(x):
