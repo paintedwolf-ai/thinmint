@@ -1113,7 +1113,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
-| `unknown` | none | is not known. It is a check that can fail, and the table says no more. |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
 
 A name needs a row with `kind: unknown` where it would mean something else without
 one, above all on a double whose members are doubles themselves (`members: same`).
@@ -1240,7 +1240,9 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `matcher` names the group of matchers that it can be.
+- `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
+  a `call` it says the same of each argument of the expected call. Those are also asked
+  for matchers that take part in the language's equality, as with Python's `ANY`.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1319,6 +1321,9 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 `pytest.raises` does. The holder is empty until its block has ended.
 
 `negates` on a row that is itself a check negates that check.
+
+A step that leaves its `effect`, `negates`, `settles`, `joins` or `subject` open, or
+that has an argument without a meaning, leaves every later check of the chain unknown.
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a

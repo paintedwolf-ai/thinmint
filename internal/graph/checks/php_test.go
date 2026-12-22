@@ -11,6 +11,19 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
+// ambient resolves a bare name as one that a runner supplies.
+type ambient struct{ fake }
+
+func (ambient) Identity(n syntax.Node) resolve.Identity {
+	if n.Kind() == syntax.Call {
+		n = n.One(syntax.PartCallee)
+	}
+	if n.Kind() != syntax.Name {
+		return resolve.Identity{}
+	}
+	return resolve.Identity{Outcome: resolve.External, Members: []string{n.Name()}}
+}
+
 // phpunit reads an expression in a method of a PHPUnit test case or a Pest test.
 func phpunit(t *testing.T) func(draft) (Expression, bool) {
 	set := frameworks.Builtin()
@@ -80,7 +93,7 @@ func TestPHPUnitRows(t *testing.T) {
 		"zero is empty":                {`$this->assertEmpty("0")`, "empty(0)"},
 		"elements by identity":         {`$this->assertContains(3, $x)`, "contains identical($x expected:3)"},
 		"equality of the version":      {`$this->assertContainsEquals(3, $x)`, "predicate($x arguments:3)"},
-		"every element":                {`$this->assertContainsOnlyInstancesOf(Item::class, $x)`, "type($x expected:type)"},
+		"every element":                {`$this->assertContainsOnlyInstancesOf(Item::class, $x)`, "type($x expected:Item)"},
 		"outside a delta":              {`$this->assertNotEqualsWithDelta(3, $x, 1)`, "not equal own close($x expected:3 tolerance:1)"},
 		"size":                         {`$this->assertCount(3, $x)`, "equal($x expected:3)"},
 		"file":                         {`$this->assertFileExists($x)`, "present($x)"},
@@ -113,11 +126,13 @@ func TestPestRows(t *testing.T) {
 		"in a list":                  {`expect($x)->toBeIn($y)`, "contains identical($y expected:$x)"},
 		"key":                        {`expect($x)->toHaveKey('a.b')`, "has_key($x key:a.b)"},
 		"key and value":              {`expect($x)->toHaveKey('a', 3)`, "has_key own($x key:a expected:3)"},
+		"not that key and value":     {`expect($x)->not->toHaveKey('a', 3)`, "not has_key own($x key:a expected:3)"},
+		"not that key":               {`expect($x)->not->toHaveKey('a')`, "lacks_key($x key:a)"},
 		"between":                    {`expect($x)->toBeBetween(1, 3)`, "within($x bound:1 bound:3)"},
-		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:type)"},
-		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "containsmust_fail(lambda failure:type expected:no)"},
+		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:\\LogicException)"},
+		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "contains must_fail(lambda failure:\\LogicException expected:no)"},
 		"class or message":           {`expect(fn () => f())->toThrow('no')`, "?"},
-		"nothing thrown":             {`expect(fn () => f())->not->toThrow(\LogicException::class)`, "not must_fail(lambda failure:type)"},
+		"nothing thrown":             {`expect(fn () => f())->not->toThrow(\LogicException::class)`, "not must_fail(lambda failure:\\LogicException)"},
 		"expectation of the project": {`expect($x)->toShine()`, "?"},
 		"member of the subject":      {`expect($x)->name->toBe(3)`, "?"},
 		"of each element":            {`expect($x)->each->toBe(3)`, "?"},
