@@ -21,7 +21,7 @@ type CheckRow struct {
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
 	Throws    string `doc:"throws"` // the full name of the type that is thrown
 	Block     string `doc:"block" oneof:"function inline"`
-	Evaluated string `doc:"evaluated" oneof:"run compile"`
+	Evaluated string `doc:"evaluated" oneof:"run compile end"`
 
 	Chaining
 
@@ -91,7 +91,7 @@ func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
 
 // compared lists the kinds that match elements or values.
-var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
+var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, OneOf, NoneOf, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
 
 // fault is something that no row may state, with what to say of it.
 type fault struct {
@@ -147,7 +147,7 @@ func (r *CheckRow) kindFaults() []fault {
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
 		{r.Combines != "" && tolerances != 2, "combines belongs to a check with two tolerances"},
 		{r.has(AsPosition) && r.Kind != Interaction, "position belongs to kind: interaction"},
-		{r.has(AsCount) && r.Kind != Interaction && r.Constrains != "count", "count belongs to kind: interaction or constrains: count"},
+		{r.has(AsCount) && r.Kind != Interaction && r.Constrains != "count" && r.isNot("step"), "count belongs to kind: interaction, a step or constrains: count"},
 		{r.Constrains == "count" && !r.has(AsCount), "constrains: count needs a count"},
 	}
 }
@@ -158,6 +158,7 @@ func (r *CheckRow) subjectFaults() []fault {
 		{r.View != "" && r.isNot("check", "comparison"), "only a check or a comparison has a view"},
 		{r.Use != "" && r.isNot("check", "comparison", "step", "protects"), "only a check, a step and what protects have a use"},
 		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
+		{slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "rest" && s.Several }) && r.Use != "holds_checks", "several functions belong to use: holds_checks"},
 		{r.Each && r.isNot("check", "comparison"), "only a check or a comparison looks at each element"},
 		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
 		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
@@ -171,6 +172,7 @@ func (r *CheckRow) subjectFaults() []fault {
 func (r *CheckRow) chainFaults() []fault {
 	return []fault{
 		{(r.Negates != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates and evaluated belong to a check or a step"},
+		{r.Evaluated == "end" && r.isNot("check"), "evaluated: end belongs to a check"},
 		{r.Settles != "" && r.isNot("check", "comparison", "step", "double"), "settles belongs to a check, a step or a double"},
 		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
 		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},

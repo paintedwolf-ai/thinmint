@@ -46,4 +46,8 @@ names:
   assertTimeout: {effect: check, use: must_have, has: time, subject: {argument: 1}, operands: [{limit: 0}, {message: 2}], returns: result}
   # This one runs the function in another thread and stops it.
   assertTimeoutPreemptively: assertTimeout
+  # A text stands first if there is one. One collection of functions has no row.
+  assertAll:
+  - {takes: {types: [text]}, effect: check, use: holds_checks, subject: {rest: 1}, operands: [{message: 0}], throws: org.opentest4j.MultipleFailuresError}
+  - {takes: {types: [callable]}, effect: check, use: holds_checks, subject: {rest: 0}, throws: org.opentest4j.MultipleFailuresError}
   fail: {effect: failure, operands: [{message: {rest: 0}}]}
