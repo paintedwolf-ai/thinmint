@@ -12,6 +12,7 @@ var tree = map[string]string{
 	"internal/engine/engine.go":               "package engine\n\nfunc Scan() {}\n",
 	"internal/graph/model.go":                 "package graph\n\ntype Test struct{ Name string }\n",
 	"internal/graph/frameworks/frameworks.go": "package frameworks\n\ntype Binding struct{ Kind, Value, Role string }\n",
+	"internal/frameworks/source.go":           "package frameworks\n\ntype Role string\n\nconst AsExpected Role = \"expected\"\n",
 }
 
 func TestCodeDoesNotBranchOnASurface(t *testing.T) {
@@ -50,16 +51,23 @@ func TestTableLinksAreNotInterpreted(t *testing.T) {
 		body string
 		want snibtest.Outcome
 	}{
-		"role compared":     {`return b.Role == "tape"`, snibtest.Violates},
-		"role asked for":    {`return Role("tape")`, snibtest.Violates},
-		"two rows compared": {`return b.Role == c.Role`, snibtest.Passes},
-		"other field":       {`return b.Kind == "tape"`, snibtest.Passes},
-		"role is not set":   {`return b.Role == ""`, snibtest.Passes},
+		"role compared":          {`return b.Role == "tape"`, snibtest.Violates},
+		"role asked for":         {`return Role("tape")`, snibtest.Violates},
+		"two rows compared":      {`return b.Role == c.Role`, snibtest.Passes},
+		"other field":            {`return b.Kind == "tape"`, snibtest.Passes},
+		"role is not set":        {`return b.Role == ""`, snibtest.Passes},
+		"operand role":           {`return o.Role == frameworks.AsExpected || frameworks.AsExpected != o.Role`, snibtest.Passes},
+		"operand role in switch": {`switch o.Role { case frameworks.AsExpected: return true }; return false`, snibtest.Passes},
+		"operand role as a text": {`return o.Role == "expected"`, snibtest.Violates},
+		"text made a role":       {`return frameworks.Role("expected") != ""`, snibtest.Violates},
+		"chain compared":         {`return b.Chain == "expect"`, snibtest.Violates},
+		"chain in a constant":    {`const name = "expect"; return b.Chain == name`, snibtest.Violates},
+		"group compared":         {`return b.Group == "mockito"`, snibtest.Violates},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(tree, map[string]string{
-				"internal/graph/link.go": "package graph\n\ntype row struct{ Kind, Role string }\n\nfunc Role(string) bool { return false }\n\nfunc link(b, c row) bool { " + tc.body + " }\n",
+				"internal/graph/link.go": "package graph\n\nimport \"example.com/fixture/internal/frameworks\"\n\ntype row struct{ Kind, Role, Chain, Group string }\n\ntype operand struct{ Role frameworks.Role }\n\nfunc Role(string) bool { return false }\n\nfunc link(b, c row, o operand) bool { " + tc.body + " }\n",
 			}))
 			defer c.Close()
 			res := invariants.Evaluate(c, rule)
@@ -68,7 +76,7 @@ func TestTableLinksAreNotInterpreted(t *testing.T) {
 				return
 			}
 			snibtest.Expect(t, res, tc.want, 1)
-			snibtest.ExpectSite(t, res.Violations, "internal/graph/link.go", 7, "internal/graph")
+			snibtest.ExpectSite(t, res.Violations, "internal/graph/link.go", 11, "internal/graph")
 		})
 	}
 }

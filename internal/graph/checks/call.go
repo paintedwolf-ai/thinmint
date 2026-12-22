@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // call is what one link holds, and which of it has a meaning.
@@ -16,6 +17,7 @@ type call struct {
 	claimed  map[syntax.Node]bool
 	matchers map[syntax.Node]bool // the operands that are matchers, or can be
 	asked    []string             // the later links that the row asks for
+	opened   map[syntax.Node]bool // the arguments of which the row asks for a member
 }
 
 // found is what a source holds. If open is set, something there cannot be
@@ -91,7 +93,40 @@ func (c *call) argument(s frameworks.Source) found {
 	if spread(a) {
 		return found{open: true}
 	}
+	if s.Member != "" {
+		return c.member(a, s.Member)
+	}
 	return holds(value(a), a)
+}
+
+// member finds a member of an object that is written as an argument. A constant
+// has none. Of anything else, nothing is known.
+func (c *call) member(a syntax.Node, name string) found {
+	c.opened[a] = true
+	n := value(a)
+	if n.Kind() != syntax.Collection || !slices.Contains([]string{"map", "record"}, n.Attr(syntax.AttrForm)) {
+		_, constant := c.names.Constant(n)
+		return found{open: !constant}
+	}
+	var out found
+	for _, e := range n.All(syntax.PartEntries) { // the last one counts
+		key := e.One(syntax.PartKey)
+		switch {
+		case e.Attr(syntax.AttrSpread) != "" || !key.Valid():
+			out = found{open: true}
+		case key.Kind() == syntax.Name && n.Attr(syntax.AttrForm) == "record":
+			if key.Name() == name {
+				out = holds(e.One(syntax.PartValue), e)
+			}
+		default:
+			if k, ok := c.names.Constant(key); !ok || !k.Literal.Complete {
+				out = found{open: true}
+			} else if k.Literal.Value == name {
+				out = holds(e.One(syntax.PartValue), e)
+			}
+		}
+	}
+	return out
 }
 
 // positional gives the arguments that have a position: those without a label,
@@ -198,22 +233,44 @@ func (c *call) facts() frameworks.Call {
 	}
 }
 
-var argumentTypes = map[string]frameworks.ArgumentType{"text": "text", "integer": "integer", "float": "real", "number": "real"}
+var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number": "real"}
 
-// typeOf is empty if the type is not established, or can be several.
+// typeOf is empty if the type is not established, or can be several. A type that
+// no table can name is still known to be none of those.
 func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
+	if r.class(n) {
+		return "class"
+	}
+	if k, ok := r.names.Constant(n); ok && k.Literal.Form == "pattern" {
+		return "pattern"
+	}
 	if fns, complete := r.names.Functions(n); complete && len(fns) > 0 {
 		return "callable"
 	}
-	kinds := r.names.Kinds(n)
-	if len(kinds) == 0 {
-		return ""
-	}
-	out := argumentTypes[kinds[0]]
-	for _, k := range kinds {
-		if argumentTypes[k] != out {
+	out := frameworks.ArgumentType("")
+	for i, k := range r.names.Kinds(n) {
+		t := frameworks.ArgumentType(k)
+		if known, ok := argumentTypes[k]; ok {
+			t = known
+		}
+		if i > 0 && t != out {
 			return ""
 		}
+		out = t
 	}
 	return out
+}
+
+// class reports whether an expression names a class: one of the project, or a
+// failure type of the language.
+func (r *reader) class(n syntax.Node) bool {
+	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
+		return false
+	}
+	id := r.names.Identity(n)
+	if id.Outcome == resolve.Definite {
+		return id.Decl.Kind() == syntax.Class
+	}
+	types, name := n.Tree().Surface().Rules.FailureTypes, id.FullName()
+	return name != "" && (name == types.Root || types.Parents[name] != "")
 }

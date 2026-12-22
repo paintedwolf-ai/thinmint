@@ -46,10 +46,22 @@ func TestLoad(t *testing.T) {
 		{"equality without matchers", strings.Replace(head, "{import: m}", "{import: m, equality: true}", 1) + "  eq: {effect: check, kind: equal}", "", "equality belongs to a matcher"},
 		{"unknown codec", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: printf}]}", "", `no codec "printf"`},
 		{"applied rest", head + "  eq: {effect: check, use: must_fail, subject: {rest: 1, applied: true}}", "", "only an argument can be applied"},
+		{"member of an argument", "", head + "  T: {registers: test, by: call, skip_when: \"true\", condition: {argument: 1, member: skip}}", ""},
+		{"member of a link", head + "  eq: {effect: check, kind: equal, operands: [{expected: {link: x, member: skip}}]}", "", "or have a member"},
+		{"another name in a lifecycle table", "", head + "  T: {registers: test, by: call}\n  U: T", ""},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
 		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
 		{"convention without parts", "", head + "  T: {registers: test, by: convention}", "by: convention needs a convention"},
+		{"another name of a row", head + "  eq: {effect: check, kind: equal}\n  same: eq", "", ""},
+		{"another name of another name", head + "  eq: {effect: check, kind: equal}\n  same: eq\n  too: same", "", `"same" is not a row`},
+		{"another name of nothing", head + "  same: eq", "", `"eq" is not a row`},
+		{"path of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, path: true}]}", "", "path belongs to a key"},
+		{"negated each of an equality", head + "  eq: {effect: check, kind: equal, negated: each}", "", "negated belongs to kind: contains"},
+		{"wrapper of an equality", head + "  eq: {effect: check, kind: equal, boxes: true}", "", "boxes belongs to kind: type"},
+		{"runner of an import", strings.Replace(head, "{import: m}", "{import: m, from: [a]}", 1) + "  eq: {effect: check, kind: equal}", "", "from belongs to ambient"},
+		{"no names", strings.Replace(head, "names:\n", "", 1), "", "a table needs names"},
+		{"failure of a lifecycle table", "", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  T: {registers: test, by: call}", "are about checks"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no table before this one describes "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -117,5 +129,33 @@ func TestNamesForTheResolver(t *testing.T) {
 	}
 	if r := set.Registrations("go"); len(r) != 1 || r[0].From[0].Name != "Fact" {
 		t.Errorf("got %d registrations", len(r))
+	}
+}
+
+func TestHeaderSpeaksForTheRows(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{import: a}]\nfailure: throw\nthrows: a.Failed\nnames:\n  eq: {effect: check, kind: equal}\n  own: {effect: check, kind: equal, failure: record}\n  size: {effect: size}\n  same: eq\n",
+		"checks/b.yaml": "framework: b\nsurfaces: [go]\nbind: [{import: b}]\nlike: a\nthrows: b.Failed\n",
+		"checks/c.yaml": "framework: c\nsurfaces: [go]\nbind: [{import: c}]\nlike: a\nfailure: end_test\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		table                 int
+		name, failure, throws string
+	}{
+		{0, "eq", "throw", "a.Failed"},
+		{0, "same", "throw", "a.Failed"},
+		{0, "own", "record", ""},
+		{0, "size", "", ""},
+		{1, "eq", "throw", "b.Failed"},
+		{2, "eq", "end_test", ""},
+		{2, "own", "record", ""},
+	} {
+		if r := s.Tables()[c.table].Checks[c.name][0]; r.Failure != c.failure || r.Throws != c.throws {
+			t.Errorf("%+v: got %q and %q", c, r.Failure, r.Throws)
+		}
 	}
 }

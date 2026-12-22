@@ -38,8 +38,15 @@ type header struct {
 	Surfaces  []string      `doc:"surfaces,required"`
 	Like      string        `doc:"like"` // a table of the same directory whose rows this one takes
 	Bind      []Binding     `doc:"bind,required"`
-	Throws    string        `doc:"throws"` // for the rows of checks that throw and do not say what
-	Names     *docload.Node `doc:"names,required"`
+	Throws    string        `doc:"throws"`  // for the rows of checks that throw and do not say what
+	Failure   *docload.Node `doc:"failure"` // for the checks and failures that do not say
+	Names     *docload.Node `doc:"names"`   // with like, only the rows that differ
+}
+
+// body is what a table gives to one that is like it.
+type body struct {
+	names, failure *docload.Node
+	throws         string
 }
 
 //go:embed tables
@@ -64,20 +71,22 @@ func load(files fs.FS, root string) (*Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		known := map[string]*docload.Node{} // the rows of each framework, for like
+		known := map[string]body{} // the first table of each framework, for like
 		for _, src := range sources {
 			doc, err := docload.Decode(src)
 			if err != nil {
 				return nil, err
 			}
-			t, rows, err := open(doc, known)
+			t, b, err := open(doc, known)
 			if err != nil {
 				return nil, err
 			}
 			if dir == "checks" {
-				t.Checks, err = decodeRows[CheckRow](rows)
+				t.Checks, err = decodeRows[CheckRow](b.stated())
+			} else if b.failure != nil || b.throws != "" {
+				err = doc.Errorf("failure and throws are about checks")
 			} else {
-				t.Lifecycle, err = decodeRows[LifecycleRow](rows)
+				t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
 			}
 			if err != nil {
 				return nil, err
@@ -110,30 +119,81 @@ func read(files fs.FS, dir string) ([]docload.Source, error) {
 	return out, nil
 }
 
-// open reads a table's header and returns its rows, merged with those of the
+// open reads a table's header and returns its body, merged with that of the
 // table it is like. That table must come first.
-func open(doc *docload.Node, known map[string]*docload.Node) (*Table, *docload.Node, error) {
+func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 	var h header
 	if err := docload.Into(doc, &h); err != nil {
-		return nil, nil, err
+		return nil, body{}, err
 	}
 	for _, name := range h.Surfaces {
 		if !slices.ContainsFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == name }) {
-			return nil, nil, doc.Object["surfaces"].Errorf("there is no surface %q", name)
+			return nil, body{}, doc.Object["surfaces"].Errorf("there is no surface %q", name)
 		}
 	}
-	rows := h.Names
-	if h.Like != "" {
-		base := known[h.Like]
-		if base == nil {
-			return nil, nil, doc.Object["like"].Errorf("no table before this one describes %q", h.Like)
+	b := body{h.Names, h.Failure, h.Throws}
+	switch base, ok := known[h.Like]; {
+	case h.Like == "" && h.Names == nil:
+		return nil, body{}, doc.Errorf("a table needs names, or another table that it is like")
+	case h.Like == "":
+	case !ok:
+		return nil, body{}, doc.Object["like"].Errorf("no table before this one describes %q", h.Like)
+	default:
+		b = b.over(base)
+	}
+	if _, ok := known[h.Framework]; !ok {
+		known[h.Framework] = b
+	}
+	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws}, b, nil
+}
+
+// over returns base with what b restates.
+func (b body) over(base body) body {
+	if b.names == nil {
+		b.names = base.names
+	} else {
+		b.names = merge(base.names, b.names)
+	}
+	if b.failure == nil {
+		b.failure = base.failure
+	}
+	if b.throws == "" {
+		b.throws = base.throws
+	}
+	return b
+}
+
+// stated returns the rows, where each check and failure that does not say how it
+// fails has what the header says.
+func (b body) stated() *docload.Node {
+	if b.failure == nil || !b.names.IsObject() {
+		return b.names
+	}
+	out := &docload.Node{Span: b.names.Span, Object: map[string]*docload.Node{}}
+	for name, row := range b.names.Object {
+		if !row.IsList() {
+			out.Object[name] = b.state(row)
+			continue
 		}
-		rows = merge(base, rows)
+		list := *row
+		list.List = nil
+		for _, x := range row.List {
+			list.List = append(list.List, b.state(x))
+		}
+		out.Object[name] = &list
 	}
-	if known[h.Framework] == nil {
-		known[h.Framework] = rows
+	return out
+}
+
+func (b body) state(row *docload.Node) *docload.Node {
+	effect, ok := row.Field("effect")
+	if !ok {
+		return row
 	}
-	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: h.Throws}, rows, nil
+	if word, _ := effect.Text(); word != "check" && word != "failure" {
+		return row
+	}
+	return replace(&docload.Node{Span: row.Span, Object: map[string]*docload.Node{"failure": b.failure}}, row)
 }
 
 // merge returns base with the fields that over restates.
