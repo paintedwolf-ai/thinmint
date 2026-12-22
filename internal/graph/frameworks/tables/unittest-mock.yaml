@@ -2,6 +2,7 @@
 # is the first operand.
 framework: unittest-mock
 surfaces: [py, js, ts, tsx, rs]
+failure_mode: throw
 bind:
   - member: double
 names:
