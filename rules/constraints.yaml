@@ -157,6 +157,28 @@ rules:
         test("transformed", () => {
           expect(tag("red")).toContain("ed!");
         });
+  - name: ts_membership_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string[] { return ["re", x]; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("unchanged", () => {
+          expect(tag("red")).toContain("re");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function tag(x: string) { return load(x); }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("unchanged", () => {
+          expect(tag("red")).toContain("re");
+        });
   - name: tsx_match
     surface: tsx
     expect: match
