@@ -28,9 +28,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		}
 	}
 	in.leftovers(&s)
-	if row.Effect == "check" {
+	if row.Effect == "check" || row.Effect == "comparison" {
 		s.Joined, c.joined = c.joined, ""
-		s.settle(c.negated(row))
+		r.settle(&s, c.negated(row))
 	}
 	c.follow(row, s.Subject)
 	c.Steps = append(c.Steps, s)
@@ -41,7 +41,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 // choose picks the row for a link. A row can ask for links after its own, which
 // are known only when there is a row, so it is picked once without them.
 func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *frameworks.CheckRow, []string) {
-	in := &call{reader: r, link: rest[0], receiver: rest[0].object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
+	in := newCall(r, rest[0])
 	if c.name != "" {
 		in.receiver = c.subject.Node
 	}
@@ -140,7 +140,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			}
 			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
-				if m, ok := c.read(n, c.equal); ok {
+				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
 				}
 			}
@@ -149,7 +149,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		return
 	}
 	switch {
-	case o.Default != "":
+	case o.Default.Form != "":
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
@@ -236,7 +236,7 @@ func returned(row *frameworks.CheckRow, chain string) string {
 }
 
 // settle takes in what a matcher says, and then the negation.
-func (s *Step) settle(negated bool) {
+func (r *reader) settle(s *Step, negated bool) {
 	s.fold()
 	s.Negated = s.Negated != negated
 	if !s.Negated {
@@ -263,7 +263,26 @@ func (s *Step) settle(negated bool) {
 	if several > 1 && !list || slices.Contains(s.Compares, "close") {
 		return
 	}
+	if s.Kind.Ordered() && !r.ordered(s.Subject) {
+		return
+	}
 	if k, ok := s.Kind.Negate(); ok {
 		s.Kind, s.Negated = k, false
 	}
+}
+
+// ordered reports whether a subject is known to be a value that is on one side
+// of every other, unlike NaN.
+func (r *reader) ordered(s Subject) bool {
+	switch s.View {
+	case "size", "status", "message", "text", "type":
+		return true
+	case "":
+		t := frameworks.ArgumentType("")
+		if s.Node.Valid() {
+			t = r.typeOf(s.Node)
+		}
+		return t == "integer" || t == "text"
+	}
+	return false
 }
