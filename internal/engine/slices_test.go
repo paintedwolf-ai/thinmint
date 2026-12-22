@@ -98,7 +98,7 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 		if exp.Kind != "number" || exp.Raw != "1" {
 			t.Fatalf("expected projected literal 1, got %s %q", exp.Kind, exp.Raw)
 		}
-		if got := a.fact("same_value", subj.Args[0], exp); got != query.True {
+		if got := a.fact("same_value", []any{a.wrap(subj.Args[0]), a.wrap(exp)}); got != query.True {
 			t.Fatalf("same_value(element, projected expected) = %v, want True", got)
 		}
 	})
@@ -115,7 +115,7 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 		if exp.Raw != "&1" {
 			t.Fatalf("non-membership check unwrapped borrow: got %q", exp.Raw)
 		}
-		if got := a.fact("same_value", subj, exp); got != query.Unknown {
+		if got := a.fact("same_value", []any{a.wrap(subj), a.wrap(exp)}); got != query.Unknown {
 			t.Fatalf("same_value(1, &1) on assert_eq = %v, want Unknown", got)
 		}
 	})
@@ -135,7 +135,7 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 			cn := a.wrap(gt.Checks[0])
 			subj := cn.Fields["subject"].(*node).Data.(*graph.Value)
 			exp := cn.Fields["expected"].(*node).Data.(*graph.Value)
-			if got := a.fact("same_value", subj.Args[0], exp); got != query.Unknown {
+			if got := a.fact("same_value", []any{a.wrap(subj.Args[0]), a.wrap(exp)}); got != query.Unknown {
 				t.Fatalf("same_value for %s = %v, want Unknown", name, got)
 			}
 		})
