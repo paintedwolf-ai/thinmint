@@ -28,6 +28,7 @@ type term struct {
 	lookupKind                               LookupKind
 	approxKind                               ApproxKind
 	memberCall, awaited                      bool
+	double                                   string
 	at                                       Span
 	kind, raw, name, receiver, typ, ctorType string
 	args                                     []term
@@ -97,6 +98,9 @@ func exprOperatorText(s source, n *node) string {
 		if text := s.text(field(n, key)); text != "" {
 			return text
 		}
+	}
+	if kind(n) == "not_operator" {
+		return "not"
 	}
 	return ""
 }

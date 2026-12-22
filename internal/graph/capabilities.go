@@ -509,14 +509,14 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Support:  map[string]string{"shop.py": "def price(x):\n    return x * 2\n"},
 		Path:     "test_patch.py",
 		Positive: "from unittest.mock import patch\nimport shop\ndef test_patched():\n    with patch('shop.price', return_value=10):\n        assert shop.price(5) == 10\n",
-		Control:  "import shop\ndef test_plain():\n    assert shop.price(5) == 10\n",
+		Control:  "from unittest.mock import patch\nimport shop\ndef test_wrapped():\n    with patch('shop.price', wraps=shop.price):\n        assert shop.price(5) == 10\n",
 	}
 	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
 		cells[ConformanceKey{"target_patching", spec.surface}] = ConformanceCell{
 			Support:  map[string]string{"shop." + spec.ext: `export function price(x) { return x * 2; }`},
 			Path:     "patch.test." + spec.ext,
-			Positive: `import * as shop from "./shop"; test("patch", () => { vi.spyOn(shop, "price"); expect(shop.price(5)).toBe(10); })`,
-			Control:  `import * as shop from "./shop"; test("plain", () => { expect(shop.price(5)).toBe(10); })`,
+			Positive: `import * as shop from "./shop"; test("patch", () => { vi.spyOn(shop, "price").mockReturnValue(10); expect(shop.price(5)).toBe(10); })`,
+			Control:  `import * as shop from "./shop"; test("calls through", () => { vi.spyOn(shop, "price"); expect(shop.price(5)).toBe(10); })`,
 		}
 	}
 

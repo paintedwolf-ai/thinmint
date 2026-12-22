@@ -797,11 +797,11 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 		if cur.Kind == "closure" || cur.Kind == "function" {
 			uncertain = true
 		} else if cur.Unknown {
-			if a == nil || a.depends(subject, cur) != query.True {
+			if a == nil || !a.mayUse(subject, cur) {
 				uncertain = true
 			}
 		} else if opaqueUnresolvedCalls && cur.Origin != nil && cur.Origin.Unknown {
-			if a == nil || a.depends(subject, cur) != query.True {
+			if a == nil || !a.mayUse(subject, cur) {
 				uncertain = true
 			}
 		}

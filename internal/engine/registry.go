@@ -98,7 +98,7 @@ func Registry() query.Registry {
 
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
-	add(FactClassPrimitive, "flows_to", "Value", "Value")
+	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
@@ -132,7 +132,7 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "identity_projection", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
-	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup fallible multi_failure_exit", "Operation")
+	add(FactClassPrimitive, "observations_complete production pure total transforms mock_setup fallible multi_failure_exit within_production", "Operation")
 	add(FactClassPrimitive, "compatible_failure", "Operation", "Check")
 	add(FactClassPrimitive, "same_target same_inputs same_state replaces", "Operation", "Operation")
 	add(FactClassDerivable, "equivalent", "Operation", "Operation")
@@ -254,7 +254,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("tracked_expectation", qCheck, "snapshots", "Snapshot check has a tracked snapshot expectation file in the repository.", "repository tracking context is unavailable or the snapshot file path cannot be determined")
-	doc("complementary", qCheck, "checks", "Check asserts the logical complement of a branch guard expression on the same value.", "check is unmodeled or guard/operand is unresolved")
+	doc("complementary", qCheck, "checks", "Check asserts the logical complement of a branch guard expression on the same value.", "check is unmodeled, or the guard is an unresolved call or may read the checked value another way")
 	doc("accepts_literal", qCheck, "checks", "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
 	doc("wide_tolerance", qCheck, "tolerances", "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("normalized_equality", qCheck, "checks", "Equality check compares values normalized by the same transformation.", "check operands or normalization cannot be lowered")
@@ -265,7 +265,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// Where a value came from
 	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
-	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "target backward slice hits an unknown value or the 4096-node bound")
+	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
+	doc("input_to", qValue, "value_flow", "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
 	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
 	doc("same_view", qValue, "value_flow", "Both values represent the same projection or view of an underlying value.", "never")
 	doc("message_of", qValue, "message_projections", "First value is the failure message operand associated with the second value's check.", "never")
@@ -316,7 +317,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("equivalent", qEffect, "value_flow", "Two operations are pure calls to the same target with equivalent inputs and state.", "target, inputs, or state equivalence is unknown")
-	doc("replaces", qEffect, "target_patching", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
+	doc("replaces", qEffect, "target_patching", "First operation has replaced the binding the second operation calls with a double that never reaches the original.", "patched binding, active interval or delegation is unproven, or the first operation is an unresolved call")
+	doc("within_production", qEffect, "value_flow", "Operation runs inside a resolved production call rather than in test code.", "never")
 	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
 	doc("has_subject", qEffect, "value_flow", "Side effect targets a modeled subject value.", "never")
 	doc("summarized", qEffect, "value_flow", "Operation has a complete structural summary of its body.", "never")

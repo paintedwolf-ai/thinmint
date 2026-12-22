@@ -99,19 +99,23 @@ def test_flow_endpoints():
 		for _, v := range vals {
 			wantReach := bfs(u, v)
 			got := a.fact("flows_to", []any{a.wrap(u), a.wrap(v)})
-			if wantReach && got != query.True {
-				t.Fatalf("flows_to(%s, %s) = %s, want True (reachable in FlowEdges)", u.Raw, v.Raw, got)
+			want := query.True
+			if u != v && (u == svc || u == arg) {
+				want = query.Unknown // only through the unresolved svc.compute
+			}
+			if wantReach && got != want {
+				t.Fatalf("flows_to(%s, %s) = %s, want %s (reachable in FlowEdges)", u.Raw, v.Raw, got, want)
 			}
 			if !wantReach && got == query.True {
 				t.Fatalf("flows_to(%s, %s) = True, want not True (unreachable in FlowEdges)", u.Raw, v.Raw)
 			}
 		}
 	}
-	if got := a.fact("flows_to", []any{a.wrap(svc), a.wrap(out)}); got != query.True {
-		t.Fatalf("flows_to(svc, out) = %s, want True", got)
+	if got := a.fact("flows_to", []any{a.wrap(svc), a.wrap(out)}); got != query.Unknown {
+		t.Fatalf("flows_to(svc, out) = %s, want Unknown", got)
 	}
-	if got := a.fact("flows_to", []any{a.wrap(arg), a.wrap(out)}); got != query.True {
-		t.Fatalf("flows_to(arg, out) = %s, want True", got)
+	if got := a.fact("flows_to", []any{a.wrap(arg), a.wrap(out)}); got != query.Unknown {
+		t.Fatalf("flows_to(arg, out) = %s, want Unknown", got)
 	}
 	if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
 		t.Fatalf("flows_to(unrelated, out) = %s, want False", got)

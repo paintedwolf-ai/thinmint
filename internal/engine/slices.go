@@ -75,28 +75,157 @@ func (a *arena) project(c *graph.Check, part string, roots []*graph.Value) *node
 // When a guard is the negation of the assertion, taking the other branch
 // already establishes the checked relation (for example, err == nil).
 func complementary(c *graph.Check, guard *graph.Value) query.Truth {
-	if c == nil || guard == nil || c.Kind == "condition" || guard.Unknown {
+	if c == nil || c.Kind == "condition" {
 		return query.Unknown
 	}
-	if guard.Kind != "expression" || len(guard.Args) != 2 || len(c.Operands) != 2 {
-		return query.False
+	return establishedElsewhere(c, guard, false)
+}
+
+// establishedElsewhere decides whether the check holds wherever the guard is
+// false, or wherever it is true when negated is set.
+func establishedElsewhere(c *graph.Check, guard *graph.Value, negated bool) query.Truth {
+	if guard == nil || guard.Unknown {
+		return query.Unknown
 	}
-	if !(c.Kind == "equal" && (guard.Name == "!=" || guard.Name == "!==") || c.Kind == "not_equal" && (guard.Name == "==" || guard.Name == "===")) {
-		return query.False
+	if guard.Kind == "expression" {
+		switch guard.Name {
+		case "!", "not":
+			if len(guard.Args) == 1 {
+				return establishedElsewhere(c, guard.Args[0], !negated)
+			}
+		case "&&", "and", "||", "or":
+			if len(guard.Args) != 2 {
+				return query.Unknown
+			}
+			left, right := establishedElsewhere(c, guard.Args[0], negated), establishedElsewhere(c, guard.Args[1], negated)
+			// Both operands of a false disjunction are false. A false
+			// conjunction identifies neither.
+			if (guard.Name == "||" || guard.Name == "or") != negated {
+				return kleeneOr(left, right)
+			}
+			return kleeneAnd(left, right)
+		case "==", "===", "!=", "!==", "is", "is not":
+			if len(guard.Args) != 2 {
+				return query.Unknown
+			}
+			equal := guard.Name == "==" || guard.Name == "===" || guard.Name == "is"
+			return establishesEquality(c, guard.Args, equal == negated)
+		}
 	}
-	for i, arg := range guard.Args {
-		other := c.Operands[i]
-		if arg == nil || other == nil || arg.Unknown || other.Unknown {
+	for _, operand := range c.Operands {
+		if operand == guard {
+			switch c.Kind {
+			case "truthy":
+				return truth(negated)
+			case "falsy":
+				return truth(!negated)
+			}
 			return query.Unknown
 		}
-		if arg == other || arg.Kind == "null" && other.Kind == "null" {
-			continue
+	}
+	// What an unresolved call tests is not visible.
+	if guard.Origin != nil && guard.Origin.Unknown {
+		return query.Unknown
+	}
+	if guard.Kind == "expression" {
+		return aboutAnotherValue(c, guard.Args...)
+	}
+	return aboutAnotherValue(c, guard)
+}
+
+// establishesEquality compares the check with args being equal, or unequal.
+func establishesEquality(c *graph.Check, args []*graph.Value, equal bool) query.Truth {
+	if c.Kind != "equal" && c.Kind != "not_equal" || len(c.Operands) != 2 {
+		return aboutAnotherValue(c, args...)
+	}
+	result := query.False
+	for i := range args {
+		subject := sameOperand(args[0], c.Operands[i])
+		other := sameOperand(args[1], c.Operands[1-i])
+		both := kleeneAnd(subject, other)
+		if both == query.True {
+			return truth(equal == (c.Kind == "equal"))
 		}
-		left, ok := literal(arg)
-		right, valid := literal(other)
-		if !ok || !valid || left != right {
-			return query.False
+		result = kleeneOr(result, both)
+		if equal && c.Kind == "not_equal" && (subject == query.True && distinctLiterals(args[1], c.Operands[1-i]) || other == query.True && distinctLiterals(args[0], c.Operands[i])) {
+			return query.True
 		}
 	}
+	return result
+}
+
+// distinctLiterals also counts null, which literal leaves out.
+func distinctLiterals(a, b *graph.Value) bool {
+	left, ok := literal(a)
+	right, valid := literal(b)
+	return ok && valid && left != right || ok && b != nil && b.Kind == "null" || valid && a != nil && a.Kind == "null"
+}
+
+// A guard over other values says nothing about the checked one. One that
+// reads the checked value in another way may still settle it.
+func aboutAnotherValue(c *graph.Check, args ...*graph.Value) query.Truth {
+	for _, arg := range args {
+		if arg == nil || arg.Unknown {
+			return query.Unknown
+		}
+		if _, ok := literal(arg); ok || arg.Kind == "null" {
+			continue
+		}
+		for _, operand := range c.Operands {
+			if sameOperand(arg, operand) != query.False {
+				return query.Unknown
+			}
+		}
+	}
+	return query.False
+}
+
+func sameOperand(a, b *graph.Value) query.Truth {
+	if a == nil || b == nil {
+		return query.Unknown
+	}
+	if a == b {
+		return query.True
+	}
+	if a.Unknown || b.Unknown {
+		return query.Unknown
+	}
+	if a.Kind == "null" || b.Kind == "null" {
+		if a.Kind == b.Kind {
+			return query.True
+		}
+	}
+	left, ok := literal(a)
+	right, valid := literal(b)
+	if ok && valid {
+		return truth(left == right)
+	}
+	if ok || valid {
+		return query.False
+	}
+	if a.Key() == b.Key() {
+		// Separate reads or calls may still yield one value.
+		return query.Unknown
+	}
+	return query.False
+}
+
+func kleeneAnd(a, b query.Truth) query.Truth {
+	switch {
+	case a == query.False || b == query.False:
+		return query.False
+	case a == query.Unknown || b == query.Unknown:
+		return query.Unknown
+	}
 	return query.True
+}
+
+func kleeneOr(a, b query.Truth) query.Truth {
+	switch {
+	case a == query.True || b == query.True:
+		return query.True
+	case a == query.Unknown || b == query.Unknown:
+		return query.Unknown
+	}
+	return query.False
 }

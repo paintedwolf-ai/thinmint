@@ -17,6 +17,7 @@ type analysis struct {
 	targets    int
 	state      int
 	writeState int
+	doubleLog  []doubleChange
 }
 
 type frame struct {
@@ -32,6 +33,7 @@ type frame struct {
 	caller            *Operation
 	ret               []*Value
 	steps             []instruction
+	doubles           doubleState
 }
 
 func (p *program) lower(u *unit, row []term, name string) *Test {
@@ -105,7 +107,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
+	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, double: x.double, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {
@@ -247,6 +249,7 @@ func (f *frame) call(v *Value) {
 		}
 	}
 	defer func() {
+		(doubleTracker{f}).observeDoubles(v, o)
 		if len(o.Effects) > 0 {
 			f.writeState++
 		}
@@ -381,7 +384,7 @@ func (f *frame) call(v *Value) {
 	o.Summary = &Summary{Span: target.Span}
 	f.active[target] = true
 	defer delete(f.active, target)
-	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}, caller: o, controls: f.controls}
+	child := &frame{analysis: f.analysis, u: target, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}, caller: o, controls: f.controls, doubles: f.doubles}
 	if target.variadic {
 		fixed := len(target.params) - 1
 		for i := 0; i < fixed; i++ {
@@ -564,6 +567,7 @@ func (f *frame) bind(e event) {
 }
 
 func (f *frame) write(e event) {
+	(doubleTracker{f}).configureMockWrite(e)
 	if f.caller == nil {
 		f.test.HasWrites = true
 	}
@@ -643,6 +647,9 @@ func (f *frame) run(events []event) {
 			continue
 		case "mock":
 			f.setupMock(e)
+			continue
+		case "double":
+			(doubleTracker{f}).scopeDouble(e)
 			continue
 		case "output":
 			for _, arg := range e.args {
@@ -814,9 +821,10 @@ func (f *frame) run(events []event) {
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
-			n := len(f.test.Checks)
+			n, ops, changes := len(f.test.Checks), len(f.test.Operations), len(f.doubleLog)
 			cf := frameControlFlow{f}
 			child := cf.branch(e.body, inst.guard, e.name, l.Element)
+			(doubleTracker{f}).repeatDoubles(ops, changes)
 			inst.body = child.steps
 			l.Checks = f.test.Checks[n:]
 			cf.join(child, f)
@@ -846,7 +854,11 @@ func (f *frame) run(events []event) {
 				}
 			}
 		case "region":
+			ops := len(f.test.Operations)
 			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
+			if e.expr != "expected_failure" {
+				(doubleTracker{f}).deferDoubles(ops)
+			}
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
 			continue
 		case "with_expected":

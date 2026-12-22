@@ -692,7 +692,7 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("fm05_production_replaces_complementary_preserve_unknown", func(t *testing.T) {
+	t.Run("fm05_production_complementary_preserve_unknown", func(t *testing.T) {
 		a := newArena()
 		prodOp := &graph.Operation{Name: "prod", Production: true, Target: "prod.py::prod"}
 		helperOp := &graph.Operation{Name: "helper", Production: false, Target: "test.py::helper"}
@@ -705,21 +705,6 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		}
 		if got := a.fact("production", []any{a.wrap(unresolvedOp)}); got != query.Unknown {
 			t.Fatalf("production(unresolvedOp) = %s, want Unknown", got)
-		}
-
-		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod"}
-		nonPatch := &graph.Operation{Name: "call"}
-		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(prodOp)}); got != query.True {
-			t.Fatalf("replaces(patch, prod) = %s, want True", got)
-		}
-		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(helperOp)}); got != query.False {
-			t.Fatalf("replaces(patch, helper) = %s, want False", got)
-		}
-		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(unresolvedOp)}); got != query.Unknown {
-			t.Fatalf("replaces(patch, unresolved) = %s, want Unknown", got)
-		}
-		if got := a.fact("replaces", []any{a.wrap(nonPatch), a.wrap(unresolvedOp)}); got != query.False {
-			t.Fatalf("replaces(nonPatch, unresolved) = %s, want False", got)
 		}
 
 		x := &graph.Value{Kind: "id", Raw: "x"}

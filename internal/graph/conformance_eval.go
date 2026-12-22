@@ -538,9 +538,11 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	},
 	"target_patching": func(tests []*Test) bool {
 		for _, x := range tests {
-			for _, op := range x.Operations {
-				if op.PatchTarget != "" {
-					return true
+			for _, call := range x.Operations {
+				for _, patch := range x.Operations {
+					if replaced, known := Replaces(patch, call); replaced && known {
+						return true
+					}
 				}
 			}
 		}

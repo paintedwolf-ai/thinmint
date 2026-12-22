@@ -338,6 +338,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			},
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
 				s.javascriptRead(n, fn, t, d)
+				webDoubleCall(s, n, fn, t, d)
 				t.iterSource, t.iterBound = s.jsMapSource(n)
 				if t.receiver == "Object" && len(t.args) == 1 && (t.name == "Object.entries" || t.name == "Object.keys" || t.name == "Object.values") {
 					t.typ = "array"

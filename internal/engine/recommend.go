@@ -252,6 +252,7 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 	if t == nil || target == "" {
 		return false
 	}
+	var patches []*graph.Operation
 	for _, op := range t.Operations {
 		if op == nil {
 			continue
@@ -263,6 +264,19 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 		}
 		if op.PatchTarget != "" && op.PatchTarget == target {
 			return true
+		}
+		if op.Patch {
+			patches = append(patches, op)
+		}
+	}
+	for _, op := range t.Operations {
+		if op == nil || op.Target != target {
+			continue
+		}
+		for _, patch := range patches {
+			if replaced, known := graph.Replaces(patch, op); replaced || !known {
+				return true
+			}
 		}
 	}
 	return false

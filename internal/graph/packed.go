@@ -99,6 +99,7 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		}
 		b.text(&x.typ, write)
 		b.text(&x.ctorType, write)
+		b.text(&x.double, write)
 		b.terms(&x.args, path, write)
 	}
 }

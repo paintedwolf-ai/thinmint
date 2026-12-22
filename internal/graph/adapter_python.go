@@ -208,6 +208,9 @@ func pythonAdapter() *adapter {
 				}
 				b.pythonLocals(body)
 			},
+			postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, body []event) []event {
+				return b.pythonPatchDecorators(u, n, body)
+			},
 			leaveScope: func(b *builder, prev map[string]bool) {
 				b.pyShadow = prev
 			},
@@ -296,6 +299,7 @@ func pythonAdapter() *adapter {
 				}, true
 			},
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
+				pythonDoubleCall(s, n, fn, t, d)
 				if (pythonApproxNormalizer{s}).normalize(n, fn, t, d) {
 					return
 				}

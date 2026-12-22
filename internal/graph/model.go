@@ -364,6 +364,7 @@ type Value struct {
 	ValueSemantics
 	MemberCall     bool
 	textView       bool
+	double         string
 	epoch          int
 	iterationBound cardinality
 	IterKind       IteratorKind
@@ -399,6 +400,12 @@ type Output struct {
 }
 
 type Operation struct {
+	replacement
+	// Patch marks a call that installs a double over a named binding.
+	// PatchTarget is the definition that binding held, when resolved.
+	Patch bool
+	// WithinProduction marks a call made inside a resolved production call.
+	WithinProduction bool
 	standardContains bool
 	Discarded        bool
 	WriteState       int
@@ -416,6 +423,13 @@ type Operation struct {
 	FailureTypes                                                        []string
 	AlwaysThrows                                                        bool
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
+}
+
+// replacement holds the patches a call may have run under.
+type replacement struct {
+	doubles         map[*Operation]certainty
+	doublesDeferred bool
+	doubleControl   bool
 }
 
 type Effect struct {

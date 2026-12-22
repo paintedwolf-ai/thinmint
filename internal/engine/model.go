@@ -311,12 +311,13 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" {
+		if op.Patch {
 			patches = append(patches, a.wrap(op))
 		}
 	}
 	n.Fields["patches"] = patches
-	if v.Widest() > graph.VariableExtent {
+	// An unresolved call can install a patch as well as hold a check.
+	if !v.ChecksClosed() {
 		incomplete(n, "patches")
 	}
 	var checkedOps []*node

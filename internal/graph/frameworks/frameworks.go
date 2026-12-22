@@ -26,6 +26,7 @@ const (
 	Teardown        = "teardown"
 	ExpectedFailure = "expected_failure"
 	ScopedState     = "scoped_state"
+	Replacement     = "replacement"
 	Registration    = "registration"
 	Double          = "double"
 	Wildcard        = "wildcard"
@@ -34,7 +35,7 @@ const (
 	None            = "none"
 )
 
-var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Registration, Double, Wildcard, Ambient, LenientMark, None}
+var effects = []string{Check, Interaction, Output, Failure, Skip, Setup, Teardown, ExpectedFailure, ScopedState, Replacement, Registration, Double, Wildcard, Ambient, LenientMark, None}
 
 // Check kinds come from the engine's check vocabulary. Predicate decomposes
 // its actual operand into the comparison it states.
