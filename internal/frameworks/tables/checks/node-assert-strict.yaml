@@ -3,7 +3,9 @@ framework: node:assert/strict
 surfaces: [js, ts, tsx]
 bind:
 - import: "node:assert/strict"
+- import: "node:assert/strict.default"
 - import: assert/strict
+- import: assert/strict.default
 throws: node:assert.AssertionError
 failure: throw
 names:

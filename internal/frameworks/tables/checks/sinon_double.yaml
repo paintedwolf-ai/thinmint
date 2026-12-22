@@ -1,0 +1,22 @@
+# What a double can be told and asked. A stub for some arguments, or for one call, has no
+# row.
+framework: sinon-double
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-double
+names:
+  returns: {effect: double, sets: value, operands: [{arguments: 0}]}
+  throws:
+  - {takes: {count: [0]}, effect: double, sets: failure}
+  - {takes: {count: [1]}, effect: double, sets: failure, operands: [{arguments: 0}]}
+  callsFake: {effect: double, sets: implementation, operands: [{arguments: 0}]}
+  callThrough: {effect: double, original: called}
+  resetHistory: {effect: step}
+  restore: {effect: double, ends: this, returns: nothing}
+  called: {effect: comparison, kind: interaction, returns: passed}
+  notCalled: {effect: comparison, kind: interaction, negates: next, returns: passed}
+  calledOnce: {effect: comparison, kind: interaction, operands: [{count: {value: 1}}], returns: passed}
+  calledTwice: {effect: comparison, kind: interaction, operands: [{count: {value: 2}}], returns: passed}
+  calledThrice: {effect: comparison, kind: interaction, operands: [{count: {value: 3}}], returns: passed}
+  calledWithExactly: {effect: comparison, kind: interaction, operands: [{matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}
+  calledOnceWithExactly: {effect: comparison, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}

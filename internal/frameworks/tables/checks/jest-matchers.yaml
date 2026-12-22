@@ -1,5 +1,6 @@
 # https://jestjs.io/docs/expect. toBe uses Object.is. Equality looks at members, and
-# toEqual takes one that is undefined for one that is missing. toMatchObject has no row.
+# toEqual takes one that is undefined for one that is missing, and so do the checks of
+# arguments.
 framework: jest-matchers
 surfaces: [js, ts, tsx]
 bind:
@@ -33,6 +34,7 @@ names:
   toHaveProperty:
   - {takes: {count: [1]}, effect: check, kind: has_key, operands: [{key: 0, path: true}]}
   - {takes: {count: [2]}, effect: check, kind: has_key, operands: [{key: 0, path: true}, {matcher: 1, group: jest}, {expected: 1}], compares: [deep, ignores_absent]}
+  toMatchObject: {effect: check, kind: superset, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, partial, same_size, ignores_absent]}
   toMatch:
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}]}
   - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex}
@@ -53,6 +55,6 @@ names:
   # Checks of what a mock returned have no row.
   toHaveBeenCalled: {effect: check, kind: interaction}
   toHaveBeenCalledTimes: {effect: check, kind: interaction, operands: [{count: 0}]}
-  toHaveBeenCalledWith: {effect: check, kind: interaction, operands: [{matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
-  toHaveBeenLastCalledWith: {effect: check, kind: interaction, operands: [{position: {value: last}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
-  toHaveBeenNthCalledWith: {effect: check, kind: interaction, operands: [{position: 0}, {matcher: {rest: 1}, group: jest}, {arguments: {rest: 1}}]}
+  toHaveBeenCalledWith: {effect: check, kind: interaction, operands: [{matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
+  toHaveBeenLastCalledWith: {effect: check, kind: interaction, operands: [{position: {value: last}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
+  toHaveBeenNthCalledWith: {effect: check, kind: interaction, operands: [{position: 0}, {matcher: {rest: 1}, group: jest}, {arguments: {rest: 1}}], compares: [deep, ignores_absent]}

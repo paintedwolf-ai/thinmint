@@ -19,9 +19,9 @@ names:
   NotNil: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
   NoError: Nil
   Error: NotNil
-  # Every zero value is empty as well, so false and 0 are.
-  Empty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
-  NotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  # Every zero value is empty as well.
+  Empty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: {rest: 1}}], zero: true, returns: passed}
+  NotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: {rest: 1}}], zero: true, returns: passed}
   Zero: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
   NotZero: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], negates: next, returns: passed}
   Len: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], view: size, returns: passed}

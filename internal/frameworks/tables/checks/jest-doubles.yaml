@@ -1,0 +1,24 @@
+# https://jestjs.io/docs/jest-object and https://jestjs.io/docs/mock-function-api. The original of a
+# spied method runs until another implementation is set. Resetting has no row, since what
+# a double does then depends on how it was made, and neither has a double that returns a
+# promise.
+# A mocked module stays so for the whole file. Its replacement can use the original, and
+# a file in __mocks__ can hold it.
+framework: jest-doubles
+surfaces: [js, ts, tsx]
+bind:
+- import: "@jest/globals"
+- {ambient: true, from: [jest]}
+names:
+  jest.fn:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: jest-double}
+  - {takes: {count: [1]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: jest-double}
+  jest.spyOn:
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: jest-double}
+  jest.mocked:
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: jest-double}
+  jest.restoreAllMocks: {effect: double, ends: all}
+  jest.clearAllMocks: {effect: none}
+  jest.mock:
+  - {takes: {count: [1]}, effect: double, replaces: {argument: 0}, during: test}
+  - {takes: {count: [2]}, effect: double, replaces: {argument: 0}, during: test, operands: [{arguments: 1}]}
