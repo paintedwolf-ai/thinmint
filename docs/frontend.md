@@ -88,15 +88,14 @@ func (n Node) One(p Part) Node   // not Valid when absent
 func (n Node) All(p Part) []Node // in order, empty when absent
 func (n Node) Name() string      // the name or text attribute
 func (n Node) Label() string
-func (n Node) Literal() Literal  // form, decoded value, complete
+func (n Node) Literal() LiteralValue // form, decoded value, complete
 func (n Node) Has(f Flag) bool   // true-or-false attributes and modifiers
-func (n Node) Form() Form
+func (n Node) Attr(a Attr) string // "" when the source does not state it
 func (n Node) Ops() []Operator
 ```
 
-`Kind`, `Part`, `Flag`, `Form` and `Operator` are closed sets of constants with
-the names in this document. An attribute with several values and no accessor
-above, such as `until`, is a `Form` of its node.
+`Kind`, `Part`, `Flag`, `Attr` and `Operator` are closed sets of constants with
+the names in this document.
 
 ```go
 package resolve
@@ -135,7 +134,7 @@ type Binding struct{ Scope syntax.Node; Module, Name string } // comparable
 type Touch struct{ Reads, Writes, Captures []Binding; Complete bool }
 type Constant struct { // a literal, or a list or record of constants
 	At          syntax.Node
-	Literal     syntax.Literal
+	Literal     syntax.LiteralValue
 	Keys, Items []Constant
 }
 type Assumption struct {
@@ -153,16 +152,17 @@ func Load(path string) (*Set, error)
 func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
 func (s *Set) Link(surface, chain, name string) (Match, bool)
 func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
-func (s *Set) Registrations(surface string) []*Row // bound by annotation, base or convention
+func (s *Set) Registrations(surface string) []*LifecycleRow // bound by annotation, base or convention
 
 type Match struct {
-	Check, Lifecycle *Row    // either may be nil
-	Unknown          []Field // fields on which candidate rows differ
+	Check     *CheckRow     // either may be nil
+	Lifecycle *LifecycleRow
+	Unknown   []string // fields on which candidate rows differ
 }
 ```
 
-`Kind` and `Comparison` are the closed sets in [Kind](#kind). `Row` has one
-typed field for each key in
+`Kind` and `Comparison` are the closed sets in [Kind](#kind). `CheckRow` and
+`LifecycleRow` have one typed field for each key in
 [Library and framework rows](#library-and-framework-rows),
 [Check shapes](#check-shapes) and [Lifecycle](#lifecycle). A row is a check row,
 in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
@@ -183,7 +183,7 @@ type Expression struct {
 }
 type Step struct {
 	At       syntax.Node
-	Row      *frameworks.Row
+	Row      *frameworks.CheckRow
 	Kind     frameworks.Kind // for a check, after negation
 	Compares []frameworks.Comparison
 	Negated  bool
@@ -261,7 +261,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | Kind | Parts | Attributes |
 |---|---|---|
 | **Declarations** | | |
-| `module` | items* | |
+| `module` | items* | `name`, where the source states one |
 | `import` | path, names* (`entry`: key exported name, value local name) | `form`: named, whole, wildcard, static, reexport |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers` |
@@ -270,7 +270,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
-| `binding` | values*, targets* | `declares`, `scope`: block, function; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
+| `binding` | type?, values*, targets* | `declares`, `scope`: block, function; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init?, over?, test?, target?, body, step?, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label` |
@@ -283,13 +283,13 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Expressions** | | |
 | `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional` |
 | `argument` | value | `label`, `spread` |
-| `lambda` | captures* (`entry` with `by`: reference, copy), parameters*, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing |
+| `lambda` | captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing |
 | `member` | object?, name | `static`, `optional` |
 | `index` | object, keys* | `optional` |
 | `name` | | `text`, `space`: value, type, macro, instance |
 | `literal` | | `form`: text, number, bool, null, pattern, symbol; `value` |
 | `template` | parts*, tag? | |
-| `collection` | entries* | `form`: list, map, set, tuple, record |
+| `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread` |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type? | `form`: cast, checked, present, test |
@@ -299,10 +299,18 @@ listed in the order they are evaluated unless the text says otherwise.
 | `spawn` | body | |
 | **Shared** | | |
 | `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives; `name` |
-| `type` | name, arguments* | `nullable` |
+| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
 | `loss` | inside* | `form`: error, missing; never `complete` |
+
+Every node can also have a part `unread*`. It holds an `opaque` node for each
+child that the mapping did not read, and a `loss` for each parse error found
+where no part could hold it. They count as evaluated last, after the other parts.
+A node with an `unread` part is not complete.
+
+A `type` with a `form` other than `named` is built into the language and has no
+name to resolve: `[]int` is a `list` of `int`.
 
 Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `compare`, `in`, `not_in`,
@@ -379,6 +387,7 @@ entry for every named node kind the grammar can produce:
 ```yaml
 grammar: java
 reserved: []
+keywords: [new, synchronized]
 groups: {}
 kinds:
   method_invocation:
@@ -454,7 +463,13 @@ condition cannot name a function, a framework or a user's identifier.
 ### Checks on a mapping
 
 `groups` names lists of kinds that selectors use often, such as every kind that
-can stand where a statement can. A group can list another group.
+can stand where a statement can. A group can list another group, and lists each
+kind once.
+
+`like: js` takes the entries, groups and lists of the mapping `js`, and the file
+restates the entries that differ. The result is checked against the file's own
+grammar. An entry taken from the other file is dropped if this grammar lacks its
+kind. A mapping that is itself `like` another cannot be named.
 
 The loader compares each file with the node kinds, fields and tokens compiled
 into the grammar. It fails for a kind without an entry, an entry, field or token
@@ -462,17 +477,19 @@ the grammar lacks, a part the common kind does not have, a required part with no
 selector, and `cases` without a last default. A grammar upgrade that adds a kind
 fails and names it.
 
-A token with no name can stand for a whole statement in some grammars. An
-unnamed token that is a word needs an entry too, unless the mapping of its
-parent reads it or it only introduces a kind that has an entry.
+A token with no name can stand for a whole statement in some grammars. An unnamed
+token that is a word therefore needs an entry too, unless a selector, condition or
+value table names it. `keywords` lists the words that only introduce a construct.
+A word in none of these places fails.
 
 Conversion never fails. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
-once: a selector took it, a condition or `set` read it, the mapping lists it
+once: a selector took it, a `set` read it, the mapping lists it
 under `ignores` with a reason, or it is trivia or a token with no meaning of its
-own. A parse error among the children becomes a `loss` in the place it was found. A
-child that is none of these goes to `inside` of an `opaque` node with the reason
-`unread <kind>`, placed where the child was.
+own. A condition does not
+count as reading. A parse error among the children becomes a `loss` in the place
+it was found, or in `unread`. A child that is none of these goes to `inside` of an
+`opaque` node in `unread`, with the reason `unread <kind>`.
 
 ## Opaque and loss
 
