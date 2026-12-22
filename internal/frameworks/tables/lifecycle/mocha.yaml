@@ -7,13 +7,13 @@ bind:
 - import: mocha
 names:
   it: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: mocha-test}
-  specify: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: mocha-test}
+  specify: it
   xit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: mocha-test}
-  xspecify: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: mocha-test}
+  xspecify: xit
   describe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: mocha-suite}
-  context: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: mocha-suite}
+  context: describe
   xdescribe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip], yields: mocha-suite}
-  xcontext: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip], yields: mocha-suite}
+  xcontext: xdescribe
   before: {registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, options: [{at: {argument: 1}, then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}
   beforeEach: {registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, options: [{at: {argument: 1}, then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}
   afterEach: {registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, options: [{at: {argument: 1}, then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}

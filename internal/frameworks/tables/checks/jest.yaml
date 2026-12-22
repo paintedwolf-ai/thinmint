@@ -1,0 +1,11 @@
+framework: jest
+surfaces: [js, ts, tsx]
+bind:
+- import: "@jest/globals"
+- import: "bun:test"
+throws: expect.JestAssertionError
+failure: throw
+names:
+  expect: {effect: step, subject: {argument: 0}, yields: jest}
+  expect.assertions: {effect: check, constrains: count, operands: [{count: 0}]}
+  expect.hasAssertions: {effect: check, constrains: some}

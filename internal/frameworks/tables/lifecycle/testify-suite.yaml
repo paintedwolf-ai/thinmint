@@ -9,6 +9,6 @@ names:
   SetupSuite: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
   TearDownSuite: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
   SetupTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
-  BeforeTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  BeforeTest: SetupTest
   AfterTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
-  TearDownTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  TearDownTest: AfterTest

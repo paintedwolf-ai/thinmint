@@ -1,0 +1,8 @@
+framework: playwright
+surfaces: [js, ts, tsx]
+bind:
+- import: "@playwright/test"
+failure: throw
+names:
+  expect: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: playwright}
+  expect.soft: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: playwright-soft}

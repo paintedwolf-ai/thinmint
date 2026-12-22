@@ -6,10 +6,6 @@ bind:
 - ambient: true
 names:
   it: {yields: web-test}
-  specify: {yields: web-test}
   xit: {yields: web-test}
-  xspecify: {yields: web-test}
   describe: {yields: web-suite}
-  context: {yields: web-suite}
   xdescribe: {yields: web-suite}
-  xcontext: {yields: web-suite}
