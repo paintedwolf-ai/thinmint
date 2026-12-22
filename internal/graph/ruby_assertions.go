@@ -51,7 +51,7 @@ func (b *builder) rubyLowerCall(u *unit, n *node, add func(event)) bool {
 			add(event{op: "throw", at: b.span(n)})
 			return true
 		case "fail":
-			add(event{op: "fail", at: b.span(n)})
+			add(event{op: "fail", at: b.span(n), throws: true})
 			return true
 		}
 	}
@@ -475,7 +475,7 @@ func (b *builder) rubyLowerMinitestCall(u *unit, n *node, entry fw.Entry, args [
 		add(event{op: "skip", at: b.span(n)})
 		return true
 	case fw.Failure:
-		add(event{op: "fail", at: b.span(n)})
+		add(failureEvent(b.span(n), entry))
 		return true
 	case fw.Check, fw.Interaction:
 		if entry.Kind == "throws" && blk != nil {

@@ -187,11 +187,7 @@ func (b *builder) swiftLowerCallExpr(u *unit, n *node, add func(event)) bool {
 		add(check)
 		return true
 	case fw.Failure:
-		if entry.Fatal {
-			add(event{op: "fail", at: b.span(n)})
-		} else {
-			add(event{op: "nonfatal", at: b.span(n)})
-		}
+		add(failureEvent(b.span(n), entry))
 		return true
 	case fw.Skip:
 		u.skipped = true
