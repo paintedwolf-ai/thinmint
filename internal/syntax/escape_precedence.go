@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // precedence is for a node that comes after its operand, such as a member, a
@@ -57,7 +55,7 @@ const (
 	chainRank  = 101
 )
 
-func (r ranks) of(n *ts.Node) int {
+func (r ranks) of(n *node) int {
 	switch {
 	case n == nil:
 		return noRank
@@ -80,7 +78,7 @@ func (r ranks) of(n *ts.Node) int {
 
 // operand is where the operand starts of a node that follows n and has a rank,
 // if n is more than that operand.
-func (r ranks) operand(n *ts.Node, rank int) (start int, found bool) {
+func (r ranks) operand(n *node, rank int) (start int, found bool) {
 	for r.of(n) >= rank || r.of(n) == chainRank {
 		if r.of(n) == prefixRank {
 			return 0, false

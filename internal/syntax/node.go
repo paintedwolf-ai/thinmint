@@ -1,0 +1,146 @@
+package syntax
+
+import (
+	"errors"
+
+	ts "github.com/tree-sitter/go-tree-sitter"
+)
+
+// node is a grammar node. Every question to the parser is a call into C, some
+// of which walk all children, so a parsed file is copied once and then read
+// without the parser.
+type node struct {
+	symbol               *symbol
+	parent               *node
+	kids                 []kid
+	start, end           uint32
+	line, column         uint32 // from 0
+	place, count         int32  // where it is among the children of parent, and how many it has
+	depth                int32
+	extra, err, missing  bool
+	read, passed, listed bool  // see converter
+	claimed              *node // the sibling that takes this node
+}
+
+// kid is a child with the name of its field.
+type kid struct {
+	node  *node
+	field string
+}
+
+// symbol is what the grammar says of all nodes of one kind.
+type symbol struct {
+	kind  string
+	name  string // as mappings write it, with quotes for a token
+	named bool
+}
+
+const errorKind = "ERROR"
+
+func newSymbol(kind string, named bool) symbol {
+	if named {
+		return symbol{kind, kind, true}
+	}
+	return symbol{kind, "'" + kind + "'", false}
+}
+
+func (n *node) Kind() string           { return n.symbol.kind }
+func (n *node) IsNamed() bool          { return n.symbol.named }
+func (n *node) IsExtra() bool          { return n.extra }
+func (n *node) IsError() bool          { return n.symbol.kind == errorKind }
+func (n *node) IsMissing() bool        { return n.missing }
+func (n *node) HasError() bool         { return n.err }
+func (n *node) Parent() *node          { return n.parent }
+func (n *node) StartByte() uint        { return uint(n.start) }
+func (n *node) EndByte() uint          { return uint(n.end) }
+func (n *node) ByteRange() (_, _ uint) { return uint(n.start), uint(n.end) }
+func (n *node) ChildCount() uint       { return uint(len(n.kids)) }
+
+func (n *node) Child(i uint) *node {
+	if i >= uint(len(n.kids)) {
+		return nil
+	}
+	return n.kids[i].node
+}
+
+func (n *node) NamedChild(i uint) *node {
+	for _, k := range n.kids {
+		if !k.node.IsNamed() {
+			continue
+		}
+		if i == 0 {
+			return k.node
+		}
+		i--
+	}
+	return nil
+}
+
+func (n *node) ChildByFieldName(field string) *node {
+	for _, k := range n.kids {
+		if k.field == field {
+			return k.node
+		}
+	}
+	return nil
+}
+
+func (n *node) span() Span {
+	return Span{int(n.line) + 1, int(n.column) + 1, int(n.start), int(n.end)}
+}
+
+// copyTree returns the nodes of a parsed file in source order, the root first.
+// It loops, because source can nest deeper than a stack allows.
+func (g *grammar) copyTree(t *ts.Tree, source []byte) ([]node, error) {
+	root := t.RootNode()
+	broken := root.HasError() // most files need no such question for each node
+	nodes := make([]node, 0, root.DescendantCount())
+	fields := make([]uint16, 0, cap(nodes))
+	cursor := root.Walk()
+	defer cursor.Close()
+	var line, lineStart, at uint32
+	var parent *node
+	for up := false; ; {
+		if !up {
+			if len(nodes) == cap(nodes) { // the nodes point at each other and cannot move
+				return nil, errors.New("the parser gave more nodes than it counted")
+			}
+			n := cursor.Node()
+			start, end := n.ByteRange()
+			for ; at < uint32(start); at++ {
+				if source[at] == '\n' {
+					line, lineStart = line+1, at+1
+				}
+			}
+			nodes, fields = append(nodes, node{
+				symbol: &g.symbols[min(int(n.KindId()), len(g.symbols)-1)], parent: parent,
+				start: uint32(start), end: uint32(end), line: line, column: uint32(start) - lineStart,
+				extra: n.IsExtra(), err: broken && n.HasError(), missing: broken && n.IsMissing(),
+			}), append(fields, cursor.FieldId())
+			made := &nodes[len(nodes)-1]
+			if parent != nil {
+				made.place, made.depth = parent.count, parent.depth+1
+				parent.count++
+			}
+			if cursor.GotoFirstChild() {
+				parent = made
+				continue
+			}
+		}
+		if up = !cursor.GotoNextSibling(); up {
+			if !cursor.GotoParent() {
+				break
+			}
+			parent = parent.parent
+		}
+	}
+	all := make([]kid, len(nodes)) // the children of all nodes, one after another
+	for i := range nodes {
+		n := &nodes[i]
+		n.kids, all = all[:0:n.count], all[n.count:]
+		if n.parent != nil {
+			n.parent.kids = append(n.parent.kids, kid{n, g.fieldNames[fields[i]]})
+		}
+	}
+	return nodes, nil
+}

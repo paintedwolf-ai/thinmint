@@ -27,13 +27,8 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	if len(src) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
-	c := &converter{mapping: m, source: src, parser: ts.NewParser(), read: map[uintptr]bool{}, passed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, listed: map[uintptr]bool{}}
-	defer func() {
-		for _, t := range c.trees {
-			t.Close()
-		}
-		c.parser.Close()
-	}()
+	c := &converter{mapping: m, source: src, parser: ts.NewParser()}
+	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
 	}
@@ -45,23 +40,37 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	if len(out) != 1 || out[0].Kind != Module {
 		out = []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: out}}}
 	}
+	trim(out[0], 1)
 	join(out[0])
 	settle(out[0])
 	t, err := Build(path, s, string(src), out[0])
 	if err != nil {
 		return nil, err
 	}
-	t.comments = c.comments(root.node, nil)
+	t.comments = c.comments(root.node)
 	return t, nil
 }
 
-// comments returns the trivia that can stand anywhere, in source order.
-func (c *converter) comments(n *ts.Node, out []Span) []Span {
-	if r := c.kinds[kindName(n)]; n.IsExtra() && r != nil && r.Transparent == "none" {
-		return append(out, spanOf(item{node: n}))
-	}
-	for i := range n.ChildCount() {
-		out = c.comments(n.Child(i), out)
+// comments returns the trivia that can stand anywhere, in source order. It loops,
+// because the grammar's tree can be deeper than a stack allows.
+func (c *converter) comments(root *node) []Span {
+	var out []Span
+	for n := root; n != nil; {
+		r := c.kinds[kindName(n)]
+		comment := n.IsExtra() && r != nil && r.Transparent == "none"
+		if comment {
+			out = append(out, n.span())
+		}
+		if !comment && len(n.kids) > 0 {
+			n = n.kids[0].node
+			continue
+		}
+		for n != nil && (n.parent == nil || int(n.place)+1 == len(n.parent.kids)) {
+			n = n.parent
+		}
+		if n != nil {
+			n = n.parent.kids[n.place+1].node
+		}
 	}
 	return out
 }

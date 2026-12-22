@@ -6,19 +6,17 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
-func children(n *ts.Node) []*ts.Node {
-	var out []*ts.Node
+func children(n *node) []*node {
+	var out []*node
 	for i := range n.ChildCount() {
 		out = append(out, n.Child(i))
 	}
 	return out
 }
 
-func textOf(n *ts.Node, source []byte) string {
+func textOf(n *node, source []byte) string {
 	start, end := n.ByteRange()
 	return string(source[start:end])
 }

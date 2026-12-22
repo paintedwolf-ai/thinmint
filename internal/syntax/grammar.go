@@ -25,6 +25,9 @@ type grammar struct {
 	kinds    map[string]bool // named nodes
 	tokens   map[string]bool // unnamed nodes
 	fields   map[string]bool
+
+	symbols    []symbol // by the parser's number, and the last is an error
+	fieldNames []string // by the parser's number, and 0 is no field
 }
 
 // grammars lists the grammars that a mapping can name.
@@ -47,9 +50,11 @@ var grammars = map[string]func() *grammar{
 func grammarOf(open func() unsafe.Pointer) func() *grammar {
 	return sync.OnceValue(func() *grammar {
 		l := ts.NewLanguage(open())
-		g := &grammar{language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}}
+		g := &grammar{language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}, symbols: []symbol{{}}, fieldNames: []string{""}}
 		for id := uint16(1); uint32(id) < l.NodeKindCount(); id++ { // 0 ends the file
-			switch name := l.NodeKindForId(id); {
+			name := l.NodeKindForId(id)
+			g.symbols = append(g.symbols, newSymbol(name, l.NodeKindIsNamed(id)))
+			switch {
 			case !l.NodeKindIsVisible(id) || l.NodeKindIsSupertype(id):
 			case l.NodeKindIsNamed(id):
 				g.kinds[name] = true
@@ -59,7 +64,9 @@ func grammarOf(open func() unsafe.Pointer) func() *grammar {
 		}
 		for id := uint16(1); uint32(id) <= l.FieldCount(); id++ {
 			g.fields[l.FieldNameForId(id)] = true
+			g.fieldNames = append(g.fieldNames, l.FieldNameForId(id))
 		}
+		g.symbols = append(g.symbols, newSymbol(errorKind, true))
 		return g
 	})
 }
