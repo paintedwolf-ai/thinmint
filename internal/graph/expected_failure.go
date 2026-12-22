@@ -223,6 +223,16 @@ func (p pythonExpectedFailure) pythonExpectedFailureTypes(mgr *node) []string {
 	return types
 }
 
+// pythonExpectedFailureContract resolves both the root-failure status and any
+// positively resolved narrow exception types for a Python expected-failure manager.
+func (p pythonExpectedFailure) pythonExpectedFailureContract(mgr *node) (rootFailureStatus, []string) {
+	status := p.pythonExpectedFailureStatus(mgr)
+	if status == rootFailureFalse {
+		return status, p.pythonExpectedFailureTypes(mgr)
+	}
+	return status, nil
+}
+
 // webExpectedFailure classifies JS/TS toThrow matcher arguments using lexical bindings.
 type webExpectedFailure struct {
 	s source

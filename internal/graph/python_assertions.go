@@ -469,16 +469,10 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return append(asBindings, sub(bodyNode)...)
 	}
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
-	status := rootFailureFalse
-	var aliasName string
-	var expectedTypes []string
+	status, aliasName, expectedTypes := rootFailureFalse, "", []string(nil)
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			pef := pythonExpectedFailure{b}
-			status = pef.pythonExpectedFailureStatus(info.mgr)
-			if status == rootFailureFalse {
-				expectedTypes = pef.pythonExpectedFailureTypes(info.mgr)
-			}
+			status, expectedTypes = (pythonExpectedFailure{b}).pythonExpectedFailureContract(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}

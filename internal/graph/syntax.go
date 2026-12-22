@@ -38,6 +38,12 @@ type unitTestingHandle struct {
 	variadic          bool
 }
 
+type unitFailureInfo struct {
+	failureExits       []Span
+	failureTypes       []string
+	failureExitsClosed bool
+}
+
 type unit struct {
 	fingerprint      [32]byte
 	trailingMessages bool
@@ -61,13 +67,11 @@ type unit struct {
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.
-	head               int
-	reads              []string
-	rows               [][]term
-	failureExits       []Span
-	failureTypes       []string
-	failureExitsClosed bool
-	paramUses          []paramUse
+	head  int
+	reads []string
+	rows  [][]term
+	unitFailureInfo
+	paramUses []paramUse
 }
 
 func isNonZeroNumber(raw string) bool {
