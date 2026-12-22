@@ -27,6 +27,7 @@ type Step struct {
 	Negated  bool // the kind has no opposite, so the check rejects what it accepts
 	Subject  Subject
 	Operands []Operand
+	Replaces Replaced // for a double
 	Joined   Join
 	Assumed  []resolve.Assumption
 }
@@ -40,11 +41,16 @@ type Subject struct {
 	Use     string
 }
 
+// Replaced is the binding that a double replaces: the one that a path names, or
+// a member of an object.
+type Replaced struct{ Path, Object, Member syntax.Node }
+
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
 	Role    frameworks.Role
 	Row     frameworks.Operand
 	Node    syntax.Node         // not Valid when Value states it
+	Label   string              // of the argument, for one that the row does not name
 	Value   frameworks.Constant // what the name itself states, as the true in toBeTrue
 	Matcher *Expression         // when the operand is a matcher
 	Item    bool                // it is one item of a list that the arguments make up
@@ -61,16 +67,18 @@ const (
 // Returned is what an expression evaluates to, and which step gives it.
 type Returned struct {
 	Is    string // the values of the field returns of a row
-	Step  int
-	Chain Chain // what a later link on the value continues
+	Step  int    // or -1 if it is a member of what the caller holds
+	Chain Chain  // what a later link on the value continues
 }
 
 // Chain is how far a chain has been read. A caller keeps it with the value and
 // gives it back unchanged. The zero value is no chain.
 type Chain struct {
 	Settles string // what the subject has been settled to, if anything
+	Path    string // the members from the value that the chain began with, if they have no meaning of their own
 
 	name, words string // the words are apart by spaces
+	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
 	joined      Join
 }

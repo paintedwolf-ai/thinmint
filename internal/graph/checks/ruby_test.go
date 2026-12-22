@@ -10,7 +10,7 @@ import (
 )
 
 // ambient resolves a bare name as one that a runner supplies.
-type ambient struct{ written }
+type ambient struct{ fake }
 
 func (ambient) Identity(n syntax.Node) resolve.Identity {
 	if n.Kind() == syntax.Call {
@@ -26,6 +26,14 @@ func bare(name string, arguments ...draft) draft { return st.Call(st.Name(name),
 
 func binary(op string, left, right draft) draft {
 	return st.N(syntax.OperatorNode, st.A(syntax.AttrOps, op), st.P(syntax.PartOperands, left, right))
+}
+
+func collection(items ...draft) draft {
+	entries := make([]draft, len(items))
+	for i, item := range items {
+		entries[i] = st.N(syntax.Entry, st.P(syntax.PartValue, item))
+	}
+	return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
 }
 
 func withBlock(call draft) draft {
@@ -56,6 +64,11 @@ func TestRubyRows(t *testing.T) {
 		"excludes one":              {not(bare("include", num("3"))), "excludes(x item:3)"},
 		"several items":             {not(bare("include", num("3"), num("4"))), "excludes(x item:3 item:4)"},
 		"all of several":            {to(bare("include", num("3"), num("4"))), "contains(x item:3 item:4)"},
+		"two matchers joined":       {to(bare("include", then(bare("start_with", text("a")), "and", bare("end_with", text("b"))))), "contains(x)?"},
+		"matcher in a list":         {to(bare("include", collection(num("3"), bare("be_nil")))), "contains(x)?"},
+		"list of values":            {to(bare("include", collection(num("3"), num("4")))), "contains(x item:collection)"},
+		"value with a link":         {to(bare("include", then(text("a"), "upcase"))), "contains(x item:call) assumed"},
+		"name of nothing known":     {to(bare("include", st.Name("a"))), "contains(x item:a) assumed"},
 		"stricter than eq":          {to(bare("eql", num("3"))), "equal same_type(x expected:3)"},
 		"pattern":                   {to(bare("match", st.Lit("pattern", "a+"))), "pattern(x expected:a+)"},
 		"text as a pattern":         {to(bare("match", text("a+"))), "(x matcher:{?})"},

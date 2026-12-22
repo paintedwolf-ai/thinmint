@@ -6,6 +6,7 @@ bind:
 - base: ActiveSupport::TestCase
 failure: throw
 throws: "::Minitest::Assertion"
+derives: {"::Minitest::Assertion": "::Exception", "::Minitest::Skip": "::Minitest::Assertion"}
 names:
   assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
   assert_nil: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}]}
