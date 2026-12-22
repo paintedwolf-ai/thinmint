@@ -35,7 +35,7 @@ names:
   wont_be: {effect: check, kind: condition, rest: true, fatal: true}
   must_respond_to: {effect: check, kind: condition, rest: true, fatal: true}
   wont_respond_to: {effect: check, kind: condition, rest: true, fatal: true}
-  must_be_within_delta: {effect: check, kind: equal, operands: {actual: 0, expected: 1, tolerance: 2, message: 3}, fatal: true}
-  must_be_within_epsilon: {effect: check, kind: equal, operands: {actual: 0, expected: 1, tolerance: 2, message: 3}, fatal: true}
+  must_be_within_delta: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2, message: 3}, fatal: true}
+  must_be_within_epsilon: {effect: check, kind: condition, rest: true, fatal: true}
   must_output: {effect: check, kind: condition, rest: true, fatal: true}
   must_be_silent: {effect: check, kind: condition, rest: true, fatal: true}
