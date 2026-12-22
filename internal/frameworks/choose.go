@@ -251,13 +251,19 @@ func replace(n, over *docload.Node) *docload.Node {
 	return out
 }
 
-// decodeRows reads the rows of a table by name. A list holds alternatives.
+// decodeRows reads the rows of a table by name. A list holds alternatives, and a
+// text is the name of the row that this one repeats.
 func decodeRows[R any, P rowType[R]](n *docload.Node) (map[string][]*R, error) {
 	if !n.IsObject() {
 		return nil, n.Errorf("expected rows by name")
 	}
 	out := map[string][]*R{}
+	same := map[string]string{}
 	for _, name := range n.Keys() {
+		if other, ok := n.Object[name].Text(); ok {
+			same[name] = other
+			continue
+		}
 		alternatives := []*docload.Node{n.Object[name]}
 		if n.Object[name].IsList() {
 			alternatives = n.Object[name].List
@@ -272,6 +278,12 @@ func decodeRows[R any, P rowType[R]](n *docload.Node) (map[string][]*R, error) {
 			}
 			out[name] = append(out[name], r)
 		}
+	}
+	for name, other := range same {
+		if _, ok := same[other]; ok || n.Object[other] == nil {
+			return nil, n.Object[name].Errorf("%q is not a row of this table", other)
+		}
+		out[name] = out[other]
 	}
 	return out, nil
 }

@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"go/types"
 	"path"
 	"slices"
 	"strings"
@@ -15,8 +16,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
-// joinFields connect one table to another. Only tables give them meaning.
-var joinFields = []string{"role", "chain", "matcher", "yields"}
+// joinFields connect one table to another by a name that the author of a table
+// invents. Only tables give it meaning. The role of an operand is one of a closed
+// set, which code may ask for by its constants.
+var joinFields = []string{"role", "chain", "group", "matcher", "yields"}
 
 // Family is the front-end invariant table.
 var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invariant{
@@ -35,7 +38,7 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 	},
 	{
 		Name:  "table-links-are-not-interpreted",
-		Claim: "Go code names no role that joins framework tables, so a new framework needs rows and no code.",
+		Claim: "Go code compares with no name that joins framework tables, and with an operand role only by its constant, so a new framework needs rows and no code.",
 		Exempt: []invariants.Exemption{
 			{Key: "internal/graph", Reason: "LC07: Lowering chooses behavior by the role that joins two tables."},
 		},
@@ -57,10 +60,10 @@ func constString(p *snib.TypedPackage, expr ast.Expr) (string, bool) {
 
 // comparisons visits each constant string that a file compares with another
 // expression, in a condition or a switch.
-func comparisons(p *snib.TypedPackage, file *ast.File, visit func(pos token.Pos, value string, other ast.Expr)) {
+func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.Expr, value string, other ast.Expr)) {
 	pair := func(a, b ast.Expr) {
 		if value, ok := constString(p, a); ok {
-			visit(a.Pos(), value, b)
+			visit(a, value, b)
 		}
 	}
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -98,14 +101,33 @@ func checkSurfaceBranches(r *invariants.Run) {
 	for _, p := range r.TypedPackages("internal") {
 		for i, f := range p.Files {
 			files++
-			comparisons(p, p.Syntax()[i], func(pos token.Pos, value string, _ ast.Expr) {
+			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, _ ast.Expr) {
 				if surfaces[value] {
-					r.ReportAt(pos, path.Dir(f.Rel), "code compares a value with the surface name %q", value)
+					r.ReportAt(constant.Pos(), path.Dir(f.Rel), "code compares a value with the surface name %q", value)
 				}
 			})
 		}
 	}
 	r.Expect(files, "production files")
+}
+
+// isRole reports whether an expression names a declared constant of type Role.
+func isRole(p *snib.TypedPackage, expr ast.Expr) bool {
+	var id *ast.Ident
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		id = x
+	case *ast.SelectorExpr:
+		id = x.Sel
+	default:
+		return false
+	}
+	c, ok := p.Info.Uses[id].(*types.Const)
+	if !ok {
+		return false
+	}
+	named, ok := c.Type().(*types.Named)
+	return ok && named.Obj().Name() == "Role" && strings.HasSuffix(named.Obj().Pkg().Path(), "internal/frameworks")
 }
 
 func checkJoinNames(r *invariants.Run) {
@@ -132,9 +154,9 @@ func checkJoinNames(r *invariants.Run) {
 					r.ReportAt(pos, path.Dir(f.Rel), "code interprets the table role %q", value)
 				}
 			}
-			comparisons(p, p.Syntax()[i], func(pos token.Pos, value string, other ast.Expr) {
-				if joins(other) {
-					report(pos, value)
+			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, other ast.Expr) {
+				if joins(other) && !isRole(p, constant) {
+					report(constant.Pos(), value)
 				}
 			})
 			ast.Inspect(p.Syntax()[i], func(n ast.Node) bool {

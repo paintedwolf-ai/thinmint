@@ -956,7 +956,10 @@ names:
 
 `chain` and `matcher` take a name that only joins tables: a row with
 `yields: assertj` produces what a table bound with `chain: assertj` continues.
-Code never interprets that name. A link named `()` is a call of the value itself.
+Code never interprets that name. `from` beside `ambient` names the runners, by the
+`framework` of their lifecycle tables, that supply the names: Ruby's `expect` is
+RSpec's in an RSpec test and Minitest's in a Minitest spec. If the runner is not
+known, or several fit, the rows apply together. A link named `()` is a call of the value itself.
 `equality: true` beside `matcher` says that the group takes part in the equality of
 the language, as `unittest.mock.ANY` does in `==`. A matcher of such a group decides
 the comparison it stands in, also inside a collection. For an identity check it is an
@@ -967,13 +970,17 @@ nothing else declares the name.
 A row belongs to one identity. The same method name on `Assert` and on
 `StringAssert` has two rows. A table may take the rows of another with `like`
 and restate the ones that differ, which is how the snapshot rows of Jest and
-Vitest differ only in `failure`. If a name could belong to more than one table,
+Vitest differ only in `failure`. `failure` and `throws` in the header hold for the
+rows of checks that do not say, so a table can be `like` another with nothing but its
+header changed. A row that is only a text, as in `Equalf: Equal`, is another name of
+that row, arguments included. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
-Each has `takes`: a `count` of arguments, `types` by position, or both. `any` is a
-type that every argument has. If only one alternative is left and it only may fit,
+Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
+`text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
+members, and `any`. A list or a map is none of the others. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks.
 
 `options` says what an argument changes:
@@ -1032,8 +1039,11 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `snapshot` | none | equals a value stored outside the test |
 
 `compares` says how elements or values are matched. It is a set of `loose`,
-`close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`
-and `normalized`. Without it the match is exact, by `value.eq`. Two checks accept
+`close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
+`normalized`, `deep`, `ignores_absent` and `same_type`. Without it the match is exact,
+by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
+with objects. With `ignores_absent`, a key that holds the absent value of the language
+counts as missing. With `same_type`, both values must have the same type. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
 the model proves that one implies the other. A length check is `equal` with
 `view: size`.
@@ -1041,7 +1051,7 @@ the model proves that one implies the other. A length check is `equal` with
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters.
+difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 
 ### Subject
 
@@ -1088,11 +1098,13 @@ not leave it.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
-`predicate`, `arguments` and `call`. The sources are:
+`predicate`, `arguments`, `call`, `handle`, `key`, `count` and `position`. The sources
+are:
 
 | Source | Example |
 |---|---|
 | argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
+| `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `type_argument: n` | `Assert.Throws<E>(...)` |
 | `link: name` | the 10 in `be_within(1).of(10)` |
@@ -1100,10 +1112,20 @@ Each operand has a role and a source. The roles are `expected`, `tolerance`,
 | `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
-  `integer`, `real` or `callable`. Two operands may share a position if their
+  one of the types that `takes` knows. Two operands may share a position if their
   types differ. If the argument's type is not established and the choice changes
   the meaning, the check is unknown.
 - An operand can have a list of places, and the first one present is used.
+- A `member` is absent if its argument is, or if that is a constant or an object
+  written there without it. A spread or a computed key hides it, and of any other
+  argument nothing is known. The members that no operand or option claims make the
+  check unknown, as arguments do.
+- A `handle` is the argument through which the check fails the test. If it holds no
+  testing handle, the check does not fail this test. If that is not known, neither is
+  the effect.
+- A `key` is compared for its presence, beside an `expected` value for what it holds.
+  With `path: true` it is a text that names a key inside a key.
+- `count` and `position` say how many calls, or which one, an `interaction` accepts.
 - `group` on a `matcher` names the group of matchers that it can be.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
@@ -1158,7 +1180,7 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), or `holder` |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, or `passed`: whether the check held |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1170,7 +1192,8 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
-tolerance.
+tolerance. `negated: each` on a `contains` row says that its negation finds none of
+several values, and not only that one is missing.
 
 **A link without a row makes the check unknown from that link on.** Checks
 before it hold. If nothing before it was a check, the whole expression is one
