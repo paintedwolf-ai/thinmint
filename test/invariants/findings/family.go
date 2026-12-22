@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -92,6 +94,27 @@ func FindingRuleMultiset(rep engine.Report, testName string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// CheckWitnessCandidateNotNullAndNot decodes a witness candidate as a typed
+// JSON value, rejecting malformed evidence, null/None values that violate
+// presence constraints, and values equal to forbidden (regardless of whitespace).
+func CheckWitnessCandidateNotNullAndNot(raw string, forbidden any) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("empty witness candidate")
+	}
+	var decoded any
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
+		return fmt.Errorf("malformed non-JSON candidate %q: %w", trimmed, err)
+	}
+	if decoded == nil {
+		return fmt.Errorf("candidate %q is null/None", trimmed)
+	}
+	if reflect.DeepEqual(decoded, forbidden) {
+		return fmt.Errorf("candidate %q equals forbidden true value %v", trimmed, forbidden)
+	}
+	return nil
 }
 
 // CheckNonEmptyFindingIDs fails closed if any finding in rep has an empty ID.
@@ -558,6 +581,61 @@ var Family = invariants.Family{
 				localRules := FindingRuleMultiset(rep, "test_unresolved_preserves_local_tautology")
 				if localRule != "" && !slices.Contains(localRules, "test_unresolved_preserves_local_tautology|"+localRule) {
 					r.Report("independently provable local finding %s was suppressed on unresolved declaration (got %v)", localRule, localRules)
+				}
+			},
+		},
+		{
+			Name: "witness-replay-validates-admitting-candidates",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/engine", "Scan"),
+			},
+			Check: func(r *invariants.Run) {
+				scan := binaryScanner(r, invariants.Binary(r.Corpus))
+				posDir := initGitFixture(r, map[string]string{
+					"prod.py":   sampleProdPy,
+					"test_w.py": "from prod import compute_list\n\ndef test_presence_only():\n    x = compute_list(1)\n    assert x is not None\n",
+				})
+				posRep := scan(posDir)
+				if posRep.Run.Tests != 1 || posRep.Run.Unresolved != 0 || posRep.Run.Checks != 1 {
+					r.Report("presence-only fixture expected tests=1 unresolved=0 checks=1, got tests=%d unresolved=%d checks=%d",
+						posRep.Run.Tests, posRep.Run.Unresolved, posRep.Run.Checks)
+				}
+				var validatedRules []string
+				for _, g := range posRep.Groups {
+					if g.Test != "test_presence_only" {
+						continue
+					}
+					for _, f := range g.Findings {
+						if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.Validated {
+							if err := CheckWitnessCandidateNotNullAndNot(f.Witness.ValidatedValue, []any{float64(1), float64(2)}); err != nil {
+								r.Report("validated witness %s invalid: %v", f.Rule.ID, err)
+								continue
+							}
+							validatedRules = append(validatedRules, f.Rule.ID)
+						}
+					}
+				}
+				if len(validatedRules) == 0 {
+					r.Report("presence-only test produced no admits finding with a validated counterexample witness")
+				}
+
+				// Control: adding an exact equality check (`assert x == [1, 2]`) contradicts
+				// the validated candidate during witness replay. Verify the strengthened test
+				// is still discovered and resolved with both checks before asserting clearance.
+				ctrlDir := initGitFixture(r, map[string]string{
+					"prod.py":   sampleProdPy,
+					"test_w.py": "from prod import compute_list\n\ndef test_presence_with_exact():\n    x = compute_list(1)\n    assert x is not None\n    assert x == [1, 2]\n",
+				})
+				ctrlRep := scan(ctrlDir)
+				if ctrlRep.Run.Tests != 1 || ctrlRep.Run.Unresolved != 0 || ctrlRep.Run.Checks != 2 {
+					r.Report("strengthened control expected tests=1 unresolved=0 checks=2, got tests=%d unresolved=%d checks=%d",
+						ctrlRep.Run.Tests, ctrlRep.Run.Unresolved, ctrlRep.Run.Checks)
+				}
+				ctrlRules := FindingRuleMultiset(ctrlRep, "test_presence_with_exact")
+				for _, rid := range validatedRules {
+					if slices.Contains(ctrlRules, "test_presence_with_exact|"+rid) {
+						r.Report("witness replay failed to reject %s when an exact check contradicts the candidate", rid)
+					}
 				}
 			},
 		},

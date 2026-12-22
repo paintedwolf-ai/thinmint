@@ -98,10 +98,12 @@ func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
 	return acks, nil
 }
 
-// ApplyAcknowledgements suppresses findings whose stable ID appears in acks,
-// recording matched entries, stale entries, and (when baseAcks is non-nil)
-// entries newly added relative to the base revision.
-func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string) {
+// ApplyAcknowledgements suppresses findings whose stable ID appears in acks.
+// Stale acknowledgements are reported only when completeCoverage is true (full
+// relevant scan without partial scope or unresolved coverage); added
+// acknowledgements are reported only when baseAcks is non-nil (valid base
+// comparison).
+func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string, completeCoverage bool) {
 	if r == nil || len(acks) == 0 {
 		return
 	}
@@ -133,6 +135,10 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 		}
 		if len(remaining) > 0 {
 			g.Findings = remaining
+			g.Severity = ""
+			for i := range remaining {
+				g.Severity = higher(g.Severity, remaining[i].Rule.Severity)
+			}
 			kept = append(kept, g)
 		}
 	}
@@ -140,7 +146,7 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 	r.Run.Acknowledged = len(r.Acknowledged)
 
 	for id, reason := range acks {
-		if !matched[id] {
+		if completeCoverage && !matched[id] {
 			r.StaleAcknowledgements = append(r.StaleAcknowledgements, Acknowledgement{ID: id, Reason: reason})
 		}
 		if baseAcks != nil {

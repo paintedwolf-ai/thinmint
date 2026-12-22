@@ -17,6 +17,9 @@ type WhyNotBinding struct {
 	Label           string         `json:"label"`
 	Span            graph.Span     `json:"span"`
 	Truth           query.Truth    `json:"truth"`
+	Emitted         bool           `json:"emitted,omitempty"`
+	FindingID       string         `json:"finding_id,omitempty"`
+	WithheldReason  string         `json:"withheld_reason,omitempty"`
 	Decisive        *query.Step    `json:"decisive,omitempty"`
 	Blocking        []UnknownEntry `json:"blocking,omitempty"`
 	Steps           []query.Step   `json:"steps,omitempty"`
@@ -132,9 +135,11 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
 
+	var matchedRule query.Rule
 	var ruleScope string
 	for _, r := range p.Rules {
 		if r.ID == ruleID {
+			matchedRule = r
 			ruleScope = r.Scope
 			break
 		}
@@ -181,10 +186,57 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 
 	a := newArena()
 	a.domains = fileDomains(tests)
+	a.fileTests = tests
 	a.tracked = snap.tracked
 	root := a.wrap(match)
 
-	appendTrace := func(tr query.TraceResult) {
+	finalGroup := &Group{
+		ID:          groupIDForTest(tests, match),
+		Test:        match.Name,
+		Language:    match.Lang,
+		Declaration: match.Span,
+		Incomplete:  match.Incomplete(),
+	}
+	finalRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+
+	var traces []query.TraceResult
+	switch ruleScope {
+	case "test":
+		evalRes, err := p.EvalRule(ruleID, "test", fields{"test": root}, a.fact)
+		if err != nil {
+			return nil, err
+		}
+		finalRep.collect(finalGroup, a, evalRes)
+		tr, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
+		if err != nil {
+			return nil, err
+		}
+		traces = append(traces, tr)
+	case "assertion":
+		for _, c := range match.Checks {
+			check := a.wrap(c)
+			roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
+			evalRes, err := p.EvalRule(ruleID, "assertion", roots, a.fact)
+			if err != nil {
+				return nil, err
+			}
+			finalRep.collect(finalGroup, a, evalRes)
+			tr, err := p.TraceRule(ruleID, "assertion", roots, a.fact)
+			if err != nil {
+				return nil, err
+			}
+			traces = append(traces, tr)
+		}
+	}
+
+	assignFindingOrdinals(finalGroup.Findings)
+	emittedByDedup := make(map[string]string, len(finalGroup.Findings))
+	for _, f := range finalGroup.Findings {
+		emittedByDedup[f.dedupKey] = f.ID
+	}
+	claimed := map[string]bool{}
+
+	for _, tr := range traces {
 		rep.Incomplete = rep.Incomplete || tr.Incomplete
 		rep.BindingsTruncated = rep.BindingsTruncated || tr.BindingsTruncated
 		rep.BudgetExhausted = rep.BudgetExhausted || tr.BudgetExhausted
@@ -193,7 +245,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				rep.BindingsTruncated = true
 				continue
 			}
-			rep.Bindings = append(rep.Bindings, WhyNotBinding{
+			b := WhyNotBinding{
 				SubjectID:       tb.Subject.ID,
 				Label:           clip(evidence(tb.Subject.Data)),
 				Span:            location(tb.Subject.Data),
@@ -203,26 +255,41 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				Steps:           tb.Steps,
 				ProofTruncated:  tb.ProofTruncated,
 				BudgetExhausted: tb.BudgetExhausted,
-			})
-		}
-	}
-
-	switch ruleScope {
-	case "test":
-		tr, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
-		if err != nil {
-			return nil, err
-		}
-		appendTrace(tr)
-	case "assertion":
-		for _, c := range match.Checks {
-			check := a.wrap(c)
-			roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-			tr, err := p.TraceRule(ruleID, "assertion", roots, a.fact)
-			if err != nil {
-				return nil, err
 			}
-			appendTrace(tr)
+			if tb.Truth == query.True {
+				probeGroup := &Group{
+					ID:          finalGroup.ID,
+					Test:        finalGroup.Test,
+					Language:    finalGroup.Language,
+					Declaration: finalGroup.Declaration,
+					Incomplete:  finalGroup.Incomplete,
+				}
+				probeRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				probeRep.collect(probeGroup, a, query.Result{
+					Matches: []query.Match{{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}},
+				})
+				if len(probeGroup.Findings) == 0 {
+					if probeRep.Run.Unknown > 0 {
+						b.WithheldReason = "witness replay unsupported or unproved for admits claim"
+					} else {
+						b.WithheldReason = "withheld during finding finalization"
+					}
+				} else {
+					dk := probeGroup.Findings[0].dedupKey
+					if id, ok := emittedByDedup[dk]; ok {
+						if !claimed[dk] {
+							claimed[dk] = true
+							b.Emitted = true
+							b.FindingID = id
+						} else {
+							b.WithheldReason = "deduplicated into an earlier matching finding on the same declaration"
+						}
+					} else {
+						b.WithheldReason = "omitted by rule evaluation match limit"
+					}
+				}
+			}
+			rep.Bindings = append(rep.Bindings, b)
 		}
 	}
 	return rep, nil
