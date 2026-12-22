@@ -45,26 +45,7 @@ func TestInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invariants.Shared failed: %v", err)
 	}
-	for _, family := range families {
-		t.Run(family.Name, func(t *testing.T) {
-			if len(family.Invariants) == 0 {
-				t.Fatal("family has no invariants")
-			}
-			seen := map[string]bool{}
-			for _, rule := range family.Invariants {
-				if seen[rule.Name] {
-					t.Errorf("invariant %s is declared twice", rule.Name)
-					continue
-				}
-				seen[rule.Name] = true
-				t.Run(rule.Name, func(t *testing.T) {
-					if res := invariants.Evaluate(corpus, rule); res.Failed() {
-						t.Error(res.String())
-					}
-				})
-			}
-		})
-	}
+	snibtest.Check(t, corpus, families...)
 }
 
 func TestCorpusPartsLoadAndMemoize(t *testing.T) {

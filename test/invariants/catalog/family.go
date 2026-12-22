@@ -147,7 +147,7 @@ var Family = invariants.Family{
 					lower := strings.ToLower(name)
 					for _, sub := range forbiddenHeuristicSubstrings {
 						if strings.Contains(lower, sub) {
-							r.ReportKey("fact:"+name, r.FuncDecl("internal/engine", "Registry").Pos(), "fact %q contains forbidden heuristic term %q", name, sub)
+							r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q contains forbidden heuristic term %q", name, sub)
 						}
 					}
 				}
@@ -164,18 +164,18 @@ var Family = invariants.Family{
 				for name := range reg.Facts {
 					meta, ok := reg.FactDocs[name]
 					if !ok {
-						r.ReportKey("fact:"+name, r.FuncDecl("internal/engine", "Registry").Pos(), "fact %q has no FactDocs entry", name)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q has no FactDocs entry", name)
 						continue
 					}
 					switch meta.Class {
 					case "primitive", "derivable", "replay":
 					default:
-						r.ReportKey("fact:"+name, r.FuncDecl("internal/engine", "Registry").Pos(), "fact %q has unclassified or invalid class %q", name, meta.Class)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q has unclassified or invalid class %q", name, meta.Class)
 					}
 				}
 				for name := range reg.FactDocs {
 					if _, ok := reg.Facts[name]; !ok {
-						r.ReportKey("fact:"+name, r.FuncDecl("internal/engine", "Registry").Pos(), "FactDocs entry %q is not registered in Facts", name)
+						r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "FactDocs entry %q is not registered in Facts", name)
 					}
 				}
 			},

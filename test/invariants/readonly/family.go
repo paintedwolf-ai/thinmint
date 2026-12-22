@@ -176,11 +176,11 @@ var Family = invariants.Family{
 							site := f.Site(call.Pos())
 							if id.Pkg != enginePkg {
 								if !r.Exempt(site + ":process") {
-									r.ReportKey(site+":process", call.Pos(), "process execution %s outside the Git door", id)
+									r.ReportAt(call.Pos(), site+":process", "process execution %s outside the Git door", id)
 									return
 								}
 								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
-									r.ReportKey(site, call.Pos(), "gitCommand must use os/exec.Command, not %s", id)
+									r.ReportAt(call.Pos(), site, "gitCommand must use os/exec.Command, not %s", id)
 									return
 								}
 								index := 0
@@ -189,7 +189,7 @@ var Family = invariants.Family{
 								}
 								arg := r.Argument(call, index)
 								if exe, status := r.StringValue(f, arg, snib.ReportUse("use a constant Git executable")); status == snib.StringConstant && exe != "git" {
-									r.ReportKey(site, arg.Pos(), "gitCommand must execute git, got %q", exe)
+									r.ReportAt(arg.Pos(), site, "gitCommand must execute git, got %q", exe)
 								}
 								return
 							}
@@ -197,7 +197,7 @@ var Family = invariants.Family{
 							// git forwards the subcommand checked at its callers.
 							if r.Exempt(site + ":forward") {
 								if id.Name != "gitCommand" || !forwardsParameters(pkg.Info, pkg.Syntax()[i], call) {
-									r.ReportKey(site, call.Pos(), "forward the checked verb and arguments directly to gitCommand")
+									r.ReportAt(call.Pos(), site, "forward the checked verb and arguments directly to gitCommand")
 								}
 								return
 							}
@@ -207,12 +207,12 @@ var Family = invariants.Family{
 								return
 							}
 							if !allowedReadOnlyGitSubcommands[subcmd] {
-								r.ReportKey(site+":"+subcmd, arg.Pos(), "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
+								r.ReportAt(arg.Pos(), site+":"+subcmd, "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
 							}
 							for _, arg := range call.Args[1:] {
 								flag, status := r.StringValue(f, arg, snib.AcceptUse("Git operands include paths and object IDs selected at runtime"))
 								if status == snib.StringConstant && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
-									r.ReportKey(site+":"+flag, arg.Pos(), "%s passes forbidden Git flag %q", id.Name, flag)
+									r.ReportAt(arg.Pos(), site+":"+flag, "%s passes forbidden Git flag %q", id.Name, flag)
 								}
 							}
 						}, targets...)
@@ -228,8 +228,8 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if p == "os/exec" && !r.Exempt(f.Rel+":os/exec") {
-							r.ReportAt(spec.Pos(), "build-tagged production file imports %s outside the Git door", p)
+						if p == "os/exec" {
+							r.ReportAt(spec.Pos(), f.Rel+":os/exec", "build-tagged production file imports %s outside the Git door", p)
 						}
 					}
 				}
@@ -245,8 +245,8 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
-							r.ReportAt(spec.Pos(), "imports network package %s", p)
+						if isNetworkPackage(p) {
+							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports network package %s", p)
 						}
 					}
 				}
@@ -264,9 +264,7 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							if !r.Exempt(site + ":" + ref.Object.Name) {
-								r.ReportAt(ref.Pos, "filesystem write %s in production code", ref.Object)
-							}
+							r.ReportAt(ref.Pos, site+":"+ref.Object.Name, "filesystem write %s in production code", ref.Object)
 						}, forbiddenWriteTargets...)
 					}
 				}
@@ -299,7 +297,7 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							r.ReportKey(site, ref.Pos, "external policy loader %s referenced inside analysis packages", ref.Object)
+							r.ReportAt(ref.Pos, site, "external policy loader %s referenced inside analysis packages", ref.Object)
 						}, targets...)
 					}
 				}
@@ -315,8 +313,8 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if isModelPackage(p) && !r.Exempt(f.Rel+":"+p) {
-							r.ReportAt(spec.Pos(), "imports model client package %s", p)
+						if isModelPackage(p) {
+							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports model client package %s", p)
 						}
 					}
 				}

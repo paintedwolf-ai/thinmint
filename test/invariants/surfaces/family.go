@@ -76,7 +76,7 @@ var Family = invariants.Family{
 
 				pos := r.FuncDecl("internal/graph", "Capabilities").Pos()
 				for _, issue := range CheckCapabilityMatrix(mat) {
-					r.ReportKey(issue.key, pos, "%s", issue.message)
+					r.ReportAt(pos, issue.key, "%s", issue.message)
 				}
 			},
 		},
@@ -116,15 +116,15 @@ var Family = invariants.Family{
 				pos := r.FuncDecl("internal/graph/frameworks", "Builtin").Pos()
 				for _, tbl := range fwSet.Tables {
 					if len(tbl.Surfaces) == 0 {
-						r.ReportKey(tbl.Framework+":surfaces", pos, "framework table %s declares no surfaces", tbl.Framework)
+						r.ReportAt(pos, tbl.Framework+":surfaces", "framework table %s declares no surfaces", tbl.Framework)
 					}
 					for _, surf := range tbl.Surfaces {
 						if !registered[surf] {
-							r.ReportKey(tbl.Framework+":"+surf, pos, "framework table %s references unregistered surface %q", tbl.Framework, surf)
+							r.ReportAt(pos, tbl.Framework+":"+surf, "framework table %s references unregistered surface %q", tbl.Framework, surf)
 						}
 					}
 					if len(tbl.Names) == 0 && tbl.Unlisted == nil && len(tbl.Bindings) == 0 {
-						r.ReportKey(tbl.Framework+":bindings", pos, "framework table %s has no bindings or entries", tbl.Framework)
+						r.ReportAt(pos, tbl.Framework+":bindings", "framework table %s has no bindings or entries", tbl.Framework)
 					}
 				}
 			},
@@ -150,7 +150,7 @@ var Family = invariants.Family{
 						got, declared := s.Capabilities[c.ID]
 						want, measured := byKey[graph.ConformanceKey{Capability: c.ID, Surface: s.Name}]
 						if !declared || !measured || got != want {
-							r.ReportKey(s.Name+":"+c.ID, pos, "surface %s capability %s disagrees with conformance suite", s.Name, c.ID)
+							r.ReportAt(pos, s.Name+":"+c.ID, "surface %s capability %s disagrees with conformance suite", s.Name, c.ID)
 						}
 					}
 				}

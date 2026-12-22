@@ -217,7 +217,7 @@ func TestNoNetworkImports(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "internal/engine/fetch.go:net/http")
 	})
 }
 
@@ -241,7 +241,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, "internal/engine/write.go:save:WriteFile")
 	})
 
 	t.Run("os.File write method fails", func(t *testing.T) {
@@ -253,7 +253,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, "internal/engine/filewrite.go:trunc:Truncate")
 	})
 
 	t.Run("forbidden write function taken as a value fails", func(t *testing.T) {
@@ -265,7 +265,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, "internal/engine/writeval.go:leak:Create")
 	})
 }
 
@@ -323,6 +323,6 @@ func TestNoModelClients(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "internal/engine/judge.go:github.com/openai/openai-go")
 	})
 }
