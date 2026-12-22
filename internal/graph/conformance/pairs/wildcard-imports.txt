@@ -1,0 +1,74 @@
+obligation: "Two wildcard imports of one framework keep a skip bound."
+pairs:
+- surface: java
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.*;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(false);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/positive/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.*;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(true);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.*;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(Prod.compute(3) == 4);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
