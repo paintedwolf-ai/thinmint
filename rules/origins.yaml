@@ -3340,7 +3340,7 @@ rules:
       - call: [check.ambiguous_failure, test, item]
       - call: [check.reachable, test, item]
   witness: paired_slice
-  risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
+  risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
   advice: Keep only the single call expected to fail inside the expected-failure block.
   examples:
   - name: py_match

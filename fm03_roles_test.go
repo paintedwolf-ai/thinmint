@@ -1263,6 +1263,13 @@ def nested_once(a, b):
             raise ValueError("single nested exit")
     return a
 
+def nested_twice(a, b):
+    if a:
+        raise ValueError("first exit")
+    if b:
+        raise ValueError("second exit")
+    return a
+
 def caught_locally(x):
     try:
         raise ValueError("caught")
@@ -1529,23 +1536,49 @@ def test_case():
 		})
 	}
 
-	t.Run("nested conditional records exactly one failure exit per throw", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"helpers.py": helpers,
-			"test_nested.py": `import pytest
-from helpers import nested_once
+	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
+		idx := &graph.Index{}
+		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
+			t.Fatalf("Add helpers.py: %v", err)
+		}
+		if err := idx.Add("test_nested.py", []byte(`import pytest
+from helpers import nested_once, nested_twice
 
-def test_case(a, b):
+def test_one(a, b):
     with pytest.raises(ValueError):
         nested_once(a, b)
-`,
-		})
-		if hasRule(rep, "T627") || hasRule(rep, "T626") {
-			t.Fatalf("single nested throw must not be duplicated into multi-exit failure; groups=%+v", rep.Groups)
+
+def test_two(a, b):
+    with pytest.raises(ValueError):
+        nested_twice(a, b)
+`)); err != nil {
+			t.Fatalf("Add test_nested.py: %v", err)
+		}
+		tests := idx.Tests()
+		findOp := func(testName, opName string) *graph.Operation {
+			for _, test := range tests {
+				if test.Name != testName {
+					continue
+				}
+				for _, op := range test.Operations {
+					if op.Name == opName {
+						return op
+					}
+				}
+			}
+			return nil
+		}
+		opOne := findOp("test_one", "nested_once")
+		if opOne == nil || len(opOne.FailureExits) != 1 {
+			t.Fatalf("nested_once must record exactly 1 failure exit, got %+v", opOne)
+		}
+		opTwo := findOp("test_two", "nested_twice")
+		if opTwo == nil || len(opTwo.FailureExits) != 2 {
+			t.Fatalf("nested_twice must record exactly 2 failure exits, got %+v", opTwo)
 		}
 	})
 
-	t.Run("literal parse_cfg(\"x\") control uses narrowed modeled-site witness assumption", func(t *testing.T) {
+	t.Run("literal parse_cfg(\"x\") reports modeled pair of operation spans under T627", func(t *testing.T) {
 		rep := lossScan(t, nil, map[string]string{
 			"helpers.py": helpers,
 			"test_lit.py": `import pytest
@@ -1557,10 +1590,12 @@ def test_case():
         work(cfg)
 `,
 		})
-		if f := findRuleFinding(rep, "T627"); f != nil && f.Witness != nil {
-			if strings.Contains(f.Witness.Assumptions, "either can satisfy") {
-				t.Fatalf("literal-argument witness must not overclaim execution of both alternatives: %+v", f.Witness)
-			}
+		f := findRuleFinding(rep, "T627")
+		if f == nil || f.Witness == nil || f.Witness.Value != "parse_cfg; work" {
+			t.Fatalf("expected T627 modeled-site pair 'parse_cfg; work', got %+v", f)
+		}
+		if !hasRelatedSpan(f, "test_lit.py", 6) || !hasRelatedSpan(f, "test_lit.py", 7) {
+			t.Fatalf("expected Related spans for both test_lit.py:6 and :7, got %+v", f.Related)
 		}
 	})
 
