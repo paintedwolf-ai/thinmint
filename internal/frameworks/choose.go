@@ -12,7 +12,8 @@ import (
 // Call is what the source says of the arguments of one call. The zero value is
 // a name without a call.
 type Call struct {
-	Count int                             // of the arguments, or -1 if it is not known
+	Count int                             // of the arguments without a trailing block, or -1 if it is not known
+	Block bool                            // there is a trailing block
 	Type  func(position int) ArgumentType // empty if it is not established
 	Value func(at Source) Value
 }
@@ -50,6 +51,7 @@ type Option[R any] struct {
 type Takes struct {
 	Count []int          `doc:"count"`
 	Types []ArgumentType `doc:"types"` // by position
+	Block *bool          `doc:"block"` // whether there is a trailing block
 }
 
 type answer uint8
@@ -63,6 +65,9 @@ const (
 func (t *Takes) fits(c Call) answer {
 	if t == nil {
 		return yes
+	}
+	if t.Block != nil && *t.Block != c.Block {
+		return no
 	}
 	out := yes
 	switch {
@@ -88,6 +93,27 @@ func (t *Takes) fits(c Call) answer {
 		}
 	}
 	return out
+}
+
+// beats reports whether t states a type wherever o does, and at one more place
+// where o takes anything. That is how a language chooses an overload.
+func (t *Takes) beats(o *Takes) bool {
+	more := false
+	for i := range max(len(t.Types), len(o.Types)) {
+		mine, other := t.at(i), o.at(i)
+		if mine == AnyType && other != AnyType {
+			return false
+		}
+		more = more || mine != AnyType && other == AnyType
+	}
+	return more
+}
+
+func (t *Takes) at(position int) ArgumentType {
+	if position < len(t.Types) {
+		return t.Types[position]
+	}
+	return AnyType
 }
 
 // place is the first of the option's places that holds something.
@@ -142,25 +168,47 @@ type rowType[R any] interface {
 	options() []Option[R]
 }
 
+// fitting gives the alternatives of one name that a call can mean, and whether
+// one of them fits for certain. Of two that do, the more exact one is meant.
+func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure bool) {
+	var certain []*R
+	for _, r := range alternatives {
+		if P(r).takes().fits(c) == yes {
+			certain = append(certain, r)
+		}
+	}
+	for _, r := range alternatives {
+		switch P(r).takes().fits(c) {
+		case maybe:
+			fit = append(fit, r)
+		case yes:
+			if !slices.ContainsFunc(certain, func(o *R) bool { return o != r && P(o).takes().beats(P(r).takes()) }) {
+				fit = append(fit, r)
+			}
+		}
+	}
+	return fit, certain != nil
+}
+
 // choose gives the row for one call: the alternatives that fit, with their
 // options applied. It names the fields that the source leaves open or on which
 // the rows differ, and leaves them empty. It is nil if no row fits. If one row
 // is left and it only may fit, the call can be an overload that the table does
-// not list, and everything it says is unknown.
-func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
+// not list, and everything it says is unknown. names holds the alternatives of
+// the name in each table that has it.
+func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	var fit []*R
 	open := map[string]bool{}
 	sure := false
-	for _, r := range rows {
-		fits := P(r).takes().fits(c)
-		if fits == no {
-			continue
-		}
-		sure = sure || fits == yes
-		r, unknown := apply[R, P](r, c)
-		fit = append(fit, r)
-		for _, key := range unknown {
-			open[key] = true
+	for _, alternatives := range names {
+		rows, certain := fitting[R, P](alternatives, c)
+		sure = sure || certain
+		for _, r := range rows {
+			r, unknown := apply[R, P](r, c)
+			fit = append(fit, r)
+			for _, key := range unknown {
+				open[key] = true
+			}
 		}
 	}
 	if fit == nil {
