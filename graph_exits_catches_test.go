@@ -3,22 +3,7 @@ package main
 import (
 	"slices"
 	"testing"
-
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
-
-func lowerSingleForExits(t *testing.T, name, src string) *graph.Test {
-	t.Helper()
-	p := graph.New()
-	if err := p.Add(name, []byte(src)); err != nil {
-		t.Fatalf("add %s: %v", name, err)
-	}
-	tests := p.Build()
-	if len(tests) != 1 {
-		t.Fatalf("%s: expected 1 test, got %d", name, len(tests))
-	}
-	return tests[0]
-}
 
 func TestGraphExitsAndCatchesRepairs(t *testing.T) {
 	t.Run("return inside try forks at throwing call without leaking later check", func(t *testing.T) {
@@ -39,7 +24,7 @@ test('try return', () => {
 		}
 
 		// 401 #1: risky(); check(); return -> exceptional path into catch MUST NOT include check().
-		gt := lowerSingleForExits(t, "mid.test.js", `test('try mid check', () => {
+		gt := lowerSingle(t, "mid.test.js", `test('try mid check', () => {
   try {
     risky();
     expect(mid()).toBe(1);
@@ -175,7 +160,7 @@ class FailCatchTest {
 		}
 
 		// Rethrown fail makes subsequent check idle.
-		gt := lowerSingleForExits(t, "FailRethrowTest.java", `import org.junit.jupiter.api.Test;
+		gt := lowerSingle(t, "FailRethrowTest.java", `import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 class FailRethrowTest {
@@ -219,7 +204,7 @@ class MultiCatchTest {
 		}
 
 		// 401 #1: uncertain earlier catch followed by definite Throwable must NOT produce a proven non-unknown feasible path.
-		gt := lowerSingleForExits(t, "OrderedCatchTest.java", `import java.io.IOException;
+		gt := lowerSingle(t, "OrderedCatchTest.java", `import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 class OrderedCatchTest {
@@ -269,7 +254,7 @@ def test_after_raises_weak():
 		}
 
 		// 401 #2: mismatched raise TypeError under pytest.raises(ValueError) is NOT absorbed.
-		mismatch := lowerSingleForExits(t, "test_ef_mismatch.py", `import pytest
+		mismatch := lowerSingle(t, "test_ef_mismatch.py", `import pytest
 def test_mismatch():
     with pytest.raises(ValueError):
         raise TypeError("wrong")
@@ -284,7 +269,7 @@ def test_mismatch():
 		}
 
 		// 401 #2: custom exception under pytest.raises(ValueError) preserves uncertainty.
-		uncertain := lowerSingleForExits(t, "test_ef_custom.py", `import pytest
+		uncertain := lowerSingle(t, "test_ef_custom.py", `import pytest
 class MyErr(Exception):
     pass
 def test_custom():
@@ -303,7 +288,7 @@ def test_custom():
 		}
 
 		// 401 #2: detached callback return or assertion failure must not invalidate parent route.
-		detached := lowerSingleForExits(t, "detached.test.js", `test('detached fail isolated', () => {
+		detached := lowerSingle(t, "detached.test.js", `test('detached fail isolated', () => {
   setTimeout(() => { expect(false).toBe(true); return; }, 10);
   expect(compute(1)).toBe(2);
 });
@@ -314,7 +299,7 @@ def test_custom():
 	})
 
 	t.Run("language-owned truthiness in guardValue: ruby 0/empty truthy, php '0' falsy", func(t *testing.T) {
-		rb := lowerSingleForExits(t, "truthy_test.rb", `require 'minitest/autorun'
+		rb := lowerSingle(t, "truthy_test.rb", `require 'minitest/autorun'
 class TruthyTest < Minitest::Test
   def test_zero_and_empty_truthy
     flag = 0
@@ -329,7 +314,7 @@ end
 			t.Fatalf("ruby 0 and empty string must be truthy so check is reachable, checks=%d", len(rb.Checks))
 		}
 
-		rbFalse := lowerSingleForExits(t, "falsy_test.rb", `require 'minitest/autorun'
+		rbFalse := lowerSingle(t, "falsy_test.rb", `require 'minitest/autorun'
 class FalsyTest < Minitest::Test
   def test_false_exits
     flag = false
@@ -342,7 +327,7 @@ end
 			t.Fatalf("ruby false control: expected check to be idle")
 		}
 
-		rbNil := lowerSingleForExits(t, "nil_test.rb", `require 'minitest/autorun'
+		rbNil := lowerSingle(t, "nil_test.rb", `require 'minitest/autorun'
 class NilTest < Minitest::Test
   def test_nil_exits
     flag = nil
@@ -356,7 +341,7 @@ end
 		}
 
 		// 401 #4: PHP "0" is falsy.
-		phpZero := lowerSingleForExits(t, "PhpZeroTest.php", `<?php
+		phpZero := lowerSingle(t, "PhpZeroTest.php", `<?php
 use PHPUnit\Framework\TestCase;
 class PhpZeroTest extends TestCase {
   public function testZeroStringIsFalsy(): void {
