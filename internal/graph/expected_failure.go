@@ -326,6 +326,11 @@ func hasCheckStep(steps []instruction) bool {
 		if hasCheckStep(s.body) || hasCheckStep(s.other) || hasCheckStep(s.cleanup) {
 			return true
 		}
+		for _, cl := range s.clauses {
+			if hasCheckStep(cl.body) {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -337,6 +342,11 @@ func hasCallStep(steps []instruction) bool {
 		}
 		if hasCallStep(s.body) || hasCallStep(s.other) {
 			return true
+		}
+		for _, cl := range s.clauses {
+			if hasCallStep(cl.body) {
+				return true
+			}
 		}
 	}
 	return false

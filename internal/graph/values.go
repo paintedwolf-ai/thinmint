@@ -67,8 +67,8 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 		t.declarationUnknown("parameter arity", t.Span)
 	}
 	f.run(u.instructions())
-	t.markTruncatingLoops()
 	t.routes(f.steps)
+	t.markTruncatingLoops()
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, r := range t.Regions {
@@ -760,6 +760,8 @@ func (f *frame) run(events []event) {
 			for _, x := range e.args {
 				f.ret = append(f.ret, f.resolve(x))
 			}
+		case "fail":
+			inst.throws = e.throws
 		case "throw":
 			switch e.variant {
 			case "exception":
@@ -807,27 +809,25 @@ func (f *frame) run(events []event) {
 		case "try", "defer":
 			cf := frameControlFlow{f}
 			inst.body = cf.branch(e.body, nil, "", nil).steps
-			var caught *Value
-			if e.op == "try" && e.expr != "" {
-				caught = f.add(&Value{Span: e.at, Kind: "caught", Raw: e.expr})
-				inst.guard = caught
-			}
-			inst.other = cf.branch(e.other, nil, e.expr, caught).steps
-			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
-			if e.name == "catch" {
-				switch e.variant {
-				case "all":
-					inst.catchScope = catchAll
-				case "exception":
-					inst.catchScope = catchException
-				case "assertion":
-					inst.catchScope = catchAssertion
-				default:
-					inst.catchScope = catchNarrow
-					inst.unknown = true
-					f.test.constructUnknown("narrow exception handler", e.at)
+			if e.op == "try" {
+				for _, cl := range e.other {
+					var caught *Value
+					if cl.expr != "" {
+						caught = f.add(&Value{Span: cl.at, Kind: "caught", Raw: cl.expr})
+					}
+					scope := parseCatchScope(cl.variant)
+					if scope == catchNarrow {
+						f.test.constructUnknown("narrow exception handler", cl.at)
+					}
+					inst.clauses = append(inst.clauses, catchClause{
+						at:     cl.at,
+						scope:  scope,
+						caught: caught,
+						body:   cf.branch(cl.body, nil, cl.expr, caught).steps,
+					})
 				}
 			}
+			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
 		case "region":
 			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
 			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})

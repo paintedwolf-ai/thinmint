@@ -211,7 +211,7 @@ func (s webAssertionLowerer) webAssert(n *node) (event, bool) {
 		return event{}, false
 	}
 	if entry.Effect == fw.Failure {
-		return event{op: "fail", at: s.span(n)}, true
+		return failureEvent(s.span(n), entry), true
 	}
 	check := s.apply(entry, args)
 	check.at = s.span(n)

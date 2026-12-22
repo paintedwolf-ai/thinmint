@@ -33,6 +33,19 @@ func catchScopeVariant(s catchScope) string {
 	}
 }
 
+func parseCatchScope(variant string) catchScope {
+	switch variant {
+	case "all":
+		return catchAll
+	case "exception":
+		return catchException
+	case "assertion":
+		return catchAssertion
+	default:
+		return catchNarrow
+	}
+}
+
 func (b *builder) inspectCatch(c *node) (param string, scope catchScope) {
 	if b.adapter.catchClause != nil {
 		return b.adapter.catchClause(b, c)
@@ -243,7 +256,11 @@ func rubyCatchClause(b *builder, c *node) (string, catchScope) {
 		return param, catchNarrow
 	}
 	for _, item := range children(excs) {
-		if cleanCatchType(b.text(item)) == "::Exception" {
+		raw := cleanCatchType(b.text(item))
+		if raw == "::Exception" {
+			return param, catchAll
+		}
+		if raw == "Exception" && (b.rubyClasses == nil || b.rubyClasses.byName["Exception"] == nil) {
 			return param, catchAll
 		}
 	}

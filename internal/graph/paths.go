@@ -22,8 +22,8 @@ type instruction struct {
 	cleanupRegion           *Region
 	exitObj                 *Exit
 	body, other, cleanup    []instruction
+	clauses                 []catchClause
 	settleKeys              []string
-	catchScope              catchScope
 	throwKind               throwKind
 	unknown, throws         bool
 	settled, settledUnknown bool
@@ -56,6 +56,7 @@ func (r route) fork() route {
 }
 
 type walker struct {
+	lang    string
 	work    int
 	slots   int
 	limited bool
@@ -70,22 +71,6 @@ func (w *walker) fork(r route) (route, bool) {
 	}
 	w.slots--
 	return r.fork(), true
-}
-func guardValue(v *Value) (bool, bool) {
-	if v == nil || v.Unknown {
-		return false, false
-	}
-	if v.Kind == "bool" {
-		return strings.EqualFold(v.Raw, "true"), true
-	}
-	if v.Kind == "number" {
-		return v.Raw != "0", true
-	}
-	if v.Kind == "text" {
-		s, ok := v.StringValue()
-		return s != "", ok
-	}
-	return false, false
 }
 func (w *walker) execute(block []instruction, states []route, catch bool) []route {
 	for _, i := range block {
@@ -120,7 +105,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					r.Checks = append(r.Checks, i.check)
 				}
 				if i.check.Kind == "constant" && len(i.check.Operands) > 0 {
-					if v, ok := guardValue(i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
+					if v, ok := guardValue(w.lang, i.check.Operands[0]); ok && v == (i.check.Variant == "negated") {
 						if i.throws {
 							r.exit = "throw"
 							r.thrownKind = throwAssertion
@@ -148,7 +133,12 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.exitObj != nil {
 					r.Exits = append(r.Exits, i.exitObj)
 				}
-				if i.op == "throw" {
+				if i.op == "fail" && i.throws {
+					r.exit = "throw"
+					r.thrownKind = throwAssertion
+					r.thrown = nil
+					r.thrownCheck = nil
+				} else if i.op == "throw" {
 					if i.throwKind == throwRethrow {
 						r.thrownKind = r.activeThrowKind
 						r.thrown = r.activeThrown
@@ -169,11 +159,41 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 			case "uninvoked":
 				next = append(next, r)
 				continue
-			case "detached", "expected_failure":
+			case "detached":
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
-				next = append(next, w.execute(i.body, []route{r}, catch)...)
+				beforeExits := len(r.Exits)
+				for _, branch := range w.execute(i.body, []route{r}, catch) {
+					if branch.exit != "" {
+						branch.exit = ""
+						branch.thrownKind = throwUnknown
+						branch.thrown = nil
+						branch.thrownCheck = nil
+						if len(branch.Exits) > beforeExits {
+							branch.Exits = branch.Exits[:beforeExits]
+						}
+					}
+					next = append(next, branch)
+				}
+				continue
+			case "expected_failure":
+				if i.region != nil {
+					r.Regions = append(r.Regions, i.region)
+				}
+				beforeExits := len(r.Exits)
+				for _, branch := range w.execute(i.body, []route{r}, catch) {
+					if branch.exit == "throw" {
+						branch.exit = ""
+						branch.thrownKind = throwUnknown
+						branch.thrown = nil
+						branch.thrownCheck = nil
+						if len(branch.Exits) > beforeExits {
+							branch.Exits = branch.Exits[:beforeExits]
+						}
+					}
+					next = append(next, branch)
+				}
 				continue
 			case "helper":
 				if i.region != nil {
@@ -192,7 +212,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				continue
 			case "if":
-				actual, known := guardValue(i.guard)
+				actual, known := guardValue(w.lang, i.guard)
 				if !known {
 					actual, known = r.guards[i.guard]
 				}
@@ -243,82 +263,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				}
 				continue
 			case "try":
-				if i.region != nil {
-					r.Regions = append(r.Regions, i.region)
-				}
-				canCatchAssertion := i.catchScope >= catchAssertion
-				for _, branch := range w.execute(i.body, []route{r}, canCatchAssertion || catch) {
-					branches := []route{branch}
-					caught := false
-					if branch.exit == "throw" {
-						switch i.catchScope {
-						case catchAll:
-							caught = true
-						case catchException:
-							if branch.thrownKind == throwAssertion || branch.thrownKind == throwException {
-								caught = true
-							} else {
-								branch.Unknown = true
-								branch.Construct = true
-							}
-						case catchAssertion:
-							if branch.thrownKind == throwAssertion {
-								caught = true
-							} else {
-								branch.Unknown = true
-								branch.Construct = true
-							}
-						}
-					}
-					if caught {
-						sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
-						markCaughtThrow(&branch, i.at)
-						if i.otherRegion != nil {
-							branch.Regions = append(branch.Regions, i.otherRegion)
-						}
-						prevKind, prevThrown, prevCheck := branch.activeThrowKind, branch.activeThrown, branch.activeThrowCheck
-						branch.activeThrowKind = branch.thrownKind
-						branch.activeThrown = branch.thrown
-						branch.activeThrowCheck = branch.thrownCheck
-						branch.exit = ""
-						branch.thrownKind = throwUnknown
-						branch.thrown = nil
-						branch.thrownCheck = nil
-						before := len(branch.Checks)
-						branches = w.execute(i.other, []route{branch}, catch)
-						for k := range branches {
-							branches[k].activeThrowKind = prevKind
-							branches[k].activeThrown = prevThrown
-							branches[k].activeThrowCheck = prevCheck
-						}
-						if isSentinel && i.guard != nil {
-							for k := range branches {
-								if sentinelRefuted(branches[k].Checks[before:], i.guard, sentinelMsg) {
-									branches[k].failed = true
-									branches[k].Exits = append(branches[k].Exits, &Exit{Kind: "fail", Span: i.at})
-								}
-							}
-						}
-					} else if len(i.other) > 0 && branch.exit == "" && !hasCheckStep(i.body) && hasCheckStep(i.other) && hasCallStep(i.body) {
-						if caught, ok := w.fork(branch); ok {
-							if i.otherRegion != nil {
-								caught.Regions = append(caught.Regions, i.otherRegion)
-							}
-							before := len(caught.Checks)
-							for _, cb := range w.execute(i.other, []route{caught}, catch) {
-								if len(cb.Checks) > before {
-									branches = append(branches, cb)
-								}
-							}
-						}
-					}
-					for _, b := range branches {
-						if i.cleanupRegion != nil {
-							b.Regions = append(b.Regions, i.cleanupRegion)
-						}
-						next = append(next, w.finish(i.cleanup, b, catch)...)
-					}
-				}
+				next = append(next, w.executeTry(i, r, catch)...)
 				continue
 			}
 			next = append(next, r)
@@ -405,12 +350,13 @@ func (t *Test) buildRegions(block []instruction) {
 				i.region = tr
 				t.Regions = append(t.Regions, tr)
 				walk(tr, i.body, unconditional)
-				if i.catchScope != catchNarrow || i.unknown || len(i.other) > 0 {
-					h := &Region{Kind: "handler", Parent: reg, Span: i.at, Order: order}
+				for idx := range i.clauses {
+					cl := &i.clauses[idx]
+					h := &Region{Kind: "handler", Parent: reg, Span: cl.at, Order: order}
 					order++
-					i.otherRegion = h
+					cl.region = h
 					t.Regions = append(t.Regions, h)
-					walk(h, i.other, false)
+					walk(h, cl.body, false)
 				}
 				if len(i.cleanup) > 0 {
 					cl := &Region{Kind: "cleanup", Parent: reg, Span: i.at, Order: order}
@@ -574,7 +520,7 @@ func (t *Test) routes(block []instruction) {
 	if t.Skipped || t.bodyControlIncomplete() {
 		return
 	}
-	w := walker{slots: 255, assumed: map[*Operation]bool{}}
+	w := walker{lang: t.Language, slots: 255, assumed: map[*Operation]bool{}}
 	for _, u := range t.Unknowns {
 		if u.Extent == CallExtent && u.Call != nil {
 			w.assumed[u.Call] = true
@@ -608,7 +554,7 @@ func (t *Test) routes(block []instruction) {
 // without mutating shared Exit objects from buildRegions.
 func markCaughtThrow(r *route, at Span) {
 	for i := len(r.Exits) - 1; i >= 0; i-- {
-		if r.Exits[i] != nil && r.Exits[i].Kind == "throw" && !r.Exits[i].Caught {
+		if r.Exits[i] != nil && (r.Exits[i].Kind == "throw" || r.Exits[i].Kind == "fail") && !r.Exits[i].Caught {
 			cp := *r.Exits[i]
 			cp.Caught = true
 			r.Exits[i] = &cp
@@ -772,6 +718,11 @@ func countMatchingUnsettled(steps []instruction, variant, key string) int {
 		if len(steps[i].other) > 0 {
 			n += countMatchingUnsettled(steps[i].other, variant, key)
 		}
+		for _, cl := range steps[i].clauses {
+			if len(cl.body) > 0 {
+				n += countMatchingUnsettled(cl.body, variant, key)
+			}
+		}
 		if len(steps[i].cleanup) > 0 {
 			n += countMatchingUnsettled(steps[i].cleanup, variant, key)
 		}
@@ -789,6 +740,11 @@ func settleDetachedKey(steps []instruction, variant, key string) {
 		}
 		if len(steps[i].other) > 0 {
 			settleDetachedKey(steps[i].other, variant, key)
+		}
+		for j := range steps[i].clauses {
+			if len(steps[i].clauses[j].body) > 0 {
+				settleDetachedKey(steps[i].clauses[j].body, variant, key)
+			}
 		}
 		if len(steps[i].cleanup) > 0 {
 			settleDetachedKey(steps[i].cleanup, variant, key)

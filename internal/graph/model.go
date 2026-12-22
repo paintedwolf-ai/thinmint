@@ -138,7 +138,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 			if ex == nil {
 				continue
 			}
-			if ex.Order > 0 && (ex.Kind == "return" || ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
+			if ex.Order > 0 && (ex.Kind == "return" || (ex.Kind == "fail" && !ex.Caught) || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught)) && ex.Order < ord {
 				exitedBefore = true
 				break
 			}
@@ -464,7 +464,7 @@ func (p *Path) IsSuccessful() bool {
 		if ex == nil {
 			continue
 		}
-		if ex.Kind == "fail" || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
+		if (ex.Kind == "fail" && !ex.Caught) || ex.Kind == "skip" || (ex.Kind == "throw" && !ex.Caught) {
 			return false
 		}
 	}

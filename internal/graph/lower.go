@@ -274,80 +274,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		}
 		annotateDeclaredType(b.source, n, at, &e)
 	case "if_statement", "if_expression", "elif_clause", "else_if_clause", "if", "elsif":
-		cond, cons, alt := field(n, "condition"), field(n, "consequence"), field(n, "alternative")
-		if cons == nil {
-			cons = field(n, "body")
-		}
-		if cons == nil && kind(n) == "if_expression" {
-			ch := children(n)
-			if len(ch) >= 2 {
-				cons = ch[1]
-			}
-			if len(ch) >= 3 {
-				alt = ch[2]
-			}
-		}
-		init := field(n, "initializer")
-		if cons == nil {
-			// Swift if_statement uses positional statements/else/if_statement children.
-			seenElse := false
-			for _, c := range children(n) {
-				if kind(c) == "else" {
-					seenElse = true
-					continue
-				}
-				if kind(c) == "statements" || (seenElse && kind(c) == "if_statement") {
-					if !seenElse && cons == nil {
-						cons = c
-					} else if alt == nil {
-						alt = c
-					}
-				}
-			}
-		}
-		if b.adapter.lowerIfGuard != nil && b.adapter.lowerIfGuard(b, u, init, cond, cons, alt, sub, add) {
-			return events
-		}
-		if init != nil {
-			events = append(events, sub(init)...)
-		}
-		e.op = "if"
-		e.args = []term{b.term(cond, 0)}
-		e.body = sub(cons)
-		var alts []*node
-		for _, c := range children(n) {
-			if kind(c) == "else_if_clause" || kind(c) == "else_clause" {
-				alts = append(alts, c)
-			}
-		}
-		if len(alts) > 1 {
-			var chained []event
-			for i := len(alts) - 1; i >= 0; i-- {
-				a := alts[i]
-				if kind(a) == "else_clause" {
-					chained = sub(a)
-				} else {
-					chained = []event{{
-						op:    "if",
-						at:    b.span(a),
-						args:  []term{b.term(field(a, "condition"), 0)},
-						body:  sub(field(a, "body")),
-						other: chained,
-					}}
-				}
-			}
-			e.other = chained
-		} else {
-			e.other = sub(alt)
-		}
-		if b.adapter.lowerIfCond != nil {
-			b.adapter.lowerIfCond(b, u, cond, add, &e.other)
-		}
-		if u.test && !b.inExpectedFailure && len(e.other) == 0 && allOutputEvents(e.body) {
-			if args, ok := (inertLowerer{b}).comparisonOperands(cond); ok {
-				add(event{at: b.span(cond), op: "check", name: "inert", variant: "output_only", expr: b.text(cond), args: args})
-			}
-		}
+		return (controlLowerer{b}).lowerIf(u, n, at, sub)
 	case "guard_statement":
 		var cond *node
 		var boundID string
@@ -384,190 +311,23 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.body = []event{{op: "bind", declare: true, at: at, names: []string{boundID}, args: []term{b.term(cond, 0)}}}
 		}
 		e.other = sub(elseBody)
-	case "unless":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.body = sub(field(n, "alternative"))
-		e.other = sub(field(n, "consequence"))
-	case "if_modifier":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.body = sub(field(n, "body"))
-	case "unless_modifier":
-		e.op = "if"
-		e.args = []term{b.term(field(n, "condition"), 0)}
-		e.other = sub(field(n, "body"))
+	case "unless", "if_modifier", "unless_modifier":
+		return (controlLowerer{b}).lowerUnlessOrModifier(u, n, at, sub)
 	case "for_statement", "for_in_statement", "enhanced_for_statement", "for_range_loop", "foreach_statement", "for_expression", "while_statement", "while_expression", "repeat_while_statement", "for", "while", "until":
-		if kind(n) == "for_statement" {
-			for i := uint(0); i < n.ChildCount(); i++ {
-				c := n.Child(i)
-				if !c.IsNamed() && b.text(c) == "await" {
-					add(event{op: "unknown", at: at, name: "async sequence"})
-					break
-				}
-			}
-		}
-		e.op = "loop"
-		var left, right *node
-		if b.adapter.loopParts != nil {
-			left, right = b.adapter.loopParts(b, n)
-		} else {
-			left, right = field(n, "left"), field(n, "right")
-		}
-		if kind := b.itemIterationKind(n, left); kind != "" {
-			e.expr = kind
-		}
-		names := unpack(left)
-		if len(names) > 0 {
-			e.name = b.text(names[len(names)-1])
-		}
-		if right == nil {
-			e.variant = "unknown"
-		}
-		input := b.term(right, 0)
-		if b.adapter.enrichLoopInput != nil {
-			b.adapter.enrichLoopInput(b, n, right, &input)
-		}
-		e.args = []term{input}
-		loopBody := field(n, "body")
-		if loopBody == nil {
-			for _, c := range children(n) {
-				if kind(c) == "statements" {
-					loopBody = c
-					break
-				}
-			}
-		}
-		if loopBody == nil && kind(n) == "for_statement" && n.NamedChildCount() >= 3 {
-			loopBody = n.NamedChild(n.NamedChildCount() - 1)
-		}
-		e.body = sub(loopBody)
+		return (controlLowerer{b}).lowerLoop(n, at, sub)
 	case "while_modifier", "until_modifier":
 		e.op = "loop"
 		e.variant = "unknown"
 		e.args = []term{{}}
 		e.body = sub(field(n, "body"))
 	case "do_statement":
-		e.op = "try"
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "statements":
-				if e.body == nil {
-					e.body = sub(c)
-				}
-			case "catch_block":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.name = "catch"
-				for _, cc := range children(c) {
-					if kind(cc) == "statements" {
-						e.other = append(e.other, sub(cc)...)
-					}
-				}
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerDo(n, at, sub)
 	case "begin":
-		e.op = "try"
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "rescue":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.other = append(e.other, sub(field(c, "body"))...)
-				e.name = "catch"
-			case "ensure":
-				e.cleanup = append(e.cleanup, sub(c)...)
-			case "else":
-				e.body = append(e.body, sub(c)...)
-			default:
-				e.body = append(e.body, sub(c)...)
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerBegin(n, at, sub)
 	case "try_statement", "try_with_resources_statement", "try_expression":
-		if kind(n) == "try_expression" && field(n, "body") == nil {
-			if b.lang == "swift" {
-				for _, c := range children(n) {
-					events = append(events, sub(c)...)
-				}
-				return events
-			}
-			// Distinguish Kotlin try-catch expression (which has a block child) from Rust '?' try_expression.
-			hasBlock := false
-			for _, c := range children(n) {
-				if kind(c) == "block" {
-					hasBlock = true
-					break
-				}
-			}
-			if !hasBlock {
-				return nil
-			}
-		}
-		if res := field(n, "resources"); res != nil {
-			for _, c := range children(res) {
-				if kind(c) == "resource" {
-					if name := field(c, "name"); kind(name) == "identifier" {
-						id := b.text(name)
-						b.shadow[id] = true
-						add(event{op: "bind", declare: true, at: b.span(c), names: []string{id}, args: []term{b.term(field(c, "value"), 0)}})
-					} else if val := field(c, "value"); val != nil {
-						add(event{op: "eval", at: b.span(c), args: []term{b.term(val, 0)}})
-					}
-				}
-			}
-		}
-		e.op = "try"
-		tryBody := field(n, "body")
-		if tryBody == nil {
-			for _, c := range children(n) {
-				if kind(c) == "block" {
-					tryBody = c
-					break
-				}
-			}
-		}
-		e.body = sub(tryBody)
-		sawCatch, bestScope := false, catchNarrow
-		for _, c := range children(n) {
-			switch kind(c) {
-			case "except_clause", "catch_clause", "catch_block":
-				param, scope := b.inspectCatch(c)
-				if param != "" && e.expr == "" {
-					e.expr = param
-				}
-				sawCatch = true
-				if scope > bestScope {
-					bestScope = scope
-				}
-				e.other = append(e.other, sub(c)...)
-				e.name = "catch"
-			case "finally_clause", "finally_block":
-				e.cleanup = sub(c)
-			}
-		}
-		if sawCatch {
-			e.variant = catchScopeVariant(bestScope)
-		}
+		return (controlLowerer{b}).lowerTry(n, at, sub)
+	case "labeled_statement":
+		return (controlLowerer{b}).lowerLabeled(n, at, sub)
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)
 	case "defer_statement":
@@ -578,22 +338,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "continue_statement", "continue_expression", "next":
 		e.op = "continue"
 	case "return_statement", "return_expression", "return":
-		if u.test && b.bindings != nil && b.bindings.web != nil && n.NamedChildCount() == 1 {
-			result := n.NamedChild(0)
-			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
-				result = result.NamedChild(0)
-			}
-			if check, ok := (webAssertionLowerer{b.source}).webExpect(result); ok {
-				add(check)
-				add(event{op: "return"})
-				return events
-			}
-		}
-		e.op = "return"
-		e.args = b.terms(children(n), 0)
-		if len(e.args) == 1 && (kind(n.NamedChild(0)) == "expression_list" || kind(n.NamedChild(0)) == "argument_list") {
-			e.args = b.terms(children(n.NamedChild(0)), 0)
-		}
+		return (controlLowerer{b}).lowerReturn(u, n, at)
 	case "yield":
 		if b.lang == "py" {
 			e.op = "yield"
@@ -766,10 +511,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		case entry.Effect == fw.Skip:
 			u.skipped = true
 			e.op = "skip"
-		case entry.Effect == fw.Failure && !entry.Fatal:
-			e.op = "nonfatal"
 		case entry.Effect == fw.Failure:
-			e.op = "fail"
+			e = failureEvent(at, entry)
 		case u.testMethod(name) == "panic":
 			e.op = "throw"
 		case entry.Effect == fw.None:
