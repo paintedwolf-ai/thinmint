@@ -148,7 +148,7 @@ rules:
   value.copies: [record, collection]
   value.types:
     "std::primitive::str": text
-    "std::primitive::char": text
+    "std::primitive::char": integer
     "std::string::String": text
     "std::primitive::bool": bool
     "std::primitive::i8": integer

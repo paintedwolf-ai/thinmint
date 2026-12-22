@@ -13,9 +13,10 @@ type escape func(c *converter, it item, given groups, rest *rule) []*Draft
 // described under Named escapes in docs/frontend.md.
 func escapeNamed(name string) escape {
 	return map[string]escape{
-		"go_build_line": goBuildLine,
-		"php_doc_tag":   phpDocTag,
-		"precedence":    precedence,
+		"go_build_line":   goBuildLine,
+		"rust_token_tree": rustTokenTree,
+		"php_doc_tag":     phpDocTag,
+		"precedence":      precedence,
 	}[name]
 }
 
