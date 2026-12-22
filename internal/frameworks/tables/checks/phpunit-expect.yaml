@@ -1,0 +1,33 @@
+# What PHPUnit expects of the rest of a test: src/Framework/TestCase.php and TestCase/ExceptionExpectation.php,
+# 9.6 to 13.5. Its own exceptions pass through, unless one of them is expected. A second call of
+# the same method replaces the first.
+framework: phpunit
+surfaces: [php]
+bind: [{base: \PHPUnit\Framework\TestCase}]
+failure: throw
+throws: \PHPUnit\Framework\ExpectationFailedException
+names:
+  expectException: {effect: check, use: must_fail, subject: rest, never_accepts: [\PHPUnit\Framework\Exception], operands: [{failure: 0}]}
+  expectExceptionMessage:
+    effect: check
+    kind: contains
+    view: message
+    use: must_fail
+    subject: rest
+    never_accepts: [\PHPUnit\Framework\Exception]
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 0}, is: [""], then: {kind: equal}} # an empty text expects an empty message
+  expectExceptionMessageIsOrContains: expectExceptionMessage
+  expectExceptionMessageIs: {effect: check, kind: equal, view: message, use: must_fail, subject: rest, never_accepts: [\PHPUnit\Framework\Exception], operands: [{expected: 0}]}
+  expectExceptionMessageMatches: {effect: check, kind: pattern, syntax: regex, view: message, use: must_fail, subject: rest, never_accepts: [\PHPUnit\Framework\Exception], operands: [{expected: 0}]}
+  expectExceptionCode: {effect: check, kind: unknown, use: must_fail, subject: rest, never_accepts: [\PHPUnit\Framework\Exception], operands: [{expected: 0}]}
+  # The class, the message and the code of an exception, and not the object itself.
+  expectExceptionObject: expectExceptionCode
+  # These look at the output of the whole test.
+  expectOutputString: {effect: check, kind: unknown, evaluated: end, operands: [{expected: 0}]}
+  expectOutputRegex: expectOutputString
+  expectErrorLog: {effect: check, kind: unknown, evaluated: end}
+  expectUserDeprecationMessage: expectOutputString
+  expectUserDeprecationMessageMatches: expectOutputString
+  expectNotToPerformAssertions: {effect: check, constrains: none}
