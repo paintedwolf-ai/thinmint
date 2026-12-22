@@ -120,7 +120,7 @@ func run(t *testing.T, surface, name string, items ...*syntax.Draft) ([]*Test, [
 func runWith(t *testing.T, surface, name string, others map[string][]*syntax.Draft, items ...*syntax.Draft) ([]*Test, []Unclassified) {
 	t.Helper()
 	d := &double{
-		imports: map[string]string{"pytest": "pytest", "unittest": "unittest", "plugin": "plugin", "tokio": "tokio", "sys": "sys"},
+		imports: map[string]string{"pytest": "pytest", "unittest": "unittest", "plugin": "plugin", "tokio": "tokio", "junit": "org.junit.jupiter.api", "sys": "sys"},
 		ambient: map[string][]string{
 			"rb": strings.Fields("RSpec describe xdescribe fdescribe it xit fit pending before after around let let! subject shared_examples"),
 			"rs": strings.Fields("test ignore should_panic"),

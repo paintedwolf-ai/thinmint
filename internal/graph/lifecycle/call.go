@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 const called = "()" // the link that calls what a row yields
@@ -49,13 +51,42 @@ func steps(n syntax.Node) []step {
 // callRoles reads the rows of a chain. It starts at the longest part that has a
 // row and takes each further part as a link. open is the first link without a
 // row.
-func (e *engine) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
+func (e *engine) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, 0) }
+
+// made gives the rows for calling a variable that holds what a chain yields, as
+// in const test = base.extend(options).
+func (e *engine) made(surface string, id resolve.Identity, depth int) (frameworks.Match, bool) {
+	if id.Outcome != resolve.Definite || depth > maxComposed {
+		return frameworks.Match{}, false
+	}
+	value := e.held(id)
+	if !value.Valid() || value.Kind() != syntax.Call {
+		return frameworks.Match{}, false
+	}
+	roles, open := e.chainRoles(value, depth+1)
+	if len(roles) == 0 || open.Valid() {
+		return frameworks.Match{}, false
+	}
+	chain := ""
+	for _, r := range roles {
+		if next := yields(r); next != "" {
+			chain = next
+		}
+	}
+	return e.Link(surface, chain, called)
+}
+
+func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
 	chain := steps(n)
 	for i := len(chain) - 1; i >= 0; i-- {
 		if chain[i].name == called {
 			continue
 		}
-		m, ok := e.Row(surface(n), e.Identity(chain[i].expr))
+		id := e.Identity(chain[i].expr)
+		m, ok := e.Row(surface(n), id)
+		if !ok {
+			m, ok = e.made(surface(n), id, depth)
+		}
 		if !ok {
 			continue
 		}
@@ -109,7 +140,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
-	case p.scope.kind == inFile && r.registers("hook") && p.parent != nil:
+	case p.inBody && (r.registers("hook") || r.registers("provider")):
 		return false // a hook inside a test is part of its body
 	case r.registers("test") || r.registers("factory"):
 		if _, stated, known := e.bodyOf(r); p.parent != nil && known && !stated {

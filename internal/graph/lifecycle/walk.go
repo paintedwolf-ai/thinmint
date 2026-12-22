@@ -183,5 +183,5 @@ func (e *engine) register(f *found) {
 	if !f.body.valid() || f.body.node.Tree() != f.decl.Tree() {
 		return
 	}
-	e.walk(f.body.body(), place{scope: f.scope, mark: f.mark, parent: f})
+	e.walk(f.body.body(), place{scope: f.scope, mark: f.mark, parent: f, inBody: true})
 }

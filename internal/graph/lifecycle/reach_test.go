@@ -42,6 +42,9 @@ func TestHookOrder(t *testing.T) {
 	hook := func(name, reads string, args ...*syntax.Draft) *syntax.Draft {
 		return block(name, args, st.Name(reads))
 	}
+	junit := func(mark, reads string) *syntax.Draft {
+		return with(st.Func(reads, st.Name(reads)), on(dotted("junit."+mark)))
+	}
 	unit := []*syntax.Draft{dotted("unittest.TestCase")}
 	yielding := with(st.Func("db", st.Name("open"), st.N(syntax.Yield)), on(st.Call(dotted("pytest.fixture"), label("autouse", flag("true")))))
 	for name, c := range map[string]struct {
@@ -60,6 +63,24 @@ func TestHookOrder(t *testing.T) {
 			block("describe", texts("A"), hook("before", "outer"), hook("after", "outer_end"), hook("before", "all", text("all")),
 				block("describe", texts("B"), hook("after", "end1"), hook("after", "end2"), hook("before", "inner"), block("it", texts("c")))),
 		}, "all* outer inner", "end2 end1 outer_end"},
+		"a hook inside a test": {"rb", []*syntax.Draft{
+			block("describe", texts("A"), block("it", texts("c"), hook("before", "inner"))),
+		}, "", ""},
+		"a class in a class": {"py", []*syntax.Draft{
+			class("Outer", unit, member("setUp", "outer"), class("A", unit, member("setUp", "own"), member("test_a", "x"))),
+		}, "own", ""},
+		"a nested suite": {"java", []*syntax.Draft{
+			class("Outer", nil, junit("BeforeEach", "outer"), with(class("Inner", nil, junit("BeforeEach", "inner"), junit("Test", "x")), on(dotted("junit.Nested")))),
+		}, "outer inner", ""},
+		"a class that is not nested": {"java", []*syntax.Draft{
+			class("Outer", nil, junit("BeforeEach", "outer"), class("Inner", nil, junit("BeforeEach", "inner"), junit("Test", "x"))),
+		}, "inner", ""},
+		"a constructor": {"java", []*syntax.Draft{
+			class("A", nil, st.Func("<init>", st.Name("made")), junit("BeforeEach", "hook"), junit("AfterEach", "end"), junit("Test", "x")),
+		}, "made hook", "end"},
+		"an instance not known": {"java", []*syntax.Draft{
+			with(class("A", nil, st.Func("<init>", st.Name("made")), junit("BeforeEach", "hook"), junit("Test", "x")), on(st.Call(dotted("junit.TestInstance"), dotted("junit.PER_CLASS")))),
+		}, "made hook", ""},
 		"a sibling suite": {"rb", []*syntax.Draft{
 			block("describe", texts("A"), hook("before", "other")), block("describe", texts("B"), block("it", texts("c"))),
 		}, "", ""},
@@ -68,6 +89,9 @@ func TestHookOrder(t *testing.T) {
 		tests, _ := run(t, c.surface, "test_a."+c.surface, c.items...)
 		if len(tests) != 1 {
 			t.Fatalf("%s: got %d tests", name, len(tests))
+		}
+		if unsure := strings.Contains(gaps(tests[0]), "share an instance"); unsure != strings.HasSuffix(name, "not known") {
+			t.Errorf("%s: got gaps %q", name, gaps(tests[0]))
 		}
 		if before, after := order(tests[0].Before), order(tests[0].After); before != c.before || after != c.after {
 			t.Errorf("%s: got before %q, after %q, gaps %q", name, before, after, gaps(tests[0]))
