@@ -245,7 +245,7 @@ names:
 func TestNamesOfAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
-surfaces: [cs]
+surfaces: [kt]
 bind: [{import: m}]
 names:
   eq:
@@ -253,7 +253,7 @@ names:
   - {takes: {types: [any, integer], names: [got, want]}, effect: check, kind: equal, operands: [{expected: 0}]}
   - {takes: {count: [1], names: [other]}, effect: check, kind: truthy}
 `, "")
-	m, _ := s.Row("cs", external("m", "eq"))
+	m, _ := s.Row("kt", external("m", "eq"))
 	for name, c := range map[string]struct {
 		label   string
 		kind    ArgumentType
