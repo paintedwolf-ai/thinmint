@@ -47,7 +47,7 @@ func scanSnippet(t *testing.T, path, src string) engine.Report {
 	return scanBundledAdapters(t, map[string]string{path: src})
 }
 
-func hasRule(rep engine.Report, testSubstr, ruleID string) bool {
+func hasAdapterRule(rep engine.Report, testSubstr, ruleID string) bool {
 	return hasRuleForTest(rep, ruleID, testSubstr)
 }
 
@@ -819,10 +819,10 @@ test("deep_prop_competing", () => {
 });
 `
 		jsFindings := scanSnippet(t, "handler_env.test.js", jsSrc)
-		if hasRule(jsFindings, "direct_prop_not_competing", "T626") {
+		if hasAdapterRule(jsFindings, "direct_prop_not_competing", "T626") {
 			t.Errorf("direct process.env.KEY must not create a competing fallible op: %+v", jsFindings)
 		}
-		if !hasRule(jsFindings, "deep_prop_competing", "T626") {
+		if !hasAdapterRule(jsFindings, "deep_prop_competing", "T626") {
 			t.Errorf("process.env.KEY.deep must create a competing fallible op (T626): %+v", jsFindings)
 		}
 
@@ -840,10 +840,10 @@ def test_environ_index_competing():
         work(val)
 `
 		pyFindings := scanSnippet(t, "test_handler_env.py", pySrc)
-		if hasRule(pyFindings, "test_environ_get_not_competing", "T626") {
+		if hasAdapterRule(pyFindings, "test_environ_get_not_competing", "T626") {
 			t.Errorf("os.environ.get with literal key must not create a competing fallible op: %+v", pyFindings)
 		}
-		if !hasRule(pyFindings, "test_environ_index_competing", "T626") {
+		if !hasAdapterRule(pyFindings, "test_environ_index_competing", "T626") {
 			t.Errorf("os.environ[\"KEY\"] must create a competing fallible op (T626): %+v", pyFindings)
 		}
 	})
@@ -857,7 +857,7 @@ TEST(EnvSuite, LocalGetenv) {
   EXPECT_EQ(work(1), 2);
 }
 `
-		if f := scanSnippet(t, "local_env_test.cc", cppLocal); hasRule(f, "EnvSuite.LocalGetenv", "T636") {
+		if f := scanSnippet(t, "local_env_test.cc", cppLocal); hasAdapterRule(f, "EnvSuite.LocalGetenv", "T636") {
 			t.Errorf("C++ local getenv def must not fire T636: %+v", f)
 		}
 
@@ -874,7 +874,7 @@ TEST(EnvSuite, StdGetenv) {
   EXPECT_EQ(work(1), 2);
 }
 `
-		if f := scanSnippet(t, "ns_env_test.cc", cppNs); !hasRule(f, "EnvSuite.StdGetenv", "T636") {
+		if f := scanSnippet(t, "ns_env_test.cc", cppNs); !hasAdapterRule(f, "EnvSuite.StdGetenv", "T636") {
 			t.Errorf("C++ std::getenv must fire T636: %+v", f)
 		}
 
@@ -889,7 +889,7 @@ class LocalEnvTest extends TestCase {
   }
 }
 `
-		if f := scanSnippet(t, "LocalEnvTest.php", phpLocal); hasRule(f, "LocalEnvTest::testLocal", "T636") {
+		if f := scanSnippet(t, "LocalEnvTest.php", phpLocal); hasAdapterRule(f, "LocalEnvTest::testLocal", "T636") {
 			t.Errorf("PHP local getenv def must not fire T636: %+v", f)
 		}
 
@@ -912,10 +912,10 @@ class NsEnvTest extends TestCase {
 }
 `
 		phpNsFindings := scanSnippet(t, "NsEnvTest.php", phpNs)
-		if hasRule(phpNsFindings, "NsEnvTest::testBareInNamespace", "T636") {
+		if hasAdapterRule(phpNsFindings, "NsEnvTest::testBareInNamespace", "T636") {
 			t.Errorf("PHP bare getenv inside namespace must not fire T636: %+v", phpNsFindings)
 		}
-		if !hasRule(phpNsFindings, "NsEnvTest::testRootQualifiedInNamespace", "T636") {
+		if !hasAdapterRule(phpNsFindings, "NsEnvTest::testRootQualifiedInNamespace", "T636") {
 			t.Errorf("PHP \\getenv inside namespace must fire T636: %+v", phpNsFindings)
 		}
 		phpTests := lowerGraphTests(t, "NsEnvTest.php", phpNs)
@@ -936,7 +936,7 @@ test("module_shadowed_process", () => {
   expect(work(1)).toBe(2);
 });
 `
-		if f := scanSnippet(t, "mod_shadow.test.js", jsModShadow); hasRule(f, "module_shadowed_process", "T636") {
+		if f := scanSnippet(t, "mod_shadow.test.js", jsModShadow); hasAdapterRule(f, "module_shadowed_process", "T636") {
 			t.Errorf("module-level shadowed process must not fire T636: %+v", f)
 		}
 
@@ -948,7 +948,7 @@ test("module_shadowed_process", () => {
   });
 });
 `
-		if f := scanSnippet(t, "suite_shadow.test.js", jsSuiteShadow); hasRule(f, "suite_shadowed_process", "T636") {
+		if f := scanSnippet(t, "suite_shadow.test.js", jsSuiteShadow); hasAdapterRule(f, "suite_shadowed_process", "T636") {
 			t.Errorf("enclosing-suite shadowed process must not fire T636: %+v", f)
 		}
 
@@ -958,7 +958,7 @@ test("node_process_import", () => {
   expect(work(1)).toBe(2);
 });
 `
-		if f := scanSnippet(t, "node_import.test.js", jsNodeImport); !hasRule(f, "node_process_import", "T636") {
+		if f := scanSnippet(t, "node_import.test.js", jsNodeImport); !hasAdapterRule(f, "node_process_import", "T636") {
 			t.Errorf("import process from node:process must fire T636: %+v", f)
 		}
 	})
@@ -971,7 +971,7 @@ group.skip("aliased", () => {
   });
 });
 `
-		if f := scanSnippet(t, "alias_suite.test.js", aliased); hasRule(f, "skipped_via_alias", "T405") {
+		if f := scanSnippet(t, "alias_suite.test.js", aliased); hasAdapterRule(f, "skipped_via_alias", "T405") {
 			t.Errorf("aliased describe as group with group.skip must inherit skip: %+v", f)
 		}
 
@@ -981,7 +981,7 @@ group.skip("aliased", () => {
   });
 });
 `
-		if f := scanSnippet(t, "comment_suite.test.js", commented); hasRule(f, "skipped_with_comment", "T405") {
+		if f := scanSnippet(t, "comment_suite.test.js", commented); hasAdapterRule(f, "skipped_with_comment", "T405") {
 			t.Errorf("describe /* comment */ . skip must inherit skip: %+v", f)
 		}
 
@@ -992,7 +992,7 @@ describe.skip("not_a_suite", () => {
   });
 });
 `
-		if f := scanSnippet(t, "wrong_role.test.js", wrongRole); !hasRule(f, "active_under_non_suite_role", "T405") {
+		if f := scanSnippet(t, "wrong_role.test.js", wrongRole); !hasAdapterRule(f, "active_under_non_suite_role", "T405") {
 			t.Errorf("non-suite binding (expect as describe) must NOT inherit suite skip: %+v", f)
 		}
 	})
@@ -1031,7 +1031,7 @@ def test_run_false_xfail():
     assert work(1) == 2
 `
 		findings := scanSnippet(t, "test_lenient_controls.py", src)
-		if !hasRule(findings, "test_unconditional_xfail", "T637") {
+		if !hasAdapterRule(findings, "test_unconditional_xfail", "T637") {
 			t.Errorf("plain @pytest.mark.xfail must fire T637: %+v", findings)
 		}
 		for _, control := range []string{
@@ -1042,7 +1042,7 @@ def test_run_false_xfail():
 			"test_raises_restricted_xfail",
 			"test_run_false_xfail",
 		} {
-			if hasRule(findings, control, "T637") {
+			if hasAdapterRule(findings, control, "T637") {
 				t.Errorf("%s must NOT fire unconditional T637: %+v", control, findings)
 			}
 		}
