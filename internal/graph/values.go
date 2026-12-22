@@ -102,7 +102,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
+	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, ApproxKind: x.approxKind, StdKind: x.stdKind, LookupKind: x.lookupKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {

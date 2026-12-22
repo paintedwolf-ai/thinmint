@@ -24,6 +24,7 @@ type term struct {
 	iterKind                                 IteratorKind
 	iterArgIndices                           []int
 	shape                                    ShapeKind
+	approxKind                               ApproxKind
 	stdKind                                  StdKind
 	lookupKind                               LookupKind
 	memberCall, awaited                      bool

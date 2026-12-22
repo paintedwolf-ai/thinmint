@@ -41,20 +41,10 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			return s.failureExit(args[0])
 		}
 	}
-	need := 0
-	var actual, expected *node
-	for i, r := range e.Roles {
-		switch r {
-		case fw.Actual:
-			actual, need = args[min(i, len(args)-1)], i+1
-		case fw.Expected:
-			expected, need = args[min(i, len(args)-1)], i+1
-		case fw.Message:
-			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
-				x.hasMsg = true
-				x.msg = s.term(args[i], 0)
-			}
-		}
+	actual, expected, tolerance, msg, need := selectApplyRoles(e, args)
+	if msg != nil {
+		x.hasMsg = true
+		x.msg = s.term(msg, 0)
 	}
 	if len(args) < need {
 		if e.Literal == "unknown" && actual != nil {
@@ -66,7 +56,7 @@ func (s source) apply(e fw.Entry, args []*node) event {
 			return x
 		}
 	}
-	if e.Positional && !positional(args[:need]) {
+	if e.Positional && (!positional(args[:need]) || (tolerance != nil && !positional([]*node{tolerance}))) {
 		return x
 	}
 	if e.Rest && e.Kind == "subset" && e.Variant == "property" && len(args) < 2 {
@@ -86,6 +76,9 @@ func (s source) apply(e fw.Entry, args []*node) event {
 				want = term{at: s.span(actual)}
 			}
 			x.args = append(x.args, want)
+			if e.Kind == "allclose" && tolerance != nil {
+				x.args = append(x.args, s.term(tolerance, 0))
+			}
 		} else if e.Literal != "" {
 			switch e.Literal {
 			case "unknown":
@@ -242,4 +235,24 @@ func (s source) role(role, method string) (fw.Entry, bool) {
 func (b *builder) registersTest(u *unit, name string) bool {
 	e, ok := b.named(u, name)
 	return ok && e.Registration == "test"
+}
+
+func selectApplyRoles(e fw.Entry, args []*node) (actual, expected, tolerance, msg *node, need int) {
+	for i, r := range e.Roles {
+		switch r {
+		case fw.Actual:
+			actual, need = args[min(i, len(args)-1)], i+1
+		case fw.Expected:
+			expected, need = args[min(i, len(args)-1)], i+1
+		case fw.Tolerance:
+			if i < len(args) {
+				tolerance = args[i]
+			}
+		case fw.Message:
+			if (e.Kind == "truthy" || e.Kind == "falsy") && i < len(args) {
+				msg = args[i]
+			}
+		}
+	}
+	return actual, expected, tolerance, msg, need
 }

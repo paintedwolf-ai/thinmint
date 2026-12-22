@@ -57,6 +57,15 @@ type Check struct {
 	Original            []string
 }
 
+// ApproxKind classifies a bound approximate-equality wrapper call.
+type ApproxKind uint8
+
+const (
+	ApproxNone ApproxKind = iota
+	ApproxPytest
+	ApproxUnknown
+)
+
 // LookupKind classifies whether a call has proven nullable-lookup semantics.
 type LookupKind uint8
 
@@ -107,16 +116,23 @@ const (
 	IteratorUnknown
 )
 
+// ValueSemantics classifies static shape, standard-library, lookup, size, and
+// approximate-equality semantics attached to a Value.
+type ValueSemantics struct {
+	ShapeKind  ShapeKind
+	ApproxKind ApproxKind
+	LookupKind LookupKind
+	SizeKind   SizeKind
+	StdKind    StdKind
+}
+
 type Value struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	addressed      *Value
 	testingHandle  bool
-	ShapeKind      ShapeKind
-	LookupKind     LookupKind
-	SizeKind       SizeKind
-	StdKind        StdKind
+	ValueSemantics
 	MemberCall     bool
 	textView       bool
 	epoch          int

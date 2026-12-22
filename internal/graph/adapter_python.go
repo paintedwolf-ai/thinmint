@@ -278,6 +278,9 @@ func pythonAdapter() *adapter {
 			},
 
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
+				if (pythonApproxNormalizer{s}).normalize(n, fn, t, d) {
+					return
+				}
 				if kind(fn) == "identifier" {
 					pythonClassifyIteratorCall(s, n, s.text(fn), t)
 					return
@@ -497,4 +500,94 @@ func pythonAdapter() *adapter {
 			},
 		},
 	}
+}
+
+// pythonApproxNormalizer recognizes and normalizes bound pytest.approx calls.
+type pythonApproxNormalizer struct {
+	s source
+}
+
+func (pa pythonApproxNormalizer) isBoundPytestApprox(fn *node) bool {
+	s := pa.s
+	if fn == nil || s.pyImports == nil {
+		return false
+	}
+	switch kind(fn) {
+	case "attribute":
+		obj := fn.NamedChild(0)
+		method := s.text(fn.NamedChild(fn.NamedChildCount() - 1))
+		if kind(obj) != "identifier" || method != "approx" {
+			return false
+		}
+		mod := s.text(obj)
+		return !s.pyShadow[mod] && s.pyImports[mod] == "pytest"
+	case "identifier":
+		name := s.text(fn)
+		return !s.pyShadow[name] && s.pyImports[name] == "pytest.approx"
+	}
+	return false
+}
+
+func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
+	s := pa.s
+	if !pa.isBoundPytestApprox(fn) {
+		return false
+	}
+	var slots [4]*node
+	var seen [4]bool
+	posIdx := 0
+	for _, a := range children(field(n, "arguments")) {
+		var slot int
+		var val *node
+		switch kind(a) {
+		case "list_splat", "dictionary_splat":
+			t.approxKind = ApproxUnknown
+			return true
+		case "keyword_argument":
+			switch s.text(field(a, "name")) {
+			case "expected":
+				slot = 0
+			case "rel":
+				slot = 1
+			case "abs":
+				slot = 2
+			case "nan_ok":
+				slot = 3
+			default:
+				t.approxKind = ApproxUnknown
+				return true
+			}
+			val = field(a, "value")
+		default:
+			if posIdx >= len(slots) {
+				t.approxKind = ApproxUnknown
+				return true
+			}
+			slot = posIdx
+			val = a
+			posIdx++
+		}
+		if seen[slot] {
+			t.approxKind = ApproxUnknown
+			return true
+		}
+		seen[slot] = true
+		slots[slot] = val
+	}
+	if !seen[0] || slots[0] == nil || (slots[3] != nil && kind(slots[3]) != "false") {
+		// Leave t.args intact so unmodeled argument dependencies are preserved.
+		t.approxKind = ApproxUnknown
+		return true
+	}
+	relTerm := term{kind: "null", at: t.at}
+	if slots[1] != nil && kind(slots[1]) != "none" {
+		relTerm = s.term(slots[1], d+1)
+	}
+	absTerm := term{kind: "null", at: t.at}
+	if slots[2] != nil && kind(slots[2]) != "none" {
+		absTerm = s.term(slots[2], d+1)
+	}
+	t.approxKind = ApproxPytest
+	t.args = []term{s.term(slots[0], d+1), relTerm, absTerm}
+	return true
 }
