@@ -153,24 +153,11 @@ func TestWeak(t *testing.T) {
 	}
 
 	// Duplicate bindings in one declaration must produce unique IDs in source order.
-	dupFile := `package sample
-
-import "testing"
-
-func TestDup(t *testing.T) {
-	if true {
-		if 1 == 1 {
-			t.Log("a")
-		}
-	}
-	if true {
-		if 1 == 1 {
-			t.Log("b")
-		}
-	}
-}
+	dupFile := `def test_dup_bindings():
+    assert True
+    assert True
 `
-	dupDir := initIdentityRepo(t, map[string]string{"dup_test.go": dupFile})
+	dupDir := initIdentityRepo(t, map[string]string{"test_dup_bindings.py": dupFile})
 	dupRep := scanIdentityDir(t, dupDir)
 	seen := map[string]bool{}
 	for _, g := range dupRep.Groups {
