@@ -38,9 +38,16 @@ type (
 	Declaration  = snib.Declaration
 	Program      = snib.Program
 	TypedPackage = snib.TypedPackage
-	Entry        = snib.Entry
-	GitEntry     = snib.GitEntry
-	TreeFile     = snib.TreeFile
+	Entry            = snib.Entry
+	GitEntry         = snib.GitEntry
+	TreeFile         = snib.TreeFile
+	Resolution       = snib.Resolution
+	ResolutionKind   = snib.ResolutionKind
+	NotRefKind       = snib.NotRefKind
+	UnresolvedReason = snib.UnresolvedReason
+	ObjectKind       = snib.ObjectKind
+	Identity         = snib.Identity
+	FileCoverage     = snib.FileCoverage
 )
 
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
@@ -65,6 +72,7 @@ var (
 	CalleeName   = snib.CalleeName
 	ReceiverType = snib.ReceiverType
 	TypeName     = snib.TypeName
+	IdentityOf   = snib.IdentityOf
 )
 
 // Part memoizes a derived input on c under name.

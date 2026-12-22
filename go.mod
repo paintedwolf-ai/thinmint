@@ -26,7 +26,7 @@ require github.com/alex-pinkus/tree-sitter-swift v0.0.0-20261004031734-82bb3a533
 require github.com/tree-sitter/tree-sitter-cpp v0.23.4
 
 require (
-	github.com/paintedwolf-ai/snib v0.1.0 // indirect
+	github.com/paintedwolf-ai/snib v0.1.1-0.20261222005631-bb42acb953c7
 	golang.org/x/mod v0.24.0 // indirect
 )
 

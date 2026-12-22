@@ -97,12 +97,16 @@ var Family = invariants.Family{
 							if !ok {
 								return true
 							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
+							res := pkg.Callee(call)
+							if res.IsUnresolved() {
+								r.ReportAt(res.Pos, "unresolved call: %s", res.Reason)
 								return true
 							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
+							if !res.IsResolved() || res.Object.Pkg == "" {
+								return true
+							}
+							pkgPath := res.Object.Pkg
+							name := res.Object.Name
 							site := f.Site(call.Pos())
 
 							// 1. os/exec.Command* and syscall.Exec/ForkExec only inside internal/engine/repository.go:gitCommand.
@@ -173,12 +177,16 @@ var Family = invariants.Family{
 							if !ok {
 								return true
 							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
+							res := pkg.Callee(call)
+							if res.IsUnresolved() {
+								r.ReportAt(res.Pos, "unresolved call: %s", res.Reason)
 								return true
 							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
+							if !res.IsResolved() || res.Object.Pkg == "" {
+								return true
+							}
+							pkgPath := res.Object.Pkg
+							name := res.Object.Name
 							if (pkgPath == "os" && forbiddenWriteFuncs[name]) ||
 								(pkgPath == "io/ioutil" && (name == "WriteFile" || name == "TempFile" || name == "TempDir")) {
 								site := f.Site(call.Pos())
@@ -212,12 +220,16 @@ var Family = invariants.Family{
 							if !ok {
 								return true
 							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
+							res := pkg.Callee(call)
+							if res.IsUnresolved() {
+								r.ReportAt(res.Pos, "unresolved call: %s", res.Reason)
 								return true
 							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
+							if !res.IsResolved() || res.Object.Pkg == "" {
+								return true
+							}
+							pkgPath := res.Object.Pkg
+							name := res.Object.Name
 							if (pkgPath == queryPkg && name == "Load") || (pkgPath == fwPkg && name == "Load") {
 								site := f.Site(call.Pos())
 								// frameworks.Load is itself the --frameworks-file door delegating YAML/JSON reading to query.Load.
