@@ -3,6 +3,7 @@ package readonly
 
 import (
 	"go/ast"
+	"go/types"
 	"strconv"
 	"strings"
 
@@ -113,12 +114,44 @@ func isModelPackage(p string) bool {
 	return false
 }
 
+// forwardsParameters requires the checked verb and argument slice to be
+// forwarded in order. A same-named local is a different object.
+func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bool {
+	if len(call.Args) != 2 || !call.Ellipsis.IsValid() {
+		return false
+	}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || call.Pos() < fn.Pos() || call.End() > fn.End() {
+			continue
+		}
+		sig, ok := info.TypeOf(fn.Name).(*types.Signature)
+		if !ok || sig.Params().Len() != len(call.Args) {
+			return false
+		}
+		for i, arg := range call.Args {
+			id, ok := ast.Unparen(arg).(*ast.Ident)
+			if !ok || info.ObjectOf(id) != sig.Params().At(i) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // Family is the read-only invariant table.
 var Family = invariants.Family{
 	Name: "read-only",
 	Invariants: []invariants.Invariant{
 		{
 			Name: "processes-go-through-the-git-door",
+			// Keep these keys distinct from the bare site used to report
+			// function values and nonconstant arguments inside the helpers.
+			Exempt: []invariants.Exemption{
+				{Key: "internal/engine/repository.go:gitCommand:process", Reason: "permanent: gitCommand starts Git with a restricted environment and fixed executable."},
+				{Key: "internal/engine/repository.go:git:forward", Reason: "permanent: git forwards both parameters to gitCommand after its callers have supplied a read-only verb."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "gitCommand"),
 				invariants.Func("internal/engine", "git"),
@@ -133,25 +166,17 @@ var Family = invariants.Family{
 
 				pkgs := r.TypedPackages(".")
 				visited := map[string]bool{}
-				foundGitCommand := false
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
 						visited[f.Rel] = true
-						if f.Rel == "internal/engine/repository.go" {
-							for _, decl := range pkg.Syntax()[i].Decls {
-								if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "gitCommand" {
-									foundGitCommand = true
-								}
-							}
-						}
 						r.CallsTo(f, pkg.Syntax()[i], snib.ReportUse("call process and Git functions directly"), func(call *ast.CallExpr, id invariants.Identity) {
 							site := f.Site(call.Pos())
 							if id.Pkg != enginePkg {
-								if site != "internal/engine/repository.go:gitCommand" {
-									r.ReportKey(site, call.Pos(), "process execution %s outside the Git door", id)
+								if !r.Exempt(site + ":process") {
+									r.ReportKey(site+":process", call.Pos(), "process execution %s outside the Git door", id)
 									return
 								}
 								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
@@ -170,7 +195,10 @@ var Family = invariants.Family{
 							}
 
 							// git forwards the subcommand checked at its callers.
-							if site == "internal/engine/repository.go:git" {
+							if r.Exempt(site + ":forward") {
+								if id.Name != "gitCommand" || !forwardsParameters(pkg.Info, pkg.Syntax()[i], call) {
+									r.ReportKey(site, call.Pos(), "forward the checked verb and arguments directly to gitCommand")
+								}
 								return
 							}
 							arg := r.Argument(call, 0)
@@ -189,9 +217,6 @@ var Family = invariants.Family{
 							}
 						}, targets...)
 					}
-				}
-				if !foundGitCommand {
-					r.Report("internal/engine/repository.go:gitCommand not found")
 				}
 				// Also inspect build-tagged production files excluded from the current host's build tags.
 				for _, f := range r.GoFiles(invariants.Production, ".") {
@@ -249,6 +274,10 @@ var Family = invariants.Family{
 		},
 		{
 			Name: "no-policy-from-scanned-tree",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/query/load.go:Load", Reason: "permanent: The explicit rules file loader delegates document decoding to docload."},
+				{Key: "internal/graph/frameworks/frameworks.go:Load", Reason: "permanent: The explicit framework file loader delegates document decoding to docload."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/graph/frameworks", "Load"),
@@ -270,14 +299,7 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							// Explicit CLI policy doors delegate YAML/JSON reading to docload.Load.
-							if site == "internal/graph/frameworks/frameworks.go:Load" ||
-								site == "internal/query/load.go:Load" {
-								return
-							}
-							if !r.Exempt(site) {
-								r.ReportAt(ref.Pos, "external policy loader %s referenced inside analysis packages", ref.Object)
-							}
+							r.ReportKey(site, ref.Pos, "external policy loader %s referenced inside analysis packages", ref.Object)
 						}, targets...)
 					}
 				}

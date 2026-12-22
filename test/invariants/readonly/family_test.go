@@ -1,6 +1,7 @@
 package readonly_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -43,9 +44,11 @@ import "example.com/fixture/internal/docload"
 
 func Load(path string) error { return docload.Load(path) }
 `,
-	"internal/graph/frameworks/load.go": `package frameworks
+	"internal/graph/frameworks/frameworks.go": `package frameworks
 
-func Load(path string) error { return nil }
+import "example.com/fixture/internal/docload"
+
+func Load(path string) error { return docload.Load(path) }
 `,
 	"internal/engine/helper_test.go": `package engine
 
@@ -57,7 +60,7 @@ func writeTemp(p string) error { return os.WriteFile(p, []byte("ok"), 0o600) }
 
 func TestProcessesGoThroughGitDoor(t *testing.T) {
 	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "processes-go-through-the-git-door"))
+	rule := snibtest.Rule(t, readonly.Family, "processes-go-through-the-git-door")
 
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
@@ -96,7 +99,7 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, "internal/engine/build.go:runBuild")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, "internal/engine/build.go:runBuild:process")
 	})
 
 	t.Run("aliased and dot imports are caught", func(t *testing.T) {
@@ -152,6 +155,25 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/repository.go", 10, "internal/engine/repository.go:gitCommand")
 	})
 
+	for _, tc := range []struct {
+		name, from, to string
+		line           int
+		fn             string
+	}{
+		{"dynamic executable", `exec.Command("git",`, `exec.Command(subcmd,`, 10, "gitCommand"},
+		{"indirect call", `c := exec.Command(`, `_ = exec.Command; c := exec.Command(`, 10, "gitCommand"},
+		{"replacement verb", `gitCommand(subcmd, args...)`, `gitCommand("checkout", args...)`, 16, "git"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const file = "internal/engine/repository.go"
+			files := snibtest.With(cleanTree, map[string]string{file: strings.Replace(cleanTree[file], tc.from, tc.to, 1)})
+			c := snibtest.Fixture(t, invariants.Layout, "", files)
+			defer c.Close()
+			res := invariants.Evaluate(c, rule)
+			snibtest.Expect(t, res, snibtest.Violates, 1)
+			snibtest.ExpectSite(t, res.Violations, file, tc.line, file+":"+tc.fn)
+		})
+	}
 	t.Run("git textconv flag fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
@@ -249,7 +271,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 
 func TestNoPolicyFromScannedTree(t *testing.T) {
 	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "no-policy-from-scanned-tree"))
+	rule := snibtest.Rule(t, readonly.Family, "no-policy-from-scanned-tree")
 
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
@@ -267,7 +289,7 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "internal/engine/autoload.go:autoload")
 	})
 
 	t.Run("engine calling docload.Load or LoadWithLimits fails", func(t *testing.T) {

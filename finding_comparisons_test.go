@@ -18,7 +18,7 @@ type ScanFunc func(repoDir string, extraArgs ...string) engine.Report
 
 func initGitFixture(t *testing.T, files map[string]string) string {
 	dir, err := os.MkdirTemp(t.TempDir(), "fixture-repo-")
-	if err := err; err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	runGit := func(args ...string) {

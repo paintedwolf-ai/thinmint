@@ -86,7 +86,7 @@ func TestCommandBehavior(t *testing.T) {
 		cmdJSON := exec.Command(bin, "scan", "--format", "json")
 		cmdJSON.Dir = dir
 		rawJSON, err := cmdJSON.Output()
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		var jRep engine.Report
@@ -97,7 +97,7 @@ func TestCommandBehavior(t *testing.T) {
 		cmdSARIF := exec.Command(bin, "scan", "--format", "sarif")
 		cmdSARIF.Dir = dir
 		rawSARIF, err := cmdSARIF.Output()
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		var sRep SARIFReport
@@ -129,7 +129,7 @@ func TestCommandBehavior(t *testing.T) {
 
 		// Explicit valid --rules-file loads and scans cleanly (exit 0).
 		policyDir, err := os.MkdirTemp(t.TempDir(), "policy-")
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		validPolicy := filepath.Join(policyDir, "valid.yaml")
@@ -207,7 +207,7 @@ func TestCommandBehavior(t *testing.T) {
 		cmd := exec.Command(bin, "scan", "--format", "json")
 		cmd.Dir = dir
 		raw, err := cmd.Output()
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		var rep engine.Report

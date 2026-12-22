@@ -371,6 +371,26 @@ var Family = invariants.Family{
 		},
 		{
 			Name: "single-owner-parser-and-yaml-imports",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
+				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
+				{Key: "internal/graph/adapter_cpp.go:treesitter:github.com/tree-sitter/tree-sitter-cpp/bindings/go", Reason: "permanent: The C++ adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_csharp.go:treesitter:github.com/tree-sitter/tree-sitter-c-sharp/bindings/go", Reason: "permanent: The C# adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_go.go:treesitter:github.com/tree-sitter/tree-sitter-go/bindings/go", Reason: "permanent: The Go adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_java.go:treesitter:github.com/tree-sitter/tree-sitter-java/bindings/go", Reason: "permanent: The Java adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_kotlin.go:treesitter:github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go", Reason: "permanent: The Kotlin adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_php.go:treesitter:github.com/tree-sitter/tree-sitter-php/bindings/go", Reason: "permanent: The PHP adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_python.go:treesitter:github.com/tree-sitter/tree-sitter-python/bindings/go", Reason: "permanent: The Python adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_ruby.go:treesitter:github.com/tree-sitter/tree-sitter-ruby/bindings/go", Reason: "permanent: The Ruby adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_rust.go:treesitter:github.com/tree-sitter/tree-sitter-rust/bindings/go", Reason: "permanent: The Rust adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_swift.go:treesitter:github.com/alex-pinkus/tree-sitter-swift/bindings/go", Reason: "permanent: The Swift adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-javascript/bindings/go", Reason: "permanent: The JavaScript adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-typescript/bindings/go", Reason: "permanent: The TypeScript adapter registers its language grammar."},
+				{Key: "internal/graph/parser.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: The shared parser wraps Tree-sitter nodes and trees."},
+				{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Go settlement resolves syntax nodes for goroutines and channels."},
+				{Key: "internal/graph/settlement/go_sync_audit.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: The Go synchronization check inspects node boundaries."},
+				{Key: "internal/graph/settlement/web_promises.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Promise settlement follows syntax nodes across web callbacks."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -383,15 +403,13 @@ var Family = invariants.Family{
 						continue
 					}
 					checkedFiles++
-					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
-					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
 					for _, imp := range f.Syntax().Imports {
 						path := strings.Trim(imp.Path.Value, `"`)
-						if isYAMLModule(path) && !inQueryOrDocload {
-							r.ReportKey(f.Rel+":yaml:"+path, imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+						if isYAMLModule(path) {
+							r.ReportKey(f.Rel+":yaml:"+path, imp.Pos(), "%s: competing YAML decoder import %q", f.Rel, path)
 						}
-						if isTreeSitterModule(path) && !inGraph {
-							r.ReportKey(f.Rel+":treesitter:"+path, imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+						if isTreeSitterModule(path) {
+							r.ReportKey(f.Rel+":treesitter:"+path, imp.Pos(), "%s: competing tree-sitter parser import %q", f.Rel, path)
 						}
 					}
 				}
@@ -400,19 +418,18 @@ var Family = invariants.Family{
 		},
 		{
 			Name: "single-owner-registry-construction",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
 				queryPkg := r.Go().Pkg("internal/query")
-				enginePkg := r.Go().Pkg("internal/engine")
 				pkgs := r.TypedPackages(".")
 				examinedConsumers := 0
 				for _, pkg := range pkgs {
-					if pkg.Path == enginePkg {
-						continue
-					}
 					for i, f := range pkg.Files {
 						if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
 							continue
@@ -425,19 +442,19 @@ var Family = invariants.Family{
 							switch node := n.(type) {
 							case *ast.CompositeLit:
 								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) {
-									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
 									if res := r.ResolveIdent(f, id); res.Kind == invariants.NotAReference && res.NotRef == invariants.NotRefBuiltin {
 										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
-											r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
+											r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
 										}
 									}
 								}
 							case *ast.ValueSpec:
 								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) {
-									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside Registry", f.Rel)
 								}
 							}
 							return true

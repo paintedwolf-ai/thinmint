@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -16,41 +17,43 @@ const (
 	endMarker   = "<!-- END GENERATED: thinmint languages --format markdown -->"
 )
 
+type matrixIssue struct{ key, message string }
+
 // CheckCapabilityMatrix validates that every surface declares extensions and a
 // default framework, every (surface, capability) cell is either supported or
 // explicitly reasoned, and neither any registered surface nor any shared
 // capability collapses to all-unsupported.
-func CheckCapabilityMatrix(mat invariants.Matrix) []string {
-	var errs []string
+func CheckCapabilityMatrix(mat invariants.Matrix) []matrixIssue {
+	var errs []matrixIssue
 	capSupported := make(map[string]int, len(mat.Capabilities))
 	for _, s := range mat.Surfaces {
 		if len(s.Extensions) == 0 {
-			errs = append(errs, fmt.Sprintf("surface %s declares no file extensions", s.Name))
+			errs = append(errs, matrixIssue{s.Name + ":extensions", fmt.Sprintf("surface %s declares no file extensions", s.Name)})
 		}
 		if strings.TrimSpace(s.DefaultFramework) == "" {
-			errs = append(errs, fmt.Sprintf("surface %s declares no default framework", s.Name))
+			errs = append(errs, matrixIssue{s.Name + ":framework", fmt.Sprintf("surface %s declares no default framework", s.Name)})
 		}
 		supportedOnSurface := 0
 		for _, capInfo := range mat.Capabilities {
 			st, ok := s.Capabilities[capInfo.ID]
 			if !ok {
-				errs = append(errs, fmt.Sprintf("surface %s missing capability %s", s.Name, capInfo.ID))
+				errs = append(errs, matrixIssue{s.Name + ":" + capInfo.ID, fmt.Sprintf("surface %s missing capability %s", s.Name, capInfo.ID)})
 				continue
 			}
 			if st.Supported {
 				supportedOnSurface++
 				capSupported[capInfo.ID]++
 			} else if strings.TrimSpace(st.Reason) == "" {
-				errs = append(errs, fmt.Sprintf("surface %s capability %s is unsupported without a reason", s.Name, capInfo.ID))
+				errs = append(errs, matrixIssue{s.Name + ":" + capInfo.ID, fmt.Sprintf("surface %s capability %s is unsupported without a reason", s.Name, capInfo.ID)})
 			}
 		}
 		if len(mat.Capabilities) > 0 && supportedOnSurface == 0 {
-			errs = append(errs, fmt.Sprintf("surface %s reports zero supported capabilities", s.Name))
+			errs = append(errs, matrixIssue{s.Name + ":support", fmt.Sprintf("surface %s reports zero supported capabilities", s.Name)})
 		}
 	}
 	for _, capInfo := range mat.Capabilities {
 		if len(mat.Surfaces) > 0 && capSupported[capInfo.ID] == 0 {
-			errs = append(errs, fmt.Sprintf("capability %s has zero supporting surfaces", capInfo.ID))
+			errs = append(errs, matrixIssue{capInfo.ID + ":support", fmt.Sprintf("capability %s has zero supporting surfaces", capInfo.ID)})
 		}
 	}
 	return errs
@@ -71,8 +74,9 @@ var Family = invariants.Family{
 				r.Expect(len(mat.Surfaces), "registered surfaces")
 				r.Expect(len(mat.Capabilities), "shared capabilities")
 
-				for _, msg := range CheckCapabilityMatrix(mat) {
-					r.Report("%s", msg)
+				pos := r.FuncDecl("internal/graph", "Capabilities").Pos()
+				for _, issue := range CheckCapabilityMatrix(mat) {
+					r.ReportKey(issue.key, pos, "%s", issue.message)
 				}
 			},
 		},
@@ -92,7 +96,7 @@ var Family = invariants.Family{
 				got := strings.TrimSpace(doc[start+len(beginMarker) : end])
 				want := strings.TrimSpace(graph.CapabilityMatrixMarkdown(invariants.Frameworks(r.Corpus)))
 				if got != want {
-					r.Report("docs/analysis.md capability table is out of sync with `thinmint languages --format markdown`")
+					r.ReportInput(snib.InputSite{File: "docs/analysis.md", Line: 1 + strings.Count(doc[:start], "\n"), Key: "languages"}, "docs/analysis.md capability table is out of sync with `thinmint languages --format markdown`")
 				}
 			},
 		},
@@ -109,17 +113,18 @@ var Family = invariants.Family{
 				}
 				fwSet := invariants.Frameworks(r.Corpus)
 				r.Expect(len(fwSet.Tables), "built-in framework tables")
+				pos := r.FuncDecl("internal/graph/frameworks", "Builtin").Pos()
 				for _, tbl := range fwSet.Tables {
 					if len(tbl.Surfaces) == 0 {
-						r.Report("framework table %s declares no surfaces", tbl.Framework)
+						r.ReportKey(tbl.Framework+":surfaces", pos, "framework table %s declares no surfaces", tbl.Framework)
 					}
 					for _, surf := range tbl.Surfaces {
 						if !registered[surf] {
-							r.Report("framework table %s references unregistered surface %q", tbl.Framework, surf)
+							r.ReportKey(tbl.Framework+":"+surf, pos, "framework table %s references unregistered surface %q", tbl.Framework, surf)
 						}
 					}
 					if len(tbl.Names) == 0 && tbl.Unlisted == nil && len(tbl.Bindings) == 0 {
-						r.Report("framework table %s has no bindings or entries", tbl.Framework)
+						r.ReportKey(tbl.Framework+":bindings", pos, "framework table %s has no bindings or entries", tbl.Framework)
 					}
 				}
 			},
@@ -131,7 +136,10 @@ var Family = invariants.Family{
 				invariants.Func("internal/graph/conformance", "Run"),
 			},
 			Check: func(r *invariants.Run) {
-				rep := conformance.Run(invariants.Frameworks(r.Corpus))
+				rep := invariants.Part(r.Corpus, "conformance", func() (conformance.Report, error) {
+					return conformance.Run(invariants.Frameworks(r.Corpus)), nil
+				})
+				pos := r.FuncDecl("internal/graph/conformance", "Run").Pos()
 				r.Expect(len(rep.Results), "conformance cell results")
 				byKey := make(map[graph.ConformanceKey]graph.CapabilityStatus, len(rep.Results))
 				for _, res := range rep.Results {
@@ -139,10 +147,10 @@ var Family = invariants.Family{
 				}
 				for _, s := range rep.Surfaces {
 					for _, c := range rep.Capabilities {
-						got := s.Capabilities[c.ID]
-						want := byKey[graph.ConformanceKey{Capability: c.ID, Surface: s.Name}]
-						if got != want {
-							r.Report("surface %s capability %s disagrees with conformance suite", s.Name, c.ID)
+						got, declared := s.Capabilities[c.ID]
+						want, measured := byKey[graph.ConformanceKey{Capability: c.ID, Surface: s.Name}]
+						if !declared || !measured || got != want {
+							r.ReportKey(s.Name+":"+c.ID, pos, "surface %s capability %s disagrees with conformance suite", s.Name, c.ID)
 						}
 					}
 				}

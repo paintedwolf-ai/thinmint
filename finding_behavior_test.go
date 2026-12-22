@@ -234,11 +234,11 @@ func TestFindingBehavior(t *testing.T) {
 		rep1 := scan(dir, "--workers", "1")
 		rep6 := scan(dir, "--workers", "6")
 		b1, err := json.Marshal(rep1.Groups)
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		b6, err := json.Marshal(rep6.Groups)
-		if err := err; err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 		if len(rep1.Groups) == 0 {
