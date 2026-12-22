@@ -1,0 +1,16 @@
+# pytest 9.2, src/_pytest/monkeypatch.py. Everything is undone when the test ends.
+framework: pytest
+surfaces: [py]
+bind: [{provided: pytest.MonkeyPatch}]
+names:
+  setattr:
+  - {takes: {count: [2]}, effect: double, replaces: {argument: 0}, during: test, original: not_called, sets: binding, operands: [{result: [1, name]}]}
+  - {takes: {count: [3, 4]}, effect: double, replaces: {object: 0, member: 1}, during: test, original: not_called, sets: binding, operands: [{result: [2, value]}, {arguments: [3, raising]}]}
+  setitem: {effect: scoped_state, during: test, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  delitem: setitem
+  setenv: setitem
+  delenv: setitem
+  syspath_prepend: setitem
+  chdir: setitem
+  undo: {effect: double, ends: all}
+  context: {effect: scoped_state, during: block, gives: pytest-monkeypatch-context}

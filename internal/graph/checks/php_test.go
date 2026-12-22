@@ -5,24 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
-	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
-
-// phpunit reads an expression in a method of a PHPUnit test case or a Pest test.
-func phpunit(t *testing.T) func(draft) (Expression, bool) {
-	set := frameworks.Builtin()
-	known := func(n syntax.Node) (Held, bool) {
-		return Held{Identity: resolve.Identity{Outcome: resolve.External, Members: []string{`\PHPUnit\Framework\TestCase`}}}, n.Name() == "$this"
-	}
-	return func(source draft) (Expression, bool) {
-		tree := st.File(t, st.Surface(t, "php"), "x", source)
-		r := &reader{names: ambient{}, set: set, surface: "php", runners: []string{"pest"}, known: known}
-		return r.read(tree.Root().One(syntax.PartItems), set.Row)
-	}
-}
 
 // phpNames stands for the resolver, which does not answer for PHP yet.
 type phpNames struct{ fake }
@@ -80,7 +65,7 @@ func TestPHPUnitRows(t *testing.T) {
 		"zero is empty":                {`$this->assertEmpty("0")`, "empty(0)"},
 		"elements by identity":         {`$this->assertContains(3, $x)`, "contains identical($x expected:3)"},
 		"equality of the version":      {`$this->assertContainsEquals(3, $x)`, "predicate($x arguments:3)"},
-		"every element":                {`$this->assertContainsOnlyInstancesOf(Item::class, $x)`, "type($x expected:type)"},
+		"every element":                {`$this->assertContainsOnlyInstancesOf(Item::class, $x)`, "type($x expected:Item)"},
 		"outside a delta":              {`$this->assertNotEqualsWithDelta(3, $x, 1)`, "not equal own close($x expected:3 tolerance:1)"},
 		"size":                         {`$this->assertCount(3, $x)`, "equal($x expected:3)"},
 		"file":                         {`$this->assertFileExists($x)`, "present($x)"},
@@ -114,10 +99,10 @@ func TestPestRows(t *testing.T) {
 		"key":                        {`expect($x)->toHaveKey('a.b')`, "has_key($x key:a.b)"},
 		"key and value":              {`expect($x)->toHaveKey('a', 3)`, "has_key own($x key:a expected:3)"},
 		"between":                    {`expect($x)->toBeBetween(1, 3)`, "within($x bound:1 bound:3)"},
-		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:type)"},
-		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "containsmust_fail(lambda failure:type expected:no)"},
+		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:\\LogicException)"},
+		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "contains must_fail(lambda failure:\\LogicException expected:no)"},
 		"class or message":           {`expect(fn () => f())->toThrow('no')`, "?"},
-		"nothing thrown":             {`expect(fn () => f())->not->toThrow(\LogicException::class)`, "not must_fail(lambda failure:type)"},
+		"nothing thrown":             {`expect(fn () => f())->not->toThrow(\LogicException::class)`, "not must_fail(lambda failure:\\LogicException)"},
 		"expectation of the project": {`expect($x)->toShine()`, "?"},
 		"member of the subject":      {`expect($x)->name->toBe(3)`, "?"},
 		"of each element":            {`expect($x)->each->toBe(3)`, "?"},
@@ -128,13 +113,11 @@ func TestPestRows(t *testing.T) {
 // arguments, one passes exactly when the other fails.
 func TestPHPUnitTwins(t *testing.T) {
 	t.Parallel()
-	read := phpunit(t)
 	shape := func(name string, arguments int) (string, Step) {
-		var a []draft
-		for _, n := range []string{"$a", "$b", "$c", "$d"}[:arguments] {
-			a = append(a, st.Name(n))
-		}
-		e, ok := read(on("$this."+name, a...))
+		var e Expression
+		var ok bool
+		source := "$this->" + name + "(" + strings.Join([]string{"$a", "$b", "$c", "$d"}[:arguments], ", ") + ")"
+		readsAs(t, func(read Expression, is bool) string { e, ok = read, is; return "" }, "php", phpunitCase, phpNames{}, nil, map[string]reading{name: {source: source}})
 		if !ok || len(e.Steps) != 1 || len(e.Gaps)+len(e.Steps[0].Gaps)+len(e.Steps[0].Unknown) > 0 {
 			t.Errorf("%s with %d arguments is not known: %s", name, arguments, said(e, ok))
 			return "", Step{}

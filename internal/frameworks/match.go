@@ -47,6 +47,19 @@ func (s *Set) Row(surface string, id resolve.Identity, runners ...string) (Match
 	})
 }
 
+// Instance returns the rows of the name that makes a value which the lifecycle
+// provides, as unittest.mock.MagicMock does. The value is what a call of it gives.
+func (s *Set) Instance(surface, provided string) (Match, bool) {
+	at := strings.LastIndex(provided, separator(surface))
+	if at < 0 {
+		return Match{}, false
+	}
+	module, made := provided[:at], provided[at+len(separator(surface)):]
+	return s.match(surface, made, func(t *Table, name string) bool {
+		return t.group() == "" && name == made && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Import == module })
+	})
+}
+
 // Matcher returns the rows of an operand in a group of matchers.
 func (s *Set) Matcher(surface, group string, id resolve.Identity, runners ...string) (Match, bool) {
 	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {

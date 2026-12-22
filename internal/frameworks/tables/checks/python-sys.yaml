@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/sys.html
+framework: python
+surfaces: [py]
+bind: [{import: sys}]
+names:
+  exit: {effect: failure, failure: throw, throws: builtins.SystemExit, operands: [{message: 0}]}

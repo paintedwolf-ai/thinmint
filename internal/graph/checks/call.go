@@ -89,15 +89,15 @@ func (c *call) at(s frameworks.Source) found {
 // assigned finds the value that is assigned to a name. An assignment to several
 // names, or with an operator, leaves it open.
 func assigned(n syntax.Node) found {
-	p := n.Parent()
-	for p.Valid() && slices.Contains([]syntax.Kind{syntax.Collection, syntax.Entry}, p.Kind()) {
-		n, p = p, p.Parent()
+	p, parted := n.Parent(), false
+	for p.Valid() && slices.Contains([]syntax.Kind{syntax.Pattern, syntax.Collection, syntax.Entry}, p.Kind()) {
+		n, p, parted = p, p.Parent(), true
 	}
 	if !p.Valid() || p.Kind() != syntax.Binding || !slices.Contains(p.All(syntax.PartTargets), n) {
 		return found{}
 	}
 	values := p.All(syntax.PartValues)
-	if len(p.All(syntax.PartTargets)) != 1 || len(values) != 1 || len(p.Ops()) > 0 || n.Kind() == syntax.Collection {
+	if len(p.All(syntax.PartTargets)) != 1 || len(values) != 1 || len(p.Ops()) > 0 || parted {
 		return found{open: true}
 	}
 	return holds(values[0])
@@ -282,7 +282,7 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 	if k, ok := r.names.Constant(n); ok && k.Literal.Form == "pattern" {
 		return "pattern"
 	}
-	if n.Has(syntax.IsCallable) {
+	if n.Has(syntax.IsCallable) || n.Kind() == syntax.Lambda {
 		return "callable"
 	}
 	if fns, complete := r.names.Functions(n); complete && len(fns) > 0 {
@@ -321,5 +321,5 @@ func (r *reader) class(n syntax.Node) bool {
 	if id.Outcome == resolve.Definite {
 		return id.Decl.Kind() == syntax.Class
 	}
-	return r.listed(id.FullName(), n.Tree().Surface().Rules.FailureTypes)
+	return r.listed(id.FullName(), n)
 }

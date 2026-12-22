@@ -29,6 +29,7 @@ type Step struct {
 	Operands []Operand
 	Replaces Replaced // for a double
 	Gives    Chain    // of what a resource binds or a decorator passes on
+	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
 }
@@ -38,6 +39,7 @@ type Subject struct {
 	Source  frameworks.Source
 	Node    syntax.Node   // not Valid for a source that is no node, or in a matcher
 	Applied []syntax.Node // the arguments passed to a callable subject
+	Others  []syntax.Node // the functions after the first, if the check runs several
 	Called  bool          // it is a function, and the check is about what it returns
 	View    string
 	Use     string
