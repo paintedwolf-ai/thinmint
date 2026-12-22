@@ -11,13 +11,16 @@ import (
 type Expression struct {
 	Steps []Step // in the order they are evaluated
 	Value Returned
-	Gaps  []Gap
+	Gaps  []Gap // the first link without a row, after which nothing is known
 }
 
-// Step is one link of a chain, or the call itself.
+// Step is one link of a chain, or the call itself. The meaning of a check with a
+// gap is unknown.
 type Step struct {
 	At       syntax.Node
-	Row      *frameworks.CheckRow
+	Row      *frameworks.CheckRow // never nil
+	Unknown  []string             // fields on which the candidate rows differ
+	Gaps     []Gap                // arguments without a meaning
 	Kind     frameworks.Kind // for a check, after negation
 	Compares []frameworks.Comparison
 	Negated  bool // the kind has no opposite, so the check rejects what it accepts
@@ -30,7 +33,7 @@ type Step struct {
 // Subject is what a check looks at.
 type Subject struct {
 	Source  frameworks.Source
-	Node    syntax.Node   // not Valid for a source that is no node
+	Node    syntax.Node   // not Valid for a source that is no node, or in a matcher
 	Applied []syntax.Node // the arguments passed to a callable subject
 	View    string
 	Use     string
@@ -65,8 +68,13 @@ type Gap struct {
 	Reason string
 }
 
-// Read gives the meaning of a whole chain or call. It is false if no part of it
-// has a row.
-func Read(p *resolve.Program, set *frameworks.Set, call syntax.Node) (Expression, bool) {
+// Known says what the value of a node is an instance of where the caller knows
+// more than the source at that place, as for a parameter of a helper.
+type Known func(syntax.Node) (resolve.Identity, bool)
+
+// Read gives the meaning of a whole chain or call. It evaluates nothing, and
+// asks known, which may be nil, before the program. It is false if no part of
+// the call has a row.
+func Read(p *resolve.Program, set *frameworks.Set, known Known, call syntax.Node) (Expression, bool) {
 	panic("checks are not read yet")
 }
