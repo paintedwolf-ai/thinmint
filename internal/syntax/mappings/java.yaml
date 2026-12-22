@@ -377,8 +377,8 @@ kinds:
   array_access: {is: index, parts: {object: {field: array}, keys: {field: index}}}
   method_reference:
     cases:
-    - {when: [{has: {child: ["'new'"]}}], is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {is: name, set: {text: <init>}}}, ignores: {type_arguments: the compiler infers the same method}}
-    - {is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {child: [identifier], after: "'::'"}}, ignores: {type_arguments: the compiler infers the same method}}
+    - {when: [{has: {child: ["'new'"]}}], is: member, set: {callable: true}, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {is: name, set: {text: <init>}}}, ignores: {type_arguments: the compiler infers the same method}}
+    - {is: member, set: {callable: true}, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {child: [identifier], after: "'::'"}}, ignores: {type_arguments: the compiler infers the same method}}
   class_literal: {child: [_type]}
   lambda_expression:
     cases:
