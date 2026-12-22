@@ -742,6 +742,63 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 			Control:  "def test_b():\n    assert f(1) == 3\n",
 		},
 	}
+	out["present_checks"] = map[string]ConformanceCell{
+		"py": {
+			Path:     "test_pres.py",
+			Positive: "def test_p():\n    assert tag('a') is not None\n",
+			Control:  "def test_p():\n    assert tag('a') == 'a!'\n",
+		},
+		"go": {
+			Path:     "pres_test.go",
+			Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestP(t *testing.T) {\n\tassert.NotNil(t, tag(\"a\"))\n}\n",
+			Control:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestP(t *testing.T) {\n\tassert.Equal(t, \"a!\", tag(\"a\"))\n}\n",
+		},
+		"java": {
+			Path:     "PresTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass PresTest {\n  @Test void p() { assertNotNull(tag(\"a\")); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass PresTest {\n  @Test void p() { assertEquals(\"a!\", tag(\"a\")); }\n}\n",
+		},
+		"kt": {
+			Path:     "PresTest.kt",
+			Positive: "import kotlin.test.Test\nimport kotlin.test.assertNotNull\nclass PresTest {\n  @Test fun p() { assertNotNull(tag(\"a\")) }\n}\n",
+			Control:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass PresTest {\n  @Test fun p() { assertEquals(\"a!\", tag(\"a\")) }\n}\n",
+		},
+		"cs": {
+			Path:     "PresTests.cs",
+			Positive: "using Xunit;\npublic class PresTests {\n  [Fact] public void P() { Assert.NotNull(Tag(\"a\")); }\n}\n",
+			Control:  "using Xunit;\npublic class PresTests {\n  [Fact] public void P() { Assert.Equal(\"a!\", Tag(\"a\")); }\n}\n",
+		},
+		"rb": {
+			Path:     "pres_spec.rb",
+			Positive: "RSpec.describe 'p' do\n  it 'checks' do\n    expect(tag('a')).not_to be_nil\n  end\nend\n",
+			Control:  "RSpec.describe 'p' do\n  it 'checks' do\n    expect(tag('a')).to eq('a!')\n  end\nend\n",
+		},
+		"php": {
+			Path:     "PresTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PresTest extends TestCase {\n  public function testP(): void { $this->assertNotNull(tag('a')); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PresTest extends TestCase {\n  public function testP(): void { $this->assertEquals('a!', tag('a')); }\n}\n",
+		},
+		"swift": {
+			Path:     "PresTests.swift",
+			Positive: "import XCTest\nfinal class PresTests: XCTestCase {\n  func testP() { XCTAssertNotNil(tag(\"a\")) }\n}\n",
+			Control:  "import XCTest\nfinal class PresTests: XCTestCase {\n  func testP() { XCTAssertEqual(tag(\"a\"), \"a!\") }\n}\n",
+		},
+		"cpp": {
+			Path:     "pres_test.cc",
+			Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { EXPECT_NE(tag(\"a\"), nullptr); }\n",
+			Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { EXPECT_EQ(tag(\"a\"), \"a!\"); }\n",
+		},
+		"rs": {
+			Unsupported: "Rust has no null/nil scalar presence assertion; Option/Result presence uses variant checks (is_some/is_ok) or unwrap (.expect) which cannot justify bare-scalar alternatives",
+		},
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		out["present_checks"][spec.surface] = ConformanceCell{
+			Path:     "pres.test." + spec.ext,
+			Positive: "test(\"p\", () => { expect(tag(\"a\")).toBeDefined() })\n",
+			Control:  "test(\"p\", () => { expect(tag(\"a\")).toBe(\"a!\") })\n",
+		}
+	}
 	wildReasons := map[string]string{
 		"cs":  "Moq Verify(s => ...) lambda expression matcher is unmodeled",
 		"cpp": "GMock EXPECT_CALL macro is not lowered as an interaction check with wildcard operands",

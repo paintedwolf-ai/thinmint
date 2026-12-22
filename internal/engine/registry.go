@@ -396,6 +396,7 @@ var narrowConstructBindings = []narrowConstructBinding{
 	{key: "wildcard", parentCap: "interactions", construct: "wildcard_interactions"},
 	{key: "block_region", parentCap: "expected_failures", construct: "block_expected_failure"},
 	{key: "check_operator:contains+collection", parentCap: "value_flow", construct: "collection_membership"},
+	{key: "check_operator:present", parentCap: "checks", construct: "present_checks"},
 }
 
 // factEligibility computes supported surfaces and per-surface exclusion reasons

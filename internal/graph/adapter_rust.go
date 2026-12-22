@@ -159,7 +159,7 @@ func rustAdapter() *adapter {
 					})
 					return true
 				}
-				if (method == "expect" && len(args) == 1) || (method == "unwrap_or_else" && len(args) == 1 && strings.Contains(b.text(args[0]), "panic!")) {
+				if (method == "expect" && len(args) == 1) || (method == "unwrap_or_else" && len(args) == 1 && rustUnconditionalPanicClosure(b.data, args[0])) {
 					add(event{
 						op:      "check",
 						name:    "present",
@@ -196,8 +196,16 @@ func rustAdapter() *adapter {
 				}
 			},
 			predicateCall: func(s source, n *node, v term, neg bool) (event, bool) {
-				if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil && len(v.args) == 1 {
-					return typeCheck(v.args[0], s.typeToken(typ), neg), true
+				if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil {
+					if args := children(field(n, "arguments")); len(args) == 1 {
+						arg := args[0]
+						if kind(arg) == "reference_expression" {
+							if inner := field(arg, "value"); inner != nil {
+								arg = inner
+							}
+						}
+						return typeCheck(s.term(arg, 0), s.typeToken(typ), neg), true
+					}
 				}
 				switch v.name {
 				case ".is_err", ".is_ok", ".is_some", ".is_none":
@@ -236,7 +244,13 @@ func rustAdapter() *adapter {
 				}
 				if args := children(field(x, "arguments")); len(args) == 1 {
 					if typ := s.rustTypeArgument(y, "std::any::TypeId::of", 0); typ != nil {
-						return typeCheck(s.term(args[0], 0), s.typeToken(typ), negative), true
+						arg := args[0]
+						if kind(arg) == "reference_expression" {
+							if inner := field(arg, "value"); inner != nil {
+								arg = inner
+							}
+						}
+						return typeCheck(s.term(arg, 0), s.typeToken(typ), negative), true
 					}
 				}
 				return event{}, false
@@ -787,4 +801,34 @@ func rustDecodeStringLiteral(raw string) (string, bool) {
 		}
 	}
 	return out.String(), true
+}
+
+func rustUnconditionalPanicClosure(data []byte, n *node) bool {
+	if kind(n) != "closure_expression" {
+		return false
+	}
+	body := field(n, "body")
+	for kind(body) == "block" {
+		stmts := children(body)
+		if len(stmts) != 1 {
+			return false
+		}
+		body = stmts[0]
+	}
+	if kind(body) == "expression_statement" {
+		stmts := children(body)
+		if len(stmts) != 1 {
+			return false
+		}
+		body = stmts[0]
+	}
+	if kind(body) != "macro_invocation" {
+		return false
+	}
+	mac := field(body, "macro")
+	if mac == nil {
+		return false
+	}
+	name := strings.TrimSpace(mac.Utf8Text(data))
+	return name == "panic" || name == "std::panic" || name == "core::panic"
 }

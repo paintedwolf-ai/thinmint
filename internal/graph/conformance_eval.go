@@ -686,6 +686,16 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"present_checks": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind == "present" && c.Variant != "unwrap" {
+					return true
+				}
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -789,5 +799,8 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	},
 	"collection_membership": func(tests []*Test) bool {
 		return len(tests) == 1 && hasAnyCheckOfKind(tests, "contains")
+	},
+	"present_checks": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
 	},
 }
