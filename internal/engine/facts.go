@@ -168,6 +168,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Skipped)
 		case "has_subtests":
 			return truth(v.HasSubtests)
+		case "explicit_failure":
+			fails, known := v.ExplicitFailure()
+			if !known {
+				return query.Unknown
+			}
+			return truth(fails)
 		case "file_constant":
 			ans, ok := a.fileConstant(v, other.(*graph.Value))
 			if !ok {

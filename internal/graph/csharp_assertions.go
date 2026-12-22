@@ -168,11 +168,7 @@ func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeAr
 		add(check)
 		return true
 	case fw.Failure:
-		if entry.Fatal {
-			add(event{op: "fail", at: b.span(n)})
-		} else {
-			add(event{op: "nonfatal", at: b.span(n)})
-		}
+		add(failureEvent(b.span(n), entry))
 		return true
 	case fw.Skip:
 		u.skipped = true

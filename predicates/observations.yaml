@@ -16,3 +16,5 @@ predicates:
           - not:
               fact: [check_operator, check, inert]
           - call: [check.reachable, test, check]
+    - not:
+        fact: [explicit_failure, test]
