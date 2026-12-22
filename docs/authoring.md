@@ -2,7 +2,7 @@
 
 Start with the relationship that would let a bad implementation pass. For instance, a function can return an input unchanged and satisfy a check that only looks for that input in the result.
 
-The [echo predicate](../predicates/assertions.yaml) identifies an input repeated in a membership check. That alone says little about other checks. [T301](../rules/assertions.yaml) goes further by requiring the echo across checks and replaying a concrete answer.
+[T307](../rules/constraints.yaml) selects a result, tries each literal argument as a replacement and requires that argument to pass every check that depends on the result.
 
 ## Composition
 
@@ -12,7 +12,7 @@ Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-f
 
 - A module declares `schema: thinmint.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
 - Both syntaxes use a restricted JSON-compatible data model. Quote ambiguous YAML scalars. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
-- Pick a root scope from `test`, `assertion`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
+- Pick a root scope from `test`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
 - Compose `fact`, `call`, `all`, `any` and `not`. Quantifiers `exists`, `none` and `every` take selectors. On a complete empty collection only `none` succeeds. Missing facts stay unknown under negation. A known counterexample can still refute a universal. Counts require a complete result.
 - Select a compatible witness type. A source span points to the check. A feasible path lists relevant execution steps. A typed value must pass the supported constraints. Review proof limitations before treating a result as evidence about the whole test.
 - Evaluation bounds include 10,000 visits per rule per root, 32 displayed matches per rule per root and 256 proof steps. Exceeding a limit is reported. Keep joins narrow and put inexpensive necessary conditions first.
@@ -23,7 +23,7 @@ Run `thinmint rules validate PATH` and `thinmint rules test PATH` before scannin
 
 An unknown can hide a check that would refute a claim. The engine marks operations, paths, loops and other collections incomplete when an unknown can hide a member, so quantifiers over them already return unknown. Checks are different. A rule must say which ones its conclusion depends on, so an unrelated unknown does not withhold it:
 
-- `about: result` when the selected `Value` or `Observation` is all that matters. Unknown when an unknown reaches it.
+- `about: result` when the selected `Value` is all that matters. Unknown when an unknown reaches it.
 - `about: check` when the selected `Check` is all that matters. Unknown when an unknown reaches one of its operands or hides a construct or the declaration.
 - `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test or hides a construct or the declaration. A call given only the testing handle does not count.
 
@@ -46,14 +46,14 @@ modules:
 
 Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only listed modules are read. Each is a regular file inside the pack, named by one clean relative path. Links, a second manifest and a predicate that redefines a bundled one are errors. The JSON report records the pack's name, vocabulary, digest and modules. A pack inside the scanned checkout is never loaded. Framework tables are separate and need `--frameworks-file`.
 
-`vocabulary` is the contract between a pack and this program: the scopes, types, facts and witnesses in the [reference](operators.md), the expression operators above and the bundled predicates. Removing one or changing what it means takes a new version, and a pack for another version is rejected. Adding one does not.
+`vocabulary` is the contract between a pack and this program: the scopes, types, facts and witnesses in the [reference](operators.md), the expression operators above and the bundled predicates. A pack for another version is rejected. Until the first tagged release, the vocabulary can change without a new version. After that, removing an entry or changing what it means takes a new version. Adding one does not.
 
 ### Combining counterevidence
 
-`test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the echoed literal survives the other modeled uses of that result. An unresolved dependent check withholds the claim.
+`test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the expected literal passes the other modeled checks of that result. An unresolved dependent check withholds the claim.
 
-For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family while `accepts_pair` only concerns a pair. These facts are available in either module syntax.
+For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family. These facts are available in either module syntax.
 
-See [replacement strategies](substitutions.md) for replay across cases and [combining counterexamples](counterexamples.md) for trying multiple answers on [one result](observations.md).
+See [replacement strategies](substitutions.md) for replay across cases.
 
 A path with one dynamic comparison can expose its expression as `path.guard`, the literal as `path.constant` and the other operand as `path.compared`. Use `equality_branch(path)` to distinguish the equal and unequal sides. Compare the same guard binding across paths. A nested branch or an unsupported guard can leave this relationship unknown. Use `accepts_literal(check, value)` to replay a scalar literal against a single modeled check. Incompatible types can make replay unknown, including under negation.

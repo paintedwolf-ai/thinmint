@@ -14,7 +14,7 @@ Even a `200 OK` response passes this test. Python sees a nonempty tuple, which i
 assert response.status_code == 403, "Expected forbidden"
 ```
 
-thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/counterexamples.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/substitutions.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
 Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
@@ -34,7 +34,7 @@ For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai
 
 ## Run locally
 
-Run `thinmint scan` from the root of a Git project. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json` or `sarif`.
+Run `thinmint scan` from the root of a Git project. From a subdirectory it reports that directory. Finding IDs and paths are relative to the repository root in both cases. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json` or `sarif`.
 
 Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
@@ -42,11 +42,11 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 
 ### Practical scope
 
-- Put paths after flags to restrict reported declarations. thinmint still reads support definitions. By default it reads tracked working files, including staged additions, subject to [directory and file exclusions](internal/engine/repository.go). Use a stable checkout.
+- Put paths after flags to restrict reported declarations. thinmint still reads support definitions. It reads tracked working files, including staged additions, subject to [directory and file exclusions](docs/analysis.md#paths). A named path that cannot be analyzed is listed on stderr with the reason. Use a stable checkout.
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Set parser concurrency with `--workers` (1–6, zero for automatic).
-- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present (and 0 otherwise). Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation, and see [docs/ci.md](docs/ci.md) for the pipeline contract, `--acknowledged` suppression, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
+- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present, 2 when a named path was not analyzed, and 0 otherwise. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation, and see [docs/ci.md](docs/ci.md) for the pipeline contract, `--acknowledged` suppression, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 

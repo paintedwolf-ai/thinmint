@@ -132,9 +132,9 @@ func TestFlowThroughUnresolvedCallIsUnknown(t *testing.T) {
 		return "{all: [" + subject + "{exists: {from: test.operations, as: s, where: {all: [{fact: [production, s]}, {not: {fact: [same, s, x]}}, {exists: {from: s.results, as: a, where: {exists: {from: x.arguments, as: b, where: " + where + "}}}}]}}}]}"
 	}
 	probes := []string{
-		probeRule("PRESENT", "test.operations", "{all: ["+subject+"{exists: {from: x.arguments, as: b, where: {fact: [call_value, b]}}}]}"),
+		probeRule("PRESENT", "test.operations", "{all: ["+subject+"{exists: {from: x.arguments, as: b, where: {not: {fact: [literal, b]}}}}]}"),
 		probeRule("HOLDS", "test.operations", flow("{fact: [flows_to, a, b]}")),
-		probeRule("DENIED", "test.operations", "{all: ["+subject+"{exists: {from: x.arguments, as: b, where: {fact: [call_value, b]}}}, {exists: {from: test.operations, as: s, where: {all: [{fact: [production, s]}, {not: {fact: [same, s, x]}}, {exists: {from: s.results, as: a, where: {exists: {from: x.arguments, as: b, where: {not: {fact: [flows_to, a, b]}}}}}}]}}}]}"),
+		probeRule("DENIED", "test.operations", "{all: ["+subject+"{exists: {from: x.arguments, as: b, where: {not: {fact: [literal, b]}}}}, {exists: {from: test.operations, as: s, where: {all: [{fact: [production, s]}, {not: {fact: [same, s, x]}}, {exists: {from: s.results, as: a, where: {exists: {from: x.arguments, as: b, where: {not: {fact: [flows_to, a, b]}}}}}}]}}}]}"),
 	}
 	cases := []struct{ name, want, step string }{
 		{"test_direct", "true", "b = a"},

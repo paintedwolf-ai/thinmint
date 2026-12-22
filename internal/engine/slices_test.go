@@ -29,17 +29,16 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 			c := tests[0].Checks[0]
 			a := newArena()
 			n := a.wrap(c)
-			for key, want := range map[string][]string{"actual_slice": {"input"}, "expected_slice": {"expected"}, "slice": {"input", "expected"}} {
-				s := n.Fields[key].(*node)
-				ops := s.Fields["operations"].([]*node)
-				if len(ops) != len(want) || !s.Incomplete["operations"] {
-					t.Fatalf("%s, calls=%d, partial=%v", key, len(ops), s.Incomplete)
-				}
-				for i, name := range want {
-					op := ops[i].Data.(*graph.Operation)
-					if op.Name != name || a.wrap(op) != ops[i] {
-						t.Errorf("%s: unexpected origin %s", key, op.Name)
-					}
+			slice := n.Fields["slice"].(*node)
+			got := slice.Fields["operations"].([]*node)
+			want := []string{"input", "expected"}
+			if len(got) != len(want) || !slice.Incomplete["operations"] {
+				t.Fatalf("calls=%d, partial=%v", len(got), slice.Incomplete)
+			}
+			for i, name := range want {
+				op := got[i].Data.(*graph.Operation)
+				if op.Name != name || a.wrap(op) != got[i] {
+					t.Errorf("unexpected origin %s", op.Name)
 				}
 			}
 		})
@@ -50,7 +49,7 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 	a := newArena()
 	x := &graph.Value{Kind: "join", Unknown: true}
 	x.Deps = []*graph.Value{x, x}
-	s := a.project(&graph.Check{}, "all", []*graph.Value{x})
+	s := a.project(&graph.Check{}, []*graph.Value{x})
 	if len(s.Fields["values"].([]*node)) != 1 || len(s.Fields["operations"].([]*node)) != 0 || !s.Incomplete["operations"] {
 		t.Fatal("unknown cycle lost")
 	}
@@ -58,7 +57,7 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 	for i := range roots {
 		roots[i] = &graph.Value{Kind: "number", Raw: "1"}
 	}
-	s = a.project(&graph.Check{}, "all", roots)
+	s = a.project(&graph.Check{}, roots)
 	if !a.sliceLimit || !s.Incomplete["leaves"] || !s.Incomplete["operations"] {
 		t.Fatal("truncated graph treated as complete")
 	}

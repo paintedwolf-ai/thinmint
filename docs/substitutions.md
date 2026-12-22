@@ -9,19 +9,21 @@ The [shared rules](../rules/substitutions.yaml) select a strategy for each fact.
 | Fact | Strategies | Question |
 | --- | --- | --- |
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
-| `accepts_observation(group, …)` | constant, argument, success, empty, membership, zero_size, identity, duplicate, reversed | Which [alternatives](counterexamples.md) pass the checks on [one output](observations.md)? |
+| `consistent(test, value, literal)` | the given literal | Does the literal pass every check that depends on the value? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 | `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
-| `accepts_pair(pair, …)` | constant, swapped | Can two cases share an answer or exchange answers? |
 | `accepts_family(group, …)` | constant, argument, success, empty | Does one strategy work for every modeled invocation of the resolved function? |
 | `accepts_effect(test, op, …)` | omit_write | Does the checked return survive omission of a summarized write? |
-| `accepts_comparison(test, check, …)` | both_missing | Does equality hold when two standard nullable lookups both miss? |
 
-Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection. Argument uses one fixed argument position across a family. Nullable lookups assume standard DOM methods or Python mapping behavior. Custom methods may have stronger contracts. Error projections model the displayed representation and cannot establish the runtime type of a failure.
+Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection. Argument uses one fixed argument position across a family.
 
-Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group, even when many pairs qualify. The additional cross-file pass supplies pairs only. Use `tables` for rows expanded from one declaration. Groups above 91 cases are truncated with a diagnostic. A claim about one table excludes other declarations and runtime-generated cases.
+Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group. Use `tables` for rows expanded from one declaration. Groups above 91 cases are truncated with a diagnostic. A claim about one table excludes other declarations and runtime-generated cases.
 
-[Domain comparisons](domains.md) distinguish a strictly weaker check from interchangeable outputs (T645–T646). T648 tries argument substitution across a family. T649 follows [summary inputs](summaries.md) to find a parameter that cannot affect a checked output. T650 examines missing lookups.
+T648 tries argument substitution across a family. Two cases of `scale(n, k)` with `k` equal to one accept a function that returns `n`.
+
+## Text
+
+T307 tries each literal argument against every check on the result, including membership, prefix and suffix checks. Supported boundary forms are Go strings.HasPrefix and HasSuffix, Python startswith and endswith, JavaScript startsWith and endsWith, and Rust starts_with and ends_with. An exact comparison or a fragment missing from the argument rules out the replacement. Text candidates are limited to 4096 bytes.
 
 ## One answer across iterations
 

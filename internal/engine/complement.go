@@ -123,7 +123,7 @@ func (c guardedCheck) unrelated(null bool, guards ...*graph.Value) query.Truth {
 			continue
 		}
 		if null && c.requiresValue(i) && slices.ContainsFunc(guards, func(g *graph.Value) bool {
-			return g != nil && g != operand && (projects(operand, g) || graph.MessageOf(operand, g))
+			return g != nil && g != operand && projects(operand, g)
 		}) {
 			return query.False
 		}

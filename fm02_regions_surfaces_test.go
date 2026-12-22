@@ -648,9 +648,9 @@ class TryFailTest extends TestCase {
 		}
 	})
 
-	// Dynamic @pytest.mark.parametrize (DeclarationExtent) with @pytest.mark.xfail
-	// keeps straight-line checks reachable so T637 is preserved.
-	t.Run("python/dynamic_parametrize_xfail_keeps_reachable_T637", func(t *testing.T) {
+	// Dynamic @pytest.mark.parametrize (DeclarationExtent) keeps straight-line
+	// checks reachable.
+	t.Run("python/dynamic_parametrize_keeps_reachable", func(t *testing.T) {
 		src := `import pytest
 @pytest.mark.xfail
 @pytest.mark.parametrize("n", make_sizes())
@@ -662,14 +662,11 @@ def test_dynamic_xfail(n):
 		if !hasRule(probe, "P_REACHABLE") {
 			t.Errorf("dynamic parametrize xfail: expected P_REACHABLE")
 		}
-		if !hasRule(rep, "T637") {
-			t.Errorf("dynamic parametrize xfail: expected T637, got %+v", rep.Groups)
-		}
 	})
 
 	// Path/route budget exhaustion (>255 paths via 9 sequential branches) compromises
 	// body control-flow proof: reachability MUST stay Unknown (neither P_REACHABLE nor
-	// P_UNREACHABLE fires, and T637/T409 stay withheld).
+	// P_UNREACHABLE fires, and T409 stays withheld).
 	t.Run("python/path_budget_exhaustion_preserves_unknown", func(t *testing.T) {
 		src := `import pytest
 @pytest.mark.xfail
@@ -694,13 +691,13 @@ def test_path_budget(a, b, c, d, e, f, g, h, i):
 		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
 			t.Errorf("path budget: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
 		}
-		if hasRule(rep, "T409") || hasRule(rep, "T637") {
-			t.Errorf("path budget: must not fire T409 or T637 when path budget is exhausted (groups=%+v)", rep.Groups)
+		if hasRule(rep, "T409") {
+			t.Errorf("path budget: must not fire T409 when path budget is exhausted (groups=%+v)", rep.Groups)
 		}
 	})
 
 	// Parse loss inside a test compromises body control-flow modeling: reachability
-	// MUST stay Unknown (no P_REACHABLE, no P_UNREACHABLE, no T409/T637).
+	// MUST stay Unknown (no P_REACHABLE, no P_UNREACHABLE, no T409).
 	t.Run("python/parse_loss_preserves_unknown", func(t *testing.T) {
 		src := `import pytest
 @pytest.mark.xfail
@@ -716,8 +713,8 @@ def test_parse_loss():
 		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
 			t.Errorf("parse loss: reachability must stay unknown")
 		}
-		if hasRule(rep, "T409") || hasRule(rep, "T637") {
-			t.Errorf("parse loss: must not fire T409 or T637")
+		if hasRule(rep, "T409") {
+			t.Errorf("parse loss: must not fire T409")
 		}
 	})
 }

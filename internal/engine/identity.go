@@ -105,16 +105,12 @@ func (ids *identities) family(tests []*graph.Test) string {
 
 // claimOwner returns the identity owning a claim over several declarations
 // and the declarations it speaks about.
-func claimOwner(data any, whole string, cases []*graph.Test, weak *graph.Test, id func(*graph.Test) string) (string, []*graph.Test) {
+func claimOwner(data any, whole string, cases []*graph.Test, id func(*graph.Test) string) (string, []*graph.Test) {
 	switch v := data.(type) {
 	case *casePair:
 		pair := []string{id(v.a), id(v.b)}
 		slices.Sort(pair)
-		weaker := ""
-		if weak != nil {
-			weaker = id(weak)
-		}
-		return digest("pair", pair[0], pair[1], weaker), []*graph.Test{v.a, v.b}
+		return digest("pair", pair[0], pair[1]), []*graph.Test{v.a, v.b}
 	case *graph.Test:
 		return id(v), []*graph.Test{v}
 	}

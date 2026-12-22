@@ -10,11 +10,10 @@ import (
 // edge survives an opaque call, but absence beyond that call cannot be proved.
 type projection struct {
 	check *graph.Check
-	part  string
 }
 
-func (a *arena) project(c *graph.Check, part string, roots []*graph.Value) *node {
-	n := a.make("Slice", &projection{c, part})
+func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
+	n := a.make("Slice", &projection{c})
 	var values, operations, leaves []*node
 	seen := map[*graph.Value]bool{}
 	ops := map[*graph.Operation]bool{}

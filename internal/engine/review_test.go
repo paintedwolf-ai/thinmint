@@ -15,7 +15,7 @@ func TestReviewRespectsEvaluatedIdentity(t *testing.T) {
 	first := Finding{ID: "first", Binding: a.binding(check), Rule: query.Rule{ID: "Fragment", Risk: "missing item", Witness: "source_span"}}
 	replay := first
 	replay.ID = "replay"
-	replay.Binding = a.binding(&observation{result: x})
+	replay.Binding = a.binding(&constraintObservation{result: x})
 	replay.Rule.ID = "Example"
 	replay.Rule.Witness = "typed_value"
 	independent := first

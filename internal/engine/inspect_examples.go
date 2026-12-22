@@ -246,34 +246,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					recordEval(g, a, res)
 					findings = append(findings, g.Findings...)
 				}
-			case "assertion":
-				for _, t := range targets {
-					if t.Skipped {
-						continue
-					}
-					a := newArena()
-					a.domains = fileDomains(testsByFile[t.Path])
-					a.fileTests = testsByFile[t.Path]
-					a.tracked = tracked
-					root := a.wrap(t)
-					g := &Group{Declaration: t.Span, Test: t.Name}
-					for _, c := range t.Checks {
-						evaluated++
-						check := a.wrap(c)
-						roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-						res, err := p.EvalRule(rule.ID, "assertion", roots, a.fact)
-						if err != nil {
-							fail("error", err.Error())
-							evalErr = true
-							break
-						}
-						recordEval(g, a, res)
-					}
-					if evalErr {
-						break
-					}
-					findings = append(findings, g.Findings...)
-				}
 			case "family":
 				targetSet := map[*graph.Test]bool{}
 				for _, t := range targets {

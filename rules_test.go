@@ -21,7 +21,7 @@ type rulePair struct {
 }
 
 func pythonCase(body string) string {
-	return "from lib import bump, tag, enable, allowed, choose\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+	return "from lib import bump, tag, enable, allowed, choose, scale\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 }
 func example(id, weak, control string) rulePair {
 	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
@@ -40,24 +40,18 @@ func rulePairs() []rulePair {
 		return c
 	}
 	pairs := []rulePair{
-		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
-		{"T649", "test_ignored.py", "", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
-		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=document.querySelector("a");expect(document.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=document.querySelector("a");expect(a).not.toBeNull();expect(document.querySelector("a")).toBe(a)})`},
+		family("T648", "assert scale(2,1)==2", "assert scale(3,1)==3", "assert scale(3,2)==6"),
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
-		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
-		example("T607", "xs=[1,2]\nassert 1 in xs", "xs=[1,2]\nassert bump(1) in xs"),
 		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
-		example("T310", "assert bump(1) == 2\nassert 'red' in tag('red')", "assert bump(1) == 2\nassert 'red!' in tag('red')"),
-		example("T301", "assert 'red' in tag('red')", "assert 'red!' in tag('red')"),
 		example("T306", "x=tag('a')\nassert 'bad' not in x", "x=tag('a')\nassert 'bad' not in x\nassert 'a' in x"),
 		example("T307", "assert 're' in tag('red')", "assert 'ed!' in tag('red')"),
+		{"T307", "test_whole_input.py", "", pythonCase("assert 'red' in tag('red')"), pythonCase("assert 'red!' in tag('red')")},
+		{"T307", "test_other_check.py", "", pythonCase("assert bump(1) == 2\nassert 'red' in tag('red')"), pythonCase("assert bump(1) == 2\nassert 'red!' in tag('red')")},
+		{"T307", "test_edge.py", "", pythonCase("assert tag('red').startswith('red')"), pythonCase("assert tag('red').endswith('red!')")},
 		family("T308", "assert bump(1) < 3", "assert bump(2) > 1", "assert bump(2) > 2"),
-		family("T402", "assert bump(1) == 2", "assert bump(1) == 2", "assert bump(2) == 3"),
-		family("T403", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
 		example("T404", "x=len(items)\nassert x == x", "x=len(items)\nassert x == 2"),
 		example("T405", "assert 3 == 3", "assert bump(2) == 3"),
 		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
-		example("T407", "assert '' in str(data)", "assert 'x' in str(data)"),
 		revision("T501", "assert bump(1) == 2", "assert bump(1) > 0", "assert bump(1) == 2"),
 		revision("T502", "assert bump(1) == 2", "x=bump(1)", "x=bump(1)\nassert x == 2"),
 		{"T503", "test_T503.py", "import pytest\n" + strings.Replace(pythonCase("assert bump(1) == 2"), "def test_case", "def  test_case", 1), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
@@ -65,24 +59,16 @@ func rulePairs() []rulePair {
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		example("T601", "x=bump(1)\nassert x+1 == x+1", "x=bump(1)\nassert x+1 == x+1\nassert x == 2"),
 		example("T602", "mock.return_value = 'ready'\nassert mock() == 'ready'", "mock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
 		// T603 retired.
-		{"T604", "id_test.go", "", "package p\nfunc TestID(t *testing.T){x:=\"x\";if x!=string([]byte(x)){t.Fatal()}}", "package p\nfunc TestID(t *testing.T){x:=\"x\";if x!=string([]byte(\"y\")){t.Fatal()}}"},
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
-		example("T611", "x=bump(1)\nassert status == 2", "x=bump(1)\nassert x == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
 		example("T621", "for item in rows:\n    assert item", "assert rows\nfor item in rows:\n    assert item"),
 		example("T622", "if allowed(1):\n    assert bump(1) == 2", "if allowed(1):\n    assert bump(1) == 2\nelse:\n    assert bump(1) == 0"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
-		example("T631", "x=bump(1)\nassert x > 1\nassert x >= 2", "x=bump(1)\nassert x > 1\nassert x >= 1"),
-		example("T632", "x=bump(1)\nassert x > 1\nassert x >= 1", "x=bump(1)\nassert x > 1\nassert x < 3"),
 		example("T633", "x=bump(1)\nassert x > 1", "x=bump(1)\nassert x > 1\nassert x == 2"),
-		family("T642", "assert bump(1) == 2", "assert bump(1) == 2", "assert bump(2) == 3"),
-		family("T643", "assert bump(1) > 0", "assert bump(2) > 0", "assert bump(2) > 2"),
-		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
 	pairs = append(pairs, universalPairs()...)
 
@@ -110,7 +96,7 @@ func checkRuleEvidence(t *testing.T, c rulePair, f engine.Finding) {
 	}
 	x := f.Witness.Value
 	switch c.id {
-	case "T301", "T307":
+	case "T307":
 		if f.Witness.Type != "text" || x != "red" {
 			t.Errorf("not the unchanged input: %+v", f.Witness)
 		}
@@ -201,6 +187,9 @@ def capped(x,y):
 
 def choose(a,b):
     return a
+
+def scale(n,k):
+    return n*k
 
 def enable(obj):
     obj.active=True

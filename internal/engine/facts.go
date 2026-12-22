@@ -177,10 +177,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	}
 	switch v := n.Data.(type) {
-	case *graph.Summary:
-		return truth(v.Complete)
-	case *graph.Output:
-		return truth(v.Complete)
 	case *graph.Loop:
 		if name == "truncating_loop" {
 			if v.Guard != nil && v.Guard.IterKind == graph.IteratorUnknown {
@@ -201,27 +197,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "independent_expectation":
 			return v.independent
 		}
-	case *observation:
-		if name == "isolated_result" {
-			return a.isolatedResult(v)
-		}
-		if name == "rejecting_kind" {
-			want := x[1].(string)
-			kind, status := a.rejectingKindForObservation(v)
-			if status == query.Unknown {
-				return query.Unknown
-			}
-			if status == query.False || kind == "" {
-				return query.False
-			}
-			return truth(kind == want)
-		}
-		mode := x[1].(string)
-		if ans, ok := a.observe(v, mode); ok {
-			a.answers[name+":"+n.ID+mode] = ans
-			return query.True
-		}
-		return query.Unknown
 	case *graph.Test:
 		switch name {
 		case "nonexact":
@@ -230,11 +205,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
-		case "joint_path":
-			if v.Widest() > graph.VariableExtent {
-				return query.Unknown
-			}
-			return truth(jointPath(v))
 		case "on_modeled_path":
 			chk, _ := other.(*graph.Check)
 			onPath, known := v.OnModeledPath(chk)
@@ -251,8 +221,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(exited)
 		case "skipped":
 			return truth(v.Skipped)
-		case "lenient_mark":
-			return truth(v.LenientMark)
 		case "has_subtests":
 			return truth(v.HasSubtests)
 		case "explicit_failure":
@@ -284,16 +252,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				a.answers[name+":"+x[1].(*node).ID+":"+x[2].(*node).ID] = ans
 			}
 			return res
-		case "accepts_comparison":
-			if a.bothMissing(v, other.(*graph.Check)) {
-				a.answers[name+":"+x[1].(*node).ID+x[2].(string)] = answer{"missing pair", "null = null"}
-				return query.True
-			}
-			return query.Unknown
 		case "wide_tolerance":
 			return wideTolerance(v, other.(*graph.Check))
-		case "normalized_equality":
-			return normalizedEquality(v, other.(*graph.Check))
 		case "accepts_effect":
 			mode := x[2].(string)
 			ans, ok := omitWrite(v, other.(*graph.Operation))
@@ -331,9 +291,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				a.answers[name+":"+x[1].(*node).ID+mode] = ans
 			}
 			return tr
-		case "strict_subset":
-			return a.strictSubset(n, x[1].(*node))
-		case "varying_input", "equivalent_domain", "same_expression", "same_shape", "same_slice", "same_operation", "same_setup", "distinct_inputs":
+		case "same_operation", "same_setup", "distinct_inputs":
 			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
@@ -409,10 +367,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return query.False
-		case "tracked_expectation":
-			return trackedSnapshotExpectation(a.tracked, v)
-		case "implies":
-			return implies(v, other.(*graph.Check))
 		case "lost_oracle":
 			return lostOracle(v, other.(*graph.Check))
 		case "independently_constrains", "observes_effect":
@@ -472,8 +426,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
-		case "equivalent":
-			return equivalentOperations(v, other.(*graph.Operation))
 		case "replaces":
 			w := other.(*graph.Operation)
 			if v.PatchTarget == "" {
@@ -492,13 +444,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Pure)
 		case "total":
 			return truth(v.Total)
-		case "scalar_projection":
-			if len(v.Results) != 1 {
-				return query.Unknown
-			}
-			return truth(scalarTree(other.(*graph.Value), v.Results[0], 0))
-		case "transforms":
-			return truth(v.Transforms)
 		}
 	case *graph.Region:
 		switch name {
@@ -598,20 +543,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 		}
-	case *casePair:
-		mode := x[1].(string)
-		var value answer
-		var ok bool
-		switch mode {
-		case "constant":
-			value, ok = common([]*graph.Test{v.a, v.b})
-		case "swapped":
-			value, ok = swapped(v)
-		}
-		if ok {
-			a.answers[name+":"+n.ID+mode] = value
-			return query.True
-		}
 	case *change:
 		val, ok := literal(other.(*graph.Value))
 		if !ok {
@@ -630,15 +561,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 			return a.depends(from, v)
 		}
 		return query.True
-	}
-	if name == "same_view" {
-		return truth(graph.SameView(v, other.(*graph.Value)))
-	}
-	if name == "message_of" {
-		return truth(graph.MessageOf(v, other.(*graph.Value)))
-	}
-	if name == "tracked_read" {
-		return truth(v.Tracked != "")
 	}
 	if name == "ambient" {
 		return truth(v.Ambient)
@@ -679,8 +601,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "quantifier" && v.Name == other.(string))
 	case "true_literal":
 		return truth(lit && x.Kind == "bool" && x.Raw == "true")
-	case "member_call":
-		return truth(v.MemberCall)
 	case "size":
 		if v.SizeKind == graph.SizeUnknown {
 			return query.Unknown
@@ -707,21 +627,8 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Ambient)
 	case "null_literal":
 		return truth(v.Kind == "null")
-	case "nullable_lookup":
-		if v.LookupKind == graph.LookupUnknown {
-			return query.Unknown
-		}
-		return truth(graph.NullableLookup(v))
 	case "collection":
 		return truth(v.Kind == "collection")
-	case "member":
-		return truth(v.Kind == "member")
-	case "call_value":
-		return truth(v.Kind == "call")
-	case "used":
-		return truth(v.Used)
-	case "identity_projection":
-		return truth(v.Reversible && len(v.Args) == 1 && len(v.Args[0].Args) == 1 && v.Args[0].Args[0] == other.(*graph.Value))
 	case "killed":
 		return truth(v.Killed)
 	case "same_value":

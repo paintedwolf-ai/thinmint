@@ -19,12 +19,6 @@ func location(x any) graph.Span {
 			return v.check.Span
 		}
 		return v.operation.Span
-	case *graph.Summary:
-		return v.Span
-	case *graph.Output:
-		return v.Span
-	case *observation:
-		return v.checks[0].Span
 	case *projection:
 		return v.check.Span
 	case *graph.Test:
@@ -42,8 +36,6 @@ func location(x any) graph.Span {
 	case *graph.Visit:
 		return v.Loop.Span
 	case *casePair:
-		return v.b.Span
-	case *checkPair:
 		return v.b.Span
 	case *graph.Path:
 		if len(v.Steps) > 0 {
@@ -67,8 +59,6 @@ func evidence(x any) string {
 			return clip(evidence(v.operation) + " → " + v.check.Expr)
 		}
 		return evidence(v.operation)
-	case *observation:
-		return clip(v.checks[0].Expr)
 	case *[]*graph.Test:
 		return fmt.Sprintf("%d cases", len(*v))
 	case *graph.Check:
@@ -87,8 +77,6 @@ func evidence(x any) string {
 		return clip(v.Name + "(" + strings.Join(strings.Split(valuesKey(v.Arguments, false), "\x00"), ", ") + ")")
 	case *graph.Test:
 		return v.Name
-	case *checkPair:
-		return clip(v.a.Expr + " → " + v.b.Expr)
 	case *casePair:
 		if v.a.Path != v.b.Path {
 			return clip(v.a.Path + " / " + v.a.Name + " → " + v.b.Path + " / " + v.b.Name)
@@ -136,15 +124,12 @@ func observationSites(o *constraintObservation, related func(graph.Span)) {
 }
 
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
-	r.collectRelated(g, a, result, nil)
-}
-func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra []graph.Span) {
-	r.collectOwned(g, g.ID, nil, a, result, extra)
+	r.collectOwned(g, g.ID, nil, a, result)
 }
 
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
-func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result, extra []graph.Span) {
+func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
 	r.Run.Unknown += result.Unknown
 	for _, d := range result.Diagnostics {
 		r.cut(g, d)
@@ -158,9 +143,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			f.Span = g.Declaration
 		}
 		related := f.addSite
-		for _, s := range extra {
-			related(s)
-		}
 		switch v := data.(type) {
 		case *loss:
 			observationSites(v.before, related)
@@ -203,12 +185,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
-		case *observation:
-			related(v.result.Span)
-			for _, c := range v.checks {
-				related(c.Span)
-				related(c.CallSite)
-			}
 		case *graph.Path:
 			for _, step := range v.Steps {
 				related(step)
@@ -216,8 +192,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			for _, op := range v.Assumptions {
 				related(op.Span)
 			}
-		case *checkPair:
-			related(v.a.Span)
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
@@ -230,7 +204,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				related(op.Span)
 			}
 		}
-		var substitutions, assumptions []string
 		subjectCheck, _ := data.(*graph.Check)
 		var (
 			hasRootFailure bool
@@ -354,42 +327,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			if step.Op == "iterated_membership" {
 				a.membershipSites(step.Args, related)
 			}
-			if step.Op == "accepts_observation" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					var obs *observation
-					if n := a.byID[step.Args[0]]; n != nil {
-						obs, _ = n.Data.(*observation)
-					}
-					rejKind, groundSpan := rejectingKindForObservationWitness(a.fileTests, obs, x)
-					assumption := "Replay only the checks on this result, holding independent results fixed."
-					groundSite := ""
-					if groundSpan.Path != "" {
-						related(groundSpan)
-						groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
-						assumption += " Grounded by sibling expectation at " + groundSite + "."
-					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[1], RejectingKind: rejKind, GroundSite: groundSite, Assumptions: assumption}
-					switch step.Args[1] {
-					case "identity", "duplicate", "reversed":
-						f.Witness.Assumptions += " Assume standard string operations on a text result."
-						for _, arg := range a.byID[step.Args[0]].Data.(*observation).result.Args {
-							related(arg.Span)
-						}
-					case "zero_size":
-						f.Witness.Assumptions = "Assume standard size semantics. Both zero and one satisfy every bound on this result."
-					}
-					if x.Kind == "membership" {
-						f.Witness.Assumptions += " The result type is unresolved. The alternatives assume standard substring or sequence membership."
-					}
-					substitutions = append(substitutions, step.Args[1]+" ("+x.Kind+") "+strconv.Quote(x.Raw))
-					if !slices.Contains(assumptions, f.Witness.Assumptions) {
-						assumptions = append(assumptions, f.Witness.Assumptions)
-					}
-				}
-			}
-			if w := a.relationEvidence(step); w != nil {
-				f.Witness = w
-			}
 			if step.Op == "accepts_family" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
@@ -414,22 +351,17 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			if step.Op == "consistent" && len(step.Args) == 3 && f.Witness == nil {
 				if x, ok := a.answers[step.Op+":"+step.Args[1]+":"+step.Args[2]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: "argument", Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
 				}
 			}
-			if (step.Op == "accepts_comparison" || step.Op == "accepts_effect" || step.Op == "accepts" || step.Op == "accepts_pair") && len(step.Args) >= 2 {
+			if (step.Op == "accepts_effect" || step.Op == "accepts") && len(step.Args) >= 2 {
 				k := len(step.Args)
 				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
 					rej := ""
-					if step.Op == "accepts_comparison" {
-						rej = "presence"
-					} else if step.Op == "accepts_effect" {
+					if step.Op == "accepts_effect" {
 						rej = "effect"
 					}
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[k-1], RejectingKind: rej, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
-					if step.Op == "accepts_comparison" {
-						f.Witness.Assumptions = "Assume standard nullable lookup behavior and both results absent. This witness concerns only the equality."
-					}
 					if step.Op == "accepts_effect" {
 						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
 					}
@@ -492,14 +424,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
 			}
-		}
-		if len(substitutions) > 1 {
-			values := strings.Join(substitutions, "\n")
-			if len(values) > 16384 {
-				r.cut(g, "combined replacement evidence exceeds limit")
-				continue
-			}
-			f.Witness = &Witness{Type: "alternatives", Value: values, Assumptions: "Each example passes separately. " + strings.Join(assumptions, " ")}
 		}
 		if m.Rule.Scope == "change" {
 			for key := range a.nodes {
@@ -601,12 +525,6 @@ func bindingKey(data any, f Finding, path string) string {
 			subj = canonicalBinding(v.Subject.Raw)
 		}
 		return digest("effect", v.Kind, subj)
-	case *observation:
-		raw := ""
-		if v.result != nil {
-			raw = canonicalBinding(v.result.Raw)
-		}
-		return digest("obs", raw)
 	case *constraintObservation:
 		parts := []string{"cobs", v.kind}
 		if v.operation != nil {
@@ -616,8 +534,6 @@ func bindingKey(data any, f Finding, path string) string {
 			parts = append(parts, canonicalBinding(v.check.Expr))
 		}
 		return digest(parts...)
-	case *checkPair:
-		return digest("checkpair", canonicalBinding(v.a.Expr), canonicalBinding(v.b.Expr))
 	case *casePair:
 		return digest("casepair")
 	case *[]*graph.Test:
