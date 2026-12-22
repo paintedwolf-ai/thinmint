@@ -1,0 +1,51 @@
+obligation: "An error handed to the completion callback fails the test."
+pairs:
+- surface: js
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', (done) => {
+  if (compute(1) !== 2) {
+    done(new Error('x'));
+  } else {
+    done();
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', (done) => {
+  if (compute(1) !== 2) {
+    done();
+  } else {
+    done();
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { finish } from 'vendorlib';
+test('a', (done) => {
+  if (compute(1) !== 2) {
+    finish(done);
+  } else {
+    done();
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
