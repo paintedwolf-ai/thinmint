@@ -26,4 +26,20 @@ names:
   toContainText:
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], view: text, compares: [normalized]}
   - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], syntax: regex, view: text}
-  toThrowError: toThrow
+  # The state of a page or an element that no view names, and pictures.
+  toContainClass: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  toHaveAccessibleDescription: toContainClass
+  toHaveAccessibleErrorMessage: toContainClass
+  toHaveAccessibleName: toContainClass
+  toHaveAttribute: toContainClass
+  toHaveCSS: toContainClass
+  toHaveClass: toContainClass
+  toHaveId: toContainClass
+  toHaveJSProperty: toContainClass
+  toHaveRole: toContainClass
+  toHaveScreenshot: toContainClass
+  toHaveTitle: toContainClass
+  toHaveURL: toContainClass
+  toHaveValue: toContainClass
+  toHaveValues: toContainClass
+  toMatchAriaSnapshot: toContainClass

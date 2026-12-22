@@ -1,6 +1,7 @@
 # https://vitest.dev/api/vi. The original of a
 # spied method runs until another implementation is set. Resetting has no row, since what
-# a double does then depends on how it was made.
+# a double does then depends on how it was made. restoreAllMocks keeps the recorded calls.
+# stubGlobal has none, since no source names a global.
 # A mocked module stays so for the whole file. With spy, its functions still run.
 framework: vitest-doubles
 surfaces: [js, ts, tsx]
@@ -16,7 +17,7 @@ names:
   vi.mocked:
   - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: jest-double}
   vi.restoreAllMocks: {effect: double, ends: all}
-  vi.clearAllMocks: {effect: none}
+  vi.clearAllMocks: {effect: double, clears: true}
   vi.mock:
   - {takes: {types: [text], count: [1]}, effect: double, replaces: {argument: 0}, during: test}
   - {takes: {types: [text, callable]}, effect: double, replaces: {argument: 0}, during: test, operands: [{arguments: 1}]}
