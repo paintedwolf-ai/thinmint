@@ -41,17 +41,23 @@ type memo struct {
 	cost  int
 }
 
+type completeKey struct {
+	scope string
+	owner *Node
+}
+
 type evaluation struct {
-	plan      *Plan
-	roots     map[string]any
-	fact      func(string, []any) Truth
-	cache     map[key]memo
-	proof     []Step
-	budget    int
-	tracing   bool
-	truncated bool
-	trace     *traceNode
-	scratch   *frame
+	plan          *Plan
+	roots         map[string]any
+	fact          func(string, []any) Truth
+	cache         map[key]memo
+	completeCache map[completeKey]Truth
+	proof         []Step
+	budget        int
+	tracing       bool
+	truncated     bool
+	trace         *traceNode
+	scratch       *frame
 }
 
 func (e *evaluation) release() {
@@ -60,6 +66,7 @@ func (e *evaluation) release() {
 		memoPool.Put(e.cache)
 		e.cache = nil
 	}
+	e.completeCache = nil
 }
 
 type traceNode struct {
@@ -532,19 +539,19 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 				cur.args = []string{x.name}
 			}
 		}
-		var cacheKey key
+		var ck completeKey
 		canCache := false
 		if !e.tracing && (x.completeScope == "checks" || x.completeScope == "declaration") && x.completeOwner.valid() {
 			ownerRef := expression{op: "ref", name: x.completeOwner.root, slot: x.completeOwner.slot, fields: x.completeOwner.fields}
 			if ownerVal, missing := e.ref(&ownerRef, f); !missing {
 				if ownerNode, ok := ownerVal.(*Node); ok && ownerNode != nil {
-					cacheKey = key{pred: x, args: [8]*Node{ownerNode}}
+					ck = completeKey{scope: x.completeScope, owner: ownerNode}
 					canCache = true
-					if m, hit := e.cache[cacheKey]; hit {
+					if cached, hit := e.completeCache[ck]; hit {
 						if !e.visit() {
 							return Unknown
 						}
-						return m.truth
+						return cached
 					}
 				}
 			}
@@ -554,11 +561,11 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		if v != True {
 			t = Unknown
 		}
-		if canCache && e.budget >= 0 && len(e.cache) < 512 {
-			if e.cache == nil {
-				e.cache = memoPool.Get().(map[key]memo)
+		if canCache && e.budget >= 0 {
+			if e.completeCache == nil {
+				e.completeCache = make(map[completeKey]Truth, 4)
 			}
-			e.cache[cacheKey] = memo{truth: t, cost: 1}
+			e.completeCache[ck] = t
 		}
 		if cur != nil {
 			cur.truth = t

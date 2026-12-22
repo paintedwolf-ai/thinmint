@@ -613,4 +613,117 @@ rules:
 			t.Fatalf("definite False with addedWeak: want False, err=%v bindings=%+v", err, trFalse.Bindings)
 		}
 	})
+
+	t.Run("completeCache computes once per owner under predicate cache pressure, bounds lookups, never caches budget exhaustion, and preserves full trace", func(t *testing.T) {
+		src := `schema: thinmint.rules/v1
+predicates:
+  - name: p.is_weak
+    params: [{c: Check}]
+    where:
+      fact: [weak, c]
+rules:
+  - id: CACHE_COMPLETE
+    title: Cached owner completeness
+    scope: test
+    about: checks
+    severity: low
+    claim: cannot_fail
+    risk: r
+    advice: a
+    witness: source_span
+    select:
+      from: test.checks
+      as: c
+      where:
+        call: [p.is_weak, c]
+`
+		plan, err := Compile([]Source{{Name: "complete_cache.yaml", Data: []byte(src)}}, reg)
+		if err != nil {
+			t.Fatalf("Compile: %v", err)
+		}
+
+		// Build >512 distinct checks to saturate the 512-entry predicate memo (e.cache),
+		// plus 20 benign unknowns on the single Test owner.
+		checks := make([]*Node, 520)
+		for i := range checks {
+			checks[i] = &Node{ID: "c", Type: "Check", Fields: map[string]any{"operands": []*Node{}}}
+		}
+		unknowns := make([]*Node, 20)
+		for i := range unknowns {
+			unknowns[i] = &Node{ID: "u", Type: "Unknown", Fields: map[string]any{"reach": []*Node{}}}
+		}
+		testNode := &Node{ID: "t_many", Type: "Test", Fields: map[string]any{
+			"checks":   checks,
+			"unknowns": unknowns,
+		}}
+
+		extentCalls := 0
+		fact := func(name string, args []any) Truth {
+			switch name {
+			case "weak":
+				return True
+			case "unknown_extent":
+				extentCalls++
+				return False
+			case "testing_handle":
+				return True
+			}
+			return False
+		}
+
+		// EvalRule: matching phase should compute require_complete(checks, testNode) ONCE
+		// (20 unknowns * 2 extent checks = 40 calls), plus uncached proof replay for the 32
+		// capped matches (32 * 40 = 1280) = 1320 total, NOT 520 * 40 = 20800!
+		res, err := plan.EvalRule("CACHE_COMPLETE", "test", map[string]any{"test": testNode}, fact)
+		if err != nil {
+			t.Fatalf("EvalRule: %v", err)
+		}
+		if len(res.Matches) != 32 {
+			t.Fatalf("EvalRule matches = %d, want 32 (capped)", len(res.Matches))
+		}
+		if res.Unknown != 0 {
+			t.Fatalf("EvalRule unknown = %d, want 0 (completeCache must avoid budget exhaustion under 520-check cache pressure)", res.Unknown)
+		}
+		if extentCalls > 2000 {
+			t.Fatalf("expected single matching-phase completeness walk plus 32 proof replays (<=2000 extent calls), got %d", extentCalls)
+		}
+		// Proof replay must still record require_complete steps untruncated.
+		sawReqStep := false
+		for _, st := range res.Matches[0].Proof {
+			if st.Op == "require_complete" && st.Truth == True {
+				sawReqStep = true
+				break
+			}
+		}
+		if !sawReqStep {
+			t.Fatalf("proof replay missing require_complete step: %+v", res.Matches[0].Proof)
+		}
+
+		// Budget exhaustion must never be cached in completeCache: simulate an exhausted
+		// evaluation directly and verify completeCache stays empty, then verify normal
+		// evaluation succeeds with True.
+		sel := plan.rules["CACHE_COMPLETE"]
+		guardExpr := sel.args[1].args[1]
+		eLow := evaluation{plan: plan, roots: map[string]any{"test": testNode}, fact: fact, budget: 2}
+		defer eLow.release()
+		var f frame
+		if got := eLow.test(guardExpr, &f); got != Unknown {
+			t.Fatalf("budget-starved require_complete = %s, want Unknown", got)
+		}
+		if len(eLow.completeCache) != 0 {
+			t.Fatalf("budget-starved require_complete must not populate completeCache, got %+v", eLow.completeCache)
+		}
+		eLow.budget = maxVisits
+		if got := eLow.test(guardExpr, &f); got != True {
+			t.Fatalf("subsequent require_complete with fresh budget = %s, want True", got)
+		}
+		if len(eLow.completeCache) != 1 {
+			t.Fatalf("expected 1 cached owner entry after successful eval, got %d", len(eLow.completeCache))
+		}
+		// Bounded lookup: a cache hit with budget == 0 must exhaust and return Unknown.
+		eLow.budget = 0
+		if got := eLow.test(guardExpr, &f); got != Unknown {
+			t.Fatalf("cache hit with zero remaining budget = %s, want Unknown (bounded lookup)", got)
+		}
+	})
 }

@@ -101,6 +101,45 @@ test("independent teardown", () => {
 `,
 			want: query.False,
 		},
+		{
+			name:     "shared_receiver_and_nested_arg_withholds",
+			file:     "ef_nested_shared.test.ts",
+			testName: "shared receiver and nested arg",
+			src: `test("shared receiver and nested arg", () => {
+  const receiver = makeReceiver();
+  const seed = makeSeed();
+  unrelatedHelper(seed);
+  expect(() => receiver.parse(format(seed))).toThrow();
+});
+`,
+			want: query.Unknown,
+		},
+		{
+			name:     "unresolved_nested_arg_expression_withholds",
+			file:     "ef_nested_unmodeled.test.ts",
+			testName: "unresolved nested arg",
+			src: `test("unresolved nested arg", (flag: boolean) => {
+  const other = makeOther();
+  unrelatedHelper(other);
+  const a = loadA();
+  const b = loadB();
+  expect(() => parse(flag ? a : b)).toThrow();
+});
+`,
+			want: query.Unknown,
+		},
+		{
+			name:     "opaque_block_closure_withholds",
+			file:     "ef_opaque_block.test.ts",
+			testName: "opaque block closure",
+			src: `test("opaque block closure", () => {
+  const other = makeOther();
+  unrelatedHelper(other);
+  expect(() => { parse(load()); }).toThrow();
+});
+`,
+			want: query.Unknown,
+		},
 	}
 
 	for _, tc := range cases {
