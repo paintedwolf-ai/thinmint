@@ -160,7 +160,7 @@ func (in *inputs) provider(name string, searched []string, asking syntax.Node) (
 			return match[0], ""
 		}
 	}
-	for _, r := range in.provisions(surface(asking)) {
+	for _, r := range in.provisions(surface(in.scopes[0].node)) {
 		if r.row.Registers == "provider" && r.row.By == "" && r.origin.Name == name {
 			return declared{role: role{origin: r.origin, row: r.row}}, ""
 		}

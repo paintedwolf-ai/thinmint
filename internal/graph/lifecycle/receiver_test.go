@@ -47,7 +47,7 @@ func TestMembersDeclaredOutsideTheirClass(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", class("Shop", c.base), method("SetupTest", "Shop"), method("TestA", "Shop"), st.Func("TestB"))
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, functionRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, functionRows), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q", name, surface, got)
 			}
@@ -78,7 +78,7 @@ func TestAnAssumptionIsKept(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.items...)
-			tests, _ := discover(&double{assumed: c.assumed, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, handle, optionRows), tree)
+			tests, _ := discover(&double{assumed: c.assumed, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, handle, optionRows), nil, tree)
 			if len(tests) != 1 || !tests[0].Runs.Runs || !slices.Equal(tests[0].Assumed, c.assumed) {
 				t.Errorf("%s in %s: got %+v", name, surface, tests)
 			}
@@ -119,7 +119,7 @@ func TestASuiteThatACallRuns(t *testing.T) {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.here...)
 			trees := map[string]*syntax.Tree{"a": tree, "b": st.File(t, st.Surface(t, surface), "b", c.there...)}
-			tests, _ := discover(&double{trees: trees, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), tree)
+			tests, _ := discover(&double{trees: trees, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q", name, surface, got)
 			}
@@ -164,7 +164,7 @@ func TestASubtestBelongsToItsCaller(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.items...)
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin", "t": "plugin.T"}}, chainTables(t, handleRows, handleTests), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin", "t": "plugin.T"}}, chainTables(t, handleRows, handleTests), nil, tree)
 			var got []string
 			for _, x := range tests {
 				name := x.Name
@@ -235,7 +235,7 @@ func TestAnnotationsThatFillParameters(t *testing.T) {
 			}
 			shop := with(class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, with(st.Func("TestA"), takes(params...), on(c.marks...))), on(c.class...))
 			tree := st.File(t, st.Surface(t, surface), "a", shop)
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, givingRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, givingRows), nil, tree)
 			var got []string
 			for _, in := range tests[0].Inputs {
 				got = append(got, in.Name+" "+in.Provided)
@@ -302,7 +302,7 @@ func TestFirstHooksAndModifiers(t *testing.T) {
 		for _, surface := range []string{"js", "py"} {
 			items := append(slices.Clone(c.hooks), st.Func("TestA"))
 			tree := st.File(t, st.Surface(t, surface), "a", class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, items...))
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, firstRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, firstRows), nil, tree)
 			names := func(hooks []Hook) string {
 				var out []string
 				for _, h := range hooks {
