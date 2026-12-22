@@ -752,7 +752,7 @@ rules:
   title: Positive flows_to in ` + scope + `
   scope: ` + scope + `
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: ` + rootField + `
     as: group
@@ -781,7 +781,7 @@ rules:
   title: Reverse flows_to in ` + scope + `
   scope: ` + scope + `
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: ` + rootField + `
     as: group
@@ -810,7 +810,7 @@ rules:
   title: Cross-case flows_to in ` + scope + `
   scope: ` + scope + `
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: ` + rootField + `
     as: group

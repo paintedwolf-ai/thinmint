@@ -96,7 +96,7 @@ func (a *arena) isolatedResult(o *observation) query.Truth {
 				}
 				return query.Unknown
 			}
-			if valueHasOpaqueReach(a, arg, v) {
+			if valueHasClosure(arg) {
 				return query.Unknown
 			}
 			if input := graph.SizeOf(v); input != nil && a.depends(arg, input) != query.False {
