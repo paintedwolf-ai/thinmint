@@ -1,0 +1,69 @@
+obligation: "Stacked patch decorators pass their doubles from the innermost out."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    note: "the decorator nearest the function supplies the first parameter"
+    fails: LC06
+  control:
+    expect: [clear]
+    note: "the decorator nearest the function supplies the first parameter"
+  unknown:
+    expect: [unknown]
+    note: "the decorator nearest the function supplies the first parameter"
+    fails: LC06
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+from shop import tax as original
+
+
+@patch('shop.tax')
+@patch('shop.price')
+def test_price(price, tax):
+    tax.side_effect = original
+    assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+from shop import price as original
+
+
+@patch('shop.tax')
+@patch('shop.price')
+def test_price(price, tax):
+    price.side_effect = original
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from fakes import FAKE
+
+
+@patch('shop.tax')
+@patch('shop.price')
+def test_price(price, tax):
+    price.side_effect = FAKE
+    assert shop.price(5) == 10

@@ -1,0 +1,57 @@
+obligation: "A patch of one name leaves its neighbor in the same module alone."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC03
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('shop.tax', return_value=10):
+        assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from settings import NAME
+
+
+def test_price():
+    with patch('shop.' + NAME, return_value=10):
+        assert shop.price(5) == 10

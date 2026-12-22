@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -137,20 +138,24 @@ var Family = invariants.Family{
 	Invariants: []invariants.Invariant{
 		{
 			Name:  "package-boundaries",
-			Claim: "Graph and query packages cannot import each other or the engine, so adapters stay independent of analysis.",
+			Claim: "Graph and query packages cannot import each other or the engine, and the tree and the language rules import none of them, so each stage can be read without the ones after it.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
-				check := func(dir, other string) {
-					for _, f := range r.GoFiles(invariants.Production, dir) {
+				files := r.GoFiles(invariants.Production, "internal")
+				check := func(dir string, others ...string) {
+					for _, f := range files {
+						if !strings.HasPrefix(f.Rel, dir+"/") {
+							continue
+						}
 						for _, imp := range f.Syntax().Imports {
 							path, err := strconv.Unquote(imp.Path.Value)
 							r.Must(err)
-							for _, forbidden := range []string{"internal/engine", other} {
-								if path == r.Go().Pkg(forbidden) {
+							for _, forbidden := range append(others, "internal/engine") {
+								if pkg := r.Go().Pkg(forbidden); path == pkg || strings.HasPrefix(path, pkg+"/") {
 									r.ReportAt(imp.Pos(), f.Rel+":"+forbidden, "%s must not import %s", dir, forbidden)
 								}
 							}
@@ -159,6 +164,8 @@ var Family = invariants.Family{
 				}
 				check("internal/graph", "internal/query")
 				check("internal/query", "internal/graph")
+				check("internal/syntax", "internal/graph", "internal/query")
+				check("internal/language", "internal/graph", "internal/query")
 			},
 		},
 		{
@@ -372,7 +379,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:  "single-owner-parser-and-yaml-imports",
-			Claim: "Only the shared document loader decodes YAML and the graph adapters and parser helpers import Tree-sitter, so decoding stays with its owner.",
+			Claim: "Only the shared document loader decodes YAML and only internal/syntax imports Tree-sitter, so no other code sees a parser node.",
 			Exempt: []invariants.Exemption{
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
@@ -410,7 +417,7 @@ var Family = invariants.Family{
 						if isYAMLModule(path) {
 							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+path, "%s: competing YAML decoder import %q", f.Rel, path)
 						}
-						if isTreeSitterModule(path) {
+						if isTreeSitterModule(path) && filepath.ToSlash(filepath.Dir(f.Rel)) != "internal/syntax" {
 							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+path, "%s: competing tree-sitter parser import %q", f.Rel, path)
 						}
 					}

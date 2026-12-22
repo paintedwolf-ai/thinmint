@@ -1,0 +1,287 @@
+obligation: "A spy replaces a member of one object. The same member of another object is a different binding."
+pairs:
+- surface: js
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC03
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC03
+- surface: ts
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC03
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC03
+- surface: tsx
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC03
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC03
+-- js/positive/cart.js --
+export const cart = {
+  price(x) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x) {
+    return x * 3;
+  },
+};
+-- js/positive/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/positive/shop.test.js --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+
+test("price", () => {
+  vi.spyOn(cart, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- js/control/cart.js --
+export const cart = {
+  price(x) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x) {
+    return x * 3;
+  },
+};
+-- js/control/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/control/shop.test.js --
+import { expect, test, vi } from "vitest";
+import { cart, other } from "./cart";
+
+test("price", () => {
+  vi.spyOn(other, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- js/unknown/cart.js --
+export const cart = {
+  price(x) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x) {
+    return x * 3;
+  },
+};
+-- js/unknown/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/unknown/shop.test.js --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+import { pick } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(pick(), "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- ts/positive/cart.ts --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- ts/positive/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+
+test("price", () => {
+  vi.spyOn(cart, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- ts/positive/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/control/cart.ts --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- ts/control/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import { cart, other } from "./cart";
+
+test("price", () => {
+  vi.spyOn(other, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- ts/control/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/unknown/cart.ts --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- ts/unknown/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+import { pick } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(pick(), "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- ts/unknown/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/positive/cart.tsx --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- tsx/positive/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+
+test("price", () => {
+  vi.spyOn(cart, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- tsx/positive/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/control/cart.tsx --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- tsx/control/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import { cart, other } from "./cart";
+
+test("price", () => {
+  vi.spyOn(other, "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- tsx/control/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/unknown/cart.tsx --
+export const cart = {
+  price(x: number) {
+    return x * 2;
+  },
+};
+
+export const other = {
+  price(x: number) {
+    return x * 3;
+  },
+};
+-- tsx/unknown/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import { cart } from "./cart";
+import { pick } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(pick(), "price").mockReturnValue(10);
+  expect(cart.price(5)).toBe(10);
+});
+-- tsx/unknown/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}

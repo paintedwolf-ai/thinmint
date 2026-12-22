@@ -1,0 +1,61 @@
+obligation: "A monkeypatch context ends with its block."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC04
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price(monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr('shop.price', lambda x: 10)
+        assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price(monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr('shop.price', lambda x: 10)
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from settings import TARGET
+
+
+def test_price(monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(TARGET, lambda x: 10)
+        assert shop.price(5) == 10

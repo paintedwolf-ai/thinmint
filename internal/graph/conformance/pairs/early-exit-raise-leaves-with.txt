@@ -1,0 +1,74 @@
+obligation: "A raise that leaves a with block ends the patch."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    note: "the unknown manager may swallow the failure of an unresolved call"
+  control:
+    expect: [clear]
+    note: "the unknown manager may swallow the failure of an unresolved call"
+    fails: LC04
+  unknown:
+    expect: [unknown]
+    note: "the unknown manager may swallow the failure of an unresolved call"
+    fails: LC04
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import pytest
+
+import shop
+
+
+def test_price():
+    with pytest.raises(ValueError):
+        with patch('shop.price', return_value=10):
+            assert shop.price(5) == 10
+            raise ValueError()
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import pytest
+
+import shop
+
+
+def test_price():
+    with pytest.raises(ValueError):
+        with patch('shop.price', return_value=10):
+            raise ValueError()
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import pytest
+
+import shop
+from tasks import boom, quiet
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    with quiet():
+        boom()
+        p.start()
+    assert shop.price(5) == 10

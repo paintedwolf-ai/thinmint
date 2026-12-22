@@ -1,0 +1,62 @@
+obligation: "A double passed in by a decorator can be configured through its parameter."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC06
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC06
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+@patch('shop.price')
+def test_price(fake):
+    fake.return_value = 10
+    assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+from shop import price as original
+
+
+@patch('shop.price')
+def test_price(fake):
+    fake.side_effect = original
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from fakes import FAKE
+
+
+@patch('shop.price')
+def test_price(fake):
+    fake.side_effect = FAKE
+    assert shop.price(5) == 10

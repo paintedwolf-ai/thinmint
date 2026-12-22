@@ -1,0 +1,576 @@
+obligation: "A check inside a function can run once other code receives that function, whatever form hands it over. A function that nothing receives cannot run."
+pairs:
+- surface: js
+  rule: T409
+  target: "a.test.js::runs"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: ts
+  rule: T409
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: tsx
+  rule: T409
+  target: "a.test.tsx::runs"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: py
+  rule: T409
+  target: "test_a.py::test_runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: go
+  rule: T409
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: cs
+  rule: T409
+  target: "tests/ATest.cs::ATest.Runs"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+    fails: LC04
+  unknown:
+    expect: [unknown]
+- surface: kt
+  rule: T409
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+    fails: LC04
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: swift
+  rule: T409
+  target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
+  positive:
+    expect: [clear]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const onValue = (v) => { expect(v).toBe(2); };
+  const hooks = { onValue };
+  hooks.onValue(compute(1));
+  expect(compute(2)).toBe(3);
+});
+-- js/positive/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/positive/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/control/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const onValue = (v) => { expect(v).toBe(2); };
+  const hooks = { other: 1 };
+  expect(compute(2)).toBe(3);
+});
+-- js/control/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/control/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/unknown/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { listen } from "lib";
+
+test("runs", async () => {
+  const onValue = (v) => { expect(v).toBe(2); };
+  listen({ onValue });
+  expect(compute(2)).toBe(3);
+});
+-- js/unknown/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/unknown/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  const hooks = { onValue };
+  hooks.onValue(compute(1));
+  expect(compute(2)).toBe(3);
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  const hooks = { other: 1 };
+  expect(compute(2)).toBe(3);
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { listen } from "lib";
+
+test("runs", async () => {
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  listen({ onValue });
+  expect(compute(2)).toBe(3);
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/positive/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const el = <p>x</p>;
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  const hooks = { onValue };
+  hooks.onValue(compute(1));
+  expect(compute(2)).toBe(3);
+});
+-- tsx/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/control/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const el = <p>x</p>;
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  const hooks = { other: 1 };
+  expect(compute(2)).toBe(3);
+});
+-- tsx/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/unknown/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { listen } from "lib";
+
+test("runs", async () => {
+  const el = <p>x</p>;
+  const onValue = (v: number) => { expect(v).toBe(2); };
+  listen({ onValue });
+  expect(compute(2)).toBe(3);
+});
+-- tsx/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def register(fn):
+    fn(compute(1))
+    return fn
+
+
+def test_runs():
+    @register
+    def on_value(v):
+        assert v == 2
+
+    assert compute(2) == 3
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/control/test_a.py --
+from prod import compute
+
+
+def register(fn):
+    fn(compute(1))
+    return fn
+
+
+def test_runs():
+    def on_value(v):
+        assert v == 2
+
+    assert compute(2) == 3
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/unknown/test_a.py --
+import app
+from prod import compute
+
+
+def test_runs():
+    @app.handler
+    def on_value(v):
+        assert v == 2
+
+    assert compute(2) == 3
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	h := hooks{}
+	h.onDone = func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}
+	h.onDone(compute(1))
+	if compute(2) != 3 {
+		t.Fatal("three")
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	onDone := func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}
+	_ = onDone
+	if compute(2) != 3 {
+		t.Fatal("three")
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/client"
+)
+
+func TestRuns(t *testing.T) {
+	c := client.New()
+	c.OnDone = func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}
+	c.Run()
+	if compute(2) != 3 {
+		t.Fatal("three")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- cs/positive/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/positive/tests/ATest.cs --
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    void OnValue(int v) { Assert.Equal(2, v); }
+    OnValue(Prod.Compute(1));
+    Assert.Equal(3, Prod.Compute(2));
+  }
+}
+-- cs/control/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/control/tests/ATest.cs --
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    void OnValue(int v) { Assert.Equal(2, v); }
+    Assert.Equal(3, Prod.Compute(2));
+  }
+}
+-- cs/unknown/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/unknown/tests/ATest.cs --
+using Remote;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    void OnValue(int v) { Assert.Equal(2, v); }
+    var client = new Client { Handler = OnValue };
+    client.Run();
+    Assert.Equal(3, Prod.Compute(2));
+  }
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    fun onValue(v: Int) { assertEquals(2, v) }
+    onValue(Prod().compute(1))
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    fun onValue(v: Int) { assertEquals(2, v) }
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import remote.Client
+
+class ATest {
+  @Test fun runs() {
+    fun onValue(v: Int) { assertEquals(2, v) }
+    Client(handler = ::onValue).run()
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- swift/positive/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/positive/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    func onValue(_ v: Int) { XCTAssertEqual(v, 2) }
+    onValue(compute(1))
+    XCTAssertEqual(compute(2), 3)
+  }
+}
+-- swift/control/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/control/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    func onValue(_ v: Int) { XCTAssertEqual(v, 2) }
+    XCTAssertEqual(compute(2), 3)
+  }
+}
+-- swift/unknown/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/unknown/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+import Remote
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    func onValue(_ v: Int) { XCTAssertEqual(v, 2) }
+    let client = Client()
+    client.handler = onValue
+    client.run()
+    XCTAssertEqual(compute(2), 3)
+  }
+}

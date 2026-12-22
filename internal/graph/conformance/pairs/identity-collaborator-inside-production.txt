@@ -1,0 +1,61 @@
+obligation: "A patched collaborator that only production calls does not replace the subject."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    note: "the subject is the call the test makes; a call inside production is not the subject"
+  control:
+    expect: [clear]
+    note: "the subject is the call the test makes; a call inside production is not the subject"
+    fails: LC04
+  unknown:
+    expect: [unknown]
+    note: "the subject is the call the test makes; a call inside production is not the subject"
+    fails: LC04
+-- py/positive/shop.py --
+def tax(x):
+    return x * 2
+
+
+def total(x):
+    return x + tax(x)
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_tax():
+    with patch('shop.tax', return_value=1):
+        assert shop.tax(5) == 1
+-- py/control/shop.py --
+def tax(x):
+    return x * 2
+
+
+def total(x):
+    return x + tax(x)
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_total():
+    with patch('shop.tax', return_value=1):
+        assert shop.total(5) == 6
+-- py/unknown/shop.py --
+def tax(x):
+    return x * 2
+
+
+def total(x):
+    return x + tax(x)
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from settings import NAME
+
+
+def test_total():
+    with patch('shop.' + NAME, return_value=1):
+        assert shop.total(5) == 6

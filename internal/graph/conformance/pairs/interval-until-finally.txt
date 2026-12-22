@@ -1,0 +1,72 @@
+obligation: "A patch stopped in a finally block is active until that block."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC04
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    p.start()
+    try:
+        assert shop.price(5) == 10
+    finally:
+        p.stop()
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    p.start()
+    try:
+        pass
+    finally:
+        p.stop()
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from tasks import settle
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    p.start()
+    try:
+        pass
+    finally:
+        settle(p)
+    assert shop.price(5) == 10

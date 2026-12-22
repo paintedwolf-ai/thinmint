@@ -1,0 +1,242 @@
+obligation: "A check inside a function that an object's constructor stores may run when a later method of that object runs."
+pairs:
+- surface: php
+  rule: T702
+  target: "tests/ATest.php::ATest::testRuns"
+  positive:
+    expect: [clear, unknown]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: js
+  rule: T702
+  target: "a.test.js::runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: ts
+  rule: T702
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC04
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- php/positive/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/positive/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $queue = new \Queue([function ($v) { self::assertSame(2, $v); }]);
+    $queue->take(\Lib::compute(1));
+  }
+}
+-- php/control/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/control/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $queue = new \Queue([function ($v) { self::assertSame(2, $v); }]);
+    \Lib::compute(1);
+  }
+}
+-- php/unknown/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/unknown/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Remote\Client;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $queue = new \Queue([function ($v) { self::assertSame(2, $v); }]);
+    \Lib::compute(1);
+    Client::send($queue);
+  }
+}
+-- js/positive/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v) => { expect(v).toBe(2); }]);
+  queue.take(compute(1));
+});
+-- js/positive/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/positive/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/control/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v) => { expect(v).toBe(2); }]);
+  compute(1);
+});
+-- js/control/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/control/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/unknown/a.test.js --
+import { expect, test } from "vitest";
+import { send } from "lib";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v) => { expect(v).toBe(2); }]);
+  compute(1);
+  send(queue);
+});
+-- js/unknown/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/unknown/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v: number) => { expect(v).toBe(2); }]);
+  queue.take(compute(1));
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v: number) => { expect(v).toBe(2); }]);
+  compute(1);
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { send } from "lib";
+import { compute } from "./prod";
+import { Queue } from "./queue";
+
+test("runs", async () => {
+  const queue = new Queue([(v: number) => { expect(v).toBe(2); }]);
+  compute(1);
+  send(queue);
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}

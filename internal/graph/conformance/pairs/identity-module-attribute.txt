@@ -1,0 +1,58 @@
+obligation: "A patch of a name in a module replaces a call through that module. It does not replace a name imported before the patch."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC03
+  unknown:
+    expect: [unknown]
+    fails: LC03
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+from shop import price
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from settings import TARGET
+
+
+def test_price():
+    with patch(TARGET, return_value=10):
+        assert shop.price(5) == 10

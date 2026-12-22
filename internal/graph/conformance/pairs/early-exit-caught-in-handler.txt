@@ -1,0 +1,70 @@
+obligation: "A started patch is still active in the handler of a raise. A with block has ended by then."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC04
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    try:
+        p.start()
+        raise ValueError()
+    except ValueError:
+        assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    try:
+        with patch('shop.price', return_value=10):
+            raise ValueError()
+    except ValueError:
+        assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from tasks import boom
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    try:
+        boom()
+        p.start()
+        raise ValueError()
+    except ValueError:
+        assert shop.price(5) == 10

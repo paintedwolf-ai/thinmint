@@ -1,0 +1,62 @@
+obligation: "A call that stops every patch ends each started patch."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC04
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    patch('shop.price', return_value=10).start()
+    assert shop.price(5) == 10
+    patch.stopall()
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    patch('shop.price', return_value=10).start()
+    patch.stopall()
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from tasks import settle
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    p.start()
+    settle(p)
+    assert shop.price(5) == 10

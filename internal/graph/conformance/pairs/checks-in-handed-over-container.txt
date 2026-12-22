@@ -1,0 +1,697 @@
+obligation: "A check inside a function that is handed over within an object, array or struct counts as a check that may run, so the test is not known to check nothing."
+pairs:
+- surface: js
+  rule: T702
+  target: "a.test.js::runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: ts
+  rule: T702
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: py
+  rule: T702
+  target: "test_a.py::test_runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: go
+  rule: T702
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: java
+  rule: T702
+  target: "src/test/java/ATest.java::ATest.runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: kt
+  rule: T702
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: cs
+  rule: T702
+  target: "tests/ATest.cs::ATest.Runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: php
+  rule: T702
+  target: "tests/ATest.php::ATest::testRuns"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: rb
+  rule: T702
+  target: "test/a_test.rb::ATest::test_runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC04
+- surface: swift
+  rule: T702
+  target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+    fails: LC04
+  unknown:
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+
+test("runs", async () => {
+  compute(1);
+  start({ onDone(v) { expect(v).toBe(2); } });
+});
+-- js/positive/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/positive/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/control/a.test.js --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+
+test("runs", async () => {
+  compute(1);
+  const hooks = { onDone(v) { expect(v).toBe(2); } };
+});
+-- js/control/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/control/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/unknown/a.test.js --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+import { Client } from "lib";
+
+test("runs", async () => {
+  compute(1);
+  const client = new Client({ onDone(v) { expect(v).toBe(2); } });
+});
+-- js/unknown/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/unknown/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+
+test("runs", async () => {
+  compute(1);
+  start({ onDone(v: number) { expect(v).toBe(2); } });
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+
+test("runs", async () => {
+  compute(1);
+  const hooks = { onDone(v: number) { expect(v).toBe(2); } };
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { compute, start } from "./prod";
+import { Client } from "lib";
+
+test("runs", async () => {
+  compute(1);
+  const client = new Client({ onDone(v: number) { expect(v).toBe(2); } });
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/positive/test_a.py --
+from prod import compute, start
+
+
+def test_runs():
+    compute(1)
+
+    def on_done(v):
+        assert v == 2
+
+    start({"on_done": on_done})
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/control/test_a.py --
+from prod import compute, start
+
+
+def test_runs():
+    compute(1)
+
+    def on_done(v):
+        assert v == 2
+
+    pass
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/unknown/test_a.py --
+from lib import Client
+from prod import compute
+
+
+def test_runs():
+    compute(1)
+
+    def on_done(v):
+        assert v == 2
+
+    client = Client({"on_done": on_done})
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	compute(1)
+	start(hooks{onDone: func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}})
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	compute(1)
+	_ = hooks{onDone: func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/client"
+)
+
+func TestRuns(t *testing.T) {
+	compute(1)
+	client.Listen(client.Hooks{OnDone: func(v int) {
+		if v != 2 {
+			t.Fatal("value")
+		}
+	}})
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- java/positive/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/positive/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import java.util.List;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    p.compute(1);
+    Prod.start(List.of(v -> assertEquals(2, v)));
+  }
+}
+-- java/control/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/control/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import java.util.List;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    p.compute(1);
+    List<java.util.function.IntConsumer> hooks = List.of(v -> assertEquals(2, v));
+  }
+}
+-- java/unknown/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/unknown/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import java.util.List;
+import lib.Client;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    p.compute(1);
+    Client client = new Client(List.of(v -> assertEquals(2, v)));
+  }
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    p.compute(1)
+    start(listOf<(Int) -> Unit>({ v -> assertEquals(2, v) }))
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    p.compute(1)
+    val hooks = listOf<(Int) -> Unit>({ v -> assertEquals(2, v) })
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import lib.Client
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    p.compute(1)
+    val client = Client(listOf<(Int) -> Unit>({ v -> assertEquals(2, v) }))
+  }
+}
+-- cs/positive/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/positive/tests/ATest.cs --
+using System;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    Prod.Compute(1);
+    Prod.Start(new Action<int>[] { v => Assert.Equal(2, v) });
+  }
+}
+-- cs/control/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/control/tests/ATest.cs --
+using System;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    Prod.Compute(1);
+    var hooks = new Action<int>[] { v => Assert.Equal(2, v) };
+  }
+}
+-- cs/unknown/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/unknown/tests/ATest.cs --
+using System;
+using Remote;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    Prod.Compute(1);
+    var client = new Client(new Action<int>[] { v => Assert.Equal(2, v) });
+  }
+}
+-- php/positive/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/positive/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    \Lib::compute(1);
+    \Lib::start([function ($v) { self::assertSame(2, $v); }]);
+  }
+}
+-- php/control/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/control/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    \Lib::compute(1);
+    $hooks = [function ($v) { self::assertSame(2, $v); }];
+  }
+}
+-- php/unknown/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/unknown/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Remote\Client;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    \Lib::compute(1);
+    $client = new Client([function ($v) { self::assertSame(2, $v); }]);
+  }
+}
+-- rb/positive/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/positive/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    Prod.compute(1)
+    Prod.start([->(v) { assert_equal 2, v }])
+  end
+end
+-- rb/control/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/control/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    Prod.compute(1)
+    hooks = [->(v) { assert_equal 2, v }]
+  end
+end
+-- rb/unknown/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/unknown/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+require "remote"
+
+class ATest < Minitest::Test
+  def test_runs
+    Prod.compute(1)
+    client = Remote::Client.new([->(v) { assert_equal 2, v }])
+  end
+end
+-- swift/positive/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/positive/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    let value = compute(1)
+    start([{ v in XCTAssertEqual(v, 2) }])
+  }
+}
+-- swift/control/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/control/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    let value = compute(1)
+    let hooks: [(Int) -> Void] = [{ v in XCTAssertEqual(v, 2) }]
+  }
+}
+-- swift/unknown/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/unknown/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+import Remote
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    let value = compute(1)
+    let client = Client([{ v in XCTAssertEqual(v, 2) }])
+  }
+}

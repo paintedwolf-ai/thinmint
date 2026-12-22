@@ -1,0 +1,61 @@
+obligation: "An arm can fail through a framework call"
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear, unknown]
+    fails: LC04
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+import pytest
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    match r:
+        case "ok":
+            pass
+        case _:
+            pytest.fail("bad")
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+import pytest
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    n = "ok"
+    match n:
+        case "ok":
+            pass
+        case _:
+            pytest.fail("bad")
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    match r:
+        case "ok":
+            pass
+        case _:
+            fail_elsewhere(r)

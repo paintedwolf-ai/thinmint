@@ -1,0 +1,63 @@
+obligation: "An operator call stores the result in its receiver"
+pairs:
+- surface: rb
+  rule: T703
+  target: "spec/shape_spec.rb::subject"
+  positive:
+    expect: [clear, unknown]
+    fails: LC04
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC04
+-- rb/positive/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/positive/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    expect(r).to be_a(String)
+    o = []
+    o << r
+    expect(o).to eq(["ok"])
+  end
+end
+-- rb/control/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/control/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    expect(r).to be_a(String)
+    s = "ok"
+    o = []
+    o << s
+    expect(o).to eq(["ok"])
+  end
+end
+-- rb/unknown/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/unknown/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    expect(r).to be_a(String)
+    o = collect_elsewhere
+    o << r
+    expect(o).to eq(["ok"])
+  end
+end

@@ -778,11 +778,36 @@ intermediate program between the tree and the facts.
 
 ## Conformance pairs
 
-A pair is a set of small projects in `internal/graph/conformance/pairs/<obligation>/<surface>/`:
-`positive` must show the claimed fact, `control` differs only in what defeats
-it, and `unknown` hides the deciding part. `pairs.tsv` gives the expected result
-of each. A mapping, rule value, row field or escape is supported on a surface
-only if a pair on that surface shows it.
+An obligation is one meaning the front end must carry. Each has a file in
+`internal/graph/conformance/pairs/` with three small projects for every surface
+that has the construct:
+
+- `positive` holds the meaning.
+- `control` differs only in the part that carries it, so another outcome is right.
+- `unknown` hides the deciding part. A match there is always wrong.
+
+A YAML header names a rule that shows the difference, the test it looks at and
+the outcomes each case accepts. The sources follow as plain text:
+
+```text
+obligation: "A call before the patch starts runs the original."
+pairs:
+- surface: py
+  rule: T609
+  target: "test_shop.py::test_price"
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC03}
+-- py/positive/test_shop.py --
+...
+```
+
+A match can also give the witness `value` it must report. `fails` names the card
+that makes a wrong outcome right. A case that holds may not carry it, and it
+never covers a project that does not parse or a test that is not found.
+
+A mapping, rule value, row field or escape is supported on a surface only if a
+pair on that surface shows it.
 
 ## Named escapes
 

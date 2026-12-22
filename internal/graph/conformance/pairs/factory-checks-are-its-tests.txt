@@ -1,0 +1,150 @@
+obligation: "A test factory's checks are those of the tests it returns. When the returned tests cannot be read, whether anything is checked is unknown."
+pairs:
+- surface: java
+  rule: T702
+  target: "src/test/java/ATest.java::ATest.runs"
+  positive:
+    expect: [clear]
+    fails: LC06
+  control:
+    expect: [match]
+    fails: LC06
+  unknown:
+    expect: [unknown]
+    fails: LC06
+- surface: kt
+  rule: T702
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear]
+    fails: LC06
+  control:
+    expect: [match]
+    fails: LC06
+  unknown:
+    expect: [unknown]
+    fails: LC06
+-- java/positive/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/positive/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.util.List;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+class ATest {
+  @TestFactory List<DynamicTest> runs() {
+    Prod p = new Prod();
+    return List.of(dynamicTest("one", () -> assertEquals(2, p.compute(1))));
+  }
+}
+-- java/control/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/control/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.util.List;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+class ATest {
+  @TestFactory List<DynamicTest> runs() {
+    Prod p = new Prod();
+    return List.of(dynamicTest("one", () -> p.compute(1)));
+  }
+}
+-- java/unknown/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/unknown/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.util.List;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+import lib.Suites;
+
+class ATest {
+  @TestFactory List<DynamicTest> runs() {
+    Prod p = new Prod();
+    p.compute(1);
+    return Suites.all();
+  }
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.TestFactory
+
+class ATest {
+  @TestFactory fun runs(): List<DynamicTest> {
+    val p = Prod()
+    return listOf(dynamicTest("one") { assertEquals(2, p.compute(1)) })
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.TestFactory
+
+class ATest {
+  @TestFactory fun runs(): List<DynamicTest> {
+    val p = Prod()
+    return listOf(dynamicTest("one") { p.compute(1) })
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.TestFactory
+import lib.suites
+
+class ATest {
+  @TestFactory fun runs(): List<DynamicTest> {
+    val p = Prod()
+    p.compute(1)
+    return suites()
+  }
+}
