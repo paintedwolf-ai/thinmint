@@ -1,0 +1,88 @@
+obligation: "A closure reads a slice that holds the result"
+pairs:
+- surface: go
+  rule: T703
+  target: "shape_test.go::TestSubject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: "aa"
+  unknown:
+    expect: [unknown]
+-- go/positive/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/positive/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/positive/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	all := []string{r}
+	if len(r) != 2 {
+		t.Fatal("size")
+	}
+	func() {
+		if all[0] != "ok" {
+			t.Fatal("value")
+		}
+	}()
+}
+-- go/control/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/control/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/control/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	all := []string{"ok"}
+	if len(r) != 2 {
+		t.Fatal("size")
+	}
+	func() {
+		if all[0] != "ok" {
+			t.Fatal("value")
+		}
+	}()
+}
+-- go/unknown/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/unknown/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/unknown/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	all := wrapElsewhere(r)
+	if len(r) != 2 {
+		t.Fatal("size")
+	}
+	func() {
+		if all[0] != "ok" {
+			t.Fatal("value")
+		}
+	}()
+}

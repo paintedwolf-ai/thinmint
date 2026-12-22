@@ -1,0 +1,577 @@
+obligation: "The only check is in an invoked closure"
+pairs:
+- surface: js
+  rule: T702
+  target: "shape.test.js::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: ts
+  rule: T702
+  target: "shape.test.ts::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: tsx
+  rule: T702
+  target: "shape.test.tsx::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T702
+  target: "shape_test.go::TestSubject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: kt
+  rule: T702
+  target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: swift
+  rule: T702
+  target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rb
+  rule: T702
+  target: "spec/shape_spec.rb::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: T702
+  target: "tests/ShapeTest.php::ShapeTest::testSubject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: java
+  rule: T702
+  target: "src/test/java/ShapeTest.java::ShapeTest.subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: cs
+  rule: T702
+  target: "ShapeTests.cs::ShapeTests.Subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: cpp
+  rule: T702
+  target: "shape_test.cc::Shape.Subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: rs
+  rule: T702
+  target: "tests/shape.rs::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- js/positive/prod.js --
+export function compute(x) { return "ok"; }
+-- js/positive/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  (() => { expect(r).toBe("ok"); })();
+});
+-- js/control/prod.js --
+export function compute(x) { return "ok"; }
+-- js/control/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const v = () => { expect(r).toBe("ok"); };
+});
+-- js/unknown/prod.js --
+export function compute(x) { return "ok"; }
+-- js/unknown/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  runElsewhere(() => { expect(r).toBe("ok"); });
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/positive/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  (() => { expect(r).toBe("ok"); })();
+});
+-- ts/control/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/control/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const v = () => { expect(r).toBe("ok"); };
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/unknown/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  runElsewhere(() => { expect(r).toBe("ok"); });
+});
+-- tsx/positive/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/positive/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  (() => { expect(r).toBe("ok"); })();
+});
+-- tsx/control/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/control/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  const v = () => { expect(r).toBe("ok"); };
+});
+-- tsx/unknown/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- tsx/unknown/shape.test.tsx --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  runElsewhere(() => { expect(r).toBe("ok"); });
+});
+-- go/positive/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/positive/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/positive/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	func() {
+		if r != "ok" {
+			t.Fatal("value")
+		}
+	}()
+}
+-- go/control/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/control/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/control/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	_ = func() {
+		if r != "ok" {
+			t.Fatal("value")
+		}
+	}
+}
+-- go/unknown/go.mod --
+module example.test/shape
+
+go 1.24
+-- go/unknown/prod.go --
+package shape
+
+func compute(x int) string { return "ok" }
+-- go/unknown/shape_test.go --
+package shape
+
+import "testing"
+
+func TestSubject(t *testing.T) {
+	r := compute(1)
+	runElsewhere(func() {
+		if r != "ok" {
+			t.Fatal("value")
+		}
+	})
+}
+-- kt/positive/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/positive/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    ({ assertEquals("ok", r) })()
+  }
+}
+-- kt/control/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/control/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    val v = { assertEquals("ok", r) }
+  }
+}
+-- kt/unknown/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/unknown/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    runElsewhere { assertEquals("ok", r) }
+  }
+}
+-- swift/positive/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/positive/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    ({ XCTAssertEqual(r, "ok") })()
+  }
+}
+-- swift/control/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/control/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    let v = { XCTAssertEqual(r, "ok") }
+  }
+}
+-- swift/unknown/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/unknown/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    runElsewhere { XCTAssertEqual(r, "ok") }
+  }
+}
+-- rb/positive/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/positive/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    -> { expect(r).to eq("ok") }.call
+  end
+end
+-- rb/control/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/control/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    v = -> { expect(r).to eq("ok") }
+  end
+end
+-- rb/unknown/lib/calc.rb --
+def compute(x)
+  "ok"
+end
+-- rb/unknown/spec/shape_spec.rb --
+require_relative "../lib/calc"
+
+RSpec.describe "shape" do
+  it "subject" do
+    r = compute(1)
+    run_elsewhere { expect(r).to eq("ok") }
+  end
+end
+-- php/positive/src/Calc.php --
+<?php
+class Calc { public static function compute(int $x): string { return 'ok'; } }
+-- php/positive/tests/ShapeTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ShapeTest extends TestCase {
+  public function testSubject(): void {
+    $r = Calc::compute(1);
+    (function () use ($r) { $this->assertSame('ok', $r); })();
+  }
+}
+-- php/control/src/Calc.php --
+<?php
+class Calc { public static function compute(int $x): string { return 'ok'; } }
+-- php/control/tests/ShapeTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ShapeTest extends TestCase {
+  public function testSubject(): void {
+    $r = Calc::compute(1);
+    $v = function () use ($r) { $this->assertSame('ok', $r); };
+  }
+}
+-- php/unknown/src/Calc.php --
+<?php
+class Calc { public static function compute(int $x): string { return 'ok'; } }
+-- php/unknown/tests/ShapeTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ShapeTest extends TestCase {
+  public function testSubject(): void {
+    $r = Calc::compute(1);
+    runElsewhere(function () use ($r) { $this->assertSame('ok', $r); });
+  }
+}
+-- java/positive/src/main/java/Calc.java --
+class Calc { static String compute(int x) { return "ok"; } }
+-- java/positive/src/test/java/ShapeTest.java --
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class ShapeTest {
+  @Test
+  void subject() {
+    String r = Calc.compute(1);
+    ((Runnable) () -> assertEquals("ok", r)).run();
+  }
+}
+-- java/control/src/main/java/Calc.java --
+class Calc { static String compute(int x) { return "ok"; } }
+-- java/control/src/test/java/ShapeTest.java --
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class ShapeTest {
+  @Test
+  void subject() {
+    String r = Calc.compute(1);
+    Runnable v = () -> assertEquals("ok", r);
+  }
+}
+-- java/unknown/src/main/java/Calc.java --
+class Calc { static String compute(int x) { return "ok"; } }
+-- java/unknown/src/test/java/ShapeTest.java --
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class ShapeTest {
+  @Test
+  void subject() {
+    String r = Calc.compute(1);
+    runElsewhere(() -> assertEquals("ok", r));
+  }
+}
+-- cs/positive/Calc.cs --
+public static class Calc { public static string Compute(int x) { return "ok"; } }
+-- cs/positive/ShapeTests.cs --
+using Xunit;
+
+public class ShapeTests {
+  [Fact]
+  public void Subject() {
+    var r = Calc.Compute(1);
+    ((System.Action)(() => Assert.Equal("ok", r)))();
+  }
+}
+-- cs/control/Calc.cs --
+public static class Calc { public static string Compute(int x) { return "ok"; } }
+-- cs/control/ShapeTests.cs --
+using Xunit;
+
+public class ShapeTests {
+  [Fact]
+  public void Subject() {
+    var r = Calc.Compute(1);
+    System.Action v = () => Assert.Equal("ok", r);
+  }
+}
+-- cs/unknown/Calc.cs --
+public static class Calc { public static string Compute(int x) { return "ok"; } }
+-- cs/unknown/ShapeTests.cs --
+using Xunit;
+
+public class ShapeTests {
+  [Fact]
+  public void Subject() {
+    var r = Calc.Compute(1);
+    RunElsewhere(() => Assert.Equal("ok", r));
+  }
+}
+-- cpp/positive/calc.h --
+#pragma once
+#include <string>
+inline std::string compute(int x) { return "ok"; }
+-- cpp/positive/shape_test.cc --
+#include <gtest/gtest.h>
+#include "calc.h"
+
+TEST(Shape, Subject) {
+  std::string r = compute(1);
+  [&] { EXPECT_EQ(r, "ok"); }();
+}
+-- cpp/control/calc.h --
+#pragma once
+#include <string>
+inline std::string compute(int x) { return "ok"; }
+-- cpp/control/shape_test.cc --
+#include <gtest/gtest.h>
+#include "calc.h"
+
+TEST(Shape, Subject) {
+  std::string r = compute(1);
+  auto v = [&] { EXPECT_EQ(r, "ok"); };
+}
+-- cpp/unknown/calc.h --
+#pragma once
+#include <string>
+inline std::string compute(int x) { return "ok"; }
+-- cpp/unknown/shape_test.cc --
+#include <gtest/gtest.h>
+#include "calc.h"
+
+TEST(Shape, Subject) {
+  std::string r = compute(1);
+  runElsewhere([&] { EXPECT_EQ(r, "ok"); });
+}
+-- rs/positive/Cargo.toml --
+[package]
+name = "shape"
+version = "0.0.0"
+edition = "2021"
+-- rs/positive/tests/shape.rs --
+fn compute(x: i32) -> &'static str { "ok" }
+
+#[test]
+fn subject() {
+    let r = compute(1);
+    (|| assert_eq!(r, "ok"))();
+}
+-- rs/control/Cargo.toml --
+[package]
+name = "shape"
+version = "0.0.0"
+edition = "2021"
+-- rs/control/tests/shape.rs --
+fn compute(x: i32) -> &'static str { "ok" }
+
+#[test]
+fn subject() {
+    let r = compute(1);
+    let v = || assert_eq!(r, "ok");
+}
+-- rs/unknown/Cargo.toml --
+[package]
+name = "shape"
+version = "0.0.0"
+edition = "2021"
+-- rs/unknown/tests/shape.rs --
+fn compute(x: i32) -> &'static str { "ok" }
+
+#[test]
+fn subject() {
+    let r = compute(1);
+    run_elsewhere(|| assert_eq!(r, "ok"));
+}

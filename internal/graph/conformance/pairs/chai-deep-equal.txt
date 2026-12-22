@@ -1,0 +1,31 @@
+obligation: "deep before equal compares the value, not the reference"
+pairs:
+- surface: js
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.equal("ab");
+    expect(got).to.deep.equal("ab");
+})
+-- js/control/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.equal("cd");
+    expect(got).to.deep.equal("ab");
+})
+-- js/unknown/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.equal("ab");
+    expect(got).to.deep.equal(g());
+})

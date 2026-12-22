@@ -1,0 +1,38 @@
+obligation: "The check holds only at the start of the text"
+pairs:
+- surface: rb
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- rb/positive/x_spec.rb --
+require 'rspec'
+RSpec.describe 'x' do
+  it 'checks' do
+    got = f(1)
+    expect(got).to eq("abc")
+    expect(got).to start_with("ab")
+  end
+end
+-- rb/control/x_spec.rb --
+require 'rspec'
+RSpec.describe 'x' do
+  it 'checks' do
+    got = f(1)
+    expect(got).to eq("cab")
+    expect(got).to start_with("ab")
+  end
+end
+-- rb/unknown/x_spec.rb --
+require 'rspec'
+RSpec.describe 'x' do
+  it 'checks' do
+    got = f(1)
+    expect(got).to eq("abc")
+    expect(got).to start_with(g)
+  end
+end

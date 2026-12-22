@@ -1,0 +1,65 @@
+obligation: "A bound template is derived from the name"
+pairs:
+- surface: kt
+  rule: T703
+  target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+-- kt/positive/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/positive/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    assertNotNull(r)
+    val s = "<$r>"
+    assertEquals("<ok>", s)
+  }
+}
+-- kt/control/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/control/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    assertNotNull(r)
+    val q = "ok"
+    val s = "<$q>"
+    assertEquals("<ok>", s)
+  }
+}
+-- kt/unknown/src/main/kotlin/Calc.kt --
+package shop
+object Calc { fun compute(x: Int): String { return "ok" } }
+-- kt/unknown/src/test/kotlin/ShapeTest.kt --
+package shop
+
+import kotlin.test.*
+
+class ShapeTest {
+  @Test
+  fun subject() {
+    val r = Calc.compute(1)
+    assertNotNull(r)
+    val s = "<${renderElsewhere(r)}>"
+    assertEquals("<ok>", s)
+  }
+}

@@ -1,0 +1,866 @@
+obligation: "A write to an outer variable inside a nested named function or closure counts as a write to that variable. A write to a shadowing or copied variable does not."
+pairs:
+- surface: js
+  rule: T406
+  target: "a.test.js::runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: ts
+  rule: T406
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: tsx
+  rule: T406
+  target: "a.test.tsx::runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: py
+  rule: T406
+  target: "test_a.py::test_runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: kt
+  rule: T406
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: swift
+  rule: T406
+  target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cs
+  rule: T406
+  target: "tests/ATest.cs::ATest.Runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: go
+  rule: T406
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: php
+  rule: T406
+  target: "tests/ATest.php::ATest::testRuns"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: rb
+  rule: T406
+  target: "test/a_test.rb::ATest::test_runs"
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cpp
+  rule: T406
+  target: "tests/a_test.cpp::runs"
+  positive:
+    expect: [clear, unknown]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n) { paints = n; }
+  view(compute(1));
+  const before = paints;
+  view(compute(1));
+  expect(paints).toBe(before);
+});
+-- js/positive/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/positive/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/control/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n) { let paints = 0; paints = n; }
+  view(compute(1));
+  const before = paints;
+  view(compute(1));
+  expect(paints).toBe(before);
+});
+-- js/control/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/control/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/unknown/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { mount, tick } from "ui";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n) { paints = n; }
+  mount(view);
+  const before = paints;
+  await tick();
+  expect(paints).toBe(before);
+});
+-- js/unknown/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/unknown/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n: number) { paints = n; }
+  view(compute(1));
+  const before = paints;
+  view(compute(1));
+  expect(paints).toBe(before);
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n: number) { let paints = 0; paints = n; }
+  view(compute(1));
+  const before = paints;
+  view(compute(1));
+  expect(paints).toBe(before);
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { mount, tick } from "ui";
+
+test("runs", async () => {
+  let paints = 0;
+  function view(n: number) { paints = n; }
+  mount(view);
+  const before = paints;
+  await tick();
+  expect(paints).toBe(before);
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/positive/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function View(p: { n: number }) { paints = p.n; return <p>x</p>; }
+  View({ n: compute(1) });
+  const before = paints;
+  View({ n: compute(1) });
+  expect(paints).toBe(before);
+});
+-- tsx/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/control/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  let paints = 0;
+  function View(p: { n: number }) { let paints = 0; paints = p.n; return <p>x</p>; }
+  View({ n: compute(1) });
+  const before = paints;
+  View({ n: compute(1) });
+  expect(paints).toBe(before);
+});
+-- tsx/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/unknown/a.test.tsx --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { mount, tick } from "ui";
+
+test("runs", async () => {
+  let paints = 0;
+  function View(p: { n: number }) { paints = p.n; return <p>x</p>; }
+  mount(<View n={1} />);
+  const before = paints;
+  await tick();
+  expect(paints).toBe(before);
+});
+-- tsx/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_runs():
+    paints = 0
+
+    def view(n):
+        nonlocal paints
+        paints = n
+
+    view(compute(1))
+    before = paints
+    view(compute(1))
+    assert paints == before
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_runs():
+    paints = 0
+
+    def view(n):
+        paints = n
+        return paints
+
+    view(compute(1))
+    before = paints
+    view(compute(1))
+    assert paints == before
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+
+
+def start(hooks):
+    hooks["on_done"](compute(1))
+-- py/unknown/test_a.py --
+from prod import compute
+from ui import mount, tick
+
+
+def test_runs():
+    paints = 0
+
+    def view(n):
+        nonlocal paints
+        paints = n
+
+    mount(view)
+    before = paints
+    tick()
+    assert paints == before
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    var paints = 0
+    fun view(n: Int) { paints = n }
+    view(Prod().compute(1))
+    val before = paints
+    view(Prod().compute(1))
+    assertEquals(before, paints)
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    var paints = 0
+    fun view(n: Int) { var paints = 0; paints = n }
+    view(Prod().compute(1))
+    val before = paints
+    view(Prod().compute(1))
+    assertEquals(before, paints)
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import ui.mount
+import ui.tick
+
+class ATest {
+  @Test fun runs() {
+    var paints = 0
+    fun view(n: Int) { paints = n }
+    mount(::view)
+    val before = paints
+    tick()
+    assertEquals(before, paints)
+  }
+}
+-- swift/positive/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/positive/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    var paints = 0
+    func view(_ n: Int) { paints = n }
+    view(compute(1))
+    let before = paints
+    view(compute(1))
+    XCTAssertEqual(paints, before)
+  }
+}
+-- swift/control/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/control/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    var paints = 0
+    func view(_ n: Int) { var paints = 0; paints = n }
+    view(compute(1))
+    let before = paints
+    view(compute(1))
+    XCTAssertEqual(paints, before)
+  }
+}
+-- swift/unknown/Sources/Prod/Prod.swift --
+public func compute(_ x: Int) -> Int { return x + 1 }
+public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
+-- swift/unknown/Tests/ProdTests/ATests.swift --
+import XCTest
+@testable import Prod
+import UI
+
+final class ATests: XCTestCase {
+  func testRuns() {
+    var paints = 0
+    func view(_ n: Int) { paints = n }
+    mount(view)
+    let before = paints
+    tick()
+    XCTAssertEqual(paints, before)
+  }
+}
+-- cs/positive/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/positive/tests/ATest.cs --
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var paints = 0;
+    void View(int n) { paints = n; }
+    View(Prod.Compute(1));
+    var before = paints;
+    View(Prod.Compute(1));
+    Assert.Equal(before, paints);
+  }
+}
+-- cs/control/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/control/tests/ATest.cs --
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var paints = 0;
+    static void View(int n) { var paints = 0; paints = n; }
+    View(Prod.Compute(1));
+    var before = paints;
+    View(Prod.Compute(1));
+    Assert.Equal(before, paints);
+  }
+}
+-- cs/unknown/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/unknown/tests/ATest.cs --
+using Ui;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var paints = 0;
+    void View(int n) { paints = n; }
+    Screen.Mount(View);
+    var before = paints;
+    Screen.Tick();
+    Assert.Equal(before, paints);
+  }
+}
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	paints := 0
+	view := func(n int) { paints = n }
+	view(compute(1))
+	before := paints
+	view(compute(1))
+	if paints != before {
+		t.Fatal("changed")
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	paints := 0
+	view := func(n int) { paints := 0; paints = n; _ = paints }
+	view(compute(1))
+	before := paints
+	view(compute(1))
+	if paints != before {
+		t.Fatal("changed")
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/ui"
+)
+
+func TestRuns(t *testing.T) {
+	paints := 0
+	view := func(n int) { paints = n }
+	ui.Mount(view)
+	before := paints
+	ui.Tick()
+	if paints != before {
+		t.Fatal("changed")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- php/positive/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/positive/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $paints = 0;
+    $view = function (int $n) use (&$paints) { $paints = $n; };
+    $view(\Lib::compute(1));
+    $before = $paints;
+    $view(\Lib::compute(1));
+    $this->assertEquals($before, $paints);
+  }
+}
+-- php/control/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/control/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $paints = 0;
+    $view = function (int $n) use ($paints) { $paints = $n; };
+    $view(\Lib::compute(1));
+    $before = $paints;
+    $view(\Lib::compute(1));
+    $this->assertEquals($before, $paints);
+  }
+}
+-- php/unknown/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/unknown/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Ui\Screen;
+
+class ATest extends TestCase {
+  public function testRuns(): void {
+    $paints = 0;
+    $view = function (int $n) use (&$paints) { $paints = $n; };
+    Screen::mount($view);
+    $before = $paints;
+    Screen::tick();
+    $this->assertEquals($before, $paints);
+  }
+}
+-- rb/positive/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/positive/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    paints = 0
+    view = lambda { |n| paints = n }
+    view.call(Prod.compute(1))
+    before = paints
+    view.call(Prod.compute(1))
+    assert_equal before, paints
+  end
+end
+-- rb/control/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/control/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    paints = 0
+    view = lambda { |n; paints| paints = n }
+    view.call(Prod.compute(1))
+    before = paints
+    view.call(Prod.compute(1))
+    assert_equal before, paints
+  end
+end
+-- rb/unknown/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/unknown/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+require "ui"
+
+class ATest < Minitest::Test
+  def test_runs
+    paints = 0
+    view = lambda { |n| paints = n }
+    Ui.mount(view)
+    before = paints
+    Ui.tick
+    assert_equal before, paints
+  end
+end
+-- cpp/positive/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/positive/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  int paints = 0;
+  auto view = [&](int n) { paints = n; };
+  view(compute(1));
+  int before = paints;
+  view(compute(1));
+  REQUIRE(paints == before);
+}
+-- cpp/control/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/control/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  int paints = 0;
+  auto view = [=](int n) mutable { paints = n; };
+  view(compute(1));
+  int before = paints;
+  view(compute(1));
+  REQUIRE(paints == before);
+}
+-- cpp/unknown/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/unknown/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+#include <ui.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  int paints = 0;
+  auto view = [&](int n) { paints = n; };
+  ui::mount(view);
+  int before = paints;
+  ui::tick();
+  REQUIRE(paints == before);
+}

@@ -1,0 +1,26 @@
+obligation: "A type argument is an operand of the check"
+pairs:
+- surface: kt
+  rule: checked
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear, unknown]
+  settled: "No unknown case: a written type operand is always settled"
+-- kt/positive/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = f(1)
+    assertIs<String>(got)
+  }
+}
+-- kt/control/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = f(1)
+    println(got)
+  }
+}
