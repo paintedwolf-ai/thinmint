@@ -6,7 +6,7 @@ rules:
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: none
-  scope.hoists: [functions, types]
+  scope.hoists: {module: [functions, types, bindings, constants], class: [functions, types, bindings, constants]}
   scope.redeclares: reuses
   scope.members: qualified
   scope.files: package
