@@ -31,7 +31,7 @@ rules:
 const strongTest = "from calc import add\n\ndef test_add():\n    assert add(1, 2) == 3\n"
 const weakTest = "def test_weak():\n    assert True\n"
 
-func writeTree(t *testing.T, root string, files map[string]string) {
+func writeGateFiles(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
 		full := filepath.Join(root, filepath.FromSlash(name))
@@ -47,15 +47,15 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 func gateRepository(t *testing.T, files map[string]string) (repo, rules string) {
 	t.Helper()
 	repo, rules = t.TempDir(), filepath.Join(t.TempDir(), "rules.yaml")
-	writeTree(t, filepath.Dir(rules), map[string]string{"rules.yaml": constantGate})
-	writeTree(t, repo, files)
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": constantGate})
+	writeGateFiles(t, repo, files)
 	runGit(t, repo, "init", "-q")
 	runGit(t, repo, "add", "-f", ".")
 	runGit(t, repo, "commit", "-q", "-m", "base")
 	return repo, rules
 }
 
-func decodeReport(t *testing.T, out string) engine.Report {
+func decodeGateReport(t *testing.T, out string) engine.Report {
 	t.Helper()
 	var r engine.Report
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
@@ -64,7 +64,7 @@ func decodeReport(t *testing.T, out string) engine.Report {
 	return r
 }
 
-func findingIDs(r engine.Report) map[string]string {
+func gateFindingPaths(r engine.Report) map[string]string {
 	ids := map[string]string{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -88,7 +88,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"huge/test_huge.py":        strings.Repeat("# padding\n", 450_000),
 		"mixed/calc.py":            "def add(a, b):\n    return a + b\n",
 	})
-	writeTree(t, repo, map[string]string{
+	writeGateFiles(t, repo, map[string]string{
 		"untracked_test.py":   weakTest,
 		"loose/test_loose.py": weakTest,
 		"mixed/test_new.py":   weakTest,
@@ -138,7 +138,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 			if code != tc.code || !strings.Contains(stderr, tc.reason) {
 				t.Errorf("gate exit %d, want %d with %q\n%s", code, tc.code, tc.reason, stderr)
 			}
-			if n := len(decodeReport(t, out).Run.UnanalyzedPaths); (n > 0) != (tc.reason != "") {
+			if n := len(decodeGateReport(t, out).Run.UnanalyzedPaths); (n > 0) != (tc.reason != "") {
 				t.Errorf("%d unanalyzed paths, reason %q", n, tc.reason)
 			}
 			// Without the gate the same reason is reported and the scan succeeds.
@@ -176,15 +176,15 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("scan from %s: exit %d\n%s", dir, code, stderr)
 		}
-		return decodeReport(t, out)
+		return decodeGateReport(t, out)
 	}
-	want := findingIDs(scan(repo, "pkg/sub"))
+	want := gateFindingPaths(scan(repo, "pkg/sub"))
 	if len(want) != 2 {
 		t.Fatalf("expected two findings, got %v", want)
 	}
 	same := func(name string, got engine.Report) {
 		t.Helper()
-		ids := findingIDs(got)
+		ids := gateFindingPaths(got)
 		if len(ids) != len(want) {
 			t.Errorf("%s: findings %v, want %v", name, ids, want)
 		}
@@ -201,7 +201,7 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 	same("dot", scan(sub, "."))
 	same("parent", scan(filepath.Join(sub, "deep"), ".."))
 	same("absolute", scan(repo, sub))
-	if got := findingIDs(scan(sub, "../..")); len(got) != 3 {
+	if got := gateFindingPaths(scan(sub, "../..")); len(got) != 3 {
 		t.Errorf("repository root from a subdirectory: %v", got)
 	}
 
@@ -221,7 +221,7 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 		}
 		return text
 	}
-	writeTree(t, repo, map[string]string{"pkg/acks.yaml": ack(acked)})
+	writeGateFiles(t, repo, map[string]string{"pkg/acks.yaml": ack(acked)})
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "commit", "-q", "-m", "acknowledge")
 	if code, _, stderr := runBinary(t, bin, sub, "scan", "--gate", "--rules-file", rules, "--acknowledged", "../acks.yaml", "test_weak.py"); code != 0 {
@@ -232,7 +232,7 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 	}
 
 	// The base lookup finds the committed entry from every directory.
-	writeTree(t, repo, map[string]string{"pkg/acks.yaml": ack(acked, open)})
+	writeGateFiles(t, repo, map[string]string{"pkg/acks.yaml": ack(acked, open)})
 	for dir, path := range map[string]string{repo: "pkg/acks.yaml", sub: "../acks.yaml", filepath.Join(repo, "pkg"): "acks.yaml"} {
 		got := scan(dir, "--changed", "HEAD", "--acknowledged", path).AddedAcknowledgements
 		if len(got) != 1 || got[0].ID != open {
@@ -272,10 +272,10 @@ func TestUnusableBaseAcknowledgementsAreReported(t *testing.T) {
 				files["acks/list.yaml"] = tc.base
 			}
 			repo, rules := gateRepository(t, files)
-			writeTree(t, repo, map[string]string{"acks/list.yaml": valid})
+			writeGateFiles(t, repo, map[string]string{"acks/list.yaml": valid})
 			for _, path := range []string{"acks/list.yaml", "acks"} {
 				code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--acknowledged", path, "--format", "json")
-				r := decodeReport(t, out)
+				r := decodeGateReport(t, out)
 				reported := strings.Contains(stderr, "base acknowledgements unusable") && strings.Contains(strings.Join(r.Run.Warnings, "\n"), "base acknowledgements unusable")
 				if code != 0 || reported != tc.problem || len(r.AddedAcknowledgements) != tc.added {
 					t.Errorf("%s: exit %d, reported %t, added %d\n%s", path, code, reported, len(r.AddedAcknowledgements), stderr)
