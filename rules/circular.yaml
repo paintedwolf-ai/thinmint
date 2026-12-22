@@ -467,3 +467,125 @@ rules:
             }
           }
         }
+  - name: go_match
+    surface: go
+    expect: match
+    span: items_test.go:6
+    witness_type: "paired_slice"
+    witness_value: "assert.Contains(t, source, key)"
+    files:
+      items_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestItems(t *testing.T) {
+            source := []int{2, 3}
+            for _, key := range source {
+                assert.Contains(t, source, key)
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      items_test.go: |
+        package demo
+        import ("testing"; "github.com/stretchr/testify/assert")
+        func TestItems(t *testing.T) {
+            source := []int{2, 3}
+            expected := []int{2, 3}
+            for _, key := range source {
+                assert.Contains(t, expected, key)
+            }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: ItemsTest.php:7
+    witness_type: "paired_slice"
+    witness_value: "$this->assertContains($key, $source)"
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $source);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      ItemsTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class ItemsTest extends TestCase {
+          public function testItems(): void {
+            $source = [2, 3];
+            $expected = [2, 3];
+            foreach ($source as $key) {
+              $this->assertContains($key, $expected);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: ItemsTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "#expect(source.contains(key))"
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          for key in source {
+            #expect(source.contains(key))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      ItemsTests.swift: |
+        import Testing
+        @Test func items() {
+          let source = [2, 3]
+          let expected = [2, 3]
+          for key in source {
+            #expect(expected.contains(key))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: items_test.cpp:6
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_THAT(source, testing::Contains(key))"
+    files:
+      items_test.cpp: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        TEST(Items, Self) {
+          auto source = {2, 3};
+          for (int key : source) {
+            EXPECT_THAT(source, testing::Contains(key));
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      items_test.cpp: |
+        #include <gtest/gtest.h>
+        #include <gmock/gmock.h>
+        TEST(Items, Expected) {
+          auto source = {2, 3};
+          auto expected = {2, 3};
+          for (int key : source) {
+            EXPECT_THAT(expected, testing::Contains(key));
+          }
+        }
