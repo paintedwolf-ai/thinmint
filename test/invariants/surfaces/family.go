@@ -61,7 +61,8 @@ var Family = invariants.Family{
 	Name: "surfaces",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "every-cell-is-supported-or-reasoned",
+			Name:  "every-cell-is-supported-or-reasoned",
+			Claim: "Each capability matrix cell states support or a reason, so gaps are visible across languages.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/graph", "Capabilities"),
 				invariants.Func("internal/graph", "SurfacesWith"),
@@ -77,7 +78,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "analysis-doc-matches-matrix",
+			Name:  "analysis-doc-matches-matrix",
+			Claim: "The analysis guide matches the capability matrix, so documented support tracks shipped support.",
 			Anchors: []invariants.Anchor{
 				invariants.File("docs/analysis.md"),
 				invariants.Func("internal/graph", "CapabilityMatrixMarkdown"),
@@ -97,7 +99,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "framework-tables-bind-registered-surfaces",
+			Name:  "framework-tables-bind-registered-surfaces",
+			Claim: "Framework tables bind registered surfaces and specify entries, so adapters can use their conventions.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/graph/frameworks", "Builtin"),
 			},
@@ -125,7 +128,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "capabilities-derived-from-conformance",
+			Name:  "capabilities-derived-from-conformance",
+			Claim: "Published capabilities match conformance results, so language support follows measured behavior.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/graph", "EvaluateConformance"),
 				invariants.Func("internal/graph/conformance", "Run"),

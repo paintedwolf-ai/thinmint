@@ -74,7 +74,8 @@ var Family = invariants.Family{
 	Name: "logic",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "three-valued-truth-tables",
+			Name:  "three-valued-truth-tables",
+			Claim: "Boolean operators preserve uncertainty so missing facts cannot become evidence.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Plan.Eval"),
 			},
@@ -132,7 +133,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "refinement-is-monotone",
+			Name:  "refinement-is-monotone",
+			Claim: "Adding missing facts cannot reverse a definite verdict.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Plan.Eval"),
 			},
@@ -191,7 +193,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "catalog-compile-is-order-independent",
+			Name:  "catalog-compile-is-order-independent",
+			Claim: "Catalog compilation is independent of source order, so a directory traversal cannot change rule meaning.",
 			Anchors: []invariants.Anchor{
 				invariants.Dir("rules"),
 				invariants.Dir("predicates"),
