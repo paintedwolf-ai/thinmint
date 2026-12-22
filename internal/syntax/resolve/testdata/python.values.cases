@@ -1,0 +1,581 @@
+=== number written once
+constant: 3
+--- t.py
+n = 3
+print(n) #? n
+
+=== variable of a module set from another file
+constant: varies
+today: wrong (17 constants)
+--- m.py
+n = 3
+def read():
+    print(n) #? n
+--- t.py
+import m
+m.n = 5
+m.read()
+
+=== variable of a module set through its name
+constant: varies
+today: wrong (17 constants)
+--- m.py
+n = 3
+--- t.py
+import m
+m.n = 5
+print(m.n) #? m.n
+
+=== variable set through global
+constant: varies
+--- t.py
+n = 3
+def f():
+    global n
+    n = 4
+f()
+print(n) #? n
+
+=== variable counted through global
+constant: varies
+--- t.py
+n = 3
+def f():
+    global n
+    n += 1
+f()
+print(n) #? n
+
+=== variable that a loop takes over
+constant: varies
+--- t.py
+n = 3
+for n in [5]: pass
+print(n) #? n
+
+=== variable that a handler takes over
+constant: varies
+--- t.py
+n = 3
+try:
+    int("x")
+except ValueError as n:
+    print(n) #? n
+
+=== variable given again by an import
+constant: 4
+--- m.py
+n = 4
+--- t.py
+n = 3
+from m import n
+print(n) #? n
+
+=== variable given again by a def
+constant: varies
+--- t.py
+n = 3
+def n(): pass
+print(n) #? n
+
+=== variable given again by an assignment expression
+constant: varies
+--- t.py
+n = 3
+if (n := 4): pass
+print(n) #? n
+
+=== class attribute that a subclass sets
+constant: varies
+today: wrong (17 constants)
+--- t.py
+class A:
+    rate = 3
+    def f(self):
+        print(self.rate) #? self.rate
+class B(A):
+    rate = 4
+B().f()
+
+=== class attribute set on the object
+constant: varies
+today: wrong (17 constants)
+--- t.py
+class A:
+    rate = 3
+a = A()
+a.rate = 4
+print(a.rate) #? a.rate
+
+=== class attribute set on the class
+constant: varies
+today: wrong (17 constants)
+--- t.py
+class A:
+    rate = 3
+A.rate = 4
+print(A.rate) #? A.rate
+
+=== class attribute set by a method
+constant: varies
+--- t.py
+class A:
+    rate = 3
+    def f(self):
+        self.rate = 4
+        print(self.rate) #? self.rate
+A().f()
+
+=== class attribute
+constant: 3
+--- t.py
+class A:
+    rate = 3
+print(A.rate) #? A.rate
+
+=== text in a template
+constant: a-b
+--- t.py
+n = "b"
+s = f"a-{n}"
+print(s) #? s
+
+=== template with a conversion
+constant: a-'b'
+today: unknown
+--- t.py
+n = "b"
+s = f"a-{n!r}"
+print(s) #? s
+
+=== template with a width
+constant: a-  b
+today: unknown
+--- t.py
+n = "b"
+s = f"a-{n:>3}"
+print(s) #? s
+
+=== template that shows its expression
+constant: n='b'
+today: unknown
+--- t.py
+n = "b"
+s = f"{n=}"
+print(s) #? s
+
+=== template with a number
+constant: a-3
+today: unknown
+--- t.py
+n = 3
+s = f"a-{n}"
+print(s) #? s
+
+=== sum of numbers
+constant: 3
+today: unknown
+--- t.py
+n = 1 + 2
+print(n) #? n
+
+=== number below zero twice
+constant: 3
+--- t.py
+n = -3
+m = -n
+print(m) #? m
+
+=== list that a method grows
+constant: varies
+--- t.py
+xs = [1]
+xs.append(2)
+print(xs) #? xs
+
+=== list grown by an operator
+constant: varies
+--- t.py
+xs = [1]
+xs += [2]
+print(xs) #? xs
+
+=== list whose item is given again
+constant: varies
+--- t.py
+xs = [1]
+xs[0] = 2
+print(xs) #? xs
+
+=== list whose item is removed
+constant: varies
+--- t.py
+xs = [1]
+del xs[0]
+print(xs) #? xs
+
+=== list whose slice is given again
+constant: varies
+--- t.py
+xs = [1]
+xs[:] = []
+print(xs) #? xs
+
+=== list inside a list that a method grows
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [[1]]
+xs[0].append(2)
+print(xs) #? xs
+
+=== list inside a list that a loop changes
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [[1]]
+for x in xs: x.append(2)
+print(xs) #? xs
+
+=== list grown through a choice
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [1]
+(xs or []).append(2)
+print(xs) #? xs
+
+=== list that a target of a loop writes
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [1]
+for xs[0] in [5]: pass
+print(xs) #? xs
+
+=== list whose item is given again among several
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [1]
+xs[0], y = 2, 3
+print(xs) #? xs
+
+=== list inside a list passed to a call
+constant: varies
+today: wrong (17 constants)
+--- t.py
+def f(v): v.append(2)
+xs = [[1]]
+f(xs[0])
+print(xs) #? xs
+
+=== list grown through another file
+constant: varies
+today: wrong (17 constants)
+--- m.py
+xs = [1]
+--- n.py
+from m import xs
+xs.append(2)
+--- t.py
+import m, n
+print(m.xs) #? m.xs
+
+=== list held by an object
+constant: varies
+--- t.py
+class A:
+    xs = [1]
+A().xs.append(2)
+print(A.xs) #? A.xs
+
+=== list that a closure gives out
+constant: varies
+--- t.py
+xs = [1]
+def f(): return xs
+f().append(2)
+print(xs) #? xs
+
+=== list that a lambda gives out
+constant: varies
+today: wrong (17 constants)
+--- t.py
+xs = [1]
+f = lambda: xs
+f().append(2)
+print(xs) #? xs
+
+=== list used in a comparison
+constant: [1]
+--- t.py
+xs = [1]
+assert xs == [1]
+print(xs) #? xs
+
+=== record with a key given again
+constant: varies
+--- t.py
+d = {"a": 1}
+d["a"] = 2
+print(d) #? d
+
+=== record with a key twice
+constant: [a:2]
+today: wrong (17 constants)
+--- t.py
+d = {"a": 1, "a": 2}
+print(d) #? d
+
+=== kind of a variable of a module set from another file
+kinds: text
+today: wrong (18 kinds)
+--- m.py
+n = 3
+def read():
+    print(n) #? n
+--- t.py
+import m
+m.n = "a"
+m.read()
+
+=== kind of a variable set through global
+kinds: text
+--- t.py
+n = 3
+def f():
+    global n
+    n = "a"
+f()
+print(n) #? n
+
+=== kind of what a decorated function gives
+kinds: text
+today: wrong (18 kinds)
+--- t.py
+def wrap(f): return lambda: "a"
+@wrap
+def total() -> int: return 1
+n = total()
+print(n) #? n
+
+=== kind of an attribute that a subclass sets
+kinds: text
+today: wrong (18 kinds)
+--- t.py
+class A:
+    rate = 3
+    def f(self):
+        print(self.rate) #? self.rate
+class B(A):
+    rate = "a"
+B().f()
+
+=== kind of an attribute set on the object
+kinds: text
+today: wrong (18 kinds)
+--- t.py
+class A:
+    rate = 3
+a = A()
+a.rate = "a"
+print(a.rate) #? a.rate
+
+=== kind of a division
+kinds: float
+today: unknown
+--- t.py
+a = 4
+b = 2
+n = a / b
+print(n) #? n
+
+=== kind of a sum of truths
+kinds: integer
+today: unknown
+--- t.py
+n = True + True
+print(n) #? n
+
+=== kind of a choice
+kinds: list
+--- t.py
+a = []
+n = a or [1]
+print(n) #? n
+
+=== kind of a sum with an integer annotation
+kinds: integer
+today: unknown
+--- t.py
+def f(a: int):
+    n = a + 1
+    print(n) #? n
+f(1)
+
+=== kind of a variable that counts
+kinds: float
+today: unknown
+--- t.py
+n = 1
+n += 0.5
+print(n) #? n
+
+=== kind of a variable that a loop takes over
+kinds: text
+today: unknown
+--- t.py
+n = 1
+for n in ["a"]: pass
+print(n) #? n
+
+=== kind of a parameter that starts empty
+kinds: null
+--- t.py
+def f(a: int = None):
+    print(a) #? a
+f()
+
+=== kind of a comparison of numbers
+kinds: bool
+--- t.py
+a = 1
+n = a == 1
+print(n) #? n
+
+=== kind of a rest of a division of text
+kinds: text
+today: unknown
+--- t.py
+a = "%d"
+n = a % 1
+print(n) #? n
+
+=== writes through global
+writes: n
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    n = 1
+
+=== writes that a loop makes
+writes: n
+today: wrong (19 touches)
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    for n in [1]: pass
+
+=== writes that an import makes
+writes: n
+today: wrong (19 touches)
+--- m.py
+n = 1
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    from m import n
+
+=== writes that a def makes
+writes: n
+today: wrong (19 touches)
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    def n(): pass
+
+=== writes that a removal makes
+writes: n
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    del n
+
+=== writes that a resource makes
+writes: n
+--- t.py
+import io
+n = 0
+def f(): #? f
+    global n
+    with io.StringIO() as n: pass
+
+=== writes that a handler makes
+writes: n
+today: wrong (19 touches)
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    try: int("x")
+    except ValueError as n: pass
+
+=== writes that a match makes
+writes: n
+today: wrong (19 touches)
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    match 1:
+        case n: pass
+
+=== writes in a function inside
+writes: n
+--- t.py
+n = 0
+def f(): #? f
+    def g():
+        global n
+        n = 1
+    g()
+
+=== writes to a member of a member
+writes: a
+--- t.py
+class A: pass
+a = A()
+a.b = A()
+def f(): #? f
+    a.b.c = 1
+
+=== writes to an item in a list of targets
+writes: xs
+today: wrong (19 touches)
+--- t.py
+xs = [0]
+def f(): #? f
+    xs[0], y = 1, 2
+
+=== writes to an attribute of a module
+writes: n
+--- m.py
+n = 0
+--- t.py
+import m
+def f(): #? f
+    m.n = 1
+
+=== writes to an item that a call finds
+writes: xs
+today: wrong (19 touches)
+--- t.py
+xs = [0]
+def get(): return xs
+def f(): #? f
+    get()[0] = 1
+
+=== writes through another name
+writes: xs
+today: wrong (19 touches)
+--- t.py
+xs = [0]
+def f(): #? f
+    ys = xs
+    ys[0] = 1
