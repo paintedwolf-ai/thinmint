@@ -1,0 +1,45 @@
+# Minitest's expectations. Each is the assertion of the same meaning, on the value.
+framework: minitest
+surfaces: [rb]
+bind: [{chain: minitest-expect}]
+failure: throw
+throws: "::Minitest::Assertion"
+names:
+  must_be_empty: {effect: check, kind: empty, operands: [{message: 0}]}
+  must_be_nil: {effect: check, kind: absent, operands: [{message: 0}]}
+  must_equal: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}]}
+  must_be_same_as: {effect: check, kind: identity, operands: [{expected: 0}, {message: 1}]}
+  must_include: {effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  must_be_instance_of: {effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}, {message: 1}]}
+  must_be_kind_of: {effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}, {message: 1}]}
+  must_be_close_to: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute, default: "0.001"}, {message: 2}]}
+  must_be_within_delta: must_be_close_to
+  must_be_within_epsilon: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.001"}, {message: 2}]}
+  must_be:
+  - {takes: {count: [1]}, effect: check, kind: predicate, operands: [{predicate: 0}]}
+  - {takes: {count: [2, 3]}, effect: check, kind: predicate, operands: [{operator: 0}, {expected: 1}, {message: 2}]}
+  must_match:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}, {message: 1}]}
+  must_respond_to: {effect: check, kind: predicate, operands: [{arguments: 0}, {message: 1}]}
+  path_must_exist: {effect: check, kind: present, view: file, operands: [{message: 0}]}
+  wont_be_empty: {effect: check, kind: nonempty, operands: [{message: 0}]}
+  wont_be_nil: {effect: check, kind: present, operands: [{message: 0}]}
+  wont_equal: {effect: check, kind: not_equal, operands: [{expected: 0}, {message: 1}]}
+  wont_be_same_as: {effect: check, kind: nonidentity, operands: [{expected: 0}, {message: 1}]}
+  wont_include: {effect: check, kind: excludes, operands: [{expected: 0}, {message: 1}]}
+  wont_be_instance_of: {effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}, {message: 1}], negates: next}
+  wont_be_kind_of: {effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}, {message: 1}], negates: next}
+  wont_be_close_to: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute, default: "0.001"}, {message: 2}], negates: next}
+  wont_be_within_delta: wont_be_close_to
+  wont_be_within_epsilon: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.001"}, {message: 2}], negates: next}
+  wont_be:
+  - {takes: {count: [1]}, effect: check, kind: predicate, operands: [{predicate: 0}], negates: next}
+  - {takes: {count: [2, 3]}, effect: check, kind: predicate, operands: [{operator: 0}, {expected: 1}, {message: 2}], negates: next}
+  wont_match:
+  - {takes: {types: [text]}, effect: check, kind: excludes, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}, {message: 1}], negates: next}
+  wont_respond_to: {effect: check, kind: predicate, operands: [{arguments: 0}, {message: 1}], negates: next}
+  path_wont_exist: {effect: check, kind: absent, view: file, operands: [{message: 0}]}
+  must_raise: {effect: check, use: must_fail, operands: [{failure: 0, default: "::StandardError"}], returns: failure}
+  must_throw: {effect: check, use: must_have, has: symbol, operands: [{expected: 0}, {message: 1}]}
