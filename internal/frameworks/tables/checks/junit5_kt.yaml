@@ -1,0 +1,56 @@
+# JUnit 5's Assertions, called from Kotlin. A trailing block is the last argument:
+# the code under test, or a function that gives the message.
+framework: junit5
+surfaces: [kt]
+bind: [{import: org.junit.jupiter.api.Assertions}]
+like: junit5
+derives:
+  org.opentest4j.AssertionFailedError: kotlin.AssertionError
+  org.opentest4j.MultipleFailuresError: kotlin.AssertionError
+names:
+  assertTrue:
+  - {takes: {count: [0], block: true}, effect: check, kind: truthy, subject: block}
+  - {takes: {count: [1, 2]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: [1, block]}]}
+  assertFalse:
+  - {takes: {count: [0], block: true}, effect: check, kind: falsy, subject: block}
+  - {takes: {count: [1, 2]}, effect: check, kind: falsy, subject: {argument: 0, applied: known}, operands: [{message: [1, block]}]}
+  assertNull: {operands: [{message: [1, block]}]}
+  assertNotNull: {operands: [{message: [1, block]}]}
+  assertSame: {operands: [{expected: 0}, {message: [2, block]}]}
+  assertNotSame: {operands: [{expected: 0}, {message: [2, block]}]}
+  # A third argument is the message, or how far two reals may be apart.
+  assertEquals:
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: block}]}
+  - {takes: {count: [3], types: [any, any, text], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real], block: false}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], block: true}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: block}]}
+  - {takes: {count: [4]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertNotEquals:
+  - {takes: {count: [2]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: block}]}
+  - {takes: {count: [3], types: [any, any, text], block: false}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable], block: false}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real], block: false}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], block: true}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: block}]}
+  - {takes: {count: [4]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  # Elements, and those of arrays inside.
+  assertArrayEquals:
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: block}]}
+  - {takes: {count: [3], types: [any, any, text], block: false}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable], block: false}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real], block: false}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], block: true}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: block}]}
+  - {takes: {count: [4]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertIterableEquals: {operands: [{expected: 0}, {message: [2, block]}]}
+  assertLinesMatch: {operands: [{expected: 0}, {message: [2, block]}]}
+  assertInstanceOf: {operands: [{expected: 0}, {message: [2, block]}]}
+  assertThrows: {subject: [block, {argument: 1}]}
+  assertThrowsExactly: {subject: [block, {argument: 1}]}
+  assertDoesNotThrow:
+  - {takes: {count: [0], block: true}, effect: check, use: must_not_fail, subject: block, returns: result}
+  - {takes: {count: [1, 2]}, effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{message: [1, block]}], returns: result}
+  # A failure of the function is a failure of the test, whatever time it took.
+  assertTimeout:
+  - {takes: {count: [1], block: true}, effect: check, use: must_have, has: time, subject: block, operands: [{limit: 0}], returns: result}
+  - {takes: {count: [2, 3]}, effect: check, use: must_have, has: time, subject: {argument: 1}, operands: [{limit: 0}, {message: [2, block]}], returns: result}
+  fail: {operands: [{message: [{rest: 0}, block]}]}
