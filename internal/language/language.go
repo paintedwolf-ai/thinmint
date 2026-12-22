@@ -35,6 +35,7 @@ const (
 	Functions   Choice = "functions"
 	Types       Choice = "types"
 	Bindings    Choice = "bindings"
+	Constants   Choice = "constants"
 	Imports     Choice = "imports"
 	Bare        Choice = "bare"
 	Qualified   Choice = "qualified"
@@ -104,12 +105,21 @@ type ScopeRules struct {
 	ScopeAssignment Choice   `doc:"scope.assignment,required" oneof:"declares assigns"`
 	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads copies listed"`
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
-	ScopeHoists     []Choice `doc:"scope.hoists,required" oneof:"functions types bindings imports"`
+	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
 	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
 	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package module loaded"`
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+}
+
+// Hoists lists, for each place, the declarations that are visible before the
+// point where they stand. A module here is a file or a namespace.
+type Hoists struct {
+	Module   []Choice `doc:"module" oneof:"functions types bindings constants imports"`
+	Class    []Choice `doc:"class" oneof:"functions types bindings constants imports"`
+	Function []Choice `doc:"function" oneof:"functions types bindings constants imports"` // what a function owns apart from its blocks
+	Block    []Choice `doc:"block" oneof:"functions types bindings constants imports"`
 }
 
 // ImportRules say what an import finds and binds.
