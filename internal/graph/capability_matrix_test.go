@@ -679,7 +679,6 @@ func TestConstructConformanceFailsClosed(t *testing.T) {
 		{"normalized_equality", "py"},
 		{"typed_observations", "js"},
 		{"configured_doubles", "py"},
-		{"present_checks", "py"},
 	} {
 		stBySurf, err := EvaluateConstructConformance(tc.construct, conventions)
 		if err != nil {

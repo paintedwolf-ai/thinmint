@@ -198,13 +198,7 @@ func rustAdapter() *adapter {
 			predicateCall: func(s source, n *node, v term, neg bool) (event, bool) {
 				if typ := s.rustTypeArgument(n, "<dyn std::any::Any>::is", 1); typ != nil {
 					if args := children(field(n, "arguments")); len(args) == 1 {
-						arg := args[0]
-						if kind(arg) == "reference_expression" {
-							if inner := field(arg, "value"); inner != nil {
-								arg = inner
-							}
-						}
-						return typeCheck(s.term(arg, 0), s.typeToken(typ), neg), true
+						return typeCheck(s.term(rustBorrowTarget(args[0]), 0), s.typeToken(typ), neg), true
 					}
 				}
 				switch v.name {
@@ -244,13 +238,7 @@ func rustAdapter() *adapter {
 				}
 				if args := children(field(x, "arguments")); len(args) == 1 {
 					if typ := s.rustTypeArgument(y, "std::any::TypeId::of", 0); typ != nil {
-						arg := args[0]
-						if kind(arg) == "reference_expression" {
-							if inner := field(arg, "value"); inner != nil {
-								arg = inner
-							}
-						}
-						return typeCheck(s.term(arg, 0), s.typeToken(typ), negative), true
+						return typeCheck(s.term(rustBorrowTarget(args[0]), 0), s.typeToken(typ), negative), true
 					}
 				}
 				return event{}, false
@@ -803,6 +791,15 @@ func rustDecodeStringLiteral(raw string) (string, bool) {
 	return out.String(), true
 }
 
+func rustBorrowTarget(n *node) *node {
+	if kind(n) == "reference_expression" {
+		if inner := field(n, "value"); inner != nil {
+			return inner
+		}
+	}
+	return n
+}
+
 func rustUnconditionalPanicClosure(data []byte, n *node) bool {
 	if kind(n) != "closure_expression" {
 		return false
@@ -830,5 +827,5 @@ func rustUnconditionalPanicClosure(data []byte, n *node) bool {
 		return false
 	}
 	name := strings.TrimSpace(mac.Utf8Text(data))
-	return name == "panic" || name == "std::panic" || name == "core::panic"
+	return name == "::std::panic" || name == "::core::panic"
 }
