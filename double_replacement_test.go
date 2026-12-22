@@ -175,6 +175,16 @@ func TestPythonPatchReplacesTheCallingBinding(t *testing.T) {
 		{replacementCase{"test_stopped", "false", "def test_stopped():\n    p = patch('shop.price', return_value=1)\n    p.start()\n    p.stop()\n    assert shop.price(5) == 10\n"}, module},
 		{replacementCase{"test_undone", "false", "def test_undone(monkeypatch):\n    monkeypatch.setattr(shop, 'price', lambda x: 1)\n    monkeypatch.undo()\n    assert shop.price(5) == 10\n"}, module},
 		{replacementCase{"test_context_over", "false", "def test_context_over(monkeypatch):\n    with monkeypatch.context() as m:\n        m.setattr(shop, 'price', lambda x: 1)\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_raise_leaves_block", "false", "def test_raise_leaves_block():\n    with pytest.raises(ValueError):\n        with patch('shop.price', return_value=1):\n            raise ValueError()\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_caught_raise", "false", "def test_caught_raise():\n    try:\n        with patch('shop.price', return_value=1):\n            raise ValueError()\n    except ValueError:\n        pass\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_finally_discards", "false", "def test_finally_discards():\n    for _ in [1]:\n        try:\n            with patch('shop.price', return_value=1):\n                raise ValueError()\n        finally:\n            break\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_helper_returns", "false", "def helper():\n    with patch('shop.price', return_value=1):\n        return 1\n\ndef test_helper_returns():\n    helper()\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_until_finally", "true", "def test_until_finally():\n    p = patch('shop.price', return_value=10)\n    p.start()\n    try:\n        assert shop.price(5) == 10\n    finally:\n        p.stop()\n"}, module},
+
+		{replacementCase{"test_raise_before_start", "unknown", "def test_raise_before_start():\n    p = patch('shop.price', return_value=1)\n    with pytest.raises(ValueError):\n        boom()\n        p.start()\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_raise_before_stop", "unknown", "def test_raise_before_stop():\n    p = patch('shop.price', return_value=10)\n    p.start()\n    with pytest.raises(ValueError):\n        boom()\n        p.stop()\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_unknown_manager", "unknown", "def test_unknown_manager():\n    p = patch('shop.price', return_value=1)\n    with quiet():\n        boom()\n        p.start()\n    assert shop.price(5) == 10\n"}, module},
+		{replacementCase{"test_in_handler", "unknown", "def test_in_handler():\n    p = patch('shop.price', return_value=1)\n    try:\n        boom()\n        p.start()\n        raise ValueError()\n    except ValueError:\n        assert shop.price(5) == 10\n"}, module},
 
 		{replacementCase{"test_wraps", "unknown", "def test_wraps():\n    with patch('shop.price', wraps=shop.price):\n        assert shop.price(5) == 10\n"}, module},
 		{replacementCase{"test_side_effect", "unknown", "def test_side_effect():\n    with patch('shop.price', side_effect=shop.price):\n        assert shop.price(5) == 10\n"}, module},
@@ -185,7 +195,7 @@ func TestPythonPatchReplacesTheCallingBinding(t *testing.T) {
 	files := map[string]string{}
 	var plain []replacementCase
 	for _, c := range cases {
-		files[c.name] = "from unittest.mock import patch\n" + c.imports + "\nORIGINAL = shop_original\n\n" + c.src
+		files[c.name] = "from unittest.mock import patch\nimport pytest\n" + c.imports + "\nORIGINAL = shop_original\n\n" + c.src
 		plain = append(plain, c.replacementCase)
 	}
 	support := map[string]string{"shop.py": "def price(x):\n    return x * 2\n\ndef tax(x):\n    return x * 0.1\n"}

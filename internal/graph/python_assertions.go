@@ -457,7 +457,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 				w.other = []event{{op: "check", at: at, name: "throws", expr: firstExpectedExpr, args: []term{b.term(singleCall, 0)}}}
 			}
 		}
-		return []event{w}
+		return doubleAttempt(at, w)
 	}
 	if unknownCount > 0 || expectedCount > 1 {
 		var out []event
@@ -465,7 +465,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			out = append(out, event{op: "check", at: at, name: "throws", expr: firstExpectedExpr})
 		}
 		out = append(out, event{op: "unknown", at: at, name: "context manager"})
-		return append(out, sub(bodyNode)...)
+		return append(out, doubleAttempt(at, sub(bodyNode)...)...)
 	}
 	if expectedCount == 0 {
 		return append(append(asBindings, sub(bodyNode)...), exits...)
@@ -503,7 +503,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		}
 	}
 	expected := event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, expectedFailures: expectedFailures, body: bodyEvents}
-	return append(append(asBindings, expected), exits...)
+	return append(append(asBindings, doubleAttempt(at, expected)...), exits...)
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

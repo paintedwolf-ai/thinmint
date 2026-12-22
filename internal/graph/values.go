@@ -905,6 +905,7 @@ func (f *frame) run(events []event) {
 		}
 		f.steps = append(f.steps, inst)
 		if strings.Contains(" return throw skip fail break continue ", " "+e.op+" ") {
+			(doubleTracker{f}).leaveDoubles(events[idx+1:])
 			if f.caller == nil && idx+1 < len(events) {
 				(checkRecorder{f}).recordIdleChecks(events[idx+1:])
 			}

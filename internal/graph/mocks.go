@@ -438,6 +438,9 @@ type doubleChange struct {
 type doubleState struct {
 	slots []doubleSlot
 	seen  int
+	// attempts holds the log length at each open block whose manager may
+	// discard an exception.
+	attempts []int
 }
 
 // doubleTracker follows patches through a frame's execution order.
@@ -668,7 +671,19 @@ func contextOwner(at Span) string { return "context:" + strconv.Itoa(at.Start) }
 
 // scopeDouble brackets the block or decorated body in which a patch holds.
 func (f doubleTracker) scopeDouble(e event) {
-	if e.variant == "enter" {
+	switch e.variant {
+	case "attempt":
+		f.syncDoubles()
+		f.doubles.attempts = append(slices.Clone(f.doubles.attempts), len(f.doubleLog))
+		return
+	case "attempted":
+		// Any statement in the block may not have run.
+		last := len(f.doubles.attempts) - 1
+		f.doubles.seen = min(f.doubles.seen, f.doubles.attempts[last])
+		f.doubles.attempts = f.doubles.attempts[:last]
+		f.syncDoubles()
+		return
+	case "enter":
 		f.changeDoubles(func(s doubleSlot) bool { return s.held && s.op.Span == e.at }, func(s *doubleSlot) {
 			s.installed, s.held = proven, false
 		})
@@ -686,6 +701,24 @@ func (f doubleTracker) scopeDouble(e event) {
 				f.doubleLog = f.doubleLog[:s.mark]
 				f.doubles.seen = s.mark
 			}
+		}
+	}
+}
+
+// leaveDoubles closes the blocks that a return, throw or jump leaves early.
+// Their closing events follow it in rest, after statements that never run.
+func (f doubleTracker) leaveDoubles(rest []event) {
+	skipped := 0
+	for _, e := range rest {
+		if e.op != "double" || e.variant == "enter" {
+			continue
+		}
+		if e.variant == "attempt" {
+			skipped++
+		} else if e.variant == "attempted" && skipped > 0 {
+			skipped--
+		} else {
+			f.scopeDouble(e)
 		}
 	}
 }

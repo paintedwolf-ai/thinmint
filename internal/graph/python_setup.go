@@ -581,6 +581,11 @@ func monkeypatchContext(b *builder, mgr *node) bool {
 	return kind(mgr) == "call" && strings.HasSuffix(b.text(field(mgr, "function")), ".context")
 }
 
+// doubleAttempt marks events whose block may end early and still continue.
+func doubleAttempt(at Span, body ...event) []event {
+	return append(append([]event{doubleScope(at, "attempt")}, body...), doubleScope(at, "attempted"))
+}
+
 func doubleScope(at Span, variant string) event {
 	return event{op: "double", at: at, variant: variant}
 }
