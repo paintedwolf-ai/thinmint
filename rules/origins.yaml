@@ -3,6 +3,7 @@ rules:
 - id: T602
   title: Mock echo
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -175,6 +176,7 @@ rules:
 - id: T605
   title: Copied oracle
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -600,6 +602,7 @@ rules:
 - id: T612
   title: Overwritten result
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -1071,6 +1074,7 @@ rules:
 - id: T613
   title: Unchecked write
   scope: test
+  about: checks
   severity: low
   claim: admits
   select:
@@ -1580,6 +1584,7 @@ rules:
 - id: T622
   title: Conditional bypass
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -3205,6 +3210,7 @@ rules:
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
+  about: check
   severity: medium
   claim: admits
   select:
@@ -3406,6 +3412,7 @@ rules:
 - id: T628
   title: A successful path skips every check
   scope: test
+  about: checks
   severity: medium
   claim: admits
   select:
@@ -3413,7 +3420,6 @@ rules:
     as: route
     where:
       all:
-      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
           call: [path.handler_path, route]
@@ -3711,6 +3717,22 @@ rules:
             caught = false
             begin
               parse('{')
+            rescue ::Exception
+              caught = true
+            end
+            expect(caught).to eq(true)
+          end
+        end
+  - name: rb_narrow_catch
+    surface: rb
+    expect: unknown
+    files:
+      ef_spec.rb: |
+        RSpec.describe 'ef' do
+          it 'flag after' do
+            caught = false
+            begin
+              parse('{')
             rescue Exception
               caught = true
             end
@@ -3739,6 +3761,24 @@ rules:
   - name: php_control
     surface: php
     expect: clear
+    files:
+      EfTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EfTest extends TestCase {
+          public function testFlagAfter(): void {
+            $caught = false;
+            try {
+              parse('{');
+            } catch (\Throwable $e) {
+              $caught = true;
+            }
+            $this->assertTrue($caught);
+          }
+        }
+  - name: php_narrow_catch
+    surface: php
+    expect: unknown
     files:
       EfTest.php: |
         <?php
@@ -3809,6 +3849,22 @@ rules:
   - name: cpp_control
     surface: cpp
     expect: clear
+    files:
+      ef_test.cc: |
+        #include <stdexcept>
+        #include <gtest/gtest.h>
+        TEST(EfSuite, FlagAfter) {
+          bool caught = false;
+          try {
+            parse("{");
+          } catch (...) {
+            caught = true;
+          }
+          EXPECT_TRUE(caught);
+        }
+  - name: cpp_narrow_catch
+    surface: cpp
+    expect: unknown
     files:
       ef_test.cc: |
         #include <stdexcept>

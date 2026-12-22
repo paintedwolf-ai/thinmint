@@ -1,6 +1,6 @@
 # Query vocabulary
 
-Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
+Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Scopes
 
@@ -166,7 +166,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `strict_subset(Case, Case)` — First case's accepted answer set is a strict subset of the second case's. (unknown when: either case's constraints cannot be lowered) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `summarized(Summary)` — Operation has a complete structural summary of its body. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `text(Value)` — Value has statically established text/string type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `tracked_expectation(Check)` — Snapshot check has a tracked snapshot expectation file in the repository. (unknown when: repository tracking context is unavailable or the snapshot file path cannot be determined) [surfaces: js, ts, tsx]
 - `tracked_read(Value)` — Value is read directly from a tracked source file in the repository. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

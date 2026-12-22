@@ -1355,7 +1355,8 @@ rules:
 			}
 		}
 
-		// Separate false-and-unknown control: closed_checks returns definite false on
+		// Separate false-and-unknown control: fact [skipped, test] returns definite
+		// false on test_u, while observations_complete(op) is unknown due to
 		// unknown_helper(val), so all(true, unknown, false) settles to false (clear),
 		// proving declarations with unknowns are NOT blindly forced to unknown.
 		mkFalseAndUnknownRule := func(expect string) string {
@@ -1373,7 +1374,7 @@ rules:
         all:
           - fact: [production, op]
           - fact: [observations_complete, op]
-          - call: [test.closed_checks, test]
+          - fact: [skipped, test]
     witness: source_span
     risk: Risk.
     advice: Advice.

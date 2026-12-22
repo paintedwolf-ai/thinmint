@@ -513,15 +513,12 @@ rules:
 }
 
 func TestFM05ClosedChecksControls(t *testing.T) {
-	// Verify test.closed_checks across:
-	// (a) handle alone (note(t, "ok")) -> True
-	// (b) handle + tested value (helper(t, got)) -> False (proven failure)
-	// (c) unrelated receiver (free.mutate()) -> False (non-handle unknown may hold checks)
-	// (d) construct unknown (goroutine) -> False (proven failure)
+	// Only a call given nothing but the testing handle leaves the checks
+	// closed. Any other unknown may hold a check, so completeness is unknown.
 	ruleYAML := `schema: thinmint.rules/v1
 rules:
   - id: X997
-    title: probe test.closed_checks
+    title: probe complete
     scope: test
     severity: low
     claim: cannot_fail
@@ -529,7 +526,7 @@ rules:
       from: test.checks
       as: item
       where:
-        call: [test.closed_checks, test]
+        complete: test
     witness: source_span
     risk: probe
     advice: probe
@@ -563,21 +560,21 @@ rules:
 			file:     "handle_val_test.go",
 			testName: "TestHandlePlusValue",
 			src:      "package p\nimport \"testing\"\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 		{
 			name:     "unrelated_receiver",
 			file:     "unrelated_recv.test.ts",
 			testName: "unrelated_recv",
 			src:      "test('unrelated_recv', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 		{
 			name:     "construct_unknown",
 			file:     "construct_closed_test.go",
 			testName: "TestConstructClosed",
 			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.False,
+			want:     query.Unknown,
 		},
 	}
 
@@ -592,7 +589,7 @@ rules:
 				t.Fatalf("expected 1 check binding, got %d", len(why.Bindings))
 			}
 			if got := why.Bindings[0].Truth; got != tc.want {
-				t.Errorf("%s: test.closed_checks = %s, want %s", tc.name, got, tc.want)
+				t.Errorf("%s: complete = %s, want %s", tc.name, got, tc.want)
 			}
 		})
 	}

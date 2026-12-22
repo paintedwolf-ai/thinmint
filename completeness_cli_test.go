@@ -1,0 +1,242 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+func cliReport(t *testing.T, bin, repo string, args ...string) *engine.Report {
+	t.Helper()
+	code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "json"}, args...)...)
+	if code != 0 {
+		t.Fatalf("scan %v exited %d: %s", args, code, stderr)
+	}
+	var rep engine.Report
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	return &rep
+}
+
+func indentLines(s, by string) string {
+	return by + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n"+by) + "\n"
+}
+
+// Every rule meets the same declarations. An unknown that could hide a check
+// must leave the rule unknown however the obligation is reached. Scanning,
+// explain --rule and rules test must agree.
+func TestCompletenessAgreesAcrossCommands(t *testing.T) {
+	const production = "package p\n\nfunc compute(n int) int { return n + 1 }\n"
+	declarations := []struct{ name, body string }{
+		{"TestClosed", ""},
+		{"TestHandleOnly", "\tnote(t, \"ok\")\n"},
+		{"TestReachesSubject", "\thelper(t, got)\n"},
+		{"TestReachesOther", "\tother := compute(2)\n\thelper(t, other)\n"},
+		{"TestConstruct", "\tgo func() { _ = got }()\n"},
+	}
+	source := func(name, body string) string {
+		return "package p\n\nimport \"testing\"\n\nfunc " + name + "(t *testing.T) {\n\tgot := compute(1)\n" + body + "\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"
+	}
+	const constant = "{fact: [check_operator, o, constant]}"
+	none := "{none: {from: test.checks, as: o, where: " + constant + "}}"
+	count := func(cmp string) string {
+		return "{compare: [" + cmp + ", {count: {from: test.checks, as: o, where: " + constant + "}}, 1]}"
+	}
+	// want holds one letter per declaration for the visible bindings: true,
+	// false or unknown. An incomplete selection leaves the rule unknown even
+	// when each visible binding is false, which partial marks.
+	rules := []struct{ about, from, where, want, partial string }{
+		{"", "test.checks", "{complete: test}", "ttuuu", "--uuu"},
+		{"", "test.checks", "{not: {complete: test}}", "ffuuu", "--uuu"},
+		{"", "test.checks", "{not: {call: [p.closed, test]}}", "ffuuu", "--uuu"},
+		{"", "test.checks", "{not: {call: [p.nested, test]}}", "ffuuu", "--uuu"},
+		{"", "test.operations", "{all: [{complete: test}, {fact: [skipped, test]}]}", "fffff", "----u"},
+		{"", "test.operations", "{all: [{call: [p.nested, test]}, {fact: [skipped, test]}]}", "fffff", "----u"},
+		{"checks", "test.checks", none, "ttuuu", "--uuu"},
+		{"checks", "test.checks", "{every: {from: test.checks, as: o, where: {not: " + constant + "}}}", "ttuuu", "--uuu"},
+		{"checks", "test.checks", "{not: {exists: {from: test.checks, as: o, where: " + constant + "}}}", "ttuuu", "--uuu"},
+		{"checks", "test.checks", count("lt"), "ttuuu", "--uuu"},
+		{"checks", "test.checks", "{not: " + count("ge") + "}", "ttuuu", "--uuu"},
+		{"checks", "test.checks", "{exists: {from: x.regions, as: r, where: {none: {from: r.checks, as: o, where: " + constant + "}}}}", "ttuuu", "--uuu"},
+		{"checks", "test.paths", "{none: {from: x.checks, as: o, where: " + constant + "}}", "ttuuu", "-----"},
+		{"check", "test.checks", "{not: {fact: [check_operator, x, constant]}}", "ttutu", "--uuu"},
+		{"check", "test.checks", "{fact: [check_operator, x, constant]}", "fffff", "--uuu"},
+	}
+
+	bundle := strings.Builder{}
+	bundle.WriteString(`schema: thinmint.rules/v1
+predicates:
+- {name: p.closed, params: [{t: Test}], where: {complete: t}}
+- {name: p.nested, params: [{t: Test}], where: {all: [{call: [p.closed, t]}]}}
+rules:
+`)
+	expect := func(r int, d int) string {
+		switch {
+		case rules[r].want[d] == 't':
+			return "match"
+		case rules[r].want[d] == 'u' || rules[r].partial[d] == 'u':
+			return "unknown"
+		}
+		return "clear"
+	}
+	for i, r := range rules {
+		witness := "source_span"
+		if r.from == "test.paths" {
+			witness = "feasible_path"
+		}
+		fmt.Fprintf(&bundle, "- id: C%02d\n  title: t\n  scope: test\n", i)
+		if r.about != "" {
+			fmt.Fprintf(&bundle, "  about: %s\n", r.about)
+		}
+		fmt.Fprintf(&bundle, "  severity: low\n  claim: %s\n  risk: r\n  advice: a\n  witness: %s\n  select: {from: %s, as: x, where: %s}\n  examples:\n",
+			map[string]string{"source_span": "cannot_fail", "feasible_path": "admits"}[witness], witness, r.from, r.where)
+		for j, d := range declarations {
+			fmt.Fprintf(&bundle, "  - name: %s\n    surface: go\n    expect: %s\n    files:\n      prod.go: |\n%s      case_test.go: |\n%s",
+				d.name, expect(i, j), indentLines(production, "        "), indentLines(source(d.name, d.body), "        "))
+		}
+	}
+	rulesFile := filepath.Join(t.TempDir(), "rules.yaml")
+	if err := os.WriteFile(rulesFile, []byte(bundle.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{"prod.go": production}
+	for _, d := range declarations {
+		files[strings.ToLower(d.name)+"_test.go"] = source(d.name, d.body)
+	}
+	repo := initIdentityRepo(t, files)
+	bin := buildThinmintBinary(t)
+
+	// Rules that cannot match have no positive example, which the runner also
+	// reports. Those entries name no example.
+	_, out, stderr := runBinary(t, bin, repo, "rules", "test", "--format", "json", rulesFile)
+	var examples engine.ExampleTestReport
+	if err := json.Unmarshal([]byte(out), &examples); err != nil || examples.Total < len(rules)*len(declarations) {
+		t.Fatalf("rules test: %v %s%s", err, out, stderr)
+	}
+	for _, f := range examples.Failures {
+		if f.Example != "" {
+			t.Errorf("rules test %s on %s: got %s, want %s", f.RuleID, f.Example, f.Got, f.Expect)
+		}
+	}
+	found := map[string]bool{}
+	for _, g := range cliReport(t, bin, repo, "--rules-file", rulesFile).Groups {
+		for _, f := range g.Findings {
+			found[f.Rule.ID+" "+g.Test] = true
+		}
+	}
+	truth := map[string]byte{"true": 't', "false": 'f', "unknown": 'u'}
+	for i, r := range rules {
+		id := fmt.Sprintf("C%02d", i)
+		for j, d := range declarations {
+			code, out, stderr := runBinary(t, bin, repo, "explain", "--format", "json", "--rules-file", rulesFile, "--rule", id, strings.ToLower(d.name)+"_test.go::"+d.name)
+			var why engine.WhyNotReport
+			if err := json.Unmarshal([]byte(out), &why); code != 0 || err != nil || len(why.Bindings) == 0 {
+				t.Fatalf("explain %s %s exited %d (%v): %s%s", id, d.name, code, err, out, stderr)
+			}
+			if why.Incomplete != (r.partial[j] == 'u') {
+				t.Errorf("%s on %s: selection incomplete is %v, want %c", id, d.name, why.Incomplete, r.partial[j])
+			}
+			for _, b := range why.Bindings {
+				if truth[string(b.Truth)] != r.want[j] {
+					t.Errorf("%s %s on %s explained as %s, want %c", id, r.where, d.name, b.Truth, r.want[j])
+				}
+				if b.Truth == "unknown" && len(b.Blocking) == 0 {
+					t.Errorf("%s on %s does not name the unknown that blocks it", id, d.name)
+				}
+			}
+			if found[id+" "+d.name] != (r.want[j] == 't') {
+				t.Errorf("%s %s on %s: scan reported %v, want %c", id, r.where, d.name, found[id+" "+d.name], r.want[j])
+			}
+		}
+	}
+}
+
+// A comparison with an unknown on either side is withheld, and the answer for
+// one base must not serve another.
+func TestCompletenessBelongsToOneComparison(t *testing.T) {
+	rule := func(id, where string) string {
+		return "- {id: " + id + ", title: t, scope: change, severity: low, claim: cannot_fail, risk: r, advice: a, witness: source_span,\n   select: {from: after.checks, as: x, where: " + where + "}}\n"
+	}
+	rulesFile := filepath.Join(t.TempDir(), "rules.yaml")
+	const clean = "{none: {from: before.checks, as: c, where: {fact: [check_operator, c, constant]}}}"
+	if err := os.WriteFile(rulesFile, []byte("schema: thinmint.rules/v1\nrules:\n"+
+		rule("BEFORE", "{all: [{complete: before}, "+clean+"]}")+rule("AFTER", "{complete: after}")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := func(helper, want string) string {
+		return "from prod import bump\n\ndef test_case():\n    got = bump(1)\n" + helper + "    assert got == " + want + "\n"
+	}
+	repo := initIdentityRepo(t, map[string]string{
+		"prod.py":      "def bump(n):\n    return n + 1\n",
+		"test_case.py": source("    verify(got)\n", "2"),
+	})
+	revise := func(src string) string {
+		if err := os.WriteFile(filepath.Join(repo, "test_case.py"), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, repo, "commit", "-qam", "revise")
+		return strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+	}
+	open := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+	closed := revise(source("", "2"))
+	revise(source("", "3"))
+
+	bin := buildThinmintBinary(t)
+	matched := func(base string) string {
+		ids := ""
+		for _, g := range cliReport(t, bin, repo, "--rules-file", rulesFile, "--changed", base).Groups {
+			for _, f := range g.Findings {
+				ids += f.Rule.ID + " "
+			}
+		}
+		return ids
+	}
+	for _, tc := range []struct{ base, want string }{{open, ""}, {closed, "AFTER BEFORE "}, {open, ""}} {
+		if got := matched(tc.base); got != tc.want {
+			t.Errorf("base %s matched %q, want %q", tc.base, got, tc.want)
+		}
+	}
+	revise(source("    verify(got)\n", "4"))
+	if got := matched(closed); got != "" {
+		t.Errorf("open revision matched %q", got)
+	}
+}
+
+// A universal conclusion that no owner can discharge is an error at the rule,
+// not a silent finding.
+func TestUnguardedUniversalsAreRejectedWithLocation(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const c = ", as: c, where: {fact: [check_operator, c, constant]}}"
+	for _, tc := range []struct{ name, scope, from, where, want string }{
+		{"test", "test", "test.checks", "{none: {from: test.checks" + c + "}", "none over Test.checks requires about: checks"},
+		{"path", "test", "test.paths", "{every: {from: x.checks" + c + "}", "every over Path.checks requires about: checks"},
+		{"region", "test", "test.checks", "{exists: {from: x.regions, as: r, where: {none: {from: r.checks" + c + "}}}", "none over Region.checks requires about: checks"},
+		{"loop", "test", "test.checks", "{exists: {from: test.loops, as: l, where: {none: {from: l.checks" + c + "}}}", "none over Loop.checks requires about: checks"},
+		{"count", "test", "test.checks", "{compare: [gt, {count: {from: test.checks" + c + "}, 1]}", "count over Test.checks requires about: checks"},
+		{"change", "change", "after.checks", "{none: {from: before.checks" + c + "}", "none over Test.checks requires complete: before"},
+		{"added", "change", "after.checks", "{none: {from: change.added" + c + "}", "none over Change.added requires complete: before"},
+		{"bundled predicate", "test", "test.paths", "{call: [path.unchecked_success, test, x]}", "every over Test.checks in path.unchecked_success requires about: checks"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			witness, claim := "source_span", "cannot_fail"
+			if tc.from == "test.paths" {
+				witness, claim = "feasible_path", "admits"
+			}
+			path := filepath.Join(t.TempDir(), "r.yaml")
+			src := "schema: thinmint.rules/v1\nrules:\n- {id: R, title: t, scope: " + tc.scope + ", severity: low, claim: " + claim + ", risk: r, advice: a, witness: " + witness + ",\n   select: {from: " + tc.from + ", as: x, where: " + tc.where + "}}\n"
+			if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, _, stderr := runBinary(t, bin, t.TempDir(), "rules", "validate", path)
+			if code != 2 || !strings.Contains(stderr, tc.want) || !strings.Contains(stderr, path+":4:") {
+				t.Fatalf("exited %d: %s\nwant %q at line 4", code, stderr, tc.want)
+			}
+		})
+	}
+}
