@@ -84,15 +84,9 @@ func (s source) apply(e fw.Entry, args []*node) (out event) {
 	if e.Rest && e.Kind == "subset" && e.Variant == "property" && len(args) < 2 {
 		return x
 	}
-	// Preserve variadic extra operands rather than truncating to the first expected argument.
-	if !e.Rest && e.Literal == "" && len(e.Roles) > 0 && len(args) > len(e.Roles) {
-		switch e.Kind {
-		case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
-			x.name = "condition"
-			x.fatal = e.Fatal
-			x.args = s.terms(args, 0)
-			return x
-		}
+	if isVariadicExtraOperands(e, len(args)) {
+		x.name, x.fatal, x.args = "condition", e.Fatal, s.terms(args, 0)
+		return x
 	}
 	x.name = e.Kind
 	x.fatal = e.Fatal
@@ -112,35 +106,11 @@ func (s source) apply(e fw.Entry, args []*node) (out event) {
 				x.args = append(x.args, s.term(tolerance, 0))
 			}
 		} else if e.Literal != "" {
-			switch e.Literal {
-			case "unknown":
-				x.args = append(x.args, term{at: s.span(actual)})
-			case "true", "false":
-				x.args = append(x.args, term{kind: "bool", raw: e.Literal, at: s.span(actual)})
-			default:
-				null := term{kind: "null", at: s.span(actual)}
-				if e.Literal == "undefined" {
-					null.raw = "undefined"
-				}
-				x.args = append(x.args, null)
-			}
+			x.args = append(x.args, entryLiteralTerm(e.Literal, s.span(actual)))
 		}
 	}
 	if e.Kind == "type" {
-		if len(x.args) == 1 && e.Variant != "" {
-			c := typeCheck(x.args[0], term{kind: "type", raw: e.Variant, at: s.span(actual)}, e.Negate)
-			c.fatal = e.Fatal
-			return c
-		}
-		if len(x.args) < 2 {
-			return event{op: "check", name: "condition"}
-		}
-		c := typeCheck(x.args[0], x.args[1], e.Negate)
-		c.fatal = e.Fatal
-		if e.Variant != "" {
-			c.variant = e.Variant
-		}
-		return c
+		return applyTypeCheck(e, x.args, s.span(actual))
 	}
 	switch x.name {
 	case "equal", "not_equal", "identity", "nonidentity":
@@ -158,6 +128,49 @@ func (s source) apply(e fw.Entry, args []*node) (out event) {
 		x.nullExclusion()
 	}
 	return x
+}
+
+func isVariadicExtraOperands(e fw.Entry, argCount int) bool {
+	if e.Rest || e.Literal != "" || len(e.Roles) == 0 || argCount <= len(e.Roles) {
+		return false
+	}
+	switch e.Kind {
+	case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
+		return true
+	}
+	return false
+}
+
+func entryLiteralTerm(lit string, at Span) term {
+	switch lit {
+	case "unknown":
+		return term{at: at}
+	case "true", "false":
+		return term{kind: "bool", raw: lit, at: at}
+	default:
+		null := term{kind: "null", at: at}
+		if lit == "undefined" {
+			null.raw = "undefined"
+		}
+		return null
+	}
+}
+
+func applyTypeCheck(e fw.Entry, args []term, at Span) event {
+	if len(args) == 1 && e.Variant != "" {
+		c := typeCheck(args[0], term{kind: "type", raw: e.Variant, at: at}, e.Negate)
+		c.fatal = e.Fatal
+		return c
+	}
+	if len(args) < 2 {
+		return event{op: "check", name: "condition"}
+	}
+	c := typeCheck(args[0], args[1], e.Negate)
+	c.fatal = e.Fatal
+	if e.Variant != "" {
+		c.variant = e.Variant
+	}
+	return c
 }
 
 func isLiteralTerm(t term) bool {

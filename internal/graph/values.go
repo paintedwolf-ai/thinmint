@@ -211,19 +211,7 @@ func (f *frame) resolve(x term) *Value {
 			f.test.declarationUnknown("shadowed quantifier", f.test.Span)
 		}
 	}
-	isShadowed := func(name string) bool {
-		if slices.Contains(f.u.params, name) {
-			return true
-		}
-		bound := f.vars[name]
-		return bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown)
-	}
-	var mod module
-	var hasMod bool
-	if f.p != nil {
-		mod, hasMod = f.p.files[f.u.Path]
-	}
-	if _, ok := ambientTarget(f.u.lang, v, isShadowed, mod, hasMod); ok {
+	if _, ok := makeAmbientScope(f.u.lang, f.u.params, f.vars, f.p.files, f.u.Path).resolve(v); ok {
 		v.Ambient = true
 	} else if v.Origin == nil || !v.Origin.Production {
 		for _, d := range v.Deps {
@@ -273,19 +261,7 @@ func (f *frame) call(v *Value) {
 	if f.resolveDoubleCall(v, o) {
 		return
 	}
-	isShadowed := func(name string) bool {
-		if slices.Contains(f.u.params, name) {
-			return true
-		}
-		bound := f.vars[name]
-		return bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown)
-	}
-	var mod module
-	var hasMod bool
-	if f.p != nil {
-		mod, hasMod = f.p.files[f.u.Path]
-	}
-	if canonical, ok := ambientTarget(f.u.lang, v, isShadowed, mod, hasMod); ok {
+	if canonical, ok := makeAmbientScope(f.u.lang, f.u.params, f.vars, f.p.files, f.u.Path).resolve(v); ok {
 		pure, total := ambientSemantics(canonical, v)
 		v.Ambient = true
 		o.Target = "ambient:" + v.Name

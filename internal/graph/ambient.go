@@ -1,6 +1,9 @@
 package graph
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 func isLiteralAmbientArg(v *Value) bool {
 	if v == nil || v.Unknown || v.Origin != nil {
@@ -11,6 +14,35 @@ func isLiteralAmbientArg(v *Value) bool {
 		return true
 	}
 	return false
+}
+
+type ambientScope struct {
+	lang   string
+	params []string
+	vars   map[string]*Value
+	mod    module
+	hasMod bool
+}
+
+func (as ambientScope) shadowed(name string) bool {
+	if slices.Contains(as.params, name) {
+		return true
+	}
+	bound := as.vars[name]
+	return bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown)
+}
+
+func (as ambientScope) resolve(v *Value) (canonical string, ok bool) {
+	return ambientTarget(as.lang, v, as.shadowed, as.mod, as.hasMod)
+}
+
+func makeAmbientScope(lang string, params []string, vars map[string]*Value, files map[string]module, path string) ambientScope {
+	var mod module
+	var hasMod bool
+	if files != nil {
+		mod, hasMod = files[path]
+	}
+	return ambientScope{lang: lang, params: params, vars: vars, mod: mod, hasMod: hasMod}
 }
 
 // ambientTarget resolves whether v names an ambient environment read based on
