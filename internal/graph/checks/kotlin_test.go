@@ -222,6 +222,27 @@ func TestKotlinNotYet(t *testing.T) {
 	})
 }
 
+func TestKotestBlocks(t *testing.T) {
+	t.Parallel()
+	const at = "io.kotest.assertions"
+	names := extended("kt", at, at+".nondeterministic")
+	readsAs(t, func(e Expression, ok bool) string {
+		if ok && len(e.Steps) == 1 && e.Steps[0].Row.Gathers {
+			return said(e, ok) + " gathers"
+		}
+		return said(e, ok)
+	}, "kt", kotlinTest, names, nil, map[string]reading{
+		"gathers":           {"assertSoftly { f(x) }", "holds_checks(lambda) gathers"},
+		"gathers for one":   {"assertSoftly(x) { f(it) }", "holds_checks(lambda message:x) gathers"},
+		"gathers for two":   {"assertSoftly(x, s) { f(it) }", "?"},
+		"clue":              {`withClue("m") { f(x) }`, "holds_checks(lambda message:m)"},
+		"value as clue":     {"x.asClue { f(it) }", "holds_checks(lambda)"},
+		"until it holds":    {"eventually(100) { f(x) }", "holds_checks(lambda limit:100)"},
+		"as long as":        {"continually(100) { f(x) }", "holds_checks(lambda limit:100)"},
+		"of another module": {"soften { f(x) }", "nothing"},
+	})
+}
+
 func TestKotestUnmodeledSource(t *testing.T) {
 	t.Parallel()
 	const m = "io.kotest.matchers"
@@ -230,7 +251,6 @@ func TestKotestUnmodeledSource(t *testing.T) {
 		{"x.shouldBeAFile()", "(-)?"},
 		{"x should beSorted()", "(x)?"},
 		{"x shouldBe beSorted()", "(x)?"},
-		{"assertSoftly { x shouldBe 3 }", "(-)?"},
 		{"x.forAll { it shouldBe 3 }", "(-)?"},
 		{"x.sorted()", "nothing"},
 	})

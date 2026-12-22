@@ -37,7 +37,6 @@ throws: kotlin.AssertionError
 names:
   all: {effect: check, kind: unknown}
   any: all
-  assertSoftly: all
   one: all
   retry: all
   shouldBeADirectory: all
