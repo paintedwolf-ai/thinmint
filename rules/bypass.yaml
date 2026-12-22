@@ -642,6 +642,18 @@ rules:
         import os
         def test_env_with_unmodeled():
             if os.environ.get("CI"):
+                verify(compute())
+                return
+            assert compute() == 1
+  - name: py_unrelated_call_match
+    surface: py
+    expect: match
+    span: test_env.py:4
+    files:
+      test_env.py: |
+        import os
+        def test_env_with_unrelated():
+            if os.environ.get("CI"):
                 return
             assert compute() == 1
             mystery()
