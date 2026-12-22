@@ -516,7 +516,7 @@ rules:
 
 func TestRuleSurfaceSupportJointFactInvariance(t *testing.T) {
 	reg := Registry{
-		Fields:    map[string]map[string]string{"Program": {"blocks": "[]Block"}},
+		Fields:    map[string]map[string]string{"Program": {"blocks": "[]Block"}, "Block": {}},
 		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
 		Facts:     map[string][]string{"alpha": {"Block"}, "beta": {"Block"}, "gamma": {"Block"}},
 		Witnesses: map[string][]string{"trace": {"Block"}},
