@@ -40,7 +40,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		negated := c.negated(row)
 		c.look(&s)
 		r.settle(&s, negated)
-		c.fails(&s)
+		c.every(&s)
 	}
 	if row.Effect == "step" && row.Joins != "" && c.notEach {
 		c.together(s.At)
@@ -257,31 +257,26 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 	return out != (row.Negates != "")
 }
 
-// look gives a check what the links before it chose of the subject.
+// look gives a check the view that a link before it chose.
 func (c *chain) look(s *Step) {
-	if c.view != "" {
-		if s.Subject.View != "" {
-			s.gap(s.At, "this looks at a part of what an earlier link chose")
-		}
-		s.Subject.View = c.view
-	}
-	if c.each {
-		if s.Each {
-			s.gap(s.At, "this looks at the elements of every element")
-		}
-		s.Each = true
-	}
-}
-
-// fails negates a check that one element must fail.
-func (c *chain) fails(s *Step) {
-	if !c.notEach {
+	if c.view == "" {
 		return
 	}
-	if s.Negated {
-		s.gap(s.At, "one element must fail a check that is negated itself")
+	if s.Subject.View != "" {
+		s.gap(s.At, "this looks at a part of what an earlier link chose")
 	}
-	s.Negated = true
+	s.Subject.View = c.view
+}
+
+// every asks a check of each element, if a link before it says so.
+func (c *chain) every(s *Step) {
+	if !c.each {
+		return
+	}
+	if s.Each || s.Negated {
+		s.gap(s.At, "what every element must pass has no meaning here")
+	}
+	s.Each, s.Negated = true, c.notEach
 }
 
 // together leaves the checks open that one element must fail as a whole.
@@ -356,12 +351,12 @@ func (r *reader) settle(s *Step, negated bool) {
 	if !s.Negated || s.Subject.Use != "" && s.Subject.Use != "value" {
 		return // to fail in no such way is more than to fail in another
 	}
+	if s.Each {
+		return // that one element fails is not that every one does
+	}
 	states := s.Row
 	if s.States != nil {
 		states = s.States
-	}
-	if states.Each { // of the row itself, and not of a link before it
-		return // that one element fails is not that every one does
 	}
 	if states.Negated == "each" {
 		s.Kind, s.Negated = frameworks.Excludes, false

@@ -99,6 +99,8 @@ names:
   matches: {effect: check, operands: [{matcher: 0, group: m}]}
   mismatches: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
   has: {effect: check, kind: contains, operands: [{matcher: 0, group: m}, {expected: 0}]}
+  allMatch: {effect: check, each: true, operands: [{matcher: 0, group: m}]}
+  sized: {effect: check, view: size, operands: [{matcher: 0, group: m}]}
 `,
 	"asked": `
 framework: asked
@@ -269,7 +271,7 @@ func check(s Step) string {
 	if s.States != nil {
 		states = s.States
 	}
-	if s.Subject.View != states.View { // a link before the check chose it
+	if s.Subject.View != states.View { // the row that says what is accepted does not
 		b.WriteString(" " + s.Subject.View)
 	}
 	if s.Each != states.Each {
@@ -405,6 +407,10 @@ func TestRead(t *testing.T) {
 		"view of a view":                  {then(st.Dot(expect(), "count"), "size", num("3")), "lt(x bound:3)?"},
 		"view of another subject":         {then(then(st.Dot(expect(), "count"), "and", st.Name("y")), "equal", num("4")), "equal(y expected:4)"},
 		"view by a matcher":               {then(expect(), "matches", then(st.Dot(st.Name("m"), "Count"), "Eq", num("3"))), "equal size(x expected:3)"},
+		"size by a matcher":               {then(expect(), "sized", on("m.eq", num("3"))), "equal size(x expected:3)"},
+		"size of a view":                  {then(expect(), "sized", then(st.Dot(st.Name("m"), "Count"), "Eq", num("3"))), "equal size(x expected:3)?"},
+		"each by the row":                 {then(expect(), "allMatch", on("m.not", on("m.eq", num("3")))), "not_equal each(x expected:3)"},
+		"one is not, by the row":          {then(st.Dot(expect(), "not"), "allMatch", on("m.eq", num("3"))), "not equal each(x expected:3)"},
 		"each by a link":                  {then(st.Dot(expect(), "every"), "equal", num("3")), "equal each(x expected:3)"},
 		"each goes on after a join":       {then(st.Dot(then(st.Dot(expect(), "every"), "equal", num("3")), "also"), "equal", num("4")), "equal each(x expected:3); equal each(x expected:4)"},
 		"each up to another subject":      {then(then(st.Dot(expect(), "every"), "and", st.Name("y")), "equal", num("4")), "equal(y expected:4)"},
