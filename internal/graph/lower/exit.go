@@ -46,10 +46,7 @@ func (l *leaving) thrown() bool {
 // may then not be possible.
 func (l leaving) unless(accepts verdict) leaving {
 	if accepts == perhaps && l.exit.Certain {
-		l.flow.paths = slices.Clone(l.flow.paths)
-		for i := range l.flow.paths {
-			l.flow.paths[i].unknown = true
-		}
+		l.flow = l.flow.doubtful()
 	}
 	return l
 }
@@ -75,7 +72,7 @@ func (w *state) recordFailure(at graph.Span, check *graph.Check) {
 	w.now.paths = slices.Clone(w.now.paths)
 	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: at, Check: check, Unconditional: !w.conditional})
 	for i := range w.now.paths {
-		w.now.paths[i].failed = true
+		w.now.paths[i].failed = w.level
 	}
 }
 
@@ -241,7 +238,20 @@ func (w *state) catch(l leaving, accepts verdict) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env}
 	for i := range f.paths {
 		w.recordOn(&f.paths[i], caught{l.exit})
-		f.paths[i].unknown = f.paths[i].unknown || accepts == perhaps
+	}
+	// Whether a call throws what the handler takes is open like every failure
+	// of a call. It leaves nothing on the path unknown.
+	if accepts == perhaps && !l.exit.Implicit {
+		return f.doubtful()
+	}
+	return f
+}
+
+// doubtful is a flow that may not be possible.
+func (f flow) doubtful() flow {
+	f.paths = slices.Clone(f.paths)
+	for i := range f.paths {
+		f.paths[i].unknown = true
 	}
 	return f
 }

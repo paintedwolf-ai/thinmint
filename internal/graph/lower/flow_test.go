@@ -116,7 +116,7 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; AnyError; truthy b")
 	expect(t, around("expects", "assert"), "truthy a; fail")
 	// A call that nothing describes may throw something else.
-	expect(t, around("expects", "other"), "fail", "caught throw; AnyError; truthy b; unknown")
+	expect(t, around("expects", "other"), "fail", "caught throw; AnyError; truthy b")
 }
 
 func TestCheckOfEachElement(t *testing.T) {
