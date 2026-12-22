@@ -618,13 +618,19 @@ def test_actual_fstring():
     expect(v).to eq('prod')
   end
 
-  it 'env_fetch_block_nonthrowing' do
-    v = ENV.fetch('APP_MODE') { 'dev' }
+  it 'env_fetch_block_may_raise' do
+    v = ENV.fetch('APP_MODE') { raise 'missing' }
     expect(v).to eq('prod')
   end
 
   it 'env_fetch_one_arg_throwing' do
     v = ENV.fetch('APP_MODE')
+    expect(v).to eq('prod')
+  end
+
+  it 'shadowed_env_not_ambient' do
+    ENV = custom_map()
+    v = ENV.fetch('APP_MODE', 'dev')
     expect(v).to eq('prod')
   end
 end
@@ -634,28 +640,79 @@ end
 		for _, gt := range tests {
 			byName[gt.Name] = gt
 		}
-		for _, name := range []string{"env_fetch_default_nonthrowing", "env_fetch_block_nonthrowing"} {
+		checkOp := func(name string, wantAmbient, wantTotal bool) {
 			gt := byName[name]
 			if gt == nil {
 				t.Fatalf("missing test %s", name)
 			}
-			foundPureAmbient := false
+			var found *graph.Operation
 			for _, op := range gt.Operations {
-				if op.Pure && strings.HasPrefix(op.Target, "ambient:") {
-					foundPureAmbient = true
+				if op.Name == "ENV.fetch" {
+					found = op
+					break
 				}
 			}
-			if !foundPureAmbient {
-				t.Errorf("%s: expected resolved non-throwing pure ambient operation, got ops=%+v", name, gt.Operations)
+			if found == nil {
+				t.Fatalf("%s: missing ENV.fetch operation in %+v", name, gt.Operations)
+			}
+			gotAmbient := strings.HasPrefix(found.Target, "ambient:")
+			if gotAmbient != wantAmbient || found.Total != wantTotal || found.Pure != wantTotal {
+				t.Errorf("%s: got ambient=%v total=%v pure=%v target=%q, want ambient=%v total=%v",
+					name, gotAmbient, found.Total, found.Pure, found.Target, wantAmbient, wantTotal)
 			}
 		}
-		gtThrow := byName["env_fetch_one_arg_throwing"]
-		if gtThrow == nil {
-			t.Fatalf("missing test env_fetch_one_arg_throwing")
+		checkOp("env_fetch_default_nonthrowing", true, true)
+		checkOp("env_fetch_block_may_raise", true, false)
+		checkOp("env_fetch_one_arg_throwing", true, false)
+		checkOp("shadowed_env_not_ambient", false, false)
+
+		if gt := byName["env_index_nonthrowing"]; gt == nil || len(gt.Checks) != 1 || !gt.Checks[0].Operands[0].Ambient {
+			t.Errorf("env_index_nonthrowing: expected Ambient=true on ENV['APP_MODE']")
 		}
-		for _, op := range gtThrow.Operations {
-			if op.Pure && strings.HasPrefix(op.Target, "ambient:") {
-				t.Errorf("1-arg ENV.fetch('APP_MODE') can raise KeyError and must NOT be marked pure ambient: %+v", op)
+	})
+
+	t.Run("python_shadowed_os_and_similar_spelling_not_ambient", func(t *testing.T) {
+		src := `import os
+
+def test_real_os_getenv():
+    v = os.getenv("APP_MODE")
+    assert v == "prod"
+
+def test_shadowed_os():
+    os = make_os()
+    v = os.getenv("APP_MODE")
+    assert v == "prod"
+
+def test_similar_spelling():
+    v = my_os.getenv("APP_MODE")
+    assert v == "prod"
+`
+		tests := lowerGraphTests(t, "test_ambient.py", src)
+		byName := map[string]*graph.Test{}
+		for _, gt := range tests {
+			byName[gt.Name] = gt
+		}
+		findOp := func(name string) *graph.Operation {
+			gt := byName[name]
+			if gt == nil {
+				t.Fatalf("missing test %s", name)
+			}
+			for _, op := range gt.Operations {
+				if strings.HasSuffix(op.Name, ".getenv") {
+					return op
+				}
+			}
+			t.Fatalf("%s: missing getenv op in %+v", name, gt.Operations)
+			return nil
+		}
+		realOp := findOp("test_real_os_getenv")
+		if !strings.HasPrefix(realOp.Target, "ambient:") || !realOp.Total || !realOp.Pure {
+			t.Errorf("real os.getenv must be ambient+total+pure, got %+v", realOp)
+		}
+		for _, nonAmbient := range []string{"test_shadowed_os", "test_similar_spelling"} {
+			op := findOp(nonAmbient)
+			if strings.HasPrefix(op.Target, "ambient:") || op.Total {
+				t.Errorf("%s must NOT be classified as ambient, got %+v", nonAmbient, op)
 			}
 		}
 	})

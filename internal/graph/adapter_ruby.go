@@ -171,13 +171,11 @@ func rubyAdapter() *adapter {
 					return
 				}
 				recv := field(n, "receiver")
-				if recv == nil || s.text(recv) != "ENV" {
+				if recv == nil || s.text(recv) != "ENV" || s.text(field(n, "method")) != "fetch" {
 					return
 				}
-				if s.text(field(n, "method")) == "fetch" {
-					if len(t.args) >= 2 || field(n, "block") != nil {
-						t.name = "ENV.fetch_default"
-					}
+				if blk := field(n, "block"); blk != nil {
+					t.args = append(t.args, term{kind: "closure", at: s.span(blk)})
 				}
 			},
 		},
