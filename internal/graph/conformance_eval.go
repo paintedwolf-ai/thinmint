@@ -442,18 +442,22 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 	"tolerances": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
-				if c.Kind == "allclose" && len(c.Operands) >= 2 &&
-					c.Operands[0] != nil && c.Operands[1] != nil &&
-					c.Operands[0].Name == "f" && c.Operands[1].Raw == "3.0" {
+				if len(c.Operands) < 2 || c.Operands[0] == nil || c.Operands[1] == nil {
+					continue
+				}
+				actualOK := c.Operands[0].Name == "f"
+				expectedOK := c.Operands[1].Raw == "3" || c.Operands[1].Raw == "3.0"
+				if !actualOK || !expectedOK {
+					continue
+				}
+				if c.Kind == "allclose" {
 					// allclose carries an implicit default rtol/atol when 2 operands are passed;
 					// if an explicit 3rd tolerance operand is present, it must be bound and non-empty.
 					if len(c.Operands) == 2 || (c.Operands[2] != nil && strings.TrimSpace(c.Operands[2].Raw) != "") {
 						return true
 					}
 				}
-				if c.Kind == "equal" && len(c.Operands) >= 3 &&
-					c.Operands[0] != nil && c.Operands[1] != nil && c.Operands[2] != nil &&
-					c.Operands[0].Name == "f" && c.Operands[1].Raw == "3.0" && c.Operands[2].Raw == "0.1" {
+				if c.Kind == "equal" && len(c.Operands) >= 3 && c.Operands[2] != nil && c.Operands[2].Raw == "0.1" {
 					return true
 				}
 			}
