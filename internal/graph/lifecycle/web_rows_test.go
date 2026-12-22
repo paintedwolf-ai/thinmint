@@ -52,7 +52,7 @@ func TestWebRows(t *testing.T) {
 			ambient: []string{"test", "it", "describe", "xit"},
 			trees:   map[string]*syntax.Tree{"a.test.ts": tree},
 		}
-		tests, _ := discover(d, frameworks.Builtin(), tree)
+		tests, _ := discover(d, frameworks.Builtin(), nil, tree)
 		var got []string
 		for _, one := range tests {
 			got = append(got, summary([]*Test{one}))

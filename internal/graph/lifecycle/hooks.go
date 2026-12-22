@@ -57,6 +57,13 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 			after[at] = slices.Concat(early[at], last[at], after[at])
 		}
 	}
+	for _, p := range e.asked(t, f, scopes, in) {
+		at := p.stage()
+		before[at] = append(before[at], p.hook)
+		if p.hook.Around.Valid() {
+			after[at] = slices.Insert(after[at], 0, p.hook)
+		}
+	}
 	t.Before = slices.Concat(before[:]...)
 	t.After = slices.Concat(after[forTest], after[forScope])
 }
@@ -93,17 +100,8 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 				*gaps = append(*gaps, Gap{At: d.decl, Reason: reason})
 				continue
 			}
-			h := Hook{
-				Body: d.body.body(), Scope: s.kind, Shared: d.row.Each == "scope" || d.row.Shared,
-				Ordered: d.row.Order != "" || alone(c.hooks, d),
-				Inputs:  in.within(s).of(d.body, d.role, d.decl, nil),
-			}
-			if at := returnsCode(d.body); at.Valid() {
-				*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
-			}
-			if d.row.When == "around" || d.registers("provider") {
-				h.Around = aroundOf(d.body)
-			}
+			h := e.hook(d, s, in, gaps)
+			h.Ordered = d.row.Order != "" || alone(c.hooks, d)
 			out = append(out, planned{d, h})
 		}
 	}
@@ -117,6 +115,65 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 		return 1
 	})
 	return out
+}
+
+func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
+	h := Hook{
+		Body: d.body.body(), Scope: s.kind, Shared: d.row.Each == "scope" || d.row.Shared,
+		Inputs: in.within(s).of(d.body, d.role, d.decl, nil),
+	}
+	if at := returnsCode(d.body); at.Valid() {
+		*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
+	}
+	if d.row.When == "around" || d.registers("provider") {
+		h.Around = aroundOf(d.body)
+	}
+	return h
+}
+
+// asked lists the providers that annotations name. One that the test has
+// already, through a parameter or unasked, runs only once.
+func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned {
+	roles := slices.Clone(f.others)
+	for _, s := range slices.Backward(scopes) {
+		for _, c := range s.family() {
+			roles = append(roles, c.asks...)
+		}
+	}
+	var out []planned
+	for _, r := range roles {
+		if r.row == nil {
+			continue
+		}
+		for _, place := range r.row.Asks {
+			nodes, open := e.source(r.at, place)
+			if open {
+				t.Gaps = append(t.Gaps, Gap{At: r.at, Reason: "which providers the test asks for is not known"})
+			}
+			for _, n := range nodes {
+				name, ok := e.constantText(n)
+				if !ok {
+					t.Gaps = append(t.Gaps, Gap{At: n, Reason: "which providers the test asks for is not known"})
+					continue
+				}
+				d, reason := in.provider(name, r.row.Searched, syntax.Node{})
+				switch {
+				case reason != "":
+					t.Gaps = append(t.Gaps, Gap{At: n, Reason: reason})
+				case d.decl.Valid() && !d.unasked() && !fedBy(t.Inputs, d) && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
+					out = append(out, planned{d, e.hook(d, d.scope, in, &t.Gaps)})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unasked reports whether a provider runs for every test in its reach.
+func (d declared) unasked() bool { return d.row.When != "" }
+
+func fedBy(inputs []Input, d declared) bool {
+	return slices.ContainsFunc(inputs, func(i Input) bool { return i.Provider == d.body.node || fedBy(i.Inputs, d) })
 }
 
 // foreign reports whether a hook belongs only to other frameworks than the test.

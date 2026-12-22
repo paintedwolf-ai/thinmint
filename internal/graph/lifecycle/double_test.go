@@ -139,7 +139,7 @@ func runWith(t *testing.T, surface, name string, others map[string][]*syntax.Dra
 	}
 	tree := st.File(t, s, name, items...)
 	d.trees[path.Clean(name)] = tree
-	return discover(d, frameworks.Builtin(), tree)
+	return discover(d, frameworks.Builtin(), nil, tree)
 }
 
 func text(s string) *syntax.Draft { return st.Lit("text", s) }

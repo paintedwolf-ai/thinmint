@@ -16,6 +16,12 @@ func ofHandle(bind []frameworks.Binding) bool {
 	return len(bind) > 0 && !slices.ContainsFunc(bind, func(b frameworks.Binding) bool { return b.Provided == "" })
 }
 
+// ofInstance reports whether a name exists only on a running test: on its
+// handle, or on the object of its class.
+func ofInstance(bind []frameworks.Binding) bool {
+	return len(bind) > 0 && !slices.ContainsFunc(bind, func(b frameworks.Binding) bool { return b.Provided == "" && b.Base == "" })
+}
+
 // follow walks a function that a test calls with its handle. What that function
 // registers belongs to the test.
 func (e *engine) follow(n syntax.Node, p place) {
