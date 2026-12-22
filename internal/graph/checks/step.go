@@ -40,7 +40,15 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.follow(row, s.Subject)
 	s.Gives = c.gives(row)
-	c.Steps = append(c.Steps, s)
+	switch {
+	case c.expects > 0 && row.Effect != "check":
+		c.Steps[c.expects-1].limit(s)
+	default:
+		c.Steps = append(c.Steps, s)
+		if row.Effect == "check" && row.Yields != "" && (row.Evaluated == "end" || s.has(frameworks.AsCall) || s.Kind == frameworks.Interaction) {
+			c.expects = len(c.Steps)
+		}
+	}
 	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
 	return 1 + len(in.later)
 }
@@ -85,7 +93,7 @@ func (c *call) subject(s *Step, on *chain) Subject {
 	}
 	for _, at := range s.Row.Subject {
 		out.Source = at
-		if at.From == "none" || at.From == "rest" { // the statements that follow
+		if at.From == "none" || at.From == "rest" && !at.Several { // the statements that follow
 			return out
 		}
 		f := c.at(at)
@@ -97,6 +105,9 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		}
 		c.claim(f)
 		out.Node = f.nodes[0]
+		if at.Several {
+			out.Others = f.nodes[1:]
+		}
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
@@ -146,7 +157,7 @@ func (c *call) after(a syntax.Node) []syntax.Node {
 func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
 
 // byEquality lists the kinds that ask the equality of the language.
-var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, frameworks.Contains, frameworks.Excludes}
+var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, frameworks.Contains, frameworks.Excludes, frameworks.OneOf, frameworks.NoneOf}
 
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
@@ -175,6 +186,11 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if at.From == "labeled" {
 				v.Label = label(f.from[i])
 			}
+			if o.Role == frameworks.AsCall && o.Refers {
+				if k, ok := c.names.Constant(n); !ok || k.Literal.Form != "text" {
+					s.gap(n, "the name of the expected call is not constant")
+				}
+			}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
 				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
@@ -187,8 +203,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 	switch {
 	case o.Default.Form != "":
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
-	case o.Role == frameworks.AsResult && slices.Contains(o.At, frameworks.Source{From: "assigned"}):
-		s.gap(c.node, "the value that is assigned is not known")
+	case o.Role == frameworks.AsResult:
+		s.gap(c.node, "the value that is set is not known")
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
 	}
@@ -240,7 +256,7 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 // gives is what a resource binds or a decorator passes on. A name that is replaced
 // by a value itself gives that value, and no chain.
 func (c *chain) gives(row *frameworks.CheckRow) Chain {
-	if row.Gives == "" || row.Sets == "binding" {
+	if row.Gives == "" || c.given == nil {
 		return Chain{}
 	}
 	return *c.given
@@ -266,6 +282,11 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		c.Settles = settles
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
 	}
+	defer func() {
+		if row.Gives != "" && row.Sets != "binding" {
+			c.given = &Chain{name: row.Gives, members: row.Members == "same"}
+		}
+	}()
 	switch {
 	case row.Returns == "given" && c.given != nil:
 		c.Chain = *c.given
@@ -274,7 +295,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	case row.Yields != "":
 		c.name, c.words, c.members, c.given = row.Yields, strings.Join(row.Words, " "), row.Members == "same", nil
 		if row.Gives != "" {
-			c.given, c.members = &Chain{name: row.Gives, members: row.Members == "same"}, false
+			c.members = false
 		}
 	case row.Returns != "" && row.Returns != "chain":
 		c.Chain = Chain{}

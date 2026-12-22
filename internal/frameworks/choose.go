@@ -90,16 +90,22 @@ func (t *Takes) fits(c Call) answer {
 	return out
 }
 
-func (o Option[R]) holds(c Call) answer {
+// place is the first of the option's places that holds something.
+func (o Option[R]) place(c Call) Value {
 	if c.Value == nil {
-		return no
+		return Value{Known: true}
 	}
 	var v Value
-	for _, at := range o.At { // the first one present
+	for _, at := range o.At {
 		if v = c.Value(at); v.Present || !v.Known {
 			break
 		}
 	}
+	return v
+}
+
+func (o Option[R]) holds(c Call) answer {
+	v := o.place(c)
 	switch {
 	case !v.Present && v.Known:
 		return no
@@ -175,6 +181,9 @@ func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 			unknown = append(unknown, key)
 		}
 	}
+	if open["options"] {
+		unknown = append(unknown, "options")
+	}
 	return &out, unknown
 }
 
@@ -211,7 +220,25 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 			unknown = append(unknown, key)
 		}
 	}
+	if untyped(P(r).options(), c) {
+		unknown = append(unknown, "options")
+	}
 	return &out, unknown
+}
+
+// untyped reports whether an argument that is chosen by its type has none that
+// an option names.
+func untyped[R any](options []Option[R], c Call) bool {
+	for _, o := range options {
+		if o.Type == "" || o.holds(c) != no {
+			continue
+		}
+		same := func(x Option[R]) bool { return x.Type != "" && slices.Equal(x.At, o.At) && x.holds(c) != no }
+		if o.place(c).Present && !slices.ContainsFunc(options, same) {
+			return true
+		}
+	}
+	return false
 }
 
 // fields gives the key and the place of each field of a row, in order.

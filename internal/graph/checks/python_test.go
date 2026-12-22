@@ -1,10 +1,14 @@
 package checks
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 const pythonImports = `import unittest.mock
@@ -30,8 +34,8 @@ func TestPytestRows(t *testing.T) {
 	})
 	readsSource(t, "py", pythonBlock, nil, nil, map[string]reading{
 		"raises":           {`pytest.raises(ValueError)`, "must_fail(block failure:ValueError)"},
-		"raises a message": {`pytest.raises(ValueError, match="a+")`, "patternmust_fail(block failure:ValueError expected:a+)"},
-		"raises anything":  {`pytest.raises(match="a+")`, "patternmust_fail(block failure:builtins.BaseException expected:a+)"},
+		"raises a message": {`pytest.raises(ValueError, match="a+")`, "pattern must_fail(block failure:ValueError expected:a+)"},
+		"raises anything":  {`pytest.raises(match="a+")`, "pattern must_fail(block failure:builtins.BaseException expected:a+)"},
 		"raises checked":   {`pytest.raises(ValueError, check=f)`, "must_fail(block failure:ValueError)?"},
 		"warns":            {`pytest.warns(UserWarning)`, "must_have(block expected:UserWarning)"},
 		"numpy warns":      {`testing.assert_warns(UserWarning)`, "must_have(block expected:UserWarning)"},
@@ -68,21 +72,152 @@ func TestMockRows(t *testing.T) {
 	})
 }
 
-// TestEveryCheckOfAMockHasARow lists the assert methods of CPython 3.15's
+// TestEveryNameOfAMockHasARow lists the public names of the mocks in CPython 3.15's
 // unittest/mock.py. One without a row would be read as a mock of its own.
-func TestEveryCheckOfAMockHasARow(t *testing.T) {
+func TestEveryNameOfAMockHasARow(t *testing.T) {
 	t.Parallel()
 	set := frameworks.Builtin()
-	for _, name := range []string{
-		"assert_any_await", "assert_any_call", "assert_awaited", "assert_awaited_once", "assert_awaited_once_with",
-		"assert_awaited_with", "assert_called", "assert_called_once", "assert_called_once_with", "assert_called_with",
-		"assert_has_awaits", "assert_has_calls", "assert_not_awaited", "assert_not_called",
+	for effects, names := range map[string]string{
+		"check": `assert_any_await assert_any_call assert_awaited assert_awaited_once assert_awaited_once_with
+			assert_awaited_with assert_called assert_called_once assert_called_once_with assert_called_with
+			assert_has_awaits assert_has_calls assert_not_awaited assert_not_called`,
+		"step none comparison": `attach_mock await_args await_args_list await_count call_args call_args_list call_count
+			called configure_mock method_calls mock_add_spec mock_calls reset_mock return_value side_effect`,
 	} {
-		m, _ := set.Link("py", "unittest-mock", name)
-		if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "check" {
-			t.Errorf("%s has no row that is a check", name)
+		for _, name := range strings.Fields(names) {
+			m, _ := set.Link("py", "unittest-mock", name)
+			if row, _ := m.Check(frameworks.Call{}); row == nil || !slices.Contains(strings.Fields(effects), row.Effect) {
+				t.Errorf("%s has no row with the effect %s", name, effects)
+			}
 		}
 	}
+}
+
+// doubled says what an expression does to a double, or replaces.
+func doubled(e Expression, ok bool) string {
+	if !ok {
+		return "nothing"
+	}
+	var out []string
+	for _, s := range e.Steps {
+		words := []string{s.Row.Effect}
+		add := func(is bool, word string) {
+			if is {
+				words = append(words, word)
+			}
+		}
+		r := s.Replaces
+		add(r.Path.Valid(), "for "+shown(r.Path))
+		add(r.Object.Valid() || r.Member.Valid(), "for "+shown(r.Object)+"."+shown(r.Member))
+		add(s.Kind != "", string(s.Kind))
+		add(s.Row.Sets != "", "sets "+s.Row.Sets)
+		for _, o := range s.Operands {
+			add(o.Role == frameworks.AsResult, shown(o.Node))
+		}
+		add(s.Row.Settles != "", "settles "+s.Row.Settles)
+		add(s.Row.Clears, "clears")
+		add(s.Row.Ends != "", "ends "+s.Row.Ends)
+		add(s.Gives.name != "", "gives "+s.Gives.name)
+		add(s.Gives.members, "with members")
+		add(len(s.Gaps)+len(s.Unknown) > 0, "?")
+		out = append(out, strings.Join(words, " "))
+	}
+	add := func(is bool, word string) {
+		if is {
+			out = append(out, word)
+		}
+	}
+	add(len(e.Gaps) > 0, "?")
+	add(e.Value.Chain.Path != "", "."+e.Value.Chain.Path)
+	add(e.Value.Is != "chain" && e.Value.Is != "nothing", e.Value.Is)
+	add(e.Value.Chain.members, "a mock")
+	return strings.Join(out, "; ")
+}
+
+func TestPythonDoubles(t *testing.T) {
+	t.Parallel()
+	readsAs(t, doubled, "py", strings.Replace(pythonCall, "def test_it", "class Shop: pass\nclass Broken(ValueError): pass\n\ndef test_it", 1), nil, nil, map[string]reading{
+		"mock":                       {`Mock()`, "double; a mock"},
+		"with a value":               {`Mock(return_value=3)`, "double sets value 3; a mock"},
+		"with a spec":                {`Mock(spec=Shop)`, "double"},
+		"that is async":              {`mock.AsyncMock(return_value=3)`, "double sets value 3 settles value; a mock"},
+		"async that fails":           {`mock.AsyncMock(side_effect=ValueError)`, "double sets failure ValueError settles failure; a mock"},
+		"fails by a class":           {`Mock(side_effect=ValueError)`, "double sets failure ValueError; a mock"},
+		"fails by an instance":       {`Mock(side_effect=ValueError("no"))`, "double sets failure call; a mock"},
+		"fails by the project":       {`Mock(side_effect=Broken())`, "double sets failure call; a mock"},
+		"makes a class":              {`Mock(side_effect=Shop)`, "double ?; a mock"},
+		"runs a function":            {`Mock(side_effect=lambda: 3)`, "double sets implementation lambda; a mock"},
+		"side effect not known":      {`Mock(side_effect=x)`, "double ?; a mock"},
+		"option not known":           {`Mock(unsafe=True)`, "double ?; a mock"},
+		"wraps":                      {`Mock(wraps=f)`, "double sets original f; a mock"},
+		"value assigned":             {`Mock().return_value = 3`, "double; step sets value 3; a mock"},
+		"to a member":                {`Mock().save.return_value = 3`, "double; step sets value 3; .save; a mock"},
+		"failure assigned":           {`Mock().side_effect = ValueError`, "double; step sets failure ValueError; a mock"},
+		"assigned with an operator":  {`Mock().return_value += 3`, "double; step sets value ?; a mock"},
+		"assigned to two":            {`Mock().return_value = x = 3`, "double; step sets value binding; a mock"},
+		"assigned in a tuple":        {`Mock().return_value, x = 3, 4`, "double; step sets value ?; a mock"},
+		"value read":                 {`Mock().return_value.save`, "double; .return_value.save; a mock"},
+		"called":                     {`Mock().called`, "double; comparison interaction; passed"},
+		"call count":                 {`Mock().call_count`, "double; step; record"},
+		"part of the record":         {`Mock().call_args.args`, "nothing"},
+		"reset":                      {`Mock().reset_mock()`, "double; step clears; a mock"},
+		"reset with its value":       {`Mock().reset_mock(return_value=True)`, "double; step clears ?; a mock"},
+		"patch":                      {`mock.patch("shop.price")`, "double for shop.price gives unittest-mock with members"},
+		"patch with a value":         {`mock.patch("shop.price", return_value=3)`, "double for shop.price sets value 3 gives unittest-mock with members"},
+		"patch with another":         {`mock.patch("shop.price", f)`, "double for shop.price sets binding f"},
+		"patch with a spec":          {`mock.patch("shop.price", autospec=True)`, "double for shop.price gives unittest-mock"},
+		"patch by another maker":     {`mock.patch("shop.price", new_callable=f)`, "double for shop.price gives unittest-mock with members ?"},
+		"patch of a member":          {`mock.patch.object(x, "price", new=f)`, "double for x.price sets binding f"},
+		"patch started":              {`mock.patch("shop.price").start()`, "double for shop.price gives unittest-mock with members; double; given; a mock"},
+		"patch with another started": {`mock.patch("shop.price", f).start()`, "double for shop.price sets binding f; double; given"},
+		"patch stopped":              {`mock.patch("shop.price").stop()`, "double for shop.price gives unittest-mock with members; double ends this"},
+		"several patches":            {`mock.patch.multiple("shop", price=f)`, "double gives unittest-mock with members ?; ?"},
+	})
+}
+
+func TestMonkeypatch(t *testing.T) {
+	t.Parallel()
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest.MonkeyPatch"}}
+	for source, want := range map[string]string{
+		`m.setattr(x, "price", f)`:                  "double for x.price sets binding f",
+		`m.setattr(x, "price", f, raising=False)`:   "double for x.price sets binding f",
+		`m.setattr("shop.price", 3)`:                "double for shop.price sets binding 3",
+		`m.setattr("shop.price", 3, raising=False)`: "double for shop.price.3 sets binding ?",
+		`m.setenv("A", "1")`:                        "scoped_state",
+		`m.undo()`:                                  "double ends all",
+		`m.context()`:                               "scoped_state gives pytest-monkeypatch-context",
+	} {
+		if got := heldReads(t, source, of); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
+// TestProvidedMock reads a mock that a decorator passes as a parameter.
+func TestProvidedMock(t *testing.T) {
+	t.Parallel()
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "unittest.mock.MagicMock"}}
+	for source, want := range map[string]string{
+		`m.assert_called()`:      "check interaction; a mock",
+		`m.save.assert_called()`: "check interaction; .save; a mock",
+		`m.return_value = 3`:     "step sets value 3; a mock",
+	} {
+		if got := heldReads(t, source, of); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
+// heldReads reads an expression in which m holds something that the caller knows.
+func heldReads(t *testing.T, source string, of Held) string {
+	t.Helper()
+	set, s := frameworks.Builtin(), st.Surface(t, "py")
+	tree, err := syntax.Parse("x.py", s, []byte(strings.Replace(pythonCall, "HERE", source, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := func(n syntax.Node) (Held, bool) { return of, n.Kind() == syntax.Name && n.Name() == "m" }
+	return doubled(Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set, Known: known}, expressionAt(tree.Root(), strings.Index(pythonCall, "HERE"))))
 }
 
 // TestPythonEqualityRows reads values that decide themselves what they equal.
@@ -95,5 +230,29 @@ func TestPythonEqualityRows(t *testing.T) {
 		"approx with both": {`self.assertEqual(x, pytest.approx(3, abs=1, rel=2))`, "equal close(x expected:3 tolerance:0 tolerance:1)?"},
 		"approx and NaN":   {`self.assertEqual(x, pytest.approx(3, nan_ok=True))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
 		"anything":         {`self.assertEqual(x, ANY)`, "(x expected:{})"},
+	})
+}
+
+// TestPythonLibrary reads the builtins and the standard library.
+func TestPythonLibrary(t *testing.T) {
+	t.Parallel()
+	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, sys, unittest", 1)
+	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
+		"type":        {`isinstance(x, int)`, "comparison type; passed"},
+		"size":        {`len(x)`, "size"},
+		"output":      {`print(x, file=y)`, "output"},
+		"ends":        {`sys.exit(1)`, "failure"},
+		"environment": {`os.environ.get("A", x)`, "ambient"},
+		"skip":        {`unittest.SkipTest("why")`, "skip"},
+		"file":        {`open("a", encoding="b")`, "scoped_state"},
+	})
+	readsAs(t, func(e Expression, ok bool) string {
+		if !ok || len(e.Steps) != 1 {
+			return "nothing"
+		}
+		return check(e.Steps[0])
+	}, "py", strings.Replace(file, "    HERE\n", "    with HERE:\n        f()\n", 1), nil, nil, map[string]reading{
+		"suppressed":  {`contextlib.suppress(ValueError, KeyError)`, "(block item:ValueError item:KeyError)"},
+		"no handling": {`contextlib.nullcontext(x)`, "(- arguments:x)"},
 	})
 }

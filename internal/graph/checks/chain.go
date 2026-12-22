@@ -94,6 +94,7 @@ type chain struct {
 	Chain   // without a name, no link can continue
 	subject Subject
 	ended   bool // a link has no row
+	expects int  // the place of the step that expects a call, counted from one
 }
 
 // read gives the meaning of an expression whose first name has rows in start.
@@ -138,6 +139,7 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		rest = rest[r.step(&c, rest, m, id.Assumed):]
 	}
+	c.expected()
 	return c.Expression, len(c.Steps)+len(c.Gaps) > 0 || c.Path != ""
 }
 
@@ -147,7 +149,17 @@ func (r *reader) held(l link) (Chain, bool) {
 		return Chain{}, false
 	}
 	v, ok := r.known(l.object)
-	return v.Chain, ok && v.Chain.name != ""
+	if !ok || v.Chain.name != "" || v.Identity.Outcome != resolve.External {
+		return v.Chain, ok && v.Chain.name != ""
+	}
+	m, _ := r.set.Instance(r.surface, v.Identity.FullName())
+	row, _ := m.Check(frameworks.Call{})
+	if row == nil || row.Yields == "" {
+		return Chain{}, false
+	}
+	var c chain
+	c.follow(row, Subject{})
+	return c.Chain, true
 }
 
 // longest finds the longest name with rows, up to the first call: expect.soft(x)

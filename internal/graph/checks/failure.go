@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -17,7 +16,7 @@ func (r *reader) failure(n syntax.Node) frameworks.Settled {
 		of = n.One(syntax.PartCallee)
 	}
 	if r.class(of) {
-		return r.derives(r.names.Identity(of), of.Tree().Surface().Rules.FailureTypes, nil)
+		return r.derives(of, nil)
 	}
 	if n.Has(syntax.IsCallable) || r.typeOf(n) != "" {
 		return frameworks.Not
@@ -25,11 +24,12 @@ func (r *reader) failure(n syntax.Node) frameworks.Settled {
 	return frameworks.Open
 }
 
-// derives reports whether a class is one of the failure types. above has the
-// classes whose bases led to it.
-func (r *reader) derives(id resolve.Identity, types language.FailureTypes, above []syntax.Node) frameworks.Settled {
+// derives reports whether the class that n names is one of the failure types.
+// above has the classes whose bases led to it.
+func (r *reader) derives(n syntax.Node, above []syntax.Node) frameworks.Settled {
+	id := r.names.Identity(n)
 	if id.Outcome != resolve.Definite {
-		if r.listed(id.FullName(), types) {
+		if r.listed(id.FullName(), n) {
 			return frameworks.Is
 		}
 		return frameworks.Open
@@ -39,7 +39,7 @@ func (r *reader) derives(id resolve.Identity, types language.FailureTypes, above
 	}
 	out := frameworks.Not
 	for _, base := range id.Decl.All(syntax.PartBases) {
-		switch r.derives(r.names.Identity(base), types, append(slices.Clone(above), id.Decl)) {
+		switch r.derives(base, append(slices.Clone(above), id.Decl)) {
 		case frameworks.Is:
 			return frameworks.Is
 		case frameworks.Open:
@@ -49,10 +49,11 @@ func (r *reader) derives(id resolve.Identity, types language.FailureTypes, above
 	return out
 }
 
-// listed reports whether the language or a framework lists a failure type.
-func (r *reader) listed(name string, types language.FailureTypes) bool {
+// listed reports whether the language of n or a framework lists a failure type.
+func (r *reader) listed(name string, n syntax.Node) bool {
 	if _, ok := r.set.Bases(r.surface, name); ok {
 		return true
 	}
+	types := n.Tree().Surface().Rules.FailureTypes
 	return name != "" && (name == types.Root || len(types.Parents[name]) > 0)
 }

@@ -3,10 +3,7 @@
 # unknown kind count what was awaited, or compare several calls.
 framework: unittest-mock
 surfaces: [py]
-bind:
-- {chain: unittest-mock}
-- {provided: unittest.mock.MagicMock}
-- {provided: unittest.mock.AsyncMock}
+bind: [{chain: unittest-mock}]
 failure: throw
 throws: builtins.AssertionError
 names:
@@ -25,3 +22,31 @@ names:
   assert_awaited_once_with: assert_awaited_with
   assert_any_await: assert_awaited_with
   assert_has_awaits: assert_has_calls
+  # What it has recorded. called is the check that assert_called makes, as a value.
+  called: {effect: comparison, kind: interaction, returns: passed}
+  call_count: {effect: step, returns: record}
+  call_args: call_count
+  call_args_list: call_count
+  mock_calls: call_count
+  method_calls: call_count
+  await_count: call_count
+  await_args: call_count
+  await_args_list: call_count
+  return_value: {effect: step, sets: value, operands: [{result: assigned}]}
+  side_effect:
+    effect: step
+    options:
+    - {at: assigned, type: failure, then: {sets: failure, operands: [{result: assigned}]}}
+    - {at: assigned, type: callable, then: {sets: implementation, operands: [{result: assigned}]}}
+    - {at: assigned, type: list, then: {sets: results, raises: true, operands: [{result: assigned}]}}
+  configure_mock:
+    effect: step
+    options:
+    - {at: {argument: return_value}, then: {sets: value, operands: [{result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{result: side_effect}]}}
+  reset_mock: {effect: step, clears: true}
+  # An argument of these has no meaning here, so what the mock then is, is unknown.
+  attach_mock: {effect: none}
+  mock_add_spec: {effect: none}
