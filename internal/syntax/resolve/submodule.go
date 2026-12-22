@@ -56,7 +56,7 @@ func (q *query) attribute(f *file, name string, id Identity, at syntax.Node) Ide
 		case !q.loadsModule(f, d.from, name, inner):
 		case d.from == last:
 			return id
-		case d.home != f.root || d.conditional():
+		case d.home != f.root || d.conditional(syntax.Node{}):
 			perhaps = true
 		case d.from.Span().Start < last.Span().Start:
 			return id
@@ -66,7 +66,7 @@ func (q *query) attribute(f *file, name string, id Identity, at syntax.Node) Ide
 	}
 	asks := q.fileOf(at)
 	after = after || slices.ContainsFunc(asks.imports, func(d *decl) bool {
-		return d.home == asks.root && !d.conditional() && d.from.Span().Start <= at.Span().Start && q.loadsModule(asks, d.from, name, inner)
+		return d.home == asks.root && !d.conditional(syntax.Node{}) && d.from.Span().Start <= at.Span().Start && q.loadsModule(asks, d.from, name, inner)
 	})
 	if after && !perhaps {
 		return inner

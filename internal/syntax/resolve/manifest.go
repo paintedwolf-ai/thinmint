@@ -10,7 +10,13 @@ import (
 // Anything it does not recognize names nothing.
 func (ps *paths) manifest(name string, data []byte) {
 	dir := path.Dir(name)
+	if compiles(path.Base(name)) {
+		ps.mapped(dir, data)
+		return
+	}
 	switch path.Base(name) {
+	case "package.json":
+		ps.packageName(dir, data)
 	case "go.mod":
 		ps.roots = append(ps.roots, goModules(dir, string(data))...)
 	case "Cargo.toml":
