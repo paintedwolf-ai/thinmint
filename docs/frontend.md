@@ -308,7 +308,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self` |
 | `member` | object?, name | `static`, `optional` |
 | `index` | object, keys* | `optional` |
-| `name` | | `text`, `space`: value, type, macro, instance, keyword |
+| `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
@@ -468,7 +468,8 @@ in C style   has `falls`, and its branch is `breakable`.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
   `f[int](x)` and `T(x)` the resolver decides from the callee.
 - **Names keep what the language counts as part of them.** A PHP variable has its
-  `$`, and a member or label does not.
+  `$`, and a member or label does not. A name with `space: global` is one variable
+  for the whole program, as Ruby's `$x` and PHP's `$_GET` are.
 
 ## Grammar mapping
 
@@ -701,14 +702,18 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
 | `scope.spaces` | set of function, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. |
-| `import.path` | relative, package, root, include, module | How does an import path name a file? With the file suffixes to try. |
+| `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, path, members, none | What local name does a whole import create? |
 | `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? |
-| `member.self` | list of names, or first parameter | What names the current object, and what names its base? |
+| `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
+| `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
+| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
+| `name.path` | a separator, and a root | How is a full name written? |
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
 | `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
@@ -717,7 +722,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.eq` | value, identity, primitive, coerces | What does `eq` compare? `primitive`: identity for objects. |
-| `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, null | What are the values of each built-in type? |
+| `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text and iterate | Which operators can a type define? |
 | `call.order` | left, unspecified | In what order are arguments evaluated? |
@@ -727,7 +732,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure | Which failures does a handler accept? |
-| `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match | Which operations can fail, apart from calls? |
+| `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 
@@ -738,9 +743,11 @@ is a row of a standard-library table, keyed by resolved identity like any other.
 A name in a rule file is the identity the resolver gives it, written in full as the
 language writes an absolute path: `java.lang.AssertionError`,
 `builtins.ValueError`, `::StandardError`, `\Exception`. A bare name could match a
-type of the project. A type word that the language reserves, such as Java's `int`,
-is written as it is. `import.implicit` lists the bare names that a file sees and the
-modules that supply them.
+type of the project. The rule `name.path` gives the separator and what every full
+name starts with, so C++ writes `::std::exception`. A type word that the language
+reserves, such as Java's `int`, is written as it is. `import.implicit` lists the
+modules a file sees without an import, and the ambient names. An ambient name is
+written in full if several modules supply them, and a file sees its last part.
 
 **What a type says about a value.** `value.types` lists every kind of value that a
 built-in type accepts, so Python's `builtins.int` is `[integer, bool]`. `number` is
@@ -753,6 +760,23 @@ that is left out would become a wrong claim that nothing can fail.
 
 A new rule needs two values used by two surfaces, or a meaning no mapping can
 state. A rule never names a framework, a file or a detector.
+
+### Paths
+
+| `import.path` | A path names | Used by |
+|---|---|---|
+| `relative` | a file, from the importing file, if it starts with a dot | JavaScript |
+| `package` | a file, by the directories from a source root, with dots between them | Python |
+| `declared` | what files state in their own package or namespace declarations, wherever they are | Java, Kotlin, C#, PHP |
+| `directory` | a directory, whose files share one namespace, under a prefix from a manifest | Go, Swift |
+| `root` | a file, from a directory that code is loaded from | Ruby |
+| `include` | a file, from the including file or a directory that is searched | C++ |
+| `module` | a module in the tree that `mod` declarations build | Rust |
+
+`suffixes` are tried in order after the path. `replaces` says which suffixes a
+written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
+starts of paths that a project's configuration gives a meaning, such as `@/`. Such
+a path is unknown, and never external.
 
 ### Operations that can fail
 

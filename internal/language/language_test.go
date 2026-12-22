@@ -42,3 +42,18 @@ func TestEveryRuleIsStated(t *testing.T) {
 		}
 	}
 }
+
+// With two modules nothing says which one an ambient name comes from.
+func TestAmbientNamesHaveOneSource(t *testing.T) {
+	t.Parallel()
+	data, err := files.ReadFile("go.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for modules, want := range map[string]bool{"modules: [builtin]": true, "modules: [builtin, other]": false} {
+		_, err := Decode(docload.Source{Name: "go.yaml", Data: []byte(strings.Replace(string(data), "modules: [builtin]", modules, 1))})
+		if (err == nil) != want {
+			t.Errorf("%s: got %v", modules, err)
+		}
+	}
+}

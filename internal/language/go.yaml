@@ -12,16 +12,21 @@ rules:
   scope.files: package
   scope.spaces: []
   scope.implicit: []
-  import.path: {by: package, suffixes: [.go]}
+  import.path: {by: directory, suffixes: [.go]}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
+  import.calls: {}
+  import.anchors: {}
+  import.exports: {}
   import.implicit:
+    modules: [builtin]
     ambient: [any, append, bool, byte, cap, clear, close, comparable, complex, complex128, complex64, copy, delete, error, float32, float64, imag, int, int16, int32, int64, int8, len, make, max, min, new, panic, print, println, real, recover, rune, string, uint, uint16, uint32, uint64, uint8, uintptr]
   member.self: {}
   member.open: "yes"
   member.dynamic: []
   member.accessor: none
   member.promotes: embedded
+  name.path: {separator: "."}
   name.calls: "no"
   name.case: []
   name.suffix: ""
