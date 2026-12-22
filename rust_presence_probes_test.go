@@ -12,7 +12,7 @@ import (
 )
 
 func TestRustPresenceUncertaintyAndControls(t *testing.T) {
-	t.Run("T103 ExplainRule proves Unknown on Option is_some and expect wrappers", func(t *testing.T) {
+	t.Run("ExplainRule proves Unknown on Rust Option is_some and expect wrappers with scalar presence control", func(t *testing.T) {
 		dir := t.TempDir()
 		src := `fn tag(x: &str) -> Option<&str> { Some(x) }
 fn missing(_x: &str) -> Option<&str> { None }
@@ -33,11 +33,19 @@ fn unwrap_or_else_rooted_panic() {
     missing("a").unwrap_or_else(|| ::std::panic!("missing"));
 }
 `
+		pyProd := "def tag(text):\n    return str(text + \"!\")\n"
+		pyTest := "from prod import tag\ndef test_presence_alternatives():\n    assert tag(\"a\")\ndef test_exact_equality():\n    assert tag(\"a\") == \"a!\"\n"
 		if err := os.WriteFile(filepath.Join(dir, "pres.rs"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(dir, "prod.py"), []byte(pyProd), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "test_pres.py"), []byte(pyTest), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		runGit(t, dir, "init", "-q")
-		runGit(t, dir, "add", "pres.rs")
+		runGit(t, dir, "add", "pres.rs", "prod.py", "test_pres.py")
 
 		// Verify test discovery and exact lowered check kinds/variants.
 		idx := &graph.Index{Frameworks: frameworks.Builtin()}
@@ -70,10 +78,33 @@ fn unwrap_or_else_rooted_panic() {
 			}
 		}
 
-		// Verify T103 evaluates to Unknown (abstains rather than emitting a bare-scalar witness).
-		plan, err := compile("", false)
+		// Compile a minimal test-only probe over alternatives + presence/variant
+		// to verify both Rust abstention (Unknown) and scalar alternatives replay
+		// (True on presence-only vs False on exact equality).
+		const probeYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_PRESENCE_ALT
+  title: Presence alternatives probe
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: item
+    where:
+      all:
+      - any:
+        - fact: [check_operator, item, present]
+        - fact: [check_operator, item, truthy]
+        - fact: [check_operator, item, variant]
+      - fact: [alternatives, test, item.subject]
+  witness: typed_value
+  risk: Probe only.
+  advice: Probe only.
+`
+		plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(probeYAML)}}, engine.Registry())
 		if err != nil {
-			t.Fatalf("compile: %v", err)
+			t.Fatalf("compile probe: %v", err)
 		}
 		orig, err := os.Getwd()
 		if err != nil {
@@ -84,13 +115,23 @@ fn unwrap_or_else_rooted_panic() {
 		}
 		t.Cleanup(func() { _ = os.Chdir(orig) })
 		for _, name := range []string{"some_variant", "expect_some", "expect_none", "unwrap_or_else_rooted_panic"} {
-			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "T103", "pres.rs::"+name)
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "pres.rs::"+name)
 			if err != nil {
-				t.Fatalf("ExplainRule(T103, %s): %v", name, err)
+				t.Fatalf("ExplainRule(P_PRESENCE_ALT, %s): %v", name, err)
 			}
 			if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown {
-				t.Fatalf("ExplainRule(T103, %s): want 1 Unknown binding, got %+v", name, why.Bindings)
+				t.Fatalf("ExplainRule(P_PRESENCE_ALT, %s): want 1 Unknown binding, got %+v", name, why.Bindings)
 			}
+		}
+		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "test_pres.py::test_presence_alternatives"); err != nil {
+			t.Fatalf("ExplainRule(test_presence_alternatives): %v", err)
+		} else if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.True {
+			t.Fatalf("ExplainRule(test_presence_alternatives): want 1 True binding, got %+v", why.Bindings)
+		}
+		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "test_pres.py::test_exact_equality"); err != nil {
+			t.Fatalf("ExplainRule(test_exact_equality): %v", err)
+		} else if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.False {
+			t.Fatalf("ExplainRule(test_exact_equality): want 1 False binding, got %+v", why.Bindings)
 		}
 	})
 

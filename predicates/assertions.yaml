@@ -60,14 +60,6 @@ predicates:
         as: arg
         where:
           fact: [same_value, arg, c.expected]
-- name: check.literal_input
-  params: [{c: Check}]
-  where:
-    exists:
-      from: c.subject.arguments
-      as: arg
-      where:
-        fact: [literal, arg]
 - name: check.on_result
   params: [{c: Check}, {v: Value}]
   where:

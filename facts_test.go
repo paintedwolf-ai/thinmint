@@ -859,7 +859,7 @@ def test_t625_ctrl():
     rows = fetch()
     assert rows == [1, 2]
 
-# Pair 3 (T103): presence on literal input with alternatives vs equality
+# Pair 3 (present_check): presence on literal input vs equality
 def test_t103_pos():
     x = parse_text("ok")
     assert x is not None
@@ -976,7 +976,7 @@ def test_t637_ctrl():
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
 		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
-		{"T103", "test_t103_pos", "test_t103_ctrl", "Check", "check_operator", "present", [2]query.Truth{query.True, query.False}},
+		{"present_check", "test_t103_pos", "test_t103_ctrl", "Check", "check_operator", "present", [2]query.Truth{query.True, query.False}},
 		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
