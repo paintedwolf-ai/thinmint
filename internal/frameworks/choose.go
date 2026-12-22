@@ -124,7 +124,7 @@ func (t *Takes) fits(c Call) answer {
 		case want == AnyType || have == want || want == "real" && have == "integer":
 		case have == NoArgument, c.Count >= 0 && i >= c.Count && (t.Names == nil || len(c.Labels) == 0):
 			return no
-		case have == "", have == "map" && want == "object": // a language can write its objects as maps
+		case have == "", (have == "map" || have == MatcherType) && want == "object": // a language can write its objects as maps
 			out = maybe
 		default:
 			return no
