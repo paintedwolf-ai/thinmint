@@ -275,7 +275,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
 	doc("tracked_read", qValue, "value_flow", "Value is read directly from a tracked source file in the repository.", "never")
 	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
-	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "never")
+	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "the value's type is not established")
 	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")
 	doc("always_truthy", qValue, "value_flow", "Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine).", "value is unknown")
 	doc("possibly_empty_iterable", qValue, "branches_and_loops", "Iterable value can be empty at runtime according to static iteration bounds.", "iterable cardinality is unmodeled")

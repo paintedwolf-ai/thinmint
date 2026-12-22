@@ -96,6 +96,9 @@
           ],
           "type": "array"
         },
+        "complete": {
+          "$ref": "#/$defs/path"
+        },
         "every": {
           "$ref": "#/$defs/selector"
         },
@@ -2140,6 +2143,13 @@
     "rule": {
       "additionalProperties": false,
       "properties": {
+        "about": {
+          "enum": [
+            "check",
+            "checks",
+            "result"
+          ]
+        },
         "advice": {
           "$ref": "#/$defs/text"
         },
