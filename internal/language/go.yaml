@@ -7,17 +7,18 @@ rules:
   scope.closure: shares
   scope.nested: none
   scope.hoists: {module: [functions, types, bindings, constants], class: [functions, types, bindings, constants]}
+  scope.defaults: inside
   scope.redeclares: reuses
   scope.members: qualified
   scope.files: package
   scope.spaces: []
   scope.implicit: []
-  import.path: {by: directory, suffixes: [.go], bundled: [vendor]}
+  import.path: {by: directory, suffixes: [.go], bundled: [vendor], tests: [_test.go]}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {}
   import.anchors: {}
-  import.exports: {}
+  import.exports: {capital: true}
   import.fallback: []
   import.implicit:
     modules: [builtin]
@@ -25,11 +26,14 @@ rules:
   member.self: {}
   member.open: "yes"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: embedded
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant
@@ -47,4 +51,4 @@ rules:
   failure.types: {root: any}
   failure.operations: [null_member, index, divide, convert]
   failure.effect: throw
-  build.names: {}
+  build.names: {ignore: false}
