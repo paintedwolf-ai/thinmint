@@ -896,6 +896,24 @@ func TestCompareEvidenceRecommendationWitnessValidationAndGroupChange(t *testing
 				}
 			},
 		},
+		{
+			name:   "group_incomplete",
+			mutate: func(r *engine.Report) { r.Groups[0].Incomplete = true },
+			check: func(t *testing.T, c ChangedEntry) {
+				if !c.After.GroupIncomplete || c.Before.GroupIncomplete {
+					t.Fatalf("GroupIncomplete before=%v after=%v", c.Before.GroupIncomplete, c.After.GroupIncomplete)
+				}
+			},
+		},
+		{
+			name:   "group_ambiguous_base",
+			mutate: func(r *engine.Report) { r.Groups[0].AmbiguousBase = true },
+			check: func(t *testing.T, c ChangedEntry) {
+				if !c.After.GroupAmbiguousBase || c.Before.GroupAmbiguousBase {
+					t.Fatalf("GroupAmbiguousBase before=%v after=%v", c.Before.GroupAmbiguousBase, c.After.GroupAmbiguousBase)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -924,6 +942,15 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		mutate func(*engine.Report)
 		check  func(*testing.T, Diff)
 	}{
+		{
+			name:   "support_delta",
+			mutate: func(r *engine.Report) { r.Run.Support = 2 },
+			check: func(t *testing.T, d Diff) {
+				if d.SupportDelta != 2 {
+					t.Fatalf("SupportDelta=%d", d.SupportDelta)
+				}
+			},
+		},
 		{
 			name:   "checks_delta",
 			mutate: func(r *engine.Report) { r.Run.Checks = 3 },
@@ -1005,22 +1032,82 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		})
 	}
 
-	// Gate delta: diff-mode report where group change flips from "" to "new" changes GatedFindings.
-	t.Run("gate_delta", func(t *testing.T) {
-		before := makeReport(10, "id-1")
-		before.Run.Base = "HEAD~1"
-		after := makeReport(10, "id-1")
-		after.Run.Base = "HEAD~1"
-		after.Groups[0].Change = "new"
+	// Two findings swapping Rule.Gate eligibility at constant gated count must report both as Changed.
+	t.Run("gate_eligibility_swap_at_constant_count", func(t *testing.T) {
+		before := makeReport(10, "id-1", "id-2")
+		before.Groups[0].Findings[0].Rule.Gate = true
+		before.Groups[0].Findings[1].Rule.Gate = false
+		after := makeReport(10, "id-1", "id-2")
+		after.Groups[0].Findings[0].Rule.Gate = false
+		after.Groups[0].Findings[1].Rule.Gate = true
 		diff, err := Compare(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if diff.GatedBefore != 0 || diff.GatedAfter != 1 || diff.GatedDelta != 1 {
-			t.Fatalf("gate counts = (%d, %d, %d), want (0, 1, 1)", diff.GatedBefore, diff.GatedAfter, diff.GatedDelta)
+		if len(diff.Changed) != 2 {
+			t.Fatalf("gate swap must report 2 Changed entries, got %+v", diff.Changed)
 		}
-		if diff.CompleteParity() || diff.Empty() {
-			t.Fatalf("gate delta must not report parity: %+v", diff)
+		if diff.CompleteParity() || diff.Empty() || diff.Status() != "diff" {
+			t.Fatalf("gate swap must not report parity: %+v", diff)
+		}
+	})
+
+	// Unequal source_digest must prevent CompleteParity while still producing useful diffs.
+	t.Run("source_digest_mismatch_prevents_complete_parity", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Source = "src-a"
+		after := makeReport(10, "id-1")
+		after.Run.Source = "src-b"
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.CompleteParity() {
+			t.Fatalf("unequal source_digest must not claim CompleteParity: %+v", diff)
+		}
+		if !strings.Contains(strings.Join(diff.ObservedLimitations, "; "), "source_digest mismatch") {
+			t.Fatalf("expected source_digest mismatch in ObservedLimitations, got %v", diff.ObservedLimitations)
+		}
+		// With an actual finding diff, Added/Lost are still computed alongside the source_digest limitation.
+		afterDiff := makeReport(10, "id-2")
+		afterDiff.Run.Source = "src-b"
+		diff2, err := Compare(before, afterDiff)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(diff2.Added) != 1 || len(diff2.Lost) != 1 || diff2.CompleteParity() {
+			t.Fatalf("expected Added=1 Lost=1 and CompleteParity=false, got %+v", diff2)
+		}
+	})
+
+	// Per-language and unknown breakdown swaps at constant totals must prevent parity.
+	t.Run("language_and_unknown_breakdown_swaps_at_constant_totals", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Files = 2
+		before.Run.Languages = map[string]int{"go": 2}
+		before.Run.Unknown = 2
+		before.Run.Unknowns = engine.UnknownSummary{
+			Extents: map[string]int{"expression": 2},
+			Causes:  map[string]int{"unresolved_call": 2},
+		}
+		after := makeReport(10, "id-1")
+		after.Run.Files = 2
+		after.Run.Languages = map[string]int{"go": 1, "py": 1}
+		after.Run.Unknown = 2
+		after.Run.Unknowns = engine.UnknownSummary{
+			Extents: map[string]int{"expression": 1, "declaration": 1},
+			Causes:  map[string]int{"unresolved_call": 1, "unmodeled_construct": 1},
+		}
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.CompleteParity() || diff.Empty() || diff.Status() != "diff" {
+			t.Fatalf("breakdown swap at constant totals must report diff, got %+v", diff)
+		}
+		if len(diff.LanguagesChanged) != 2 || len(diff.UnknownExtentsChanged) != 2 || len(diff.UnknownCausesChanged) != 2 {
+			t.Fatalf("expected breakdown diffs, got langs=%v extents=%v causes=%v",
+				diff.LanguagesChanged, diff.UnknownExtentsChanged, diff.UnknownCausesChanged)
 		}
 	})
 
@@ -1049,7 +1136,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		if err := json.Unmarshal(raw, &flat); err != nil {
 			t.Fatal(err)
 		}
-		for _, key := range []string{"files_before", "checks_before", "omitted_groups_before", "gated_before"} {
+		for _, key := range []string{"files_before", "support_before", "checks_before", "omitted_groups_before"} {
 			if _, ok := flat[key]; !ok {
 				t.Fatalf("expected flat JSON key %q in marshaled Diff: %s", key, string(raw))
 			}

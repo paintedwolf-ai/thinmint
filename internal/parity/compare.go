@@ -27,8 +27,11 @@ type Entry struct {
 	Test                  string `json:"test"`
 	Path                  string `json:"path"`
 	GroupChange           string `json:"group_change,omitempty"`
+	GroupIncomplete       bool   `json:"group_incomplete,omitempty"`
+	GroupAmbiguousBase    bool   `json:"group_ambiguous_base,omitempty"`
 	Severity              string `json:"severity"`
 	Claim                 string `json:"claim,omitempty"`
+	Gate                  bool   `json:"gate,omitempty"`
 	Evidence              string `json:"evidence,omitempty"`
 	Recommendation        string `json:"recommendation,omitempty"`
 	RecommendedCheck      string `json:"recommended_check,omitempty"`
@@ -65,11 +68,14 @@ type Provenance struct {
 	CandSource  string `json:"cand_source,omitempty"`
 }
 
-// ScanCounts holds core file, test, check, and resolution counts and deltas.
+// ScanCounts holds core file, support-file, test, check, and resolution counts and deltas.
 type ScanCounts struct {
 	FilesBefore        int `json:"files_before"`
 	FilesAfter         int `json:"files_after"`
 	FilesDelta         int `json:"files_delta,omitempty"`
+	SupportBefore      int `json:"support_before"`
+	SupportAfter       int `json:"support_after"`
+	SupportDelta       int `json:"support_delta,omitempty"`
 	TestsBefore        int `json:"tests_before"`
 	TestsAfter         int `json:"tests_after"`
 	TestsDelta         int `json:"tests_delta,omitempty"`
@@ -90,7 +96,7 @@ type ScanCounts struct {
 	UnknownDelta       int `json:"unknown_delta,omitempty"`
 }
 
-// LimitAndGateCounts holds truncation, --limit omission, gate, and acknowledgement counts.
+// LimitAndGateCounts holds truncation, --limit omission, and acknowledgement counts.
 type LimitAndGateCounts struct {
 	TruncatedBefore             int `json:"truncated_before,omitempty"`
 	TruncatedAfter              int `json:"truncated_after,omitempty"`
@@ -98,9 +104,6 @@ type LimitAndGateCounts struct {
 	OmittedGroupsBefore         int `json:"omitted_groups_before,omitempty"`
 	OmittedGroupsAfter          int `json:"omitted_groups_after,omitempty"`
 	OmittedGroupsDelta          int `json:"omitted_groups_delta,omitempty"`
-	GatedBefore                 int `json:"gated_before,omitempty"`
-	GatedAfter                  int `json:"gated_after,omitempty"`
-	GatedDelta                  int `json:"gated_delta,omitempty"`
 	AcknowledgedBefore          int `json:"acknowledged_before,omitempty"`
 	AcknowledgedAfter           int `json:"acknowledged_after,omitempty"`
 	AcknowledgedDelta           int `json:"acknowledged_delta,omitempty"`
@@ -112,16 +115,19 @@ type LimitAndGateCounts struct {
 	StaleAcknowledgementsDelta  int `json:"stale_acknowledgements_delta,omitempty"`
 }
 
-// DiagnosticsDiff holds warning and parse-loss set differences.
+// DiagnosticsDiff holds warning, parse-loss, language, and unknown breakdown differences.
 type DiagnosticsDiff struct {
-	WarningsBefore   []string `json:"warnings_before,omitempty"`
-	WarningsAfter    []string `json:"warnings_after,omitempty"`
-	WarningsAdded    []string `json:"warnings_added,omitempty"`
-	WarningsRemoved  []string `json:"warnings_removed,omitempty"`
-	ParseLossBefore  []string `json:"parse_loss_before,omitempty"`
-	ParseLossAfter   []string `json:"parse_loss_after,omitempty"`
-	ParseLossAdded   []string `json:"parse_loss_added,omitempty"`
-	ParseLossRemoved []string `json:"parse_loss_removed,omitempty"`
+	WarningsBefore        []string `json:"warnings_before,omitempty"`
+	WarningsAfter         []string `json:"warnings_after,omitempty"`
+	WarningsAdded         []string `json:"warnings_added,omitempty"`
+	WarningsRemoved       []string `json:"warnings_removed,omitempty"`
+	ParseLossBefore       []string `json:"parse_loss_before,omitempty"`
+	ParseLossAfter        []string `json:"parse_loss_after,omitempty"`
+	ParseLossAdded        []string `json:"parse_loss_added,omitempty"`
+	ParseLossRemoved      []string `json:"parse_loss_removed,omitempty"`
+	LanguagesChanged      []string `json:"languages_changed,omitempty"`
+	UnknownExtentsChanged []string `json:"unknown_extents_changed,omitempty"`
+	UnknownCausesChanged  []string `json:"unknown_causes_changed,omitempty"`
 }
 
 // Diff summarizes every difference between two reports, including version/digest
@@ -154,12 +160,15 @@ func (d Diff) Empty() bool {
 		len(d.Added) == 0 && len(d.Lost) == 0 && len(d.Changed) == 0 &&
 		len(d.BecameUnresolved) == 0 && len(d.BecameResolved) == 0 &&
 		d.UnresolvedDelta == 0 && d.TestsDelta == 0 && d.FilesDelta == 0 &&
+		d.SupportDelta == 0 &&
 		d.ChecksDelta == 0 && d.SkippedDelta == 0 && d.UnrecognizedDelta == 0 &&
 		d.UnknownDelta == 0 && d.TruncatedDelta == 0 && d.OmittedGroupsDelta == 0 &&
-		d.GatedDelta == 0 && d.AcknowledgedDelta == 0 &&
-		d.AcknowledgedCertainDelta == 0 && d.StaleAcknowledgementsDelta == 0 &&
+		d.AcknowledgedDelta == 0 && d.AcknowledgedCertainDelta == 0 &&
+		d.StaleAcknowledgementsDelta == 0 &&
 		len(d.WarningsAdded) == 0 && len(d.WarningsRemoved) == 0 &&
-		len(d.ParseLossAdded) == 0 && len(d.ParseLossRemoved) == 0
+		len(d.ParseLossAdded) == 0 && len(d.ParseLossRemoved) == 0 &&
+		len(d.LanguagesChanged) == 0 &&
+		len(d.UnknownExtentsChanged) == 0 && len(d.UnknownCausesChanged) == 0
 }
 
 // CompleteParity reports whether before and after agree completely with zero
@@ -269,7 +278,7 @@ func ValidateReport(rep *engine.Report) error {
 	if rep.Groups == nil {
 		return fmt.Errorf("missing required groups array")
 	}
-	if rep.Run.Files < 0 || rep.Run.Tests < 0 || rep.Run.Checks < 0 ||
+	if rep.Run.Files < 0 || rep.Run.Support < 0 || rep.Run.Tests < 0 || rep.Run.Checks < 0 ||
 		rep.Run.Skipped < 0 || rep.Run.Unrecognized < 0 || rep.Run.Unresolved < 0 ||
 		rep.Run.Unknown < 0 || rep.Run.Truncated < 0 || rep.Run.OmittedGroups < 0 ||
 		rep.Run.Acknowledged < 0 || rep.Run.AcknowledgedCertain < 0 || rep.Run.StaleAcknowledgements < 0 {
@@ -331,9 +340,6 @@ func Compare(before, after *engine.Report) (Diff, error) {
 	bHasDiag := hasDiagnostics(before)
 	aHasDiag := hasDiagnostics(after)
 
-	gatedBefore := len(before.GateFindings(before.Run.Base != ""))
-	gatedAfter := len(after.GateFindings(after.Run.Base != ""))
-
 	d := Diff{
 		Provenance: Provenance{
 			BaseVersion: before.Run.Version,
@@ -347,6 +353,9 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			FilesBefore:        before.Run.Files,
 			FilesAfter:         after.Run.Files,
 			FilesDelta:         after.Run.Files - before.Run.Files,
+			SupportBefore:      before.Run.Support,
+			SupportAfter:       after.Run.Support,
+			SupportDelta:       after.Run.Support - before.Run.Support,
 			TestsBefore:        before.Run.Tests,
 			TestsAfter:         after.Run.Tests,
 			TestsDelta:         after.Run.Tests - before.Run.Tests,
@@ -373,9 +382,6 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			OmittedGroupsBefore:         before.Run.OmittedGroups,
 			OmittedGroupsAfter:          after.Run.OmittedGroups,
 			OmittedGroupsDelta:          after.Run.OmittedGroups - before.Run.OmittedGroups,
-			GatedBefore:                 gatedBefore,
-			GatedAfter:                  gatedAfter,
-			GatedDelta:                  gatedAfter - gatedBefore,
 			AcknowledgedBefore:          before.Run.Acknowledged,
 			AcknowledgedAfter:           after.Run.Acknowledged,
 			AcknowledgedDelta:           after.Run.Acknowledged - before.Run.Acknowledged,
@@ -387,10 +393,13 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			StaleAcknowledgementsDelta:  after.Run.StaleAcknowledgements - before.Run.StaleAcknowledgements,
 		},
 		DiagnosticsDiff: DiagnosticsDiff{
-			WarningsBefore:  sortedUnique(before.Run.Warnings),
-			WarningsAfter:   sortedUnique(after.Run.Warnings),
-			ParseLossBefore: parseLossSet(before),
-			ParseLossAfter:  parseLossSet(after),
+			WarningsBefore:        sortedUnique(before.Run.Warnings),
+			WarningsAfter:         sortedUnique(after.Run.Warnings),
+			ParseLossBefore:       parseLossSet(before),
+			ParseLossAfter:        parseLossSet(after),
+			LanguagesChanged:      countMapDiff(before.Run.Languages, after.Run.Languages),
+			UnknownExtentsChanged: countMapDiff(before.Run.Unknowns.Extents, after.Run.Unknowns.Extents),
+			UnknownCausesChanged:  countMapDiff(before.Run.Unknowns.Causes, after.Run.Unknowns.Causes),
 		},
 		ResolutionKnown: bHasDiag && aHasDiag,
 	}
@@ -399,6 +408,10 @@ func Compare(before, after *engine.Report) (Diff, error) {
 
 	// Record all observed scan limitations transparently, even when identical
 	// across baseline and candidate.
+	if before.Run.Source != after.Run.Source {
+		d.ObservedLimitations = append(d.ObservedLimitations,
+			fmt.Sprintf("source_digest mismatch: baseline=%s candidate=%s", before.Run.Source, after.Run.Source))
+	}
 	if before.Run.Truncated > 0 || after.Run.Truncated > 0 {
 		d.ObservedLimitations = append(d.ObservedLimitations,
 			fmt.Sprintf("truncated: baseline=%d candidate=%d", before.Run.Truncated, after.Run.Truncated))
@@ -579,8 +592,11 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				Test:                  g.Test,
 				Path:                  g.Declaration.Path,
 				GroupChange:           g.Change,
+				GroupIncomplete:       g.Incomplete,
+				GroupAmbiguousBase:    g.AmbiguousBase,
 				Severity:              f.Rule.Severity,
 				Claim:                 f.Rule.Claim,
+				Gate:                  f.Rule.Gate,
 				Evidence:              f.Evidence,
 				Recommendation:        f.Recommendation,
 				RecommendedCheck:      f.RecommendedCheck,
@@ -688,4 +704,26 @@ func stringSetDiff(before, after []string) (added, removed []string) {
 	slices.Sort(added)
 	slices.Sort(removed)
 	return added, removed
+}
+
+func countMapDiff(before, after map[string]int) []string {
+	keys := map[string]bool{}
+	for k := range before {
+		keys[k] = true
+	}
+	for k := range after {
+		keys[k] = true
+	}
+	var sorted []string
+	for k := range keys {
+		if before[k] != after[k] {
+			sorted = append(sorted, k)
+		}
+	}
+	slices.Sort(sorted)
+	var out []string
+	for _, k := range sorted {
+		out = append(out, fmt.Sprintf("%s: %d -> %d", k, before[k], after[k]))
+	}
+	return out
 }
