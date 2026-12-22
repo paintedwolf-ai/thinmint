@@ -146,12 +146,27 @@ func (f *frame) classifyAmbient(v *Value) (ambient, pure, total bool) {
 			return true, true, len(v.Args) == 0 || (v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown)
 		}
 	case "cs":
-		if v.Kind == "call" && !shadowed("Environment") && (len(v.Args) == 1 || len(v.Args) == 2) && (v.Name == "System.Environment.GetEnvironmentVariable" || v.Name == "global::System.Environment.GetEnvironmentVariable") {
+		if v.Kind == "call" && (len(v.Args) == 1 || len(v.Args) == 2) {
 			keyOK := v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
-			return true, true, keyOK
+			if (v.Name == "System.Environment.GetEnvironmentVariable" || v.Name == "global::System.Environment.GetEnvironmentVariable") && !shadowed("System") {
+				return true, true, keyOK
+			}
+			if v.Name == "Environment.GetEnvironmentVariable" && !shadowed("Environment") {
+				if m, ok := fileMod(); ok && m.typeImports != nil {
+					if alias, exists := m.typeImports["Environment"]; exists {
+						if strings.TrimPrefix(alias, "global::") == "System.Environment" {
+							return true, true, keyOK
+						}
+						return false, false, false
+					}
+					if m.typeImports["using:System"] == "System" {
+						return true, true, keyOK
+					}
+				}
+			}
 		}
 	case "cpp", "php":
-		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 && (v.Name == "std::getenv" || v.Name == "::getenv" || v.Name == `\getenv`) {
+		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 && (v.Name == "getenv" || v.Name == "std::getenv" || v.Name == "::getenv" || v.Name == `\getenv`) {
 			return true, true, true
 		}
 	}

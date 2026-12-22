@@ -106,6 +106,19 @@ func csharpAdapter() *adapter {
 				m.pkg = imp.namespace
 				m.typeImports = imp.aliases
 			},
+			indexModule: func(_ *Index, s source, root *node, m *module) {
+				imp := s.buildCSharpImports(root)
+				m.typeImports = map[string]string{}
+				for ns := range imp.namespaceSet {
+					m.typeImports["using:"+ns] = ns
+				}
+				for alias, fqn := range imp.aliases {
+					m.typeImports[alias] = fqn
+				}
+				for local := range imp.localTypes {
+					m.typeImports[local] = ""
+				}
+			},
 			frameworkLabels: csharpFrameworkLabels,
 			initBuilder: func(b *builder, root *node) {
 				b.csharpImports = b.buildCSharpImports(root)

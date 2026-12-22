@@ -97,7 +97,7 @@ func (s source) applyWithActual(e fw.Entry, actualTerm *term, args []*node) (out
 		return x
 	}
 	// Preserve variadic extra operands rather than truncating to the first expected argument.
-	if !e.Rest && len(e.Roles) > 0 && len(args) > len(e.Roles) {
+	if !e.Rest && e.Literal == "" && len(e.Roles) > 0 && len(args) > len(e.Roles) {
 		switch e.Kind {
 		case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
 			x.name = "condition"
