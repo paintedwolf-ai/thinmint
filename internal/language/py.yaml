@@ -18,10 +18,11 @@ rules:
   import.calls: {}
   import.anchors: {}
   import.exports: {list: __all__, hidden: _}
+  import.fallback: []
   import.implicit:
     modules: [builtins]
     ambient: [ArithmeticError, AssertionError, AttributeError, BaseException, BaseExceptionGroup, BlockingIOError, BrokenPipeError, BufferError, BytesWarning, ChildProcessError, ConnectionAbortedError, ConnectionError, ConnectionRefusedError, ConnectionResetError, DeprecationWarning, EOFError, Ellipsis, EncodingWarning, EnvironmentError, Exception, ExceptionGroup, FileExistsError, FileNotFoundError, FloatingPointError, FutureWarning, GeneratorExit, IOError, ImportError, ImportWarning, IndentationError, IndexError, InterruptedError, IsADirectoryError, KeyError, KeyboardInterrupt, LookupError, MemoryError, ModuleNotFoundError, NameError, NotADirectoryError, NotImplemented, NotImplementedError, OSError, OverflowError, PendingDeprecationWarning, PermissionError, ProcessLookupError, PythonFinalizationError, RecursionError, ReferenceError, ResourceWarning, RuntimeError, RuntimeWarning, StopAsyncIteration, StopIteration, SyntaxError, SyntaxWarning, SystemError, SystemExit, TabError, TimeoutError, TypeError, UnboundLocalError, UnicodeDecodeError, UnicodeEncodeError, UnicodeError, UnicodeTranslateError, UnicodeWarning, UserWarning, ValueError, Warning, ZeroDivisionError, __debug__, __file__, __import__, __name__, abs, aiter, all, anext, any, ascii, bin, bool, breakpoint, bytearray, bytes, callable, chr, classmethod, compile, complex, delattr, dict, dir, divmod, enumerate, eval, exec, filter, float, format, frozenset, getattr, globals, hasattr, hash, help, hex, id, input, int, isinstance, issubclass, iter, len, list, locals, map, max, memoryview, min, next, object, oct, open, ord, pow, print, property, range, repr, reversed, round, set, setattr, slice, sorted, staticmethod, str, sum, super, tuple, type, vars, zip]
-  member.self: {first_parameter: true, base: [super]}
+  member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
   member.accessor: declared
@@ -37,7 +38,7 @@ rules:
   value.eq: value
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: float, builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []
-  operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate]
+  operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
   call.order: left
   call.async: deferred
   loop.single: item
@@ -60,7 +61,7 @@ rules:
       builtins.AttributeError: builtins.Exception
       builtins.BufferError: builtins.Exception
       builtins.EOFError: builtins.Exception
-      builtins.ExceptionGroup: builtins.Exception
+      builtins.ExceptionGroup: [builtins.BaseExceptionGroup, builtins.Exception]
       builtins.ImportError: builtins.Exception
       builtins.ModuleNotFoundError: builtins.ImportError
       builtins.LookupError: builtins.Exception
@@ -114,6 +115,6 @@ rules:
       builtins.SyntaxWarning: builtins.Warning
       builtins.UnicodeWarning: builtins.Warning
       builtins.UserWarning: builtins.Warning
-  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, membership, type_test]
+  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, membership, type_test, operand_type, not_callable]
   failure.effect: throw
   build.names: {}
