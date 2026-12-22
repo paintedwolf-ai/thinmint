@@ -1046,9 +1046,9 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, and `any`. An object or a map that is
+members, `list` for a list or a tuple, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
-may be one, and a list is none of these. If only one alternative is left and it only may fit,
+may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
@@ -1064,8 +1064,11 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, or holds anything if there is no `is`. They are unknown if that
-cannot be decided, or if two options that apply disagree.
+values in `is`, a value of the type in `type`, or anything if there is neither. They
+are unknown if that cannot be decided, or if two options that apply disagree. The
+types are those of `takes`, and `failure`: a class of the failure types or an instance
+of one, which is then no `class` or `object`. If options ask for the type of an argument
+and it has none that they name, the argument has no meaning.
 
 A key, a list or a text that says nothing where it stands does not load.
 
@@ -1114,7 +1117,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
-| `unknown` | none | is not known. It is a check that can fail, and the table says no more. |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
 
 A name needs a row with `kind: unknown` where it would mean something else without
 one, above all on a double whose members are doubles themselves (`members: same`).
@@ -1218,6 +1221,7 @@ are:
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
+| `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
 | `type_argument: n` | `Assert.Throws<E>(...)` |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
@@ -1241,7 +1245,9 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `matcher` names the group of matchers that it can be.
+- `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
+  a `call` it says the same of each argument of the expected call. Those are also asked
+  for matchers that take part in the language's equality, as with Python's `ANY`.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1307,11 +1313,12 @@ A row on a chain can be a check, a step, or both.
 
 | Field | Values |
 |---|---|
-| `members` | beside `yields`. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
+| `gives` | the chain of what a resource binds or a decorator passes on, where that is not what the call returns. `with patch(...) as m` gives a mock, and `patch(...)` returns a patcher. With `sets: binding` the value itself is given. |
+| `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, or `difference`: a value that is empty if it held |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1320,6 +1327,9 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 `pytest.raises` does. The holder is empty until its block has ended.
 
 `negates` on a row that is itself a check negates that check.
+
+A step that leaves its `effect`, `negates`, `settles`, `joins` or `subject` open, or
+that has an argument without a meaning, leaves every later check of the chain unknown.
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
@@ -1386,10 +1396,13 @@ change. Every call records the binding its callee was read from.
 | Field | Values |
 |---|---|
 | `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
-| `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
+| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure`. The operand `result` is what is set. Several in a row are used in order, one for each call. |
+| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
+| `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
+| `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
@@ -1402,7 +1415,7 @@ that is not modeled received the double.
 
 What a double does can be set later, through the variable that holds it, the
 member it replaced, or the parameter a decorator passes it to. These are one
-value. A `once` value covers one call, and the calls after it use what was set
+value. What is set with `once` covers one call, and the calls after it use what was set
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
@@ -1507,7 +1520,8 @@ test. The table states this with `instance: test` or `instance: scope`.
 | `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
 
 The value is what a provider returns or yields, what the hook assigns, or a
-`provided` value whose members have rows. A provider can take its own inputs the
+`provided` value whose members have rows. If the name of the provided value has a row
+of its own, as `unittest.mock.MagicMock` does, the value is what a call of that name gives. A provider can take its own inputs the
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not

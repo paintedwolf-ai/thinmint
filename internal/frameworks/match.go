@@ -29,6 +29,9 @@ type Origin struct {
 // is nil if there is none that fits.
 func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
 
+// Assigned reports whether the check rows are about an assignment to the name.
+func (m Match) Assigned() bool { return slices.ContainsFunc(m.checks, (*CheckRow).Assigned) }
+
 // Lifecycle returns the lifecycle row for a call, and the fields that are not
 // known. It is nil if there is none.
 func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
@@ -41,6 +44,19 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 func (s *Set) Row(surface string, id resolve.Identity, runners ...string) (Match, bool) {
 	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
 		return t.group() == "" && t.reaches(surface, id, name, runners)
+	})
+}
+
+// Instance returns the rows of the name that makes a value which the lifecycle
+// provides, as unittest.mock.MagicMock does. The value is what a call of it gives.
+func (s *Set) Instance(surface, provided string) (Match, bool) {
+	at := strings.LastIndex(provided, separator(surface))
+	if at < 0 {
+		return Match{}, false
+	}
+	module, made := provided[:at], provided[at+len(separator(surface)):]
+	return s.match(surface, made, func(t *Table, name string) bool {
+		return t.group() == "" && name == made && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Import == module })
 	})
 }
 
