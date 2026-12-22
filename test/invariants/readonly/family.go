@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -117,7 +118,8 @@ var Family = invariants.Family{
 	Name: "read-only",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "processes-go-through-the-git-door",
+			Name:  "processes-go-through-the-git-door",
+			Claim: "Only the Git entry point starts processes and callers use read-only commands, so analysis cannot run arbitrary programs.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "gitCommand"),
 				invariants.Func("internal/engine", "git"),
@@ -156,16 +158,16 @@ var Family = invariants.Family{
 							if pkgPath != enginePkg {
 								if site != "internal/engine/repository.go:gitCommand" {
 									if !r.Exempt(site) {
-										r.ReportAt(ref.Pos, "process execution %s.%s outside the Git door", pkgPath, name)
+										r.ReportAt(ref.Pos, site+":process", "process execution %s.%s outside the Git door", pkgPath, name)
 									}
 									return
 								}
-								if ref.Use != invariants.RefCall {
-									r.ReportAt(ref.Pos, "gitCommand must call os/exec.Command directly, not reference %s.%s as a value", pkgPath, name)
+								if ref.Use != snib.RefCall {
+									r.ReportAt(ref.Pos, site, "gitCommand must call os/exec.Command directly, not reference %s.%s as a value", pkgPath, name)
 									return
 								}
 								if pkgPath != "os/exec" || (name != "Command" && name != "CommandContext") {
-									r.ReportAt(ref.Pos, "gitCommand must use os/exec.Command, not %s.%s", pkgPath, name)
+									r.ReportAt(ref.Pos, site, "gitCommand must use os/exec.Command, not %s.%s", pkgPath, name)
 									return
 								}
 								call := ref.Node.(*ast.CallExpr)
@@ -174,9 +176,9 @@ var Family = invariants.Family{
 									binIdx = 1
 								}
 								if len(call.Args) <= binIdx {
-									r.ReportAt(ref.Pos, "gitCommand invokes %s.%s without executable", pkgPath, name)
-								} else if exe, ok := r.ConstString(f, call.Args[binIdx]); !ok || exe != "git" {
-									r.ReportAt(ref.Pos, "gitCommand executable must be literal \"git\", got %q", exe)
+									r.ReportAt(ref.Pos, site, "gitCommand invokes %s.%s without executable", pkgPath, name)
+								} else if exe, status := r.StringValue(f, call.Args[binIdx], snib.AcceptUse("the rule reports a dynamic executable below")); status != snib.StringConstant || exe != "git" {
+									r.ReportAt(ref.Pos, site, "gitCommand executable must be literal \"git\", got %q", exe)
 								}
 								return
 							}
@@ -186,29 +188,29 @@ var Family = invariants.Family{
 							if site == "internal/engine/repository.go:git" {
 								return
 							}
-							if ref.Use != invariants.RefCall {
+							if ref.Use != snib.RefCall {
 								if !r.Exempt(site) {
-									r.ReportAt(ref.Pos, "%s referenced as a value without a constant read-only Git verb", name)
+									r.ReportAt(ref.Pos, site, "%s referenced as a value without a constant read-only Git verb", name)
 								}
 								return
 							}
 							call := ref.Node.(*ast.CallExpr)
 							if len(call.Args) == 0 {
-								r.ReportAt(ref.Pos, "%s called with no subcommand", name)
+								r.ReportAt(ref.Pos, site, "%s called with no subcommand", name)
 								return
 							}
-							subcmd, ok := r.ConstString(f, call.Args[0])
-							if !ok {
-								r.ReportAt(ref.Pos, "%s subcommand must be a constant read-only Git verb", name)
+							subcmd, status := r.StringValue(f, call.Args[0], snib.AcceptUse("the rule reports a dynamic verb below"))
+							if status != snib.StringConstant {
+								r.ReportAt(ref.Pos, site, "%s subcommand must be a constant read-only Git verb", name)
 								return
 							}
 							if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
-								r.ReportAt(ref.Pos, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
+								r.ReportAt(ref.Pos, site+":"+subcmd, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
 							}
 							for _, arg := range call.Args[1:] {
-								if flag, ok := r.ConstString(f, arg); ok {
+								if flag, status := r.StringValue(f, arg, snib.AcceptUse("only literal option names are checked")); status == snib.StringConstant {
 									if forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=") {
-										r.ReportAt(arg.Pos(), "%s passes forbidden Git flag %q", name, flag)
+										r.ReportAt(arg.Pos(), site, "%s passes forbidden Git flag %q", name, flag)
 									}
 								}
 							}
@@ -229,7 +231,7 @@ var Family = invariants.Family{
 							continue
 						}
 						if p == "os/exec" && !r.Exempt(f.Rel+":os/exec") {
-							r.ReportAt(spec.Pos(), "build-tagged production file imports %s outside the Git door", p)
+							r.ReportAt(spec.Pos(), f.Rel+":"+p, "build-tagged production file imports %s outside the Git door", p)
 						}
 					}
 				}
@@ -237,6 +239,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-network-imports",
+			Claim:   "Production files cannot import network clients, so analysis stays local.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {
@@ -246,7 +249,7 @@ var Family = invariants.Family{
 							continue
 						}
 						if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
-							r.ReportAt(spec.Pos(), "imports network package %s", p)
+							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports network package %s", p)
 						}
 					}
 				}
@@ -254,6 +257,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-filesystem-writes",
+			Claim:   "Production code cannot call filesystem mutation APIs, so analysis leaves the scanned tree intact.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages(".")
@@ -265,7 +269,7 @@ var Family = invariants.Family{
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
 							if !r.Exempt(site + ":" + ref.Object.Name) {
-								r.ReportAt(ref.Pos, "filesystem write %s in production code", ref.Object)
+								r.ReportAt(ref.Pos, site+":"+ref.Object.Name, "filesystem write %s in production code", ref.Object)
 							}
 						}, forbiddenWriteTargets...)
 					}
@@ -273,7 +277,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-policy-from-scanned-tree",
+			Name:  "no-policy-from-scanned-tree",
+			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/query", "LoadModules"),
@@ -307,7 +312,7 @@ var Family = invariants.Family{
 								return
 							}
 							if !r.Exempt(site) {
-								r.ReportAt(ref.Pos, "external policy loader %s referenced inside analysis packages", ref.Object)
+								r.ReportAt(ref.Pos, site, "external policy loader %s referenced inside analysis packages", ref.Object)
 							}
 						}, targets...)
 					}
@@ -316,6 +321,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-model-clients",
+			Claim:   "Production packages cannot import model clients, so analysis remains local and deterministic.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {
@@ -325,7 +331,7 @@ var Family = invariants.Family{
 							continue
 						}
 						if isModelPackage(p) && !r.Exempt(f.Rel+":"+p) {
-							r.ReportAt(spec.Pos(), "imports model client package %s", p)
+							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports model client package %s", p)
 						}
 					}
 				}

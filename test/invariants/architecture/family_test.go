@@ -104,7 +104,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, "internal/engine/special.go:special:T900")
 	})
 
 	t.Run("concatenated rule ID literal fails", func(t *testing.T) {
@@ -179,7 +179,7 @@ func TestAdapterFieldsAreModelFields(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/model.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/model.go", 5, "Check.Weak")
 		if !strings.Contains(res.Violations[0].Message, "Weak") {
 			t.Fatalf("expected Weak field violation, got %q", res.Violations[0])
 		}

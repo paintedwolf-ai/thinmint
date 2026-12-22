@@ -134,7 +134,8 @@ var Family = invariants.Family{
 	Name: "architecture",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "package-boundaries",
+			Name:  "package-boundaries",
+			Claim: "Graph and query packages cannot import each other or the engine, so adapters stay independent of analysis.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -164,7 +165,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-detector-ids-in-go",
+			Name:  "no-detector-ids-in-go",
+			Claim: "Go code cannot dispatch on bundled rule IDs, so detectors remain in the catalog.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/engine"),
 				invariants.Package("internal/graph"),
@@ -187,7 +189,7 @@ var Family = invariants.Family{
 								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 									key := f.Site(node.Pos()) + ":" + value
 									if !r.Exempt(key) {
-										r.ReportAt(node.Pos(), "production Go references bundled rule ID %q via constant expression", value)
+										r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q via constant expression", value)
 									}
 									return false
 								}
@@ -196,7 +198,7 @@ var Family = invariants.Family{
 							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 								key := f.Site(node.Pos()) + ":" + value
 								if !r.Exempt(key) {
-									r.ReportAt(node.Pos(), "production Go references bundled rule ID %q", value)
+									r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q", value)
 								}
 							}
 						case *ast.CallExpr:
@@ -207,7 +209,7 @@ var Family = invariants.Family{
 							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
 								key := f.Site(node.Pos()) + ":" + prefix
 								if !r.Exempt(key) {
-									r.ReportAt(node.Pos(), "production Go dispatches on bundled rule ID prefix %q", prefix)
+									r.ReportAt(node.Pos(), key, "production Go dispatches on bundled rule ID prefix %q", prefix)
 								}
 							}
 						}
@@ -217,7 +219,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "adapters-emit-no-findings-or-severity",
+			Name:  "adapters-emit-no-findings-or-severity",
+			Claim: "Adapters cannot define findings or severity, so only rules assign outcomes.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 			},
@@ -227,12 +230,12 @@ var Family = invariants.Family{
 						switch node := n.(type) {
 						case *ast.TypeSpec:
 							if forbiddenAdapterIdentNames[node.Name.Name] && !r.Exempt(f.Rel+":type:"+node.Name.Name) {
-								r.ReportAt(node.Name.Pos(), "adapter declares forbidden finding/severity type %s", node.Name.Name)
+								r.ReportAt(node.Name.Pos(), f.Rel+":type:"+node.Name.Name, "adapter declares forbidden finding/severity type %s", node.Name.Name)
 							}
 						case *ast.Field:
 							for _, name := range node.Names {
 								if forbiddenAdapterIdentNames[name.Name] && !r.Exempt(f.Rel+":field:"+name.Name) {
-									r.ReportAt(name.Pos(), "adapter declares forbidden finding/severity field %s", name.Name)
+									r.ReportAt(name.Pos(), f.Rel+":field:"+name.Name, "adapter declares forbidden finding/severity field %s", name.Name)
 								}
 							}
 						}
@@ -242,7 +245,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "adapter-fields-are-model-fields",
+			Name:  "adapter-fields-are-model-fields",
+			Claim: "Adapter structures expose only model fields, so language adapters cannot encode detectors.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/graph", "Check"),
 			},
@@ -264,7 +268,7 @@ var Family = invariants.Family{
 							if name != "" {
 								checked++
 								if !allowed[name] && !r.Exempt(structName+"."+name) {
-									r.ReportAt(field.Pos(), "%s embeds non-model field %s", structName, name)
+									r.ReportAt(field.Pos(), structName+"."+name, "%s embeds non-model field %s", structName, name)
 								}
 							}
 							continue
@@ -275,7 +279,7 @@ var Family = invariants.Family{
 							}
 							checked++
 							if !allowed[name.Name] && !r.Exempt(structName+"."+name.Name) {
-								r.ReportAt(name.Pos(), "%s declares non-model field %s", structName, name.Name)
+								r.ReportAt(name.Pos(), structName+"."+name.Name, "%s declares non-model field %s", structName, name.Name)
 							}
 						}
 					}
@@ -304,13 +308,13 @@ var Family = invariants.Family{
 								if len(field.Names) == 0 {
 									name := invariants.TypeName(field.Type)
 									if name != "" && !allowedTestFields[name] && !r.Exempt("Test."+name) {
-										r.ReportAt(field.Pos(), "Test embeds non-model field %s", name)
+										r.ReportAt(field.Pos(), "Test."+name, "Test embeds non-model field %s", name)
 									}
 									continue
 								}
 								for _, name := range field.Names {
 									if !allowedTestFields[name.Name] && !r.Exempt("Test."+name.Name) {
-										r.ReportAt(name.Pos(), "Test declares non-model or indirect detector field %s", name.Name)
+										r.ReportAt(name.Pos(), "Test."+name.Name, "Test declares non-model or indirect detector field %s", name.Name)
 									}
 								}
 							}
@@ -319,13 +323,13 @@ var Family = invariants.Family{
 								if len(field.Names) == 0 {
 									name := invariants.TypeName(field.Type)
 									if name != "" && !allowedPathFields[name] && !r.Exempt("Path."+name) {
-										r.ReportAt(field.Pos(), "Path embeds non-model field %s", name)
+										r.ReportAt(field.Pos(), "Path."+name, "Path embeds non-model field %s", name)
 									}
 									continue
 								}
 								for _, name := range field.Names {
 									if !allowedPathFields[name.Name] && !r.Exempt("Path."+name.Name) {
-										r.ReportAt(name.Pos(), "Path declares non-model or superseded detector field %s", name.Name)
+										r.ReportAt(name.Pos(), "Path."+name.Name, "Path declares non-model or superseded detector field %s", name.Name)
 									}
 								}
 							}
@@ -333,7 +337,7 @@ var Family = invariants.Family{
 							for _, field := range st.Fields.List {
 								for _, name := range field.Names {
 									if forbiddenEventFields[name.Name] && !r.Exempt("event."+name.Name) {
-										r.ReportAt(name.Pos(), "event declares superseded detector flag %s", name.Name)
+										r.ReportAt(name.Pos(), "event."+name.Name, "event declares superseded detector flag %s", name.Name)
 									}
 								}
 							}
@@ -344,7 +348,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "reports-do-not-branch-on-rule-id",
+			Name:  "reports-do-not-branch-on-rule-id",
+			Claim: "Report formatting cannot branch on rule IDs, so new detectors use the same renderer.",
 			Anchors: []invariants.Anchor{
 				invariants.GoPath("main.go"),
 				invariants.GoPath("output_views.go"),
@@ -357,16 +362,16 @@ var Family = invariants.Family{
 						case *ast.BinaryExpr:
 							if strings.HasSuffix(f.Source(r.Go(), node.X), ".Rule.ID") ||
 								strings.HasSuffix(f.Source(r.Go(), node.Y), ".Rule.ID") {
-								if _, ok := invariants.StringLit(node.X); ok {
-									r.ReportAt(node.Pos(), "report branches on literal Rule.ID")
+								if _, ok := invariants.LiteralString(node.X); ok {
+									r.ReportAt(node.Pos(), f.Site(node.Pos()), "report branches on literal Rule.ID")
 								}
-								if _, ok := invariants.StringLit(node.Y); ok {
-									r.ReportAt(node.Pos(), "report branches on literal Rule.ID")
+								if _, ok := invariants.LiteralString(node.Y); ok {
+									r.ReportAt(node.Pos(), f.Site(node.Pos()), "report branches on literal Rule.ID")
 								}
 							}
 						case *ast.SwitchStmt:
 							if node.Tag != nil && strings.HasSuffix(f.Source(r.Go(), node.Tag), ".Rule.ID") {
-								r.ReportAt(node.Pos(), "report switches on Rule.ID")
+								r.ReportAt(node.Pos(), f.Site(node.Pos()), "report switches on Rule.ID")
 							}
 						}
 						return true
@@ -375,7 +380,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "single-owner-parser-and-yaml-imports",
+			Name:  "single-owner-parser-and-yaml-imports",
+			Claim: "Only the shared document loader decodes YAML and the graph adapters and parser helpers import Tree-sitter, so decoding stays with its owner.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -393,10 +399,10 @@ var Family = invariants.Family{
 					for _, imp := range f.Syntax().Imports {
 						path := strings.Trim(imp.Path.Value, `"`)
 						if isYAMLModule(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
-							r.ReportAt(imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+path, "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
 						}
 						if isTreeSitterModule(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
-							r.ReportAt(imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+path, "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
 						}
 					}
 				}
@@ -404,7 +410,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "single-owner-registry-construction",
+			Name:  "single-owner-registry-construction",
+			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
@@ -430,19 +437,19 @@ var Family = invariants.Family{
 							switch node := n.(type) {
 							case *ast.CompositeLit:
 								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
-									if res := r.ResolveIdent(f, id); res.Kind == invariants.NotAReference && res.NotRef == invariants.NotRefBuiltin {
+									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" {
 										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-											r.ReportAt(node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
+											r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
 										}
 									}
 								}
 							case *ast.ValueSpec:
 								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
 								}
 							}
 							return true
