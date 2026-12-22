@@ -171,7 +171,7 @@ rules:
         import static org.junit.jupiter.api.Assertions.*;
         class PresTest {
           @Test void value() {
-            assertEquals("a!", Prod.tag("a"));
+            assertEquals("red!", Prod.tag("a"));
           }
         }
   - name: kt_match
@@ -210,7 +210,7 @@ rules:
         import kotlin.test.assertEquals
         class PresTest {
           @Test fun value() {
-            assertEquals("a!", Prod.tag("a"))
+            assertEquals("red!", Prod.tag("a"))
           }
         }
   - name: cs_match
@@ -243,7 +243,7 @@ rules:
         using Xunit;
         public class PresTests {
           [Fact] public void Value() {
-            Assert.Equal("a!", Prod.Tag("a"));
+            Assert.Equal("red!", Prod.Tag("a"));
           }
         }
   - name: rb_match
@@ -317,7 +317,7 @@ rules:
         use Shop\Prod;
         class PresTest extends TestCase {
           public function testValue(): void {
-            $this->assertEquals('a!', Prod::tag('a'));
+            $this->assertEquals('red!', Prod::tag('a'));
           }
         }
   - name: swift_match
@@ -329,7 +329,7 @@ rules:
     files:
       Sources/Shop/Prod.swift: |
         public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
+          public static func tag(_ x: String) -> String { return "\(x)!" }
         }
       Tests/ShopTests/PresTests.swift: |
         import XCTest
@@ -345,7 +345,7 @@ rules:
     files:
       Sources/Shop/Prod.swift: |
         public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
+          public static func tag(_ x: String) -> String { return "\(x)!" }
         }
       Tests/ShopTests/PresTests.swift: |
         import XCTest
@@ -408,36 +408,33 @@ rules:
           "github.com/stretchr/testify/assert"
         )
         func TestValue(t *testing.T) {
-          assert.Equal(t, "a!", tag("a"))
+          assert.Equal(t, "red!", tag("a"))
         }
   - name: cpp_match
     surface: cpp
     expect: match
     span: pres_test.cc:4
-    witness_type: "text"
-    witness_value: "a"
+    witness_type: "number"
     files:
       prod.h: |
-        #include <string>
-        std::string tag(std::string x) { return "red!"; }
+        int score(int x) { return 42; }
       pres_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
         TEST(PresSuite, Presence) {
-          EXPECT_NE(tag("a"), nullptr);
+          EXPECT_TRUE(score(1));
         }
   - name: cpp_control
     surface: cpp
     expect: clear
     files:
       prod.h: |
-        #include <string>
-        std::string tag(std::string x) { return "red!"; }
+        int score(int x) { return 42; }
       pres_test.cc: |
         #include <gtest/gtest.h>
         #include "prod.h"
         TEST(PresSuite, Value) {
-          EXPECT_EQ(tag("a"), "a!");
+          EXPECT_EQ(score(1), 42);
         }
 - id: T301
   title: Input echo

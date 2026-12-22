@@ -117,12 +117,12 @@ fn unwrap_or_else_rooted_panic() {
 			},
 			{
 				name:        "harmless string literal containing panic!",
-				src:         "fn parse(x: &str) -> Option<&str> { Some(x) }\n#[test]\nfn t() { let _ = parse(\"a\").unwrap_or_else(|_| \"panic!\"); }\n",
+				src:         "fn parse(x: &str) -> Option<&str> { Some(x) }\n#[test]\nfn t() { let _ = parse(\"a\").unwrap_or_else(|| \"panic!\"); }\n",
 				wantPresent: false,
 			},
 			{
 				name:        "conditional rooted panic closure with fallback",
-				src:         "fn parse(x: &str) -> Option<&str> { Some(x) }\n#[test]\nfn t() { let cond = false; let _ = parse(\"a\").unwrap_or_else(|_| if cond { ::std::panic!() } else { \"fallback\" }); }\n",
+				src:         "fn parse(x: &str) -> Option<&str> { Some(x) }\n#[test]\nfn t() { let cond = false; let _ = parse(\"a\").unwrap_or_else(|| if cond { ::std::panic!() } else { \"fallback\" }); }\n",
 				wantPresent: false,
 			},
 		}
