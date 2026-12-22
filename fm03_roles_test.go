@@ -1537,7 +1537,7 @@ def test_case():
 	}
 
 	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
-		idx := &graph.Index{}
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
 		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
 			t.Fatalf("Add helpers.py: %v", err)
 		}
@@ -1554,7 +1554,7 @@ def test_two(a, b):
 `)); err != nil {
 			t.Fatalf("Add test_nested.py: %v", err)
 		}
-		tests := idx.Tests()
+		tests := idx.Lowerer(nil)("test_nested.py")
 		findOp := func(testName, opName string) *graph.Operation {
 			for _, test := range tests {
 				if test.Name != testName {
@@ -1575,6 +1575,9 @@ def test_two(a, b):
 		opTwo := findOp("test_two", "nested_twice")
 		if opTwo == nil || len(opTwo.FailureExits) != 2 {
 			t.Fatalf("nested_twice must record exactly 2 failure exits, got %+v", opTwo)
+		}
+		if opTwo.FailureExits[0] == opTwo.FailureExits[1] {
+			t.Fatalf("nested_twice failure exits must be distinct spans, got %+v", opTwo.FailureExits)
 		}
 	})
 
