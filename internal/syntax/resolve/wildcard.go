@@ -20,7 +20,7 @@ const mayComeLater = "a later wildcard import may supply it too"
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
 func (q *query) wildcards(c *climb) (Identity, bool) {
-	id, open, ok := q.supplied(c.file, c.wilds, c.name, c.role)
+	id, open, ok := q.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
@@ -43,7 +43,7 @@ func (s supply) assumption(name string) Assumption {
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
 // the language. open lists those whose names are not known.
-func (q *query) supplied(f *file, wilds []*decl, name string, r role) (id Identity, open []supply, ok bool) {
+func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
 	var ids []Identity
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
@@ -58,14 +58,21 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role) (id Identi
 		if last && len(open) > 0 {
 			return unknown(mayComeLater), nil, true
 		}
-		if last {
-			return s.id, nil, true
+		ids = append(ids, s.id)
+		if last && !w.conditional(at) {
+			return agree(ids, "several imports supply it"), nil, true
 		}
 		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
-		ids = append(ids, s.id)
 	}
-	if len(ids) == 0 {
+	switch {
+	case len(ids) == 0:
 		return Identity{}, open, false
+	case last && len(open) > 0:
+		return unknown(mayComeLater), nil, true
+	case last: // only imports that may not run supply it
+		if other, ok := q.implicit(f, name); ok {
+			ids = append(ids, other)
+		}
 	}
 	id = agree(ids, "several imports supply it")
 	if f.conflict(r, macro) == language.Overloads {
@@ -109,6 +116,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 		hidden := f.rules.ImportExports.Hidden
 		if names != nil && !slices.Contains(names, name) || names == nil && hidden != "" && strings.HasPrefix(name, hidden) {
 			return s, true
+		}
+		if names == nil && len(other.final(other.root, name, r).ds) == 0 && q.submodule(other, name).Reason != absent {
+			return s, false // a package has a module inside it as a name once something imports that
 		}
 	}
 	s.id = q.memberOf(of, name, r, w.node)

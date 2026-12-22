@@ -113,6 +113,16 @@ func located(id Identity) string {
 	return "unknown"
 }
 
+// replacing lists the places of the writes that an identity reports.
+func replacing(id Identity) string {
+	var out []string
+	for _, n := range id.Writes {
+		tree := n.Tree()
+		out = append(out, fmt.Sprintf("%s:%d", tree.Path(), 1+strings.Count(tree.Source(syntax.Span{Start: 0, End: n.Span().Start}), "\n")))
+	}
+	return strings.Join(out, ", ")
+}
+
 // judged compares the answers with the truth: right, unknown or wrong.
 func (s *sample) judged(id Identity, fns []syntax.Node, complete bool) string {
 	got := located(id)
@@ -124,7 +134,7 @@ func (s *sample) judged(id Identity, fns []syntax.Node, complete bool) string {
 		return "unknown"
 	case id.Outcome == Unknown:
 		return "right"
-	case got != s.is, s.written != "": // no answer says yet that the member is written
+	case got != s.is, s.written != replacing(id):
 		return "wrong"
 	}
 	return "right"

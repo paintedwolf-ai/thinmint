@@ -165,9 +165,9 @@ func (q *query) inClass(c *climb, s syntax.Node, part syntax.Part) (Identity, bo
 
 // inherits looks among the members of a class that its body can name.
 func (q *query) inherits(c *climb, s syntax.Node) (Identity, bool) {
-	ds, open := q.search(q.lineage(s), c.name, c.role)
+	ds, open := q.search(q.lineage(s), c.name, c.role, c.file)
 	if len(ds) > 0 {
-		return q.among(q.lineage(s), c.name, c.role, c.at), true
+		return q.among(q.lineage(s), c.name, c.role, c.at, false), true
 	}
 	for i, b := range open {
 		if id, ok := q.listed(c.file, b.Identity, c.name); ok && i == 0 {
