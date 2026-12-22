@@ -430,4 +430,26 @@ test('each proxy', function (): void {
 	if slices.ContainsFunc(eachProxy[0].Checks, func(c *Check) bool { return c.Kind == "equal" }) {
 		t.Errorf("Pest ->each()->toEqual must not bind equal directly to the outer subject")
 	}
+
+	// 9. Pest toMatchSnapshot stays an unmodeled condition (not unary equal and not
+	// Jest/Vitest snapshot variant) until .pest/snapshots/ layout is modeled.
+	snap := buildPHPTest(t, map[string]string{
+		"tests/SnapPest.php": `<?php
+test('snap', function (): void {
+    expect(f(1))->toMatchSnapshot();
+});
+test('exact', function (): void {
+    expect(f(1))->toEqual(3);
+});
+`,
+	})
+	if len(snap) != 2 {
+		t.Fatalf("got %d Pest snapshot tests, want 2", len(snap))
+	}
+	if len(snap[0].Checks) != 1 || snap[0].Checks[0].Kind != "condition" || snap[0].Checks[0].Variant == "snapshot" {
+		t.Fatalf("Pest toMatchSnapshot check = %+v, want condition without snapshot variant", snap[0].Checks)
+	}
+	if len(snap[1].Checks) != 1 || snap[1].Checks[0].Kind != "equal" || snap[1].Checks[0].Variant == "snapshot" {
+		t.Errorf("Pest toEqual check = %+v, want equal without snapshot variant", snap[1].Checks)
+	}
 }
