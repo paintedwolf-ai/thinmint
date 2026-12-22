@@ -23,7 +23,13 @@ func pythonAdapter() *adapter {
 		function: func(s source, n *node) (string, *node, bool) {
 			if n.Kind() == "function_definition" {
 				name := s.text(field(n, "name"))
-				return name, field(n, "body"), strings.HasPrefix(name, "test")
+				if !strings.HasPrefix(name, "test") {
+					return name, field(n, "body"), false
+				}
+				if cls := pythonEnclosingClass(n); cls != nil && !pythonIsCollectableTestClass(s, cls) {
+					return name, field(n, "body"), false
+				}
+				return name, field(n, "body"), true
 			}
 			return "", nil, false
 		},
@@ -138,23 +144,52 @@ func pythonAdapter() *adapter {
 				return int(n.StartByte())
 			},
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-				if kind(n.Parent()) != "decorated_definition" {
-					return
-				}
-				for _, dec := range children(n.Parent()) {
-					if kind(dec) != "decorator" {
-						continue
+				applyMark := func(expr *node) {
+					if expr == nil {
+						return
 					}
-					item := dec.NamedChild(0)
+					item := expr
 					if kind(item) == "call" {
 						item = field(item, "function")
 					}
-					entry, _ := b.pythonDecoratorEntry(b.text(item))
-					if entry.Registration == "skip" {
-						u.skipped = true
+					itemText := b.text(item)
+					entry, ok := b.pythonDecoratorEntry(itemText)
+					if !ok {
+						return
 					}
-					if entry.Effect == fw.LenientMark && !pythonHasStrictTrue(b.source, dec.NamedChild(0)) {
+					if entry.Registration == "skip" {
+						if pythonUnconditionalSkipMark(b.source, itemText, expr) {
+							u.skipped = true
+						}
+					}
+					if entry.Effect == fw.LenientMark && !pythonHasStrictTrue(b.source, expr) {
 						u.lenientMark = true
+					}
+				}
+				applyDecorators := func(target *node) {
+					if target == nil || kind(target.Parent()) != "decorated_definition" {
+						return
+					}
+					for _, dec := range children(target.Parent()) {
+						if kind(dec) == "decorator" {
+							applyMark(dec.NamedChild(0))
+						}
+					}
+				}
+				applyDecorators(n)
+				for cls := pythonEnclosingClass(n); cls != nil; cls = pythonEnclosingClass(cls) {
+					applyDecorators(cls)
+					if b.pyClasses != nil {
+						if info := b.pyClasses.byID[cls.Id()]; info != nil {
+							for _, m := range info.marks {
+								applyMark(m)
+							}
+						}
+					}
+				}
+				if b.pyClasses != nil {
+					for _, m := range b.pyClasses.moduleMarks {
+						applyMark(m)
 					}
 				}
 			},
@@ -570,4 +605,56 @@ func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
 	t.approxKind = ApproxPytest
 	t.args = []term{s.term(slots[0], d+1), relTerm, absTerm}
 	return true
+}
+
+func pythonIsCollectableTestClass(s source, cls *node) bool {
+	if cls == nil {
+		return false
+	}
+	if strings.HasPrefix(s.text(field(cls, "name")), "Test") {
+		return true
+	}
+	bases := children(field(cls, "superclasses"))
+	for _, base := range bases {
+		if kind(base) == "identifier" && s.text(base) == "object" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func pythonUnconditionalSkipMark(s source, itemText string, expr *node) bool {
+	last := itemText
+	if idx := strings.LastIndex(itemText, "."); idx >= 0 {
+		last = itemText[idx+1:]
+	}
+	isSkipIf := last == "skipif" || last == "skipIf"
+	isSkipUnless := last == "skipUnless"
+	if !isSkipIf && !isSkipUnless {
+		return true
+	}
+	if kind(expr) != "call" {
+		return false
+	}
+	args := children(field(expr, "arguments"))
+	var cond *node
+	for _, a := range args {
+		if kind(a) == "keyword_argument" {
+			if s.text(field(a, "name")) == "condition" {
+				cond = field(a, "value")
+				break
+			}
+			continue
+		}
+		cond = a
+		break
+	}
+	if cond == nil {
+		return false
+	}
+	if isSkipIf {
+		return kind(cond) == "true"
+	}
+	return kind(cond) == "false"
 }

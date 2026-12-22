@@ -1,0 +1,562 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
+
+func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
+	t.Helper()
+	dir := t.TempDir()
+	writeFiles(t, dir, files)
+	rep, err := engine.Scan(dir, engine.Options{Diagnostics: true})
+	if err != nil {
+		t.Fatalf("engine.Scan failed: %v", err)
+	}
+	return rep
+}
+
+func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
+	for _, g := range rep.Groups {
+		if g.RuleID != ruleID {
+			continue
+		}
+		for _, f := range g.Findings {
+			if testSubstr == "" || strings.Contains(f.Test, testSubstr) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func diagForTest(rep engine.Report, testSubstr string) (engine.TestDiagnostic, bool) {
+	if rep.Diagnostics == nil {
+		return engine.TestDiagnostic{}, false
+	}
+	for _, d := range rep.Diagnostics.Tests {
+		if strings.Contains(d.Test, testSubstr) {
+			return d, true
+		}
+	}
+	return engine.TestDiagnostic{}, false
+}
+
+func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
+	t.Helper()
+	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	if err := idx.Add(path, []byte(src)); err != nil {
+		t.Fatalf("idx.Add(%s): %v", path, err)
+	}
+	return idx.Lowerer(map[string]bool{path: true})(path)
+}
+
+func TestJSResourceBounds(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "nested_calls_1000_in_test",
+			src:  "test(\"t\", () => { " + strings.Repeat("f(", 1000) + "1" + strings.Repeat(")", 1000) + "; });\n",
+		},
+		{
+			name: "nested_calls_1000_top_level",
+			src:  strings.Repeat("f(", 1000) + "1" + strings.Repeat(")", 1000) + ";\n",
+		},
+		{
+			name: "chained_calls_5000_top_level",
+			src:  "a()" + strings.Repeat(".b()", 5000) + ";\n",
+		},
+		{
+			name: "chained_calls_5000_in_test",
+			src:  "test(\"t\", () => { a()" + strings.Repeat(".b()", 5000) + "; });\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			done := make(chan time.Duration, 1)
+			go func() {
+				t0 := time.Now()
+				_ = lowerGraphTests(t, "bounds.test.js", tc.src)
+				done <- time.Since(t0)
+			}()
+			select {
+			case d := <-done:
+				if d > 5*time.Second {
+					t.Errorf("%s took too long: %v", tc.name, d)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s timed out after 5s", tc.name)
+			}
+		})
+	}
+
+	// Ordinary bindings and shadowing remain accurate after iterative indexing.
+	t.Run("ordinary_binding_and_shadowing", func(t *testing.T) {
+		src := `test("real_const", () => {
+  expect(1).toBe(1);
+});
+test("shadowed_expect", () => {
+  const expect = (v) => ({ toBe: () => {} });
+  expect(1).toBe(1);
+});
+`
+		rep := scanBundledAdapters(t, map[string]string{"bind.test.js": src})
+		if !hasRuleForTest(rep, "T405", "real_const") {
+			t.Errorf("expected T405 on real_const, groups=%+v", rep.Groups)
+		}
+		if hasRuleForTest(rep, "T405", "shadowed_expect") {
+			t.Errorf("shadowed expect must not trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestSuiteLevelSkipInheritance(t *testing.T) {
+	t.Run("js_describe_skip_xdescribe_and_controls", func(t *testing.T) {
+		src := `describe.skip("skipped suite", () => {
+  it("in_describe_skip", () => {
+    expect(1).toBe(1);
+  });
+});
+
+xdescribe("xdescribe suite", () => {
+  it("in_xdescribe", () => {
+    expect(1).toBe(1);
+  });
+});
+
+describe("outer", () => {
+  describe.skip("inner skipped", () => {
+    it("nested_skipped", () => {
+      expect(1).toBe(1);
+    });
+  });
+  it("active_sibling", () => {
+    expect(1).toBe(1);
+  });
+});
+
+{
+  const xdescribe = (name, fn) => fn();
+  xdescribe("shadowed", () => {
+    it("in_shadowed_xdescribe", () => {
+      expect(1).toBe(1);
+    });
+  });
+}
+`
+		rep := scanBundledAdapters(t, map[string]string{"suite_skip.test.js": src})
+		for _, skipped := range []string{"in_describe_skip", "in_xdescribe", "nested_skipped"} {
+			if hasRuleForTest(rep, "T405", skipped) {
+				t.Errorf("skipped test %s must not trigger T405, groups=%+v", skipped, rep.Groups)
+			}
+			if _, ok := diagForTest(rep, skipped); !ok {
+				t.Errorf("skipped test %s must still be discovered (not unrecognized)", skipped)
+			}
+		}
+		for _, active := range []string{"active_sibling", "in_shadowed_xdescribe"} {
+			if !hasRuleForTest(rep, "T405", active) {
+				t.Errorf("active test %s must trigger T405, groups=%+v", active, rep.Groups)
+			}
+		}
+	})
+
+	t.Run("python_class_skip_pytestmark_and_conditional_controls", func(t *testing.T) {
+		src := `import pytest
+
+@pytest.mark.skip(reason="wip")
+class TestSkippedClass:
+    def test_in_skipped_class(self):
+        assert True
+
+class TestClassMark:
+    pytestmark = pytest.mark.skip(reason="class mark")
+    def test_in_class_mark(self):
+        assert True
+
+@pytest.mark.skipif(True, reason="always")
+class TestUnconditionalSkipIf:
+    def test_in_skipif_true(self):
+        assert True
+
+@pytest.mark.skipif(False, reason="never")
+class TestConditionalSkipIfFalse:
+    def test_in_skipif_false(self):
+        assert True
+
+class TestActiveClass:
+    def test_active_sibling(self):
+        assert True
+`
+		rep := scanBundledAdapters(t, map[string]string{"test_suite_skip.py": src})
+		for _, skipped := range []string{"test_in_skipped_class", "test_in_class_mark", "test_in_skipif_true"} {
+			if hasRuleForTest(rep, "T405", skipped) {
+				t.Errorf("skipped test %s must not trigger T405, groups=%+v", skipped, rep.Groups)
+			}
+		}
+		for _, active := range []string{"test_in_skipif_false", "test_active_sibling"} {
+			if !hasRuleForTest(rep, "T405", active) {
+				t.Errorf("active test %s must trigger T405, groups=%+v", active, rep.Groups)
+			}
+		}
+	})
+
+	t.Run("python_module_pytestmark", func(t *testing.T) {
+		src := `import pytest
+
+pytestmark = [pytest.mark.skip(reason="whole module")]
+
+def test_module_skipped():
+    assert True
+`
+		rep := scanBundledAdapters(t, map[string]string{"test_mod_skip.py": src})
+		if hasRuleForTest(rep, "T405", "test_module_skipped") {
+			t.Errorf("module pytestmark skip must suppress T405, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("kotest_bang_prefix_and_active_sibling", func(t *testing.T) {
+		src := `import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+
+class BangSpec : FunSpec({
+    context("!disabled suite") {
+        test("child_in_bang_suite") {
+            1 shouldBe 1
+        }
+    }
+    test("!disabled_direct") {
+        1 shouldBe 1
+    }
+    test("active_sibling") {
+        1 shouldBe 1
+    }
+})
+`
+		rep := scanBundledAdapters(t, map[string]string{"BangSpec.kt": src})
+		for _, skipped := range []string{"child_in_bang_suite", "!disabled_direct"} {
+			if hasRuleForTest(rep, "T405", skipped) {
+				t.Errorf("Kotest !-prefixed test %s must not trigger T405, groups=%+v", skipped, rep.Groups)
+			}
+		}
+		if !hasRuleForTest(rep, "T405", "active_sibling") {
+			t.Errorf("Kotest active_sibling must trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestFluentChainSingleSubject(t *testing.T) {
+	t.Run("assertj_fluent_chain_defeats_T310_and_T670", func(t *testing.T) {
+		files := map[string]string{
+			"src/main/java/Formatter.java": `public class Formatter {
+  public static String format(String s) { return s + "!"; }
+}
+`,
+			"src/test/java/FormatterTest.java": `import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class FormatterTest {
+  @Test
+  void chainedClears() {
+    assertThat(Formatter.format("red")).contains("red").isEqualTo("red!");
+  }
+
+  @Test
+  void echoOnlyMatchesT310() {
+    assertThat(Formatter.format("red")).contains("red");
+  }
+}
+`,
+		}
+		rep := scanBundledAdapters(t, files)
+		if hasRuleForTest(rep, "T310", "chainedClears") || hasRuleForTest(rep, "T670", "chainedClears") {
+			t.Errorf("AssertJ fluent chain with .isEqualTo must clear T310 and T670, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T310", "echoOnlyMatchesT310") {
+			t.Errorf("AssertJ .contains alone must still trigger T310, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("fluentassertions_chain_defeats_T310_and_T670", func(t *testing.T) {
+		files := map[string]string{
+			"Formatter.cs": `public static class Formatter {
+  public static string Format(string s) => s + "!";
+}
+`,
+			"FormatterTests.cs": `using FluentAssertions;
+using Xunit;
+
+public class FormatterTests {
+  [Fact]
+  public void ChainedClears() {
+    Formatter.Format("red").Should().Contain("red").And.Be("red!");
+  }
+
+  [Fact]
+  public void EchoOnlyMatchesT310() {
+    Formatter.Format("red").Should().Contain("red");
+  }
+}
+`,
+		}
+		rep := scanBundledAdapters(t, files)
+		if hasRuleForTest(rep, "T310", "ChainedClears") || hasRuleForTest(rep, "T670", "ChainedClears") {
+			t.Errorf("FluentAssertions chain with .And.Be must clear T310 and T670, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T310", "EchoOnlyMatchesT310") {
+			t.Errorf("FluentAssertions .Contain alone must still trigger T310, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("pest_fluent_chain_defeats_T310_and_T670", func(t *testing.T) {
+		files := map[string]string{
+			"src/Formatter.php": `<?php
+function format_tag(string $s): string { return $s . '!'; }
+`,
+			"tests/FormatterTest.php": `<?php
+test('chained_clears', function () {
+    expect(format_tag('red'))->toContain('red')->toBe('red!');
+});
+
+test('echo_only_matches', function () {
+    expect(format_tag('red'))->toContain('red');
+});
+`,
+		}
+		rep := scanBundledAdapters(t, files)
+		if hasRuleForTest(rep, "T310", "chained_clears") || hasRuleForTest(rep, "T670", "chained_clears") {
+			t.Errorf("Pest fluent chain with ->toBe must clear T310 and T670, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T310", "echo_only_matches") {
+			t.Errorf("Pest ->toContain alone must still trigger T310, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("rspec_and_chain_defeats_T310_and_T670", func(t *testing.T) {
+		files := map[string]string{
+			"lib/formatter.rb": `def format_tag(s)
+  s + "!"
+end
+`,
+			"spec/formatter_spec.rb": `require_relative '../lib/formatter'
+
+RSpec.describe 'formatter' do
+  it 'chained_clears' do
+    expect(format_tag('red')).to include('red').and eq('red!')
+  end
+
+  it 'echo_only_matches' do
+    expect(format_tag('red')).to include('red')
+  end
+end
+`,
+		}
+		rep := scanBundledAdapters(t, files)
+		if hasRuleForTest(rep, "T310", "chained_clears") || hasRuleForTest(rep, "T670", "chained_clears") {
+			t.Errorf("RSpec .and eq(...) must clear T310 and T670, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T310", "echo_only_matches") {
+			t.Errorf("RSpec include alone must still trigger T310, groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestVariadicAndMatcherArguments(t *testing.T) {
+	t.Run("assertj_variadic_containsExactly_not_truncated", func(t *testing.T) {
+		src := `import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class VarTest {
+  @Test
+  void variadic() {
+    assertThat(items()).containsExactly("a", "b");
+  }
+}
+`
+		tests := lowerGraphTests(t, "src/test/java/VarTest.java", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 {
+			t.Fatalf("expected 1 test with 1 check, got tests=%d", len(tests))
+		}
+		c := tests[0].Checks[0]
+		if c.Kind == "equal" {
+			t.Errorf("variadic containsExactly(\"a\", \"b\") must not be truncated to exact equal(items, \"a\")")
+		}
+		if len(c.Operands) < 3 {
+			t.Errorf("variadic containsExactly(\"a\", \"b\") must carry all operands, got %d", len(c.Operands))
+		}
+	})
+
+	t.Run("rspec_be_within_of_uses_expected_and_tolerance", func(t *testing.T) {
+		src := `RSpec.describe 'math' do
+  it 'within_delta' do
+    expect(compute()).to be_within(0.1).of(3.0)
+  end
+end
+`
+		tests := lowerGraphTests(t, "spec/math_spec.rb", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 {
+			t.Fatalf("expected 1 test with 1 check, got tests=%d", len(tests))
+		}
+		c := tests[0].Checks[0]
+		if c.Kind != "allclose" {
+			t.Fatalf("be_within(0.1).of(3.0): got kind %q, want allclose", c.Kind)
+		}
+		if len(c.Operands) != 3 || c.Operands[1].Raw != "3.0" || c.Operands[2].Raw != "0.1" {
+			t.Errorf("be_within(0.1).of(3.0): expected operands [actual, 3.0, 0.1], got %+v", c.Operands)
+		}
+	})
+
+	t.Run("minitest_assert_in_delta_is_allclose", func(t *testing.T) {
+		src := `require 'minitest/autorun'
+class DeltaTest < Minitest::Test
+  def test_delta
+    assert_in_delta 3.0, compute(), 0.1
+  end
+end
+`
+		tests := lowerGraphTests(t, "test/delta_test.rb", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 1 {
+			t.Fatalf("expected 1 test with 1 check, got tests=%d", len(tests))
+		}
+		if tests[0].Checks[0].Kind != "allclose" {
+			t.Errorf("assert_in_delta must lower to allclose, got %q", tests[0].Checks[0].Kind)
+		}
+	})
+
+	t.Run("nunit_has_none_not_inverted", func(t *testing.T) {
+		src := `using NUnit.Framework;
+public class NoneTests {
+  [Test]
+  public void HasNoneChecks() {
+    Assert.That(items(), Has.None.EqualTo("bad"));
+    Assert.That(items(), Has.None.Null);
+  }
+}
+`
+		tests := lowerGraphTests(t, "NoneTests.cs", src)
+		if len(tests) != 1 || len(tests[0].Checks) != 2 {
+			t.Fatalf("expected 1 test with 2 checks, got tests=%d", len(tests))
+		}
+		for i, c := range tests[0].Checks {
+			if c.Kind != "excludes" {
+				t.Errorf("Has.None check %d: got kind %q, want excludes (not inverted equal)", i, c.Kind)
+			}
+		}
+	})
+
+	t.Run("junit4_message_first_delta_and_ambiguous_overload", func(t *testing.T) {
+		src := `import org.junit.Test;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
+
+public class J4Test {
+  @Test
+  public void nonLiteralMsgAssertTrue() {
+    String msg = "boom";
+    assertTrue(msg, true);
+  }
+
+  @Test
+  public void concatMsgAssertEquals() {
+    assertEquals("case " + 1, 1, 1);
+  }
+
+  @Test
+  public void deltaOverload() {
+    assertEquals(1.0, compute(), 0.01);
+  }
+
+  @Test
+  public void ambiguousThreeArg() {
+    assertEquals(msgVar, expectedVal, actualVal);
+  }
+}
+`
+		rep := scanBundledAdapters(t, map[string]string{"src/test/java/J4Test.java": src})
+		if !hasRuleForTest(rep, "T405", "nonLiteralMsgAssertTrue") {
+			t.Errorf("JUnit4 assertTrue(msg, true) with variable message must trigger T405, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T405", "concatMsgAssertEquals") {
+			t.Errorf("JUnit4 assertEquals(\"case \" + 1, 1, 1) must trigger T405, groups=%+v", rep.Groups)
+		}
+		if d, ok := diagForTest(rep, "ambiguousThreeArg"); !ok || !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "ambiguous overload" }) {
+			t.Errorf("JUnit4 ambiguous 3-arg assertEquals must record ambiguous overload unknown, got ok=%v diag=%+v", ok, d)
+		}
+		tests := lowerGraphTests(t, "src/test/java/J4Test.java", src)
+		for _, gt := range tests {
+			if strings.Contains(gt.Name, "deltaOverload") {
+				if len(gt.Checks) != 1 || gt.Checks[0].Kind != "allclose" {
+					t.Errorf("JUnit4 assertEquals(1.0, compute(), 0.01) must lower to allclose, got %+v", gt.Checks)
+				}
+			}
+		}
+	})
+}
+
+func TestIdentityBySpelling(t *testing.T) {
+	t.Run("rust_module_local_macro_rules_assert_eq_shadows_std", func(t *testing.T) {
+		src := `mod tests {
+    macro_rules! assert_eq {
+        ($a:expr, $b:expr) => { custom_check($a, $b) };
+    }
+
+    #[test]
+    fn shadowed_local_macro() {
+        assert_eq!(1, 1);
+    }
+}
+
+mod real_tests {
+    #[test]
+    fn real_std_macro() {
+        assert_eq!(1, 1);
+    }
+}
+`
+		rep := scanBundledAdapters(t, map[string]string{"src/lib.rs": src})
+		if hasRuleForTest(rep, "T405", "shadowed_local_macro") {
+			t.Errorf("module-local macro_rules! assert_eq must not trigger T405, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T405", "real_std_macro") {
+			t.Errorf("real std assert_eq!(1, 1) must trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("python_nontest_class_and_local_assertEqual", func(t *testing.T) {
+		src := `import unittest
+
+class Helper:
+    def assertEqual(self, a, b):
+        return a == b
+    def test_not_collected(self):
+        self.assertEqual(1, 1)
+
+class TestCustom:
+    def assertEqual(self, a, b):
+        return a == b
+    def test_shadowed_assert_equal(self):
+        self.assertEqual(1, 1)
+
+class RealTests(unittest.TestCase):
+    def test_real_unittest_const(self):
+        self.assertEqual(1, 1)
+`
+		rep := scanBundledAdapters(t, map[string]string{"test_spelling.py": src})
+		if hasRuleForTest(rep, "T405", "test_not_collected") {
+			t.Errorf("non-test class Helper.test_not_collected must not trigger T405, groups=%+v", rep.Groups)
+		}
+		if hasRuleForTest(rep, "T405", "test_shadowed_assert_equal") {
+			t.Errorf("TestCustom with its own assertEqual must not trigger T405, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T405", "test_real_unittest_const") {
+			t.Errorf("RealTests(unittest.TestCase) self.assertEqual(1, 1) must trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+}

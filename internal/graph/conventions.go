@@ -2,19 +2,45 @@ package graph
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
+func (b *builder) bindChainSubject(actual *node, add func(event)) term {
+	b.count++
+	tmp := "__tm_chain_" + strconv.Itoa(b.count)
+	at := b.span(actual)
+	add(event{op: "bind", declare: true, at: at, names: []string{tmp}, args: []term{b.term(actual, 0)}})
+	return term{kind: "id", raw: tmp, at: at}
+}
+
 // apply lowers a bound check over call arguments. Operands are ordered
 // actual, then expected, whatever positions the framework uses.
 func (s source) apply(e fw.Entry, args []*node) (out event) {
+	return s.applyWithActual(e, nil, args)
+}
+
+func (s source) applyWithActual(e fw.Entry, actualTerm *term, args []*node) (out event) {
 	defer func() {
 		if out.op == "check" && e.FailureMode == fw.FailureThrow {
 			out.throws = true
 		}
 	}()
+	termOf := func(n *node) term {
+		if actualTerm != nil && len(args) > 0 && n == args[0] {
+			return *actualTerm
+		}
+		return s.term(n, 0)
+	}
+	termsOf := func(ns []*node) []term {
+		out := make([]term, 0, len(ns))
+		for _, n := range ns {
+			out = append(out, termOf(n))
+		}
+		return out
+	}
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
 		return x
@@ -70,21 +96,32 @@ func (s source) apply(e fw.Entry, args []*node) (out event) {
 	if e.Rest && e.Kind == "subset" && e.Variant == "property" && len(args) < 2 {
 		return x
 	}
+	// Preserve variadic extra operands rather than truncating to the first expected argument.
+	if !e.Rest && len(e.Roles) > 0 && len(args) > len(e.Roles) {
+		switch e.Kind {
+		case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
+			x.name = "condition"
+			x.fatal = e.Fatal
+			x.args = termsOf(args)
+			return x
+		}
+	}
 	x.name = e.Kind
 	x.fatal = e.Fatal
 	switch {
 	case e.Rest:
-		x.args = s.terms(args, 0)
+		x.args = termsOf(args)
 	case actual != nil:
-		x.args = []term{s.term(actual, 0)}
+		x.args = []term{termOf(actual)}
 		if expected != nil {
-			want := s.term(expected, 0)
+			want := termOf(expected)
 			if e.Literal == "unknown" && (len(args) != need || !isLiteralTerm(want)) {
 				want = term{at: s.span(actual)}
 			}
 			x.args = append(x.args, want)
-			if e.Kind == "allclose" && tolerance != nil {
-				x.args = append(x.args, s.term(tolerance, 0))
+			if tolerance != nil && (e.Kind == "allclose" || e.Kind == "equal") {
+				x.name = "allclose"
+				x.args = append(x.args, termOf(tolerance))
 			}
 		} else if e.Literal != "" {
 			switch e.Literal {
@@ -157,6 +194,15 @@ func (b *builder) named(u *unit, name string) (fw.Entry, bool) {
 	if method, ok := strings.CutPrefix(u.testMethod(name), "t."); ok {
 		if e, listed := b.handleMethod(method); listed {
 			return e, true
+		}
+	}
+	if b.lang == "py" && b.pyClasses != nil {
+		if method, ok := strings.CutPrefix(u.testMethod(name), "self."); ok {
+			if info := b.pythonEnclosingClassInfo(u.Start, u.End); info != nil {
+				if info.methods[method] || !b.pythonClassMayInheritTestCase(info) {
+					return fw.Entry{}, false
+				}
+			}
 		}
 	}
 	if e, ok := b.qualified(u.testMethod(name)); ok {

@@ -193,6 +193,15 @@ func (s source) collectRustUses(container *node) rustUseScope {
 	return sc
 }
 
+func (b *builder) rustHasLocalMacroDef(container *node, name string, beforeByte uint) bool {
+	for _, c := range children(container) {
+		if kind(c) == "macro_definition" && c.EndByte() <= beforeByte && b.text(field(c, "name")) == name {
+			return true
+		}
+	}
+	return false
+}
+
 // rustMacroResolve resolves a macro invocation name against lexical Rust use
 // imports and framework tables. When no framework table matches, crateLocal
 // names the candidate crate-local macro_rules! definition, if any.
@@ -205,9 +214,15 @@ func (b *builder) rustMacroResolve(n *node, rawName string) (fw.Entry, string, b
 	for cur := n.Parent(); cur != nil; cur = cur.Parent() {
 		switch kind(cur) {
 		case "block", "source_file":
+			if !absolute && !hasSep && b.rustHasLocalMacroDef(cur, name, n.StartByte()) {
+				return fw.Entry{}, "", false
+			}
 			scopes = append(scopes, b.collectRustUses(cur))
 		case "declaration_list":
 			if kind(cur.Parent()) == "mod_item" {
+				if !absolute && !hasSep && b.rustHasLocalMacroDef(cur, name, n.StartByte()) {
+					return fw.Entry{}, "", false
+				}
 				sc := b.collectRustUses(cur)
 				scopes = append(scopes, sc)
 				if !sc.superGlob {
