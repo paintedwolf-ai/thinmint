@@ -1,0 +1,8 @@
+# What a suite offers beside the checks.
+framework: testify-suite
+surfaces: [go]
+bind:
+- base: github.com/stretchr/testify/suite.Suite
+names:
+  Assert: {effect: step, yields: testify}
+  Require: {effect: step, yields: testify-require}

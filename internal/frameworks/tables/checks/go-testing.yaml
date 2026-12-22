@@ -1,14 +1,27 @@
+# The handle that go test passes to a test, benchmark or fuzz target.
+# https://pkg.go.dev/testing
 framework: testing
 surfaces: [go]
 bind:
 - provided: testing.T
+- provided: testing.B
+- provided: testing.F
+- provided: testing.TB
 names:
-  Error: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
-  Errorf: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  Error: {effect: failure, operands: [{message: {rest: 0}}], failure: record}
+  Errorf: {effect: failure, operands: [{message: {rest: 0}}], failure: record}
   Fail: {effect: failure, failure: record}
+  # These run runtime.Goexit, so deferred calls still run and no recover stops it.
   FailNow: {effect: failure, failure: end_test}
-  Fatal: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
-  Fatalf: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
+  Fatal: {effect: failure, operands: [{message: {rest: 0}}], failure: end_test}
+  Fatalf: {effect: failure, operands: [{message: {rest: 0}}], failure: end_test}
   Skip: {effect: skip, operands: [{message: {rest: 0}}]}
   SkipNow: {effect: skip}
   Skipf: {effect: skip, operands: [{message: {rest: 0}}]}
+  Log: {effect: output, operands: [{message: {rest: 0}}]}
+  Logf: {effect: output, operands: [{message: {rest: 0}}]}
+  Setenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
+  Chdir: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
+  Helper: {effect: none}
+  Name: {effect: none}
+  Parallel: {effect: none}

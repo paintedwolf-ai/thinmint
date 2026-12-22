@@ -1,0 +1,26 @@
+# https://github.com/testing-library/jest-dom. White space in the text of an element is
+# collapsed. A matcher that compares an attribute, class or style has no row.
+framework: jest-dom
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest
+- chain: vitest
+- chain: web-expect
+failure: throw
+names:
+  toBeDisabled: {effect: check, kind: predicate}
+  toBeEnabled: {effect: check, kind: predicate}
+  toBeEmptyDOMElement: {effect: check, kind: predicate}
+  toBeInTheDocument: {effect: check, kind: predicate}
+  toBeInvalid: {effect: check, kind: predicate}
+  toBeRequired: {effect: check, kind: predicate}
+  toBeValid: {effect: check, kind: predicate}
+  toBeVisible: {effect: check, kind: predicate}
+  toHaveFocus: {effect: check, kind: predicate}
+  toBeChecked: {effect: check, kind: predicate}
+  toBePartiallyChecked: {effect: check, kind: predicate}
+  toBePressed: {effect: check, kind: predicate}
+  toBePartiallyPressed: {effect: check, kind: predicate}
+  toHaveTextContent:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}], view: text, compares: [normalized]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex, view: text}

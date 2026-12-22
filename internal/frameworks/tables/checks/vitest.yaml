@@ -1,0 +1,12 @@
+framework: vitest
+surfaces: [js, ts, tsx]
+bind:
+- import: vitest
+throws: chai.AssertionError
+failure: throw
+names:
+  expect: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: vitest}
+  expect.soft: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: vitest-soft}
+  expect.assertions: {effect: check, constrains: count, operands: [{count: 0}]}
+  expect.hasAssertions: {effect: check, constrains: some}
+  expect.unreachable: {effect: failure, operands: [{message: 0}]}

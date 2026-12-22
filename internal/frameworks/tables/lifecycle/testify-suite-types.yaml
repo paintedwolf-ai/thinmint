@@ -1,0 +1,8 @@
+# A suite runs only where a test calls suite.Run on it. That is not checked, so a
+# suite that nothing runs is said to run.
+framework: testify-suite
+surfaces: [go]
+bind:
+- import: github.com/stretchr/testify/suite
+names:
+  Suite: {registers: suite, by: base, instance: scope}
