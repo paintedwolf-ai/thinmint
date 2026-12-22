@@ -794,7 +794,7 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 		if cur == subject {
 			return query.True
 		}
-		if cur.Kind == "function" {
+		if cur.Kind == "closure" || cur.Kind == "function" {
 			uncertain = true
 		} else if cur.Unknown {
 			if a == nil || a.depends(subject, cur) != query.True {

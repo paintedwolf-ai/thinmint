@@ -937,12 +937,70 @@ rules:
 			t.Fatalf("unrelated lambda check isolatedResult = %s, want True", got)
 		}
 
-		// Deferred capture passed into a check operand: isolatedResult stays Unknown.
-		if got := evalIsolated(t, "test_deferred.py",
+		// Deferred lambda defined BEFORE r and invoked AFTER membership:
+		// callee binding flows into fn(), so isolatedResult stays Unknown.
+		if got := evalIsolated(t, "test_deferred_lambda.py",
+			"def test_t():\n    fn = lambda: r\n    r = compute('a')\n    assert 'a' in r\n    assert fn() == 'a!'\n",
+			"compute",
+		); got != query.Unknown {
+			t.Fatalf("deferred lambda check isolatedResult = %s, want Unknown", got)
+		}
+
+		// Nested def (Kind == "closure") defined BEFORE r and invoked AFTER membership:
+		// callee binding flows into read_r(), so isolatedResult stays Unknown.
+		if got := evalIsolated(t, "test_deferred_def.py",
+			"def test_t():\n    def read_r():\n        return r\n    r = compute('a')\n    assert 'a' in r\n    assert read_r() == 'a!'\n",
+			"compute",
+		); got != query.Unknown {
+			t.Fatalf("deferred nested def check isolatedResult = %s, want Unknown", got)
+		}
+
+		// Inline deferred capture passed into a check operand: isolatedResult stays Unknown.
+		if got := evalIsolated(t, "test_deferred_inline.py",
 			"def test_t():\n    r = compute('a')\n    assert 'a' in r\n    assert check(lambda: r) == 'a!'\n",
 			"compute",
 		); got != query.Unknown {
-			t.Fatalf("deferred capture check isolatedResult = %s, want Unknown", got)
+			t.Fatalf("inline deferred capture check isolatedResult = %s, want Unknown", got)
+		}
+
+		// Verify through the public observe(..., "membership") path:
+		// unrelated lambda emits a witness; deferred capture withholds.
+		checkObserve := func(t *testing.T, path, src string) (answer, bool) {
+			t.Helper()
+			idx := &graph.Index{}
+			if err := idx.Add(path, []byte(src)); err != nil {
+				t.Fatal(err)
+			}
+			gt := idx.Lowerer(nil)(path)[0]
+			a := newArena()
+			a.wrap(gt)
+			var obs *observation
+			for _, op := range gt.Operations {
+				if op.Name == "compute" && len(op.Results) > 0 {
+					var checks []*graph.Check
+					for _, c := range gt.Checks {
+						if len(c.Operands) > 0 && graph.SameView(c.Operands[0], op.Results[0]) {
+							checks = append(checks, c)
+						}
+					}
+					obs = &observation{test: gt, result: op.Results[0], checks: checks}
+					break
+				}
+			}
+			if obs == nil {
+				t.Fatalf("observation for compute not found")
+			}
+			return a.observe(obs, "membership")
+		}
+		if _, ok := checkObserve(t, "test_obs_unrelated.py",
+			"def test_t():\n    unused = lambda: 1\n    assert parse(2) == 4\n    r = compute('a')\n    assert 'a' in r\n",
+		); !ok {
+			t.Fatalf("public observation path with unrelated lambda must still emit membership witness")
+		}
+		if wit, ok := checkObserve(t, "test_obs_deferred.py",
+			"def test_t():\n    fn = lambda: r\n    r = compute('a')\n    assert 'a' in r\n    assert fn() == 'a!'\n",
+		); ok {
+			t.Fatalf("public observation path with deferred capture must withhold witness, got %+v", wit)
 		}
 	})
 }

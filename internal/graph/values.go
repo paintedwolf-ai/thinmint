@@ -314,6 +314,9 @@ func (f *frame) call(v *Value) {
 	}
 	target := f.callTarget(v)
 	if target == nil {
+		if callee := f.vars[v.Name]; callee != nil {
+			v.Deps = append(v.Deps, callee)
+		}
 		assignUnresolvedBuiltinType(f, v)
 		if f.u.lang == "py" && v.Kind == "call" && v.Name != "" {
 			if typeFile, _, owner := f.p.resolveTrackedType(f.u, v.Name); owner != "" && !f.p.classHasTruthHook(typeFile, owner) {
