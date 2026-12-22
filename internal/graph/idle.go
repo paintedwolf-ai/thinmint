@@ -81,7 +81,10 @@ func (b *builder) collectIdleChecks(u *unit, body *node, depth int) []event {
 	if body == nil || depth > 32 {
 		return nil
 	}
+	prevUninvoked := b.inUninvoked
+	b.inUninvoked = true
 	raw := b.block(u, body, depth+1)
+	b.inUninvoked = prevUninvoked
 	var harvest func([]event) []event
 	harvest = func(evs []event) []event {
 		var kept []event

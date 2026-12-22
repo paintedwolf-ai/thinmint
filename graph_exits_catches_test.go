@@ -601,6 +601,23 @@ def test_ret_before_fail():
 		if !hasRule(retBeforeFail, "T702") {
 			t.Fatalf("return before fail: must NOT promote guard to independent check (expected T702), got groups=%+v", retBeforeFail.Groups)
 		}
+
+		// Local callback/component throwing on a condition must NOT be promoted into an uninvoked check (T409).
+		callbackThrow := lossScan(t, nil, map[string]string{
+			"prod.ts": "export function runWith(fn: (n: number) => number) { return fn(1); }\n",
+			"cb_throw.test.ts": `import { runWith } from './prod';
+test('callback throw guard', () => {
+  const transform = (n: number) => {
+    if (n === 0) throw new Error('zero');
+    return n + 1;
+  };
+  expect(runWith(transform)).toBe(2);
+});
+`,
+		})
+		if hasRule(callbackThrow, "T409") {
+			t.Fatalf("callback conditional throw must NOT trigger false T409, got groups=%+v", callbackThrow.Groups)
+		}
 	})
 
 	t.Run("403 unified call_throw probes: nonthrowing call, no-return mid check, unmatched finally+outer, missing/shadowed expected_failure", func(t *testing.T) {

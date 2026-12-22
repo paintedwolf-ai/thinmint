@@ -611,11 +611,16 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 		}
 	}
 	prevForkCall := w.forkCallThrows
+	prevForkChecks := r.callThrowAtChecks
 	if len(i.clauses) > 0 {
 		w.forkCallThrows = true
+		r.callThrowAtChecks = -1
 	}
 	bodyRoutes := w.execute(i.body, []route{r}, canCatchAssertion || catch)
 	w.forkCallThrows = prevForkCall
+	for k := range bodyRoutes {
+		bodyRoutes[k].callThrowAtChecks = prevForkChecks
+	}
 
 	var out []route
 	for _, branch := range bodyRoutes {

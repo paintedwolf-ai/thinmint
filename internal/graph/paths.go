@@ -42,6 +42,7 @@ type route struct {
 	activeThrown        *Value
 	activeThrownBuiltin string
 	activeThrowCheck    *Check
+	callThrowAtChecks   int
 	guards              map[*Value]bool
 	defers              [][]instruction
 }
@@ -97,8 +98,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if w.assumed[i.operation] {
 					r.Assumptions = append(r.Assumptions, i.operation)
 				}
-				if w.forkCallThrows && !i.inThrowExpr && hasMayThrowOp([]*Operation{i.operation}) {
+				if w.forkCallThrows && !i.inThrowExpr && r.callThrowAtChecks != len(r.Checks) && hasMayThrowOp([]*Operation{i.operation}) {
 					if thrown, ok := w.fork(r); ok {
+						r.callThrowAtChecks = len(r.Checks)
 						thrown.exit = "call_throw"
 						next = append(next, thrown)
 					}

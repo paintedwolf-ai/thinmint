@@ -251,7 +251,7 @@ func (cl controlLowerer) lowerIf(u *unit, n *node, at Span, sub func(*node) []ev
 
 func (cl controlLowerer) emitConditionalGuardCheck(u *unit, cond *node, thenBody, elseBody []event, add func(event)) {
 	b := cl.b
-	if !u.test || b.inExpectedFailure || b.inTryDepth > 0 || cond == nil {
+	if !u.test || b.inExpectedFailure || b.inUninvoked || b.inTryDepth > 0 || cond == nil {
 		return
 	}
 	if len(elseBody) == 0 && isPureFailureExit(thenBody) {
