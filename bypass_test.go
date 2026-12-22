@@ -16,8 +16,9 @@ func TestCompare(t *testing.T){
  }
 }
 func TestOptional(t *testing.T){
- if enabled {
-  if !matches(render(),want){t.Error()}
+ got:=render()
+ if got!="" {
+  if !matches(got,want){t.Error()}
  }
 }
 func TestGuard(t *testing.T){
@@ -34,7 +35,8 @@ func TestOptionalMessage(t *testing.T){
         if row.present:
             assert row.valid
 def test_optional():
-    if active:
+    actual = render()
+    if actual:
         assert actual == expected
 `,
 	}

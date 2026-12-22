@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {root: crate, self: self, parent: super}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     ambient:
       - std::marker::Copy
@@ -147,7 +148,7 @@ rules:
   value.copies: [record, collection]
   value.types:
     "std::primitive::str": text
-    "std::primitive::char": text
+    "std::primitive::char": integer
     "std::string::String": text
     "std::primitive::bool": bool
     "std::primitive::i8": integer

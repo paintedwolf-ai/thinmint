@@ -37,6 +37,7 @@ type Subject struct {
 	Source  frameworks.Source
 	Node    syntax.Node   // not Valid for a source that is no node, or in a matcher
 	Applied []syntax.Node // the arguments passed to a callable subject
+	Called  bool          // it is a function, and the check is about what it returns
 	View    string
 	Use     string
 }

@@ -243,8 +243,8 @@ kinds:
   augmented_assignment_expression: {is: binding, set: {op: {from: {field: operator}, values: {"**=": pow, "*=": mul, "/=": div, "%=": mod, "+=": add, "-=": sub, ".=": concat, "<<=": shl, ">>=": shr, "&=": bit_and, "^=": bit_xor, "|=": bit_or, "??=": coalesce}}}, parts: {targets: {field: left}, values: {field: right}}}
   update_expression:
     cases:
-    - {when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}], is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, value: "1"}}}}
-    - {is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: before}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, value: "1"}}}}
+    - {when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}], is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, number: integer, value: "1"}}}}
+    - {is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: before}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, number: integer, value: "1"}}}}
   list_literal:
     cases:
     - when: [{has: {child: ["'=>'"]}}]

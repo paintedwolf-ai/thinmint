@@ -262,6 +262,9 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 	if k, ok := r.names.Constant(n); ok && k.Literal.Form == "pattern" {
 		return "pattern"
 	}
+	if n.Has(syntax.IsCallable) {
+		return "callable"
+	}
 	if fns, complete := r.names.Functions(n); complete && len(fns) > 0 {
 		return "callable"
 	}
@@ -302,5 +305,5 @@ func (r *reader) class(n syntax.Node) bool {
 	if _, ok := r.set.Bases(r.surface, name); ok {
 		return true
 	}
-	return name != "" && (name == types.Root || types.Parents[name] != "")
+	return name != "" && (name == types.Root || len(types.Parents[name]) > 0)
 }

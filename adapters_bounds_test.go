@@ -1175,39 +1175,39 @@ def test_shadowed_len_not_proven_nonempty():
 	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
 		src := `def test_one_elif_exhaustive(x):
     y = work(x)
-    if x == 0:
-        assert y == 0
-    elif x < 0:
-        assert y <= 0
+    if y == 0:
+        assert x == 0
+    elif y < 0:
+        assert x <= 0
     else:
-        assert y >= 0
+        assert x >= 0
 
 def test_multi_elif_exhaustive(x):
     y = work(x)
-    if x == 0:
-        assert y == 0
-    elif x == 1:
-        assert y == 1
-    elif x == 2:
-        assert y == 2
+    if y == 0:
+        assert x == 0
+    elif y == 1:
+        assert x == 1
+    elif y == 2:
+        assert x == 2
     else:
-        assert y > 2
+        assert x > 2
 
 def test_missing_final_else_fires(x):
     y = work(x)
-    if x == 0:
-        assert y == 0
-    elif x == 1:
-        assert y == 1
+    if y == 0:
+        assert x == 0
+    elif y == 1:
+        assert x == 1
 
 def test_unchecked_middle_elif_with_else_fires(x):
     y = work(x)
-    if x == 0:
-        assert y == 0
-    elif x == 1:
+    if y == 0:
+        assert x == 0
+    elif y == 1:
         pass
     else:
-        assert y > 1
+        assert x > 1
 `
 		findings := scanSnippet(t, "test_elif_branches.py", src)
 		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {

@@ -1,5 +1,6 @@
 # GoogleTest test registrations, assertions, failures, and skips.
 # EXPECT_* checks are nonfatal; ASSERT_* checks are fatal.
+# STRCASE comparisons ignore case, so they are conditions.
 framework: gtest
 failure_mode: record
 surfaces: [cpp]
@@ -31,8 +32,8 @@ names:
   EXPECT_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
   EXPECT_STREQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
   EXPECT_STRNE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}}
-  EXPECT_STRCASEEQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
-  EXPECT_STRCASENE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}}
+  EXPECT_STRCASEEQ: {effect: check, kind: condition, rest: true}
+  EXPECT_STRCASENE: {effect: check, kind: condition, rest: true}
   EXPECT_FLOAT_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
   EXPECT_DOUBLE_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
   EXPECT_NEAR: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}}
@@ -66,8 +67,8 @@ names:
   ASSERT_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
   ASSERT_STREQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   ASSERT_STRNE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
-  ASSERT_STRCASEEQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
-  ASSERT_STRCASENE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  ASSERT_STRCASEEQ: {effect: check, kind: condition, rest: true, fatal: true}
+  ASSERT_STRCASENE: {effect: check, kind: condition, rest: true, fatal: true}
   ASSERT_FLOAT_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   ASSERT_DOUBLE_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   ASSERT_NEAR: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}, fatal: true}
