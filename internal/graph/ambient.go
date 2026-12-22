@@ -23,7 +23,7 @@ func isLiteralAmbientArg(v *Value) bool {
 // - ambient: reads ambient process/environment state
 // - pure: does not mutate state (may still raise/throw)
 // - total: guaranteed not to raise/throw under missing keys or argument types
-func (f *frame) classifyAmbient(v *Value) (ambient, pure, total bool) {
+func classifyAmbient(f *frame, v *Value) (ambient, pure, total bool) {
 	if v == nil || f == nil || f.u == nil {
 		return false, false, false
 	}

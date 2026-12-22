@@ -159,20 +159,7 @@ func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeAr
 				args = []*node{args[0], typeArgs[0]}
 			}
 		}
-		if entry.Kind == "equal" && len(args) == 3 && csharpIsNumericLiteral(args[2]) {
-			actualIdx, expectedIdx := 0, 1
-			if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
-				expectedIdx, actualIdx = 0, 1
-			}
-			add(event{
-				op:     "check",
-				name:   "allclose",
-				at:     b.span(n),
-				expr:   b.text(n),
-				fatal:  entry.Fatal,
-				throws: entry.FailureMode == fw.FailureThrow,
-				args:   []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)},
-			})
+		if csharpEmitDeltaEqual(b, n, entry, args, add) {
 			return true
 		}
 		check := b.apply(entry, args)
@@ -237,6 +224,18 @@ func (b *builder) csharpFluentChain(outer *node) (*node, []*node, bool) {
 	return nil, nil, false
 }
 
+func csharpEmitDeltaEqual(b *builder, n *node, entry fw.Entry, args []*node, add func(event)) bool {
+	if entry.Kind != "equal" || len(args) != 3 || !csharpIsNumericLiteral(args[2]) {
+		return false
+	}
+	actualIdx, expectedIdx := 0, 1
+	if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
+		expectedIdx, actualIdx = 0, 1
+	}
+	add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
+	return true
+}
+
 func csharpIsNumericLiteral(n *node) bool {
 	if n == nil {
 		return false
@@ -251,13 +250,17 @@ func csharpIsNumericLiteral(n *node) bool {
 }
 
 func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
+	return csharpLowerFluentHelper(b, actual, steps, outer, add)
+}
+
+func csharpLowerFluentHelper(b *builder, actual *node, steps []*node, outer *node, add func(event)) bool {
 	t, _, ok := b.fw.Role(b.lang, "fluentassertions")
 	if !ok {
 		return false
 	}
 	var boundActual *term
 	if len(steps) > 1 {
-		bt := b.bindChainSubject(actual, add)
+		bt := bindChainSubject(b, actual, add)
 		boundActual = &bt
 	}
 	actualTerm := func() term {
@@ -291,7 +294,7 @@ func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, ad
 			if entry.Kind == "type" && len(typeArgs) == 1 && len(stepArgs) == 0 {
 				callArgs = []*node{actual, typeArgs[0]}
 			}
-			check := b.applyWithActual(entry, boundActual, callArgs)
+			check := applyWithActual(b.source, entry, boundActual, callArgs)
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)

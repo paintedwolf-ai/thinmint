@@ -211,7 +211,7 @@ func (f *frame) resolve(x term) *Value {
 			f.test.declarationUnknown("shadowed quantifier", f.test.Span)
 		}
 	}
-	if ambient, _, _ := f.classifyAmbient(v); ambient {
+	if ambient, _, _ := classifyAmbient(f, v); ambient {
 		v.Ambient = true
 	} else if v.Origin == nil || !v.Origin.Production {
 		for _, d := range v.Deps {
@@ -261,7 +261,7 @@ func (f *frame) call(v *Value) {
 	if f.resolveDoubleCall(v, o) {
 		return
 	}
-	if ambient, pure, total := f.classifyAmbient(v); ambient {
+	if ambient, pure, total := classifyAmbient(f, v); ambient {
 		v.Ambient = true
 		o.Target = "ambient:" + v.Name
 		o.Pure = pure

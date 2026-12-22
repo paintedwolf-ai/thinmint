@@ -131,7 +131,7 @@ func (b *builder) pythonHook(fn *node) SetupHook {
 	}
 }
 
-func (b *builder) pythonEnclosingClassInfo(start, end int) *pyClassInfo {
+func pythonEnclosingClassInfo(b *builder, start, end int) *pyClassInfo {
 	if b.pyClasses == nil {
 		return nil
 	}
@@ -150,7 +150,7 @@ func (b *builder) pythonEnclosingClassInfo(start, end int) *pyClassInfo {
 	return best
 }
 
-func (b *builder) pythonClassMayInheritTestCase(info *pyClassInfo) bool {
+func pythonClassMayInheritTestCase(b *builder, info *pyClassInfo) bool {
 	if info == nil {
 		return false
 	}

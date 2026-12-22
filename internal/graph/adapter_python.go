@@ -234,11 +234,11 @@ func pythonAdapter() *adapter {
 				if !ok || strings.Contains(method, ".") {
 					return false
 				}
-				info := b.pythonEnclosingClassInfo(u.Start, u.End)
+				info := pythonEnclosingClassInfo(b, u.Start, u.End)
 				if info == nil {
 					return false
 				}
-				if info.methods[method] || !b.pythonClassMayInheritTestCase(info) {
+				if info.methods[method] || !pythonClassMayInheritTestCase(b, info) {
 					add(event{op: "eval", at: b.span(n), args: []term{b.term(n, 0)}})
 					return true
 				}

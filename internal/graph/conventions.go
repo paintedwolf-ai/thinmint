@@ -8,7 +8,7 @@ import (
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-func (b *builder) bindChainSubject(actual *node, add func(event)) term {
+func bindChainSubject(b *builder, actual *node, add func(event)) term {
 	b.count++
 	tmp := "__tm_chain_" + strconv.Itoa(b.count)
 	at := b.span(actual)
@@ -16,13 +16,51 @@ func (b *builder) bindChainSubject(actual *node, add func(event)) term {
 	return term{kind: "id", raw: tmp, at: at}
 }
 
+// extractInterpolations returns parsed AST expressions embedded inside an
+// interpolated string/template literal. Plain string literals and escaped
+// interpolation sequences contain no interpolation AST nodes and return nil.
+func extractInterpolations(n *node) []*node {
+	if n == nil || n.NamedChildCount() == 0 {
+		return nil
+	}
+	var out []*node
+	var walk func(cur *node, inEncapsed bool)
+	walk = func(cur *node, inEncapsed bool) {
+		for _, c := range children(cur) {
+			k := kind(c)
+			switch k {
+			case "template_substitution", "interpolation", "interpolated_expression":
+				if expr := field(c, "expression"); expr != nil {
+					out = append(out, expr)
+				} else if c.NamedChildCount() > 0 {
+					out = append(out, children(c)...)
+				} else {
+					out = append(out, c)
+				}
+			case "interpolated_identifier":
+				out = append(out, c)
+			case "string", "string_literal", "concatenated_string", "encapsed_string", "heredoc", "heredoc_body", "template_string", "line_string_literal", "multi_line_string_literal", "interpolated_string_expression":
+				walk(c, inEncapsed || k == "encapsed_string" || k == "heredoc" || k == "heredoc_body")
+			case "string_content", "string_start", "string_end", "string_fragment", "string_text", "escape_sequence", "line_str_text", "multi_line_str_text", "heredoc_start", "heredoc_end", "interpolated_string_text", "interpolation_start", "interpolation_end":
+			default:
+				if inEncapsed {
+					out = append(out, c)
+				}
+			}
+		}
+	}
+	k := kind(n)
+	walk(n, k == "encapsed_string" || k == "heredoc")
+	return out
+}
+
 // apply lowers a bound check over call arguments. Operands are ordered
 // actual, then expected, whatever positions the framework uses.
 func (s source) apply(e fw.Entry, args []*node) (out event) {
-	return s.applyWithActual(e, nil, args)
+	return applyWithActual(s, e, nil, args)
 }
 
-func (s source) applyWithActual(e fw.Entry, actualTerm *term, args []*node) (out event) {
+func applyWithActual(s source, e fw.Entry, actualTerm *term, args []*node) (out event) {
 	defer func() {
 		if out.op == "check" && e.FailureMode == fw.FailureThrow {
 			out.throws = true
@@ -198,8 +236,8 @@ func (b *builder) named(u *unit, name string) (fw.Entry, bool) {
 	}
 	if b.lang == "py" && b.pyClasses != nil {
 		if method, ok := strings.CutPrefix(u.testMethod(name), "self."); ok {
-			if info := b.pythonEnclosingClassInfo(u.Start, u.End); info != nil {
-				if info.methods[method] || !b.pythonClassMayInheritTestCase(info) {
+			if info := pythonEnclosingClassInfo(b, u.Start, u.End); info != nil {
+				if info.methods[method] || !pythonClassMayInheritTestCase(b, info) {
 					return fw.Entry{}, false
 				}
 			}

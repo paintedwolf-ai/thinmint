@@ -67,66 +67,7 @@ func (b *builder) javaLowerCall(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		if bind.MessageFirst {
-			need := javaRequiredArgs(entry)
-			if need == 1 && len(args) == 2 {
-				args = args[1:]
-			} else if need == 2 && len(args) == 3 {
-				if javaIsStringExpr(args[0]) {
-					args = args[1:]
-				} else if entry.Kind == "equal" && javaIsNumericLiteral(args[2]) {
-					check := event{
-						op:     "check",
-						name:   "allclose",
-						at:     b.span(n),
-						expr:   b.text(n),
-						fatal:  entry.Fatal,
-						throws: entry.FailureMode == fw.FailureThrow,
-						args:   []term{b.term(args[1], 0), b.term(args[0], 0), b.term(args[2], 0)},
-					}
-					add(check)
-					return true
-				} else {
-					add(event{op: "unknown", at: b.span(n), name: "ambiguous overload"})
-					add(event{
-						op:     "check",
-						name:   "condition",
-						at:     b.span(n),
-						expr:   b.text(n),
-						fatal:  entry.Fatal,
-						throws: entry.FailureMode == fw.FailureThrow,
-						args:   b.terms(args, 0),
-					})
-					return true
-				}
-			} else if need == 2 && len(args) == 4 && entry.Kind == "equal" {
-				check := event{
-					op:     "check",
-					name:   "allclose",
-					at:     b.span(n),
-					expr:   b.text(n),
-					fatal:  entry.Fatal,
-					throws: entry.FailureMode == fw.FailureThrow,
-					args:   []term{b.term(args[2], 0), b.term(args[1], 0), b.term(args[3], 0)},
-				}
-				add(check)
-				return true
-			}
-		} else if entry.Kind == "equal" && len(args) == 3 && javaIsNumericLiteral(args[2]) {
-			actualIdx, expectedIdx := 0, 1
-			if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
-				expectedIdx, actualIdx = 0, 1
-			}
-			check := event{
-				op:     "check",
-				name:   "allclose",
-				at:     b.span(n),
-				expr:   b.text(n),
-				fatal:  entry.Fatal,
-				throws: entry.FailureMode == fw.FailureThrow,
-				args:   []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)},
-			}
-			add(check)
+		if javaEmitMessageOrDeltaCheck(b, n, bind, entry, args, add) {
 			return true
 		}
 		check := b.apply(entry, args)
@@ -156,6 +97,49 @@ func (b *builder) javaShadowed(n *node, obj, method string) bool {
 		return b.shadow[method] || b.javaIsLocalMethod(n, method)
 	}
 	return b.shadow[obj]
+}
+
+func javaEmitMessageOrDeltaCheck(b *builder, n *node, bind fw.Binding, entry fw.Entry, args []*node, add func(event)) bool {
+	if bind.MessageFirst {
+		need := javaRequiredArgs(entry)
+		if need == 1 && len(args) == 2 {
+			check := b.apply(entry, args[1:])
+			check.at = b.span(n)
+			check.expr = b.text(n)
+			add(check)
+			return true
+		}
+		if need == 2 && len(args) == 3 {
+			if javaIsStringExpr(args[0]) {
+				check := b.apply(entry, args[1:])
+				check.at = b.span(n)
+				check.expr = b.text(n)
+				add(check)
+				return true
+			}
+			if entry.Kind == "equal" && javaIsNumericLiteral(args[2]) {
+				add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[1], 0), b.term(args[0], 0), b.term(args[2], 0)}})
+				return true
+			}
+			add(event{op: "unknown", at: b.span(n), name: "ambiguous overload"})
+			add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: b.terms(args, 0)})
+			return true
+		}
+		if need == 2 && len(args) == 4 && entry.Kind == "equal" {
+			add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[2], 0), b.term(args[1], 0), b.term(args[3], 0)}})
+			return true
+		}
+		return false
+	}
+	if entry.Kind == "equal" && len(args) == 3 && javaIsNumericLiteral(args[2]) {
+		actualIdx, expectedIdx := 0, 1
+		if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
+			expectedIdx, actualIdx = 0, 1
+		}
+		add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
+		return true
+	}
+	return false
 }
 
 func javaIsStringExpr(n *node) bool {
@@ -258,9 +242,13 @@ func (b *builder) javaLowerFluent(t *fw.Table, role string, chain []*node, outer
 }
 
 func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+	return javaLowerFluentStepsHelper(b, t, actual, steps, outer, add)
+}
+
+func javaLowerFluentStepsHelper(b *builder, t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
 	var boundActual *term
 	if len(steps) > 1 {
-		bt := b.bindChainSubject(actual, add)
+		bt := bindChainSubject(b, actual, add)
 		boundActual = &bt
 	}
 	actualTerm := func() term {
@@ -289,7 +277,7 @@ func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node,
 			continue
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
-			check := b.applyWithActual(entry, boundActual, append([]*node{actual}, stepArgs...))
+			check := applyWithActual(b.source, entry, boundActual, append([]*node{actual}, stepArgs...))
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)

@@ -193,7 +193,7 @@ func (s source) collectRustUses(container *node) rustUseScope {
 	return sc
 }
 
-func (b *builder) rustHasLocalMacroDef(container *node, name string, beforeByte uint) bool {
+func rustHasLocalMacroDef(b *builder, container *node, name string, beforeByte uint) bool {
 	for _, c := range children(container) {
 		if kind(c) == "macro_definition" && c.EndByte() <= beforeByte && b.text(field(c, "name")) == name {
 			return true
@@ -214,13 +214,13 @@ func (b *builder) rustMacroResolve(n *node, rawName string) (fw.Entry, string, b
 	for cur := n.Parent(); cur != nil; cur = cur.Parent() {
 		switch kind(cur) {
 		case "block", "source_file":
-			if !absolute && !hasSep && b.rustHasLocalMacroDef(cur, name, n.StartByte()) {
+			if !absolute && !hasSep && rustHasLocalMacroDef(b, cur, name, n.StartByte()) {
 				return fw.Entry{}, "", false
 			}
 			scopes = append(scopes, b.collectRustUses(cur))
 		case "declaration_list":
 			if kind(cur.Parent()) == "mod_item" {
-				if !absolute && !hasSep && b.rustHasLocalMacroDef(cur, name, n.StartByte()) {
+				if !absolute && !hasSep && rustHasLocalMacroDef(b, cur, name, n.StartByte()) {
 					return fw.Entry{}, "", false
 				}
 				sc := b.collectRustUses(cur)
