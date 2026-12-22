@@ -184,6 +184,34 @@ func git(subcmd string, args ...string) (string, error) {
 		}
 	})
 
+	t.Run("unused literals in gitCommand do not satisfy hardening", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/repository.go": `package engine
+
+import "os/exec"
+
+func gitCommand(subcmd string, args ...string) *exec.Cmd {
+	_ = []string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}
+	_ = []string{"GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0"}
+	c := exec.Command("git", append([]string{subcmd}, args...)...)
+	return c
+}
+
+func git(subcmd string, args ...string) (string, error) {
+	b, err := gitCommand(subcmd, args...).Output()
+	return string(b), err
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		if res.Violations == nil || len(res.Violations) < 7 {
+			t.Fatalf("expected violations for all 7 unattached hardening flags/configs/envs, got %v", res.Violations)
+		}
+	})
+
 	t.Run("build-tagged os/exec import fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{

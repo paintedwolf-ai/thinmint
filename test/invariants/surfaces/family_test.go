@@ -86,3 +86,60 @@ func TestFrameworkTablesBindRegisteredSurfaces(t *testing.T) {
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 }
+
+func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
+	t.Parallel()
+	fw := frameworks.Builtin()
+
+	// Python allclose: valid order passes; swapped actual/expected fails.
+	pyCtrl := "def test_exact():\n    assert f(1) == 3.0\n"
+	if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
+		Path:     "test_tol.py",
+		Positive: "from numpy.testing import assert_allclose\ndef test_near():\n    assert_allclose(f(1), 3.0)\n",
+		Control:  pyCtrl,
+	}, fw); !st.Supported {
+		t.Fatalf("expected valid Python allclose to pass, got %+v", st)
+	}
+	if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
+		Path:     "test_tol.py",
+		Positive: "from numpy.testing import assert_allclose\ndef test_near():\n    assert_allclose(3.0, f(1))\n",
+		Control:  pyCtrl,
+	}, fw); st.Supported {
+		t.Fatalf("swapped Python allclose operands must fail conformance, got %+v", st)
+	}
+
+	// Go InDelta: valid 0.1 delta passes; wrong delta, dropped delta, and swapped operands fail.
+	goCtrl := "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3.0, f(1))\n}\n"
+	if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
+		Path:     "tol_test.go",
+		Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.1)\n}\n",
+		Control:  goCtrl,
+	}, fw); !st.Supported {
+		t.Fatalf("expected valid Go InDelta to pass, got %+v", st)
+	}
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"wrong_delta", "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.5)\n}\n"},
+		{"dropped_delta", "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1))\n}\n"},
+		{"swapped_operands", "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, f(1), 3.0, 0.1)\n}\n"},
+	} {
+		if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
+			Path:     "tol_test.go",
+			Positive: tc.src,
+			Control:  goCtrl,
+		}, fw); st.Supported {
+			t.Fatalf("Go InDelta %s must fail conformance, got %+v", tc.name, st)
+		}
+	}
+
+	// Checks operand order: actual == expected passes; swapped expected == actual fails.
+	if st := graph.EvaluateConformanceCell("checks", graph.ConformanceCell{
+		Path:     "test_chk.py",
+		Positive: "def test_swapped():\n    assert 3 == f(1)\n",
+		Control:  "def test_ctrl():\n    unknown_helper(f(1))\n",
+	}, fw); st.Supported {
+		t.Fatalf("swapped checks operands (3 == f(1)) must fail conformance, got %+v", st)
+	}
+}
