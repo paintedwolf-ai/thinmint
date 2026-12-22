@@ -861,12 +861,12 @@ def test_t625_ctrl():
 
 # Pair 3 (T700): distinct inputs checked only for presence vs value equality
 def test_t700_pos():
-    assert parse_text("a") is not None
+    assert parse_text("ok") is not None
     assert parse_text("b") is not None
 
 def test_t700_ctrl():
-    x = parse_text("a")
-    assert x == "a"
+    x = parse_text("ok")
+    assert x == "ok"
     assert parse_text("b") is not None
 
 # Pair 4 (T203): text membership vs exact equality
