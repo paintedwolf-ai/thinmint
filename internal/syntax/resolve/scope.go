@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -73,6 +74,8 @@ type file struct {
 	assigned map[string][]*decl    // assignments to names, where assigning does not declare
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
+
+	exportList func() (names []string, constant bool)
 }
 
 // place is where a node stands.
@@ -86,6 +89,7 @@ func newFile(t *syntax.Tree) *file {
 		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
+	f.exportList = sync.OnceValues(f.readExports)
 	return f
 }
 
