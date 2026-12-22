@@ -70,6 +70,7 @@ func TestExpectRows(t *testing.T) {
 		"page":      {"@playwright/test", "expect"},
 		"types":     {"vitest", "expectTypeOf"},
 		"TypeError": {"globalThis", "TypeError"},
+		"expect":    {"", "expect"},
 	}
 	cases := map[string]rowCase{
 		"identity":                  {`jest(x).toBe(3)`, "identity(x expected:3)"},
@@ -135,6 +136,8 @@ func TestExpectRows(t *testing.T) {
 		"settled":                   {`jest(x).resolves.toBe(3)`, "identity(x expected:3)"},
 		"playwright soft":           {`page.soft(x).toBeVisible()`, "predicate(x)"},
 		"playwright passes":         {`page(f).toPass({timeout: 5})`, "holds_checks(f limit:5)"},
+		"of any runner":             {`expect(x).toBe(3)`, "identity(x expected:3)"},
+		"of any runner, negated":    {`expect(x).not.toEqual(3)`, "not_equal deep ignores_absent(x expected:3)"},
 		"chai two flags":            {`chai(x).to.have.deep.nested.property("a", y)`, "?"},
 		"playwright text":           {`page(x).toHaveText("a")`, "equal normalized(x expected:a)"},
 		"playwright timeout":        {`page(x).toHaveText("a", {timeout: 5})`, "equal normalized(x expected:a limit:5)"},
@@ -157,6 +160,7 @@ func TestAssertRows(t *testing.T) {
 		"tape":     {"tape", "Test"},
 		"sinon":    {"sinon"},
 		"fallback": {"node:assert", "default"},
+		"util":     {"node:util"},
 		"context":  {"node:test", "TestContext", "assert"},
 		"vi":       {"vitest", "vi"},
 		"console":  {"console"},
@@ -190,6 +194,7 @@ func TestAssertRows(t *testing.T) {
 		"sinon verify":       {`sinon.verifyAndRestore()`, "unknown(-)"},
 		"default import":     {`fallback.equal(x, 3)`, "equal loose(x expected:3)"},
 		"in a test context":  {`context.strictEqual(x, 3)`, "identity(x expected:3)"},
+		"comparison":         {`util.isDeepStrictEqual(x, 3)`, "equal deep same_type(x expected:3)"},
 		"vitest waits":       {`vi.waitFor(f, 500)`, "holds_checks(f limit:500)"},
 		"logs":               {`console.log(x)`, ""},
 		"tape failure":       {`tape.throws(f, /a/, "why")`, "patternmust_fail(f expected:/a/ message:why)"},
@@ -212,9 +217,11 @@ func TestDoubleRows(t *testing.T) {
 		"vi":      {"vitest", "vi"},
 		"sinon":   {"sinon"},
 		"sandbox": {"sinon", "default"},
+		"runner":  {"", "jest"},
 	}
 	for source, want := range map[string]string{
 		`jest.fn()`:                                    "double original:not_called",
+		`runner.fn()`:                                  "double original:not_called",
 		`jest.fn(f)`:                                   "double original:not_called sets:implementation=f",
 		`jest.fn().mockReturnValue(3)`:                 "double original:not_called, double sets:value=3",
 		`jest.fn().mockResolvedValue(3)`:               "double original:not_called, double settles:value sets:value=3",
