@@ -456,6 +456,42 @@ func TestCollectionMembershipLimitationProbes(t *testing.T) {
 		}
 	})
 
+	t.Run("rust T661 borrowed iteration binds loop dependency to &xs rather than xs", func(t *testing.T) {
+		probe := "#[test]\nfn borrowed_iter() {\n    let xs = [2, 3];\n    for item in &xs {\n        assert!(xs.contains(item));\n    }\n}\n"
+		control := "#[test]\nfn borrowed_other() {\n    let xs = [2, 3];\n    let ys = [2, 3];\n    for item in &xs {\n        assert!(ys.contains(item));\n    }\n}\n"
+		test := lowerSingleTest(t, "iter_test.rs", probe)
+		if len(test.Loops) != 1 || test.Loops[0].Element == nil {
+			t.Fatalf("expected 1 lowered loop with element, got %+v", test.Loops)
+		}
+		var found *graph.Check
+		for _, c := range test.Checks {
+			if c.Kind == "contains" && len(c.Operands) >= 2 {
+				found = c
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("expected lowered contains check in Rust T661 probe, got %+v", test.Checks)
+		}
+		if found.Operands[1] != test.Loops[0].Element {
+			t.Fatalf("expected contains operand to be the loop element directly, got %+v vs %+v", found.Operands[1], test.Loops[0].Element)
+		}
+		if len(test.Loops[0].Element.Deps) != 1 || test.Loops[0].Element.Deps[0].Raw != "&xs" {
+			t.Fatalf("expected loop element dependency to be borrowed &xs, got %+v", test.Loops[0].Element.Deps)
+		}
+		if test.Loops[0].Element.Deps[0] == found.Operands[0] {
+			t.Fatalf("loop element dependency now matches xs directly; promote Rust T661 to rules/circular.yaml")
+		}
+		rProbe := lossScan(t, nil, map[string]string{"iter_test.rs": probe})
+		if rProbe.Run.Tests != 1 || hasRule(rProbe, "T661") {
+			t.Fatalf("probe: Tests=%d T661=%v", rProbe.Run.Tests, hasRule(rProbe, "T661"))
+		}
+		rCtrl := lossScan(t, nil, map[string]string{"iter_test.rs": control})
+		if rCtrl.Run.Tests != 1 || hasRule(rCtrl, "T661") {
+			t.Fatalf("control: Tests=%d T661=%v", rCtrl.Run.Tests, hasRule(rCtrl, "T661"))
+		}
+	})
+
 	t.Run("kotlin factory listOf lowers as call rather than collection", func(t *testing.T) {
 		probe := "import kotlin.test.*\nclass MemTest {\n  @Test fun fixture() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(1))\n  }\n}\n"
 		control := "import kotlin.test.*\nclass MemTest {\n  @Test fun absent() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(9))\n  }\n}\n"
@@ -488,57 +524,68 @@ func TestCollectionMembershipLimitationProbes(t *testing.T) {
 }
 
 // TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls verifies
-// that indexed-container stores are summarized as non-escaping local writes
-// only when the receiver is a proven plain container literal and the key is a
-// pure literal; arbitrary/unresolved receivers (which may overload []= or
-// __setitem__) and dynamic keys preserve escaping/unknown effects.
+// that indexed-container stores preserve escaping/unknown effects whenever the
+// receiver is not a positively identified plain mapping literal (e.g. arbitrary
+// receivers that may overload []= / __setitem__, or JS objects with setters) or
+// the index key is dynamic. (The supported Ruby plain-hash match and read-back
+// control live in rules/origins.yaml T613.)
 func TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls(t *testing.T) {
 	cases := []struct {
 		name     string
+		testPath string
 		files    map[string]string
-		wantT613 bool
 	}{
 		{
-			name: "plain hash literal with pure literal key triggers T613",
-			files: map[string]string{
-				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
-				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'plain' do\n    obj = {}\n    expect(enable(obj)).to eq(true)\n  end\nend\n",
-			},
-			wantT613: true,
-		},
-		{
-			name: "plain hash literal with read-back control clears T613",
-			files: map[string]string{
-				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
-				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'checked' do\n    obj = {}\n    expect(enable(obj)).to eq(true)\n    expect(obj[:active]).to eq(true)\n  end\nend\n",
-			},
-			wantT613: false,
-		},
-		{
-			name: "arbitrary unresolved receiver (possible overloaded []=) abstains",
+			name:     "arbitrary unresolved receiver (possible overloaded []=) keeps escaping effect",
+			testPath: "write_spec.rb",
 			files: map[string]string{
 				"lib.rb":        "def enable(obj)\n  obj[:active] = true\n  true\nend\n",
 				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'custom' do\n    obj = make_box()\n    expect(enable(obj)).to eq(true)\n  end\nend\n",
 			},
-			wantT613: false,
 		},
 		{
-			name: "dynamic key on plain hash literal abstains",
+			name:     "dynamic key on plain hash literal keeps escaping effect",
+			testPath: "write_spec.rb",
 			files: map[string]string{
 				"lib.rb":        "def enable(obj, key)\n  obj[key] = true\n  true\nend\n",
 				"write_spec.rb": "require_relative 'lib'\nRSpec.describe 'w' do\n  it 'dynamic' do\n    obj = {}\n    expect(enable(obj, :active)).to eq(true)\n  end\nend\n",
 			},
-			wantT613: false,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, tc.files)
-			if r.Run.Tests != 1 {
-				t.Fatalf("expected 1 discovered test, got %d", r.Run.Tests)
+			idx := &graph.Index{}
+			tracked := make(map[string]bool, len(tc.files))
+			for p, src := range tc.files {
+				if err := idx.Add(p, []byte(src)); err != nil {
+					t.Fatalf("idx.Add(%s): %v", p, err)
+				}
+				tracked[p] = true
 			}
-			if got := hasRule(r, "T613"); got != tc.wantT613 {
-				t.Fatalf("hasRule(T613) = %v, want %v", got, tc.wantT613)
+			tests := idx.Lowerer(tracked)(tc.testPath)
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 lowered test, got %d", len(tests))
+			}
+			foundEscaping := false
+			for _, op := range tests[0].Operations {
+				if op.Name != "enable" {
+					continue
+				}
+				if op.Summary != nil && op.Summary.Complete {
+					t.Fatalf("expected incomplete summary for %s, got Complete=true", tc.name)
+				}
+				for _, eff := range op.Effects {
+					if eff.Kind == "write" && eff.Escapes {
+						foundEscaping = true
+					}
+				}
+			}
+			if !foundEscaping {
+				t.Fatalf("expected an escaping write effect on enable() for %s", tc.name)
+			}
+			r := lossScan(t, nil, tc.files)
+			if r.Run.Tests != 1 || hasRule(r, "T613") {
+				t.Fatalf("Tests=%d hasRule(T613)=%v, want 1 and false", r.Run.Tests, hasRule(r, "T613"))
 			}
 		})
 	}

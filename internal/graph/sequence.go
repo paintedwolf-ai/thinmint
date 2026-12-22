@@ -20,7 +20,7 @@ func (s source) shape(n *node) ShapeKind {
 		}
 	case "list":
 		return SequenceLiteral
-	case "dictionary":
+	case "dictionary", "hash":
 		return MappingLiteral
 	case "array_expression":
 		if field(n, "length") == nil {

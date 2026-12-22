@@ -277,7 +277,7 @@ func writeTargetReceiver(x term) string {
 }
 
 func isPlainContainer(v *Value) bool {
-	return v != nil && !v.Unknown && v.Kind == "collection" && v.Origin == nil
+	return v != nil && !v.Unknown && v.Origin == nil && v.ShapeKind == MappingLiteral
 }
 
 func isPureIndexKey(x term) bool {
