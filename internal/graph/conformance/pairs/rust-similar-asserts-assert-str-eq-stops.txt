@@ -1,0 +1,32 @@
+obligation: "A failed check panics, so the next check is not reached"
+pairs:
+- surface: rs
+  rule: always_reached
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+-- rs/positive/tests/x.rs --
+#[test]
+fn x() {
+    let got = f(1);
+    similar_asserts::assert_str_eq!("a", "b");
+    assert!(got > 3);
+}
+-- rs/control/tests/x.rs --
+#[test]
+fn x() {
+    let got = f(1);
+    similar_asserts::assert_str_eq!("a", "a");
+    assert!(got > 3);
+}
+-- rs/unknown/tests/x.rs --
+#[test]
+fn x() {
+    let got = f(1);
+    similar_asserts::assert_str_eq!("a", g());
+    assert!(got > 3);
+}

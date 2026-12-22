@@ -1,0 +1,168 @@
+obligation: "An unresolved call given only the testing handle, or nothing, may still verify, so the test is not known to check nothing."
+pairs:
+- surface: go
+  rule: T702
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: T702
+  target: "a.test.js::runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+var last int
+
+func verify(t *testing.T) {
+	if last != 2 {
+		t.Fatal("last")
+	}
+}
+
+func TestRuns(t *testing.T) {
+	last = compute(1)
+	verify(t)
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+var last int
+
+func verify(t *testing.T) {
+	t.Log("done")
+}
+
+func TestRuns(t *testing.T) {
+	last = compute(1)
+	verify(t)
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/remote"
+)
+
+func TestRuns(t *testing.T) {
+	compute(1)
+	remote.Verify(t)
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- js/positive/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+let last = 0;
+
+function verify() {
+  expect(last).toBe(2);
+}
+
+test("runs", () => {
+  last = compute(1);
+  verify();
+});
+-- js/positive/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/positive/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/control/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+let last = 0;
+
+function verify() {
+  console.log(last);
+}
+
+test("runs", () => {
+  last = compute(1);
+  verify();
+});
+-- js/control/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/control/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- js/unknown/a.test.js --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { verifyAll } from "lib";
+
+test("runs", async () => {
+  compute(1);
+  verifyAll();
+});
+-- js/unknown/prod.js --
+export function compute(x) { return x + 1; }
+export function parse(s) { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks) { hooks.onDone(compute(1)); }
+-- js/unknown/queue.js --
+export class Queue {
+  constructor(items) { this.items = items; }
+  take(v) {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}

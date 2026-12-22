@@ -1,0 +1,73 @@
+obligation: "A name used as a guard settles nothing until it resolves to a value that does not come from the checked result."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
+  control:
+    expect: [clear]
+    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
+  unknown:
+    expect: [unknown]
+    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
+    fails: LC07
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    r = shop.price(5)
+    flag = shop.tax(5) > 1
+    if flag:
+        assert r == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    r = shop.price(5)
+    flag = r != 10
+    if flag:
+        assert r == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/unknown/test_shop.py --
+import shop
+
+
+def test_price(flag):
+    r = shop.price(5)
+    if flag:
+        assert r == 10

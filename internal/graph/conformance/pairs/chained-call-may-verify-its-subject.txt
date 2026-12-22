@@ -1,0 +1,264 @@
+obligation: "A chained call on the result of an unresolved call may verify every value given to that call. A test with no such call verifies nothing."
+pairs:
+- surface: java
+  rule: T702
+  target: "src/test/java/ATest.java::ATest.runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: kt
+  rule: T702
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cs
+  rule: T702
+  target: "tests/ATest.cs::ATest.Runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: ts
+  rule: T702
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/positive/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    int x = p.compute(1);
+    assertThat(x).isEqualTo(2);
+  }
+}
+-- java/control/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/control/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    int x = p.compute(1);
+  }
+}
+-- java/unknown/src/main/java/Prod.java --
+import java.util.List;
+import java.util.function.IntConsumer;
+
+class Prod {
+  int compute(int x) { return x + 1; }
+  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+}
+-- java/unknown/src/test/java/ATest.java --
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import lib.Verifying;
+
+class ATest {
+  @Test void runs() {
+    Prod p = new Prod();
+    int x = p.compute(1);
+    Verifying.that(x).isTwo();
+  }
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.assertj.core.api.Assertions.assertThat
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    val x = p.compute(1)
+    assertThat(x).isEqualTo(2)
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    val x = p.compute(1)
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import lib.verifying
+
+class ATest {
+  @Test fun runs() {
+    val p = Prod()
+    val x = p.compute(1)
+    verifying(x).isTwo()
+  }
+}
+-- cs/positive/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/positive/tests/ATest.cs --
+using FluentAssertions;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var x = Prod.Compute(1);
+    x.Should().Be(2);
+  }
+}
+-- cs/control/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/control/tests/ATest.cs --
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var x = Prod.Compute(1);
+  }
+}
+-- cs/unknown/src/Prod.cs --
+using System;
+
+public static class Prod {
+  public static int Compute(int x) { return x + 1; }
+  public static void Start(Action<int>[] hooks) { foreach (var h in hooks) { h(Compute(1)); } }
+}
+-- cs/unknown/tests/ATest.cs --
+using Remote;
+using Xunit;
+
+public class ATest {
+  [Fact] public void Runs() {
+    var x = Prod.Compute(1);
+    Verifying.That(x).IsTwo();
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const x = compute(1);
+  expect(x).toBe(2);
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const x = compute(1);
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { compute } from "./prod";
+import { verifying } from "lib";
+
+test("runs", async () => {
+  const x = compute(1);
+  verifying(x).isTwo();
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}

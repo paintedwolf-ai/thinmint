@@ -1,0 +1,45 @@
+obligation: "The pattern must match the whole text"
+pairs:
+- surface: kt
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- kt/positive/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldMatch
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe "ab"
+    got shouldMatch "ab"
+  }
+})
+-- kt/control/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldMatch
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe "xab"
+    got shouldMatch "ab"
+  }
+})
+-- kt/unknown/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldMatch
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe "ab"
+    got shouldMatch g()
+  }
+})

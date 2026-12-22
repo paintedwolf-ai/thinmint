@@ -1,0 +1,76 @@
+obligation: "A patch of the name in the calling module replaces the call. The same name in another module is a different binding."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/other.py --
+from shop import price
+
+
+def total(x):
+    return price(x) + 1
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+from shop import price
+
+
+def test_price():
+    with patch('test_shop.price', return_value=10):
+        assert price(5) == 10
+-- py/control/other.py --
+from shop import price
+
+
+def total(x):
+    return price(x) + 1
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+from shop import price
+
+
+def test_price():
+    with patch('other.price', return_value=10):
+        assert price(5) == 10
+-- py/unknown/other.py --
+from shop import price
+
+
+def total(x):
+    return price(x) + 1
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import settings
+from shop import price
+
+
+def test_price():
+    with patch(settings.HERE + '.price', return_value=10):
+        assert price(5) == 10

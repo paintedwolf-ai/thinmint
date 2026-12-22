@@ -1,0 +1,41 @@
+obligation: "The check holds only at the end of the text"
+pairs:
+- surface: cs
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBe("cab");
+    got.ShouldEndWith("ab");
+  }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBe("abc");
+    got.ShouldEndWith("ab");
+  }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBe("cab");
+    got.ShouldEndWith(g());
+  }
+}

@@ -1,0 +1,36 @@
+obligation: "in and !in inside a condition are membership"
+pairs:
+- surface: kt
+  rule: kind_contains
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [clear, unknown]
+-- kt/positive/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = f(1)
+    assertTrue("ab" in got)
+  }
+}
+-- kt/control/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = f(1)
+    assertTrue("ab" !in got)
+  }
+}
+-- kt/unknown/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = f(1)
+    assertTrue(custom("ab", got))
+  }
+}

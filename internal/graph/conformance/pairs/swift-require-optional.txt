@@ -1,0 +1,29 @@
+obligation: "#require of an optional checks that it is present"
+pairs:
+- surface: swift
+  rule: kind_present
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- swift/positive/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got: Int? = f(1)
+    let v = try #require(got)
+}
+-- swift/control/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got: Int? = f(1)
+    try #require(got == 3)
+}
+-- swift/unknown/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got = f(1)
+    let v = try #require(got)
+}

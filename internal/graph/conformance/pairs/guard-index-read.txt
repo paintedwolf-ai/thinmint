@@ -1,0 +1,72 @@
+obligation: "Two literal keys read two parts of one result. A computed key may read either."
+pairs:
+- surface: rb
+  rule: T622
+  positive:
+    expect: [match]
+    note: "two literal keys are two parts of one result; a computed key may be either"
+  control:
+    expect: [clear]
+    note: "two literal keys are two parts of one result; a computed key may be either"
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    note: "two literal keys are two parts of one result; a computed key may be either"
+    fails: LC07
+-- rb/positive/shop.rb --
+def load(n)
+  { ready: n > 0, status: n + 1 }
+end
+
+def key
+  ENV.fetch("KEY").to_sym
+end
+-- rb/positive/shop_spec.rb --
+require_relative 'shop'
+
+RSpec.describe 'load' do
+  it 'has a status' do
+    result = load(1)
+    if result[:ready]
+      expect(result[:status]).to eq(2)
+    end
+  end
+end
+-- rb/control/shop.rb --
+def load(n)
+  { ready: n > 0, status: n + 1 }
+end
+
+def key
+  ENV.fetch("KEY").to_sym
+end
+-- rb/control/shop_spec.rb --
+require_relative 'shop'
+
+RSpec.describe 'load' do
+  it 'has a status' do
+    result = load(1)
+    if result[:status] != 2
+      expect(result[:status]).to eq(2)
+    end
+  end
+end
+-- rb/unknown/shop.rb --
+def load(n)
+  { ready: n > 0, status: n + 1 }
+end
+
+def key
+  ENV.fetch("KEY").to_sym
+end
+-- rb/unknown/shop_spec.rb --
+require_relative 'shop'
+
+RSpec.describe 'load' do
+  it 'has a status' do
+    result = load(1)
+    if result[key]
+      expect(result[:status]).to eq(2)
+    end
+  end
+end

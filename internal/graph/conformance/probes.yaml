@@ -1,0 +1,170 @@
+schema: thinmint.rules/v1
+# Each probe asks for one fact that a conformance pair turns on. None is a
+# detector, and thinmint does not load this file.
+rules:
+- id: checked
+  title: The test has a check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [modeled_check, c]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_equal
+  title: A check has the kind equal
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, equal]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_not_equal
+  title: A check has the kind not_equal
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, not_equal]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_present
+  title: A check has the kind present
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, present]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_ge
+  title: A check has the kind ge
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, ge]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_contains
+  title: A check has the kind contains
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, contains]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_excludes
+  title: A check has the kind excludes
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, excludes]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_throws
+  title: A check has the kind throws
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, throws]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: kind_inert
+  title: A check has the kind inert
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, inert]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: accepts_first
+  title: A check accepts the value that a check of the whole value names
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      exists:
+        from: test.checks
+        as: d
+        where:
+          all:
+          - not:
+              fact: [same, c, d]
+          - not:
+              any:
+              - fact: [check_operator, d, prefix]
+              - fact: [check_operator, d, suffix]
+              - fact: [check_operator, d, contains]
+              - fact: [check_operator, d, excludes]
+              - fact: [check_operator, d, pattern]
+          - fact: [accepts_literal, c, d.expected]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: always_reached
+  title: Every path reaches every check
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      every:
+        from: test.checks
+        as: d
+        where:
+          every:
+            from: test.paths
+            as: p
+            where:
+              fact: [contains, p.checks, d]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.

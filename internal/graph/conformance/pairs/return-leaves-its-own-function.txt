@@ -1,0 +1,186 @@
+obligation: "A return inside a lambda, block or macro body leaves the function that the language says it leaves. Later checks in the test stay reachable unless that function is the test."
+pairs:
+- surface: cpp
+  rule: T409
+  target: "tests/a_test.cpp::runs"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: kt
+  rule: T409
+  target: "src/test/kotlin/ATest.kt::ATest.runs"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: rb
+  rule: T409
+  target: "test/a_test.rb::ATest::test_runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- cpp/positive/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/positive/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  REQUIRE(compute(1) == 2);
+  BENCHMARK("one") { return compute(1); };
+  REQUIRE(compute(2) == 3);
+}
+-- cpp/control/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/control/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  REQUIRE(compute(1) == 2);
+  { return; };
+  REQUIRE(compute(2) == 3);
+}
+-- cpp/unknown/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/unknown/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+#include <measure.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  REQUIRE(compute(1) == 2);
+  MEASURE("one") { return compute(1); };
+  REQUIRE(compute(2) == 3);
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    assertEquals(2, Prod().compute(1))
+    listOf(1).forEach { return@forEach }
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/control/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ATest {
+  @Test fun runs() {
+    assertEquals(2, Prod().compute(1))
+    return
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+class Prod {
+  fun compute(x: Int): Int { return x + 1 }
+}
+
+fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import lib.visit
+
+class ATest {
+  @Test fun runs() {
+    assertEquals(2, Prod().compute(1))
+    visit { return }
+    assertEquals(3, Prod().compute(2))
+  }
+}
+-- rb/positive/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/positive/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    assert_equal 2, Prod.compute(1)
+    [1].each { |v| next }
+    assert_equal 3, Prod.compute(2)
+  end
+end
+-- rb/control/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/control/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+
+class ATest < Minitest::Test
+  def test_runs
+    assert_equal 2, Prod.compute(1)
+    return
+    assert_equal 3, Prod.compute(2)
+  end
+end
+-- rb/unknown/lib/prod.rb --
+module Prod
+  def self.compute(x)
+    x + 1
+  end
+
+  def self.start(hooks)
+    hooks.each { |h| h.call(compute(1)) }
+  end
+end
+-- rb/unknown/test/a_test.rb --
+require "minitest/autorun"
+require_relative "../lib/prod"
+require "remote"
+
+class ATest < Minitest::Test
+  def test_runs
+    assert_equal 2, Prod.compute(1)
+    Remote.visit { |v| return }
+    assert_equal 3, Prod.compute(2)
+  end
+end

@@ -1,0 +1,65 @@
+obligation: "A called helper reads module storage that the test wrote"
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+SEEN = "ok"
+OTHER = "ok"
+
+def check():
+    assert SEEN == "ok"
+
+def test_subject():
+    global SEEN
+    SEEN = compute(1)
+    assert isinstance(SEEN, str)
+    check()
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+SEEN = "ok"
+OTHER = "ok"
+
+def check():
+    assert SEEN == "ok"
+
+def test_subject():
+    global OTHER
+    OTHER = compute(1)
+    assert isinstance(OTHER, str)
+    check()
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+SEEN = "ok"
+OTHER = "ok"
+
+def check():
+    assert SEEN == "ok"
+
+def test_subject():
+    global SEEN
+    SEEN = compute(1)
+    assert isinstance(SEEN, str)
+    check_elsewhere()
