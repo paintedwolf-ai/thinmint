@@ -21,9 +21,16 @@ type Test struct {
 	Inputs          []Input
 	Rows            []Row
 	Expects         []checks.Step // a failure expected of the whole body
+	Prints          *Printed      // the output that the test must have
 	Result          Result
 	Gaps            []Gap
 	Assumed         []resolve.Assumption // what finding the test and its hooks relies on without evidence
+}
+
+// Printed is output that a declaration states for its test.
+type Printed struct {
+	Text     string
+	AnyOrder bool // of its lines
 }
 
 // Scope is a class or suite around a test.
