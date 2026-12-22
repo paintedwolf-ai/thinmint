@@ -61,18 +61,20 @@ rules:
     risk: Constant assertion never fails.
     advice: Replace constant assertion with a behavioral check.
   - id: G_HIGH_NONGATED
-    title: High non-gated assertion
+    title: High non-gated execution-only call
     severity: high
     claim: cannot_fail
     gate: false
     scope: test
     select:
-      from: test.checks
-      as: item
+      from: test.operations
+      as: op
       where:
-        call: [check.positive_constant, item]
+        all:
+          - fact: [production, op]
+          - call: [observation.execution_only, test]
     witness: source_span
-    risk: Constant assertion.
+    risk: Execution only.
     advice: Check real output.
 `
 	rulesDir := t.TempDir()
