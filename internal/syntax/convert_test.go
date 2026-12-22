@@ -231,7 +231,8 @@ func TestDecode(t *testing.T) {
 		"with hole": {[]piece{{text: "a"}, {text: "x", hole: true}}, true, "template(text a complete, name x)"},
 	} {
 		codecs["test"] = codec{"text", func(literal) ([]piece, bool) { return c.pieces, c.ok }}
-		conv := &converter{mapping: m, source: []byte("x"), read: map[uintptr]bool{}, listed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, parser: ts.NewParser()}
+		left := leastWork
+		conv := &converter{mapping: m, source: []byte("x"), left: &left, read: map[uintptr]bool{}, listed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, parser: ts.NewParser()}
 		if err := conv.parser.SetLanguage(m.grammar.language); err != nil {
 			t.Fatal(err)
 		}
