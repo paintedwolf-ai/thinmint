@@ -1,0 +1,576 @@
+obligation: "Ending the process fails the test. A local function with the same name does not."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: java
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: kt
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cs
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rb
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: swift
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cpp
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rs
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import sys
+
+
+def test_a():
+    if compute(1) != 2:
+        sys.exit(1)
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/quiet.py --
+def exit(code):
+    return code
+-- py/control/test_a.py --
+from prod import compute
+import quiet as sys
+
+
+def test_a():
+    if compute(1) != 2:
+        sys.exit(1)
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import vendorlib as sys
+
+
+def test_a():
+    if compute(1) != 2:
+        sys.exit(1)
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    process.exit(1);
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+const process = { exit(code) { return code; } };
+test('a', async () => {
+  if (compute(1) !== 2) {
+    process.exit(1);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import process from 'vendorlib';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    process.exit(1);
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+	"os"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		os.Exit(1)
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+type quiet struct{}
+
+func (quiet) Exit(code int) {}
+
+var os quiet
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		os.Exit(1)
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib/os"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		os.Exit(1)
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      System.exit(1);
+    }
+  }
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  static class System { static void exit(int code) { return; } }
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      System.exit(1);
+    }
+  }
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import vendorlib.System;
+class ATest {
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      System.exit(1);
+    }
+  }
+}
+-- kt/positive/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.system.exitProcess
+class ATest {
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      exitProcess(1)
+    }
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/control/src/main/kotlin/Quiet.kt --
+package q
+fun exitProcess(code: Int) { return }
+-- kt/control/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import q.exitProcess
+class ATest {
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      exitProcess(1)
+    }
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import vendorlib.exitProcess
+class ATest {
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      exitProcess(1)
+    }
+  }
+}
+-- cs/positive/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    if (Prod.Compute(1) != 2) {
+      Environment.Exit(1);
+    }
+  }
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  static class Environment { public static void Exit(int code) { return; } }
+  [Fact] public void A() {
+    if (Prod.Compute(1) != 2) {
+      Environment.Exit(1);
+    }
+  }
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+using Environment = Vendorlib.Environment;
+public class ATests {
+  [Fact] public void A() {
+    if (Prod.Compute(1) != 2) {
+      Environment.Exit(1);
+    }
+  }
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      exit(1);
+    }
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      return;
+    }
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      \Vendorlib\leave(1);
+    }
+  }
+}
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    if compute(1) != 2
+      abort 'x'
+    end
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def abort(m)
+    nil
+  end
+  def test_a
+    if compute(1) != 2
+      abort 'x'
+    end
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  def test_a
+    if compute(1) != 2
+      Vendorlib.abort 'x'
+    end
+  end
+end
+-- swift/positive/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/positive/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+final class ATests: XCTestCase {
+  func testA() throws {
+    if Prod.compute(1) != 2 {
+        fatalError("x")
+    }
+  }
+}
+-- swift/control/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/control/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+final class ATests: XCTestCase {
+  func fatalError(_ m: String) { return }
+  func testA() throws {
+    if Prod.compute(1) != 2 {
+        fatalError("x")
+    }
+  }
+}
+-- swift/unknown/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/unknown/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+import VendorKit
+final class ATests: XCTestCase {
+  func testA() throws {
+    if Prod.compute(1) != 2 {
+        vendorError("x")
+    }
+  }
+}
+-- cpp/positive/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+#include <cstdlib>
+TEST(A, A) {
+  if (compute(1) != 2) {
+    std::abort();
+  }
+}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+namespace quiet { inline void abort() { return; } }
+TEST(A, A) {
+  if (compute(1) != 2) {
+    quiet::abort();
+  }
+}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+#include <vendorlib.h>
+TEST(A, A) {
+  if (compute(1) != 2) {
+    vendorlib::abort();
+  }
+}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- rs/positive/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    if compute(1) != 2 {
+        std::process::exit(1);
+    }
+}
+}
+-- rs/control/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+mod quiet { pub fn exit(_code: i32) { return; } }
+#[test]
+fn a() {
+    if compute(1) != 2 {
+        quiet::exit(1);
+    }
+}
+}
+-- rs/unknown/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    if compute(1) != 2 {
+        vendorlib::exit(1);
+    }
+}
+}
