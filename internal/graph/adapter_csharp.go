@@ -153,5 +153,6 @@ func csharpAdapter() *adapter {
 				return b.csharpLowerCall(u, n, add)
 			},
 		},
+		valueSemanticsHooks: valueSemanticsHooks{typeSyntax: csharpTypeSyntax},
 	}
 }

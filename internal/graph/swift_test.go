@@ -34,16 +34,6 @@ final class CalcTests: XCTestCase {
 }`,
 		},
 		{
-			name: "xctest equal with accuracy label",
-			fw:   "xctest",
-			src: `import XCTest
-final class CalcTests: XCTestCase {
-  func testCheck() {
-    XCTAssertEqual(f(1), 3, accuracy: 0.01)
-  }
-}`,
-		},
-		{
 			name: "xctest module qualified",
 			fw:   "xctest",
 			src: `import XCTest

@@ -697,6 +697,26 @@ TEST(RowTest, Single) {
 			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
 		},
 	}
+	cells[ConformanceKey{"tolerances", "java"}] = ConformanceCell{
+		Path:     "TolTest.java",
+		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass TolTest { @Test void near() { assertEquals(3.0, f(1), 0.1); } }\n",
+		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nclass TolTest { @Test void near() { assertEquals(3, f(1)); } }\n",
+	}
+	cells[ConformanceKey{"tolerances", "kt"}] = ConformanceCell{
+		Path:     "TolTest.kt",
+		Positive: "import kotlin.test.*\nclass TolTest { @Test fun near() { assertEquals(3.0, f(1), absoluteTolerance = 0.1) } }\n",
+		Control:  "import kotlin.test.*\nclass TolTest { @Test fun near() { assertEquals(3, f(1)) } }\n",
+	}
+	cells[ConformanceKey{"tolerances", "cs"}] = ConformanceCell{
+		Path:     "TolTests.cs",
+		Positive: "using Xunit;\npublic class TolTests { [Fact] public void Near() { Assert.Equal(3.0, f(1), 0.1); } }\n",
+		Control:  "using Xunit;\npublic class TolTests { [Fact] public void Near() { Assert.Equal(3, f(1)); } }\n",
+	}
+	cells[ConformanceKey{"tolerances", "swift"}] = ConformanceCell{
+		Path:     "TolTests.swift",
+		Positive: "import XCTest\nfinal class TolTests: XCTestCase { func testNear() { XCTAssertEqual(f(1), 3.0, accuracy: 0.1) } }\n",
+		Control:  "import XCTest\nfinal class TolTests: XCTestCase { func testNear() { XCTAssertEqual(f(1), 3) } }\n",
+	}
 	cells[ConformanceKey{"snapshots", "php"}] = ConformanceCell{
 		Unsupported: "pest snapshot layout (.pest/snapshots/) not modeled",
 	}
