@@ -83,6 +83,21 @@ def test_subscript_other():
     assert isinstance(r, str)
     first = s[0]
 
+def check_text(v):
+    assert isinstance(v, str)
+
+def check_first(v):
+    assert isinstance(v, str)
+    first = v[0]
+
+def test_helper():
+    r = compute(1)
+    check_text(r)
+
+def test_helper_subscript():
+    r = compute(1)
+    check_first(r)
+
 def test_unresolved():
     r = ratio(1)
     assert isinstance(r, float)
@@ -138,6 +153,8 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_bool_not_float", shown: []string{"false"}},
 		{path: py, test: "test_subscript", withheld: true},
 		{path: py, test: "test_subscript_other", shown: []string{""}},
+		{path: py, test: "test_helper", shown: []string{""}},
+		{path: py, test: "test_helper_subscript", withheld: true},
 		{path: py, test: "test_unresolved"},
 		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testInt", shown: []string{"0"}},

@@ -34,7 +34,7 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value) (replayGap, boo
 		return replayGap{v.Span, "an operation on the result that could fail"}, true
 	}
 	for _, op := range t.Operations {
-		if len(op.Results) > 0 {
+		if len(op.Results) > 0 || inlinedHelper(op) {
 			continue
 		}
 		for _, arg := range op.Arguments {
@@ -61,7 +61,13 @@ func acceptsAnyInput(v *graph.Value) bool {
 			return true
 		}
 	case "call":
-		return graph.SizeOf(v) != nil || v.Origin != nil && !v.Origin.Production && !v.Origin.Unknown && v.Origin.Total
+		return graph.SizeOf(v) != nil || v.Origin != nil && (inlinedHelper(v.Origin) || !v.Origin.Production && !v.Origin.Unknown && v.Origin.Total)
 	}
 	return false
+}
+
+// inlinedHelper reports a test helper whose checks and values are already part
+// of the test. They are examined on their own, so the call adds nothing.
+func inlinedHelper(op *graph.Operation) bool {
+	return op.Summary != nil && !op.Production && !op.Unknown
 }
