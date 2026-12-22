@@ -7,30 +7,46 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// maker makes the values of one test.
+type maker struct {
+	test  *graph.Test
+	about map[*graph.Value]about
+}
+
+func (m maker) span(n syntax.Node) graph.Span {
+	s := n.Span()
+	return graph.Span{Path: n.Tree().Path(), Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
+}
+
+func (m maker) keep(v *graph.Value) *graph.Value {
+	m.test.Values = append(m.test.Values, v)
+	return v
+}
+
 // made is a value of the source without inputs.
-func (w *state) made(n syntax.Node, kind string) *graph.Value {
-	return w.keep(&graph.Value{Span: w.span(n), Kind: kind, Raw: textOf(n)})
+func (m maker) made(n syntax.Node, kind string) *graph.Value {
+	return m.keep(&graph.Value{Span: m.span(n), Kind: kind, Raw: textOf(n)})
 }
 
 func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
 
 // derived is a value that depends on others. A part without a value is left out.
-func (w *state) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
-	v := w.made(n, kind)
+func (m maker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
+	v := m.made(n, kind)
 	v.Args = slices.DeleteFunc(from, func(x *graph.Value) bool { return x == nil })
 	v.Deps = slices.Clone(v.Args)
 	return v
 }
 
-func (w *state) expression(at syntax.Node, name string, args ...*graph.Value) *graph.Value {
-	v := w.derived(at, expressionKind, args...)
+func (m maker) expression(at syntax.Node, name string, args ...*graph.Value) *graph.Value {
+	v := m.derived(at, expressionKind, args...)
 	v.Name = name
 	return v
 }
 
 // literal makes the value of a literal. The facts write a text in quotes.
-func (w *state) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
-	v := w.made(n, l.Form)
+func (m maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
+	v := m.made(n, l.Form)
 	v.Type = l.Form
 	if !l.Complete {
 		v.Unknown = true
@@ -43,10 +59,10 @@ func (w *state) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 	case "null":
 		v.Raw = "null"
 	}
-	w.about[v] = about{literal: &l}
+	m.about[v] = about{literal: &l}
 	return v
 }
 
-func (w *state) null(at syntax.Node) *graph.Value {
-	return w.literal(at, syntax.LiteralValue{Form: "null", Complete: true})
+func (m maker) null(at syntax.Node) *graph.Value {
+	return m.literal(at, syntax.LiteralValue{Form: "null", Complete: true})
 }
