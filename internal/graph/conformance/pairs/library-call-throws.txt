@@ -1,0 +1,63 @@
+obligation: "A library call that always panics can fail the test. The call beside it that only prints cannot."
+pairs:
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+	"log"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		log.Panicf("x %d", 1)
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+	"log"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		log.Printf("x %d", 1)
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib/log"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		log.Panicf("x %d", 1)
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
