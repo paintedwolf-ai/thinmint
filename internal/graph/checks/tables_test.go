@@ -42,7 +42,7 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if _, ok := set.Row(w.surface, id, w.runner); ok {
 			return id
 		}
-		for _, group := range []string{"hamcrest", "rspec"} {
+		for _, group := range []string{"hamcrest", "rspec", "nunit"} {
 			if _, ok := set.Matcher(w.surface, group, id, w.runner); ok {
 				return id
 			}
