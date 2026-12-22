@@ -1,0 +1,245 @@
+# Assertions of xUnit.net, https://github.com/xunit/assert.xunit 2.9.3 and 3 4.0.4. The expected
+# value stands first. Checks of events and of properties that change have no meaning here and
+# are of unknown kind.
+framework: xunit
+surfaces: [cs]
+bind: [{import: Xunit.Assert}]
+failure: throw
+throws: Xunit.Sdk.XunitException
+derives:
+  Xunit.Sdk.XunitException: System.Exception
+names:
+  "True": {takes: {names: [condition, userMessage]}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  "False": {takes: {names: [condition, userMessage]}, effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}]}
+  # Collections are compared by their elements. An integer rounds both values to that many
+  # places, and says nothing of how far apart they are. A real is how far apart they may be.
+  Equal:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {count: [3], types: [any, any, integer], names: [expected, actual, precision]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}]}
+  - {takes: {count: [3], types: [any, any, real], names: [expected, actual, tolerance]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - takes: {count: [3, 4, 5, 6], types: [text, any, bool], names: [expected, actual, ignoreCase, ignoreLineEndingDifferences, ignoreWhiteSpaceDifferences, ignoreAllWhiteSpace]}
+    effect: check
+    kind: equal
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}
+    - {at: {argument: 3}, is: [true], then: {compares: [normalized]}}
+    - {at: {argument: 4}, is: [true], then: {compares: [ignores_space]}}
+    - {at: {argument: 5}, is: [true], then: {compares: [ignores_space]}}
+  - {takes: {count: [3], types: [any, any, callable], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
+  - {takes: {count: [3], types: [any, any, object], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
+  - {takes: {count: [4], types: [any, any, integer, any], names: [expected, actual, precision, rounding]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}, {arguments: 3}]}
+  NotEqual:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: not_equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {count: [3], types: [any, any, integer], names: [expected, actual, precision]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}]}
+  - {takes: {count: [3], types: [any, any, real], names: [expected, actual, tolerance]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], types: [any, any, callable], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
+  - {takes: {count: [3], types: [any, any, object], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
+  - {takes: {count: [4], types: [any, any, integer, any], names: [expected, actual, precision, rounding]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}, {arguments: 3}]}
+  # By Equals alone, so an array equals only itself.
+  StrictEqual: {takes: {names: [expected, actual]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  NotStrictEqual: {takes: {names: [expected, actual]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  # Members by name, in any order of a collection. If not strict, the actual value can have
+  # more.
+  Equivalent:
+    takes: {names: [expected, actual, strict]}
+    effect: check
+    kind: superset
+    compares: [deep, partial, same_size, ignores_order]
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {kind: equal, compares: [deep, ignores_order]}}
+  EquivalentWithExclusions: {takes: {names: [expected, actual]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  Same: {takes: {names: [expected, actual]}, effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}]}
+  NotSame: {takes: {names: [expected, actual]}, effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}]}
+  "Null": {effect: check, kind: absent, subject: {argument: 0}}
+  NotNull: {effect: check, kind: present, subject: {argument: 0}, returns: subject}
+  # A text in a text is found by the rules of the culture. The key of a dictionary counts as
+  # its element.
+  Contains:
+  - takes: {count: [2], names: [expected, collection]}
+    effect: check
+    kind: contains
+    compares: [deep, method]
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 0}, type: text, then: {compares: [culture]}}
+    - {at: {argument: 1}, type: callable, then: {subject: {argument: 0}, operands: [{predicate: 1}]}}
+  - takes: {count: [3], names: [expected, collection, comparer]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: contains, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: contains, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: contains, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: contains, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  - takes: {count: [3], names: [expectedSubstring, actualString, comparisonType]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: contains, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: contains, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: contains, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: contains, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  DoesNotContain:
+  - takes: {count: [2], names: [expected, collection]}
+    effect: check
+    kind: excludes
+    compares: [deep, method]
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 0}, type: text, then: {compares: [culture]}}
+    - {at: {argument: 1}, type: callable, then: {subject: {argument: 0}, operands: [{predicate: 1}]}}
+  - takes: {count: [3], names: [expected, collection, comparer]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: excludes, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: excludes, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: excludes, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: excludes, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  - takes: {count: [3], names: [expectedSubstring, actualString, comparisonType]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: excludes, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: excludes, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: excludes, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: excludes, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  StartsWith:
+  - {takes: {count: [2], names: [expectedStartString, actualString]}, effect: check, kind: prefix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}]}
+  - takes: {count: [3], names: [expectedStartString, actualString, comparisonType]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: prefix, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: prefix, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: prefix, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: prefix, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  EndsWith:
+  - {takes: {count: [2], names: [expectedEndString, actualString]}, effect: check, kind: suffix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}]}
+  - takes: {count: [3], names: [expectedEndString, actualString, comparisonType]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: suffix, operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: suffix, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: suffix, compares: [culture], operands: [{expected: 0}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: suffix, compares: [culture, ignores_case], operands: [{expected: 0}]}}
+  Matches: {takes: {names: [expectedRegexPattern, actualString]}, effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}]}
+  DoesNotMatch: {takes: {names: [expectedRegexPattern, actualString]}, effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  Empty: {effect: check, kind: empty, subject: {argument: 0}}
+  NotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}}
+  Distinct: {takes: {names: [collection, comparer]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}]}
+  # The one element is what the call gives. With a second argument, one element must match it.
+  Single:
+  - {takes: {count: [1], names: [collection]}, effect: check, kind: equal, view: size, subject: {argument: 0}, operands: [{expected: {value: 1}}], returns: matched}
+  - {takes: {count: [2]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}], returns: matched}
+  InRange:
+  - {takes: {count: [3], names: [actual, low, high]}, effect: check, kind: within, subject: {argument: 0}, operands: [{bound: 1, included: true}, {bound: 2, included: true}]}
+  - {takes: {count: [4], names: [actual, low, high, comparer]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  NotInRange:
+  - {takes: {count: [3], names: [actual, low, high]}, effect: check, kind: outside, subject: {argument: 0}, operands: [{bound: 1, included: true}, {bound: 2, included: true}]}
+  - {takes: {count: [4], names: [actual, low, high, comparer]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  Subset: {effect: check, kind: subset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  ProperSubset: {effect: check, kind: subset, compares: [method], proper: true, subject: {argument: 1}, operands: [{expected: 0}]}
+  Superset: {effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  ProperSuperset: {effect: check, kind: superset, compares: [method], proper: true, subject: {argument: 1}, operands: [{expected: 0}]}
+  # exactMatch says whether a subtype is refused.
+  IsType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], returns: subject}
+  - {takes: {count: [2], types: [class], names: [expectedType, object]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 1}, operands: [{expected: 0}], returns: subject}
+  - takes: {count: [2], types: [any, bool], names: [object, exactMatch]}
+    effect: check
+    kind: type
+    accepts_type: exact
+    subject: {argument: 0}
+    operands: [{expected: {type_argument: 0}}]
+    returns: subject
+    options:
+    - {at: {argument: 1}, is: [false], then: {accepts_type: subtype}}
+  - takes: {count: [3], names: [expectedType, object, exactMatch]}
+    effect: check
+    kind: type
+    accepts_type: exact
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    returns: subject
+    options:
+    - {at: {argument: 2}, is: [false], then: {accepts_type: subtype}}
+  IsNotType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {count: [2], types: [class], names: [expectedType, object]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  - takes: {count: [2], types: [any, bool], names: [object, exactMatch]}
+    effect: check
+    kind: type
+    accepts_type: exact
+    subject: {argument: 0}
+    operands: [{expected: {type_argument: 0}}]
+    negates: next
+    options:
+    - {at: {argument: 1}, is: [false], then: {accepts_type: subtype}}
+  - {takes: {count: [3], names: [expectedType, object, exactMatch]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [false], then: {accepts_type: subtype}}], negates: next}
+  IsAssignableFrom:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], returns: subject}
+  - {takes: {count: [2], types: [class], names: [expectedType, object]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}], returns: subject}
+  IsNotAssignableFrom:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {count: [2], types: [class], names: [expectedType, object]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  # The type that is written or passed, and for Any a subtype too. With a text first, the
+  # exception must also name that parameter. An inspector can refuse the exception.
+  Throws:
+  - {takes: {count: [1], names: [testCode]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [class], names: [exceptionType, testCode]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [3], types: [class], names: [exceptionType, testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {arguments: 2}], returns: failure}
+  - {takes: {count: [2], types: [text], names: [paramName, testCode]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{arguments: 0}, {failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [callable], names: [testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {arguments: 1}], returns: failure}
+  ThrowsAsync:
+  - {takes: {count: [1], names: [testCode]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [class], names: [exceptionType, testCode]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [3], types: [class], names: [exceptionType, testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {arguments: 2}], returns: failure}
+  - {takes: {count: [2], types: [text], names: [paramName, testCode]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{arguments: 0}, {failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [callable], names: [testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {arguments: 1}], returns: failure}
+  ThrowsAny:
+  - {takes: {count: [1], names: [testCode]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [callable], names: [testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {arguments: 1}], returns: failure}
+  ThrowsAnyAsync:
+  - {takes: {count: [1], names: [testCode]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [callable], names: [testCode, inspector]}, effect: check, kind: unknown, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {arguments: 1}], returns: failure}
+  # The function runs for every element, also after one has failed.
+  All: {takes: {names: [collection, action, throwIfEmpty]}, effect: check, use: holds_checks, subject: {argument: 1}, operands: [{arguments: 0}], calls_back: each, gathers: true, options: [{at: {argument: 2}, is: [true], then: {kind: unknown}}]}
+  AllAsync: All
+  # One function for each element, so the number of elements counts too.
+  Collection: {effect: check, kind: unknown, use: holds_checks, subject: {rest: 1}, operands: [{arguments: 0}]}
+  CollectionAsync: Collection
+  Multiple: {effect: check, use: holds_checks, subject: {rest: 0}}
+  MultipleAsync: Multiple
+  Raises: {takes: {count: [3]}, effect: check, kind: unknown, use: holds_checks, subject: {argument: 2}, operands: [{arguments: 0}, {arguments: 1}]}
+  RaisesAny: Raises
+  RaisesAsync: Raises
+  RaisesAnyAsync: Raises
+  NotRaisedAny: Raises
+  NotRaisedAnyAsync: Raises
+  PropertyChanged: {takes: {names: [object, propertyName, testCode]}, effect: check, kind: unknown, use: holds_checks, subject: {argument: 2}, operands: [{arguments: 0}, {arguments: 1}]}
+  PropertyChangedAsync: PropertyChanged
+  Fail: {effect: failure, operands: [{message: 0}]}
+  # Version 3 only.
+  Skip: {takes: {names: [reason]}, effect: skip, operands: [{message: 0}], failure: throw, throws: Xunit.Sdk.SkipException}
+  SkipUnless: {takes: {names: [condition, reason]}, effect: skip, operands: [{condition: 0}, {message: 1}], skip_when: "false", failure: throw, throws: Xunit.Sdk.SkipException}
+  SkipWhen: {takes: {names: [condition, reason]}, effect: skip, operands: [{condition: 0}, {message: 1}], skip_when: "true", failure: throw, throws: Xunit.Sdk.SkipException}

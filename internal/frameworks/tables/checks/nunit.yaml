@@ -1,0 +1,50 @@
+# NUnit's Assert, https://github.com/nunit/nunit 3.14.0 and 5.0.0. The value stands first and a
+# constraint second.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.Assert}]
+failure: throw
+throws: NUnit.Framework.AssertionException
+derives:
+  NUnit.Framework.AssertionException: NUnit.Framework.ResultStateException
+  NUnit.Framework.MultipleAssertException: NUnit.Framework.ResultStateException
+  NUnit.Framework.ResultStateException: System.Exception
+names:
+  # A function as the value is called, and the constraint is asked about what it returns or
+  # throws. A text or a function second is the message.
+  That:
+  - {takes: {count: [1], names: [condition, message]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  - {takes: {count: [2], types: [any, text], names: [condition, message]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  - {takes: {count: [2], types: [any, callable], names: [condition, getExceptionMessage]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  - {takes: {count: [3, 4, 5, 6], types: [any, text]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: {rest: 1}}]}
+  - {takes: {count: [2], types: [any, matcher], names: [actual, expression]}, effect: check, subject: {argument: 0, applied: known}, operands: [{matcher: 1, group: nunit}]}
+  - {takes: {count: [3, 4, 5, 6], types: [any, matcher], names: [actual, expression, message]}, effect: check, subject: {argument: 0, applied: known}, operands: [{matcher: 1, group: nunit}, {message: {rest: 2}}]}
+  ThatAsync: {takes: {names: [asyncCode, constraint, message]}, effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: nunit}, {message: {rest: 2}}]}
+  # The type itself. With a constraint, what is thrown must also meet that.
+  Throws:
+  - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
+  - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
+  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: failure}
+  ThrowsAsync:
+  - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
+  - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
+  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: failure}
+  # A subtype too, and anything if no type is written.
+  Catch:
+  - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}, default: System.Exception}, {message: {rest: 1}}], returns: failure}
+  - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
+  CatchAsync:
+  - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}, default: System.Exception}, {message: {rest: 1}}], returns: failure}
+  - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
+  DoesNotThrow: {effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  DoesNotThrowAsync: DoesNotThrow
+  Multiple: {effect: check, use: holds_checks, subject: {argument: 0}, gathers: true}
+  MultipleAsync: Multiple
+  EnterMultipleScope: {effect: check, use: holds_checks, subject: block, gathers: true}
+  Fail: {effect: failure, operands: [{message: {rest: 0}}]}
+  # It ends the test, which passes, so the checks after it do not run.
+  Pass: {effect: check, kind: unknown, subject: none, operands: [{message: {rest: 0}}]}
+  Ignore: {effect: skip, operands: [{message: {rest: 0}}], failure: throw, throws: NUnit.Framework.IgnoreException}
+  Inconclusive: {effect: skip, operands: [{message: {rest: 0}}], failure: throw, throws: NUnit.Framework.InconclusiveException}
+  # It is reported, and the test passes.
+  Warn: {effect: output, operands: [{message: {rest: 0}}]}

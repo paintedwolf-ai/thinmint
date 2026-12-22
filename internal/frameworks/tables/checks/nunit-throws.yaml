@@ -1,0 +1,18 @@
+# NUnit's Throws, https://github.com/nunit/nunit 3.14.0 and 5.0.0. The constraints that follow
+# are about what was thrown.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.Throws}, {matcher: nunit}]
+names:
+  Exception: {effect: check, use: must_fail, operands: [{failure: {value: System.Exception}}], settles: failure, yields: nunit-constraint}
+  # Any exception, and the constraints after it are about the one inside.
+  InnerException: {effect: check, kind: unknown, use: must_fail, returns: nothing}
+  # The type itself.
+  TypeOf: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: [{type_argument: 0}, {argument: 0}]}], settles: failure, yields: nunit-constraint}
+  ArgumentException: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: {value: System.ArgumentException}}], settles: failure, yields: nunit-constraint}
+  ArgumentNullException: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: {value: System.ArgumentNullException}}], settles: failure, yields: nunit-constraint}
+  InvalidOperationException: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: {value: System.InvalidOperationException}}], settles: failure, yields: nunit-constraint}
+  TargetInvocationException: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: {value: System.Reflection.TargetInvocationException}}], settles: failure, yields: nunit-constraint}
+  # A subtype too.
+  InstanceOf: {effect: check, use: must_fail, accepts_type: subtype, operands: [{failure: [{type_argument: 0}, {argument: 0}]}], settles: failure, yields: nunit-constraint}
+  Nothing: {effect: check, use: must_not_fail, returns: nothing}

@@ -1,0 +1,256 @@
+# MSTest's Assert, https://github.com/microsoft/testfx 3.11.1 and 4.5.3. The expected value
+# stands first, and the type to have second. In 3.11.1 the arguments of a format can follow the
+# message.
+framework: mstest
+surfaces: [cs]
+bind: [{import: Microsoft.VisualStudio.TestTools.UnitTesting.Assert}]
+failure: throw
+throws: Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException
+derives:
+  Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException: Microsoft.VisualStudio.TestTools.UnitTesting.UnitTestAssertException
+  Microsoft.VisualStudio.TestTools.UnitTesting.UnitTestAssertException: System.Exception
+names:
+  IsTrue: {takes: {names: [condition, message]}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  IsFalse: {takes: {names: [condition, message]}, effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  # A lambda that gives a truth value.
+  That: {takes: {names: [condition, message]}, effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  IsNull: {takes: {names: [value, message]}, effect: check, kind: absent, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  IsNotNull: {takes: {names: [value, message]}, effect: check, kind: present, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  # By Equals, so an array equals only itself. A number third is how far two numbers can be
+  # apart, and a truth value whether the case of a text is ignored.
+  AreEqual:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, real], names: [expected, actual, delta, message]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}]}
+  - takes: {count: [3], types: [any, any, bool], names: [expected, actual, ignoreCase]}
+    effect: check
+    kind: equal
+    compares: [culture]
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [culture, ignores_case]}}
+  - takes: {types: [any, any, bool, text], names: [expected, actual, ignoreCase, message]}
+    effect: check
+    kind: equal
+    compares: [culture]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [culture, ignores_case]}}
+  - {takes: {types: [any, any, bool, object], names: [expected, actual, ignoreCase, culture, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {arguments: 3}, {message: {rest: 4}}]}
+  - {takes: {types: [any, any, object], names: [expected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  AreNotEqual:
+  - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, real], names: [notExpected, actual, delta, message]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}]}
+  - takes: {count: [3], types: [any, any, bool], names: [notExpected, actual, ignoreCase]}
+    effect: check
+    kind: not_equal
+    compares: [culture]
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [culture, ignores_case]}}
+  - takes: {types: [any, any, bool, text], names: [notExpected, actual, ignoreCase, message]}
+    effect: check
+    kind: not_equal
+    compares: [culture]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [culture, ignores_case]}}
+  - {takes: {types: [any, any, bool, object], names: [notExpected, actual, ignoreCase, culture, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {arguments: 3}, {message: {rest: 4}}]}
+  - {takes: {types: [any, any, object], names: [notExpected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  AreSame: {takes: {names: [expected, actual, message]}, effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  AreNotSame: {takes: {names: [notExpected, actual, message]}, effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  # Version 4 gives the value back.
+  IsInstanceOfType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], returns: subject}
+  - {takes: {types: [any, text], names: [value, message]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], returns: subject}
+  - {takes: {types: [any, class], names: [value, expectedType, message]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], returns: subject}
+  IsNotInstanceOfType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [any, text], names: [value, message]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], negates: next}
+  - {takes: {types: [any, class], names: [value, wrongType, message]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], negates: next}
+  IsExactInstanceOfType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], returns: subject}
+  - {takes: {types: [any, text], names: [value, message]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], returns: subject}
+  - {takes: {types: [any, class], names: [value, expectedType, message]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], returns: subject}
+  IsNotExactInstanceOfType:
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [any, text], names: [value, message]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], negates: next}
+  - {takes: {types: [any, class], names: [value, wrongType, message]}, effect: check, kind: type, accepts_type: exact, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], negates: next}
+  # A subtype too.
+  Throws: {takes: {names: [action, message]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
+  ThrowsAsync: Throws
+  # The type itself. ThrowsException is in version 3 only.
+  ThrowsExactly: {takes: {names: [action, message]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
+  ThrowsExactlyAsync: ThrowsExactly
+  ThrowsException: ThrowsExactly
+  ThrowsExceptionAsync: ThrowsExactly
+  # A text in a text is found by its code units, unless a comparison is given.
+  Contains:
+  - {takes: {count: [2], names: [expected, collection]}, effect: check, kind: contains, compares: [method], subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}]}
+  - takes: {types: [any, any, text], names: [expected, collection, message]}
+    effect: check
+    kind: contains
+    compares: [method]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 2}}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 2}}]}}
+  - takes: {types: [any, any, any], names: [expected, collection, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: contains, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: contains, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: contains, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: contains, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  DoesNotContain:
+  - {takes: {count: [2], names: [notExpected, collection]}, effect: check, kind: excludes, compares: [method], subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}]}
+  - takes: {types: [any, any, text], names: [notExpected, collection, message]}
+    effect: check
+    kind: excludes
+    compares: [method]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 2}}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 2}}]}}
+  - takes: {types: [any, any, any], names: [notExpected, collection, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: excludes, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: excludes, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: excludes, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: excludes, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  StartsWith:
+  - {takes: {count: [2], names: [expectedPrefix, value]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expectedPrefix, value, message]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - takes: {types: [any, any, any], names: [expectedPrefix, value, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: prefix, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: prefix, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: prefix, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  DoesNotStartWith:
+  - {takes: {count: [2], names: [notExpectedPrefix, value]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, any, text], names: [notExpectedPrefix, value, message]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - takes: {types: [any, any, any], names: [notExpectedPrefix, value, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    negates: next
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: prefix, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: prefix, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: prefix, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  EndsWith:
+  - {takes: {count: [2], names: [expectedSuffix, value]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expectedSuffix, value, message]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - takes: {types: [any, any, any], names: [expectedSuffix, value, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: suffix, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: suffix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: suffix, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: suffix, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  DoesNotEndWith:
+  - {takes: {count: [2], names: [notExpectedSuffix, value]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, any, text], names: [notExpectedSuffix, value, message]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - takes: {types: [any, any, any], names: [notExpectedSuffix, value, comparisonType, message]}
+    effect: check
+    kind: unknown
+    subject: {argument: 1}
+    operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]
+    negates: next
+    options:
+    - {at: {argument: 2}, is: [{name: System.StringComparison.Ordinal}], then: {kind: suffix, operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.OrdinalIgnoreCase}], then: {kind: suffix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCulture}, {name: System.StringComparison.InvariantCulture}], then: {kind: suffix, compares: [culture], operands: [{expected: 0}, {message: {rest: 3}}]}}
+    - {at: {argument: 2}, is: [{name: System.StringComparison.CurrentCultureIgnoreCase}, {name: System.StringComparison.InvariantCultureIgnoreCase}], then: {kind: suffix, compares: [culture, ignores_case], operands: [{expected: 0}, {message: {rest: 3}}]}}
+  MatchesRegex: {takes: {names: [pattern, value, message]}, effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  DoesNotMatchRegex: {takes: {names: [pattern, value, message]}, effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  ContainsAll:
+  - {takes: {count: [2], names: [expected, collection]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, collection, message]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  DoesNotContainAll:
+  - {takes: {count: [2], names: [notExpected, collection]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, any, text], names: [notExpected, collection, message]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}], negates: next}
+  # The one element is what the call gives. With a function first, one element must meet it.
+  ContainsSingle:
+  - {takes: {count: [1], names: [collection]}, effect: check, kind: equal, view: size, subject: {argument: 0}, operands: [{expected: {value: 1}}], returns: matched}
+  - {takes: {count: [2], types: [any, text], names: [collection, message]}, effect: check, kind: equal, view: size, subject: {argument: 0}, operands: [{expected: {value: 1}}, {message: 1}], returns: matched}
+  - {takes: {types: [callable], names: [predicate, collection, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: matched}
+  HasCount: {takes: {names: [expected, collection, message]}, effect: check, kind: equal, view: size, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  IsEmpty: {takes: {names: [collection, message]}, effect: check, kind: empty, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  IsNotEmpty: {takes: {names: [collection, message]}, effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  # The bound stands first.
+  IsGreaterThan: {takes: {names: [lowerBound, value, message]}, effect: check, kind: gt, subject: {argument: 1}, operands: [{bound: 0}, {message: {rest: 2}}]}
+  IsGreaterThanOrEqualTo: {takes: {names: [lowerBound, value, message]}, effect: check, kind: ge, subject: {argument: 1}, operands: [{bound: 0}, {message: {rest: 2}}]}
+  IsLessThan: {takes: {names: [upperBound, value, message]}, effect: check, kind: lt, subject: {argument: 1}, operands: [{bound: 0}, {message: {rest: 2}}]}
+  IsLessThanOrEqualTo: {takes: {names: [upperBound, value, message]}, effect: check, kind: le, subject: {argument: 1}, operands: [{bound: 0}, {message: {rest: 2}}]}
+  IsInRange: {takes: {names: [minValue, maxValue, value, message]}, effect: check, kind: within, subject: {argument: 2}, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: {rest: 3}}]}
+  IsPositive: {takes: {names: [value, message]}, effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}]}
+  IsNegative: {takes: {names: [value, message]}, effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}]}
+  # In order, unless an order or a comparer is given.
+  AreSequenceEqual:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  AreNotSequenceEqual:
+  - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: not_equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: not_equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  # Members by name, in the order of a collection. If not strict, the actual value can have
+  # more.
+  AreEquivalent:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: superset, compares: [deep, partial, same_size, in_order], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: superset, compares: [deep, partial, same_size, in_order], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - takes: {types: [any, any, bool], names: [expected, actual, strict, message]}
+    effect: check
+    kind: superset
+    compares: [deep, partial, same_size, in_order]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 3}}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {kind: equal, compares: [deep]}}
+  AreNotEquivalent:
+  - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: superset, compares: [deep, partial, same_size, in_order], subject: {argument: 1}, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: superset, compares: [deep, partial, same_size, in_order], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - takes: {types: [any, any, bool], names: [notExpected, actual, strict, message]}
+    effect: check
+    kind: superset
+    compares: [deep, partial, same_size, in_order]
+    subject: {argument: 1}
+    operands: [{expected: 0}, {message: {rest: 3}}]
+    negates: next
+    options:
+    - {at: {argument: 2}, is: [true], then: {kind: equal, compares: [deep]}}
+  AreAllNotNull: {takes: {names: [collection, message]}, effect: check, kind: present, each: true, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  AreAllOfType:
+  - {takes: {count: [1], names: [collection, message]}, effect: check, kind: type, accepts_type: subtype, each: true, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}]}
+  - {takes: {types: [any, text], names: [collection, message]}, effect: check, kind: type, accepts_type: subtype, each: true, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}]}
+  - {takes: {types: [class], names: [expectedType, collection, message]}, effect: check, kind: type, accepts_type: subtype, each: true, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  AreAllDistinct: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  # A check that fails inside does not end the block.
+  Scope: {effect: check, use: holds_checks, subject: block, gathers: true}
+  Fail: {effect: failure, operands: [{message: {rest: 0}}]}
+  Inconclusive: {effect: skip, operands: [{message: {rest: 0}}], failure: throw, throws: Microsoft.VisualStudio.TestTools.UnitTesting.AssertInconclusiveException}

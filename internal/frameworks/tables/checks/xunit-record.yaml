@@ -1,0 +1,7 @@
+# Record.Exception of xUnit.net runs a function and gives what it threw, or null.
+framework: xunit
+surfaces: [cs]
+bind: [{import: Xunit.Record}]
+names:
+  Exception: {takes: {names: [testCode]}, effect: protects, subject: {argument: 0}, accepts: [System.Exception], returns: failure}
+  ExceptionAsync: Exception
