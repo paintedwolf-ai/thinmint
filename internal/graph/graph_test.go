@@ -167,12 +167,7 @@ func TestEffectsAndMock(t *testing.T) {
 	}
 }
 func TestProjection(t *testing.T) {
-	r := one(t, "a_test.go", `package p
-func TestA(t *testing.T){msg:="yes";if string([]byte(msg))!=msg{t.Fatal()}}`)
-	if !r.Checks[0].Operands[0].Reversible {
-		t.Fatal(r.Checks[0].Operands)
-	}
-	r = one(t, "a.test.ts", `it("test",()=>{const config={mode:"test"};expect(config.mode).toBe("test")})`)
+	r := one(t, "a.test.ts", `it("test",()=>{const config={mode:"test"};expect(config.mode).toBe("test")})`)
 	v := r.Checks[0].Operands[0]
 	if v.Kind != "member" || len(v.Deps) != 2 || v.Deps[1].Raw != `"test"` {
 		t.Fatal(v)

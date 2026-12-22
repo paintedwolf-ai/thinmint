@@ -255,9 +255,6 @@ func (s source) term(n *node, d int) term {
 				}
 			}
 		}
-		if s.adapter.normalizeMember != nil {
-			s.adapter.normalizeMember(s, n, &t)
-		}
 	case "navigation_expression":
 		if target := field(n, "target"); target != nil {
 			suf := field(n, "suffix")

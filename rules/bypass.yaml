@@ -1002,43 +1002,6 @@ rules:
           }
           EXPECT_EQ(compute(), 1);
         }
-- id: T637
-  title: Marked test passes whether or not it fails
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [lenient_mark, test]
-      - call: [check.reachable, test, item]
-  witness: paired_slice
-  risk: This test carries a lenient expected-failure mark without strict=True (project configuration such as xfail_strict is not read), so it passes whether or not it fails.
-  advice: Set strict=True on the mark or remove it once the defect is fixed.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_xfail.py:4
-    witness_type: "paired_slice"
-    witness_value: "compute() == 1"
-    files:
-      test_xfail.py: |
-        import pytest
-        @pytest.mark.xfail
-        def test_lenient():
-            assert compute() == 1
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      test_xfail.py: |
-        import pytest
-        @pytest.mark.xfail(strict=True)
-        def test_strict():
-            assert compute() == 1
 - id: T638
   title: Iteration can stop before the expected items
   scope: test

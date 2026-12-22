@@ -676,7 +676,6 @@ func TestConstructConformanceFailsClosed(t *testing.T) {
 		{"parameter_uses", "py"},
 		{"handlers", "py"},
 		{"sequence_literals", "py"},
-		{"normalized_equality", "py"},
 		{"typed_observations", "js"},
 		{"configured_doubles", "py"},
 	} {

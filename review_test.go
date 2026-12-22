@@ -13,12 +13,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func trackedReadProbePlan(t *testing.T) *query.Plan {
+func readProbePlan(t *testing.T) *query.Plan {
 	t.Helper()
-	p, err := query.Compile([]query.Source{{Name: "tracked-read.yaml", Data: []byte(`schema: thinmint.rules/v1
+	p, err := query.Compile([]query.Source{{Name: "read-probe.yaml", Data: []byte(`schema: thinmint.rules/v1
 rules:
-- id: XTrackedRead
-  title: Tracked read check
+- id: XTextCheck
+  title: Text check
   scope: test
   severity: low
   claim: cannot_fail
@@ -26,13 +26,9 @@ rules:
     from: test.checks
     as: item
     where:
-      all:
-      - any:
-        - fact: [check_operator, item, contains]
-        - fact: [check_operator, item, pattern]
-      - fact: [tracked_read, item.subject]
+      fact: [check_operator, item, contains]
   witness: source_span
-  risk: Tracked read probe
+  risk: Probe only
   advice: Probe only
 `)}}, engine.Registry())
 	if err != nil {
@@ -47,12 +43,12 @@ func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
 		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
 	}
 	scanRevisions(t, files, map[string]string{"notes.md": "ready"})
-	p := trackedReadProbePlan(t)
+	p := readProbePlan(t)
 	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "XTrackedRead") {
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "XTextCheck") {
 		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
 	}
 	before, err := engine.Scan(p, engine.Options{Severity: "low"})
@@ -241,12 +237,12 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
 		t.Fatal(err)
 	}
-	p := trackedReadProbePlan(t)
+	p := readProbePlan(t)
 	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 || hasRule(r, "XTrackedRead") {
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }

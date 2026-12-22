@@ -48,14 +48,10 @@ var sharedCapabilities = []CapabilityInfo{
 	{ID: "settlement", Name: "Settlement", Description: "Detached execution and unsettled checks"},
 	{ID: "snapshots", Name: "Snapshots", Description: "Snapshot expectation conventions"},
 	{ID: "tolerances", Name: "Tolerances", Description: "Numeric tolerance and delta assertion conventions"},
-	{ID: "lenient_marks", Name: "Lenient marks", Description: "Non-strict expected-failure mark conventions"},
 	{ID: "ambient_reads", Name: "Ambient reads", Description: "Environment and platform ambient read conventions"},
 	{ID: "size_projections", Name: "Size projections", Description: "Demonstrated standard size projection (SizeOf) on a proven receiver (does not certify unmodeled collection constructors or opaque producers)"},
-	{ID: "message_projections", Name: "Message projections", Description: "Error and value message projections (MessageOf)"},
-	{ID: "nullable_lookups", Name: "Nullable lookups", Description: "Standard nullable lookup contracts (NullableLookup)"},
 	{ID: "auto_member_doubles", Name: "Auto-member doubles", Description: "Unconfigured auto-member test double derivation"},
 	{ID: "target_patching", Name: "Target patching", Description: "Mock patching or spying on a named production target"},
-	{ID: "reversible_projections", Name: "Reversible projections", Description: "Reversible encoding/conversion projection detection"},
 	{ID: "universal_quantifiers", Name: "Universal quantifiers", Description: "Universal quantifier (all/every) check lowering"},
 	{ID: "membership_probes", Name: "Membership probes", Description: "Loop-iterated membership probe lowering"},
 	{ID: "text_boundaries", Name: "Text boundaries", Description: "Prefix and suffix text boundary check lowering"},
@@ -236,8 +232,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	// regions_and_exits: Positive has a branch + early return/fail exit; Control is straight-line.
 	// unknowns: Positive calls an unresolved external helper; Control checks a known literal.
 	// size_projections: Positive uses a proven standard collection/text receiver; Control calls a non-size method.
-	// message_projections: Positive uses a standard error/value message projection; Control calls a non-message method.
-	// nullable_lookups: Positive uses a proven standard nullable lookup; Control calls an unrelated method.
 	webCells := func(surface, ext string) {
 		p := func(stem string) string { return stem + ".test." + ext }
 		cells[ConformanceKey{"regions_and_exits", surface}] = ConformanceCell{
@@ -254,16 +248,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 			Path:     p("size"),
 			Positive: `test("size", () => { const xs = [1, 2]; expect(xs.length).toBe(2) })`,
 			Control:  `test("size", () => { const xs = [1, 2]; expect(xs.custom()).toBe(2) })`,
-		}
-		cells[ConformanceKey{"message_projections", surface}] = ConformanceCell{
-			Path:     p("msg"),
-			Positive: `test("msg", () => { const err = f(1); expect(err.message).toBe("boom") })`,
-			Control:  `test("msg", () => { const err = f(1); expect(err.custom()).toBe("boom") })`,
-		}
-		cells[ConformanceKey{"nullable_lookups", surface}] = ConformanceCell{
-			Path:     p("lookup"),
-			Positive: `test("lookup", () => { expect(document.querySelector(".item")).toBe(1) })`,
-			Control:  `test("lookup", () => { expect(document.custom(".item")).toBe(1) })`,
 		}
 	}
 	webCells("js", "js")
@@ -286,12 +270,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:       "package p\nimport \"testing\"\nfunc TestP(t *testing.T) {\n\txs := []int{1, 2}\n\tif custom(xs) != 2 {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
 		VerifyControl: verifyProjectionControl("custom"),
 	}
-	cells[ConformanceKey{"message_projections", "go"}] = ConformanceCell{
-		Path:          "msg_test.go",
-		Positive:      "package p\nimport \"testing\"\nfunc TestM(t *testing.T) {\n\terr := f(1)\n\tif err.Error() != \"boom\" {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
-		Control:       "package p\nimport \"testing\"\nfunc TestM(t *testing.T) {\n\terr := f(1)\n\tif err.Custom() != \"boom\" {\n\t\tt.Errorf(\"bad\")\n\t}\n}\n",
-		VerifyControl: verifyMessageControl("err.Custom", `"boom"`),
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "py"}] = ConformanceCell{
 		Path:     "test_regions.py",
@@ -309,18 +287,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:       "def test_p():\n    xs = [1, 2]\n    assert custom(xs) == 2\n",
 		VerifyControl: verifyProjectionControl("custom"),
 	}
-	cells[ConformanceKey{"message_projections", "py"}] = ConformanceCell{
-		Path:          "test_msg.py",
-		Positive:      "def test_m():\n    err = f(1)\n    assert str(err) == \"boom\"\n",
-		Control:       "def test_m():\n    err = f(1)\n    assert custom(err) == \"boom\"\n",
-		VerifyControl: verifyMessageControl("custom", `"boom"`),
-	}
-	cells[ConformanceKey{"nullable_lookups", "py"}] = ConformanceCell{
-		Path:          "test_lookup.py",
-		Positive:      "def test_l():\n    m = {}\n    assert m.get(\"k\") == 1\n",
-		Control:       "def test_l():\n    m = {}\n    assert m.custom(\"k\") == 1\n",
-		VerifyControl: verifyLookupControl("m.custom", "1"),
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "rs"}] = ConformanceCell{
 		Path:     "regions_test.rs",
@@ -336,11 +302,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Path:     "size_test.rs",
 		Positive: "#[test]\nfn test_p() {\n    let xs: Vec<i32> = load_cases();\n    assert_eq!(xs.len(), 2);\n}\n",
 		Control:  "#[test]\nfn test_p() {\n    let xs: Vec<i32> = load_cases();\n    assert_eq!(xs.custom(), 2);\n}\n",
-	}
-	cells[ConformanceKey{"message_projections", "rs"}] = ConformanceCell{
-		Path:     "msg_test.rs",
-		Positive: "#[test]\nfn test_m() {\n    let err = f(1);\n    assert_eq!(err.to_string(), \"boom\");\n}\n",
-		Control:  "#[test]\nfn test_m() {\n    let err = f(1);\n    assert_eq!(err.custom(), \"boom\");\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "java"}] = ConformanceCell{
@@ -358,11 +319,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SizeTest {\n  @Test void t() { int[] xs = {1, 2}; assertEquals(2, xs.length); }\n}\n",
 		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass SizeTest {\n  @Test void t() { var xs = f(1); assertEquals(2, xs.custom()); }\n}\n",
 	}
-	cells[ConformanceKey{"message_projections", "java"}] = ConformanceCell{
-		Path:     "MsgTest.java",
-		Positive: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass MsgTest {\n  @Test void t() { var err = f(1); assertEquals(\"boom\", err.getMessage()); }\n}\n",
-		Control:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass MsgTest {\n  @Test void t() { var err = f(1); assertEquals(\"boom\", err.custom()); }\n}\n",
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "kt"}] = ConformanceCell{
 		Path:     "RegionsTest.kt",
@@ -378,11 +334,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Path:     "SizeTest.kt",
 		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = \"ab\"; assertEquals(2, xs.length) }\n}\n",
 		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass SizeTest {\n  @Test fun t() { val xs = \"ab\"; assertEquals(2, xs.custom()) }\n}\n",
-	}
-	cells[ConformanceKey{"message_projections", "kt"}] = ConformanceCell{
-		Path:     "MsgTest.kt",
-		Positive: "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass MsgTest {\n  @Test fun t() { val err = f(1); assertEquals(\"boom\", err.message) }\n}\n",
-		Control:  "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertEquals\nclass MsgTest {\n  @Test fun t() { val err = f(1); assertEquals(\"boom\", err.custom()) }\n}\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "cs"}] = ConformanceCell{
@@ -401,12 +352,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:       "using Xunit;\npublic class SizeTests {\n  [Fact] public void T() { var xs = new int[] { 1, 2 }; Assert.Equal(2, xs.Custom()); }\n}\n",
 		VerifyControl: verifyProjectionControl("xs.Custom"),
 	}
-	cells[ConformanceKey{"message_projections", "cs"}] = ConformanceCell{
-		Path:          "MsgTests.cs",
-		Positive:      "using Xunit;\npublic class MsgTests {\n  [Fact] public void T() { var err = f(1); Assert.Equal(\"boom\", err.Message); }\n}\n",
-		Control:       "using Xunit;\npublic class MsgTests {\n  [Fact] public void T() { var err = f(1); Assert.Equal(\"boom\", err.Custom()); }\n}\n",
-		VerifyControl: verifyMessageControl("err.Custom", `"boom"`),
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "rb"}] = ConformanceCell{
 		Path:     "regions_spec.rb",
@@ -422,11 +367,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Path:     "size_spec.rb",
 		Positive: "RSpec.describe 'P' do\n  it 'p' do\n    xs = [1, 2]\n    expect(xs.length).to eq 2\n  end\nend\n",
 		Control:  "RSpec.describe 'P' do\n  it 'p' do\n    xs = [1, 2]\n    expect(xs.custom).to eq 2\n  end\nend\n",
-	}
-	cells[ConformanceKey{"message_projections", "rb"}] = ConformanceCell{
-		Path:     "msg_spec.rb",
-		Positive: "RSpec.describe 'M' do\n  it 'm' do\n    err = f(1)\n    expect(err.message).to eq \"boom\"\n  end\nend\n",
-		Control:  "RSpec.describe 'M' do\n  it 'm' do\n    err = f(1)\n    expect(err.custom).to eq \"boom\"\n  end\nend\n",
 	}
 
 	cells[ConformanceKey{"regions_and_exits", "php"}] = ConformanceCell{
@@ -445,12 +385,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass SizeTest extends TestCase {\n  public function testP(): void { $xs = [1, 2]; $this->assertEquals(2, custom($xs)); }\n}\n",
 		VerifyControl: verifyProjectionControl("custom"),
 	}
-	cells[ConformanceKey{"message_projections", "php"}] = ConformanceCell{
-		Path:          "MsgTest.php",
-		Positive:      "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testM(): void { $err = f(1); $this->assertEquals(\"boom\", $err->getMessage()); }\n}\n",
-		Control:       "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass MsgTest extends TestCase {\n  public function testM(): void { $err = f(1); $this->assertEquals(\"boom\", $err->custom()); }\n}\n",
-		VerifyControl: verifyMessageControl("$err->custom", `"boom"`),
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "swift"}] = ConformanceCell{
 		Path:     "RegionsTests.swift",
@@ -467,11 +401,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Positive: "import XCTest\nfinal class SizeTests: XCTestCase {\n  func testP() { let xs = [1, 2]; XCTAssertEqual(xs.count, 2) }\n}\n",
 		Control:  "import XCTest\nfinal class SizeTests: XCTestCase {\n  func testP() { let xs = [1, 2]; XCTAssertEqual(xs.custom(), 2) }\n}\n",
 	}
-	cells[ConformanceKey{"message_projections", "swift"}] = ConformanceCell{
-		Path:     "MsgTests.swift",
-		Positive: "import XCTest\nfinal class MsgTests: XCTestCase {\n  func testM() { let err = f(1); XCTAssertEqual(err.localizedDescription, \"boom\") }\n}\n",
-		Control:  "import XCTest\nfinal class MsgTests: XCTestCase {\n  func testM() { let err = f(1); XCTAssertEqual(err.custom(), \"boom\") }\n}\n",
-	}
 
 	cells[ConformanceKey{"regions_and_exits", "cpp"}] = ConformanceCell{
 		Path:     "regions_test.cc",
@@ -487,11 +416,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 		Path:     "size_test.cc",
 		Positive: "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::string xs = \"ab\"; EXPECT_EQ(xs.size(), 2); }\n",
 		Control:  "#include <gtest/gtest.h>\nTEST(PSuite, P) { std::string xs = \"ab\"; EXPECT_EQ(xs.custom(), 2); }\n",
-	}
-	cells[ConformanceKey{"message_projections", "cpp"}] = ConformanceCell{
-		Path:     "msg_test.cc",
-		Positive: "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.what(), \"boom\"); }\n",
-		Control:  "#include <gtest/gtest.h>\nTEST(MSuite, M) { auto err = f(1); EXPECT_EQ(err.custom(), \"boom\"); }\n",
 	}
 
 	// Auto-member doubles and target patching restored via FM06 paired evidence.
@@ -521,16 +445,6 @@ func addPrimitiveConformanceCells(cells map[ConformanceKey]ConformanceCell) {
 	}
 
 	// Hook-backed capabilities derived from existing adapter registrations.
-	cells[ConformanceKey{"reversible_projections", "go"}] = ConformanceCell{
-		Path:     "rev_test.go",
-		Positive: "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != string([]byte(x)) { t.Fatal() }\n}\n",
-		Control:  "package p\nimport \"testing\"\nfunc TestRev(t *testing.T) {\n\tx := \"a\"\n\tif x != \"a\" { t.Fatal() }\n}\n",
-	}
-	cells[ConformanceKey{"reversible_projections", "py"}] = ConformanceCell{
-		Path:     "test_rev.py",
-		Positive: "def test_rev():\n    x = 'a'\n    assert x == x.encode().decode()\n",
-		Control:  "def test_rev():\n    x = 'a'\n    assert x == 'a'\n",
-	}
 	cells[ConformanceKey{"universal_quantifiers", "go"}] = ConformanceCell{
 		Path:     "quant_test.go",
 		Positive: "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n)\nfunc TestAll(t *testing.T) {\n\trows := fetch()\n\tif slices.ContainsFunc(rows, func(x int) bool { return x <= 0 }) { t.Fatal() }\n}\n",
@@ -667,18 +581,15 @@ func fillUnsupportedConformanceCells(cells map[ConformanceKey]ConformanceCell, c
 				}
 				return "root failure types not lowered on " + a.name
 			}(),
-			"settlement":             "no detached execution conventions in " + fwSuffix,
-			"snapshots":              "no snapshot conventions in " + fwSuffix,
-			"tolerances":             "no tolerance conventions in " + fwSuffix,
-			"lenient_marks":          "no lenient mark conventions in " + fwSuffix,
-			"ambient_reads":          "no ambient read convention registered on " + a.name,
-			"nullable_lookups":       "no nullable lookup contract registered on " + a.name,
-			"auto_member_doubles":    "no auto-member double conventions in " + fwSuffix,
-			"target_patching":        "no target patching conventions on " + a.name,
-			"reversible_projections": "no reversible projection hook registered on " + a.name,
-			"universal_quantifiers":  "no universal quantifier hook registered on " + a.name,
-			"membership_probes":      "no membership probe hook registered on " + a.name,
-			"text_boundaries":        "no text boundary hook registered on " + a.name,
+			"settlement":            "no detached execution conventions in " + fwSuffix,
+			"snapshots":             "no snapshot conventions in " + fwSuffix,
+			"tolerances":            "no tolerance conventions in " + fwSuffix,
+			"ambient_reads":         "no ambient read convention registered on " + a.name,
+			"auto_member_doubles":   "no auto-member double conventions in " + fwSuffix,
+			"target_patching":       "no target patching conventions on " + a.name,
+			"universal_quantifiers": "no universal quantifier hook registered on " + a.name,
+			"membership_probes":     "no membership probe hook registered on " + a.name,
+			"text_boundaries":       "no text boundary hook registered on " + a.name,
 		}
 		for capID, reason := range defaults {
 			key := ConformanceKey{capID, a.name}
@@ -774,13 +685,6 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 				Control:  "RSpec.describe 's' do\n  it 'checks' do\n    expect(f(1)).to eq(2)\n  end\nend\n",
 			},
 		},
-		"normalized_equality": {
-			"py": {
-				Path:     "test_norm.py",
-				Positive: "def test_n():\n    assert set(f()) == {1, 2}\n",
-				Control:  "def set(x):\n    return x\ndef test_n():\n    assert set(f()) == {1, 2}\n",
-			},
-		},
 		"typed_observations": {
 			"php": {
 				Path:     "TypesTest.php",
@@ -839,9 +743,6 @@ func constructConformanceCells() map[string]map[string]ConformanceCell {
 		}
 		if _, ok := out["sequence_literals"][a.name]; !ok {
 			out["sequence_literals"][a.name] = ConformanceCell{Unsupported: "sequence literal lowering in sequence.go currently covers py, go, rs, js, ts, tsx, rb only"}
-		}
-		if _, ok := out["normalized_equality"][a.name]; !ok {
-			out["normalized_equality"][a.name] = ConformanceCell{Unsupported: "builtin set/frozenset/sorted normalization is registered on py only (JS/TS/TSX new Set lowers as Kind=new without StdCollection)"}
 		}
 		if _, ok := out["typed_observations"][a.name]; !ok {
 			out["typed_observations"][a.name] = ConformanceCell{Unsupported: "typed assertion lowering currently covers js, ts, tsx, php only"}

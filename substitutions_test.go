@@ -25,36 +25,36 @@ func TestJointReplacementScope(t *testing.T) {
 	}
 	files["views_test.go"] = `package sample
 func TestViews(t *testing.T){
- data:=render()
- if !strings.Contains(string(data),"alpha"){t.Fatal()}
- if !strings.Contains(string(data),"beta"){t.Fatal()}
+ data:=render("alpha beta")
+ if !strings.Contains(data,"alpha"){t.Fatal()}
+ if !strings.Contains(data,"beta"){t.Fatal()}
 }
 func TestWrite(t *testing.T){
- data:=render()
- if !strings.Contains(string(data),"alpha"){t.Fatal()}
+ data:=render("alpha beta")
+ if !strings.Contains(data,"alpha"){t.Fatal()}
  update(data)
- if !strings.Contains(string(data),"beta"){t.Fatal()}
+ if !strings.Contains(data,"beta"){t.Fatal()}
 }`
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r203, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T203"}})
+	r307, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T307"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t203Count := 0
-	for _, g := range r203.Groups {
+	t307Count := 0
+	for _, g := range r307.Groups {
 		for range g.Findings {
-			t203Count++
+			t307Count++
 			if g.Test != "TestViews" {
 				t.Errorf("unsound replacement for %s", g.Test)
 			}
 		}
 	}
-	if t203Count != 1 {
-		t.Fatalf("T203 joint replacements: %d, want 1", t203Count)
+	if t307Count != 1 {
+		t.Fatalf("T307 joint replacements: %d, want 1", t307Count)
 	}
 
 	// Preserve independent family-replay coverage for accepts_family(..., success)

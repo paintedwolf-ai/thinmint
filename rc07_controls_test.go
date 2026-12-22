@@ -35,33 +35,6 @@ func TestRC07ClearedControls(t *testing.T) {
 			},
 			want: false,
 		},
-		{
-			name: "T682 set comparison followed by exact check on equivalent call clears",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return list(xs)\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_both():\n    assert set(normalize(['a', 'b'])) == {'a', 'b'}\n    assert normalize(['a', 'b']) == ['a', 'b']\n",
-			},
-			want: false,
-		},
-		{
-			name: "T682 set comparison alone still reports",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return list(xs)\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_only_set():\n    assert set(normalize(['a', 'b'])) == {'a', 'b'}\n",
-			},
-			want: true,
-		},
-		{
-			name: "T682 intervening write breaks equivalence so T682 still reports",
-			rule: "T682",
-			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return list(xs)\n",
-				"test_norm.py": "from norm import normalize\n\ndef test_mutated():\n    xs = ['a', 'b']\n    assert set(normalize(xs)) == {'a', 'b'}\n    xs.append('c')\n    assert normalize(xs) == ['a', 'b', 'c']\n",
-			},
-			want: true,
-		},
 	}
 
 	for _, tc := range cases {

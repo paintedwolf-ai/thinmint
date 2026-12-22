@@ -1027,7 +1027,7 @@ func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
 	return false
 }
 
-func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
+func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 	cases := []struct {
 		name         string
 		src          string
@@ -1036,54 +1036,54 @@ func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 		wantDecisive string
 	}{
 		{
-			name: "unrelated lambda preserves T670 finding",
+			name: "unrelated lambda preserves T307 finding",
 			src: `def test_case():
     unused = lambda: 1
     assert parse(2) == 4
-    out = emit(2)
+    out = emit("alpha")
     assert "alpha" in out
 `,
 			wantMatch: true,
 			wantTruth: query.True,
 		},
 		{
-			name: "deferred lambda capture defined before subject withholds T670",
+			name: "deferred lambda capture defined before subject withholds T307",
 			src: `def test_case():
     fn = lambda: out
     assert parse(2) == 4
-    out = emit(2)
+    out = emit("alpha")
     assert "alpha" in out
     assert fn() == "alpha!"
 `,
 			wantMatch:    false,
 			wantTruth:    query.Unknown,
-			wantDecisive: "isolated_result",
+			wantDecisive: "consistent",
 		},
 		{
-			name: "deferred nested def defined before subject withholds T670",
+			name: "deferred nested def defined before subject withholds T307",
 			src: `def test_case():
     def read_out():
         return out
     assert parse(2) == 4
-    out = emit(2)
+    out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
 `,
 			wantMatch:    false,
 			wantTruth:    query.Unknown,
-			wantDecisive: "isolated_result",
+			wantDecisive: "consistent",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := lossScan(t, nil, map[string]string{"test_case.py": tc.src})
-			if got := hasRule(rep, "T670"); got != tc.wantMatch {
-				t.Fatalf("Scan T670 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
+			if got := hasRule(rep, "T307"); got != tc.wantMatch {
+				t.Fatalf("Scan T307 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
 			}
-			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T670", "test_case.py::test_case")
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T307", "test_case.py::test_case")
 			if err != nil {
-				t.Fatalf("ExplainRule T670: %v", err)
+				t.Fatalf("ExplainRule T307: %v", err)
 			}
 			found := false
 			for _, b := range exp.Bindings {
@@ -1096,7 +1096,7 @@ func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 				}
 			}
 			if !found {
-				t.Fatalf("ExplainRule T670 missing binding truth=%s decisive=%q; bindings=%+v", tc.wantTruth, tc.wantDecisive, exp.Bindings)
+				t.Fatalf("ExplainRule T307 missing binding truth=%s decisive=%q; bindings=%+v", tc.wantTruth, tc.wantDecisive, exp.Bindings)
 			}
 		})
 	}
@@ -1279,22 +1279,6 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 			}
 		})
 	}
-
-	// Same-bound-result control for T670: binding the output once and asserting
-	// equality clears T670, whereas checking only membership on an unshared call fires.
-	t.Run("same_bound_result_control_clears_T670", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"test_bound.py": `def test_repr():
-    rs = make_gen()
-    out = repr(rs)
-    assert "Generator" in out
-    assert out == "Generator(PCG64)"
-`,
-		})
-		if hasRule(rep, "T670") {
-			t.Fatalf("same-bound-result equality check must clear T670, got groups=%+v", rep.Groups)
-		}
-	})
 }
 
 func TestTypedFailureCompatibilityControls(t *testing.T) {
@@ -1698,7 +1682,7 @@ def test_case(raw):
 	})
 }
 
-func TestT609AndT611BudgetAndUncertaintyControls(t *testing.T) {
+func TestT609BudgetAndUncertaintyControls(t *testing.T) {
 	const shop = `
 def price(x):
     return x * 2
@@ -1776,7 +1760,7 @@ def test_unresolved():
 		}
 	})
 
-	t.Run("T609 and T611 stay within tuple budget on many unresolved operations", func(t *testing.T) {
+	t.Run("T609 stays within tuple budget on many unresolved operations", func(t *testing.T) {
 		var sb strings.Builder
 		sb.WriteString("import shop\ndef test_many():\n    unused = shop.tax(1)\n")
 		for i := range 120 {
@@ -1794,25 +1778,6 @@ def test_unresolved():
 		}
 		if hasRule(rep, "T609") {
 			t.Fatalf("unexpected T609 without patch on many-op test")
-		}
-	})
-
-	t.Run("T611 fires on disconnected pure total production call when checks are closed", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"shop.py": shop,
-			"test_disc.py": `import shop
-
-def test_unused():
-    unused = shop.tax(1)
-    got = shop.price(2)
-    assert got == 4
-`,
-		})
-		if rep.Run.Truncated != 0 {
-			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
-		}
-		if !hasRule(rep, "T611") {
-			t.Fatalf("expected T611 on disconnected shop.tax(1), got groups=%+v", rep.Groups)
 		}
 	})
 }
