@@ -7,6 +7,7 @@ rules:
   scope.closure: shares
   scope.nested: none
   scope.hoists: {module: [functions, types, bindings, constants], class: [functions, types, bindings, constants]}
+  scope.defaults: inside
   scope.redeclares: reuses
   scope.members: qualified
   scope.files: package
@@ -25,11 +26,14 @@ rules:
   member.self: {}
   member.open: "yes"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: embedded
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant
