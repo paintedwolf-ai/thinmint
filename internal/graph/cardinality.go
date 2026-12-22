@@ -19,11 +19,29 @@ const (
 	multiple
 )
 
-func rhsTerms(s source, targets int, r *node) []term {
-	if targets == 1 && kind(r) == "tuple" {
-		return []term{s.term(r, 0)}
+func isScalarAssignTarget(lhs *node) bool {
+	if lhs == nil {
+		return false
 	}
-	return s.terms(unpack(r), 0)
+	switch kind(lhs) {
+	case "identifier", "simple_identifier", "variable_name":
+		return true
+	}
+	return false
+}
+
+func rhsTerms(s source, lhs, rhs *node) []term {
+	if isScalarAssignTarget(lhs) && rhs != nil {
+		switch kind(rhs) {
+		case "tuple":
+			return []term{s.term(rhs, 0)}
+		case "expression_list":
+			if rhs.NamedChildCount() > 1 || (rhs.ChildCount() >= 2 && s.text(rhs.Child(rhs.ChildCount()-1)) == ",") {
+				return []term{{at: s.span(rhs), kind: "collection", raw: s.text(rhs), args: s.terms(children(rhs), 0)}}
+			}
+		}
+	}
+	return s.terms(unpack(rhs), 0)
 }
 
 func sizeClass(n int64) cardinality {

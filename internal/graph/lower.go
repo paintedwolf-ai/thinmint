@@ -261,7 +261,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(lhs, 0), b.term(r, 0)}
 			return []event{e}
 		}
-		e.args = rhsTerms(b.source, len(e.names), r)
+		e.args = rhsTerms(b.source, l, r)
 		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
 			if (webBindingIndex{b.source}).role(field(r, "function"), 0) == "render" && len(e.names) == 1 {
 				add(e)
