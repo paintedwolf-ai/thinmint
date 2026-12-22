@@ -6,7 +6,7 @@ rules:
   scope.assignment: declares
   scope.closure: listed
   scope.nested: none
-  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants], block: [functions, types]}
+  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants]}
   scope.members: qualified
   scope.files: loaded
   scope.spaces: [function, type]
@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {self: namespace}
   import.exports: {}
+  import.fallback: [function, constant]
   import.implicit: {modules: ['\']}
   member.self: {names: [$this], base: [parent], type: [self, static]}
   member.open: "no"
@@ -35,7 +36,7 @@ rules:
   value.eq: coerces
   value.types: {array: [list, map], bool: bool, "false": bool, float: float, int: integer, iterable: [list, map, object], "null": "null", object: object, string: text, "true": bool}
   value.copies: [collection]
-  operator.user: [text, iterate]
+  operator.user: [text, iterate, index]
   call.order: left
   call.async: none
   loop.single: item
@@ -90,6 +91,6 @@ rules:
       \UnderflowException: \RuntimeException
       \UnexpectedValueException: \RuntimeException
       \mysqli_sql_exception: \RuntimeException
-  failure.operations: [null_member, member, index, key, divide, convert, unpack, match]
+  failure.operations: [null_member, member, index, key, divide, convert, unpack, match, operand_type, not_callable]
   failure.effect: throw
   build.names: {}
