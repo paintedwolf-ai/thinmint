@@ -175,6 +175,7 @@ func javaAdapter() *adapter {
 			},
 		},
 		valueSemanticsHooks: valueSemanticsHooks{
+			typeSyntax: javaTypeSyntax,
 			validSizeReceiver: func(v, target *Value) bool {
 				if target == nil || target.Unknown {
 					return false

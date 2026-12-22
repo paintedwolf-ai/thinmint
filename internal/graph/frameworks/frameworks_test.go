@@ -64,6 +64,8 @@ func TestTableErrorsCarryLocations(t *testing.T) {
 		{"repeated position", "expected: 0", "expected: 1", "already has role"},
 		{"severity", "severity: high", "fatal: true", `unknown field "severity"`},
 		{"rule", "rule: T601", "fatal: true", `unknown field "rule"`},
+		{"trailing type", "trailing: {money: absolute}", "fatal: true", `unknown argument type "money"`},
+		{"trailing meaning", "trailing: {real: loosely}", "fatal: true", `unknown meaning "loosely"`},
 	}
 	for _, c := range cases {
 		entry := "{effect: check, kind: equal, operands: {actual: 0, expected: 1}}"
@@ -86,6 +88,8 @@ func TestTableErrorsCarryLocations(t *testing.T) {
 		{"no binding", strings.Replace(soup, "bind:\n  - import: soup\n", "bind: []\n", 1), "at least one binding"},
 		{"two structures", strings.Replace(soup, "  - import: soup\n", "  - import: soup\n    global: soup\n", 1), "exactly one structure"},
 		{"duplicate framework", strings.Replace(soup, "framework: soup", "framework: testify", 1), "already declared"},
+		{"label meaning", strings.Replace(soup, "bind:", "labels: {within: loosely}\nbind:", 1), `unknown meaning "loosely"`},
+		{"tolerance unit", soup + "  nearSoup: {effect: check, kind: allclose, variant: loosely, operands: {actual: 0, expected: 1, tolerance: 2}}\n", `unknown allclose variant "loosely"`},
 		{"taken binding", strings.Replace(soup, "import: soup", "receiver: self", 1), "already belongs to unittest"},
 	} {
 		if _, err := load(t, "soup.yaml", c.src); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "soup.yaml:") {
@@ -173,8 +177,8 @@ func TestFailureModeContractAndValidation(t *testing.T) {
 		if e := tab.Names["XCTAssertEqual"]; e.FailureMode != FailureRecord {
 			t.Fatalf("XCTAssertEqual mode=%q, want %q", e.FailureMode, FailureRecord)
 		}
-		if e := tab.Names["XCTUnwrap"]; e.FailureMode != FailureThrow {
-			t.Fatalf("XCTUnwrap mode=%q, want %q", e.FailureMode, FailureThrow)
+		if e := tab.Names["XCTUnwrap"]; e.FailureMode != FailureRecordThrow {
+			t.Fatalf("XCTUnwrap mode=%q, want %q", e.FailureMode, FailureRecordThrow)
 		}
 	}
 	if tab, _, ok := b.Bound("swift", Import, "Testing"); !ok {
@@ -183,8 +187,8 @@ func TestFailureModeContractAndValidation(t *testing.T) {
 		if e := tab.Names["expect"]; e.FailureMode != FailureRecord {
 			t.Fatalf("swift-testing expect mode=%q, want %q", e.FailureMode, FailureRecord)
 		}
-		if e := tab.Names["require"]; e.FailureMode != FailureThrow {
-			t.Fatalf("swift-testing require mode=%q, want %q", e.FailureMode, FailureThrow)
+		if e := tab.Names["require"]; e.FailureMode != FailureRecordThrow {
+			t.Fatalf("swift-testing require mode=%q, want %q", e.FailureMode, FailureRecordThrow)
 		}
 	}
 	if tab, _, ok := b.Bound("py", Import, "unittest"); !ok {

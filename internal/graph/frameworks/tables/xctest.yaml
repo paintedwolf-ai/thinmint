@@ -1,8 +1,10 @@
 # XCTest assertions and lifecycle hooks (import XCTest).
 # Assertions take actual before expected, with an optional trailing message.
+# XCTUnwrap records the failure, then throws to end the test.
 framework: xctest
 failure_mode: record
 surfaces: [swift]
+labels: {accuracy: absolute, file: source_location, line: source_location}
 bind:
   - import: XCTest
     label: xctest
@@ -27,7 +29,7 @@ names:
   XCTAssertGreaterThanOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
   XCTAssertThrowsError: {effect: check, kind: throws, rest: true, root_types: [Error]}
   XCTAssertNoThrow: {effect: check, kind: condition, rest: true}
-  XCTUnwrap: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true, failure_mode: throw}
+  XCTUnwrap: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true, failure_mode: record_throw}
   XCTFail: {effect: failure}
   XCTSkip: {effect: skip}
   XCTSkipIf: {effect: skip}

@@ -79,6 +79,25 @@ func cppIgnoreLoss(l *node) bool {
 	return ok
 }
 
+// cppSuiteLabel names a registered suite macro whose block n follows it.
+func cppSuiteLabel(s source, n *node) string {
+	if kind(n) != "compound_statement" || s.cppImports == nil {
+		return ""
+	}
+	stmt := n.PrevNamedSibling()
+	for kind(stmt) == "comment" {
+		stmt = stmt.PrevNamedSibling()
+	}
+	call, _, ok := cppBlockRegistration(stmt)
+	if !ok {
+		return ""
+	}
+	if _, e, bound := s.cppImports.resolveName(s.text(field(call, "function"))); !bound || e.Registration != "suite" {
+		return ""
+	}
+	return suiteLabel(s, children(field(call, "arguments")))
+}
+
 func cppDeclaratorIdent(n *node) *node {
 	for n != nil {
 		switch kind(n) {

@@ -225,7 +225,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 			name: "swift broad bare catch",
 			path: "CatchTests.swift",
 			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch {} }\n",
-			want: true,
+			want: false,
 		},
 		{
 			name: "swift narrow pattern catch",

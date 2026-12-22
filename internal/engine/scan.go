@@ -72,7 +72,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{baseFindingIDs: map[string]bool{}, Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
 	if base != "" && o.Direct {
 		baseOIDs, baseBad, err := baseTreeOIDs(base)
@@ -102,6 +102,17 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		for p, oid := range baseOIDs {
 			if filepath.Base(p) == "go.mod" || curSeeds[p] || (seedOIDs[oid] && !current.tracked[p]) {
 				oldSeeds[p] = true
+			}
+		}
+		for p := range curSeeds {
+			if _, existed := baseOIDs[p]; !existed && graph.TestFile(p) {
+				// A renamed and edited file has no exact match at the base.
+				for q := range baseOIDs {
+					if graph.TestFile(q) && !current.tracked[q] {
+						oldSeeds[q] = true
+					}
+				}
+				break
 			}
 		}
 		old, e = buildSnapshot(base, nil, o.Workers, o.Frameworks, current, oldSeeds)
@@ -201,6 +212,31 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	return r, nil
 }
 
+// movedAway reports whether the base file at path was deleted or took part in
+// an exact exchange of contents. A surviving edited source is a copy.
+func movedAway(path string, left map[string]string, current *snapshot) bool {
+	if !current.tracked[path] {
+		return true
+	}
+	source := left[current.files[path]]
+	return source != "" && source != path
+}
+
+// removedDeclarations lists tests from deleted base files that no renamed
+// file accounts for. An added test with the same key may be one of them.
+func removedDeclarations(old, current *snapshot, left, right map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for path, h := range old.files {
+		if current.tracked[path] || !graph.TestFile(path) || left[h] == path && right[h] != "" {
+			continue
+		}
+		for _, t := range old.lower(path) {
+			out[t.Lang+"\x00"+pairKey(t)] = true
+		}
+	}
+	return out
+}
+
 func uniquePaths(s *snapshot) map[string]string {
 	m := map[string]string{}
 	if s != nil {
@@ -246,6 +282,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
+	removed := sync.OnceValue(func() map[string]bool { return removedDeclarations(old, current, left, right) })
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	for range workers {
@@ -263,17 +300,21 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				}
 				var paired map[*graph.Test]*graph.Test
 				var previous []*graph.Test
+				var moved map[string]bool
 				ambiguousMove := false
 				if old != nil {
 					from := path
-					if _, ok := old.files[path]; !ok {
-						h := current.files[path]
-						if candidate, exists := left[h]; exists && !current.tracked[candidate] {
-							if candidate != "" && right[h] == path {
-								from = candidate
-							} else {
-								ambiguousMove = true
-							}
+					if h := current.files[path]; old.files[path] != h {
+						candidate, exists := left[h]
+						_, continued := old.files[path]
+						switch {
+						case candidate != "" && right[h] == path && movedAway(candidate, left, current):
+							from = candidate
+						case continued:
+						case exists && !current.tracked[candidate]:
+							ambiguousMove = true
+						default:
+							moved = removed()
 						}
 					}
 					previous = old.lower(from)
@@ -289,8 +330,8 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						}
 					}
 				}
-				part := &Report{baseFindingIDs: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
+				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
 				reports[i] = part
 			}
 		}()
@@ -332,6 +373,9 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		r.NewlyUnresolved = append(r.NewlyUnresolved, part.NewlyUnresolved...)
 		for id := range part.baseFindingIDs {
 			r.baseFindingIDs[id] = true
+		}
+		for id := range part.unprovenNew {
+			r.unprovenNew[id] = true
 		}
 	}
 	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
@@ -404,21 +448,22 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
-	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
-	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families)
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool) []pendingCase {
+	ids := identify(tests, tests[0].Path)
+	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
+	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups, families, ids)
 	return r.collectGroups(o, old, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
-	priorNames := map[string]bool{}
-	names := map[string]int{}
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids *identities) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
+	priorKeys := map[string]bool{}
+	keys := map[string]int{}
 	if old != nil {
 		for _, t := range previous {
-			priorNames[t.Name] = true
+			priorKeys[pairKey(t)] = true
 		}
 		for _, t := range tests {
-			names[t.Name]++
+			keys[pairKey(t)]++
 		}
 	}
 	var selected []selectedTest
@@ -430,21 +475,21 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			families[key] = append(families[key], t)
 		}
 		prev := paired[t]
+		pk := pairKey(t)
 		reason := ""
 		if old != nil {
-			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[t.Name] || names[t.Name] > 1)
+			reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
 			if snapshotExpectationRewritten(old, current, t) {
 				reason = "expectation rewritten"
 			}
 		}
 
-		identity := t.Path
-		if prev != nil {
-			identity = prev.Path
-		}
-		key := declarationKey(identity, t.Name)
+		key := scopedKey(t, t.Name)
 		counts[key]++
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
+			if current.selected[t.Path] && reason == "ambiguous" {
+				r.unpaired(t)
+			}
 			continue
 		}
 		r.Run.Tests++
@@ -470,25 +515,19 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: declarationGroupID(identity, t.Name, counts[key]), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids.tests[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
 	return selected, groups, families
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
+func (r *Report) unpaired(t *graph.Test) {
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
+}
+
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, ids *identities) {
 	domains := fileDomains(tests)
-	var prevDomains map[string][]domain
-	if old != nil && len(previous) > 0 {
-		prevDomains = fileDomains(previous)
-	}
-	type baseEval struct {
-		test      *graph.Test
-		group     *Group
-		prevGroup *Group
-	}
-	var baseEvals []baseEval
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		if !t.Skipped {
@@ -524,22 +563,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					Reasons: slices.Clone(t.Reasons),
 				})
 			}
-			if !prev.Skipped {
-				prevGroup := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
-				prevRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				pa := newArena()
-				pa.domains = prevDomains
-				pa.fileTests = previous
-				pa.tracked = old.tracked
-				proot := pa.wrap(prev)
-				prevRep.collect(prevGroup, pa, p.Eval("test", fields{"test": proot}, pa.fact))
-				for _, c := range prev.Checks {
-					check := pa.wrap(c)
-					roots := fields{"test": proot, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-					prevRep.collect(prevGroup, pa, p.Eval("assertion", roots, pa.fact))
-				}
-				baseEvals = append(baseEvals, baseEval{test: t, group: g, prevGroup: prevGroup})
-			}
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
 			}
@@ -555,44 +578,13 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			}
 		} else if old != nil && g.AmbiguousBase {
 			g.Reasons = append(g.Reasons, "unpaired declaration")
-			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
+			r.unpaired(t)
 		}
 	}
-	r.compareFamilies(p, families, groups, false)
-	r.compareRows(p, tests, groups)
-
-	// Reconcile base findings and resolved findings AFTER family/row evaluation.
-	// Never report a finding as Resolved if the declaration became unresolved.
-	for _, be := range baseEvals {
-		assignFindingOrdinals(be.prevGroup.Findings)
-		curIDs := map[string]bool{}
-		curCopy := slices.Clone(be.group.Findings)
-		assignFindingOrdinals(curCopy)
-		for _, f := range curCopy {
-			curIDs[f.ID] = true
-		}
-		for _, pf := range be.prevGroup.Findings {
-			r.baseFindingIDs[pf.ID] = true
-			if be.test.Incomplete() {
-				continue
-			}
-			if len(o.Rules) != 0 && !slices.Contains(o.Rules, pf.Rule.ID) {
-				continue
-			}
-			if levels[pf.Rule.Severity] < levels[o.Severity] {
-				continue
-			}
-			if !curIDs[pf.ID] {
-				r.Resolved = append(r.Resolved, ResolvedFinding{
-					ID:     pf.ID,
-					RuleID: pf.Rule.ID,
-					Title:  pf.Rule.Title,
-					Claim:  pf.Rule.Claim,
-					Test:   be.group.Test,
-					Span:   pf.Span,
-				})
-			}
-		}
+	r.compareFamilies(p, ids, families, groups, false)
+	r.compareRows(p, ids, tests, groups)
+	if old != nil && len(previous) > 0 {
+		r.compareBase(p, o, fileAt(current, tests, groups), old, previous, paired, selected, ids)
 	}
 }
 
@@ -647,6 +639,11 @@ func (r *Report) include(g *Group, _ Options) {
 	// Assign deterministic source-order ordinals when a declaration has multiple
 	// findings of the same rule with identical binding keys.
 	assignFindingOrdinals(g.Findings)
+	for i := range g.Findings {
+		f := &g.Findings[i]
+		f.BaseUnknown = r.BaseUnknown(g, f.ID)
+		f.cases = nil // a finished report does not retain the graph
+	}
 
 	var before string
 	for i := range g.Findings {
@@ -733,7 +730,7 @@ func (r *Report) applyPresentationFilters(o Options) {
 func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
 	if old != nil {
-		if old.Path != t.Path {
+		if old.Path != t.Path || !slices.Equal(old.Container, t.Container) {
 			return "moved"
 		}
 		if old.DeclarationHash != t.DeclarationHash || old.Skipped != t.Skipped {
@@ -761,51 +758,4 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 		return "file-only"
 	}
 	return ""
-}
-
-func declarationKey(identityPath, name string) string {
-	return digest(identityPath, name)
-}
-
-func declarationGroupID(identityPath, name string, ord int) string {
-	return digest(declarationKey(identityPath, name), fmt.Sprint(ord))
-}
-
-func groupIDForTest(tests []*graph.Test, target *graph.Test) string {
-	key := declarationKey(target.Path, target.Name)
-	ord := 0
-	for _, t := range tests {
-		if declarationKey(t.Path, t.Name) == key {
-			ord++
-		}
-		if t == target {
-			break
-		}
-	}
-	return declarationGroupID(target.Path, target.Name, ord)
-}
-
-func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
-	index := func(tests []*graph.Test) map[string]*graph.Test {
-		m := map[string]*graph.Test{}
-		for _, t := range tests {
-			if t.ParseLoss() {
-				continue
-			}
-			if _, ok := m[t.Name]; ok {
-				m[t.Name] = nil
-			} else {
-				m[t.Name] = t
-			}
-		}
-		return m
-	}
-	out := map[*graph.Test]*graph.Test{}
-	left, right := index(a), index(b)
-	for k, t := range right {
-		if t != nil && left[k] != nil {
-			out[t] = left[k]
-		}
-	}
-	return out
 }

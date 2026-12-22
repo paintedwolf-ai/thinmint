@@ -20,6 +20,10 @@ bind:
     label: kotest
   - import: io.kotest.matchers.comparables
     label: kotest
+  - import: io.kotest.matchers.doubles
+    label: kotest
+  - import: io.kotest.matchers.floats
+    label: kotest
   - import: io.kotest.assertions
     label: kotest
   - import: io.kotest.assertions.throwables
@@ -44,6 +48,7 @@ names:
   afterSpec: {effect: teardown}
   shouldBe: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   shouldNotBe: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  plusOrMinus: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}, fatal: true}
   shouldBeSameInstanceAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
   shouldNotBeSameInstanceAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1}, fatal: true}
   shouldBeTrue: {effect: check, kind: truthy, operands: {actual: 0}, fatal: true}

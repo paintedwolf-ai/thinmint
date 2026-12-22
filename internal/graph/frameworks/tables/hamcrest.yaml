@@ -17,6 +17,7 @@ bind:
 names:
   is: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
   equalTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  closeTo: {effect: check, kind: allclose, operands: {actual: 0, expected: 1, tolerance: 2}, fatal: true}
   sameInstance: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
   nullValue: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
   notNullValue: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
