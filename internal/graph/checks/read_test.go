@@ -298,8 +298,12 @@ func check(s Step) string {
 		b.WriteString("not ")
 	}
 	b.WriteString(strings.TrimSpace(fmt.Sprintf("%s %s", s.Kind, s.Subject.Use)))
-	if s.Subject.Use == "must_fail" && s.Row.TypeMatch != "" {
-		b.WriteString(" " + s.Row.TypeMatch)
+	states := s.Row
+	if s.States != nil {
+		states = s.States
+	}
+	if s.Subject.Use == "must_fail" && states.TypeMatch != "" {
+		b.WriteString(" " + states.TypeMatch)
 	}
 	for _, c := range s.Compares {
 		fmt.Fprintf(&b, " %s", c)
