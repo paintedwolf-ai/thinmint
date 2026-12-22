@@ -34,7 +34,7 @@ func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
 			continue
 		}
 		for _, f := range g.Findings {
-			if f.Rule == ruleID {
+			if f.Rule.ID == ruleID {
 				return true
 			}
 		}
