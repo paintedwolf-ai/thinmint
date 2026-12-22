@@ -224,7 +224,7 @@ class MyTest(TestCase):
 	// Countercase 1: base class in an untracked file stays unknown.
 	untracked := one(t, "test_untracked.py", `from base_cases import BaseTest
 
-class ChildTest(BaseTest):
+class TestChild(BaseTest):
     def test_reads(self):
         self.assertEqual(self.x, 3)
 `)
@@ -238,7 +238,7 @@ class ChildTest(BaseTest):
 	// Countercase 2: TestCase imported from a non-unittest module is untracked.
 	shadowed := one(t, "test_shadowed_tc.py", `from local_helpers import TestCase
 
-class ChildTest(TestCase):
+class TestChild(TestCase):
     def test_reads(self):
         self.assertEqual(self.x, 3)
 `)

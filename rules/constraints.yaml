@@ -946,6 +946,19 @@ rules:
             x = bump(1)
             assert x > 1
             assert x >= 1
+  - name: py_equivalent_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t632.py: |
+        from prod import bump
+        def test_equivalent_pair():
+            x = bump(1)
+            assert x > 1
+            assert x > 1
   - name: py_control
     surface: py
     expect: clear
@@ -1896,6 +1909,18 @@ rules:
         from calc import price
         def test_tight():
             assert price(100, 0.2) == pytest.approx(120, abs=5)
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      calc.py: |
+        def price(amount, rate):
+            return amount * (1.0 + rate)
+      test_calc.py: |
+        import pytest
+        from calc import price
+        def test_dynamic_tol(tol):
+            assert price(100, 0.2) == pytest.approx(100, abs=tol)
   - name: go_match
     surface: go
     expect: match
@@ -2082,3 +2107,62 @@ rules:
         TEST(CalcSuite, Tight) {
           EXPECT_NEAR(price(100, 0.2), 120.0, 5.0);
         }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: test/calc_test.rb:6
+    witness_type: "paired_slice"
+    files:
+      lib/calc.rb: |
+        class Calc
+          def price(amount, rate)
+            amount * (1.0 + rate)
+          end
+        end
+      test/calc_test.rb: |
+        require 'minitest/autorun'
+        require 'calc'
+        class CalcTest < Minitest::Test
+          def test_wide
+            c = Calc.new
+            assert_in_delta 120.0, c.price(100, 0.2), 1000.0
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      lib/calc.rb: |
+        class Calc
+          def price(amount, rate)
+            amount * (1.0 + rate)
+          end
+        end
+      test/calc_test.rb: |
+        require 'minitest/autorun'
+        require 'calc'
+        class CalcTest < Minitest::Test
+          def test_tight
+            c = Calc.new
+            assert_in_delta 120.0, c.price(100, 0.2), 5.0
+          end
+        end
+  - name: rb_unknown
+    surface: rb
+    expect: unknown
+    files:
+      lib/calc.rb: |
+        class Calc
+          def price(amount, rate)
+            amount * (1.0 + rate)
+          end
+        end
+      test/calc_test.rb: |
+        require 'minitest/autorun'
+        require 'calc'
+        class CalcTest < Minitest::Test
+          def test_default_delta
+            c = Calc.new
+            assert_in_delta 120.0, c.price(100, 0.2)
+          end
+        end

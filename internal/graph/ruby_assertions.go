@@ -167,55 +167,149 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 		return true
 	}
 
+	// Compound matcher: expect(x).to m1.and(m2) or m1.or(m2).
+	if conjuncts, hasOr := rubySplitCompoundMatcher(b.source, matcherNode); len(conjuncts) > 1 || hasOr {
+		if hasOr || neg {
+			add(event{
+				op:     "check",
+				name:   "condition",
+				at:     b.span(outer),
+				expr:   b.text(outer),
+				fatal:  true,
+				throws: true,
+				args:   b.terms([]*node{actualNode, matcherNode}, 0),
+			})
+			return true
+		}
+		bt := bindChainSubject(&b.count, b.span(actualNode), b.term(actualNode, 0), add)
+		rl := rubyAssertionLowerer{b}
+		for _, m := range conjuncts {
+			rl.lowerRSpecSingleMatcher(t, outer, actualNode, &bt, false, m, add)
+		}
+		return true
+	}
+
+	(rubyAssertionLowerer{b}).lowerRSpecSingleMatcher(t, outer, actualNode, nil, neg, matcherNode, add)
+	return true
+}
+
+type rubyAssertionLowerer struct {
+	b *builder
+}
+
+func rubySplitCompoundMatcher(s source, n *node) (conjuncts []*node, hasOr bool) {
+	if kind(n) != "call" {
+		return []*node{n}, false
+	}
+	recv := field(n, "receiver")
+	if recv == nil {
+		return []*node{n}, false
+	}
+	method := s.text(field(n, "method"))
+	args := children(field(n, "arguments"))
+	if method == "or" && len(args) == 1 {
+		return nil, true
+	}
+	if method == "and" && len(args) == 1 {
+		left, lOr := rubySplitCompoundMatcher(s, recv)
+		right, rOr := rubySplitCompoundMatcher(s, args[0])
+		if lOr || rOr {
+			return nil, true
+		}
+		return append(left, right...), false
+	}
+	return []*node{n}, false
+}
+
+func (rl rubyAssertionLowerer) lowerRSpecSingleMatcher(t *fw.Table, outer, actualNode *node, boundActual *term, neg bool, matcherNode *node, add func(event)) {
+	b := rl.b
+	actualTerm := func() term {
+		if boundActual != nil {
+			return *boundActual
+		}
+		return b.term(actualNode, 0)
+	}
 	// Operator matcher: expect(x).to be > 0, expect(x).to be <= 5, expect(x).to be == 3
 	if kind(matcherNode) == "binary" && b.text(field(matcherNode, "left")) == "be" {
 		op := b.text(field(matcherNode, "operator"))
 		right := field(matcherNode, "right")
 		if cmp := rubyBeComparison(op, neg); cmp != "" && right != nil {
 			check := event{
-				op:    "check",
-				name:  cmp,
-				at:    b.span(outer),
-				expr:  b.text(outer),
-				fatal: true,
-				args:  []term{b.term(actualNode, 0), b.term(right, 0)},
+				op:     "check",
+				name:   cmp,
+				at:     b.span(outer),
+				expr:   b.text(outer),
+				fatal:  true,
+				throws: true,
+				args:   []term{actualTerm(), b.term(right, 0)},
 			}
 			if cmp == "not_equal" {
 				check.nullExclusion()
 			}
 			add(check)
-			return true
+			return
 		}
 	}
 
-	// Unwrap chained matcher calls like receive(:ping).with(1).once or eq(3).
+	// Unwrap chained matcher calls like receive(:ping).with(1).once, be_within(d).of(x), or eq(3).
 	mName, mArgs, withArgs, metaArgs := rubyUnwrapMatcher(b.source, matcherNode)
 	if mName == "" {
 		add(event{op: "unknown", at: b.span(outer), name: "custom matcher"})
-		return true
+		return
+	}
+
+	// RSpec be_within(delta).of(expected): delta is tolerance, .of(...) is expected.
+	if mName == "be_within" {
+		if len(mArgs) == 2 {
+			check := event{
+				op:     "check",
+				name:   "allclose",
+				at:     b.span(outer),
+				expr:   b.text(outer),
+				fatal:  true,
+				throws: true,
+				args:   []term{actualTerm(), b.term(mArgs[1], 0), b.term(mArgs[0], 0)},
+			}
+			if neg {
+				check.name = "condition"
+			}
+			add(check)
+			return
+		}
+		add(event{
+			op:     "check",
+			name:   "condition",
+			at:     b.span(outer),
+			expr:   b.text(outer),
+			fatal:  true,
+			throws: true,
+			args:   append([]term{actualTerm()}, b.terms(mArgs, 0)...),
+		})
+		return
 	}
 
 	// Bare `be` with no arguments checks truthiness.
 	if mName == "be" && len(mArgs) == 0 {
 		check := event{
-			op:    "check",
-			name:  "truthy",
-			at:    b.span(outer),
-			expr:  b.text(outer),
-			fatal: true,
-			args:  []term{b.term(actualNode, 0)},
+			op:     "check",
+			name:   "truthy",
+			at:     b.span(outer),
+			expr:   b.text(outer),
+			fatal:  true,
+			throws: true,
+			args:   []term{actualTerm()},
 		}
 		if neg {
 			check.name = "falsy"
 		}
 		add(check)
-		return true
+		return
 	}
 
 	entry, listed := t.Names[mName]
 	if !listed || (entry.Effect != fw.Check && entry.Effect != fw.Interaction) {
 		add(event{op: "unknown", at: b.span(outer), name: "custom matcher"})
-		return true
+		return
 	}
 
 	checkArgs := mArgs
@@ -226,6 +320,9 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 		checkArgs = withArgs
 	}
 	check := b.apply(entry, append([]*node{actualNode}, checkArgs...))
+	if boundActual != nil {
+		rebindCheckActual(&check, *boundActual)
+	}
 	rubyNormalizeEmptyCheck(&check, entry)
 	if neg {
 		rubyNegateCheck(&check)
@@ -233,7 +330,6 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 	check.at = b.span(outer)
 	check.expr = b.text(outer)
 	add(check)
-	return true
 }
 
 func rubyUnwrapMatcher(s source, n *node) (name string, allArgs, withArgs, metaArgs []*node) {

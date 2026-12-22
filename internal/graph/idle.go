@@ -3,24 +3,40 @@ package graph
 import "strings"
 
 // usedLocalNames collects identifier names that are called, passed, returned,
-// or assigned to a non-blank target inside a test body. A nested function or
+// or assigned to a non-blank target inside a test body, including transitive
+// references from invoked local functions or closures. A nested function or
 // closure whose name is absent from this set is never invoked or escaped.
 func (b *builder) usedLocalNames(body *node) map[string]bool {
 	used := map[string]bool{}
 	if body == nil {
 		return used
 	}
-	var walk func(n *node, skipDecl *node)
-	walk = func(n *node, skipDecl *node) {
-		if n == nil || n == skipDecl {
+	edges := map[string][]string{}
+	var walk func(n *node, owner string)
+	walk = func(n *node, owner string) {
+		if n == nil {
 			return
 		}
 		switch kind(n) {
 		case "function_definition", "function_declaration":
-			// Do not count the function's own name or self-recursive calls inside its own body.
+			// Eager default parameter values (e.g. Python `def f(x=verify()):`)
+			// evaluate at definition time in the enclosing scope.
+			if params := field(n, "parameters"); params != nil {
+				for _, p := range children(params) {
+					if kind(p) == "default_parameter" || kind(p) == "typed_default_parameter" {
+						walk(field(p, "value"), owner)
+					}
+				}
+			}
+			// Record references from this local function's body under its own
+			// name so they count only if this function is transitively used.
+			if fnName := strings.TrimSpace(b.text(field(n, "name"))); fnName != "" {
+				walk(field(n, "body"), fnName)
+			}
 			return
 		case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator":
-			// Blank discard `_ = check` in Go does not use `check`.
+			// Blank discard `_ = check` of a bare identifier does not invoke `check`,
+			// whereas `_ = verify()` evaluates the call.
 			l := field(n, "left")
 			if l == nil {
 				l = field(n, "name")
@@ -30,24 +46,61 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 				r = field(n, "value")
 			}
 			if l != nil && strings.TrimSpace(b.text(l)) == "_" {
+				if isBareIdentExpr(r) {
+					return
+				}
+				walk(r, owner)
 				return
 			}
-			// If RHS is a closure literal bound to a local name, skip walking its body.
+			// If RHS is a closure literal bound to a local name, attribute its
+			// body references to that binding rather than the enclosing scope.
 			if r != nil && isClosureLiteral(r) {
+				if lhsName := strings.TrimSpace(b.text(l)); lhsName != "" {
+					walk(closureBody(r), lhsName)
+				}
 				return
 			}
 		}
 		if kind(n) == "identifier" || kind(n) == "simple_identifier" {
-			used[b.text(n)] = true
+			name := b.text(n)
+			if owner == "" {
+				used[name] = true
+			} else if name != owner {
+				edges[owner] = append(edges[owner], name)
+			}
 		}
 		for _, c := range children(n) {
-			walk(c, skipDecl)
+			walk(c, owner)
 		}
 	}
 	for _, stmt := range children(body) {
-		walk(stmt, nil)
+		walk(stmt, "")
+	}
+	queue := make([]string, 0, len(used))
+	for name := range used {
+		queue = append(queue, name)
+	}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, ref := range edges[cur] {
+			if !used[ref] {
+				used[ref] = true
+				queue = append(queue, ref)
+			}
+		}
 	}
 	return used
+}
+
+func isBareIdentExpr(n *node) bool {
+	if n == nil {
+		return false
+	}
+	if kind(n) == "expression_list" && n.NamedChildCount() == 1 {
+		n = n.NamedChild(0)
+	}
+	return kind(n) == "identifier" || kind(n) == "simple_identifier"
 }
 
 func isClosureLiteral(n *node) bool {

@@ -47,8 +47,11 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if kind(target) == "call_expression" {
 					target = field(target, "function")
 				}
-				fn := s.text(target)
-				if !jsTest.MatchString(fn) && (webBindingIndex{s}).role(target, 0) != "tape" {
+				if target == nil {
+					return "", nil, false
+				}
+				_, _, isBoundTest := (webBindingIndex{s}).callRoleAndMods(n, "test", "test_skip")
+				if !isBoundTest && (webBindingIndex{s}).role(target, 0) != "tape" {
 					return "", nil, false
 				}
 				a := field(n, "arguments")
@@ -140,6 +143,15 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				m.exports = s.jsExports(root)
 				s.jsClasses(root, m)
+				if s.bindings != nil && s.bindings.web != nil {
+					rootID := root.Id()
+					for k, bind := range s.bindings.web.names {
+						if k.scope == rootID && k.name != "" && bind.role != "node-process" {
+							m.globals = append(m.globals, s.path+"\x00"+k.name)
+						}
+					}
+					slices.Sort(m.globals)
+				}
 			},
 			initBuilder: func(b *builder, root *node) {
 				if b.tests {
@@ -197,7 +209,18 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return nil
 			},
-			prepareTest: func(b *builder, u *unit, _, body *node, setup *[]event) {
+			prepareTest: func(b *builder, u *unit, n, body *node, setup *[]event) {
+				if b.bindings != nil && b.bindings.web != nil && b.bindings.web.exhausted {
+					*setup = append(*setup, event{op: "unknown", name: "binding analysis budget exceeded", at: u.Span})
+				}
+				if skipped, exhausted := webEnclosingSuiteSkipped(b.source, n); skipped {
+					u.skipped = true
+				} else if exhausted {
+					*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})
+				}
+				if (webBindingIndex{b.source}).isShadowedInEnclosingBlock(n, "process", "node-process") {
+					*setup = append(*setup, event{op: "bind", declare: true, names: []string{"process"}, args: []term{{at: u.Span, kind: "unknown", raw: "process"}}})
+				}
 				if strings.HasSuffix(b.path, ".test-d.ts") || strings.HasSuffix(b.path, ".test-d.tsx") ||
 					strings.HasSuffix(b.path, ".spec-d.ts") || strings.HasSuffix(b.path, ".spec-d.tsx") ||
 					(body != nil && strings.Contains(b.text(body), "@ts-expect-error")) {
@@ -575,6 +598,16 @@ func webReturnsArray(s source, n *node) bool {
 	default:
 		return false
 	}
+}
+
+func webEnclosingSuiteSkipped(s source, n *node) (bool, bool) {
+	suites, exhausted := webEnclosingSuites(s, n)
+	for _, suite := range suites {
+		if suite.Skipped {
+			return true, exhausted
+		}
+	}
+	return false, exhausted
 }
 
 func webTypeShadowed(s source, n *node, name string) bool {

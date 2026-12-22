@@ -260,12 +260,12 @@ func Evaluate(policy Policy, measured Measurements, touched Touched) []Finding {
 }
 
 // Failures returns findings that fail the budget check: exceeded limits/caps,
-// weakened policy thresholds, and stale exceptions.
+// weakened policy thresholds, added or raised exceptions, and stale exceptions.
 func Failures(findings []Finding) []Finding {
 	var out []Finding
 	for _, f := range findings {
 		switch f.Kind {
-		case OverLimit, OverCap, LimitWeakened, Unneeded, Vanished:
+		case OverLimit, OverCap, LimitWeakened, ExceptionChanged, Unneeded, Vanished:
 			out = append(out, f)
 		}
 	}

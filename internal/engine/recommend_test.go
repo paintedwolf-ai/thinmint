@@ -164,7 +164,7 @@ func TestAcknowledgementsAndGateSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep.ApplyAcknowledgements(acks, map[string]string{"id-stale": "Old finding"})
+	rep.ApplyAcknowledgements(acks, map[string]string{"id-stale": "Old finding"}, true)
 
 	if rep.Run.Acknowledged != 1 || rep.Run.AcknowledgedCertain != 1 {
 		t.Fatalf("expected 1 acknowledged (1 cannot_fail), got %d (%d)", rep.Run.Acknowledged, rep.Run.AcknowledgedCertain)

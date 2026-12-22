@@ -179,6 +179,63 @@ func (p pythonExpectedFailure) pythonExpectedFailureArgs(mgr *node) (excNode *no
 	return excNode, hasFilterKw, hasUnknownKw, false
 }
 
+// pythonExpectedFailureTypes extracts canonical builtin failure identities
+// ("py:builtin:<Name>") from a bound Python expected-failure manager call.
+// Returns nil when keyword filters (such as match=), splats, local classes,
+// or unresolved types are present.
+func (p pythonExpectedFailure) pythonExpectedFailureTypes(mgr *node) []string {
+	excNode, hasFilterKw, hasUnknownKw, hasSplat := p.pythonExpectedFailureArgs(mgr)
+	if hasFilterKw || hasUnknownKw || hasSplat || excNode == nil {
+		return nil
+	}
+	var collect func(*node) ([]string, bool)
+	collect = func(arg *node) ([]string, bool) {
+		if arg == nil {
+			return nil, false
+		}
+		if kind(arg) == "tuple" {
+			items := children(arg)
+			if len(items) == 0 {
+				return nil, false
+			}
+			var out []string
+			for _, item := range items {
+				sub, ok := collect(item)
+				if !ok {
+					return nil, false
+				}
+				out = append(out, sub...)
+			}
+			return out, true
+		}
+		builtin, isLocalClass, ok := p.pythonBuiltinIdentity(arg)
+		if ok && !isLocalClass && isKnownNarrowPythonBuiltin(builtin) {
+			return []string{"py:builtin:" + builtin}, true
+		}
+		return nil, false
+	}
+	types, ok := collect(excNode)
+	if !ok {
+		return nil
+	}
+	return types
+}
+
+// pythonExpectedFailureContract returns the check variant and canonical narrow
+// expected-failure identities for a Python expected-failure manager.
+func (p pythonExpectedFailure) pythonExpectedFailureContract(mgr *node) (string, []string) {
+	if entry, ok := p.pythonExpectedFailureEntry(mgr); ok && entry.Variant == "warning" {
+		return "warning", nil
+	}
+	switch p.pythonExpectedFailureStatus(mgr) {
+	case rootFailureTrue:
+		return "root_failure", nil
+	case rootFailureUnknown:
+		return "unknown_failure", nil
+	}
+	return "", p.pythonExpectedFailureTypes(mgr)
+}
+
 // webExpectedFailure classifies JS/TS toThrow matcher arguments using lexical bindings.
 type webExpectedFailure struct {
 	s source
@@ -374,12 +431,46 @@ func (t *Test) IsBroadFailure(c *Check) bool {
 	return true
 }
 
-func collectFailureExits(s source, body *node) []Span {
-	if body == nil {
+// webExpectedFailureTypes extracts a canonical narrow JS builtin error identity
+// ("js:builtin:<Name>") from a JS/TS toThrow matcher argument or constructor.
+func (w webExpectedFailure) webExpectedFailureTypes(arg *node) []string {
+	s := w.s
+	if arg == nil || kind(arg) != "identifier" {
 		return nil
 	}
-	var exits []Span
+	name := s.text(arg)
+	if s.bindings != nil && s.bindings.web != nil {
+		if _, _, bound := (webBindingIndex{s}).lookup(arg); bound {
+			return nil
+		}
+	}
+	if isKnownNarrowJSBuiltinError(name) {
+		return []string{"js:builtin:" + name}
+	}
+	return nil
+}
+
+func isAsyncOrGeneratorDecl(s source, decl, body *node) bool {
+	if decl != nil {
+		switch kind(decl) {
+		case "generator_function_declaration", "generator_function":
+			return true
+		}
+		for i := range decl.ChildCount() {
+			ch := decl.Child(i)
+			if ch != nil && kind(ch) == "async" {
+				return true
+			}
+		}
+	}
+	if body == nil {
+		return false
+	}
+	isGen := false
 	traverse(body, func(n *node) bool {
+		if isGen {
+			return false
+		}
 		if n != body {
 			switch kind(n) {
 			case "function_definition", "function_declaration", "method_declaration", "method_definition",
@@ -389,8 +480,104 @@ func collectFailureExits(s source, body *node) []Span {
 			}
 		}
 		switch kind(n) {
-		case "raise_statement", "throw_statement", "throw_expression":
+		case "yield", "yield_expression", "yield_statement":
+			isGen = true
+			return false
+		}
+		return true
+	})
+	return isGen
+}
+
+func staticLiteralTruth(s source, cond *node) (val, known bool) {
+	for cond != nil && kind(cond) == "parenthesized_expression" && cond.NamedChildCount() == 1 {
+		cond = cond.NamedChild(0)
+	}
+	if cond == nil {
+		return false, false
+	}
+	switch kind(cond) {
+	case "true":
+		return true, true
+	case "false", "none", "null", "undefined":
+		return false, true
+	case "integer", "number", "integer_literal":
+		raw := strings.TrimSpace(s.text(cond))
+		if raw == "0" {
+			return false, true
+		}
+		return isNonZeroNumber(raw), isNonZeroNumber(raw)
+	case "string", "string_literal":
+		raw := strings.TrimSpace(s.text(cond))
+		if raw == `""` || raw == `''` {
+			return false, true
+		}
+	}
+	return false, false
+}
+
+func collectFailureExitInfo(b *builder, decl *node, params []string, body *node) (exits []Span, types []string, alwaysThrows bool) {
+	if b == nil || body == nil {
+		return nil, nil, false
+	}
+	s := b.source
+	if isAsyncOrGeneratorDecl(s, decl, body) {
+		return nil, nil, false
+	}
+	for _, st := range children(body) {
+		switch kind(st) {
+		case "raise_statement", "throw_statement":
+			alwaysThrows = true
+		case "expression_statement":
+			if st.NamedChildCount() == 1 && kind(st.NamedChild(0)) == "throw_expression" {
+				alwaysThrows = true
+			}
+		case "if_statement", "if_expression", "for_statement", "while_statement",
+			"try_statement", "return_statement", "switch_statement", "match_statement", "with_statement":
+			goto doneTop
+		}
+		if alwaysThrows {
+			break
+		}
+	}
+doneTop:
+	pef := pythonExpectedFailure{b}
+	wef := webExpectedFailure{s}
+	recordExit := func(n *node) {
+		switch kind(n) {
+		case "raise_statement":
 			exits = append(exits, s.span(n))
+			if ch := children(n); len(ch) > 0 {
+				var typeNode *node
+				switch kind(ch[0]) {
+				case "call":
+					typeNode = field(ch[0], "function")
+				case "identifier", "attribute":
+					typeNode = ch[0]
+				}
+				if typeNode != nil {
+					if kind(typeNode) == "identifier" && slices.Contains(params, s.text(typeNode)) {
+						return
+					}
+					if builtin, isLocal, ok := pef.pythonBuiltinIdentity(typeNode); ok && !isLocal && isKnownNarrowPythonBuiltin(builtin) {
+						id := "py:builtin:" + builtin
+						if !slices.Contains(types, id) {
+							types = append(types, id)
+						}
+					}
+				}
+			}
+		case "throw_statement", "throw_expression":
+			exits = append(exits, s.span(n))
+			if ch := children(n); len(ch) > 0 && kind(ch[0]) == "new_expression" {
+				if ctor := field(ch[0], "constructor"); kind(ctor) == "identifier" && !slices.Contains(params, s.text(ctor)) {
+					for _, id := range wef.webExpectedFailureTypes(ctor) {
+						if !slices.Contains(types, id) {
+							types = append(types, id)
+						}
+					}
+				}
+			}
 		case "control_transfer_statement":
 			if n.ChildCount() > 0 && s.text(n.Child(0)) == "throw" {
 				exits = append(exits, s.span(n))
@@ -404,9 +591,111 @@ func collectFailureExits(s source, body *node) []Span {
 				exits = append(exits, s.span(n))
 			}
 		}
-		return true
-	})
-	return exits
+	}
+	const maxFailureWalkSteps = 2048
+	walkSteps := 0
+	var walk func(*node)
+	walk = func(n *node) {
+		if n == nil || walkSteps >= maxFailureWalkSteps {
+			return
+		}
+		walkSteps++
+		if n != body {
+			switch kind(n) {
+			case "function_definition", "function_declaration", "method_declaration", "method_definition",
+				"function_item", "arrow_function", "function_expression", "lambda", "closure_expression",
+				"func_literal", "anonymous_function", "lambda_expression", "lambda_literal",
+				"try_statement", "try_expression":
+				// Locally caught raises/throws inside try blocks or nested closures
+				// are not proven escaping failure exits of this callee.
+				return
+			}
+		}
+		switch kind(n) {
+		case "block", "statement_block", "compound_statement":
+			for _, st := range children(n) {
+				if walkSteps >= maxFailureWalkSteps {
+					return
+				}
+				switch kind(st) {
+				case "return_statement", "break_statement", "continue_statement":
+					return
+				case "raise_statement", "throw_statement":
+					recordExit(st)
+					return
+				case "expression_statement":
+					if st.NamedChildCount() == 1 && kind(st.NamedChild(0)) == "throw_expression" {
+						recordExit(st.NamedChild(0))
+						return
+					}
+					walk(st)
+				default:
+					walk(st)
+				}
+			}
+			return
+		case "if_statement", "elif_clause":
+			cond := field(n, "condition")
+			cons := field(n, "consequence")
+			if val, known := staticLiteralTruth(s, cond); known {
+				if val {
+					walk(cons)
+					return
+				}
+				for _, ch := range children(n) {
+					if cond != nil && ch.StartByte() == cond.StartByte() && ch.EndByte() == cond.EndByte() {
+						continue
+					}
+					if cons != nil && ch.StartByte() == cons.StartByte() && ch.EndByte() == cons.EndByte() {
+						continue
+					}
+					walk(ch)
+				}
+				return
+			}
+			for _, ch := range children(n) {
+				if cond != nil && ch.StartByte() == cond.StartByte() && ch.EndByte() == cond.EndByte() {
+					continue
+				}
+				walk(ch)
+			}
+			return
+		case "raise_statement", "throw_statement", "throw_expression",
+			"control_transfer_statement", "macro_invocation", "call_expression":
+			recordExit(n)
+		}
+		for _, ch := range children(n) {
+			walk(ch)
+		}
+	}
+	walk(body)
+	return exits, types, alwaysThrows
+}
+
+// OperationCompatibleFailure reports whether op can satisfy the expected-failure
+// contract c. Returns (false, false) when typed compatibility is unresolved.
+func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool) {
+	if op == nil || c == nil || c.Kind != "throws" {
+		return false, true
+	}
+	if op.Total || op.MockSetup {
+		return false, true
+	}
+	switch c.Variant {
+	case "root_failure", "any":
+		return true, true
+	case "unknown_failure", "warning":
+		return false, false
+	}
+	if len(c.ExpectedFailures) == 0 {
+		return false, false
+	}
+	for _, ft := range op.FailureTypes {
+		if slices.Contains(c.ExpectedFailures, ft) {
+			return true, true
+		}
+	}
+	return false, false
 }
 
 func countThrows(events []event, out *[]Span) {
@@ -440,7 +729,7 @@ func (t *Test) CompetingFailure(c *Check) (*Span, string) {
 		}
 		var mayFail []*Operation
 		for _, op := range r.Operations {
-			if !op.Total && !op.MockSetup {
+			if ok, known := OperationCompatibleFailure(op, c); known && ok {
 				mayFail = append(mayFail, op)
 			}
 		}

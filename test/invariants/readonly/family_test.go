@@ -12,14 +12,20 @@ import (
 var cleanTree = map[string]string{
 	"internal/engine/repository.go": `package engine
 
-import "os/exec"
+import (
+	"os"
+	"os/exec"
+)
 
-func gitCommand(args ...string) *exec.Cmd {
-	return exec.Command("git", args...)
+func gitCommand(subcmd string, args ...string) *exec.Cmd {
+	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
+	c := exec.Command("git", full...)
+	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	return c
 }
 
-func git(args ...string) (string, error) {
-	b, err := gitCommand(args...).Output()
+func git(subcmd string, args ...string) (string, error) {
+	b, err := gitCommand(subcmd, args...).Output()
 	return string(b), err
 }
 
@@ -27,9 +33,16 @@ func listTracked() (string, error) {
 	return git("ls-files", "-z")
 }
 `,
-	"internal/query/load.go": `package query
+	"internal/docload/load.go": `package docload
 
 func Load(path string) error { return nil }
+func LoadWithLimits(path string) error { return nil }
+`,
+	"internal/query/load.go": `package query
+
+import "example.com/fixture/internal/docload"
+
+func Load(path string) error { return docload.Load(path) }
 `,
 	"internal/graph/frameworks/load.go": `package frameworks
 
@@ -63,9 +76,7 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/build.go:5:") {
-			t.Fatalf("expected violation at internal/engine/build.go:5, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, "")
 	})
 
 	t.Run("aliased and dot imports are caught", func(t *testing.T) {
@@ -88,9 +99,66 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], `"checkout"`) {
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/mutate.go", 3, "")
+		if !strings.Contains(res.Violations[0].Message, `"checkout"`) {
 			t.Fatalf("expected checkout violation, got %q", res.Violations[0])
 		}
+	})
+
+	t.Run("gitCommand shell wrapping fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/repository.go": `package engine
+
+import (
+	"os"
+	"os/exec"
+)
+
+func gitCommand(subcmd string, args ...string) *exec.Cmd {
+	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
+	c := exec.Command("sh", full...)
+	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	return c
+}
+
+func git(subcmd string, args ...string) (string, error) {
+	b, err := gitCommand(subcmd, args...).Output()
+	return string(b), err
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0].Message, `literal "git"`) {
+			t.Fatalf("expected literal git violation, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("git textconv flag fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/textconv.go": "package engine\n\nfunc bad() { _, _ = git(\"cat-file\", \"--textconv\", \"HEAD:a.go\") }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0].Message, "--textconv") {
+			t.Fatalf("expected --textconv violation, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("build-tagged os/exec import fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/hidden_tag.go": "//go:build nonexistenttag\n\npackage engine\n\nimport _ \"os/exec\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
 }
 
@@ -114,9 +182,7 @@ func TestNoNetworkImports(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/fetch.go") {
-			t.Fatalf("expected violation at internal/engine/fetch.go, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/fetch.go", 3, "")
 	})
 }
 
@@ -140,9 +206,31 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/write.go:5:") {
-			t.Fatalf("expected violation at internal/engine/write.go:5, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, "")
+	})
+
+	t.Run("os.File write method fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/filewrite.go": "package engine\n\nimport \"os\"\n\nfunc trunc(f *os.File) { _ = f.Truncate(0) }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, "")
+	})
+
+	t.Run("forbidden write function taken as a value fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/writeval.go": "package engine\n\nimport \"os\"\n\nfunc leak() { var fn = os.Create; _ = fn }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, "")
 	})
 }
 
@@ -166,9 +254,17 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/autoload.go:5:") {
-			t.Fatalf("expected violation at internal/engine/autoload.go:5, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "")
+	})
+
+	t.Run("engine calling docload.Load or LoadWithLimits fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/autoload.go": "package engine\n\nimport \"example.com/fixture/internal/docload\"\n\nfunc autoload() {\n\t_ = docload.Load(\".thinmint.yaml\")\n\t_ = docload.LoadWithLimits(\".thinmint.yaml\")\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
 	})
 }
 
@@ -192,8 +288,6 @@ func TestNoModelClients(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/judge.go:3:") {
-			t.Fatalf("expected violation at internal/engine/judge.go:3, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "")
 	})
 }

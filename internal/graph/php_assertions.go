@@ -171,10 +171,21 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 	}
 	slices.Reverse(steps)
 	actual := rootArgs[0]
+	var boundActual *term
+	if len(steps) > 1 {
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
+		boundActual = &bt
+	}
+	actualTerm := func() term {
+		if boundActual != nil {
+			return *boundActual
+		}
+		return b.term(actual, 0)
+	}
 	neg := false
 	emitted := false
 
-	for _, step := range steps {
+	for idx, step := range steps {
 		name := b.text(field(step, "name"))
 		if kind(step) == "member_access_expression" {
 			switch name {
@@ -186,7 +197,7 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 					name: "condition",
 					at:   b.span(step),
 					expr: b.text(outer),
-					args: []term{b.term(actual, 0)},
+					args: []term{actualTerm()},
 				})
 				emitted = true
 				if name == "each" {
@@ -206,12 +217,18 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 				name: "condition",
 				at:   b.span(step),
 				expr: b.text(outer),
-				args: b.terms(append([]*node{actual}, stepArgs...), 0),
+				args: append([]term{actualTerm()}, b.terms(stepArgs, 0)...),
 			})
 			return true
 		}
 		if name == "and" && len(stepArgs) >= 1 {
 			actual = stepArgs[0]
+			if len(steps)-idx-1 > 1 {
+				bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
+				boundActual = &bt
+			} else {
+				boundActual = nil
+			}
 			neg = false
 			continue
 		}
@@ -223,7 +240,7 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 				name: "condition",
 				at:   b.span(step),
 				expr: b.text(outer),
-				args: b.terms(append([]*node{actual}, stepArgs...), 0),
+				args: append([]term{actualTerm()}, b.terms(stepArgs, 0)...),
 			})
 			neg = false
 			emitted = true
@@ -234,6 +251,9 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
 			check := b.apply(entry, append([]*node{actual}, stepArgs...))
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			if neg {
 				phpNegateCheck(&check)
 				neg = false

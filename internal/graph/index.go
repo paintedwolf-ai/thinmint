@@ -86,6 +86,9 @@ func (idx *Index) Add(path string, data []byte) error {
 		m.defs[i].pack()
 	}
 	idx.store(path, m)
+	if s.bindings != nil && s.bindings.web != nil && s.bindings.web.exhausted {
+		return fmt.Errorf("binding analysis budget exceeded")
+	}
 	return nil
 }
 

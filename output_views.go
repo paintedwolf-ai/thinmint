@@ -62,10 +62,10 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	if suppressionReason == "" && gated[f.ID] {
 		props["gated"] = true
 	}
-	if f.Recommendation != "" {
+	if !g.Incomplete && f.Recommendation != "" {
 		props["recommendation"] = f.Recommendation
 	}
-	if f.RecommendedCheck != "" {
+	if !g.Incomplete && f.RecommendedCheck != "" {
 		props["recommendedCheck"] = f.RecommendedCheck
 	}
 	detail := f.Evidence
@@ -73,14 +73,20 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 		props["witness"] = f.Witness
 		detail += fmt.Sprintf(" %s %q. %s", f.Witness.Type, f.Witness.Value, f.Witness.Assumptions)
 	}
-	advice := f.Recommendation
-	if advice == "" {
-		advice = f.Rule.Advice
+	msgText := detail
+	if !g.Incomplete {
+		advice := f.Recommendation
+		if advice == "" {
+			advice = f.Rule.Advice
+		}
+		if advice != "" {
+			msgText = detail + " " + advice
+		}
 	}
 	result := properties{
 		"ruleId":              f.Rule.ID,
 		"level":               level,
-		"message":             message(detail + " " + advice),
+		"message":             message(msgText),
 		"locations":           []properties{location(f.Span)},
 		"partialFingerprints": properties{"thinmint/v1": f.ID},
 		"properties":          props,
@@ -263,9 +269,12 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				if gated[row.f.ID] {
 					claim = "**" + claim + " (gate)**"
 				}
-				rec := row.f.Recommendation
-				if rec == "" {
-					rec = row.f.Rule.Advice
+				rec := "—"
+				if !row.g.Incomplete {
+					rec = row.f.Recommendation
+					if rec == "" {
+						rec = row.f.Rule.Advice
+					}
 				}
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s |\n",
 					claim, mdEscape(row.f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), mdEscape(rec))

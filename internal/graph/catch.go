@@ -403,38 +403,48 @@ func pythonBuiltinMaySubtype(sub, sup string) bool {
 	return false
 }
 
-// matchExpectedFailure compares proven unshadowed Python builtin identities for
-// an expected_failure block against an explicit throw. Unresolved or shadowed
-// identities always return clauseUncertain.
-func matchExpectedFailure(expectedType, thrownBuiltin string, kind throwKind) clauseMatchKind {
-	if expectedType == "" {
-		return clauseUncertain
+// matchExpectedFailure compares the unified expected-failure contract for a
+// Python expected_failure block against an explicit throw. Warning managers do
+// not catch exceptions; unresolved, shadowed, or filtered contracts return
+// clauseUncertain.
+func matchExpectedFailure(variant string, expectedFailures []string, thrownBuiltin string, kind throwKind) clauseMatchKind {
+	if variant == "warning" {
+		return clauseNo
 	}
-	if expectedType == "BaseException" {
-		return clauseDefinite
-	}
-	if expectedType == "Exception" {
+	if variant == "root_failure" {
 		if kind == throwException || kind == throwAssertion {
 			return clauseDefinite
 		}
-		if thrownBuiltin == "SystemExit" || thrownBuiltin == "KeyboardInterrupt" || thrownBuiltin == "GeneratorExit" {
-			return clauseNo
-		}
 		return clauseUncertain
 	}
-	if expectedType == "AssertionError" && kind == throwAssertion {
-		return clauseDefinite
+	if variant == "unknown_failure" || len(expectedFailures) == 0 {
+		return clauseUncertain
 	}
-	if thrownBuiltin != "" && isKnownNarrowPythonBuiltin(expectedType) && isKnownNarrowPythonBuiltin(thrownBuiltin) {
-		if expectedType == thrownBuiltin {
+	uncertain := false
+	for _, ef := range expectedFailures {
+		expectedType, ok := strings.CutPrefix(ef, "py:builtin:")
+		if !ok || expectedType == "" {
+			uncertain = true
+			continue
+		}
+		if expectedType == "AssertionError" && kind == throwAssertion {
 			return clauseDefinite
 		}
-		if !pythonBuiltinMaySubtype(thrownBuiltin, expectedType) {
-			return clauseNo
+		if thrownBuiltin != "" && isKnownNarrowPythonBuiltin(expectedType) && isKnownNarrowPythonBuiltin(thrownBuiltin) {
+			if expectedType == thrownBuiltin {
+				return clauseDefinite
+			}
+			if pythonBuiltinMaySubtype(thrownBuiltin, expectedType) {
+				uncertain = true
+			}
+			continue
 		}
+		uncertain = true
+	}
+	if uncertain {
 		return clauseUncertain
 	}
-	return clauseUncertain
+	return clauseNo
 }
 
 func hasThrowsCheckWithArgs(steps []instruction) bool {

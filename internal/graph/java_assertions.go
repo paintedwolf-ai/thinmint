@@ -67,11 +67,8 @@ func (b *builder) javaLowerCall(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		if bind.MessageFirst {
-			need := javaRequiredArgs(entry)
-			if need > 0 && len(args) > need && kind(args[0]) == "string_literal" {
-				args = args[1:]
-			}
+		if (javaAssertionLowerer{b}).emitMessageOrDelta(n, bind, entry, args, add) {
+			return true
 		}
 		check := b.apply(entry, args)
 		check.at = b.span(n)
@@ -96,6 +93,84 @@ func (b *builder) javaShadowed(n *node, obj, method string) bool {
 		return b.shadow[method] || b.javaIsLocalMethod(n, method)
 	}
 	return b.shadow[obj]
+}
+
+type javaAssertionLowerer struct {
+	b *builder
+}
+
+func (jl javaAssertionLowerer) emitMessageOrDelta(n *node, bind fw.Binding, entry fw.Entry, args []*node, add func(event)) bool {
+	b := jl.b
+	if bind.MessageFirst {
+		need := javaRequiredArgs(entry)
+		if need == 1 && len(args) == 2 {
+			check := b.apply(entry, args[1:])
+			check.at = b.span(n)
+			check.expr = b.text(n)
+			add(check)
+			return true
+		}
+		if need == 2 && len(args) == 3 {
+			if javaIsStringExpr(args[0]) {
+				check := b.apply(entry, args[1:])
+				check.at = b.span(n)
+				check.expr = b.text(n)
+				add(check)
+				return true
+			}
+			if entry.Kind == "equal" && javaIsNumericLiteral(args[2]) {
+				add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[1], 0), b.term(args[0], 0), b.term(args[2], 0)}})
+				return true
+			}
+			add(event{op: "unknown", at: b.span(n), name: "ambiguous overload"})
+			add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: b.terms(args, 0)})
+			return true
+		}
+		if need == 2 && len(args) == 4 && entry.Kind == "equal" {
+			add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[2], 0), b.term(args[1], 0), b.term(args[3], 0)}})
+			return true
+		}
+		return false
+	}
+	if entry.Kind == "equal" && len(args) == 3 && javaIsNumericLiteral(args[2]) {
+		actualIdx, expectedIdx := 0, 1
+		if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
+			expectedIdx, actualIdx = 0, 1
+		}
+		add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
+		return true
+	}
+	return false
+}
+
+func javaIsStringExpr(n *node) bool {
+	if n == nil {
+		return false
+	}
+	switch kind(n) {
+	case "string_literal", "text_block":
+		return true
+	case "parenthesized_expression":
+		return n.NamedChildCount() == 1 && javaIsStringExpr(n.NamedChild(0))
+	case "binary_expression":
+		return javaIsStringExpr(field(n, "left")) || javaIsStringExpr(field(n, "right"))
+	}
+	return false
+}
+
+func javaIsNumericLiteral(n *node) bool {
+	if n == nil {
+		return false
+	}
+	switch kind(n) {
+	case "decimal_integer_literal", "decimal_floating_point_literal", "hex_integer_literal", "octal_integer_literal", "binary_integer_literal", "hex_floating_point_literal":
+		return true
+	case "unary_expression":
+		return n.NamedChildCount() == 1 && javaIsNumericLiteral(n.NamedChild(0))
+	case "parenthesized_expression":
+		return n.NamedChildCount() == 1 && javaIsNumericLiteral(n.NamedChild(0))
+	}
+	return false
 }
 
 func javaRequiredArgs(e fw.Entry) int {
@@ -168,6 +243,22 @@ func (b *builder) javaLowerFluent(t *fw.Table, role string, chain []*node, outer
 }
 
 func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+	return (javaAssertionLowerer{b}).lowerFluentSteps(t, actual, steps, outer, add)
+}
+
+func (jl javaAssertionLowerer) lowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+	b := jl.b
+	var boundActual *term
+	if len(steps) > 1 {
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
+		boundActual = &bt
+	}
+	actualTerm := func() term {
+		if boundActual != nil {
+			return *boundActual
+		}
+		return b.term(actual, 0)
+	}
 	emitted := false
 	for _, step := range steps {
 		method := b.text(field(step, "name"))
@@ -179,7 +270,7 @@ func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node,
 				name: "condition",
 				at:   b.span(step),
 				expr: b.text(outer),
-				args: b.terms(append([]*node{actual}, stepArgs...), 0),
+				args: append([]term{actualTerm()}, b.terms(stepArgs, 0)...),
 			})
 			emitted = true
 			continue
@@ -189,6 +280,9 @@ func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node,
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
 			check := b.apply(entry, append([]*node{actual}, stepArgs...))
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)
@@ -196,7 +290,7 @@ func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node,
 		}
 	}
 	if !emitted {
-		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{b.term(actual, 0)}})
+		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{actualTerm()}})
 	}
 	return true
 }

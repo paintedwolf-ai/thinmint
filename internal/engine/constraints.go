@@ -83,8 +83,13 @@ func (p constraint) eval(x answer) query.Truth {
 		return query.Unknown
 	case "type":
 		return truth(x.Kind == p.want.Kind)
-	case "field_type":
+	case "not_type":
+		return truth(x.Kind != p.want.Kind)
+	case "field_type", "not_field_type":
 		if x.Kind != "object" || p.field == "" {
+			if p.op == "not_field_type" {
+				return query.Unknown
+			}
 			return query.False
 		}
 		var obj map[string]any
@@ -93,26 +98,27 @@ func (p constraint) eval(x answer) query.Truth {
 		}
 		val, exists := obj[p.field]
 		if !exists {
+			if p.op == "not_field_type" {
+				return query.Unknown
+			}
 			return query.False
 		}
+		var matched bool
 		switch p.want.Kind {
 		case "text":
-			_, ok := val.(string)
-			return truth(ok)
+			_, matched = val.(string)
 		case "number":
-			_, ok := val.(float64)
-			return truth(ok)
+			_, matched = val.(float64)
 		case "bool":
-			_, ok := val.(bool)
-			return truth(ok)
+			_, matched = val.(bool)
 		case "collection":
-			_, ok := val.([]any)
-			return truth(ok)
+			_, matched = val.([]any)
 		case "object":
-			_, ok := val.(map[string]any)
-			return truth(ok)
+			_, matched = val.(map[string]any)
+		default:
+			return query.Unknown
 		}
-		return query.Unknown
+		return truth(matched == (p.op == "field_type"))
 	case "length", "length_ne", "length_gt", "length_ge", "length_lt", "length_le":
 		if p.want.Kind != "number" {
 			return query.Unknown
@@ -219,7 +225,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 		}
 		return v, constraint{op: c.Kind}, true
 	}
-	if len(c.Operands) != 2 {
+	if len(c.Operands) != 2 || c.Kind == "type" {
 		return nil, constraint{}, false
 	}
 	want, ok := literal(c.Operands[1])
@@ -624,20 +630,30 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 	if c == nil || subject == nil || len(c.Controls) > 0 || len(c.Operands) == 0 {
 		return constraint{}, false
 	}
-	if c.Kind == "type" && c.Variant != "negated" && len(c.Operands) >= 2 {
-		if graph.SameView(c.Operands[0], subject) {
-			if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
-				return constraint{op: "type", want: answer{Kind: k}}, true
-			}
+	if c.Kind == "type" {
+		if len(c.Operands) < 2 {
 			return constraint{}, false
+		}
+		k := normalizedTypeKind(c.Operands[1].Raw)
+		if k == "" {
+			return constraint{}, false
+		}
+		if graph.SameView(c.Operands[0], subject) {
+			op := "type"
+			if c.Variant == "negated" {
+				op = "not_type"
+			}
+			return constraint{op: op, want: answer{Kind: k}}, true
 		}
 		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
 			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
-			if k := normalizedTypeKind(c.Operands[1].Raw); k != "" {
-				return constraint{op: "field_type", field: c.Operands[0].Name, want: answer{Kind: k}}, true
+			op := "field_type"
+			if c.Variant == "negated" {
+				op = "not_field_type"
 			}
-			return constraint{}, false
+			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}}, true
 		}
+		return constraint{}, false
 	}
 	if len(c.Operands) == 2 {
 		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
@@ -745,7 +761,14 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 	return replayAlternativeForSubject(a, owner, v.result)
 }
 
-func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
+// operandTouchesSubject reports whether v touches subject along the indexed
+// value-flow graph (a.incoming):
+//   - query.True if v reaches subject directly, via SameView/SizeOf, or via a.incoming;
+//   - query.Unknown if v's backward flow slice hits a closure, an unknown node that
+//     is not a proven shared input ancestor of subject, or (when opaqueUnresolvedCalls
+//     is true) an unresolved call that is not a proven dataflow ancestor of subject;
+//   - query.False when proven independent of subject.
+func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCalls bool) query.Truth {
 	if v == nil || subject == nil {
 		return query.False
 	}
@@ -755,10 +778,45 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	if sz := graph.SizeOf(v); sz != nil && graph.SameView(sz, subject) {
 		return query.True
 	}
-	if a != nil {
-		return a.depends(v, subject)
+	seen := map[*graph.Value]bool{}
+	todo := []*graph.Value{v}
+	uncertain := false
+	for len(todo) > 0 {
+		if len(seen) >= 4096 {
+			return query.Unknown
+		}
+		cur := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if cur == nil || seen[cur] {
+			continue
+		}
+		seen[cur] = true
+		if cur == subject {
+			return query.True
+		}
+		if cur.Kind == "closure" || cur.Kind == "function" {
+			uncertain = true
+		} else if cur.Unknown {
+			if a == nil || a.depends(subject, cur) != query.True {
+				uncertain = true
+			}
+		} else if opaqueUnresolvedCalls && cur.Origin != nil && cur.Origin.Unknown {
+			if a == nil || a.depends(subject, cur) != query.True {
+				uncertain = true
+			}
+		}
+		if a != nil {
+			todo = append(todo, a.incoming[cur]...)
+		}
+	}
+	if uncertain {
+		return query.Unknown
 	}
 	return query.False
+}
+
+func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
+	return operandTouchesSubject(a, v, subject, true)
 }
 
 func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (answer, bool) {
@@ -767,7 +825,7 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 	}
 	// Withhold if any branch guard in the test depends on subject (e.g. if x: fail()).
 	for _, route := range owner.Paths {
-		if route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
+		if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
 			return answer{}, false
 		}
 	}

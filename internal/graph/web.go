@@ -127,7 +127,11 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 		if len(matcherArgs) == 0 {
 			status = rootFailureTrue
 		} else if len(matcherArgs) == 1 {
-			status = (webExpectedFailure{s.source}).webRootFailureArg(entry, matcherArgs[0])
+			wef := webExpectedFailure{s.source}
+			status = wef.webRootFailureArg(entry, matcherArgs[0])
+			if status == rootFailureFalse {
+				check.expectedFailures = wef.webExpectedFailureTypes(matcherArgs[0])
+			}
 		}
 		if status == rootFailureUnknown && check.variant == "" {
 			check.variant = "unknown_failure"
@@ -151,6 +155,10 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 							// Descend into chained receiver calls (s.term does not walk
 							// the function object), but not arguments (s.term walks them).
 							walkCalls(field(c, "function"))
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
+							return
+						}
+						if (kind(c) == "member_expression" || kind(c) == "subscript_expression") && kind(c.Parent()) != "call_expression" {
 							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
 							return
 						}

@@ -23,7 +23,13 @@ func pythonAdapter() *adapter {
 		function: func(s source, n *node) (string, *node, bool) {
 			if n.Kind() == "function_definition" {
 				name := s.text(field(n, "name"))
-				return name, field(n, "body"), strings.HasPrefix(name, "test")
+				if !strings.HasPrefix(name, "test") {
+					return name, field(n, "body"), false
+				}
+				if cls := pythonEnclosingClass(n); cls != nil && !pythonIsCollectableTestClass(s, cls) {
+					return name, field(n, "body"), false
+				}
+				return name, field(n, "body"), true
 			}
 			return "", nil, false
 		},
@@ -138,23 +144,52 @@ func pythonAdapter() *adapter {
 				return int(n.StartByte())
 			},
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
-				if kind(n.Parent()) != "decorated_definition" {
-					return
-				}
-				for _, dec := range children(n.Parent()) {
-					if kind(dec) != "decorator" {
-						continue
+				applyMark := func(expr *node) {
+					if expr == nil {
+						return
 					}
-					item := dec.NamedChild(0)
+					item := expr
 					if kind(item) == "call" {
 						item = field(item, "function")
 					}
-					entry, _ := b.pythonDecoratorEntry(b.text(item))
-					if entry.Registration == "skip" {
-						u.skipped = true
+					itemText := b.text(item)
+					entry, ok := b.pythonDecoratorEntry(itemText)
+					if !ok {
+						return
 					}
-					if entry.Effect == fw.LenientMark && !pythonHasStrictTrue(b.source, dec.NamedChild(0)) {
+					if entry.Registration == "skip" {
+						if pythonUnconditionalSkipMark(b.source, itemText, expr) {
+							u.skipped = true
+						}
+					}
+					if entry.Effect == fw.LenientMark && pythonUnconditionalLenientMark(b.source, expr) {
 						u.lenientMark = true
+					}
+				}
+				applyDecorators := func(target *node) {
+					if target == nil || kind(target.Parent()) != "decorated_definition" {
+						return
+					}
+					for _, dec := range children(target.Parent()) {
+						if kind(dec) == "decorator" {
+							applyMark(dec.NamedChild(0))
+						}
+					}
+				}
+				applyDecorators(n)
+				for cls := pythonEnclosingClass(n); cls != nil; cls = pythonEnclosingClass(cls) {
+					applyDecorators(cls)
+					if b.pyClasses != nil {
+						if info := b.pyClasses.byID[cls.Id()]; info != nil {
+							for _, m := range info.marks {
+								applyMark(m)
+							}
+						}
+					}
+				}
+				if b.pyClasses != nil {
+					for _, m := range b.pyClasses.moduleMarks {
+						applyMark(m)
 					}
 				}
 			},
@@ -190,6 +225,25 @@ func pythonAdapter() *adapter {
 		loweringHooks: loweringHooks{
 			catchClause:       pythonCatchClause,
 			loopIteratesItems: func(source, *node) bool { return true },
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				if kind(n) != "call" || b.pyClasses == nil {
+					return false
+				}
+				name := b.text(field(n, "function"))
+				method, ok := strings.CutPrefix(name, "self.")
+				if !ok || strings.Contains(method, ".") {
+					return false
+				}
+				info := b.pyClasses.enclosing(u.Start)
+				if info == nil {
+					return false
+				}
+				if info.methods[method] || !info.mayInheritTestCase(b.text) {
+					add(event{op: "eval", at: b.span(n), args: []term{b.term(n, 0)}})
+					return true
+				}
+				return false
+			},
 			importedCall: func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool) {
 				if b.inKnownSetupHook && b.pythonIsSuperHookCall(n) {
 					return nil, true
@@ -395,12 +449,30 @@ func pythonAdapter() *adapter {
 				return false
 			},
 			classifyValue: func(f *frame, v *Value, x term) {
+				if v.Kind == "expression" && v.Name == "*" && len(v.Args) == 2 {
+					if c, ok := pythonRepeatCardinality(v.Args[0], v.Args[1]); ok {
+						v.iterationBound = c
+					}
+					return
+				}
 				if v.Kind != "call" {
 					return
 				}
 				if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
 					vc := valueClassifier{f}
 					switch v.Name {
+					case "range":
+						if vc.isShadowedIdent("range") {
+							v.iterationBound = opaque
+							return
+						}
+						if len(v.Args) == 1 {
+							arg := v.Args[0]
+							if sized := SizeOf(arg); sized != nil && (arg.Origin == nil || arg.Origin.Target == "") && !vc.isShadowedIdent("len") {
+								v.iterationBound = iterations(sized)
+							}
+						}
+						return
 					case "dict":
 						if !vc.isShadowedIdent("dict") {
 							v.StdKind = StdMapping
@@ -466,16 +538,20 @@ func pythonAdapter() *adapter {
 				if len(v.Args) < 1 || len(v.Args) > 2 {
 					return opaque, true
 				}
-				last, ok := integer(v.Args[len(v.Args)-1])
-				if !ok {
-					return dynamic, true
-				}
 				if len(v.Args) == 1 {
-					return sizeClass(last), true
+					arg := v.Args[0]
+					if last, ok := integer(arg); ok {
+						return sizeClass(last), true
+					}
+					if arg != nil && (arg.Kind == "call" || (arg.Kind == "id" && arg.Name != "captured")) {
+						return dynamic, true
+					}
+					return opaque, true
 				}
-				first, ok := integer(v.Args[0])
-				if !ok {
-					return dynamic, true
+				first, okFirst := integer(v.Args[0])
+				last, okLast := integer(v.Args[1])
+				if !okFirst || !okLast {
+					return opaque, true
 				}
 				return interval(first, last, false), true
 			},
@@ -572,4 +648,49 @@ func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
 	t.approxKind = ApproxPytest
 	t.args = []term{s.term(slots[0], d+1), relTerm, absTerm}
 	return true
+}
+
+func pythonIsCollectableTestClass(s source, cls *node) bool {
+	if cls == nil {
+		return false
+	}
+	if strings.HasPrefix(s.text(field(cls, "name")), "Test") {
+		return true
+	}
+	return pythonInheritsStdlibTestCase(s, cls)
+}
+
+func pythonUnconditionalSkipMark(s source, itemText string, expr *node) bool {
+	last := itemText
+	if idx := strings.LastIndex(itemText, "."); idx >= 0 {
+		last = itemText[idx+1:]
+	}
+	isSkipIf := last == "skipif" || last == "skipIf"
+	isSkipUnless := last == "skipUnless"
+	if !isSkipIf && !isSkipUnless {
+		return true
+	}
+	if kind(expr) != "call" {
+		return false
+	}
+	args := children(field(expr, "arguments"))
+	var cond *node
+	for _, a := range args {
+		if kind(a) == "keyword_argument" {
+			if s.text(field(a, "name")) == "condition" {
+				cond = field(a, "value")
+				break
+			}
+			continue
+		}
+		cond = a
+		break
+	}
+	if cond == nil {
+		return false
+	}
+	if isSkipIf {
+		return kind(cond) == "true"
+	}
+	return kind(cond) == "false"
 }

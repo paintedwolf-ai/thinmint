@@ -212,7 +212,7 @@ func (cl controlLowerer) lowerIf(u *unit, n *node, at Span, sub func(*node) []ev
 	e := event{at: at, op: "if", args: []term{b.term(cond, 0)}, body: sub(cons)}
 	var alts []*node
 	for _, c := range children(n) {
-		if kind(c) == "else_if_clause" || kind(c) == "else_clause" {
+		if kind(c) == "else_if_clause" || kind(c) == "elif_clause" || kind(c) == "else_clause" {
 			alts = append(alts, c)
 		}
 	}
@@ -227,7 +227,7 @@ func (cl controlLowerer) lowerIf(u *unit, n *node, at Span, sub func(*node) []ev
 					op:    "if",
 					at:    b.span(a),
 					args:  []term{b.term(field(a, "condition"), 0)},
-					body:  sub(field(a, "body")),
+					body:  sub(firstNode(field(a, "consequence"), field(a, "body"))),
 					other: chained,
 				}}
 			}

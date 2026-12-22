@@ -47,6 +47,18 @@ rules:
         def test_distinct_formula():
             x = 3
             assert bump(x) == other(x)
+  - name: py_non_equal_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_mirror.py: |
+        from prod import bump
+        def test_non_equal_mirror():
+            x = 3
+            assert bump(x) != x + 1
   - name: go_match
     surface: go
     expect: match

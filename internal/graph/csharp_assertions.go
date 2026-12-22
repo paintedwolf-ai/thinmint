@@ -159,6 +159,9 @@ func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeAr
 				args = []*node{args[0], typeArgs[0]}
 			}
 		}
+		if (csharpAssertionLowerer{b}).emitDeltaEqual(n, entry, args, add) {
+			return true
+		}
 		check := b.apply(entry, args)
 		check.at = b.span(n)
 		check.expr = b.text(n)
@@ -217,10 +220,56 @@ func (b *builder) csharpFluentChain(outer *node) (*node, []*node, bool) {
 	return nil, nil, false
 }
 
+type csharpAssertionLowerer struct {
+	b *builder
+}
+
+func (cl csharpAssertionLowerer) emitDeltaEqual(n *node, entry fw.Entry, args []*node, add func(event)) bool {
+	b := cl.b
+	if entry.Kind != "equal" || len(args) != 3 || !csharpIsNumericLiteral(args[2]) {
+		return false
+	}
+	actualIdx, expectedIdx := 0, 1
+	if len(entry.Roles) >= 2 && entry.Roles[0] == fw.Expected && entry.Roles[1] == fw.Actual {
+		expectedIdx, actualIdx = 0, 1
+	}
+	add(event{op: "check", name: "allclose", at: b.span(n), expr: b.text(n), fatal: entry.Fatal, throws: entry.FailureMode == fw.FailureThrow, args: []term{b.term(args[actualIdx], 0), b.term(args[expectedIdx], 0), b.term(args[2], 0)}})
+	return true
+}
+
+func csharpIsNumericLiteral(n *node) bool {
+	if n == nil {
+		return false
+	}
+	switch kind(n) {
+	case "integer_literal", "real_literal":
+		return true
+	case "prefix_unary_expression", "parenthesized_expression":
+		return n.NamedChildCount() == 1 && csharpIsNumericLiteral(n.NamedChild(0))
+	}
+	return false
+}
+
 func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
+	return (csharpAssertionLowerer{b}).lowerFluent(actual, steps, outer, add)
+}
+
+func (cl csharpAssertionLowerer) lowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
+	b := cl.b
 	t, _, ok := b.fw.Role(b.lang, "fluentassertions")
 	if !ok {
 		return false
+	}
+	var boundActual *term
+	if len(steps) > 1 {
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
+		boundActual = &bt
+	}
+	actualTerm := func() term {
+		if boundActual != nil {
+			return *boundActual
+		}
+		return b.term(actual, 0)
 	}
 	emitted := false
 	for _, step := range steps {
@@ -234,7 +283,7 @@ func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, ad
 				name: "condition",
 				at:   b.span(step),
 				expr: b.text(outer),
-				args: b.terms(append([]*node{actual}, stepArgs...), 0),
+				args: append([]term{actualTerm()}, b.terms(stepArgs, 0)...),
 			})
 			emitted = true
 			continue
@@ -248,6 +297,9 @@ func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, ad
 				callArgs = []*node{actual, typeArgs[0]}
 			}
 			check := b.apply(entry, callArgs)
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)
@@ -255,7 +307,7 @@ func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, ad
 		}
 	}
 	if !emitted {
-		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{b.term(actual, 0)}})
+		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{actualTerm()}})
 	}
 	return true
 }
@@ -309,6 +361,7 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 		leafArgs  []*node
 		leafTypes []*node
 		hasCount  bool
+		hasNone   bool
 	)
 
 	walkConstraint := func(c *node) bool {
@@ -333,6 +386,8 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 				switch seg {
 				case "Not", "No":
 					neg = !neg
+				case "None":
+					hasNone = true
 				case "Count", "Length":
 					hasCount = true
 				}
@@ -358,6 +413,19 @@ func (b *builder) csharpLowerNUnitThat(t *fw.Table, n *node, args []*node, add f
 			check.name = "condition"
 		}
 		add(check)
+		return true
+	}
+
+	if hasNone {
+		if !neg && leafName == "EqualTo" && len(leafArgs) == 1 {
+			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: b.terms([]*node{actual, leafArgs[0]}, 0)})
+			return true
+		}
+		if !neg && leafName == "Null" && len(leafArgs) == 0 {
+			add(event{op: "check", name: "excludes", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: []term{b.term(actual, 0), {kind: "null", at: b.span(n)}}})
+			return true
+		}
+		add(event{op: "check", name: "condition", at: b.span(n), expr: b.text(n), fatal: true, throws: true, args: b.terms(append([]*node{actual}, leafArgs...), 0)})
 		return true
 	}
 
