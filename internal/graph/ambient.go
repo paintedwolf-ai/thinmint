@@ -1,6 +1,9 @@
 package graph
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 func isAmbientRead(name, raw string) bool {
 	for _, s := range []string{name, raw} {
@@ -77,6 +80,12 @@ func (t *Test) markTruncatingLoops() {
 				continue
 			}
 			if c.Kind == "length" && len(c.Operands) > 0 && SameView(c.Operands[0], dyn) {
+				constrained = true
+				break
+			}
+			if c.Kind == "equal" && c.Variant != "negated" && len(c.Operands) >= 2 &&
+				!slices.Contains(l.Checks, c) && !SameView(c.Operands[0], c.Operands[1]) &&
+				(SameView(c.Operands[0], dyn) || SameView(c.Operands[1], dyn)) {
 				constrained = true
 				break
 			}
