@@ -31,7 +31,23 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 ## Revision selection
 
-Use `thinmint scan --changed HEAD` for a working-tree review. Paths select literal files and directories in the working tree.
+Use `thinmint scan --changed HEAD` for a working-tree review.
+
+### Paths
+
+Path arguments name literal files and directories and resolve from the working directory. Reports, finding IDs and acknowledgement lookups use paths relative to the repository root, so a finding has the same ID wherever the scan starts. Without arguments, a scan from a subdirectory reports that directory. Support definitions always come from the whole repository. thinmint requires a Git work tree and exits 2 outside one.
+
+Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded.
+
+Each named path has one of three outcomes:
+
+- **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
+- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/graph/parser.go), so tests in a file with another name are not found.
+- **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
+
+A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
+
+### Selected declarations
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out.
 
