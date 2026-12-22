@@ -578,6 +578,74 @@ rules:
 			t.Fatalf("args=%v expected missing_surface failure, got stderr=%s", args, stderr)
 		}
 	}
+
+	// 4. Explicit local pack with py match+clear AND an unknown-only go surface MUST fail with missing_surface on go.
+	unknownOnlyPack := filepath.Join(dir, "unknown_only_surface.yaml")
+	unknownOnlyYAML := `schema: thinmint.rules/v1
+rules:
+  - id: LOCAL_UNKNOWN_SURF
+    title: Unknown-only surface control
+    severity: medium
+    claim: cannot_fail
+    scope: test
+    select:
+      from: test.operations
+      as: op
+      where:
+        all:
+          - fact: [production, op]
+          - call: [observation.execution_only, test]
+    witness: source_span
+    risk: Execution only.
+    advice: Check the result.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        files:
+          prod.py: |
+            def work():
+                return 1
+          test_a.py: |
+            from prod import work
+            def test_a():
+                work()
+      - name: py_clear
+        surface: py
+        expect: clear
+        files:
+          prod.py: |
+            def work():
+                return 1
+          test_a.py: |
+            from prod import work
+            def test_a():
+                assert work() == 1
+      - name: go_unknown_only
+        surface: go
+        expect: unknown
+        files:
+          prod.go: |
+            package a
+            func work() int { return 1 }
+          a_test.go: |
+            package a
+            import "testing"
+            func TestA(t *testing.T) {
+                work()
+                unknownHelper(t)
+            }
+`
+	if err := os.WriteFile(unknownOnlyPack, []byte(unknownOnlyYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runBinary(t, bin, dir, "rules", "test", unknownOnlyPack)
+	if code != 2 {
+		t.Fatalf("unknown-only go surface pack must fail with exit 2, got %d stdout=%s stderr=%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "missing_surface") || !strings.Contains(stderr, "(go)") {
+		t.Fatalf("expected missing_surface on go for unknown-only surface, got stderr=%s", stderr)
+	}
 }
 
 func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {

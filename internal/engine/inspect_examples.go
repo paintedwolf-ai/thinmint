@@ -468,7 +468,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 		} else if o.RequireExamples && cov.HasMatch && cov.HasControl {
 			for _, surf := range supportedSurfaces {
-				if (surfMatch[surf] || surfControl[surf]) && !(surfMatch[surf] && surfControl[surf]) {
+				if (surfMatch[surf] || surfControl[surf] || surfUnknown[surf]) && !(surfMatch[surf] && surfControl[surf]) {
 					rep.Total++
 					rep.Failures = append(rep.Failures, ExampleFailure{
 						RuleID:  rule.ID,
