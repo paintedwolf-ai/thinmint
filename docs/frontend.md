@@ -1459,6 +1459,13 @@ is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
 
+`modifiers` lists what a declaration must also be, by annotation or convention:
+`[public]` where a runner passes over any other method. Without them it registers
+nothing.
+
+`escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
+too, and that can state the output a test must have.
+
 Whether a test runs is `runs`, `never` or a condition. Skip marks, focus on
 another test, class and suite flags, a `decided: build` branch around the
 declaration and a skip in a hook all give one of these. A hook's answer holds for
@@ -1491,7 +1498,8 @@ A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
 hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it. Otherwise it is unknown and matters only if the hooks
+framework documents it. `first: true` puts the hooks of a row before the scope's others
+with the same `when` and `each`, wherever they stand. Otherwise it is unknown and matters only if the hooks
 touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook is split at its `yield` or at the call of its
 parameter.

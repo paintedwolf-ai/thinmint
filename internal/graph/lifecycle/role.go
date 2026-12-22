@@ -118,7 +118,9 @@ func (e *engine) roles(n syntax.Node, s *scope) []role {
 			rest = append(rest, made)
 		}
 	}
-	return append(bound, rest...)
+	return slices.DeleteFunc(append(bound, rest...), func(r role) bool {
+		return r.row != nil && slices.ContainsFunc(r.row.Modifiers, func(m string) bool { return !n.Has(syntax.Flag(m)) })
+	})
 }
 
 // annotation reads one annotation, through a variable that holds one and

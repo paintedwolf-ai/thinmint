@@ -98,7 +98,14 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		s.lineage = append(s.lineage, e.class(classes[i], nil))
 	}
 	s.lineage, s.bases = append(s.lineage, s), outside
-	for _, base := range outside {
+	for _, b := range n.All(syntax.PartBases) {
+		// The source of a framework can be in the tree too, and keeps its rows.
+		id := e.Identity(b)
+		if _, listed := e.Row(surface(n), id); listed && id.Outcome == resolve.Definite {
+			s.bases = append(slices.Clip(s.bases), resolve.Base{At: b, Identity: id})
+		}
+	}
+	for _, base := range s.bases {
 		e.readBase(s, base)
 	}
 	roles := e.roles(n, s)
