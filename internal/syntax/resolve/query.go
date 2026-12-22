@@ -57,7 +57,7 @@ func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
 		return unknown("it depends on too many other names")
 	}
 	q.active[a] = at
-	id := answer(a.node)
+	id := q.placed(answer(a.node))
 	delete(q.active, a)
 	if q.cycle >= at {
 		q.cycle = math.MaxInt
@@ -71,7 +71,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 	if f == nil {
 		return unknown("the file is not part of the scan")
 	}
-	if by := f.rules.ImportPath.By; by != language.Package && by != language.Directory {
+	if by := f.rules.ImportPath.By; by != language.Package && by != language.Directory && (by != language.Declared || f.rules.NamePath.Root != "") {
 		return unknown("names are not resolved yet where import paths work this way")
 	}
 	switch n.Kind() {

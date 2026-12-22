@@ -79,7 +79,7 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 	case language.Package:
 		return ps.dotted(rule, from, text)
 	case language.Directory:
-		return ps.directory(text)
+		return ps.directory(rule, from, text)
 	case language.Include:
 		if at := path.Join(path.Dir(from), text); ps.files[at] {
 			return found{file: at}
@@ -138,8 +138,9 @@ func (ps *paths) below(rule language.ImportPath, text string) found {
 	return found{many: all}
 }
 
-// directory finds the directory that a path names under the prefix of a manifest.
-func (ps *paths) directory(text string) found {
+// directory finds the directory that a path names under the prefix of a manifest,
+// or below a directory around the file that holds copies of other packages.
+func (ps *paths) directory(rule language.ImportPath, from, text string) found {
 	for _, r := range ps.roots {
 		rest, ok := strings.CutPrefix(text+"/", r.prefix+"/")
 		if !ok {
@@ -150,7 +151,16 @@ func (ps *paths) directory(text string) found {
 		}
 		return found{reason: missing}
 	}
-	return found{}
+	for dir := path.Dir(from); ; dir = path.Dir(dir) {
+		for _, name := range rule.Bundled {
+			if at := path.Join(dir, name, text); ps.folders[at] {
+				return found{folder: at}
+			}
+		}
+		if dir == "." {
+			return found{}
+		}
+	}
 }
 
 // dotted finds a path of a package, whose parts are directories below a source

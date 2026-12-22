@@ -6,7 +6,7 @@ rules:
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: shares
-  scope.hoists: {module: [functions, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions]}
+  scope.hoists: {module: [functions, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions], later: [types, bindings, constants]}
   scope.members: qualified
   scope.files: file
   scope.spaces: []
