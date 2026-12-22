@@ -37,7 +37,9 @@ predicates:
   - name: custom.always_const
     params: [{c: Check}]
     where:
-      fact: [positive_constant, c]
+      all:
+        - fact: [check_operator, c, constant]
+        - fact: [check_variant, c, always_true]
 `
 	jsonRule := `{
   "schema": "thinmint.rules/v1",
@@ -138,7 +140,9 @@ predicates:
 }
 
 func TestBundledT681AboutResultWhyNotDistinguishesUnknownFromFalse(t *testing.T) {
-	src := `def test_seq_weak():
+	src := `from prod import process
+
+def test_seq_weak():
     xs = process([1, 2])
     assert len(xs) == 2
 
@@ -160,6 +164,7 @@ def test_seq_unrelated_unknown():
     assert len(xs) == 2
 `
 	repo := initIdentityRepo(t, map[string]string{
+		"prod.py":     "def process(xs):\n    return xs\n",
 		"test_seq.py": src,
 	})
 	orig, _ := os.Getwd()

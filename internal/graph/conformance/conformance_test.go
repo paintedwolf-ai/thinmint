@@ -450,6 +450,7 @@ rules:
 - id: P_NOT_MSG
   title: Negated message_of
   scope: test
+  about: declaration
   severity: low
   claim: admits
   select:
@@ -468,20 +469,20 @@ rules:
 `
 	t.Run("py str(err) message_of vs same-spelling user Wrapper.str(err)", func(t *testing.T) {
 		pos := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
+			"test_msg.py": "def f(x):\n    return x\ndef test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
 		})
 		if !hasProbeRule(pos, "P_MSG") || hasProbeRule(pos, "P_NOT_MSG") {
 			t.Errorf("expected str(err) to satisfy P_MSG only, got pos=%v neg=%v", hasProbeRule(pos, "P_MSG"), hasProbeRule(pos, "P_NOT_MSG"))
 		}
 		sameSpelling := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "class Wrapper:\n    def str(self, x):\n        return 'boom'\ndef test_m():\n    err = f(1)\n    w = Wrapper()\n    assert w.str(err) == 'boom'\n",
+			"test_msg.py": "def f(x):\n    return x\nclass Wrapper:\n    def str(self, x):\n        return 'boom'\ndef test_m():\n    err = f(1)\n    w = Wrapper()\n    assert w.str(err) == 'boom'\n",
 		})
 		if hasProbeRule(sameSpelling, "P_MSG") || !hasProbeRule(sameSpelling, "P_NOT_MSG") {
 			t.Errorf("expected same-spelling user Wrapper.str(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v",
 				hasProbeRule(sameSpelling, "P_MSG"), hasProbeRule(sameSpelling, "P_NOT_MSG"))
 		}
 		ctrl := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
+			"test_msg.py": "def f(x):\n    return x\ndef fmt(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
 		})
 		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
 			t.Errorf("expected fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
