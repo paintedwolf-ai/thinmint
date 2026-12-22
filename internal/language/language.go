@@ -81,6 +81,8 @@ const (
 	Eager       Choice = "eager"
 	Inline      Choice = "inline"
 	Deferred    Choice = "deferred"
+	New         Choice = "new"
+	Reuses      Choice = "reuses"
 	Item        Choice = "item"
 	Key         Choice = "key"
 	Lambda      Choice = "lambda"
@@ -221,6 +223,7 @@ type Self struct {
 	Base           []string `doc:"base"`
 	Type           []string `doc:"type"`
 	FirstParameter bool     `doc:"first_parameter"`
+	Static         []string `doc:"static"` // annotations that make a method without an object
 }
 
 // Construct says how an instance is made.
