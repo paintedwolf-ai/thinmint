@@ -242,7 +242,7 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 || hasRule(r, "XTextCheck") {
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }
