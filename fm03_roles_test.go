@@ -1241,6 +1241,22 @@ def work(cfg):
 def always_fail(x):
     raise ValueError("always fails")
 
+def dead_after_return(x):
+    return x
+    raise ValueError("dead")
+
+def dead_under_false(x):
+    if False:
+        raise ValueError("dead")
+    return x
+
+async def async_always_fail(x):
+    raise ValueError("rejected coroutine")
+
+def gen_always_fail(x):
+    yield x
+    raise ValueError("generator stop")
+
 def caught_locally(x):
     try:
         raise ValueError("caught")
@@ -1287,15 +1303,43 @@ def raise_shadowed(x):
 			src: `import pytest
 from helpers import parse_cfg, work
 
-def test_case():
+def test_case(raw):
     with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
+        cfg = parse_cfg(raw)
         work(cfg)
 `,
 			wantT627:  true,
 			wantT626:  false,
 			wantTruth: query.True,
 			wantLabel: "parse_cfg; work",
+		},
+		{
+			name: "dead raise after return is not a reachable failure exit",
+			src: `import pytest
+from helpers import dead_after_return, work
+
+def test_case(raw):
+    with pytest.raises(ValueError):
+        cfg = dead_after_return(raw)
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "dead raise under if False is not a reachable failure exit",
+			src: `import pytest
+from helpers import dead_under_false, work
+
+def test_case(raw):
+    with pytest.raises(ValueError):
+        cfg = dead_under_false(raw)
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
 		},
 		{
 			name: "unconditional first throw makes second call unreachable and withholds T627",
@@ -1478,6 +1522,31 @@ def test_case():
 			}
 		})
 	}
+
+	t.Run("async and generator callees do not truncate subsequent reachable checks", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			call string
+		}{
+			{name: "async_always_fail", call: "async_always_fail(raw)"},
+			{name: "gen_always_fail", call: "gen_always_fail(raw)"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rep := lossScan(t, nil, map[string]string{
+					"helpers.py": helpers,
+					"test_case.py": fmt.Sprintf(`from helpers import %s
+
+def test_case(raw):
+    obj = %s
+    assert True
+`, tc.name, tc.call),
+				})
+				if !hasRule(rep, "T405") {
+					t.Fatalf("subsequent reachable check after %s must not be truncated; groups=%+v", tc.name, rep.Groups)
+				}
+			})
+		}
+	})
 }
 
 func TestT609AndT611BudgetAndUncertaintyControls(t *testing.T) {

@@ -440,11 +440,80 @@ func (w webExpectedFailure) webExpectedFailureTypes(arg *node) []string {
 	return nil
 }
 
-func collectFailureExitInfo(b *builder, params []string, body *node) (exits []Span, types []string, alwaysThrows bool) {
+func isAsyncOrGeneratorDecl(s source, decl, body *node) bool {
+	if decl != nil {
+		switch kind(decl) {
+		case "generator_function_declaration", "generator_function":
+			return true
+		}
+		for i := range int(decl.ChildCount()) {
+			ch := decl.Child(i)
+			if ch != nil && (kind(ch) == "async" || s.text(ch) == "async") {
+				return true
+			}
+		}
+	}
+	if body == nil {
+		return false
+	}
+	isGen := false
+	traverse(body, func(n *node) bool {
+		if isGen {
+			return false
+		}
+		if n != body {
+			switch kind(n) {
+			case "function_definition", "function_declaration", "method_declaration", "method_definition",
+				"function_item", "arrow_function", "function_expression", "lambda", "closure_expression",
+				"func_literal", "anonymous_function", "lambda_expression", "lambda_literal":
+				return false
+			}
+		}
+		switch kind(n) {
+		case "yield", "yield_expression", "yield_statement":
+			isGen = true
+			return false
+		}
+		return true
+	})
+	return isGen
+}
+
+func staticLiteralTruth(s source, cond *node) (val, known bool) {
+	for cond != nil && kind(cond) == "parenthesized_expression" && cond.NamedChildCount() == 1 {
+		cond = cond.NamedChild(0)
+	}
+	if cond == nil {
+		return false, false
+	}
+	switch kind(cond) {
+	case "true":
+		return true, true
+	case "false", "none", "null", "undefined":
+		return false, true
+	case "integer", "number", "integer_literal":
+		raw := strings.TrimSpace(s.text(cond))
+		if raw == "0" {
+			return false, true
+		}
+		return isNonZeroNumber(raw), isNonZeroNumber(raw)
+	case "string", "string_literal":
+		raw := strings.TrimSpace(s.text(cond))
+		if raw == `""` || raw == `''` {
+			return false, true
+		}
+	}
+	return false, false
+}
+
+func collectFailureExitInfo(b *builder, decl *node, params []string, body *node) (exits []Span, types []string, alwaysThrows bool) {
 	if b == nil || body == nil {
 		return nil, nil, false
 	}
 	s := b.source
+	if isAsyncOrGeneratorDecl(s, decl, body) {
+		return nil, nil, false
+	}
 	for _, st := range children(body) {
 		switch kind(st) {
 		case "raise_statement", "throw_statement":
@@ -464,18 +533,7 @@ func collectFailureExitInfo(b *builder, params []string, body *node) (exits []Sp
 doneTop:
 	pef := pythonExpectedFailure{b}
 	wef := webExpectedFailure{s}
-	traverse(body, func(n *node) bool {
-		if n != body {
-			switch kind(n) {
-			case "function_definition", "function_declaration", "method_declaration", "method_definition",
-				"function_item", "arrow_function", "function_expression", "lambda", "closure_expression",
-				"func_literal", "anonymous_function", "lambda_expression", "lambda_literal",
-				"try_statement", "try_expression":
-				// Locally caught raises/throws inside try blocks or nested closures
-				// are not proven escaping failure exits of this callee.
-				return false
-			}
-		}
+	recordExit := func(n *node) {
 		switch kind(n) {
 		case "raise_statement":
 			exits = append(exits, s.span(n))
@@ -489,7 +547,7 @@ doneTop:
 				}
 				if typeNode != nil {
 					if kind(typeNode) == "identifier" && slices.Contains(params, s.text(typeNode)) {
-						break
+						return
 					}
 					if builtin, isLocal, ok := pef.pythonBuiltinIdentity(typeNode); ok && !isLocal && isKnownNarrowPythonBuiltin(builtin) {
 						id := "py:builtin:" + builtin
@@ -523,8 +581,72 @@ doneTop:
 				exits = append(exits, s.span(n))
 			}
 		}
-		return true
-	})
+	}
+	var walk func(*node)
+	walk = func(n *node) {
+		if n == nil {
+			return
+		}
+		if n != body {
+			switch kind(n) {
+			case "function_definition", "function_declaration", "method_declaration", "method_definition",
+				"function_item", "arrow_function", "function_expression", "lambda", "closure_expression",
+				"func_literal", "anonymous_function", "lambda_expression", "lambda_literal",
+				"try_statement", "try_expression":
+				// Locally caught raises/throws inside try blocks or nested closures
+				// are not proven escaping failure exits of this callee.
+				return
+			}
+		}
+		switch kind(n) {
+		case "block", "statement_block", "compound_statement":
+			for _, st := range children(n) {
+				switch kind(st) {
+				case "return_statement", "break_statement", "continue_statement":
+					return
+				case "raise_statement", "throw_statement":
+					recordExit(st)
+					return
+				case "expression_statement":
+					if st.NamedChildCount() == 1 && kind(st.NamedChild(0)) == "throw_expression" {
+						recordExit(st.NamedChild(0))
+						return
+					}
+					walk(st)
+				default:
+					walk(st)
+				}
+			}
+			return
+		case "if_statement":
+			cond := field(n, "condition")
+			cons := field(n, "consequence")
+			alt := field(n, "alternative")
+			if val, known := staticLiteralTruth(s, cond); known {
+				if val {
+					walk(cons)
+				} else if alt != nil {
+					walk(alt)
+				}
+				return
+			}
+			walk(cons)
+			walk(alt)
+			for _, ch := range children(n) {
+				if ch != cond && ch != cons && ch != alt {
+					walk(ch)
+				}
+			}
+			return
+		case "raise_statement", "throw_statement", "throw_expression",
+			"control_transfer_statement", "macro_invocation", "call_expression":
+			recordExit(n)
+		}
+		for _, ch := range children(n) {
+			walk(ch)
+		}
+	}
+	walk(body)
 	return exits, types, alwaysThrows
 }
 

@@ -352,12 +352,15 @@ func (t *Test) buildRegions(block []instruction) {
 
 	var walk func(reg *Region, ins []instruction, unconditional bool)
 	walk = func(reg *Region, ins []instruction, unconditional bool) {
+		stopped := false
 		for idx := range ins {
 			i := &ins[idx]
 			if i.operation != nil {
-				reg.Operations = append(reg.Operations, i.operation)
-				if i.operation.AlwaysThrows {
-					return
+				if !stopped {
+					reg.Operations = append(reg.Operations, i.operation)
+					if reg.Kind == "expected_failure" && i.operation.AlwaysThrows {
+						stopped = true
+					}
 				}
 				continue
 			}

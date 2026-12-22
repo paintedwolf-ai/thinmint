@@ -3361,9 +3361,9 @@ rules:
       test_ef.py: |
         import pytest
         from helpers import parse_cfg, work
-        def test_multi():
+        def test_multi(raw):
             with pytest.raises(ValueError):
-                cfg = parse_cfg("x")
+                cfg = parse_cfg(raw)
                 work(cfg)
   - name: py_control
     surface: py
@@ -3380,8 +3380,8 @@ rules:
       test_ef.py: |
         import pytest
         from helpers import parse_cfg, work
-        def test_single():
-            cfg = parse_cfg("x")
+        def test_single(raw):
+            cfg = parse_cfg(raw)
             with pytest.raises(ValueError):
                 work(cfg)
   - name: py_unknown
@@ -3390,9 +3390,9 @@ rules:
     files:
       test_ef.py: |
         import pytest
-        def test_multi_opaque():
+        def test_multi_opaque(raw):
             with pytest.raises(ValueError):
-                cfg = parse_cfg("x")
+                cfg = parse_cfg(raw)
                 work(cfg)
 - id: T628
   title: A successful path skips every check
