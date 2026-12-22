@@ -74,8 +74,8 @@ func TestLoad(t *testing.T) {
 		{"nulls of an equality", head + "  eq: {effect: check, kind: equal, nulls: [\"null\"]}", "", "nulls belongs to"},
 		{"comparison of a truth", head + "  eq: {effect: check, kind: truthy, compares: [loose]}", "", "compares belongs to"},
 		{"skip of a check", head + "  eq: {effect: check, kind: equal, skip_when: unknown}", "", "skip_when belongs to"},
-		{"skip without its condition", head + "  eq: {effect: skip, skip_when: \"true\"}", "", "need a condition"},
-		{"condition that nothing asks", head + "  eq: {effect: skip, operands: [{condition: 0}]}", "", "nothing asks the condition"},
+		{"skip without its condition", head + "  eq: {effect: skip, failure: throw, skip_when: \"true\"}", "", "need a condition"},
+		{"condition that nothing asks", head + "  eq: {effect: skip, failure: throw, operands: [{condition: 0}]}", "", "nothing asks the condition"},
 		{"call when nothing says", head + "  eq: {effect: none, calls_back: when}", "", "calls_back: when needs"},
 		{"rows from nowhere", "", head + "  T: {registers: rows, by: call}", "needs rows"},
 		{"unknown skip in a lifecycle table", "", head + "  T: {modifies: [skip], skip_when: unknown, by: call}", ""},
@@ -125,6 +125,24 @@ func TestLoad(t *testing.T) {
 		{"failure from nowhere", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": \"::B\"}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
 		{"failure that is its own base", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": \"::B\", \"::B\": \"::A\"}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
 		{"one base from nowhere", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": [\"::Exception\", \"::B\"]}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
+		{"code as an argument", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, applied: written}}", "", ""},
+		{"code as a member", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, member: a, applied: written}}", "", "a member is not applied"},
+		{"receiver by its spelling", head + "  eq: {effect: check, kind: equal, subject: {link: a, spelled: true}}", "", "only an argument can be"},
+		{"recorded before a throw", head + "  eq: {effect: check, kind: equal, failure: throw, recorded: true}", "", ""},
+		{"recorded without a throw", head + "  eq: {effect: check, kind: equal, failure: end_test, recorded: true}", "", "recorded belongs to"},
+		{"recorded in a header without failure", strings.Replace(head, "names:", "recorded: true\nnames:", 1) + "  eq: {effect: check, kind: equal}", "", "stands beside failure"},
+		{"skip that returns", head + "  skip: {effect: skip, failure: end_function}", "", ""},
+		{"skip that throws", head + "  skip: {effect: skip, failure: throw, throws: a.Skipped}", "", ""},
+		{"skip that does not say how it leaves", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  skip: {effect: skip}", "", "a skip says by its failure"},
+		{"skip that stays", head + "  skip: {effect: skip, failure: record}", "", "a skip says by its failure"},
+		{"option by a part of a text", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, matches: ^x, then: {modifies: [skip]}}]}", ""},
+		{"option by no pattern", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, matches: (, then: {modifies: [skip]}}]}", "matches: error parsing"},
+		{"option by a text and a part", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, is: [x], matches: x, then: {modifies: [skip]}}]}", "by is or by matches"},
+		{"unknown number", head + "  eq: {effect: step, operands: [{count: none, counts: unknown}]}", "", ""},
+		{"unknown number in a place", head + "  eq: {effect: step, operands: [{count: 0, counts: unknown}]}", "", "in no place"},
+		{"one call", head + "  eq: {effect: step, sets: once, operands: [{result: 0}, {count: none, counts: once}]}", "", ""},
+		{"one call without a result", head + "  eq: {effect: step, operands: [{count: none, counts: once}]}", "", "sets a result"},
+		{"number in no place", head + "  eq: {effect: step, operands: [{count: none}]}", "", "in no place"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -200,6 +218,7 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 	s, err := load(tables(map[string]string{
 		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{import: a}]\nfailure: throw\nthrows: a.Failed\nnames:\n  eq: {effect: check, kind: equal}\n  own: {effect: check, kind: equal, failure: record}\n  size: {effect: size}\n  same: eq\n",
 		"checks/b.yaml": "framework: b\nsurfaces: [go]\nbind: [{import: b}]\nlike: a\nthrows: b.Failed\n",
+		"checks/d.yaml": "framework: d\nsurfaces: [go]\nbind: [{import: d}]\nlike: a\nfailure: throw\nrecorded: true\n",
 		"checks/c.yaml": "framework: c\nsurfaces: [go]\nbind: [{import: c}]\nlike: a\nfailure: end_test\n",
 	}), ".")
 	if err != nil {
@@ -220,6 +239,14 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 		if r := s.Tables()[c.table].Checks[c.name][0]; r.Failure != c.failure || r.Throws != c.throws {
 			t.Errorf("%+v: got %q and %q", c, r.Failure, r.Throws)
 		}
+	}
+	for i, name := range map[int]string{2: "eq", 3: "own"} {
+		if s.Tables()[i].Checks[name][0].Recorded {
+			t.Errorf("%s of table %d is recorded", name, i)
+		}
+	}
+	if !s.Tables()[3].Checks["eq"][0].Recorded {
+		t.Error("the header does not say that a failure is recorded")
 	}
 }
 
