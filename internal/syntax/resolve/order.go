@@ -189,7 +189,7 @@ func (q *query) overtaken(f *file, id Identity, wilds []*decl, name string, r ro
 	if len(wilds) == 0 {
 		return id
 	}
-	other, open, ok := q.supplied(f, wilds, name, r)
+	other, open, ok := q.supplied(f, wilds, name, r, syntax.Node{})
 	switch {
 	case ok && !all(wilds, func(w *decl) bool { return w.conditional(syntax.Node{}) }):
 		return other

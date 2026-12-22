@@ -113,6 +113,7 @@ type ScopeRules struct {
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
+	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
 }
 
@@ -249,8 +250,11 @@ type Self struct {
 type Construct struct {
 	By          []Choice `doc:"by,required" oneof:"keyword call member literal declaration"`
 	Member      string   `doc:"member"`      // the member that makes one, such as new
+	Functions   []string `doc:"functions"`   // functions that give an object of the type they get, such as builtin.new
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
 	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__
+	Meta        string   `doc:"meta"`        // the option of a class that names the type of the class itself
+	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
 }
 
 // FailureTypes is the tree of failure types a handler can name.

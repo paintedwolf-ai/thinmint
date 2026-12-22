@@ -144,8 +144,9 @@ func (q *query) declared(f *file, d *decl) Identity {
 		return Identity{Reason: removed, Binding: own.Binding}
 	case function:
 		if d.home.Kind() == syntax.Module {
-			return own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
+			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
 		}
+		return q.marked(f, d, own)
 	case class:
 		if d.node.Attr(syntax.AttrForm) == "alias" {
 			if id := q.identity(first(d.node.All(syntax.PartBases))); id.Outcome != Unknown {
@@ -153,6 +154,7 @@ func (q *query) declared(f *file, d *decl) Identity {
 				return id
 			}
 		}
+		return q.marked(f, d, own)
 	case variable, constant, parameter:
 		if f.rules.ScopeRedeclares == language.New {
 			return q.variable(f, []*decl{d}, syntax.Node{})

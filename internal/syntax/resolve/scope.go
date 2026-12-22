@@ -76,6 +76,7 @@ type file struct {
 	assigned map[string][]*decl    // assignments to names, where assigning does not declare
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
+	classes  []syntax.Node
 
 	late     []func() // names whose owner is known only once the whole file is read
 	excluded bool     // no build has the file
@@ -173,8 +174,8 @@ func (w walker) visit(n syntax.Node, at place) {
 	case syntax.Class:
 		w.class(n, at)
 	case syntax.Field:
-		if at.class.Valid() && at.block == at.class {
-			w.add(&decl{kind: field, name: n.Name(), node: n, from: n, home: at.block, value: n.One(syntax.PartValue), typ: n.One(syntax.PartType)})
+		if at.class.Valid() && (at.block == at.class || w.ordered() && at.function == at.class) {
+			w.add(&decl{kind: field, name: n.Name(), node: n, from: n, home: at.class, value: n.One(syntax.PartValue), typ: n.One(syntax.PartType)})
 		}
 		w.children(n, at)
 	case syntax.Import:
@@ -253,9 +254,27 @@ func (w walker) function(n syntax.Node, at place) {
 	inner := place{n, n, at.class}
 	if receiver.Valid() {
 		w.targets(receiver.One(syntax.PartTarget), &decl{kind: parameter, node: receiver, from: receiver, home: n, typ: receiver.One(syntax.PartType)})
+		if w.rules.ScopeReceiver == language.Declares {
+			w.receiver(receiver.One(syntax.PartType), n)
+		}
 	}
 	w.parameters(n, inner)
 	w.children(n, inner)
+}
+
+// receiver declares the type parameters that the type of a receiver names.
+func (w walker) receiver(t, fn syntax.Node) {
+	if t.Valid() && t.Attr(syntax.AttrForm) == "pointer" {
+		t = first(t.All(syntax.PartArguments))
+	}
+	if !t.Valid() {
+		return
+	}
+	for _, a := range t.All(syntax.PartArguments) {
+		if name := a.One(syntax.PartName); name.Valid() && name.Kind() == syntax.Name {
+			w.add(&decl{kind: typeParameter, name: name.Name(), node: name, said: name, from: name, home: fn, header: true})
+		}
+	}
 }
 
 func (f *file) isSelf(n syntax.Node) bool {
@@ -296,6 +315,7 @@ func (w walker) class(n syntax.Node, at place) {
 	} else {
 		w.add(d)
 	}
+	w.classes = append(w.classes, n)
 	inner := place{n, n, n}
 	w.parameters(n, inner)
 	w.children(n, inner)

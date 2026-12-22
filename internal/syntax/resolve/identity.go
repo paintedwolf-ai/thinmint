@@ -41,6 +41,9 @@ type Identity struct {
 	Writes     []syntax.Node // members, as in m.now = f, that give the same name another value
 	Placed     []Assumption  // Definite: what the full name relies on, and nothing else does
 
+	from   origin
+	itself bool // a class as it is, and not an object of it
+
 	also  []route // Definite: other names that lead to Decl
 	style style
 	space *space // the package or namespace that Decl is a part of

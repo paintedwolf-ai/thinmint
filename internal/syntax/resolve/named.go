@@ -17,12 +17,12 @@ type route struct {
 
 // placed gives a Definite identity the full name of its declaration. A local
 // has none, and neither has a file whose module nothing states.
-func (q *query) placed(id Identity) Identity {
+func (p *Program) placed(id Identity) Identity {
 	if id.Outcome != Definite || id.Module != "" || len(id.Members) > 0 {
 		return id
 	}
-	f := q.fileOf(id.Decl)
-	names, ok := q.leading(f, id.Decl)
+	f := p.fileOf(id.Decl)
+	names, ok := p.leading(f, id.Decl)
 	if !ok {
 		return id
 	}
@@ -35,15 +35,15 @@ func (q *query) placed(id Identity) Identity {
 		full := f.outside(names)
 		id.Module, id.Members = full.Module, full.Members
 	case language.Directory:
-		s := q.packageIn(path.Dir(f.path)).space
+		s := p.packageIn(path.Dir(f.path)).space
 		if s != nil && s.name == f.root.Attr(syntax.AttrName) { // or no import reaches it
-			id.Module = q.paths.moduleOf(f.rules.ImportPath, path.Dir(f.path))
+			id.Module = p.paths.moduleOf(f.rules.ImportPath, path.Dir(f.path))
 		}
 		if id.Module != "" {
 			id.Members = names
 		}
 	case language.Package:
-		module, assumed := q.paths.dottedOf(f.rules.ImportPath, f.path)
+		module, assumed := p.paths.dottedOf(f.rules.ImportPath, f.path)
 		id.Module, id.Members = module, names
 		if assumed != "" {
 			id.Placed = []Assumption{{Reason: "imports are searched in the directory", Name: assumed, At: f.root}}
@@ -54,7 +54,7 @@ func (q *query) placed(id Identity) Identity {
 
 // leading lists the names from a file to a declaration in it. It is false for
 // one that code outside a function cannot name.
-func (q *query) leading(f *file, n syntax.Node) ([]string, bool) {
+func (p *Program) leading(f *file, n syntax.Node) ([]string, bool) {
 	var out []string
 	for n.Kind() != syntax.Module {
 		home := syntax.Node{}
