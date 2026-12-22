@@ -3,6 +3,7 @@
 package surfaces
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -14,6 +15,46 @@ const (
 	beginMarker = "<!-- BEGIN GENERATED: thinmint languages --format markdown -->"
 	endMarker   = "<!-- END GENERATED: thinmint languages --format markdown -->"
 )
+
+// CheckCapabilityMatrix validates that every surface declares extensions and a
+// default framework, every (surface, capability) cell is either supported or
+// explicitly reasoned, and neither any registered surface nor any shared
+// capability collapses to all-unsupported.
+func CheckCapabilityMatrix(mat invariants.Matrix) []string {
+	var errs []string
+	capSupported := make(map[string]int, len(mat.Capabilities))
+	for _, s := range mat.Surfaces {
+		if len(s.Extensions) == 0 {
+			errs = append(errs, fmt.Sprintf("surface %s declares no file extensions", s.Name))
+		}
+		if strings.TrimSpace(s.DefaultFramework) == "" {
+			errs = append(errs, fmt.Sprintf("surface %s declares no default framework", s.Name))
+		}
+		supportedOnSurface := 0
+		for _, capInfo := range mat.Capabilities {
+			st, ok := s.Capabilities[capInfo.ID]
+			if !ok {
+				errs = append(errs, fmt.Sprintf("surface %s missing capability %s", s.Name, capInfo.ID))
+				continue
+			}
+			if st.Supported {
+				supportedOnSurface++
+				capSupported[capInfo.ID]++
+			} else if strings.TrimSpace(st.Reason) == "" {
+				errs = append(errs, fmt.Sprintf("surface %s capability %s is unsupported without a reason", s.Name, capInfo.ID))
+			}
+		}
+		if len(mat.Capabilities) > 0 && supportedOnSurface == 0 {
+			errs = append(errs, fmt.Sprintf("surface %s reports zero supported capabilities", s.Name))
+		}
+	}
+	for _, capInfo := range mat.Capabilities {
+		if len(mat.Surfaces) > 0 && capSupported[capInfo.ID] == 0 {
+			errs = append(errs, fmt.Sprintf("capability %s has zero supporting surfaces", capInfo.ID))
+		}
+	}
+	return errs
+}
 
 // Family is the surface-matrix invariant table.
 var Family = invariants.Family{
@@ -30,23 +71,8 @@ var Family = invariants.Family{
 				r.Expect(len(mat.Surfaces), "registered surfaces")
 				r.Expect(len(mat.Capabilities), "shared capabilities")
 
-				for _, s := range mat.Surfaces {
-					if len(s.Extensions) == 0 {
-						r.Report("surface %s declares no file extensions", s.Name)
-					}
-					if strings.TrimSpace(s.DefaultFramework) == "" {
-						r.Report("surface %s declares no default framework", s.Name)
-					}
-					for _, capInfo := range mat.Capabilities {
-						st, ok := s.Capabilities[capInfo.ID]
-						if !ok {
-							r.Report("surface %s missing capability %s", s.Name, capInfo.ID)
-							continue
-						}
-						if !st.Supported && strings.TrimSpace(st.Reason) == "" {
-							r.Report("surface %s capability %s is unsupported without a reason", s.Name, capInfo.ID)
-						}
-					}
+				for _, msg := range CheckCapabilityMatrix(mat) {
+					r.Report("%s", msg)
 				}
 			},
 		},

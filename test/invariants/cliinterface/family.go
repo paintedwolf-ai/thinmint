@@ -18,6 +18,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -121,9 +122,9 @@ func ExtractMainFlags(file *ast.File) []string {
 		}
 		var nameIdx int
 		switch sel.Sel.Name {
-		case "String", "Bool", "Int", "Func":
+		case "String", "Bool", "Int", "Int64", "Uint", "Uint64", "Float64", "Duration", "Func", "BoolFunc":
 			nameIdx = 0
-		case "StringVar", "BoolVar", "IntVar":
+		case "StringVar", "BoolVar", "IntVar", "Int64Var", "UintVar", "Uint64Var", "Float64Var", "DurationVar", "TextVar", "Var":
 			nameIdx = 1
 		default:
 			return true
@@ -676,6 +677,42 @@ var Family = invariants.Family{
 				if mainFile == nil {
 					return
 				}
+				var specCmds []string
+				for _, cmd := range cmds {
+					specCmds = append(specCmds, cmd.Name)
+				}
+				topHelpOut, err := exec.Command(bin, "--help").CombinedOutput()
+				if err != nil {
+					r.Report("thinmint --help failed: %v\n%s", err, string(topHelpOut))
+				}
+				topHelpCmds := ParseTopLevelHelpCommands(string(topHelpOut))
+				for _, msg := range CheckCommandSurfaceParity(ExpectedCommands, specCmds, topHelpCmds) {
+					r.Report("%s", msg)
+				}
+
+				// Exercise every approved top-level command on the built binary against
+				// an inert fixture with command-specific structural assertions so dead
+				// or swapped command handlers fail even if listed in cli.Commands and --help.
+				plan := invariants.Catalog(r.Corpus)
+				fwSet := invariants.Frameworks(r.Corpus)
+				wantProbe := CommandProbeExpectations{
+					LanguagesMarkdown: graph.CapabilityMatrixMarkdown(fwSet),
+					CatalogDigest:     plan.Digest,
+				}
+				if len(plan.Predicates) > 0 {
+					wantProbe.SamplePredicate = plan.Predicates[0].Name
+				}
+				if len(fwSet.Tables) > 0 {
+					wantProbe.SampleFramework = fwSet.Tables[0].Framework
+				}
+				probeDir := initGitFixture(r, map[string]string{
+					"prod.py":        targetProdPy,
+					"test_target.py": targetExamplesPy,
+				})
+				for _, msg := range ProbeApprovedCommands(bin, probeDir, wantProbe) {
+					r.Report("%s", msg)
+				}
+
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckCommandFlagParity(specByCmd, helpByCmd, implFlags) {
@@ -841,6 +878,64 @@ var Family = invariants.Family{
 				}
 				if bareRule != "" && bareRule == sizeRule {
 					r.Report("target examples produced identical rule ID %q for cannot_fail and admits", bareRule)
+				}
+
+				// --gate exit contract with explicit custom policy (gate: true vs advisory gate: false).
+				gatedPolicy := filepath.Join(r.Scratch(), "gated.yaml")
+				advisoryPolicy := filepath.Join(r.Scratch(), "advisory.yaml")
+				const policyTemplate = `schema: thinmint.rules/v1
+rules:
+  - id: P900
+    title: Constant check
+    scope: test
+    severity: high
+    claim: cannot_fail
+    gate: %s
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, inert]
+    witness: source_span
+    risk: Constant check cannot fail.
+    advice: Check the production value.
+`
+				r.Must(os.WriteFile(gatedPolicy, []byte(fmt.Sprintf(policyTemplate, "true")), 0o644))
+				r.Must(os.WriteFile(advisoryPolicy, []byte(fmt.Sprintf(policyTemplate, "false")), 0o644))
+
+				// 1. Gated rule (gate: true) on a matching test exits 1.
+				gateFail := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateFail.Dir = dir
+				err = gateFail.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 1 {
+					r.Report("scan --gate with gate:true rule exit = %v, want exit 1", err)
+				}
+
+				// 2. Identical advisory control (gate: false) on the same test exits 0.
+				gateAdvisory := exec.Command(bin, "scan", "--rules-file", advisoryPolicy, "--gate", "--format", "json")
+				gateAdvisory.Dir = dir
+				if out, err := gateAdvisory.CombinedOutput(); err != nil {
+					r.Report("scan --gate with advisory (gate:false) rule failed: %v\n%s", err, string(out))
+				}
+
+				// 3. Gated rule on a clean repo exits 0.
+				cleanDir := initGitFixture(r, map[string]string{
+					"prod.py":       targetProdPy,
+					"test_clean.py": "from prod import compute\ndef test_strong():\n    assert compute(1) == 2\n",
+				})
+				gateClean := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateClean.Dir = cleanDir
+				if out, err := gateClean.CombinedOutput(); err != nil {
+					r.Report("scan --gate on clean repo failed: %v\n%s", err, string(out))
+				}
+
+				// 4. --gate exits 2 on operational error (non-git directory).
+				nonGit := r.Scratch()
+				gateErr := exec.Command(bin, "scan", "--rules-file", gatedPolicy, "--gate", "--format", "json")
+				gateErr.Dir = nonGit
+				err = gateErr.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
+					r.Report("scan --gate outside git repo exit = %v, want exit 2", err)
 				}
 			},
 		},

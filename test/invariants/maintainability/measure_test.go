@@ -71,13 +71,18 @@ func TestMaintainabilitySourceClassification(t *testing.T) {
 		"test/invariants/corpus.go",
 		"test/invariants/readonly/family.go",
 		"internal/testutil/helpers.go",
-		"internal/engine/foo_testsupport.go",
 	} {
 		if !testPath(relative) {
 			t.Errorf("test or test helper classified as production: %s", relative)
 		}
 	}
-	for _, relative := range []string{"internal/graph/lower.go", "main.go", "internal/engine/scan.go"} {
+	for _, relative := range []string{
+		"internal/graph/lower.go",
+		"main.go",
+		"internal/engine/scan.go",
+		"internal/engine/foo_testsupport.go",
+		"internal/engine/foo_testutil.go",
+	} {
 		if testPath(relative) {
 			t.Errorf("production classified as test: %s", relative)
 		}

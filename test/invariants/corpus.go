@@ -25,22 +25,40 @@ var Layout = snib.Layout{
 
 // Type aliases re-exported from github.com/paintedwolf-ai/snib.
 type (
-	Family       = snib.Family
-	Invariant    = snib.Invariant
-	Anchor       = snib.Anchor
-	Exemption    = snib.Exemption
-	Result       = snib.Result
-	Run          = snib.Run
-	Corpus       = snib.Corpus
-	Stats        = snib.Stats
-	GoCorpus     = snib.GoCorpus
-	GoFile       = snib.GoFile
-	Declaration  = snib.Declaration
-	Program      = snib.Program
-	TypedPackage = snib.TypedPackage
-	Entry        = snib.Entry
-	GitEntry     = snib.GitEntry
-	TreeFile     = snib.TreeFile
+	Family           = snib.Family
+	Invariant        = snib.Invariant
+	Anchor           = snib.Anchor
+	Exemption        = snib.Exemption
+	Finding          = snib.Finding
+	Result           = snib.Result
+	Run              = snib.Run
+	Corpus           = snib.Corpus
+	Stats            = snib.Stats
+	GoCorpus         = snib.GoCorpus
+	GoFile           = snib.GoFile
+	Declaration      = snib.Declaration
+	Program          = snib.Program
+	TypedPackage     = snib.TypedPackage
+	Entry            = snib.Entry
+	GitEntry         = snib.GitEntry
+	TreeFile         = snib.TreeFile
+	Resolution       = snib.Resolution
+	ResolutionKind   = snib.ResolutionKind
+	NotRefKind       = snib.NotRefKind
+	UnresolvedReason = snib.UnresolvedReason
+	ObjectKind       = snib.ObjectKind
+	Identity         = snib.Identity
+	FileCoverage     = snib.FileCoverage
+	RefUse           = snib.RefUse
+	Reference        = snib.Reference
+)
+
+// Resolution and reference-use constants re-exported from github.com/paintedwolf-ai/snib.
+const (
+	NotAReference = snib.NotAReference
+	NotRefBuiltin = snib.NotRefBuiltin
+	RefCall       = snib.RefCall
+	RefValue      = snib.RefValue
 )
 
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
@@ -65,11 +83,18 @@ var (
 	CalleeName   = snib.CalleeName
 	ReceiverType = snib.ReceiverType
 	TypeName     = snib.TypeName
+	IdentityOf   = snib.IdentityOf
 )
 
 // Part memoizes a derived input on c under name.
 func Part[T any](c *Corpus, name string, load func() (T, error)) T {
 	return snib.Part(c, name, load)
+}
+
+// RunPart memoizes a derived input on r under name and replays any unresolved
+// references into each caller's Run.
+func RunPart[T any](r *Run, name string, load func(*Run) (T, error)) T {
+	return snib.RunPart(r, name, load)
 }
 
 // Load returns a corpus rooted at root with thinmint's layout.

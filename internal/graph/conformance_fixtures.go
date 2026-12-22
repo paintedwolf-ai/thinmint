@@ -689,6 +689,17 @@ TEST(RowTest, Single) {
 			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
 		},
 	}
+	cells[ConformanceKey{"tolerances", "rb"}] = ConformanceCell{
+		Path:     "tol_test.rb",
+		Positive: "require 'minitest/autorun'\nclass TolTest < Minitest::Test\n  def test_near\n    assert_in_delta 3.0, f(1), 0.1\n  end\nend\n",
+		Control:  "require 'minitest/autorun'\nclass TolTest < Minitest::Test\n  def test_exact\n    assert_equal 3.0, f(1)\n  end\nend\n",
+		VerifyControl: func(tests []*Test) bool {
+			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3.0")
+		},
+	}
+	cells[ConformanceKey{"snapshots", "php"}] = ConformanceCell{
+		Unsupported: "pest snapshot layout (.pest/snapshots/) not modeled",
+	}
 	cells[ConformanceKey{"lenient_marks", "py"}] = ConformanceCell{
 		Path:     "test_mark.py",
 		Positive: "import pytest\n@pytest.mark.xfail\ndef test_lenient():\n    assert f(1) == 3\n",
