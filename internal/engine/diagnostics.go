@@ -37,6 +37,9 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		// Query warnings contain individual rule IDs and witness counts.
 		// Keep the originals in Run.Warnings, group by cause here.
 		if _, kind, ok := strings.Cut(reason, ": "); ok {
+			if strings.HasSuffix(reason, " withheld: "+kind) {
+				reason = causeUnevaluatedUse
+			}
 			switch kind {
 			case "proof replay failed", "proof display limit reached", "tuple budget exhausted":
 				reason = kind

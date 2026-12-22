@@ -1,0 +1,133 @@
+obligation: "The condition of a skip is found by its role, not by its position."
+pairs:
+- surface: java
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cs
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assume.*;
+import org.junit.Test;
+public class ATest {
+  @Test public void a() {
+    assumeTrue("x", false);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/positive/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assume.*;
+import org.junit.Test;
+public class ATest {
+  @Test public void a() {
+    assumeTrue("x", true);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assume.*;
+import org.junit.Test;
+public class ATest {
+  @Test public void a() {
+    assumeTrue("x", Prod.compute(3) == 4);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- cs/positive/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    Assert.SkipUnless(reason: "x", condition: false);
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/positive/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    Assert.SkipUnless(reason: "x", condition: true);
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/control/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    Assert.SkipUnless(reason: "x", condition: Prod.Compute(3) == 4);
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/unknown/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }

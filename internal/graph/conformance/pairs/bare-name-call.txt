@@ -1,0 +1,56 @@
+obligation: "A bare name is a call unless a local variable has that name."
+pairs:
+- surface: rb
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def bail
+    raise 'x'
+  end
+  def test_a
+    bail if compute(1) != 2
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def bail
+    raise 'x'
+  end
+  def test_a
+    bail = 1
+    bail if compute(1) != 2
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  include Vendorlib::Checks
+  def test_a
+    bail if compute(1) != 2
+  end
+end

@@ -1,0 +1,105 @@
+obligation: "A failure method of the base class can fail the test unless the test class replaces it."
+pairs:
+- surface: rb
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    if compute(1) != 2
+      flunk 'x'
+    end
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def flunk(m)
+    nil
+  end
+  def test_a
+    if compute(1) != 2
+      flunk 'x'
+    end
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  include Vendorlib::Checks
+  def test_a
+    if compute(1) != 2
+      bail 'x'
+    end
+  end
+end
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+import unittest
+from prod import compute
+
+
+class TestA(unittest.TestCase):
+    def test_a(self):
+        if compute(1) != 2:
+            self.fail('x')
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+import unittest
+from prod import compute
+
+
+class TestA(unittest.TestCase):
+    def fail(self, msg=None):
+        return None
+
+    def test_a(self):
+        if compute(1) != 2:
+            self.fail('x')
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+import unittest
+from prod import compute
+from vendorlib import Base
+
+class TestA(Base):
+    def test_a(self):
+        if compute(1) != 2:
+            self.fail('x')

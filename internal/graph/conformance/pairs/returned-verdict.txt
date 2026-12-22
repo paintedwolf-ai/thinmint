@@ -1,0 +1,57 @@
+obligation: "A returned failure status fails the test."
+pairs:
+- surface: rs
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- rs/positive/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+use std::process::ExitCode;
+#[test]
+fn a() -> ExitCode {
+    if compute(1) != 2 {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+}
+-- rs/control/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+use std::process::ExitCode;
+#[test]
+fn a() -> ExitCode {
+    if compute(1) != 2 {
+        return ExitCode::SUCCESS;
+    }
+    ExitCode::SUCCESS
+}
+}
+-- rs/unknown/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+use std::process::ExitCode;
+#[test]
+fn a() -> ExitCode {
+    if compute(1) != 2 {
+        return vendorlib::verdict();
+    }
+    ExitCode::SUCCESS
+}
+}

@@ -1,0 +1,83 @@
+obligation: "An arm of a conditional expression can fail the test."
+pairs:
+- surface: cs
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- cs/positive/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    var r = Prod.Compute(1) == 2 ? 1 : throw new Exception("x");
+  }
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    var r = Prod.Compute(1) == 2 ? 1 : 2;
+  }
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    var r = Prod.Compute(1) == 2 ? 1 : Vendorlib.Vendor.Bail("x");
+  }
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  return compute(1) === 2 ? 1 : Promise.reject(new Error('x'));
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  return compute(1) === 2 ? 1 : 2;
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { report } from 'vendorlib';
+test('a', async () => {
+  return compute(1) === 2 ? 1 : report();
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}

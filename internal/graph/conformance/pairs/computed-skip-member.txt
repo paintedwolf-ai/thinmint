@@ -1,0 +1,52 @@
+obligation: "A member read by a literal key is that member."
+pairs:
+- surface: js
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/a.test.js --
+import { compute } from './prod';
+describe['skip']('compute', () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/positive/other.test.js --
+test('other', () => {});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+describe['only']('compute', () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/control/other.test.js --
+test('other', () => {});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { mode } from 'vendorlib';
+import { compute } from './prod';
+describe[mode]('compute', () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/unknown/other.test.js --
+test('other', () => {});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
