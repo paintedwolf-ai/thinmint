@@ -1,0 +1,7 @@
+# IAsyncLifetime of xUnit.net 2.9.3 and 3 4.0.4, around every test. The constructor runs first.
+framework: xunit
+surfaces: [cs]
+bind: [{base: Xunit.IAsyncLifetime}]
+names:
+  InitializeAsync: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
+  DisposeAsync: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test}

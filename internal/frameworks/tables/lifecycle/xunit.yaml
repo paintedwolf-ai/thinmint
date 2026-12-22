@@ -1,0 +1,42 @@
+# xUnit.net 2.9.3 and 3 4.0.4. A test class gets a new instance for every test. Collection,
+# CollectionDefinition and fixtures have no row yet, so what they supply is not known.
+framework: xunit
+surfaces: [cs]
+bind: [{import: Xunit}]
+names:
+  Fact:
+    registers: test
+    by: annotation
+    title: {argument: DisplayName}
+    instance: test
+    result: ignored
+    options:
+    - {at: {argument: Skip}, then: {modifies: [skip]}}
+    - {at: {argument: Explicit}, is: [true], then: {modifies: [skip]}}
+    # Version 3: what a static member says, and exceptions that count as a skip.
+    - {at: [{argument: SkipUnless}, {argument: SkipWhen}, {argument: SkipExceptions}], then: {modifies: [skip], skip_when: unknown}}
+  Theory: Fact
+  CulturedFact: Fact
+  CulturedTheory: Fact
+  # A row can be skipped by itself.
+  InlineData:
+    by: annotation
+    modifies: [rows]
+    rows: {source: values, at: {rest: 0}, reach: position}
+    options:
+    - {at: [{argument: Skip}, {argument: SkipUnless}, {argument: SkipWhen}, {argument: Explicit}], then: {rows: {source: generated}}}
+  # A public static property, field or method, here or in MemberType. More arguments go to the
+  # method.
+  MemberData:
+    by: annotation
+    modifies: [rows]
+    rows: {source: member, at: {argument: 0}, reach: position}
+    options:
+    - {at: [{argument: MemberType}, {argument: 1}, {argument: Skip}, {argument: SkipUnless}, {argument: SkipWhen}, {argument: Explicit}], then: {rows: {source: generated}}}
+  ClassData: {by: annotation, modifies: [rows], rows: {source: generated}}
+  Trait: {by: annotation, modifies: [tag]}
+  TestClass: Trait
+  TestCaseOrderer: Trait
+  TestMethodOrderer: Trait
+  TestClassOrderer: Trait
+  TestCollectionOrderer: Trait

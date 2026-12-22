@@ -1,0 +1,103 @@
+# NUnit 3.14.0 and 5.0.0. One instance serves every test of a class, unless FixtureLifeCycle
+# says otherwise. An expected result is compared with what the method returns.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework}]
+names:
+  TestFixture:
+    registers: suite
+    by: annotation
+    title: {argument: TestName}
+    instance: scope
+    options:
+    - {at: {argument: 0}, then: {modifies: [rows], rows: {source: values, at: {rest: 0}, reach: position}}}
+    - {at: [{argument: Ignore}, {argument: IgnoreReason}], then: {modifies: [skip]}}
+    - {at: {argument: Explicit}, is: [true], then: {modifies: [skip]}}
+  TestFixtureSource: {registers: suite, by: annotation, instance: scope, modifies: [rows], rows: {source: generated}}
+  FixtureLifeCycle:
+    registers: suite
+    by: annotation
+    instance: scope
+    options:
+    - {at: {argument: 0}, is: [{name: NUnit.Framework.LifeCycle.InstancePerTestCase}], then: {instance: test}}
+  Test:
+    registers: test
+    by: annotation
+    result: ignored
+    options:
+    - {at: {argument: ExpectedResult}, then: {result: failure}}
+  Theory: {registers: test, by: annotation, result: ignored, modifies: [rows], rows: {source: generated}}
+  TestCase:
+    registers: test
+    by: annotation
+    title: {argument: TestName}
+    result: ignored
+    modifies: [rows]
+    rows: {source: values, at: {rest: 0}, reach: position}
+    options:
+    - {at: {argument: ExpectedResult}, then: {result: failure}}
+    # These skip one row and not the others.
+    - {at: [{argument: Ignore}, {argument: IgnoreReason}, {argument: Explicit}, {argument: IncludePlatform}, {argument: ExcludePlatform}, {argument: Until}], then: {rows: {source: generated}}}
+  # A static field, property or method, here or in a type that stands first.
+  TestCaseSource:
+    registers: test
+    by: annotation
+    result: failure
+    modifies: [rows]
+    rows: {source: member, at: {argument: 0}, reach: position}
+    options:
+    - {at: {argument: 0}, type: class, then: {rows: {source: generated}}}
+    - {at: {argument: 1}, then: {rows: {source: generated}}}
+  # On a parameter. The rows are every combination, unless Pairwise or Sequential says
+  # otherwise. Without arguments Values gives every value of an enum or of bool.
+  Values:
+    by: annotation
+    modifies: [rows]
+    rows: {source: generated}
+    options:
+    - {at: {argument: 0}, then: {rows: {source: product, at: {rest: 0}, reach: value}}}
+  ValueSource:
+    by: annotation
+    modifies: [rows]
+    rows: {source: product, at: {argument: 0}, reach: value}
+    options:
+    - {at: {argument: 1}, then: {rows: {source: generated}}}
+  Range: {by: annotation, modifies: [rows], rows: {source: generated}}
+  Random: Range
+  Pairwise: Range
+  Sequential: Range
+  Combinatorial: {by: annotation, modifies: [tag]}
+  # Before-hooks run from the base class to the derived one, and after-hooks the other way.
+  SetUp: {registers: hook, by: annotation, when: before, each: test}
+  TearDown: {registers: hook, by: annotation, when: after, each: test}
+  OneTimeSetUp: {registers: hook, by: annotation, when: before, each: scope}
+  OneTimeTearDown: {registers: hook, by: annotation, when: after, each: scope}
+  # Until a date that has passed, it does nothing.
+  Ignore:
+    by: annotation
+    modifies: [skip]
+    options:
+    - {at: {argument: Until}, then: {skip_when: unknown}}
+  Explicit: {by: annotation, modifies: [skip]}
+  Platform: {by: annotation, modifies: [skip], skip_when: unknown}
+  NetPlatform: Platform
+  Culture: Platform
+  DependsOnTest: Platform
+  DependsOnFixture: Platform
+  Category: {by: annotation, modifies: [tag]}
+  Description: Category
+  Author: Category
+  Property: Category
+  TestOf: Category
+  Order: Category
+  Apartment: Category
+  Parallelizable: Category
+  NonParallelizable: Category
+  RequiresThread: Category
+  SingleThreaded: Category
+  MaxTime: Category
+  Timeout: Category
+  CancelAfter: Category
+  # A failed try is not the end of the test.
+  Retry: Category
+  Repeat: Category

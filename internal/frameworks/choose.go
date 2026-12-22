@@ -317,7 +317,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 		open := false
 		for _, want := range []answer{yes, maybe} {
 			for _, o := range P(r).options() {
-				if !slices.Contains(o.sets, key) || o.holds(c) != want {
+				if !slices.Contains(o.sets, key) || o.holds(c) != want || want == maybe && o.settled(P(r).options(), c) {
 					continue
 				}
 				now := r
@@ -345,11 +345,19 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	return &out, unknown
 }
 
+// settled reports whether the value is a constant that another option names, which
+// then says what it is.
+func (o Option[R]) settled(options []Option[R], c Call) bool {
+	return o.Type != "" && slices.ContainsFunc(options, func(x Option[R]) bool {
+		return x.Is != nil && slices.Equal(x.At, o.At) && x.holds(c) == yes
+	})
+}
+
 // untyped reports whether an argument that is chosen by its type has none that
 // an option names.
 func untyped[R any](options []Option[R], c Call) bool {
 	for _, o := range options {
-		if o.Type == "" || o.only || o.holds(c) != no {
+		if o.Type == "" || o.only || o.holds(c) != no || o.settled(options, c) {
 			continue
 		}
 		same := func(x Option[R]) bool { return x.Type != "" && slices.Equal(x.At, o.At) && x.holds(c) != no }

@@ -1,0 +1,62 @@
+# MSTest 3.11.1 and 4.5.3. A test class gets a new instance for every test. A test, a class and
+# a hook must be public, unless the assembly says otherwise.
+framework: mstest
+surfaces: [cs]
+bind: [{import: Microsoft.VisualStudio.TestTools.UnitTesting}]
+names:
+  TestClass: {registers: suite, by: annotation, instance: test}
+  STATestClass: TestClass
+  TestMethod: {registers: test, by: annotation, title: [{argument: 0}, {argument: DisplayName}], result: ignored}
+  DataTestMethod: TestMethod
+  STATestMethod: TestMethod
+  # A row can be skipped by itself.
+  DataRow:
+    by: annotation
+    modifies: [rows]
+    rows: {source: values, at: {rest: 0}, reach: position}
+    options:
+    - {at: {argument: IgnoreMessage}, then: {rows: {source: generated}}}
+  # A static property, method or field, here or in a type that stands second.
+  DynamicData:
+    by: annotation
+    modifies: [rows]
+    rows: {source: member, at: {argument: 0}, reach: position}
+    options:
+    - at: {argument: 1}
+      is: [{name: Microsoft.VisualStudio.TestTools.UnitTesting.DynamicDataSourceType.Property}, {name: Microsoft.VisualStudio.TestTools.UnitTesting.DynamicDataSourceType.Method}, {name: Microsoft.VisualStudio.TestTools.UnitTesting.DynamicDataSourceType.Field}, {name: Microsoft.VisualStudio.TestTools.UnitTesting.DynamicDataSourceType.AutoDetect}]
+      then: {rows: {source: member, at: {argument: 0}, reach: position}}
+    - {at: [{argument: 2}, {argument: IgnoreMessage}], then: {rows: {source: generated}}}
+    - {at: {argument: 1}, type: class, then: {rows: {source: generated}}}
+  DataSource: {by: annotation, modifies: [rows], rows: {source: generated}}
+  # Version 4. The values stand on the parameters.
+  CombinatorialData: DataSource
+  CombinatorialValues: DataSource
+  CombinatorialRange: DataSource
+  CombinatorialRandomData: DataSource
+  # Those of a base class run too, first before a test and last after it.
+  TestInitialize: {registers: hook, by: annotation, when: before, each: test}
+  TestCleanup: {registers: hook, by: annotation, when: after, each: test}
+  ClassInitialize: {registers: hook, by: annotation, when: before, each: scope}
+  ClassCleanup: {registers: hook, by: annotation, when: after, each: scope}
+  Ignore: {by: annotation, modifies: [skip]}
+  OSCondition: {by: annotation, modifies: [skip], skip_when: unknown}
+  CICondition: OSCondition
+  ArchitectureCondition: OSCondition
+  ExecutableCondition: OSCondition
+  MemberCondition: OSCondition
+  DependsOn: OSCondition
+  # Version 3 only. The type itself, unless AllowDerivedTypes is set. A failed assertion still
+  # fails the test.
+  ExpectedException: {by: annotation, modifies: [must_fail]}
+  TestCategory: {by: annotation, modifies: [tag]}
+  Description: TestCategory
+  Owner: TestCategory
+  Priority: TestCategory
+  TestProperty: TestCategory
+  WorkItem: TestCategory
+  GitHubWorkItem: TestCategory
+  DoNotParallelize: TestCategory
+  ResourceLock: TestCategory
+  Timeout: TestCategory
+  # A failed try is not the end of the test.
+  Retry: TestCategory
