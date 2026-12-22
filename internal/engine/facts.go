@@ -165,6 +165,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(exited)
 		case "skipped":
+			if v.MaySkip {
+				return query.Unknown
+			}
 			return truth(v.Skipped)
 		case "has_subtests":
 			return truth(v.HasSubtests)

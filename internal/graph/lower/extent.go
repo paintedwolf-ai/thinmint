@@ -93,7 +93,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 			what = what.or(l.failure)
 		}
 		if accepts != yes {
-			r.out = append(r.out, l)
+			r.out = append(r.out, l.unless(accepts))
 		}
 	}
 	r.now = completed
@@ -135,7 +135,7 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 			accepts = r.acceptsNamed(s.Row.Accepts, types, l.failure)
 		}
 		if accepts != yes {
-			r.out = append(r.out, l)
+			r.out = append(r.out, l.unless(accepts))
 		}
 		if accepts != no {
 			ended = append(ended, r.catch(l, accepts))

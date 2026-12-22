@@ -80,17 +80,30 @@ func (c call) unresolved(reason string) *graph.Value {
 			reach = append(reach, r.Origin.Arguments...)
 		}
 	}
-	for _, x := range slices.Clone(reach) {
-		reach = append(reach, c.escape(x, v, 0)...)
-	}
+	reach = c.reachable(v, reach)
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
+	return v
+}
+
+// reachable is what a call that nothing describes can reach, and loses what it
+// can change. That includes the functions that other code was given before.
+func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
+	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
+	for _, x := range slices.Clone(reach) {
+		reach = append(reach, c.escape(x, by, 0)...)
+	}
+	for _, fn := range c.closures {
+		if fn.escaped {
+			reach = append(reach, c.runsLater(fn, by)...)
+		}
+	}
 	for _, x := range reach {
-		c.loseMembers(x, v, map[*graph.Value]bool{})
+		c.loseMembers(x, by, map[*graph.Value]bool{})
 	}
 	for _, s := range slices.Clone(c.byFrame[c.globals]) {
 		if s.written && c.now.env.get(s) != nil {
-			c.lose(s, v)
+			c.lose(s, by)
 		}
 	}
-	return v
+	return reach
 }

@@ -56,7 +56,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 				}
 			}
 			if accepts != yes {
-				rest = append(rest, l)
+				rest = append(rest, l.unless(accepts))
 			}
 			if accepts != no {
 				entering = append(entering, t.catch(l, accepts))

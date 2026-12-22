@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // frame is one activation of a function. Its variables are slots of their own.
@@ -129,6 +130,7 @@ func (c call) enter(fn *closure) *graph.Value {
 		return c.unresolved(reason)
 	}
 	fn.called = true
+	c.depends(fn.node)
 	c.frames++
 	var v *graph.Value
 	c.in("helper", c.at, false, func() {
@@ -174,8 +176,21 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 func (w *walker) nested(n syntax.Node) *graph.Value {
 	v := w.lambda(n)
 	w.about[v].runs.self = nil
+	for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
+		v = w.annotated(a, v)
+	}
 	binder{w}.bindName(n, v)
 	return v
+}
+
+// annotated passes a function to its annotation, which may run or replace it. An
+// annotation that is a type of the project only marks it.
+func (w *walker) annotated(a syntax.Node, v *graph.Value) *graph.Value {
+	value := a.One(syntax.PartValue)
+	if id := w.Identity(value); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+		return v
+	}
+	return call{walker: w, at: a, callee: w.eval(value), arguments: []argument{{value: v}}}.perform()
 }
 
 // handOver runs what is further in, in the middle of a function. The rest of the

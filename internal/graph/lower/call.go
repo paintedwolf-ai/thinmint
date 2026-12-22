@@ -2,7 +2,6 @@ package lower
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -141,17 +140,27 @@ func (c call) apply(fn *closure) *graph.Value {
 		return c.postponed(fn)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
-	if s.acts == yes || written || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+	inTest := !production(fn.node)
+	if s.acts == yes || written || s.throws && inTest || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
 		return c.enter(fn)
 	}
 	fn.called = true
+	if s.acts == perhaps && !inTest {
+		// What production code leaves open is about the call, not the test.
+		v := c.operation()
+		c.describe(v.Origin, fn.node, s)
+		v.Origin.Unknown = true
+		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		c.reachable(v, append(c.values(), c.receiver))
+		return v
+	}
 	if s.acts == perhaps {
 		v := c.unresolved("a call that is not fully resolved")
-		describe(v.Origin, fn.node, s)
+		c.describe(v.Origin, fn.node, s)
 		return v
 	}
 	v := c.operation()
-	describe(v.Origin, fn.node, s)
+	c.describe(v.Origin, fn.node, s)
 	for _, b := range s.writes {
 		c.lose(c.slotOf(b), v)
 	}
@@ -223,12 +232,6 @@ func nameOf(call syntax.Node) string {
 		return callee.One(syntax.PartName).Name()
 	}
 	return callee.Name()
-}
-
-// describe names the function an operation ran and what is known of it.
-func describe(op *graph.Operation, fn syntax.Node, s *summary) {
-	op.Target = fn.Tree().Path() + ":" + strconv.Itoa(fn.Span().Start) + ":" + fn.Name()
-	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
 }
 
 // spawn runs its body beside the test. The callee and arguments of a call are
