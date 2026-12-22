@@ -269,7 +269,7 @@ names:
 			at := slices.Index(names, c.label)
 			return Call{Count: 1, Labels: call.Labels, Type: func(i int) ArgumentType {
 				if i != at {
-					return Absent
+					return NoArgument
 				}
 				return c.kind
 			}}
