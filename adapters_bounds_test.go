@@ -1401,4 +1401,35 @@ obj.test('unrelated object test', () => {
 			t.Errorf("shadowed local test and unrelated obj.test must NOT be collected, got tests=%d", report.Run.Tests)
 		}
 	})
+
+	t.Run("web_long_comment_formatting_invariance", func(t *testing.T) {
+		longComment := "/* " + strings.Repeat("formatting comment padding ", 8) + "*/"
+		makeSrc := func(pad string) string {
+			return `import { test as myTest, expect } from 'vitest';
+
+myTest` + pad + `.skip('skipped with comment', () => {
+  expect(1).toBe(1);
+});
+
+myTest` + pad + `.only('active with comment', () => {
+  expect(1).toBe(1);
+});
+`
+		}
+		shortRep := scanSnippet(t, "short_comment.test.ts", makeSrc(""))
+		longRep := scanSnippet(t, "long_comment.test.ts", makeSrc(longComment))
+		if shortRep.Run.Tests != 2 || shortRep.Run.Skipped != 1 {
+			t.Fatalf("short comment version: want tests=2 skipped=1, got tests=%d skipped=%d", shortRep.Run.Tests, shortRep.Run.Skipped)
+		}
+		if longRep.Run.Tests != shortRep.Run.Tests || longRep.Run.Skipped != shortRep.Run.Skipped {
+			t.Errorf("long comment (>128B) changed discovery/skip: short=(tests=%d,skipped=%d) long=(tests=%d,skipped=%d)",
+				shortRep.Run.Tests, shortRep.Run.Skipped, longRep.Run.Tests, longRep.Run.Skipped)
+		}
+		if !hasAdapterRule(longRep, "active with comment", "T405") {
+			t.Errorf("long-comment active test must still fire T405: %+v", longRep.Groups)
+		}
+		if hasAdapterRule(longRep, "skipped with comment", "T405") {
+			t.Errorf("long-comment skipped test must stay skipped: %+v", longRep.Groups)
+		}
+	})
 }

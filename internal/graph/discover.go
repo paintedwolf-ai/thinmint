@@ -127,8 +127,7 @@ func (s source) discover(root *node) []unit {
 				return false
 			}
 			if b.bindings != nil && b.bindings.web != nil {
-				fn := field(n, "function")
-				if fn != nil && fn.EndByte()-fn.StartByte() <= 128 {
+				if fn := field(n, "function"); fn != nil {
 					if role := (webBindingIndex{s}).role(fn, 0); role == "setup" || role == "teardown" {
 						return false
 					}

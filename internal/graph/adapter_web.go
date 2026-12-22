@@ -47,7 +47,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if kind(target) == "call_expression" {
 					target = field(target, "function")
 				}
-				if target == nil || target.EndByte()-target.StartByte() > 128 {
+				if target == nil {
 					return "", nil, false
 				}
 				_, _, isBoundTest := (webBindingIndex{s}).callRoleAndMods(n, "test", "test_skip")
