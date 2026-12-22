@@ -240,3 +240,43 @@ func TestARecordIsOneRowValue(t *testing.T) {
 		}
 	}
 }
+
+const fuzzRows = `framework: one
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  fuzz: {registers: test, by: call, body: {argument: 0}, through: parameter, matched: position, provides: plugin.T, rows: {source: generated}}
+`
+
+func TestTheTypeSaysWhichParameterIsProvided(t *testing.T) {
+	t.Parallel()
+	typed := func(name string, typ *syntax.Draft) *syntax.Draft {
+		p := st.N(syntax.Parameter, st.P(syntax.PartTarget, st.Name(name)))
+		if typ != nil {
+			st.P(syntax.PartType, typ)(p)
+		}
+		return p
+	}
+	for name, c := range map[string]struct {
+		typ  *syntax.Draft
+		want string
+		gaps int
+	}{
+		"its type":     {dotted("plugin.T"), "t", 2},
+		"another type": {dotted("plugin.U"), "", 3},
+		"no type":      {nil, "", 3},
+	} {
+		body := with(arrow(nil), st.P(syntax.PartParameters, typed("t", c.typ), typed("value", nil)))
+		for _, surface := range []string{"js", "py"} {
+			tree := st.File(t, st.Surface(t, surface), "a", st.Call(dotted("plugin.fuzz"), body))
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, fuzzRows), tree)
+			got := ""
+			for _, in := range tests[0].Inputs {
+				got += in.Name
+			}
+			if got != c.want || len(tests[0].Gaps) != c.gaps {
+				t.Errorf("%s in %s: got input %q, gaps %q", name, surface, got, gaps(tests[0]))
+			}
+		}
+	}
+}

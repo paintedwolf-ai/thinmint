@@ -15,6 +15,7 @@ type inputs struct {
 	scopes []*scope // around the test, outermost first
 	active []syntax.Node
 	gaps   *[]Gap
+	noRows bool // rows that are not known may fill any of the parameters
 }
 
 // within looks from one of the scopes around the test instead of the innermost.
@@ -86,17 +87,22 @@ func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Nod
 	}
 	provided := false
 	for _, p := range c.parameters() {
+		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
+			provided = true // its type says which one it is
+			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
+			continue
+		}
 		if slices.Contains(supplied, p) {
 			continue
 		}
 		switch {
-		case matched == "position" && !provided:
+		case matched == "position" && !provided && !in.noRows:
 			provided = true
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 		case p.One(syntax.PartDefault).Valid():
-		case matched == "name":
+		case matched == "name" && !in.noRows:
 			out = append(out, in.named(p, r, decl))
-		case matched == "type":
+		case matched == "type" && !in.noRows:
 			out = append(out, in.typed(p))
 		default:
 			in.gap(p, unsupplied)
