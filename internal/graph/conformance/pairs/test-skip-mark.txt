@@ -1,0 +1,221 @@
+obligation: "A skip written on a test's declaration holds if its value says so."
+pairs:
+- surface: cs
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rs
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cpp
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- cs/positive/ATests.cs --
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact(Skip = "x")] public void A() {
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/positive/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact(DisplayName = "x")] public void A() {
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/control/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact(Skip = Vendorlib.Reasons.Slow)] public void A() {
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/unknown/OtherTests.cs --
+using Xunit;
+public class OtherTests {
+  [Fact] public void Other() {}
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- rs/positive/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+#[ignore]
+fn a() {
+    assert_eq!(compute(1), 2);
+}
+}
+-- rs/positive/src/other.rs --
+#[cfg(test)]
+mod tests {
+#[test]
+fn other() {}
+}
+-- rs/control/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+#[inline]
+fn a() {
+    assert_eq!(compute(1), 2);
+}
+}
+-- rs/control/src/other.rs --
+#[cfg(test)]
+mod tests {
+#[test]
+fn other() {}
+}
+-- rs/unknown/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+#[cfg_attr(feature = "fast", ignore)]
+fn a() {
+    assert_eq!(compute(1), 2);
+}
+}
+-- rs/unknown/src/other.rs --
+#[cfg(test)]
+mod tests {
+#[test]
+fn other() {}
+}
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use Shop\Prod;
+it('a', function () {
+    expect(Prod::compute(1))->toBe(2);
+})->skip(true);
+-- php/positive/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use Shop\Prod;
+it('a', function () {
+    expect(Prod::compute(1))->toBe(2);
+})->skip(false);
+-- php/control/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use Shop\Prod;
+it('a', function () {
+    expect(Prod::compute(1))->toBe(2);
+})->skip(getenv('SLOW') !== false);
+-- php/unknown/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- cpp/positive/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_CASE("a" * doctest::skip()) {
+  CHECK(compute(1) == 2);
+}
+-- cpp/positive/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_CASE("a" * doctest::skip(false)) {
+  CHECK(compute(1) == 2);
+}
+-- cpp/control/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+bool slow();
+TEST_CASE("a" * doctest::skip(slow())) {
+  CHECK(compute(1) == 2);
+}
+-- cpp/unknown/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }

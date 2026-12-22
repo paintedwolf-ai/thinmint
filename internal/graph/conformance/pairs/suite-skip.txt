@@ -1,0 +1,405 @@
+obligation: "A skip on a class, suite or group holds for every test in it."
+pairs:
+- surface: java
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: py
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rb
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: cpp
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: swift
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Disabled;
+@Disabled
+class ATest {
+  @Test void a() throws Exception {
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/positive/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.*;
+@Disabled abstract class Base {}
+class ATest extends Base {
+  @Test void a() {
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import vendorlib.SlowTest;
+@SlowTest
+class ATest {
+  @Test void a() throws Exception {
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import os
+import unittest
+@unittest.skipUnless(False, 'x')
+class TestA(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(compute(1), 2)
+-- py/positive/test_other.py --
+def test_other():
+    pass
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+import os
+import unittest
+@unittest.skipUnless(True, 'x')
+class TestA(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(compute(1), 2)
+-- py/control/test_other.py --
+def test_other():
+    pass
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import os
+import unittest
+@unittest.skipUnless(os.environ.get('SLOW'), 'x')
+class TestA(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(compute(1), 2)
+-- py/unknown/test_other.py --
+def test_other():
+    pass
+-- js/positive/a.test.js --
+import { describe, expect, it } from 'vitest';
+import { compute } from './prod';
+describe('compute', { skip: true }, () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/positive/other.test.js --
+test('other', () => {});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { describe, expect, it } from 'vitest';
+import { compute } from './prod';
+describe('compute', { skip: false }, () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/control/other.test.js --
+test('other', () => {});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { describe, expect, it } from 'vitest';
+import { compute } from './prod';
+describe('compute', { skip: !process.env.SLOW }, () => {
+  it('a', () => {
+    expect(compute(1)).toBe(2);
+  });
+});
+-- js/unknown/other.test.js --
+test('other', () => {});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute', skip: 'why' do
+  it 'a' do
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/positive/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute', skip: nil do
+  it 'a' do
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/control/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute', skip: ENV['SLOW'] do
+  it 'a' do
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/unknown/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use Shop\Prod;
+describe('compute', function () {
+    it('a', function () {
+        expect(Prod::compute(1))->toBe(2);
+    });
+})->skip();
+-- php/positive/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use Shop\Prod;
+describe('compute', function () {
+    it('a', function () {
+        expect(Prod::compute(1))->toBe(2);
+    });
+})->group('fast');
+-- php/control/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use Shop\Prod;
+describe('compute', function () {
+    it('a', function () {
+        expect(Prod::compute(1))->toBe(2);
+    });
+})->skip(getenv('SLOW') !== false);
+-- php/unknown/tests/OtherTest.php --
+<?php
+it('other', function () {
+    $x = 1;
+});
+-- cpp/positive/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_SUITE("s" * doctest::skip()) {
+  TEST_CASE("a") {
+    CHECK(compute(1) == 2);
+  }
+}
+-- cpp/positive/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_SUITE("s" * doctest::skip(false)) {
+  TEST_CASE("a") {
+    CHECK(compute(1) == 2);
+  }
+}
+-- cpp/control/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+bool slow();
+TEST_SUITE("s" * doctest::skip(slow())) {
+  TEST_CASE("a") {
+    CHECK(compute(1) == 2);
+  }
+}
+-- cpp/unknown/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- swift/positive/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/positive/Tests/ShopTests/ATests.swift --
+import Testing
+@testable import Shop
+@Suite(.enabled(if: false)) struct ATests {
+  @Test func a() {
+    #expect(Prod.compute(1) == 2)
+  }
+}
+-- swift/positive/Tests/ShopTests/OtherTests.swift --
+import XCTest
+final class OtherTests: XCTestCase {
+  func testOther() {}
+}
+-- swift/control/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/control/Tests/ShopTests/ATests.swift --
+import Testing
+@testable import Shop
+@Suite(.enabled(if: true)) struct ATests {
+  @Test func a() {
+    #expect(Prod.compute(1) == 2)
+  }
+}
+-- swift/control/Tests/ShopTests/OtherTests.swift --
+import XCTest
+final class OtherTests: XCTestCase {
+  func testOther() {}
+}
+-- swift/unknown/Sources/Shop/Prod.swift --
+public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
+-- swift/unknown/Tests/ShopTests/ATests.swift --
+import Testing
+@testable import Shop
+import VendorKit
+@Suite(.enabled(if: Slow.on)) struct ATests {
+  @Test func a() {
+    #expect(Prod.compute(1) == 2)
+  }
+}
+-- swift/unknown/Tests/ShopTests/OtherTests.swift --
+import XCTest
+final class OtherTests: XCTestCase {
+  func testOther() {}
+}
