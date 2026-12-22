@@ -87,6 +87,7 @@ const (
 	Lambda      Choice = "lambda"
 	Single      Choice = "single"
 	Body        Choice = "body"
+	Around      Choice = "around"
 	Throw       Choice = "throw"
 	Abort       Choice = "abort"
 )
@@ -111,6 +112,7 @@ type ScopeRules struct {
 	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package module loaded"`
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
+	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
 }
 
@@ -121,6 +123,7 @@ type Hoists struct {
 	Class    []Choice `doc:"class" oneof:"functions types bindings constants imports"`
 	Function []Choice `doc:"function" oneof:"functions types bindings constants imports"` // what a function owns apart from its blocks
 	Block    []Choice `doc:"block" oneof:"functions types bindings constants imports"`
+	Later    []Choice `doc:"later" oneof:"functions types bindings constants imports"` // visible only to a function inside, which runs later
 }
 
 // ImportRules say what an import finds and binds.
@@ -142,11 +145,14 @@ type NameRules struct {
 	MemberSelf     Self     `doc:"member.self,required"`
 	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic  []string `doc:"member.dynamic,required"`
+	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
+	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
 	NamePath       NamePath `doc:"name.path,required"`
 	NameCalls      Choice   `doc:"name.calls,required" oneof:"yes no"`
 	NameCase       []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
+	NameReplaces   Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
 	NameSuffix     string   `doc:"name.suffix,required"`                             // empty when annotations have none
 	ElementHost    Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
 	PatternName    Choice   `doc:"pattern.name,required" oneof:"binds constant"`
@@ -183,6 +189,15 @@ type ImportPath struct {
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
 	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
+	Tests      []string            `doc:"tests"`      // ends of the names of files that are only built with the tests beside them
+	Library    Library             `doc:"library"`
+}
+
+// Library lists the modules that come with the language, so that another file
+// with the name of one is not taken for it.
+type Library struct {
+	Version string   `doc:"version,required"` // of the language that the list is from
+	Modules []string `doc:"modules,required"`
 }
 
 // ImportConflict says what two wildcards that supply one name mean.
@@ -208,10 +223,11 @@ type Anchors struct {
 	Parent string `doc:"parent"` // the module around that one
 }
 
-// Exports says what a wildcard import supplies.
+// Exports says what a wildcard import supplies, and what others can name.
 type Exports struct {
-	List   string `doc:"list"`   // the variable that holds the names, such as __all__
-	Hidden string `doc:"hidden"` // without a list, names that start with this are left out
+	List    string `doc:"list"`    // the variable that holds the names, such as __all__
+	Hidden  string `doc:"hidden"`  // without a list, names that start with this are left out
+	Capital bool   `doc:"capital"` // only names that start with a capital letter are visible outside
 }
 
 // NamePath says how a full name is written.
@@ -234,6 +250,7 @@ type Construct struct {
 	By          []Choice `doc:"by,required" oneof:"keyword call member literal declaration"`
 	Member      string   `doc:"member"`      // the member that makes one, such as new
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
+	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__
 }
 
 // FailureTypes is the tree of failure types a handler can name.
