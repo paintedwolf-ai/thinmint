@@ -20,8 +20,9 @@ rules:
       - name: py_match
         surface: py
         expect: match
-        span: test_items.py:4
+        span: test_items.py:3
         witness_type: "feasible_path"
+        witness_value: "branch len(rows) == 0 = true, early return, 0 checks executed"
         files:
           test_items.py: |
             def test_items():
