@@ -141,26 +141,21 @@ var Family = invariants.Family{
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
-				enginePkg := r.Go().Pkg("internal/engine")
-				queryPkg := r.Go().Pkg("internal/query")
-				graphPkg := r.Go().Pkg("internal/graph")
-
-				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
-					if f.Imports(enginePkg) && !r.Exempt(f.Rel+":internal/engine") {
-						r.Report("%s: internal/graph must not import internal/engine", f.Rel)
-					}
-					if f.Imports(queryPkg) && !r.Exempt(f.Rel+":internal/query") {
-						r.Report("%s: internal/graph must not import internal/query", f.Rel)
-					}
-				}
-				for _, f := range r.GoFiles(invariants.Production, "internal/query") {
-					if f.Imports(enginePkg) && !r.Exempt(f.Rel+":internal/engine") {
-						r.Report("%s: internal/query must not import internal/engine", f.Rel)
-					}
-					if f.Imports(graphPkg) && !r.Exempt(f.Rel+":internal/graph") {
-						r.Report("%s: internal/query must not import internal/graph", f.Rel)
+				check := func(dir, other string) {
+					for _, f := range r.GoFiles(invariants.Production, dir) {
+						for _, imp := range f.Syntax().Imports {
+							path, err := strconv.Unquote(imp.Path.Value)
+							r.Must(err)
+							for _, forbidden := range []string{"internal/engine", other} {
+								if path == r.Go().Pkg(forbidden) {
+									r.ReportAt(imp.Pos(), f.Rel+":"+forbidden, "%s must not import %s", dir, forbidden)
+								}
+							}
+						}
 					}
 				}
+				check("internal/graph", "internal/query")
+				check("internal/query", "internal/graph")
 			},
 		},
 		{
@@ -187,18 +182,14 @@ var Family = invariants.Family{
 							if node.Op == token.ADD {
 								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 									key := f.Site(node.Pos()) + ":" + value
-									if !r.Exempt(key) {
-										r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q via constant expression", value)
-									}
+									r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q via constant expression", value)
 									return false
 								}
 							}
 						case *ast.BasicLit:
 							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 								key := f.Site(node.Pos()) + ":" + value
-								if !r.Exempt(key) {
-									r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q", value)
-								}
+								r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q", value)
 							}
 						case *ast.CallExpr:
 							sel, ok := node.Fun.(*ast.SelectorExpr)
@@ -207,9 +198,7 @@ var Family = invariants.Family{
 							}
 							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
 								key := f.Site(node.Pos()) + ":" + prefix
-								if !r.Exempt(key) {
-									r.ReportAt(node.Pos(), key, "production Go dispatches on bundled rule ID prefix %q", prefix)
-								}
+								r.ReportAt(node.Pos(), key, "production Go dispatches on bundled rule ID prefix %q", prefix)
 							}
 						}
 						return true
@@ -228,12 +217,12 @@ var Family = invariants.Family{
 					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
 						switch node := n.(type) {
 						case *ast.TypeSpec:
-							if forbiddenAdapterIdentNames[node.Name.Name] && !r.Exempt(f.Rel+":type:"+node.Name.Name) {
+							if forbiddenAdapterIdentNames[node.Name.Name] {
 								r.ReportAt(node.Name.Pos(), f.Rel+":type:"+node.Name.Name, "adapter declares forbidden finding/severity type %s", node.Name.Name)
 							}
 						case *ast.Field:
 							for _, name := range node.Names {
-								if forbiddenAdapterIdentNames[name.Name] && !r.Exempt(f.Rel+":field:"+name.Name) {
+								if forbiddenAdapterIdentNames[name.Name] {
 									r.ReportAt(name.Pos(), f.Rel+":field:"+name.Name, "adapter declares forbidden finding/severity field %s", name.Name)
 								}
 							}
@@ -266,7 +255,7 @@ var Family = invariants.Family{
 							name := invariants.TypeName(field.Type)
 							if name != "" {
 								checked++
-								if !allowed[name] && !r.Exempt(structName+"."+name) {
+								if !allowed[name] {
 									r.ReportAt(field.Pos(), structName+"."+name, "%s embeds non-model field %s", structName, name)
 								}
 							}
@@ -277,7 +266,7 @@ var Family = invariants.Family{
 								continue
 							}
 							checked++
-							if !allowed[name.Name] && !r.Exempt(structName+"."+name.Name) {
+							if !allowed[name.Name] {
 								r.ReportAt(name.Pos(), structName+"."+name.Name, "%s declares non-model field %s", structName, name.Name)
 							}
 						}
@@ -306,13 +295,13 @@ var Family = invariants.Family{
 							for _, field := range st.Fields.List {
 								if len(field.Names) == 0 {
 									name := invariants.TypeName(field.Type)
-									if name != "" && !allowedTestFields[name] && !r.Exempt("Test."+name) {
+									if name != "" && !allowedTestFields[name] {
 										r.ReportAt(field.Pos(), "Test."+name, "Test embeds non-model field %s", name)
 									}
 									continue
 								}
 								for _, name := range field.Names {
-									if !allowedTestFields[name.Name] && !r.Exempt("Test."+name.Name) {
+									if !allowedTestFields[name.Name] {
 										r.ReportAt(name.Pos(), "Test."+name.Name, "Test declares non-model or indirect detector field %s", name.Name)
 									}
 								}
@@ -321,13 +310,13 @@ var Family = invariants.Family{
 							for _, field := range st.Fields.List {
 								if len(field.Names) == 0 {
 									name := invariants.TypeName(field.Type)
-									if name != "" && !allowedPathFields[name] && !r.Exempt("Path."+name) {
+									if name != "" && !allowedPathFields[name] {
 										r.ReportAt(field.Pos(), "Path."+name, "Path embeds non-model field %s", name)
 									}
 									continue
 								}
 								for _, name := range field.Names {
-									if !allowedPathFields[name.Name] && !r.Exempt("Path."+name.Name) {
+									if !allowedPathFields[name.Name] {
 										r.ReportAt(name.Pos(), "Path."+name.Name, "Path declares non-model or superseded detector field %s", name.Name)
 									}
 								}
@@ -335,7 +324,7 @@ var Family = invariants.Family{
 						case "event":
 							for _, field := range st.Fields.List {
 								for _, name := range field.Names {
-									if forbiddenEventFields[name.Name] && !r.Exempt("event."+name.Name) {
+									if forbiddenEventFields[name.Name] {
 										r.ReportAt(name.Pos(), "event."+name.Name, "event declares superseded detector flag %s", name.Name)
 									}
 								}
@@ -381,6 +370,26 @@ var Family = invariants.Family{
 		{
 			Name:  "single-owner-parser-and-yaml-imports",
 			Claim: "Only the shared document loader decodes YAML and the graph adapters and parser helpers import Tree-sitter, so decoding stays with its owner.",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
+				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
+				{Key: "internal/graph/adapter_cpp.go:treesitter:github.com/tree-sitter/tree-sitter-cpp/bindings/go", Reason: "permanent: The C++ adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_csharp.go:treesitter:github.com/tree-sitter/tree-sitter-c-sharp/bindings/go", Reason: "permanent: The C# adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_go.go:treesitter:github.com/tree-sitter/tree-sitter-go/bindings/go", Reason: "permanent: The Go adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_java.go:treesitter:github.com/tree-sitter/tree-sitter-java/bindings/go", Reason: "permanent: The Java adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_kotlin.go:treesitter:github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go", Reason: "permanent: The Kotlin adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_php.go:treesitter:github.com/tree-sitter/tree-sitter-php/bindings/go", Reason: "permanent: The PHP adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_python.go:treesitter:github.com/tree-sitter/tree-sitter-python/bindings/go", Reason: "permanent: The Python adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_ruby.go:treesitter:github.com/tree-sitter/tree-sitter-ruby/bindings/go", Reason: "permanent: The Ruby adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_rust.go:treesitter:github.com/tree-sitter/tree-sitter-rust/bindings/go", Reason: "permanent: The Rust adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_swift.go:treesitter:github.com/alex-pinkus/tree-sitter-swift/bindings/go", Reason: "permanent: The Swift adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-javascript/bindings/go", Reason: "permanent: The JavaScript adapter registers its language grammar."},
+				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-typescript/bindings/go", Reason: "permanent: The TypeScript adapter registers its language grammar."},
+				{Key: "internal/graph/parser.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: The shared parser wraps Tree-sitter nodes and trees."},
+				{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Go settlement resolves syntax nodes for goroutines and channels."},
+				{Key: "internal/graph/settlement/go_sync_audit.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: The Go synchronization check inspects node boundaries."},
+				{Key: "internal/graph/settlement/web_promises.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Promise settlement follows syntax nodes across web callbacks."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -393,15 +402,13 @@ var Family = invariants.Family{
 						continue
 					}
 					checkedFiles++
-					inQueryOrDocload := strings.HasPrefix(f.Rel, "internal/query/") || strings.HasPrefix(f.Rel, "internal/docload/")
-					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
 					for _, imp := range f.Syntax().Imports {
 						path := strings.Trim(imp.Path.Value, `"`)
-						if isYAMLModule(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
-							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+path, "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+						if isYAMLModule(path) {
+							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+path, "%s: competing YAML decoder import %q", f.Rel, path)
 						}
-						if isTreeSitterModule(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
-							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+path, "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+						if isTreeSitterModule(path) {
+							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+path, "%s: competing tree-sitter parser import %q", f.Rel, path)
 						}
 					}
 				}
@@ -411,19 +418,18 @@ var Family = invariants.Family{
 		{
 			Name:  "single-owner-registry-construction",
 			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
 				queryPkg := r.Go().Pkg("internal/query")
-				enginePkg := r.Go().Pkg("internal/engine")
 				pkgs := r.TypedPackages(".")
 				examinedConsumers := 0
 				for _, pkg := range pkgs {
-					if pkg.Path == enginePkg {
-						continue
-					}
 					for i, f := range pkg.Files {
 						if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
 							continue
@@ -435,20 +441,18 @@ var Family = invariants.Family{
 							}
 							switch node := n.(type) {
 							case *ast.CompositeLit:
-								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) {
+									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
-									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" {
-										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-											r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
-										}
+									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" && isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
+										r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
 									}
 								}
 							case *ast.ValueSpec:
-								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) {
+									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized zero-value query.Registry declaration outside Registry", f.Rel)
 								}
 							}
 							return true
