@@ -1,0 +1,6 @@
+# Hamcrest's MatcherAssert, called from Kotlin.
+framework: hamcrest
+surfaces: [kt]
+bind: [{import: org.hamcrest.MatcherAssert}]
+like: hamcrest-assert
+throws: kotlin.AssertionError

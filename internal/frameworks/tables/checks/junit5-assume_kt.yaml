@@ -1,0 +1,9 @@
+# JUnit 5's Assumptions, called from Kotlin.
+framework: junit5
+surfaces: [kt]
+bind: [{import: org.junit.jupiter.api.Assumptions}]
+like: junit5-assume
+names:
+  assumeTrue: {operands: [{condition: 0}, {message: [1, block]}]}
+  assumeFalse: {operands: [{condition: 0}, {message: [1, block]}]}
+  assumingThat: {subject: [block, {argument: 1}]}

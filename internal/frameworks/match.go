@@ -30,7 +30,9 @@ type Origin struct {
 func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
 
 // Assigned reports whether the check rows are about an assignment to the name.
-func (m Match) Assigned() bool { return slices.ContainsFunc(m.checks, (*CheckRow).Assigned) }
+func (m Match) Assigned() bool {
+	return slices.ContainsFunc(m.checks, func(rows []*CheckRow) bool { return slices.ContainsFunc(rows, (*CheckRow).Assigned) })
+}
 
 // Lifecycle returns the lifecycle row for a call, and the fields that are not
 // known. It is nil if there is none.
