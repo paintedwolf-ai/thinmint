@@ -66,6 +66,8 @@ names:
   given: {effect: step, operands: [{arguments: {rest: 0}}]}
   times: {effect: step, operands: [{count: 0}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
+  answers: {effect: step, sets: once, operands: [{result: 0}, {count: none, counts: once}]}
+  repeats: {effect: step, sets: value, operands: [{result: 0}, {count: none, counts: unknown}]}
 `,
 	"double": `
 framework: double
@@ -190,6 +192,35 @@ func (fake) Functions(syntax.Node) ([]syntax.Node, bool) { return nil, false }
 
 func (fake) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
+}
+
+// Spelling follows the macros of the file, as the resolver is to do.
+func (w fake) Spelling(n syntax.Node) (string, bool) {
+	if !n.Valid() || n.Kind() != syntax.Name {
+		return "", false
+	}
+	root := n
+	for root.Parent().Valid() {
+		root = root.Parent()
+	}
+	var is []syntax.Node
+	var find func(syntax.Node)
+	find = func(at syntax.Node) {
+		if at.Kind() == syntax.Name && at.Name() == n.Name() && at.Attr(syntax.AttrSpace) == "macro" && at.Parent().Kind() == syntax.Binding {
+			is = append(is, at.Parent())
+		}
+		for _, c := range at.Children() {
+			find(c)
+		}
+	}
+	find(root)
+	if len(is) == 0 {
+		return n.Name(), true
+	}
+	if len(is) > 1 || is[0].Parent() != root {
+		return "", false
+	}
+	return w.Spelling(is[0].One(syntax.PartValues))
 }
 
 type draft = *syntax.Draft
@@ -531,6 +562,15 @@ func TestExpectedCall(t *testing.T) {
 		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"one result":                {then(verify(), "answers", num("7")), "call:call count:1", 1, false},
+		"results of two calls":      {then(then(verify(), "answers", num("7")), "answers", num("8")), "call:call count:", 2, false},
+		"results of three calls":    {then(then(then(verify(), "answers", num("7")), "answers", num("8")), "answers", num("9")), "call:call count:", 3, false},
+		"a result for all calls":    {then(verify(), "repeats", num("7")), "call:call count:", 1, false},
+		"one, then all":             {then(then(verify(), "answers", num("7")), "repeats", num("8")), "call:call count:", 2, false},
+		"a number and all":          {then(then(verify(), "times", num("3")), "repeats", num("7")), "call:call count:3", 1, false},
+		"a number and two results":  {then(then(then(verify(), "times", num("2")), "answers", num("7")), "answers", num("8")), "call:call count:2", 2, false},
+		"a number before a result":  {then(then(verify(), "times", num("3")), "answers", num("7")), "call:call count:3", 1, false},
+		"a number after a result":   {then(then(verify(), "answers", num("7")), "times", num("3")), "call:call count:3", 1, false},
 		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
 	} {
 		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)

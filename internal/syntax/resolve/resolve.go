@@ -44,5 +44,12 @@ func (p *Program) Kinds(syntax.Node) []string { return nil }
 // Constant evaluates an expression that is fixed in the source.
 func (p *Program) Constant(syntax.Node) (Constant, bool) { return Constant{}, false }
 
+// Spelling gives the text that a macro makes of a name, after the macros of the
+// tree have replaced it. In TEST(Shop, MAYBE_Sells), with one plain
+// #define MAYBE_Sells DISABLED_Sells before it, that is DISABLED_Sells. It is false
+// if the name has several definitions, one that is only made in an arm of an #if,
+// or one that is not a single name.
+func (p *Program) Spelling(name syntax.Node) (string, bool) { return "", false }
+
 // Touches lists the bindings read, written and captured inside a node.
 func (p *Program) Touches(syntax.Node) Touch { return Touch{} }

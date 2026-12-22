@@ -19,6 +19,8 @@ type Source struct {
 	Applied  bool     // the arguments after this one are passed to it
 	Several  bool     // for rest, every argument from the position on, and not the statements that follow
 	Called   bool     // it is called if it is a function, and is a value if not
+	Written  bool     // the expression itself is the code that runs
+	Spelled  bool     // a macro makes a text of the code that stands there, as in TEST(Suite, Name)
 }
 
 var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled"}
@@ -40,7 +42,15 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 		if key == "applied" {
 			if word, ok := v.Text(); ok && word == "known" {
 				s.Called = true
+			} else if ok && word == "written" {
+				s.Written = true
 			} else if err := docload.Into(v, &s.Applied); err != nil {
+				return err
+			}
+			continue
+		}
+		if key == "spelled" {
+			if err := docload.Into(v, &s.Spelled); err != nil {
 				return err
 			}
 			continue
@@ -58,10 +68,11 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	if s.From == "" || (s.Applied || s.Called || s.Member != "") && s.From != "argument" {
-		return n.Errorf("only an argument can be applied or have a member")
+	run := s.Applied || s.Called || s.Written
+	if s.From == "" || (run || s.Spelled || s.Member != "") && s.From != "argument" {
+		return n.Errorf("only an argument can be applied, spelled or have a member")
 	}
-	if (s.Applied || s.Called) && s.Member != "" {
+	if run && s.Member != "" {
 		return n.Errorf("a member is not applied to the arguments after it")
 	}
 	return nil
@@ -97,7 +108,7 @@ type Operand struct {
 	Unit     string   // of a tolerance: absolute, relative, places or ulps
 	Default  Constant // the documented value when the argument is left out
 	Format   string   // the codec that reads the names inside a format text
-	Counts   string   // of a count: least or most, or exactly if empty
+	Counts   string   // of a count: least, most, once or unknown, or exactly if empty
 	Path     bool     // of a key: a text that names a key inside a key, with dots
 }
 
@@ -144,8 +155,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
 		case key == "counts":
-			if o.Counts, _ = v.Text(); !slices.Contains([]string{"exactly", "least", "most"}, o.Counts) {
-				err = v.Errorf("a count is exactly, least or most")
+			if o.Counts, _ = v.Text(); !slices.Contains([]string{"exactly", "least", "most", "once", "unknown"}, o.Counts) {
+				err = v.Errorf("a count is exactly, least, most, once or unknown")
 			}
 		case key == "path":
 			err = docload.Into(v, &o.Path)
@@ -190,6 +201,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("the default of a tolerance is a number")
 	case o.Role != AsCount && o.Counts != "":
 		return n.Errorf("counts belongs to a count")
+	case (o.Counts == "unknown" || o.Counts == "once") != (o.Role == AsCount && slices.Equal(o.At, []Source{{From: "none"}})):
+		return n.Errorf("a count that is once or unknown is in no place, and no other count is")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case o.Role != AsMatcher && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":

@@ -24,7 +24,7 @@ func external(module string, members ...string) resolve.Identity {
 func TestRowFollowsTheBinding(t *testing.T) {
 	t.Parallel()
 	s := set(t,
-		"framework: a\nsurfaces: [py, rs]\nbind: [{import: pytest}, {provided: a.T}]\nnames:\n  mark.skip: {effect: skip}\n",
+		"framework: a\nsurfaces: [py, rs]\nbind: [{import: pytest}, {provided: a.T}]\nnames:\n  mark.skip: {effect: skip, failure: end_test}\n",
 		"framework: a\nsurfaces: [py]\nbind: [{ambient: true}]\nnames:\n  setUp: {registers: hook, by: convention, when: before, convention: {kind: function}}\n  it: {registers: test, by: call}\n")
 	for name, c := range map[string]struct {
 		surface string
@@ -160,6 +160,36 @@ names:
 	}
 	if r, unknown := m.Lifecycle(Call{}); r.When != "before" || unknown != nil {
 		t.Errorf("without a call: got %+v, unknown %v", r, unknown)
+	}
+}
+
+// A pattern asks for a text that is known.
+func TestOptionByAPartOfAText(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [cpp]
+bind: [{import: m}]
+names:
+  CASE: {registers: test, by: call, options: [{at: {argument: 1}, matches: ^OFF_, then: {modifies: [skip]}}]}
+`)
+	text := func(s string) Value { return Value{Present: true, Known: true, Constant: Constant{"text", s}} }
+	for _, c := range []struct {
+		value   Value
+		skips   bool
+		unknown int
+	}{
+		{text("OFF_a"), true, 0},
+		{text("a"), false, 0},
+		{Value{Present: true}, false, 1},
+		{text("a_OFF_"), false, 0},
+		{Value{Known: true}, false, 0},
+		{Value{Present: true, Known: true, Constant: Constant{"number", "1"}}, false, 0},
+	} {
+		m, _ := s.Row("cpp", external("m", "CASE"))
+		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
+		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
+			t.Errorf("%+v: got %v, unknown %v", c.value, r.Modifies, unknown)
+		}
 	}
 }
 
@@ -308,7 +338,7 @@ func TestHandle(t *testing.T) {
 	t.Parallel()
 	s, err := load(tables(map[string]string{
 		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.T}]\nnames:\n  Fail: {effect: failure}\n",
-		"checks/b.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.Out}]\nnames:\n  Text: {effect: output}\n  Skip: {effect: skip}\n",
+		"checks/b.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.Out}]\nnames:\n  Text: {effect: output}\n  Skip: {effect: skip, failure: end_test}\n",
 	}), ".")
 	if err != nil {
 		t.Fatal(err)

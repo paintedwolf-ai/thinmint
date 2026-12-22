@@ -9,6 +9,6 @@ names:
   FailNow: {effect: failure, failure: end_test}
   Fatal: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
   Fatalf: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
-  Skip: {effect: skip, operands: [{message: {rest: 0}}]}
-  SkipNow: {effect: skip}
-  Skipf: {effect: skip, operands: [{message: {rest: 0}}]}
+  Skip: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}
+  SkipNow: {effect: skip, failure: end_test}
+  Skipf: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}

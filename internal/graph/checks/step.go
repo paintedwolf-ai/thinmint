@@ -160,6 +160,10 @@ var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, framew
 
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
+	if number := (Operand{Role: o.Role, Row: o}); number.open() {
+		s.Operands = append(s.Operands, number)
+		return
+	}
 	for _, at := range o.At {
 		f := c.at(at)
 		if !f.present {

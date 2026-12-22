@@ -3,6 +3,7 @@ package frameworks
 import (
 	"iter"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -26,12 +27,16 @@ type Value struct {
 
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
-	At   []Source      `doc:"at,required"`
-	Is   []Constant    `doc:"is"` // the values that select it. Without them, being present does.
-	Then *docload.Node `doc:"then,required"`
+	At []Source   `doc:"at,required"`
+	Is []Constant `doc:"is"` // the values that select it. Without them, being present does.
+	// Matches selects by a part of a text. It is only for a rule that a runner
+	// documents, such as DISABLED_ before the name of a test.
+	Matches string        `doc:"matches"`
+	Then    *docload.Node `doc:"then,required"`
 
-	row  *R       // the row with Then applied
-	sets []string // the keys in Then
+	row     *R       // the row with Then applied
+	sets    []string // the keys in Then
+	pattern *regexp.Regexp
 }
 
 // Takes is what an alternative needs of the arguments.
@@ -91,11 +96,13 @@ func (o Option[R]) holds(c Call) answer {
 	switch {
 	case !v.Present && v.Known:
 		return no
-	case v.Present && o.Is == nil:
+	case v.Present && o.Is == nil && o.pattern == nil:
 		return yes
 	case !v.Known:
 		return maybe
 	case slices.ContainsFunc(o.Is, func(c Constant) bool { return c.is(v.Constant) }):
+		return yes
+	case o.pattern != nil && v.Constant.Form == "text" && o.pattern.MatchString(v.Constant.Text):
 		return yes
 	}
 	return no
@@ -219,6 +226,16 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
+		if o.Matches != "" {
+			pattern, err := regexp.Compile(o.Matches)
+			if err != nil {
+				return nil, n.Errorf("matches: %v", err)
+			}
+			if o.Is != nil {
+				return nil, n.Errorf("an option selects by is or by matches")
+			}
+			options[i].pattern = pattern
+		}
 		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}
