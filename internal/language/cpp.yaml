@@ -12,6 +12,7 @@ rules:
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
+  scope.defaults: inside
   import.path: {by: include, suffixes: [""]}
   import.binds: members
   import.conflict: {value: error, function: overloads, type: error, macro: error}
@@ -25,10 +26,13 @@ rules:
   member.dynamic: []
   member.accessor: none
   member.promotes: none
+  member.enter: ""
+  member.private: ""
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.case: []
   name.suffix: ""
+  name.replaces: "no"
   element.host: none
   pattern.name: constant
   construct.by: {by: [keyword, call, literal, declaration], constructor: <init>}
