@@ -16,8 +16,8 @@ func TestCompare(t *testing.T){
  }
 }
 func TestOptional(t *testing.T){
- if enabled(3) {
-  if render()!="ready" {t.Error()}
+ if enabled {
+  if !matches(render(),want){t.Error()}
  }
 }
 func TestGuard(t *testing.T){
@@ -29,20 +29,17 @@ func TestOptionalMessage(t *testing.T){
  }
 }
 `,
-		"render.go": "package p\nfunc render() string {return \"ready\"}\nfunc enabled(n int) bool {return n > 2}\n",
-		"view.py":   "def render():\n    return 'ready'\n\ndef active(n):\n    return n > 2\n",
-		"test_rows.py": `from view import active, render
-def test_rows():
+		"test_rows.py": `def test_rows():
     for row in rows():
         if row.present:
             assert row.valid
 def test_optional():
-    if active(3):
-        assert render() == "ready"
+    if active:
+        assert actual == expected
 `,
 	}
 	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T621", "T622")
-	want := map[string][]string{"TestOptional": {"T622"}, "test_rows": {"T621"}, "test_optional": {"T622"}}
+	want := map[string][]string{"TestOptional": {"T622"}, "TestOptionalMessage": {"T622"}, "test_rows": {"T621"}, "test_optional": {"T622"}}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			ids := want[g.Test]

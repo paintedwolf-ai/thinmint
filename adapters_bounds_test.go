@@ -1173,10 +1173,7 @@ def test_shadowed_len_not_proven_nonempty():
 	})
 
 	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
-		src := `from shop import pick, work
-
-def test_one_elif_exhaustive():
-    x = pick()
+		src := `def test_one_elif_exhaustive(x):
     y = work(x)
     if x == 0:
         assert y == 0
@@ -1185,8 +1182,7 @@ def test_one_elif_exhaustive():
     else:
         assert y >= 0
 
-def test_multi_elif_exhaustive():
-    x = pick()
+def test_multi_elif_exhaustive(x):
     y = work(x)
     if x == 0:
         assert y == 0
@@ -1197,16 +1193,14 @@ def test_multi_elif_exhaustive():
     else:
         assert y > 2
 
-def test_missing_final_else_fires():
-    x = pick()
+def test_missing_final_else_fires(x):
     y = work(x)
     if x == 0:
         assert y == 0
     elif x == 1:
         assert y == 1
 
-def test_unchecked_middle_elif_with_else_fires():
-    x = pick()
+def test_unchecked_middle_elif_with_else_fires(x):
     y = work(x)
     if x == 0:
         assert y == 0
@@ -1215,10 +1209,7 @@ def test_unchecked_middle_elif_with_else_fires():
     else:
         assert y > 1
 `
-		findings := scanBundledAdapters(t, map[string]string{
-			"shop.py":               "def work(x):\n    return abs(x)\n\ndef pick():\n    return 3\n",
-			"test_elif_branches.py": src,
-		})
+		findings := scanSnippet(t, "test_elif_branches.py", src)
 		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
 			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
 		}

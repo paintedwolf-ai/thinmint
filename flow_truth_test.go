@@ -64,68 +64,6 @@ func truthOf(ids []string) string {
 	return "unknown"
 }
 
-func TestComplementaryGuardTruth(t *testing.T) {
-	guards := func(where string) string { return "{exists: {from: x.controls, as: g, where: " + where + "}}" }
-	probes := []string{
-		probeRule("PRESENT", "test.checks", guards("{any: [{fact: [literal, g]}, {not: {fact: [literal, g]}}]}")),
-		probeRule("HOLDS", "test.checks", guards("{fact: [complementary, x, g]}")),
-		probeRule("DENIED", "test.checks", guards("{not: {fact: [complementary, x, g]}}")),
-	}
-	cases := []struct{ name, want, setup, guard, check string }{
-		{"test_same_order", "true", "", "r != 2", "r == 2"},
-		{"test_swapped", "true", "", "2 != r", "r == 2"},
-		{"test_disjunction", "true", "", "r != 2 or ready", "r == 2"},
-		{"test_conjunction", "unknown", "", "r != 2 and ghost()", "r == 2"},
-		{"test_truthiness", "true", "", "r", "not r"},
-		{"test_entailed", "true", "", "r != 3", "r != 2"},
-		{"test_same_relation", "false", "", "r == 2", "r == 2"},
-		{"test_other_literal", "false", "", "r != 3", "r == 2"},
-		{"test_same_truthiness", "false", "", "r", "r"},
-		{"test_part_of_missing", "false", "", "r is not None", "r.size == 2"},
-
-		// A name settles nothing until its value resolves, and then only when
-		// that value does not derive from the checked result.
-		{"test_resolved_name", "false", "flag = tax(1) > 2", "flag", "r == 2"},
-		{"test_name_of_complement", "true", "flag = r != 2", "flag", "r == 2"},
-		{"test_name_reads_result", "unknown", "flag = r > 2", "flag", "r == 2"},
-		{"test_name_of_unresolved_call", "unknown", "flag = ghost(1)", "flag", "r == 2"},
-		{"test_name_from_parameter", "unknown", "flag = tax(n)", "flag", "r == 2"},
-		{"test_parameter", "unknown", "", "n", "r == 2"},
-		{"test_unresolved_name", "unknown", "", "ready", "r == 2"},
-		{"test_names", "unknown", "", "ready", "status == 2"},
-		{"test_named_equality", "unknown", "", "ready == 3", "status == 2"},
-		{"test_unresolved_result", "unknown", "g = ghost(n)", "ready", "g == 2"},
-
-		// Two parts of one result vary separately. A part and its whole do not.
-		{"test_other_part", "false", "g = ghost(n)", "g.kind == 'a'", "g.total == 2"},
-		{"test_other_index", "false", "g = ghost(n)", "g[0] == 'a'", "g[1] == 2"},
-		{"test_dynamic_index", "unknown", "g = ghost(n)", "g[ready] == 'a'", "g[1] == 2"},
-		{"test_whole", "unknown", "g = ghost(n)", "g.kind == 'a'", "g != 2"},
-		{"test_derived", "unknown", "g = ghost(n)", "ghost(g) != 0", "g == 2"},
-		{"test_reread", "unknown", "g = ghost(n)", "g.kind != 'a'", "g.kind == 'a'"},
-		{"test_repeated_call", "unknown", "", "price(1) != 2", "price(1) == 2"},
-		{"test_other_production", "false", "", "tax(1) != 2", "price(1) == 2"},
-
-		{"test_unresolved", "unknown", "", "ghost()", "r == 2"},
-		{"test_type_test", "unknown", "", "isinstance(r, int)", "r == 2"},
-		{"test_ordering", "unknown", "", "r > 2", "r == 2"},
-	}
-	src := "from shop import price, tax\n"
-	for _, c := range cases {
-		src += "\ndef " + c.name + "(n):\n    r = price(1)\n"
-		if c.setup != "" {
-			src += "    " + c.setup + "\n"
-		}
-		src += "    if " + c.guard + ":\n        assert " + c.check + "\n"
-	}
-	got := scanProbes(t, map[string]string{"shop.py": "def price(x):\n    return x * 2\n\ndef tax(x):\n    return x * 3\n", "test_guard.py": src}, probes...)
-	for _, c := range cases {
-		if truth := truthOf(got[c.name]); truth != c.want {
-			t.Errorf("if %s: assert %s: complementary = %s, want %s", c.guard, c.check, truth, c.want)
-		}
-	}
-}
-
 func TestFlowThroughUnresolvedCallIsUnknown(t *testing.T) {
 	const subject = "{fact: [production, x]}, "
 	flow := func(where string) string {

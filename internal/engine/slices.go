@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Each projection retains the graph's original object identities. A known
@@ -68,4 +69,34 @@ func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
 		incomplete(n, "values", "leaves", "operations")
 	}
 	return n
+}
+
+// complementary reports a guard written as the negation of the assertion.
+// The other branch then establishes the checked relation (for example,
+// err == nil). False says nothing about what the other branch establishes.
+func complementary(c *graph.Check, guard *graph.Value) query.Truth {
+	if c == nil || guard == nil || c.Kind == "condition" || guard.Unknown {
+		return query.Unknown
+	}
+	if guard.Kind != "expression" || len(guard.Args) != 2 || len(c.Operands) != 2 {
+		return query.False
+	}
+	if !(c.Kind == "equal" && (guard.Name == "!=" || guard.Name == "!==") || c.Kind == "not_equal" && (guard.Name == "==" || guard.Name == "===")) {
+		return query.False
+	}
+	for i, arg := range guard.Args {
+		other := c.Operands[i]
+		if arg == nil || other == nil || arg.Unknown || other.Unknown {
+			return query.Unknown
+		}
+		if arg == other || arg.Kind == "null" && other.Kind == "null" {
+			continue
+		}
+		left, ok := literal(arg)
+		right, valid := literal(other)
+		if !ok || !valid || left != right {
+			return query.False
+		}
+	}
+	return query.True
 }

@@ -35,14 +35,13 @@ func TestComplement(t *testing.T){
  if err:=validate(); err!=nil {guard.OK(t,err)}
 }
 func TestUnrelated(t *testing.T){
- if active() {guard.OK(t,validate())}
+ if active {guard.OK(t,validate())}
 }
 func TestAppend(t *testing.T){
  for _,x:=range append(items(),5,6){if x<0 {t.Fatal()}}
 }
 `,
-		"validate.go": "package demo\nfunc validate() error {return nil}\nfunc active() bool {return true}\n",
-		"lib.py":      "def twice(x):\n    return x*2\n",
+		"lib.py": "def twice(x):\n    return x*2\n",
 		"test_trace.py": `from lib import twice
 def test_guard():
     result=twice(1)

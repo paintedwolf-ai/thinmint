@@ -314,7 +314,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return predicate.eval(candidate)
 		case "complementary":
-			return a.complementary(v, other.(*graph.Value))
+			return complementary(v, other.(*graph.Value))
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
