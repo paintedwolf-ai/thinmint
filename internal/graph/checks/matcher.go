@@ -26,9 +26,10 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Matcher: &m, Item: item})
 			continue
 		}
+		inside := c.mentions(n, start, map[syntax.Node]bool{})
 		switch {
-		case c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0: // a value
-		case !s.takesValue(o) || c.set.Near(c.surface, o.Group, c.names.Identity(from)):
+		case !inside && (c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0): // a value
+		case inside || !s.takesValue(o) || c.set.Near(c.surface, o.Group, c.names.Identity(from)):
 			c.claim(own)
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
@@ -40,6 +41,26 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoMatcher, Name: name, At: n})
 		}
 	}
+}
+
+// mentions reports whether a part of a value is a matcher: an entry of a
+// collection, an argument, or what a link without a row follows.
+func (r *reader) mentions(n syntax.Node, start find, seen map[syntax.Node]bool) bool {
+	n = r.origin(n)
+	if !n.Valid() || seen[n] || n.Kind() == syntax.Lambda {
+		return false
+	}
+	seen[n] = true
+	if l, ok := linkOf(n); ok {
+		if _, ok := start(r.surface, r.identity(l), r.runners...); ok {
+			return true
+		}
+	}
+	parts := n.Children()
+	if n.Kind() == syntax.Member { // its name is no value
+		parts = []syntax.Node{n.One(syntax.PartObject)}
+	}
+	return slices.ContainsFunc(parts, func(p syntax.Node) bool { return r.mentions(p, start, seen) })
 }
 
 // NoMatcher is the reason of the assumption that a value of no known type is

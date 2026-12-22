@@ -190,6 +190,7 @@ names:
 	}{
 		"by count":             {Call{Count: 2}, Equal, nil},
 		"by type":              {Call{Count: 3, Type: types("text")}, Equal, nil},
+		"whole number":         {Call{Count: 3, Type: types("integer", "real", "real")}, Identity, nil},
 		"by other types":       {Call{Count: 3, Type: types("real", "real", "real")}, Identity, nil},
 		"types not known":      {Call{Count: 3}, "", []string{"kind", "operands"}},
 		"count not known":      {Call{Count: -1, Type: types("text")}, Equal, []string{"operands"}},
@@ -198,7 +199,7 @@ names:
 	} {
 		r, unknown := m.Check(c.call)
 		if r == nil {
-			r = &CheckRow{Kind: "none"}
+			r = &CheckRow{Meaning: Meaning{Kind: "none"}}
 		} else if r.Failure != "throw" && !slices.Contains(unknown, "failure") {
 			t.Errorf("%s: lost what the alternatives share", name)
 		}
@@ -287,6 +288,22 @@ names:
 	}
 }
 
+// A map that only may be an object is one row that may fit, so all of it is open.
+func TestLifecycleMap(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", "framework: a\nsurfaces: [js]\nbind: [{import: m}]\nnames:\n  test:\n  - {takes: {types: [any, object]}, registers: test, by: call, body: {argument: 2}}\n")
+	m, _ := s.Row("js", external("m", "test"))
+	for given, registers := range map[ArgumentType]string{"object": "test", "map": ""} {
+		r, unknown := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return given }})
+		if r == nil || r.Registers != registers || slices.Contains(unknown, "registers") != (registers == "") {
+			t.Errorf("%q: got %+v, unknown %v", given, r, unknown)
+		}
+	}
+	if r, _ := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return "list" }}); r != nil {
+		t.Error("a list is no object")
+	}
+}
+
 func TestHandle(t *testing.T) {
 	t.Parallel()
 	s, err := load(tables(map[string]string{
@@ -303,5 +320,18 @@ func TestHandle(t *testing.T) {
 	}
 	if s.Handle("py", "a.T") {
 		t.Error("the table is of another surface")
+	}
+}
+
+func TestBases(t *testing.T) {
+	t.Parallel()
+	s := set(t, "framework: a\nsurfaces: [rb]\nbind: [{import: m}]\nderives: {\"::A\": [\"::Exception\"]}\nnames:\n  eq: {effect: check, kind: equal}\n", "")
+	if bases, ok := s.Bases("rb", "::A"); !ok || !slices.Equal(bases, []string{"::Exception"}) {
+		t.Errorf("got %v, %v", bases, ok)
+	}
+	for _, c := range [][2]string{{"rb", "::B"}, {"py", "::A"}} {
+		if _, ok := s.Bases(c[0], c[1]); ok {
+			t.Errorf("nothing is known of %v", c)
+		}
 	}
 }

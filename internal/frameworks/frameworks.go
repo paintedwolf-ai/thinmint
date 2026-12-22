@@ -28,6 +28,7 @@ type Table struct {
 	Surfaces  []string
 	Bind      []Binding
 	Throws    string                 // the type that a failing check raises
+	Derives   map[string][]string    // the bases of the framework's own failure types
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -36,19 +37,21 @@ type Table struct {
 func (s *Set) Tables() []*Table { return s.tables }
 
 type header struct {
-	Framework string        `doc:"framework,required"`
-	Surfaces  []string      `doc:"surfaces,required"`
-	Like      string        `doc:"like"` // the file, without its ending, of an earlier table whose rows this one takes
-	Bind      []Binding     `doc:"bind,required"`
-	Throws    string        `doc:"throws"`  // for the rows of checks that throw and do not say what
-	Failure   *docload.Node `doc:"failure"` // for the checks and failures that do not say
-	Names     *docload.Node `doc:"names"`   // with like, only the rows that differ
+	Framework string              `doc:"framework,required"`
+	Surfaces  []string            `doc:"surfaces,required"`
+	Like      string              `doc:"like"` // the file, without its ending, of an earlier table whose rows this one takes
+	Bind      []Binding           `doc:"bind,required"`
+	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
+	Derives   map[string][]string `doc:"derives"`
+	Failure   *docload.Node       `doc:"failure"` // for the checks and failures that do not say
+	Names     *docload.Node       `doc:"names"`   // with like, only the rows that differ
 }
 
 // body is what a table gives to one that is like it.
 type body struct {
 	names, failure *docload.Node
 	throws         string
+	derives        map[string][]string
 }
 
 //go:embed tables
@@ -108,8 +111,8 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	switch {
 	case dir == "checks":
 		t.Checks, err = decodeRows[CheckRow](b.stated())
-	case b.failure != nil || b.throws != "":
-		err = doc.Errorf("failure and throws are about checks")
+	case b.failure != nil || b.throws != "" || b.derives != nil:
+		err = doc.Errorf("failure, throws and derives are about checks")
 	default:
 		t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
 	}
@@ -175,7 +178,7 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			return nil, body{}, doc.Object["surfaces"].Errorf("there is no surface %q", name)
 		}
 	}
-	b := body{h.Names, h.Failure, h.Throws}
+	b := body{h.Names, h.Failure, h.Throws, h.Derives}
 	switch base, ok := known[h.Like]; {
 	case h.Like == "" && h.Names == nil:
 		return nil, body{}, doc.Errorf("a table needs names, or another table that it is like")
@@ -185,7 +188,36 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 	default:
 		b = b.over(base)
 	}
-	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws}, b, nil
+	for _, surface := range h.Surfaces {
+		if err := derived(doc, surface, b.derives); err != nil {
+			return nil, body{}, err
+		}
+	}
+	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives}, b, nil
+}
+
+// derived checks that every failure type of a table leads to one that the
+// language lists.
+func derived(doc *docload.Node, name string, derives map[string][]string) error {
+	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == name })
+	listed := language.Surfaces()[i].Rules.FailureTypes
+	ends := map[string]bool{listed.Root: true}
+	for t := range listed.Parents {
+		ends[t] = true
+	}
+	for range derives { // each round settles one type at least
+		for t, bases := range derives {
+			if !slices.ContainsFunc(bases, func(b string) bool { return !ends[b] }) {
+				ends[t] = true
+			}
+		}
+	}
+	for _, t := range slices.Sorted(maps.Keys(derives)) {
+		if !ends[t] {
+			return doc.Errorf("%s does not lead to a failure type that %s lists", t, name)
+		}
+	}
+	return nil
 }
 
 // over returns base with what b restates.
@@ -200,6 +232,9 @@ func (b body) over(base body) body {
 	}
 	if b.throws == "" {
 		b.throws = base.throws
+	}
+	if b.derives == nil {
+		b.derives = base.derives
 	}
 	return b
 }
