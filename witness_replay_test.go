@@ -167,6 +167,16 @@ def test_callback():
     r = compute(1)
     assert isinstance(r, str)
     print(lambda: r[0])
+
+def test_unresolved_input():
+    seed = lambda: 1
+    r = compute(derive_elsewhere(seed))
+    assert isinstance(r, str)
+
+def test_unresolved_receiver():
+    r = compute(derive_elsewhere(1))
+    assert isinstance(r, str)
+    seed = derive_elsewhere(lambda: r)
 `,
 		"php/src/Calc.php": `<?php
 class Calc {
@@ -247,6 +257,8 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_callback", withheld: true},
 		{path: py, test: "test_callback_once", shown: []string{""}},
 		{path: py, test: "test_callback_reused", withheld: true},
+		{path: py, test: "test_unresolved_input", shown: []string{""}},
+		{path: py, test: "test_unresolved_receiver", withheld: true},
 		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testProducerUnknown", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testOwnUnknown", withheld: true},
