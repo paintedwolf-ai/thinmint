@@ -98,7 +98,8 @@ kinds:
   # File
   source_file:
     cases:
-      - when: [{has: {child: [comment], before: package_clause}}]
+      # The name of the file is a condition too, so every file goes there.
+      - when: [{has: {child: [package_clause]}}]
         escape: go_build_line
       - is: module
         set: {name: {from: {in: [{child: [package_clause]}, {child: [package_identifier]}]}}}
@@ -472,8 +473,8 @@ kinds:
         parts:
           values: {in: [{field: right}, {child: [_expression]}]}
           targets: {in: [{field: left}, {child: [_expression]}]}
-  inc_statement: {is: binding, set: {op: add}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
-  dec_statement: {is: binding, set: {op: sub}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+  inc_statement: {is: binding, set: {op: add}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
+  dec_statement: {is: binding, set: {op: sub}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {child: [_expression]}}}
   if_statement:
     cases:
       - when: [{has: {field: initializer}}]
@@ -724,8 +725,12 @@ kinds:
         is: collection
         set: {form: list}
         parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
-      - is: collection
+      - when: [{of: {field: type}, kind: [struct_type]}]
+        is: collection
         set: {form: record}
+        parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
+      # A name can stand for a struct, a map or a list, so this has no form.
+      - is: collection
         parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
   # The element type of the literal around it says what this builds, so it has no form.
   literal_value: {is: collection, parts: {entries: {child: [keyed_element, literal_element], as: entry}}}

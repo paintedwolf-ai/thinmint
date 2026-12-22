@@ -12,6 +12,7 @@ import (
 // converter turns one parsed file into drafts.
 type converter struct {
 	*mapping
+	path    string
 	source  []byte
 	parser  *ts.Parser
 	depth   int   // how many times an escape parsed the source around again
@@ -671,7 +672,7 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 			text = v
 		}
 		if w.Decode != "" {
-			pieces, ok := codecs[w.Decode].read(literal{text: text, node: x.node, source: c.source})
+			pieces, ok := codecs[w.Decode].decode(literal{text: text, node: x.node, source: c.source})
 			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].hole {
 				return "", "undecoded text"
 			}
@@ -712,7 +713,7 @@ func (c *converter) fold(it item, r *rule) *Draft {
 func (c *converter) decode(it item, r *rule) []*Draft {
 	span := spanOf(it)
 	codec := codecs[r.Decode]
-	pieces, ok := codec.read(literal{text: c.text(it), node: it.node, source: c.source})
+	pieces, ok := codec.decode(literal{text: c.text(it), node: it.node, source: c.source})
 	for _, k := range it.kids {
 		if !broken(k.node) {
 			k.node.read = true // the codec has read its text
@@ -735,6 +736,7 @@ func (c *converter) decode(it item, r *rule) []*Draft {
 	if !slices.ContainsFunc(pieces, func(p piece) bool { return p.hole || p.node != nil }) {
 		for _, p := range pieces {
 			d.Attrs[AttrValue] += p.text
+			p.describe(d)
 		}
 		return []*Draft{d}
 	}

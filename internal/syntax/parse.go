@@ -28,7 +28,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
 	left := leastWork + workPerByte*len(src)
-	c := &converter{mapping: m, source: src, left: &left, parser: ts.NewParser()}
+	c := &converter{mapping: m, path: path, source: src, left: &left, parser: ts.NewParser()}
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
