@@ -13,7 +13,7 @@ type checker struct {
 	*mapping
 	doc  *docload.Node
 	used map[string]bool // the unnamed tokens that some rule names
-	each int             // how many rules with every are around this one
+	each []*rule         // the rules with every around this one, from the outside in
 }
 
 var word = regexp.MustCompile(`^[A-Za-z_]+$`)
@@ -32,7 +32,7 @@ func (c *checker) check(f *mappingFile) error {
 			return r.at.Errorf("the grammar has no kind %s", name)
 		}
 		c.use(name)
-		if err := c.entry(r); err != nil {
+		if err := c.entry(r, false); err != nil {
 			return err
 		}
 	}
@@ -111,8 +111,26 @@ func count(set ...bool) int {
 	return n
 }
 
+// only rejects a key of r that has no meaning beside form.
+func (r *rule) only(form string, allowed ...string) error {
+	for _, key := range keys(r) {
+		if key != form && !slices.Contains(allowed, key) {
+			return r.at.Errorf("%s has no meaning beside %s", key, form)
+		}
+	}
+	return nil
+}
+
+// condition is when for a rule that is a case, which alone has one.
+func condition(isCase bool) string {
+	if isCase {
+		return "when"
+	}
+	return ""
+}
+
 // entry checks a rule that makes nodes from a grammar node.
-func (c *checker) entry(r *rule) error {
+func (c *checker) entry(r *rule, isCase bool) error {
 	if err := c.ignores(r); err != nil {
 		return err
 	}
@@ -121,26 +139,35 @@ func (c *checker) entry(r *rule) error {
 	if count(r.Transparent != "", r.Opaque != "", r.Escape != "", cases, selects) != 1 {
 		return r.at.Errorf("an entry takes one of is, a selector, transparent, opaque, cases and escape")
 	}
+	when := condition(isCase)
+	switch {
+	case selects:
+		return c.selector(r, use{isCase: isCase})
+	case cases:
+		if err := r.only("cases", when); err != nil {
+			return err
+		}
+		return c.cases(r, func(x *rule) error { return c.entry(x, true) })
+	case r.Opaque != "":
+		return r.only("opaque", when, "jumps", "ignores")
+	case r.Transparent == "none":
+		return r.only("transparent: none", when, "transparent")
+	case r.Transparent != "":
+		return r.only("transparent", when, "ignores")
+	case !isCase || r.When == nil:
+		return r.at.Errorf("an escape is a case, and the last case says how the node reads without it")
+	case escapeNamed(r.Escape) == nil:
+		return r.at.Errorf("there is no escape %q", r.Escape)
+	}
 	for _, name := range sortedKeys(r.Given) {
+		if takes := escapeGiven[r.Escape]; takes == nil || !takes.MatchString(name) {
+			return r.at.Errorf("the escape %s has no use for %s", r.Escape, name)
+		}
 		if err := c.names(r, r.Given[name]...); err != nil {
 			return err
 		}
 	}
-	switch {
-	case r.Escape != "" && escapeNamed(r.Escape) == nil:
-		return r.at.Errorf("there is no escape %q", r.Escape)
-	case r.Given != nil && r.Escape == "":
-		return r.at.Errorf("only an escape is given kinds")
-	case r.Escape != "" && r.When == nil:
-		return r.at.Errorf("an escape is a case, and the last case says how the node reads without it")
-	case r.Jumps && r.Opaque == "":
-		return r.at.Errorf("only an opaque entry jumps")
-	case cases:
-		return c.cases(r, c.entry)
-	case selects:
-		return c.selector(r, false)
-	}
-	return nil
+	return r.only("escape", when, "given", "ignores")
 }
 
 func (c *checker) ignores(r *rule) error {
@@ -179,25 +206,98 @@ func (r *rule) finds() int {
 	return count(r.Field != "", r.Child != nil, r.Leading != nil, r.Following != nil, r.Self, r.Item, r.In != nil, r.Any != nil, r.All != nil, r.Split != "")
 }
 
-// selector checks a rule that finds or makes something. With found, only the
-// match matters, so the rule cannot make a node.
-func (c *checker) selector(r *rule, found bool) error {
+// use says where a selector stands.
+type use struct {
+	found  bool // only the match matters, so the rule cannot make a node
+	isCase bool
+	asks   bool // for an attribute or a test, which account for no child
+}
+
+// narrows is what the keys that choose among matches do beside each way to
+// find something.
+func (r *rule) narrows() (form string, keys []string) {
+	switch {
+	case r.Item:
+		return "item", []string{"where"}
+	case r.Self:
+		return "self", []string{"after", "before", "where"} // they limit its children
+	case r.Leading != nil:
+		return "leading", []string{"at", "where"}
+	case r.Following != nil:
+		return "following", []string{"at", "where"}
+	case r.Split != "":
+		return "split", []string{"after", "before", "at", "where", "holes"}
+	case r.Field != "":
+		form = "field"
+	case r.Child != nil:
+		form = "child"
+	case r.In != nil:
+		form = "in"
+	case r.Any != nil:
+		form = "any"
+	case r.All != nil:
+		form = "all"
+	}
+	return form, []string{"after", "before", "at", "where"}
+}
+
+// form returns what r is and the keys that have a meaning beside it.
+func (r *rule) form(u use) (string, []string) {
+	form, keys := r.narrows()
+	switch {
+	case r.Every != nil && r.Cases != nil:
+		form, keys = "every with cases", []string{"every", "cases", "set", "as"}
+	case r.Every != nil:
+		form, keys = "every", []string{"is", "parts", "set", "as"}
+	case r.Fold != nil:
+		form, keys = "fold", []string{"is", "as"}
+	case r.Decode != "" && r.finds() == 0:
+		form, keys = "decode", []string{"is", "set", "as"}
+	case r.Is != "":
+		form, keys = "is", []string{"parts", "set", "as"}
+	case !u.found && r.Decode == "" && (r.Any != nil || r.All != nil):
+		keys = []string{"set", "as"} // each of them makes nodes of its own
+	default:
+		keys = append(keys, "decode", "set", "as")
+	}
+	if u.found {
+		keys = slices.DeleteFunc(keys, func(k string) bool { return k == "decode" || k == "set" || k == "as" })
+	}
+	if !u.asks {
+		keys = append(keys, "ignores")
+	}
+	return form, append(keys, form, condition(u.isCase))
+}
+
+// still reports whether r can find the node that it looks in.
+func (c *checker) still(r *rule) bool {
+	switch {
+	case r.Self:
+		return true
+	case r.Item:
+		return len(c.each) > 0 && (&checker{each: c.each[:len(c.each)-1]}).still(c.each[len(c.each)-1].Every)
+	case r.In != nil:
+		return !slices.ContainsFunc(r.In, func(x *rule) bool { return !c.still(x) })
+	}
+	return slices.ContainsFunc(slices.Concat(r.Any, r.All), c.still)
+}
+
+// selector checks a rule that finds or makes something.
+func (c *checker) selector(r *rule, u use) error {
 	node := r.Is != "" || r.Every != nil
 	n := r.finds() + count(node)
 	switch {
 	case n > 1 || n == 0 && r.Decode == "":
 		return r.at.Errorf("a selector takes one of field, child, leading, following, self, item, in, any, all, split, is and every")
-	case found && (r.makes() || r.Set != nil || r.As != ""):
+	case u.found && (r.makes() || r.Set != nil || r.As != ""):
 		return r.at.Errorf("a node made here would be lost")
-	case !found && r.Self && r.Decode == "":
-		return r.at.Errorf("self would convert the node inside itself")
-	case r.Item && c.each == 0:
+	case r.Item && len(c.each) == 0:
 		return r.at.Errorf("item needs an every around it")
-	case r.Holes && r.Split == "":
-		return r.at.Errorf("only split has holes")
+	case !u.found && r.finds() > 0 && r.Decode == "" && c.still(r):
+		return r.at.Errorf("this would convert the node inside itself")
 	case r.Decode != "" && r.Is != "" && r.Is != Literal:
 		return r.at.Errorf("decode makes a literal")
-	case !found && r.Split != "":
+	case !u.found && r.Split != "":
 		return r.at.Errorf("split finds groups, which only every can read")
 	case r.Field != "" && !c.grammar.fields[r.Field]:
 		return r.at.Errorf("the grammar has no field %q", r.Field)
@@ -205,8 +305,10 @@ func (c *checker) selector(r *rule, found bool) error {
 		return r.at.Errorf("there is no codec %q", r.Decode)
 	case r.As != "" && wrappers[r.As] == "":
 		return r.at.Errorf("nothing can be wrapped as %s", r.As)
-	case !node && r.Parts != nil:
-		return r.at.Errorf("parts belong to is")
+	}
+	form, allowed := r.form(u)
+	if err := r.only(form, allowed...); err != nil {
+		return err
 	}
 	if err := c.ignores(r); err != nil {
 		return err
@@ -222,29 +324,33 @@ func (c *checker) selector(r *rule, found bool) error {
 		return err
 	}
 	for _, x := range r.In {
-		if err := c.selector(x, true); err != nil {
+		if err := c.selector(x, use{found: true, asks: u.asks}); err != nil {
 			return err
 		}
 	}
 	for _, x := range slices.Concat(r.Any, r.All) {
-		if err := c.selector(x, found); err != nil {
+		if err := c.selector(x, use{found: u.found || r.Decode != "", asks: u.asks}); err != nil {
 			return err
 		}
 	}
-	if !node {
-		return c.attributes(r, nil)
-	}
-	if r.Every != nil {
-		if err := c.selector(r.Every, true); err != nil {
-			return err
+	if r.Every == nil {
+		if !node {
+			return c.attributes(r, nil)
 		}
-		c.each++
-		defer func() { c.each-- }()
-		if r.Cases != nil {
-			return c.cases(r, func(x *rule) error { return c.selector(x, false) })
-		}
+		return c.node(r)
 	}
-	return c.node(r)
+	if err := c.selector(r.Every, use{found: true}); err != nil {
+		return err
+	}
+	c.each = append(c.each, r)
+	defer func() { c.each = c.each[:len(c.each)-1] }()
+	if r.Cases == nil {
+		return c.node(r)
+	}
+	if err := c.cases(r, func(x *rule) error { return c.selector(x, use{isCase: true}) }); err != nil {
+		return err
+	}
+	return c.attributes(r, nil)
 }
 
 // node checks a rule that makes a common node against the node set.
@@ -254,16 +360,16 @@ func (c *checker) node(r *rule) error {
 		return r.at.Errorf("there is no kind %q", r.Is)
 	}
 	if r.Fold != nil {
-		if r.Is != Member || r.Parts != nil {
-			return r.at.Errorf("fold makes members and takes no parts")
+		if r.Is != Member {
+			return r.at.Errorf("fold makes members")
 		}
-		return c.selector(r.Fold, true)
+		return c.selector(r.Fold, use{found: true})
 	}
 	for _, name := range sortedKeys(r.Parts) {
 		if _, ok := s.part(name); !ok || name == PartUnread {
 			return r.Parts[name].at.Errorf("%s has no part %q", r.Is, name)
 		}
-		if err := c.selector(r.Parts[name], false); err != nil {
+		if err := c.selector(r.Parts[name], use{}); err != nil {
 			return err
 		}
 	}
@@ -273,6 +379,20 @@ func (c *checker) node(r *rule) error {
 		}
 	}
 	return c.attributes(r, &s)
+}
+
+// fixed reports whether r, which finds only tokens, can find this one. For a
+// field it is enough that the grammar has the token.
+func (c *checker) fixed(r *rule, text string) bool {
+	switch {
+	case r.In != nil:
+		return c.fixed(r.In[len(r.In)-1], text)
+	case r.Child != nil:
+		return slices.ContainsFunc(r.Child, func(k string) bool { return k == "'"+text+"'" || slices.Contains(c.groups[k], "'"+text+"'") })
+	case r.Any != nil || r.All != nil:
+		return slices.ContainsFunc(slices.Concat(r.Any, r.All), func(x *rule) bool { return c.fixed(x, text) })
+	}
+	return c.grammar.tokens[text]
 }
 
 // attributes checks what r sets. Without a shape the kind is only known when a
@@ -293,6 +413,9 @@ func (c *checker) attributes(r *rule, s *shape) error {
 		}
 		given := []string{w.constant}
 		for _, t := range sortedKeys(w.Values) {
+			if from := w.From; from != nil && !from.named(c.groups) && !c.fixed(from, t) {
+				return r.at.Errorf("%s has a value for %q, which its selector does not find", name, t)
+			}
 			c.used[t] = true
 			given = append(given, w.Values[t])
 		}
@@ -314,7 +437,7 @@ func (c *checker) attributes(r *rule, s *shape) error {
 		case w.Decode != "" && codecs[w.Decode].read == nil:
 			return r.at.Errorf("there is no codec %q", w.Decode)
 		}
-		if err := c.selector(from, true); err != nil {
+		if err := c.selector(from, use{found: true, asks: true}); err != nil {
 			return err
 		}
 	}
@@ -323,6 +446,9 @@ func (c *checker) attributes(r *rule, s *shape) error {
 
 func (c *checker) tests(r *rule, tests []*test) error {
 	for _, t := range tests {
+		if t.Count != nil && t.Of == nil {
+			return r.at.Errorf("count needs of, since the node itself is always one")
+		}
 		for _, w := range t.Word {
 			if !slices.Contains(c.reserved, w) {
 				return r.at.Errorf("%q is not in reserved", w)
@@ -337,7 +463,7 @@ func (c *checker) tests(r *rule, tests []*test) error {
 		}
 		for _, x := range []*rule{t.Of, t.Has, t.Lacks} {
 			if x != nil {
-				if err := c.selector(x, true); err != nil {
+				if err := c.selector(x, use{found: true, asks: true}); err != nil {
 					return err
 				}
 			}

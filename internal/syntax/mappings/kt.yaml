@@ -1,0 +1,440 @@
+grammar: kotlin
+# The grammar reads these as identifiers or as labels.
+reserved: ["_", "break", "break@", class, "continue", "continue@", "false", "null", "true"]
+keywords: [actual, annotation, by, catch, companion, const, constructor, crossinline, data, delegate, do, expect, external, field, file, final, finally, for, get, if, import,
+  infix, init, inline, inner, internal, is, lateinit, noinline, object, operator, out, package, param, property, protected, public, receiver, return, sealed, set, setparam, tailrec,
+  throw, try, typealias, value, when, where]
+groups:
+  _declaration: [class_declaration, function_declaration, object_declaration, property_declaration, type_alias]
+  _member: [_declaration, anonymous_initializer, companion_object, secondary_constructor]
+  _primary_expression: [annotated_expression, anonymous_function, as_expression, binary_expression, call_expression, callable_reference, character_literal, collection_literal, float_literal, identifier, if_expression, in_expression, infix_expression, is_expression, labeled_expression, lambda_literal, multiline_string_literal, navigation_expression, number_literal, object_literal, parenthesized_expression, range_expression, spread_expression, string_literal, super_expression, this_expression, try_expression, unary_expression, when_expression]
+  _expression: [_primary_expression, index_expression, return_expression, throw_expression]
+  _statement: [_declaration, _expression, assignment, do_while_statement, for_statement, while_statement]
+  _type: ["'dynamic'", function_type, non_nullable_type, nullable_type, parenthesized_type, user_type]
+shared:
+  annotations: {in: [{child: [modifiers]}, {child: [annotation]}]}
+  type_parameters: {in: [{child: [type_parameters]}, {child: [type_parameter]}]}
+  arguments: {in: [{child: [value_arguments]}, {child: [value_argument]}]}
+  bases: {in: [{child: [delegation_specifiers]}, {child: [delegation_specifier]}]}
+  members: {in: [{child: [class_body, enum_class_body]}, {child: [_member, enum_entry]}]}
+  # An extended type is the type of a parameter named this.
+  receiver: {every: {child: [_type], before: function_value_parameters}, is: parameter, parts: {target: {is: name, set: {text: this}}, type: {item: true}}}
+  property_value: {any: [{child: [_expression], after: "'='"}, {child: [property_delegate]}]}
+  parameters: {child: [function_value_parameters]}
+  result: {child: [_type], after: function_value_parameters}
+  abstract: {in: [{child: [modifiers]}, {child: [inheritance_modifier]}, {child: ["'abstract'"]}]}
+  open: {in: [{child: [modifiers]}, {child: [inheritance_modifier]}, {child: ["'open'"]}]}
+  override: {in: [{child: [modifiers]}, {child: [member_modifier]}, {child: ["'override'"]}]}
+  private: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'private'"]}]}
+  suspend: {in: [{child: [modifiers]}, {child: [function_modifier]}, {child: ["'suspend'"]}]}
+  variable: {in: [{child: [variable_declaration]}, {child: [identifier]}]}
+  variable_type: {in: [{child: [variable_declaration]}, {child: [_type]}]}
+  first: {child: [_expression], at: first}
+  for:
+    is: loop
+    set: {form: each}
+    parts:
+      over: {child: [_expression], after: "'in'", before: "')'"}
+      # A pattern only where there is a type or several names to state.
+      target: {any: [{in: [{child: [variable_declaration], where: [{lacks: {child: [_type]}}]}, {child: [identifier]}]}, {child: [variable_declaration, multi_variable_declaration]}]}
+      body: {any: [{child: [_statement, block], after: "')'", as: block}, {is: block}]}
+    ignores: {annotation: about the variable and no value}
+  while: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {any: [{child: [_statement, block], after: "')'", as: block}, {is: block}]}}}
+  do: {is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {any: [{child: [_statement, block], before: "'while'", as: block}, {is: block}]}}}
+  path: {is: literal, set: {form: text, value: {from: {child: [qualified_identifier]}}}}
+  annotation_name: {is: member, fold: {in: [{item: true}, {child: [identifier]}]}}
+  annotation_call: {is: call, set: {form: construct}, parts: {callee: {is: member, fold: {in: [{item: true}, {child: [user_type]}, {child: [identifier]}]}}, arguments: {in: [{item: true}, {child: [value_arguments]}, {child: [value_argument]}]}}}
+  # The grammar binds a prefix operator to the first name of a chain, and the
+  # language to the whole chain. `!!` is a suffix, and one kind has both.
+  chain: {escape: precedence, given: {prefix: [unary_expression], chain: [call_expression, index_expression, navigation_expression, unary_expression]}}
+kinds:
+  # ---- file
+  source_file:
+    is: module
+    set: {name: {from: {in: [{child: [package_header]}, {child: [qualified_identifier]}]}}}
+    parts: {items: {child: [file_annotation, import, _statement]}}
+  package_header: {transparent: none}
+  shebang: {transparent: none}
+  file_annotation:
+    every: {child: [constructor_invocation, _type]}
+    cases:
+    - {when: [{of: {item: true}, kind: [constructor_invocation]}], is: annotation, set: {target: enclosing}, parts: {value: {use: annotation_call}}}
+    - {is: annotation, set: {target: enclosing}, parts: {value: {use: annotation_name}}}
+  import:
+    cases:
+    - {when: [{has: {child: ["'*'"]}}], is: import, set: {form: wildcard}, parts: {path: {use: path}}}
+    - {when: [{has: {child: ["'as'"]}}], is: import, set: {form: whole}, parts: {path: {use: path}, names: {every: {child: [identifier], after: "'as'"}, is: entry, parts: {value: {item: true}}}}}
+    - {is: import, set: {form: whole}, parts: {path: {use: path}}}
+  qualified_identifier: {is: member, fold: {child: [identifier]}}
+
+  # ---- types
+  class_declaration:
+    is: class
+    set:
+      name: {from: {field: name}, decode: kotlin_name}
+      form: {from: {any: [{in: [{child: [modifiers]}, {child: [class_modifier]}, {child: ["'enum'"]}]}, {child: ["'class'", "'interface'"]}]}, values: {class: class, enum: enum, interface: interface}}
+      abstract: {has: {use: abstract}}
+      open: {has: {use: open}}
+      private: {has: {use: private}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      bases: {use: bases}
+      parameters: {in: [{child: [primary_constructor]}, {child: [class_parameters]}, {child: [class_parameter]}]}
+      members: {use: members}
+    ignores: {type_constraints: a bound changes no value, "'fun'": it lets a lambda stand for the interface}
+  object_declaration:
+    is: class
+    set: {name: {from: {field: name}, decode: kotlin_name}, form: object, private: {has: {use: private}}}
+    parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
+  # Its members are also reached through the class around it.
+  companion_object:
+    cases:
+    - when: [{has: {field: name}}]
+      is: class
+      set: {name: {from: {field: name}, decode: kotlin_name}, form: object, static: true, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
+    - is: class
+      set: {name: Companion, form: object, static: true, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
+  object_literal: {is: class, set: {form: object}, parts: {bases: {use: bases}, members: {use: members}}}
+  primary_constructor: {transparent: true}
+  class_parameters: {transparent: true}
+  class_parameter:
+    cases:
+    - when: [{has: {in: [{child: [modifiers]}, {child: [parameter_modifier]}, {child: ["'vararg'"]}]}}]
+      is: parameter
+      set: {member: {has: {child: ["'val'", "'var'"]}}, variadic: list}
+      parts: {annotations: {use: annotations}, target: {child: [identifier], before: "':'"}, type: {child: [_type]}, default: {child: [_expression], after: "'='"}}
+    - is: parameter
+      set: {member: {has: {child: ["'val'", "'var'"]}}}
+      parts: {annotations: {use: annotations}, target: {child: [identifier], before: "':'"}, type: {child: [_type]}, default: {child: [_expression], after: "'='"}}
+  class_body: {transparent: true}
+  enum_class_body: {transparent: true}
+  # A constant is an instance that the class builds.
+  enum_entry:
+    cases:
+    - when: [{has: {child: [class_body]}}]
+      is: field
+      set: {name: {from: {child: [identifier]}, decode: kotlin_name}, static: true, const: true}
+      parts:
+        annotations: {use: annotations}
+        value: {is: class, set: {form: object}, parts: {bases: {is: call, set: {form: construct}, parts: {arguments: {use: arguments}}}, members: {use: members}}}
+    - is: field
+      set: {name: {from: {child: [identifier]}, decode: kotlin_name}, static: true, const: true}
+      parts: {annotations: {use: annotations}, value: {is: call, set: {form: construct}, parts: {arguments: {use: arguments}}}}
+  delegation_specifiers: {transparent: true}
+  delegation_specifier: {transparent: true}
+  explicit_delegation: {opaque: another object supplies the members}
+  constructor_invocation: {is: call, set: {form: construct}, parts: {callee: {child: [_type]}, arguments: {use: arguments}}}
+
+  # ---- members
+  secondary_constructor:
+    is: function
+    set: {name: <init>, private: {has: {use: private}}}
+    parts:
+      annotations: {use: annotations}
+      parameters: {use: parameters}
+      body: {is: block, parts: {items: {all: [{child: [constructor_delegation_call]}, {in: [{child: [block]}, {child: [_statement]}]}]}}}
+  constructor_delegation_call: {is: call, set: {form: construct}, parts: {callee: {is: name, set: {text: {from: {child: ["'super'", "'this'"]}}}}, arguments: {use: arguments}}}
+  anonymous_initializer: {is: function, parts: {body: {child: [block]}}}
+  function_declaration:
+    is: function
+    set: {name: {from: {field: name}, decode: kotlin_name}, abstract: {has: {use: abstract}}, async: {has: {use: suspend}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}}
+    parts:
+      annotations: {use: annotations}
+      receiver: {use: receiver}
+      type_parameters: {use: type_parameters}
+      parameters: {use: parameters}
+      result: {use: result}
+      body: {child: [function_body]}
+    ignores: {type_constraints: a bound changes no value, type_modifiers: about the type and no value}
+  function_value_parameters:
+    every: {split: "','", where: [{has: {child: [parameter]}}]}
+    cases:
+    - when: [{of: {in: [{item: true}, {child: [parameter_modifiers]}, {child: [parameter_modifier]}]}, has: {child: ["'vararg'"]}}]
+      is: parameter
+      set: {variadic: list}
+      parts: {annotations: {in: [{item: true}, {child: [parameter_modifiers]}, {child: [annotation]}]}, target: {in: [{item: true}, {child: [parameter]}, {child: [identifier]}]}, type: {in: [{item: true}, {child: [parameter]}, {child: [_type]}]}, default: {in: [{item: true}, {child: [_expression]}]}}
+    - is: parameter
+      parts: {annotations: {in: [{item: true}, {child: [parameter_modifiers]}, {child: [annotation]}]}, target: {in: [{item: true}, {child: [parameter]}, {child: [identifier]}]}, type: {in: [{item: true}, {child: [parameter]}, {child: [_type]}]}, default: {in: [{item: true}, {child: [_expression]}]}}
+  parameter: {is: parameter, parts: {target: {child: [identifier]}, type: {child: [_type]}}}
+  parameter_modifiers: {transparent: none}
+  function_body:
+    cases:
+    - {when: [{has: {child: ["'='"]}}], is: block, parts: {items: {is: exit, set: {form: return}, parts: {value: {child: [_expression]}}}}}
+    - {child: [block]}
+  block: {is: block, parts: {items: {child: [_statement]}}}
+  property_declaration:
+    cases:
+    - when: [{has: {child: [multi_variable_declaration]}}]
+      is: binding
+      set: {declares: true, scope: block, constant: {has: {child: ["'val'"]}}}
+      parts: {values: {child: [_expression], after: "'='"}, targets: {child: [multi_variable_declaration]}}
+      ignores: {modifiers: an annotation on a local changes no value}
+    - when: [{parent: [block, lambda_literal]}]
+      is: binding
+      set: {declares: true, scope: block, constant: {has: {child: ["'val'"]}}, delegated: {has: {child: [property_delegate]}}}
+      parts: {type: {use: variable_type}, values: {use: property_value}, targets: {use: variable}}
+      ignores: {modifiers: an annotation on a local changes no value, type_modifiers: about the type and no value}
+    # A property of a class or a file. A getter or setter is code that runs when it is used.
+    - is: field
+      set: {name: {from: {use: variable}, decode: kotlin_name}, abstract: {has: {use: abstract}}, const: {has: {child: ["'val'"]}}, delegated: {has: {child: [property_delegate]}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, type: {use: variable_type}, value: {use: property_value}, getter: {child: [getter]}, setter: {child: [setter]}}
+      ignores: {type_constraints: a bound changes no value, type_modifiers: about the type and no value, type_parameters: the receiver has the type, _type: it is the type of this}
+  property_delegate: {transparent: true}
+  getter: {is: function, parts: {annotations: {use: annotations}, result: {child: [_type]}, body: {child: [function_body]}}}
+  setter: {is: function, set: {private: {has: {use: private}}}, parts: {annotations: {use: annotations}, parameters: {every: {child: [identifier]}, is: parameter, parts: {target: {item: true}}}, body: {child: [function_body]}}, ignores: {_type: the type of the property, parameter_modifiers: about the parameter and no value, _expression: the language allows no default here}}
+  variable_declaration:
+    cases:
+    - {when: [{of: {child: [identifier]}, word: ["_"]}], child: [identifier]}
+    - {is: pattern, set: {form: bind, name: {from: {child: [identifier]}, decode: kotlin_name}}, parts: {type: {child: [_type]}}, ignores: {annotation: an annotation on a local changes no value}}
+  multi_variable_declaration: {is: pattern, set: {form: list}, parts: {parts: {child: [variable_declaration]}}}
+
+  # ---- annotations
+  annotation:
+    every: {child: [constructor_invocation, _type]}
+    cases:
+    - {when: [{of: {item: true}, kind: [constructor_invocation]}], is: annotation, parts: {value: {use: annotation_call}}}
+    - {is: annotation, parts: {value: {use: annotation_name}}}
+  # Which part of the property has the annotation.
+  use_site_target: {transparent: none}
+  modifiers: {transparent: none}
+  # The declarations read the modifiers that change something.
+  class_modifier: {transparent: none}
+  function_modifier: {transparent: none}
+  inheritance_modifier: {transparent: none}
+  member_modifier: {transparent: none}
+  parameter_modifier: {transparent: none}
+  platform_modifier: {transparent: none}
+  property_modifier: {transparent: none}
+  visibility_modifier: {transparent: none}
+  variance_modifier: {transparent: none}
+  reification_modifier: {transparent: none}
+  type_modifiers: {transparent: none}
+  type_parameter_modifiers: {transparent: none}
+
+  # ---- statements
+  assignment:
+    cases:
+    - {when: [{of: {field: operator}, kind: ["'='"]}], is: binding, parts: {values: {field: right}, targets: {field: left}}}
+    - {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod}}}, parts: {values: {field: right}, targets: {field: left}}}
+  for_statement:
+    cases:
+    - {when: [{has: {child: [label]}}], is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {use: for}}, ignores: {annotation: about the variable and no value}}
+    - {use: for}
+  while_statement:
+    cases:
+    - {when: [{has: {child: [label]}}], is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {use: while}}}
+    - {use: while}
+  do_while_statement:
+    cases:
+    - {when: [{has: {child: [label]}}], is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {use: do}}}
+    - {use: do}
+  label: {transparent: none}
+  labeled_expression:
+    cases:
+    - {when: [{of: {child: [label]}, word: ["break@"]}], is: exit, set: {form: break, label: {from: {child: [identifier]}, decode: kotlin_name}}}
+    - {when: [{of: {child: [label]}, word: ["continue@"]}], is: exit, set: {form: continue, label: {from: {child: [identifier]}, decode: kotlin_name}}}
+    - {is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {child: [_expression]}}}
+  if_expression:
+    is: branch
+    parts:
+      arms:
+        all:
+        - {is: arm, parts: {test: {field: condition}, body: {any: [{child: [_expression, assignment, block], after: "')'", before: "'else'", as: block}, {is: block}]}}}
+        - {every: {child: ["'else'"]}, is: arm, parts: {body: {any: [{child: [_expression, assignment, block], after: "'else'", as: block}, {is: block}]}}}
+  when_expression:
+    cases:
+    - {when: [{has: {child: [when_subject]}}], is: branch, parts: {subject: {child: [when_subject]}, arms: {child: [when_entry]}}}
+    # Without a subject each condition is a test of its own.
+    - is: branch
+      parts:
+        arms: {every: {child: [when_entry]}, is: arm, parts: {test: {in: [{item: true}, {field: condition}]}, body: {in: [{item: true}, {child: [_statement, block]}], as: block}}}
+  when_subject:
+    cases:
+    - {when: [{has: {child: [variable_declaration]}}], is: binding, set: {declares: true, scope: block, constant: true}, parts: {type: {use: variable_type}, values: {child: [_expression]}, targets: {use: variable}}, ignores: {annotation: an annotation on a local changes no value}}
+    - {child: [_expression]}
+  when_entry: {is: arm, parts: {patterns: {field: condition, as: pattern}, body: {child: [_statement, block], as: block}}}
+  type_test:
+    cases:
+    - {when: [{has: {child: ["'!is'"]}}], is: pattern, set: {form: not}, parts: {parts: {is: pattern, set: {form: type}, parts: {type: {child: [_type]}}}}}
+    - {is: pattern, set: {form: type}, parts: {type: {child: [_type]}}}
+  range_test:
+    cases:
+    - {when: [{has: {child: ["'!in'"]}}], is: pattern, set: {form: not}, parts: {parts: {is: pattern, set: {form: value, op: in}, parts: {value: {child: [_expression]}}}}}
+    - {is: pattern, set: {form: value, op: in}, parts: {value: {child: [_expression]}}}
+  try_expression: {is: try, parts: {body: {child: [block]}, handlers: {child: [catch_block]}, finally: {in: [{child: [finally_block]}, {child: [block]}]}}}
+  catch_block: {is: handler, parts: {types: {child: [_type]}, target: {child: [identifier]}, body: {child: [block]}}, ignores: {annotation: an annotation on a local changes no value}}
+  finally_block: {transparent: true}
+  throw_expression: {is: exit, set: {form: throw}, parts: {value: {child: [_expression]}}}
+  return_expression:
+    cases:
+    - {when: [{has: {field: label}}], is: exit, set: {form: return, leaves: lambda, label: {from: {field: label}, decode: kotlin_name}}, parts: {value: {child: [_expression]}}}
+    - {is: exit, set: {form: return}, parts: {value: {child: [_expression]}}}
+
+  # ---- calls
+  # A lambda after the parentheses belongs to the call before it. The grammar reads
+  # `f(a) { }` as a call of what f(a) returns.
+  call_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: chain}
+    - when: [{has: {child: [annotated_lambda]}}, {lacks: {child: [value_arguments]}}, {of: {use: first}, kind: [call_expression]}, {lacks: {in: [{child: [_expression], at: first}, {child: [annotated_lambda]}]}}]
+      is: call
+      set: {form: plain}
+      parts:
+        callee: {in: [{child: [_expression], at: first}, {child: [_expression], at: first}]}
+        type_arguments: {in: [{child: [_expression], at: first}, {child: [type_arguments]}, {child: [type_projection]}]}
+        arguments: {in: [{child: [_expression], at: first}, {child: [value_arguments]}, {child: [value_argument]}]}
+        block: {child: [annotated_lambda]}
+    - {is: call, set: {form: plain}, parts: {callee: {use: first}, type_arguments: {in: [{child: [type_arguments]}, {child: [type_projection]}]}, arguments: {use: arguments}, block: {child: [annotated_lambda]}}}
+  value_arguments: {transparent: true}
+  value_argument:
+    cases:
+    - {when: [{has: {child: ["'='"]}}, {has: {child: [spread_expression]}}], is: argument, set: {label: {from: {child: [identifier], before: "'='"}, decode: kotlin_name}, spread: list}, parts: {value: {in: [{child: [spread_expression]}, {child: [_expression]}]}}}
+    - {when: [{has: {child: ["'='"]}}], is: argument, set: {label: {from: {child: [identifier], before: "'='"}, decode: kotlin_name}}, parts: {value: {child: [_expression], after: "'='"}}}
+    - {child: [_expression], as: argument}
+  spread_expression: {is: argument, set: {spread: list}, parts: {value: {child: [_expression]}}}
+  annotated_lambda:
+    cases:
+    - when: [{has: {child: [label]}}]
+      is: lambda
+      set: {returns: enclosing, value: last}
+      parts:
+        parameters: {in: [{child: [lambda_literal]}, {child: [lambda_parameters]}]}
+        body: {is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {in: [{child: [lambda_literal]}, {child: [_statement]}]}}}
+      ignores: {annotation: about the lambda and no value}
+    - {child: [lambda_literal], ignores: {annotation: about the lambda and no value}}
+  lambda_literal: {is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {child: [lambda_parameters]}, body: {is: block, parts: {items: {child: [_statement]}}}}}
+  lambda_parameters:
+    every: {child: [variable_declaration, multi_variable_declaration]}
+    cases:
+    - {when: [{of: {item: true}, kind: [variable_declaration]}], is: parameter, parts: {target: {in: [{item: true}, {child: [identifier]}]}, type: {in: [{item: true}, {child: [_type]}]}}}
+    - {is: parameter, parts: {target: {item: true}}}
+  anonymous_function:
+    cases:
+    - {when: [{has: {in: [{child: [function_body]}, {child: ["'='"]}]}}], is: lambda, set: {own_self: {has: {child: [_type], before: function_value_parameters}}, returns: self, value: last}, parts: {parameters: {use: parameters}, result: {use: result}, body: {in: [{child: [function_body]}, {child: [_expression]}]}}, ignores: {type_constraints: a bound changes no value, _type: the type of this}}
+    - {is: lambda, set: {own_self: {has: {child: [_type], before: function_value_parameters}}, returns: self, value: explicit}, parts: {parameters: {use: parameters}, result: {use: result}, body: {any: [{in: [{child: [function_body]}, {child: [block]}]}, {is: block}]}}, ignores: {type_constraints: a bound changes no value, _type: the type of this}}
+  infix_expression: {is: call, set: {form: plain}, parts: {callee: {is: member, parts: {object: {child: [_expression], at: 1}, name: {child: [_expression], at: 2}}}, arguments: {child: [_expression], at: 3, as: argument}}}
+
+  # ---- expressions
+  navigation_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: chain}
+    # Foo::class is the type. For a variable it is the type of its value.
+    - {when: [{has: {child: ["'::'"]}}, {of: {child: [identifier], at: last}, word: [class]}], is: type, set: {form: named}, parts: {name: {use: first}}, ignores: {identifier: the kind says it}}
+    - {is: member, set: {optional: {has: {child: ["'?.'"]}}, closed: {has: {child: ["'?.'"]}}, callable: {has: {child: ["'::'"]}}}, parts: {object: {use: first}, name: {child: [identifier], at: last}}}
+  callable_reference:
+    cases:
+    - {when: [{has: {child: ["'class'"]}}], child: [_type], ignores: {type_modifiers: about the type and no value}}
+    - {when: [{of: {child: [identifier], after: "'::'"}, word: [class]}], child: [_type], ignores: {identifier: the kind says it, type_modifiers: about the type and no value}}
+    - {when: [{has: {child: [_type]}}], is: member, set: {callable: true}, parts: {object: {child: [_type]}, name: {child: [identifier], after: "'::'"}}, ignores: {type_modifiers: about the type and no value}}
+    - {is: name, set: {text: {from: {child: [identifier]}, decode: kotlin_name}, callable: true}}
+  index_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: chain}
+    - {is: index, parts: {object: {use: first}, keys: {child: [_expression], after: "'['"}}}
+  # The grammar reads `f<T> { }` and `f<T>(x)` as comparisons. The language always
+  # reads a call.
+  binary_expression:
+    cases:
+    - when: [{of: {field: operator}, kind: ["'>'"]}, {of: {field: left}, kind: [binary_expression]}, {of: {in: [{field: left}, {field: operator}]}, kind: ["'<'"]}, {of: {field: right}, kind: [lambda_literal, parenthesized_expression]}]
+      escape: precedence
+      given: {prefix: [unary_expression], chain: [binary_expression, call_expression, index_expression, navigation_expression, unary_expression]}
+    - when: [{of: {field: operator}, kind: ["'>'"]}, {of: {field: left}, kind: [binary_expression]}, {of: {in: [{field: left}, {field: operator}]}, kind: ["'<'"]}, {of: {field: right}, kind: [lambda_literal]}]
+      is: call
+      set: {form: plain}
+      parts:
+        callee: {in: [{field: left}, {field: left}]}
+        type_arguments: {every: {in: [{field: left}, {field: right}]}, is: type, set: {form: named}, parts: {name: {item: true}}}
+        block: {field: right}
+    - when: [{of: {field: operator}, kind: ["'>'"]}, {of: {field: left}, kind: [binary_expression]}, {of: {in: [{field: left}, {field: operator}]}, kind: ["'<'"]}, {of: {field: right}, kind: [parenthesized_expression]}]
+      is: call
+      set: {form: plain}
+      parts:
+        callee: {in: [{field: left}, {field: left}]}
+        type_arguments: {every: {in: [{field: left}, {field: right}]}, is: type, set: {form: named}, parts: {name: {item: true}}}
+        arguments: {in: [{field: right}, {child: [_expression]}], as: argument}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "===": same, "!==": not_same, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "?:": coalesce, "+": add, "-": sub, "*": mul, "/": div, "%": mod}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  unary_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: chain}
+    - {when: [{of: {field: operator}, kind: ["'!!'"]}], is: conversion, set: {form: present}, parts: {value: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}, {has: {field: operator, after: _expression}}], is: binding, set: {gives: before, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}], is: binding, set: {gives: after, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
+  in_expression: {is: operator, set: {ops: {from: {child: ["'!in'", "'in'"]}, values: {"in": in, "!in": not_in}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  is_expression:
+    cases:
+    - {when: [{has: {child: ["'!is'"]}}], is: operator, set: {ops: not}, parts: {operands: {is: conversion, set: {form: test}, parts: {value: {field: left}, type: {field: right}}}}}
+    - {is: conversion, set: {form: test}, parts: {value: {field: left}, type: {field: right}}}
+  as_expression:
+    cases:
+    - {when: [{has: {child: ["'as?'"]}}], is: operator, set: {ops: attempt}, parts: {operands: {is: conversion, set: {form: checked}, parts: {value: {field: left}, type: {field: right}}}}}
+    - {is: conversion, set: {form: checked}, parts: {value: {field: left}, type: {field: right}}}
+  range_expression: {is: range, set: {inclusive: {has: {child: ["'..'"]}}}, parts: {from: {child: [_expression], at: 1}, to: {child: [_expression], at: 2}}}
+  parenthesized_expression: {transparent: true}
+  annotated_expression: {child: [_expression], ignores: {annotation: about the expression and no value}}
+  collection_literal: {is: collection, set: {form: list}, parts: {entries: {child: [_expression], as: entry}}}
+
+  # ---- names and literals
+  identifier:
+    cases:
+    - {when: [{word: ["_"]}], is: pattern, set: {form: any}}
+    - {when: [{word: ["true", "false"]}], is: literal, set: {form: bool, value: {from: {self: true}}}}
+    - {when: [{word: ["null"]}], is: literal, set: {form: "null"}}
+    - {when: [{word: ["break"]}], is: exit, set: {form: break}}
+    - {when: [{word: ["continue"]}], is: exit, set: {form: continue}}
+    - {is: name, set: {text: {from: {self: true}, decode: kotlin_name}}}
+  this_expression:
+    cases:
+    - {when: [{has: {child: [identifier]}}], is: member, parts: {object: {child: [identifier]}, name: {is: name, set: {text: this}}}}
+    - {is: name, set: {text: this}}
+  super_expression:
+    cases:
+    - {when: [{has: {child: [identifier]}}], is: member, parts: {object: {child: [identifier]}, name: {is: name, set: {text: super}}}, ignores: {_type: which base}}
+    - {when: [{has: {child: [_type]}}], is: member, parts: {object: {child: [_type]}, name: {is: name, set: {text: super}}}}
+    - {is: name, set: {text: super}}
+  string_literal:
+    cases:
+    - {when: [{has: {child: [interpolation]}}], is: template, parts: {parts: {child: [string_content, escape_sequence, interpolation]}}}
+    - {decode: kotlin_text}
+  multiline_string_literal:
+    cases:
+    - {when: [{has: {child: [interpolation]}}], is: template, parts: {parts: {child: [string_content, interpolation]}}}
+    - {decode: kotlin_text}
+  string_content: {decode: kotlin_part}
+  escape_sequence: {decode: kotlin_part}
+  interpolation: {child: [_expression]}
+  character_literal: {decode: kotlin_character}
+  number_literal: {decode: kotlin_number}
+  float_literal: {decode: kotlin_number}
+
+  # ---- type expressions
+  type_alias: {is: class, set: {form: alias, name: {from: {field: type}, decode: kotlin_name}, private: {has: {use: private}}}, parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {child: [_type]}}}
+  type_parameters: {transparent: true}
+  type_parameter: {is: parameter, parts: {target: {child: [identifier]}, type: {child: [_type]}}}
+  type_constraints: {transparent: none}
+  type_constraint: {transparent: none}
+  type_arguments: {transparent: true}
+  type_projection: {child: [_type]}
+  user_type: {is: type, set: {form: named}, parts: {name: {is: member, fold: {child: [identifier]}}, arguments: {in: [{child: [type_arguments]}, {child: [type_projection]}]}}}
+  nullable_type: {child: [_type], set: {nullable: true}}
+  non_nullable_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [_type]}}}
+  parenthesized_type: {transparent: true}
+  function_type:
+    is: type
+    set: {form: function}
+    parts:
+      arguments:
+        all:
+        - {every: {child: [_type], before: function_type_parameters}, is: parameter, parts: {target: {is: name, set: {text: this}}, type: {item: true}}}
+        - every: {in: [{child: [function_type_parameters]}, {child: [parameter, _type]}]}
+          cases:
+          - {when: [{of: {item: true}, kind: [parameter]}], item: true}
+          - {is: parameter, parts: {target: {is: pattern, set: {form: any}}, type: {item: true}}}
+        - {child: [_type], after: "'->'"}
+  function_type_parameters: {transparent: true}
+  "'dynamic'": {is: type, set: {form: named}, parts: {name: {is: name, set: {text: dynamic}}}}
+  block_comment: {transparent: none}
+  line_comment: {transparent: none}

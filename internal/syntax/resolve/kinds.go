@@ -2,7 +2,6 @@ package resolve
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -31,7 +30,7 @@ func (k kinds) of(n syntax.Node) []string {
 	f := k.fileOf(n)
 	switch n.Kind() {
 	case syntax.Literal:
-		return f.kindsOfLiteral(n.Literal())
+		return kindsOfLiteral(n.Literal())
 	case syntax.Template:
 		if !n.One(syntax.PartTag).Valid() {
 			return []string{"text"}
@@ -81,7 +80,7 @@ func form(name string) []string {
 	return nil
 }
 
-func (f *file) kindsOfLiteral(l syntax.LiteralValue) []string {
+func kindsOfLiteral(l syntax.LiteralValue) []string {
 	switch l.Form {
 	case "text", "bytes", "bool", "null":
 		return []string{l.Form}
@@ -89,22 +88,18 @@ func (f *file) kindsOfLiteral(l syntax.LiteralValue) []string {
 	default:
 		return nil
 	}
-	// Where one built-in type holds every number, a literal does not say more.
-	digits := strings.TrimSuffix(l.Value, "n")
-	for _, words := range f.rules.ValueTypes {
-		if len(words) == 1 && words[0] == "number" && digits == l.Value {
-			return []string{"number"}
-		}
-	}
-	switch {
-	case !l.Complete:
+	if !l.Complete {
 		return nil
-	case strings.Trim(digits, "-0123456789") == "":
-		return []string{"integer"}
-	case strings.Trim(digits, "-+0123456789.eE") == "":
-		return []string{"float"}
 	}
-	return nil
+	switch l.Number {
+	case "integer", "character":
+		return []string{"integer"}
+	case "real":
+		return []string{"float"}
+	case "imaginary":
+		return nil
+	}
+	return []string{"number"}
 }
 
 // ofBinding joins the kinds of every value that a variable is given.
@@ -184,7 +179,7 @@ func (k kinds) ofType(t syntax.Node) []string {
 		return out
 	}
 	if t.Kind() == syntax.Literal {
-		return k.fileOf(t).kindsOfLiteral(t.Literal())
+		return kindsOfLiteral(t.Literal())
 	}
 	return k.ofNamed(name)
 }

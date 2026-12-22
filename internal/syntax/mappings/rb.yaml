@@ -1,0 +1,417 @@
+# Ruby, tree-sitter-ruby v0.23.1. rb.md holds the reasons and the results.
+grammar: ruby
+reserved: [_, __ENCODING__, __FILE__, __LINE__]
+# Words that only introduce a construct whose entry says what it is.
+keywords: [begin, BEGIN, break, case, class, def, do, else, elsif, end, END, ensure, for, if, in, module, next, redo, rescue, retry, return, then, undef, unless, until, when, while, yield, alias, nil, i, r, ri]
+groups:
+  _simple_numeric: [complex, float, integer, rational]
+  _nonlocal: [class_variable, global_variable, instance_variable]
+  _variable: [_nonlocal, constant, identifier, self, super]
+  _lhs: [_variable, call, element_reference, "false", nil, scope_resolution, "true"]
+  _expression: [_lhs, _simple_numeric, array, assignment, begin, binary, break, case, case_match, chained_string, character, class, conditional, delimited_symbol, for, hash, heredoc_beginning, if, lambda, match_pattern, method, module, next, operator_assignment, parenthesized_statements, range, redo, regex, retry, return, simple_symbol, singleton_class, singleton_method, string, string_array, subshell, symbol_array, test_pattern, unary, unless, until, while, yield]
+  _statement: [_expression, alias, begin_block, end_block, if_modifier, rescue_modifier, undef, unless_modifier, until_modifier, while_modifier]
+  _argument: [_expression, forward_argument, hash_splat_argument, pair, splat_argument]
+  _parameter_list: [block_parameters, lambda_parameters, method_parameters]
+  _parameter: [block_parameter, destructured_parameter, forward_parameter, hash_splat_nil, hash_splat_parameter, identifier, keyword_parameter, optional_parameter, splat_parameter]
+  # Kinds that are patterns themselves. Any other kind in a pattern is a value.
+  _nested_pattern: [alternative_pattern, array_pattern, as_pattern, find_pattern, hash_pattern, parenthesized_pattern, splat_parameter]
+  _pattern: [_nested_pattern, _simple_numeric, constant, delimited_symbol, encoding, expression_reference_pattern, "false", file, heredoc_beginning, identifier, lambda, line, nil, range, regex, scope_resolution, self, simple_symbol, string, string_array, subshell, symbol_array, "true", unary, variable_reference_pattern]
+  # Where `next` and `break` stop looking outward.
+  _breakable: [block, do_block, for, method, singleton_method, until, until_modifier, while, while_modifier]
+  _method_name: [_nonlocal, constant, delimited_symbol, identifier, operator, setter, simple_symbol]
+  _taker: [break, call, next, return, yield]
+shared:
+  # `rescue`, `else` and `ensure` stand beside the statements they guard.
+  attempt: {is: try, parts: {body: {is: block, parts: {items: {child: [_statement]}}}, handlers: {child: [rescue]}, otherwise: {child: [else]}, finally: {child: [ensure]}}}
+  # A handler without a type catches `::StandardError`.
+  standard_error: {is: member, parts: {name: {is: name, set: {text: StandardError}}}}
+  entries:
+    all:
+    - {child: [_expression, forward_argument, splat_argument], as: entry}
+    # Pairs without braces are one hash at the end.
+    - {every: {self: true, where: [{has: {child: [pair, hash_splat_argument]}}]}, is: entry, parts: {value: {is: collection, set: {form: map}, parts: {entries: {child: [pair, hash_splat_argument]}}}}}
+  exit_value:
+    every: {child: [argument_list]}
+    cases:
+    - {when: [{of: {in: [{item: true}, {child: [_argument]}]}, count: 1}, {has: {in: [{item: true}, {child: [_expression]}]}}], in: [{item: true}, {child: [_expression]}]}
+    - {when: [{lacks: {in: [{item: true}, {child: [_expression, splat_argument]}]}}, {has: {in: [{item: true}, {child: [pair, hash_splat_argument]}]}}], is: collection, set: {form: map}, parts: {entries: {in: [{item: true}, {child: [pair, hash_splat_argument]}]}}}
+    - is: collection
+      set: {form: list}
+      parts:
+        entries:
+          all:
+          - {in: [{item: true}, {child: [_expression, splat_argument]}], as: entry}
+          - {every: {item: true, where: [{has: {child: [pair, hash_splat_argument]}}]}, is: entry, parts: {value: {is: collection, set: {form: map}, parts: {entries: {in: [{item: true}, {child: [pair, hash_splat_argument]}]}}}}}
+  patterns:
+    every: {any: [{field: alternatives}, {field: pattern}, {child: [_pattern]}]}
+    cases:
+    - {when: [{of: {item: true}, kind: [identifier]}, {of: {item: true}, word: [_]}], is: pattern, set: {form: any}, ignores: {identifier: the wildcard, pattern: the wildcard, alternatives: the wildcard}}
+    - {when: [{of: {item: true}, kind: [identifier]}], is: pattern, set: {form: bind, name: {from: {item: true}}}}
+    - {when: [{of: {item: true}, kind: [_nested_pattern]}], item: true}
+    - {is: pattern, set: {form: value, op: matches}, parts: {value: {item: true}}}
+  value_pattern:
+    every: {field: value}
+    cases:
+    - {when: [{of: {item: true}, kind: [identifier]}, {of: {item: true}, word: [_]}], is: pattern, set: {form: any}, ignores: {value: the wildcard}}
+    - {when: [{of: {item: true}, kind: [identifier]}], is: pattern, set: {form: bind, name: {from: {item: true}}}}
+    - {when: [{of: {item: true}, kind: [_nested_pattern]}], item: true}
+    - {is: pattern, set: {form: value, op: matches}, parts: {value: {item: true}}}
+  consequence: {any: [{field: consequence}, {is: block}]}
+  body: {any: [{field: body}, {is: block}]}
+  method_body: {any: [{field: body, as: block}, {is: block}]}
+  parameters: {in: [{field: parameters}, {child: [_parameter]}]}
+  # `|a; b|` makes b a name of the block.
+  shadowing_body: {is: block, parts: {items: {all: [{every: {in: [{field: parameters}, {field: locals}]}, is: binding, set: {declares: true}, parts: {targets: {is: name, set: {text: {from: {item: true}}}}}}, {in: [{field: body}, {child: [_statement]}]}]}}}
+  method_symbol: {every: {item: true}, cases: [{when: [{of: {item: true}, kind: [simple_symbol, delimited_symbol]}], item: true}, {is: literal, set: {form: symbol, value: {from: {item: true}}}}]}
+  assignees: {child: [_lhs, destructured_left_assignment, rest_assignment]}
+  members: {in: [{field: body}, {child: [_statement]}]}
+  shorthand: {any: [{field: value}, {is: name, set: {text: {from: {field: key}}}}]}
+kinds:
+  program: {is: module, parts: {items: {child: [_statement]}}}
+  uninterpreted: {transparent: none}
+  comment: {transparent: none}
+  empty_statement: {transparent: none}
+  begin_block: {opaque: runs before the file}
+  end_block: {opaque: runs when the process ends}
+
+  # Bodies
+  block_body: {is: block, parts: {items: {child: [_statement]}}}
+  body_statement:
+    cases:
+    - {when: [{has: {child: [rescue, else, ensure]}}], is: block, parts: {items: {use: attempt}}}
+    - {is: block, parts: {items: {child: [_statement]}}}
+  then: {is: block, parts: {items: {child: [_statement]}}}
+  do: {is: block, parts: {items: {child: [_statement]}}}
+  begin:
+    cases:
+    - {when: [{has: {child: [rescue, else, ensure]}}], use: attempt}
+    - {is: block, parts: {items: {child: [_statement]}}}
+  parenthesized_statements:
+    cases:
+    - {when: [{of: {child: [_statement]}, count: 1}], child: [_statement]}
+    - {when: [{has: {child: [_statement]}}], is: block, parts: {items: {child: [_statement]}}}
+    - {is: literal, set: {form: "null"}}
+  else:
+    cases:
+    - {when: [{parent: [if, elsif, unless, case, case_match]}], is: arm, parts: {body: {is: block, parts: {items: {child: [_statement]}}}}}
+    - {is: block, parts: {items: {child: [_statement]}}}
+  ensure: {is: block, parts: {items: {child: [_statement]}}}
+  rescue:
+    is: handler
+    parts:
+      types: {any: [{in: [{field: exceptions}, {child: [_expression, splat_argument]}]}, {use: standard_error}]}
+      target: {in: [{field: variable}, {child: [_lhs]}]}
+      body: {use: body}
+  exceptions: {opaque: a handler reads its types}
+  exception_variable: {opaque: a handler reads its variable}
+  rescue_modifier: {is: try, parts: {body: {field: body, as: block}, handlers: {is: handler, parts: {types: {use: standard_error}, body: {field: handler, as: block}}}}}
+
+  # Choices
+  if: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {use: consequence}}}, {field: alternative}]}}}
+  unless: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {is: operator, set: {ops: not}, parts: {operands: {field: condition}}}, body: {use: consequence}}}, {field: alternative}]}}}
+  elsif: {all: [{is: arm, parts: {test: {field: condition}, body: {use: consequence}}}, {field: alternative}]}
+  if_modifier: {is: branch, parts: {arms: {is: arm, parts: {test: {field: condition}, body: {field: body, as: block}}}}}
+  unless_modifier: {is: branch, parts: {arms: {is: arm, parts: {test: {is: operator, set: {ops: not}, parts: {operands: {field: condition}}}, body: {field: body, as: block}}}}}
+  conditional: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence, as: block}}}, {is: arm, parts: {body: {field: alternative, as: block}}}]}}}
+  case:
+    cases:
+    - {when: [{has: {field: value}}], is: branch, parts: {subject: {field: value}, arms: {child: [when, else]}}}
+    # Without a subject each pattern is a test.
+    - is: branch
+      parts:
+        arms:
+          all:
+          - every: {child: [when]}
+            is: arm
+            parts:
+              patterns: {every: {in: [{item: true}, {field: pattern}, {child: [_expression]}]}, is: pattern, set: {form: value}, parts: {value: {item: true}}}
+              body: {any: [{in: [{item: true}, {field: body}]}, {is: block, parts: {items: {in: [{item: true}, {child: [_statement]}]}}}]}
+          - {child: [else]}
+  when: {is: arm, parts: {patterns: {field: pattern}, body: {use: body}}}
+  # `when` compares with `===`.
+  pattern:
+    cases:
+    - {when: [{has: {child: [splat_argument]}}], is: pattern, set: {form: alternatives, op: matches}, parts: {parts: {child: [splat_argument]}}}
+    - {is: pattern, set: {form: value, op: matches}, parts: {value: {child: [_expression]}}}
+  case_match: {is: branch, parts: {subject: {field: value}, arms: {all: [{field: clauses}, {field: else}]}}}
+  in_clause: {is: arm, parts: {patterns: {use: patterns}, test: {field: guard}, body: {use: body}}}
+  if_guard: {field: condition}
+  unless_guard: {is: operator, set: {ops: not}, parts: {operands: {field: condition}}}
+
+  # Patterns of case/in
+  alternative_pattern: {is: pattern, set: {form: alternatives}, parts: {parts: {use: patterns}}}
+  as_pattern: {is: pattern, set: {form: bind, name: {from: {field: name}}}, parts: {parts: {use: value_pattern}}}
+  parenthesized_pattern: {use: patterns}
+  array_pattern:
+    cases:
+    - {when: [{has: {field: class}}], is: pattern, set: {form: type}, parts: {type: {is: type, parts: {name: {field: class}}}, parts: {use: patterns}}}
+    - {is: pattern, set: {form: list}, parts: {parts: {use: patterns}}}
+  find_pattern:
+    cases:
+    - {when: [{has: {field: class}}], is: pattern, set: {form: type}, parts: {type: {is: type, parts: {name: {field: class}}}, parts: {use: patterns}}}
+    - {is: pattern, set: {form: list}, parts: {parts: {use: patterns}}}
+  hash_pattern:
+    cases:
+    - {when: [{has: {field: class}}], is: pattern, set: {form: type}, parts: {type: {is: type, parts: {name: {field: class}}}, parts: {child: [keyword_pattern, hash_splat_parameter, hash_splat_nil]}}}
+    - {is: pattern, set: {form: record}, parts: {parts: {child: [keyword_pattern, hash_splat_parameter, hash_splat_nil]}}}
+  keyword_pattern:
+    is: entry
+    parts:
+      key: {any: [{every: {field: key, where: [{kind: [string]}]}, is: literal, set: {form: symbol, value: {from: {item: true}, decode: ruby_string}}}, {field: key}]}
+      # `{name:}` binds the name.
+      value: {any: [{use: value_pattern}, {is: pattern, set: {form: bind, name: {from: {field: key}}}}]}
+  variable_reference_pattern: {field: name}
+  expression_reference_pattern: {field: value}
+  # `v => {name:}` binds or raises. `v in {name:}` binds and says whether it could.
+  match_pattern: {is: binding, set: {declares: true}, parts: {values: {field: value}, targets: {use: patterns}}}
+  test_pattern: {is: conversion, set: {form: test}, parts: {value: {field: value}, pattern: {use: patterns}}}
+
+  # Loops
+  while: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {field: body}}}
+  until: {is: loop, set: {form: until, tests: before}, parts: {test: {field: condition}, body: {field: body}}}
+  while_modifier:
+    cases:
+    # `begin … end while x` runs the body first.
+    - {when: [{of: {field: body}, kind: [begin]}], is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+    - {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+  until_modifier:
+    cases:
+    - {when: [{of: {field: body}, kind: [begin]}], is: loop, set: {form: until, tests: after}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+    - {is: loop, set: {form: until, tests: before}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+  for: {is: loop, set: {form: each}, parts: {target: {field: pattern}, over: {in: [{field: value}, {child: [_expression]}]}, body: {field: body}}}
+  in: {opaque: a loop reads its value}
+
+  # Exits
+  return: {is: exit, set: {form: return}, parts: {value: {use: exit_value}}}
+  next:
+    cases:
+    - {when: [{nearest: {of: [_breakable], is: [block, do_block]}}], is: exit, set: {form: return, leaves: lambda}, parts: {value: {use: exit_value}}}
+    - {is: exit, set: {form: continue}, parts: {value: {use: exit_value}}}
+  # In a block it ends the call that was given the block.
+  break:
+    cases:
+    - {when: [{nearest: {of: [_breakable], is: [block, do_block]}}], is: exit, set: {form: break, leaves: lambda}, parts: {value: {use: exit_value}}}
+    - {is: exit, set: {form: break}, parts: {value: {use: exit_value}}}
+  redo: {opaque: starts the block again, jumps: true}
+  retry: {opaque: starts the guarded body again, jumps: true}
+
+  # Declarations
+  method: {is: function, set: {name: {from: {field: name}}}, parts: {parameters: {use: parameters}, body: {use: method_body}}}
+  singleton_method:
+    cases:
+    - when: [{of: {field: object}, kind: [self]}]
+      is: function
+      set: {name: {from: {field: name}}, static: true}
+      parts: {parameters: {use: parameters}, body: {use: method_body}}
+      ignores: {object: the flag says it}
+    # `def thing.name` adds a method to one object, as `class << thing` does.
+    - is: class
+      set: {form: extension, static: true}
+      parts:
+        extends: {is: type, parts: {name: {field: object}}}
+        members: {is: function, set: {name: {from: {field: name}}}, parts: {parameters: {use: parameters}, body: {use: method_body}}}
+  method_parameters: {opaque: a function reads its parameters}
+  lambda_parameters: {opaque: a lambda reads its parameters}
+  block_parameters: {opaque: a block reads its parameters}
+  optional_parameter: {is: parameter, parts: {target: {field: name}, default: {field: value}}}
+  keyword_parameter: {is: parameter, set: {label: {from: {field: name}}}, parts: {target: {is: name, set: {text: {from: {field: name}}}}, default: {field: value}}}
+  splat_parameter:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, set: {variadic: list}, parts: {target: {any: [{field: name}, {is: name, set: {text: "*"}}]}}}
+    - {when: [{parent: [destructured_parameter]}], is: entry, set: {spread: list}, parts: {value: {any: [{field: name}, {is: pattern, set: {form: any}}]}}}
+    - {is: entry, set: {spread: list}, parts: {value: {any: [{every: {field: name}, is: pattern, set: {form: bind, name: {from: {item: true}}}}, {is: pattern, set: {form: any}}]}}}
+  hash_splat_parameter:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, set: {variadic: map}, parts: {target: {any: [{field: name}, {is: name, set: {text: "**"}}]}}}
+    - {is: entry, set: {spread: map}, parts: {value: {any: [{every: {field: name}, is: pattern, set: {form: bind, name: {from: {item: true}}}}, {is: pattern, set: {form: any}}]}}}
+  hash_splat_nil:
+    cases:
+    # In a pattern the rest must be empty. In a parameter list it only forbids calls.
+    - {when: [{parent: [hash_pattern]}], is: entry, set: {spread: map}, parts: {value: {is: pattern, set: {form: value}, parts: {value: {is: collection, set: {form: map}}}}}}
+    - {transparent: none}
+  # The caller's block, which `yield` runs too.
+  block_parameter: {is: parameter, set: {by: name}, parts: {target: {any: [{field: name}, {is: name, set: {text: "&"}}]}}}
+  forward_parameter: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}
+  destructured_parameter:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, parts: {target: {is: pattern, set: {form: list}, parts: {parts: {child: [_parameter]}}}}}
+    - {is: pattern, set: {form: list}, parts: {parts: {child: [_parameter]}}}
+  class:
+    is: class
+    set: {form: class, name: {from: {field: name}}}
+    parts:
+      bases:
+        every: {in: [{field: superclass}, {child: [_expression]}]}
+        cases:
+        # `class A < Struct.new(:b)`
+        - {when: [{of: {item: true}, kind: [call]}, {has: {in: [{item: true}, {field: arguments}]}}], item: true}
+        - {is: type, parts: {name: {item: true}}}
+      members: {use: members}
+  superclass: {opaque: a class reads its superclass}
+  module: {is: class, set: {form: namespace, name: {from: {field: name}}}, parts: {members: {use: members}}}
+  singleton_class: {is: class, set: {form: extension, static: true}, parts: {extends: {is: type, parts: {name: {field: value}}}, members: {use: members}}}
+  # `alias a b` does what `alias_method :a, :b` does.
+  alias: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: alias, space: keyword}}, arguments: {every: {all: [{field: name}, {field: alias}]}, is: argument, parts: {value: {use: method_symbol}}}}}
+  undef: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: undef, space: keyword}}, arguments: {every: {child: [_method_name]}, is: argument, parts: {value: {use: method_symbol}}}}}
+  setter: {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it}}
+
+  # Blocks and lambdas
+  block:
+    cases:
+    - {when: [{has: {in: [{field: parameters}, {field: locals}]}}], is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {use: parameters}, body: {use: shadowing_body}}}
+    - {is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {use: parameters}, body: {use: body}}}
+  do_block:
+    cases:
+    - {when: [{has: {in: [{field: parameters}, {field: locals}]}}], is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {use: parameters}, body: {use: shadowing_body}}}
+    - {is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {use: parameters}, body: {use: body}}}
+  lambda: {is: lambda, set: {returns: self, value: last}, parts: {parameters: {use: parameters}, body: {every: {field: body}, cases: [{when: [{has: {in: [{item: true}, {field: body}]}}], in: [{item: true}, {field: body}]}, {is: block, parts: {items: {in: [{item: true}, {child: [_statement]}]}}}]}}}
+
+  # Bindings. `scope.assignment` says that an assignment creates the name.
+  assignment:
+    cases:
+    - {when: [{of: {field: left}, kind: [constant]}, {nearest: {of: [block, class, do_block, method, module, singleton_class, singleton_method], is: [class, module]}}], is: field, set: {name: {from: {field: left}}, static: true, const: true}, parts: {value: {field: right}}}
+    - {when: [{of: {field: left}, kind: [constant]}], is: binding, set: {constant: true}, parts: {targets: {field: left}, values: {field: right}}}
+    - {when: [{of: {field: right}, kind: [splat_argument]}], is: binding, parts: {targets: {field: left}, values: {is: collection, set: {form: list}, parts: {entries: {field: right}}}}}
+    - {is: binding, parts: {targets: {field: left}, values: {field: right}}}
+  operator_assignment: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "**=": pow, "/=": div, "||=": or, "|=": bit_or, "&&=": and, "&=": bit_and, "%=": mod, ">>=": shr, "<<=": shl, "^=": bit_xor}}}, parts: {targets: {field: left}, values: {field: right}}}
+  left_assignment_list: {is: pattern, set: {form: list}, parts: {parts: {use: assignees}}}
+  destructured_left_assignment: {is: pattern, set: {form: list}, parts: {parts: {use: assignees}}}
+  rest_assignment: {is: entry, set: {spread: list}, parts: {value: {any: [{child: [_lhs]}, {is: pattern, set: {form: any}}]}}}
+  right_assignment_list: {is: collection, set: {form: list}, parts: {entries: {child: [_expression, splat_argument], as: entry}}}
+
+  # Calls
+  call:
+    cases:
+    # `super` alone passes on every argument.
+    - {when: [{of: {field: method}, kind: [super]}, {lacks: {field: arguments}}], is: call, set: {form: plain, forwards: true}, parts: {callee: {is: name, set: {text: super, space: keyword}}, block: {field: block}}, ignores: {method: the callee names it}}
+    - {when: [{of: {field: method}, kind: [super]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: super, space: keyword}}, arguments: {in: [{field: arguments}, {child: [_argument]}], as: argument}, block: {any: [{field: block}, {in: [{field: arguments}, {child: [block_argument]}]}]}}, ignores: {method: the callee names it}}
+    # `a.b` reads an attribute or calls a method. Both look the same. `&.` skips
+    # only its own call, so its chain always ends there.
+    - {when: [{has: {field: receiver}}, {lacks: {field: arguments}}, {lacks: {field: block}}], is: member, set: {optional: {has: {field: operator, where: [{kind: ["'&.'"]}]}}, closed: {has: {field: operator, where: [{kind: ["'&.'"]}]}}}, parts: {object: {field: receiver}, name: {field: method}}}
+    - is: call
+      set: {form: plain}
+      parts:
+        callee:
+          any:
+          - every: {field: receiver}
+            is: member
+            set: {optional: {has: {field: operator, where: [{kind: ["'&.'"]}]}}, closed: {has: {field: operator, where: [{kind: ["'&.'"]}]}}}
+            # `a.(1)` is `a.call(1)`.
+            parts: {object: {item: true}, name: {any: [{field: method}, {is: name, set: {text: call}}]}}
+          - {field: method}
+        arguments: {in: [{field: arguments}, {child: [_argument]}], as: argument}
+        block: {any: [{field: block}, {in: [{field: arguments}, {child: [block_argument]}]}]}
+  argument_list: {opaque: a call reads its arguments}
+  super: {is: call, set: {form: plain, forwards: true}, parts: {callee: {is: name, set: {text: super, space: keyword}}}}
+  yield: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: yield, space: keyword}}, arguments: {in: [{child: [argument_list]}, {child: [_argument]}], as: argument}}}
+  operator: {is: name, set: {text: {from: {self: true}}}}
+  splat_argument:
+    cases:
+    - {when: [{parent: [exceptions]}], opaque: the types are not written here}
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}], is: argument, set: {spread: list}, parts: {value: {any: [{child: [_expression]}, {is: name, set: {text: "*"}}]}}}
+    - {is: entry, set: {spread: list}, parts: {value: {any: [{child: [_expression]}, {is: name, set: {text: "*"}}]}}}
+  hash_splat_argument:
+    cases:
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}], is: argument, set: {spread: map}, parts: {value: {any: [{child: [_expression]}, {is: name, set: {text: "**"}}]}}}
+    - {is: entry, set: {spread: map}, parts: {value: {any: [{child: [_expression]}, {is: name, set: {text: "**"}}]}}}
+  block_argument: {any: [{child: [_expression]}, {is: name, set: {text: "&"}}]}
+  forward_argument: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}
+  element_reference:
+    cases:
+    # `Set[]` calls the method `[]` without arguments.
+    - {when: [{lacks: {child: [_argument, block_argument]}}, {lacks: {field: block}}], is: call, set: {form: plain}, parts: {callee: {is: member, parts: {object: {field: object}, name: {is: name, set: {text: "[]"}}}}}}
+    - is: index
+      parts:
+        object: {field: object}
+        keys:
+          all:
+          - {child: [_expression, splat_argument]}
+          - {every: {self: true, where: [{has: {child: [pair, hash_splat_argument]}}]}, is: collection, set: {form: map}, parts: {entries: {child: [pair, hash_splat_argument]}}}
+          - {every: {any: [{field: block}, {child: [block_argument, forward_argument]}]}, is: opaque, set: {reason: an argument that an index does not take}, parts: {inside: {item: true}}}
+  scope_resolution: {is: member, parts: {object: {field: scope}, name: {field: name}}}
+
+  # Names
+  identifier:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, parts: {target: {is: name, set: {text: {from: {self: true}}}}}}
+    # The grammar knows these words only in patterns.
+    - {when: [{word: [__ENCODING__, __FILE__, __LINE__]}], is: name, set: {text: {from: {self: true}}, space: keyword}}
+    - {is: name, set: {text: {from: {self: true}}}}
+  constant: {is: name, set: {text: {from: {self: true}}}}
+  instance_variable: {is: name, set: {text: {from: {self: true}}, space: instance}}
+  class_variable: {is: name, set: {text: {from: {self: true}}, space: instance}}
+  global_variable: {is: name, set: {text: {from: {self: true}}, space: global}}
+  self: {is: name, set: {text: self}}
+  line: {is: name, set: {text: __LINE__, space: keyword}}
+  file: {is: name, set: {text: __FILE__, space: keyword}}
+  encoding: {is: name, set: {text: __ENCODING__, space: keyword}}
+
+  # Operators
+  binary:
+    cases:
+    # `a === b` asks `a`, which a class can define.
+    - {when: [{of: {field: operator}, kind: ["'==='"]}], is: call, set: {form: plain}, parts: {callee: {is: member, parts: {object: {field: left}, name: {is: name, set: {text: "==="}}}}, arguments: {field: right, as: argument}}, ignores: {operator: the callee names it}}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"!=": ne, "!~": not_matches, "%": mod, "&": bit_and, "&&": and, "*": mul, "**": pow, "+": add, "-": sub, "/": div, "<": lt, "<<": shl, "<=": le, "<=>": compare, "==": eq, "=~": matches, ">": gt, ">=": ge, ">>": shr, "^": bit_xor, and: and, or: or, "|": bit_or, "||": or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  unary:
+    cases:
+    - {when: [{of: {field: operator}, kind: ["'defined?'"]}], opaque: asks whether the expression has a meaning and does not run it}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, not: not, "-": neg, "+": pos, "~": bit_not}}}, parts: {operands: {field: operand}}}
+  range: {is: range, set: {inclusive: {has: {field: operator, where: [{kind: ["'..'"]}]}}}, parts: {from: {field: begin}, to: {field: end}}}
+
+  # Collections
+  array: {is: collection, set: {form: list}, parts: {entries: {use: entries}}, ignores: {block_argument: Ruby refuses it here}}
+  string_array: {is: collection, set: {form: list}, parts: {entries: {child: [bare_string], as: entry}}}
+  symbol_array: {is: collection, set: {form: list}, parts: {entries: {child: [bare_symbol], as: entry}}}
+  hash: {is: collection, set: {form: map}, parts: {entries: {child: [pair, hash_splat_argument]}}}
+  pair:
+    cases:
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}, {of: {field: key}, kind: [hash_key_symbol]}], is: argument, set: {label: {from: {field: key}}}, parts: {value: {use: shorthand}}}
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}, {of: {field: key}, kind: [simple_symbol]}], is: argument, set: {label: {from: {field: key}, decode: ruby_symbol}}, parts: {value: {field: value}}}
+    # `f("a": 1)` has the key `:a`.
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}, {of: {field: key}, kind: [string]}, {lacks: {child: ["'=>'"]}}, {lacks: {in: [{field: key}, {child: [interpolation]}]}}], is: argument, set: {label: {from: {field: key}, decode: ruby_string}}, parts: {value: {field: value}}}
+    # `f("a" => 1)` passes a hash with that key.
+    - {when: [{parent: [argument_list]}, {nearest: {of: [_taker], is: [call, yield]}}, {has: {child: ["'=>'"]}}], is: argument, set: {spread: map}, parts: {value: {is: collection, set: {form: map}, parts: {entries: {is: entry, parts: {key: {field: key}, value: {field: value}}}}}}}
+    - {when: [{of: {field: key}, kind: [hash_key_symbol]}], is: entry, parts: {key: {field: key}, value: {use: shorthand}}}
+    - {when: [{has: {child: ["'=>'"]}}], is: entry, parts: {key: {field: key}, value: {field: value}}}
+    - {when: [{lacks: {in: [{field: key}, {child: [interpolation]}]}}], is: entry, parts: {key: {is: literal, set: {form: symbol, value: {from: {field: key}, decode: ruby_string}}}, value: {field: value}}}
+    - {opaque: a symbol key with holes}
+  hash_key_symbol: {is: literal, set: {form: symbol, value: {from: {self: true}}}}
+
+  # Literals
+  "true": {is: literal, set: {form: bool, value: "true"}}
+  "false": {is: literal, set: {form: bool, value: "false"}}
+  nil: {is: literal, set: {form: "null"}}
+  integer: {decode: ruby_number}
+  float: {decode: ruby_number}
+  rational: {decode: ruby_number, ignores: {float: the text has it, integer: the text has it}}
+  complex: {decode: ruby_number, ignores: {float: the text has it, integer: the text has it, rational: the text has it}}
+  string: {decode: ruby_string}
+  chained_string: {is: template, parts: {parts: {child: [string]}}}
+  bare_string: {decode: ruby_string}
+  character: {decode: ruby_character}
+  simple_symbol: {decode: ruby_symbol}
+  delimited_symbol:
+    cases:
+    - {when: [{has: {child: [interpolation]}}], opaque: a symbol with holes}
+    - {decode: ruby_symbol}
+  bare_symbol:
+    cases:
+    - {when: [{has: {child: [interpolation]}}], opaque: a symbol with holes}
+    - {decode: ruby_symbol}
+  regex:
+    cases:
+    - {when: [{has: {child: [interpolation]}}], opaque: a pattern with holes}
+    - {decode: ruby_regex}
+  # A backquoted text runs a command through the method "`".
+  subshell: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`"}}, arguments: {is: argument, parts: {value: {decode: ruby_string}}}}}
+  heredoc_beginning: {decode: ruby_heredoc}
+  heredoc_body: {transparent: none}
+  heredoc_content: {transparent: none}
+  heredoc_end: {transparent: none}
+  string_content: {transparent: none}
+  escape_sequence: {transparent: none}
+  interpolation:
+    cases:
+    - {when: [{of: {child: [_statement]}, count: 1}], child: [_statement]}
+    - {when: [{has: {child: [_statement]}}], is: block, parts: {items: {child: [_statement]}}}
+    - {is: literal, set: {form: text}}
