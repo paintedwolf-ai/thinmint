@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -91,6 +92,25 @@ func renameRules(t *testing.T, plan *query.Plan) (*query.Plan, *strings.Replacer
 		t.Fatal(err)
 	}
 	return renamed, strings.NewReplacer(restore...)
+}
+
+func bundledSources(t *testing.T) []query.Source {
+	t.Helper()
+	var out []query.Source
+	for _, dir := range []string{"predicates", "rules"} {
+		files, err := fs.ReadDir(library, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			data, err := library.ReadFile(dir + "/" + f.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, query.Source{Name: dir + "/" + f.Name(), Data: data, Bundled: true})
+		}
+	}
+	return out
 }
 
 var generatedID = regexp.MustCompile(`\b[0-9a-f]{12,64}\b`)
