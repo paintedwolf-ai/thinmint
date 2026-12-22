@@ -18,6 +18,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -690,13 +691,25 @@ var Family = invariants.Family{
 				}
 
 				// Exercise every approved top-level command on the built binary against
-				// an inert fixture so dead or unimplemented commands fail even if listed
-				// in cli.Commands and --help.
+				// an inert fixture with command-specific structural assertions so dead
+				// or swapped command handlers fail even if listed in cli.Commands and --help.
+				plan := invariants.Catalog(r.Corpus)
+				fwSet := invariants.Frameworks(r.Corpus)
+				wantProbe := CommandProbeExpectations{
+					LanguagesMarkdown: graph.CapabilityMatrixMarkdown(fwSet),
+					CatalogDigest:     plan.Digest,
+				}
+				if len(plan.Predicates) > 0 {
+					wantProbe.SamplePredicate = plan.Predicates[0].Name
+				}
+				if len(fwSet.Tables) > 0 {
+					wantProbe.SampleFramework = fwSet.Tables[0].Framework
+				}
 				probeDir := initGitFixture(r, map[string]string{
 					"prod.py":        targetProdPy,
 					"test_target.py": targetExamplesPy,
 				})
-				for _, msg := range ProbeApprovedCommands(bin, probeDir) {
+				for _, msg := range ProbeApprovedCommands(bin, probeDir, wantProbe) {
 					r.Report("%s", msg)
 				}
 
