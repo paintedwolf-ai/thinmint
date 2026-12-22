@@ -31,15 +31,15 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
 
-- **`primitive`** (74 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`primitive`** (75 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (10 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
 - **`replay`** (12 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **96** (`74` primitive + `10` derivable + `12` replay).
+Total live registered facts: **97** (`75` primitive + `10` derivable + `12` replay).
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (74)
+#### 1. Primitive Facts (75)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
@@ -62,6 +62,7 @@ Total live registered facts: **96** (`74` primitive + `10` derivable + `12` repl
 | `unknown_reaches` | `(Unknown, Value)` | `true` if `Unknown.Reaches(value)` holds; `unknown` if `Unknown.Extent > VariableExtent` or reach traversal hits an unknown value or the 4096-node bound; `false` otherwise |
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
 | `has_subtests` | `(Test)` | Never `unknown` (structural discovery of nested subtests) |
+| `calls_resolved` | `(Test)` | `true` when every operation is known and no unknown is wider than one variable or is a call; `unknown` otherwise; never `false` |
 | `explicit_failure` | `(Test)` | `true` if a modeled path ends in an uncaught `fail` or `throw` statement written in the test or a resolved helper, excluding a call that may throw; `unknown` if body control flow is incomplete or no paths are modeled |
 | `check_kind` | `(Check, ObservationKind)` | `unknown` if `Check.Kind == "condition"` |
 | `check_operator` | `(Check, OperatorKind)` | `unknown` if `Check.Kind == "condition"` (except `inert`, which is definite `false` on real conditions) |

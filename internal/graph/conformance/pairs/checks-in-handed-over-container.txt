@@ -29,7 +29,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: go
   rule: T702
   target: "a_test.go::TestRuns"
@@ -46,9 +45,9 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: kt
   rule: T702
   target: "src/test/kotlin/ATest.kt::ATest.runs"
@@ -56,9 +55,9 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: cs
   rule: T702
   target: "tests/ATest.cs::ATest.Runs"
@@ -68,7 +67,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: T702
   target: "tests/ATest.php::ATest::testRuns"
@@ -78,7 +76,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: T702
   target: "test/a_test.rb::ATest::test_runs"
@@ -88,7 +85,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: swift
   rule: T702
   target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
@@ -348,67 +344,76 @@ type hooks struct{ onDone func(int) }
 
 func start(h hooks) { h.onDone(compute(1)) }
 -- java/positive/src/main/java/Prod.java --
-import java.util.List;
 import java.util.function.IntConsumer;
 
 class Prod {
   int compute(int x) { return x + 1; }
-  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+  static void start(Hooks hooks) { hooks.run.accept(new Prod().compute(1)); }
+}
+
+class Hooks {
+  final IntConsumer run;
+  Hooks(IntConsumer run) { this.run = run; }
 }
 -- java/positive/src/test/java/ATest.java --
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
-import java.util.List;
 
 class ATest {
   @Test void runs() {
     Prod p = new Prod();
     p.compute(1);
-    Prod.start(List.of(v -> assertEquals(2, v)));
+    Prod.start(new Hooks(v -> assertEquals(2, v)));
   }
 }
 -- java/control/src/main/java/Prod.java --
-import java.util.List;
 import java.util.function.IntConsumer;
 
 class Prod {
   int compute(int x) { return x + 1; }
-  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+  static void start(Hooks hooks) { hooks.run.accept(new Prod().compute(1)); }
+}
+
+class Hooks {
+  final IntConsumer run;
+  Hooks(IntConsumer run) { this.run = run; }
 }
 -- java/control/src/test/java/ATest.java --
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
-import java.util.List;
 
 class ATest {
   @Test void runs() {
     Prod p = new Prod();
     p.compute(1);
-    List<java.util.function.IntConsumer> hooks = List.of(v -> assertEquals(2, v));
+    Hooks hooks = new Hooks(v -> assertEquals(2, v));
   }
 }
 -- java/unknown/src/main/java/Prod.java --
-import java.util.List;
 import java.util.function.IntConsumer;
 
 class Prod {
   int compute(int x) { return x + 1; }
-  static void start(List<IntConsumer> hooks) { hooks.forEach(h -> h.accept(new Prod().compute(1))); }
+  static void start(Hooks hooks) { hooks.run.accept(new Prod().compute(1)); }
+}
+
+class Hooks {
+  final IntConsumer run;
+  Hooks(IntConsumer run) { this.run = run; }
 }
 -- java/unknown/src/test/java/ATest.java --
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
-import java.util.List;
 import lib.Client;
 
 class ATest {
   @Test void runs() {
     Prod p = new Prod();
     p.compute(1);
-    Client client = new Client(List.of(v -> assertEquals(2, v)));
+    Client client = new Client(new Hooks(v -> assertEquals(2, v)));
   }
 }
 -- kt/positive/src/main/kotlin/Prod.kt --
@@ -416,7 +421,9 @@ class Prod {
   fun compute(x: Int): Int { return x + 1 }
 }
 
-fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+class Hooks(val run: (Int) -> Unit)
+
+fun start(hooks: Hooks) { hooks.run(Prod().compute(1)) }
 -- kt/positive/src/test/kotlin/ATest.kt --
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -425,7 +432,7 @@ class ATest {
   @Test fun runs() {
     val p = Prod()
     p.compute(1)
-    start(listOf<(Int) -> Unit>({ v -> assertEquals(2, v) }))
+    start(Hooks({ v -> assertEquals(2, v) }))
   }
 }
 -- kt/control/src/main/kotlin/Prod.kt --
@@ -433,7 +440,9 @@ class Prod {
   fun compute(x: Int): Int { return x + 1 }
 }
 
-fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+class Hooks(val run: (Int) -> Unit)
+
+fun start(hooks: Hooks) { hooks.run(Prod().compute(1)) }
 -- kt/control/src/test/kotlin/ATest.kt --
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -442,7 +451,7 @@ class ATest {
   @Test fun runs() {
     val p = Prod()
     p.compute(1)
-    val hooks = listOf<(Int) -> Unit>({ v -> assertEquals(2, v) })
+    val hooks = Hooks({ v -> assertEquals(2, v) })
   }
 }
 -- kt/unknown/src/main/kotlin/Prod.kt --
@@ -450,7 +459,9 @@ class Prod {
   fun compute(x: Int): Int { return x + 1 }
 }
 
-fun start(hooks: List<(Int) -> Unit>) { hooks.forEach { it(Prod().compute(1)) } }
+class Hooks(val run: (Int) -> Unit)
+
+fun start(hooks: Hooks) { hooks.run(Prod().compute(1)) }
 -- kt/unknown/src/test/kotlin/ATest.kt --
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -460,7 +471,7 @@ class ATest {
   @Test fun runs() {
     val p = Prod()
     p.compute(1)
-    val client = Client(listOf<(Int) -> Unit>({ v -> assertEquals(2, v) }))
+    val client = Client(Hooks({ v -> assertEquals(2, v) }))
   }
 }
 -- cs/positive/src/Prod.cs --
