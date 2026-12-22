@@ -1,0 +1,169 @@
+package lower
+
+import (
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+func (w *walker) operator(n syntax.Node) *graph.Value {
+	ops, operands := n.Ops(), n.All(syntax.PartOperands)
+	if ops[0] == syntax.OpAttempt {
+		return w.attempt(n, operands[0])
+	}
+	left := w.eval(operands[0])
+	if left == nil {
+		return nil
+	}
+	if len(operands) == 1 {
+		return w.unary(n, ops[0], operands[0], left)
+	}
+	switch ops[0] {
+	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
+		for i, right := range operands[1:] {
+			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.eval(right) })
+			if left == nil {
+				return nil
+			}
+		}
+		return left
+	}
+	if len(operands) == 2 {
+		return w.binary(n, ops[0], left, w.eval(operands[1]))
+	}
+	return w.chain(n, ops, operands, left)
+}
+
+// chain is a comparison such as a < b < c. Each operand is evaluated at most
+// once, and the first comparison that is false ends it.
+func (w *walker) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.Node, left *graph.Value) *graph.Value {
+	right := w.eval(operands[1])
+	value := w.binary(n, ops[0], left, right)
+	for i := 2; i < len(operands) && value != nil; i++ {
+		before := right
+		value = w.shortCircuit(syntax.OpAnd, n, value, func() *graph.Value {
+			right = w.eval(operands[i])
+			return w.binary(n, ops[min(i-1, len(ops)-1)], before, right)
+		})
+	}
+	return value
+}
+
+func (w *walker) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
+	switch op {
+	case syntax.OpPropagate:
+		return w.propagate(n, v)
+	case syntax.OpAddress:
+		out := w.expression(n, symbol(op), v)
+		if operand.Kind() == syntax.Name {
+			if b := w.Identity(operand).Binding; b != (resolve.Binding{}) {
+				w.about[out] = about{address: w.slotOf(b)}
+			}
+		}
+		return out
+	case syntax.OpDereference:
+		if s := w.about[v].address; s != nil {
+			return w.now.env.get(s)
+		}
+		return w.memberOf(n, v, "*")
+	}
+	w.mayRunUserCode(n, op, v)
+	return w.expression(n, symbol(op), v)
+}
+
+func (w *walker) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
+	if left == nil || right == nil {
+		return nil
+	}
+	switch op {
+	case syntax.OpDiv, syntax.OpFloorDiv, syntax.OpMod:
+		if l := w.about[right].literal; l == nil || !nonzero(*l) {
+			w.fails("divide", n)
+		}
+	case syntax.OpAdd, syntax.OpSub, syntax.OpMul:
+		w.fails("overflow", n)
+	}
+	w.mayRunUserCode(n, op, left, right)
+	return w.expression(n, symbol(op), left, right)
+}
+
+func nonzero(l syntax.LiteralValue) bool {
+	is, known := truthOf(l, []string{"zero"})
+	return l.Form == "number" && is && known
+}
+
+// propagate leaves the function with a failure, or has the value without it.
+func (w *walker) propagate(n syntax.Node, v *graph.Value) *graph.Value {
+	failed, passed := w.split(w.expression(n, "failed", v))
+	w.now = failed
+	w.sometimes(func() { w.leave(leaving{by: byReturn, to: w.returnsFrom(""), value: v}, n) })
+	w.now = passed
+	return w.memberOf(n, v, "value")
+}
+
+// attempt gives null where its operand fails.
+func (w *walker) attempt(n, operand syntax.Node) *graph.Value {
+	base, result := w.fork(), w.temporary()
+	out := w.watch(n, func() { w.set(result, w.eval(operand)) })
+	ended := []flow{w.now}
+	for _, l := range out {
+		if !l.thrown() {
+			w.out = append(w.out, l)
+			continue
+		}
+		w.now = w.catch(l, yes)
+		w.now.env = w.now.env.push()
+		w.set(result, w.null(n))
+		ended = append(ended, w.now)
+	}
+	w.now = w.join(base, ended...)
+	return w.now.env.get(result)
+}
+
+// skipsNull ends an access chain where an optional part finds null.
+func (w *walker) skipsNull(n syntax.Node, object *graph.Value) {
+	if !n.Has(syntax.IsOptional) || len(w.chains) == 0 {
+		return
+	}
+	present, absent := w.split(w.expression(n, "!=", object, w.null(n)))
+	w.now = absent
+	w.depart(leaving{by: byBreak, to: w.chains[len(w.chains)-1]})
+	w.now = present
+}
+
+// optionalChain evaluates a whole access chain that has an optional part.
+func (w *walker) optionalChain(n syntax.Node, run func() *graph.Value) *graph.Value {
+	base, result := w.fork(), w.temporary()
+	to := &target{node: n, frame: w.frame}
+	w.chains = append(w.chains, to)
+	w.set(result, w.null(n))
+	out := w.exits(func() { w.sometimes(func() { w.set(result, run()) }) })
+	w.chains = w.chains[:len(w.chains)-1]
+	w.take(base, out, func(l *leaving) bool { return l.to == to })
+	return w.now.env.get(result)
+}
+
+// links gives the part of an access chain that a node continues.
+func links(n syntax.Node) syntax.Node {
+	switch n.Kind() {
+	case syntax.Member, syntax.Index:
+		return n.One(syntax.PartObject)
+	case syntax.Call:
+		return n.One(syntax.PartCallee)
+	}
+	return syntax.Node{}
+}
+
+// skipsSome says that a node is a whole access chain with an optional part.
+func (w *walker) skipsSome(n syntax.Node) bool {
+	next := links(n)
+	if !next.Valid() || links(n.Parent()) == n {
+		return false
+	}
+	for ; n.Valid(); n = links(n) {
+		if n.Has(syntax.IsOptional) {
+			return true
+		}
+	}
+	return false
+}

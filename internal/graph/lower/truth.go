@@ -1,0 +1,146 @@
+package lower
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// symbols gives each operator the name that the facts use for it.
+var symbols = map[syntax.Operator]string{
+	syntax.OpEq: "==", syntax.OpNe: "!=", syntax.OpSame: "===", syntax.OpNotSame: "!==",
+	syntax.OpLooseEq: "~=", syntax.OpLooseNe: "!~=", syntax.OpLt: "<", syntax.OpLe: "<=", syntax.OpGt: ">", syntax.OpGe: ">=",
+	syntax.OpNot: "!", syntax.OpIn: "in", syntax.OpNotIn: "not in",
+	syntax.OpAdd: "+", syntax.OpSub: "-", syntax.OpMul: "*", syntax.OpDiv: "/", syntax.OpMod: "%", syntax.OpAddress: "&",
+}
+
+func symbol(op syntax.Operator) string {
+	if s, ok := symbols[op]; ok {
+		return s
+	}
+	return string(op)
+}
+
+// truth says whether a value is true in a condition on this path.
+func (w *walker) truth(p *path, v *graph.Value) (is, known bool) {
+	if c := p.choiceOf(v); c != nil && c.is == nil {
+		return c.truth, true
+	}
+	v = p.on(v)
+	if c := p.choiceOf(v); c != nil && c.is == nil {
+		return c.truth, true
+	}
+	if lit := w.about[v].literal; lit != nil {
+		return truthOf(*lit, w.rules.ValueFalsy)
+	}
+	if v.Kind != expressionKind {
+		return v.AlwaysTruthy, v.AlwaysTruthy
+	}
+	switch {
+	case v.Name == "!" && len(v.Args) == 1:
+		is, known = w.truth(p, v.Args[0])
+		return !is, known
+	case len(v.Args) == 2:
+		a, b := p.on(v.Args[0]), p.on(v.Args[1])
+		x, y := w.about[a].literal, w.about[b].literal
+		if x != nil && y != nil {
+			return compare(v.Name, *x, *y)
+		}
+	}
+	return false, false
+}
+
+// truthOf applies the rule value.falsy to a literal.
+func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
+	if !l.Complete {
+		return false, false
+	}
+	is = true
+	switch l.Form {
+	case "bool":
+		return l.Value == "true", true
+	case "null":
+		return false, true
+	case "text", "bytes":
+		is = !(l.Value == "" && slices.Contains(falsy, "empty_text") || l.Value == "0" && slices.Contains(falsy, "zero_text"))
+	case "number":
+		n, err := strconv.ParseFloat(l.Value, 64)
+		if err != nil {
+			return false, false
+		}
+		is = n != 0 || !slices.Contains(falsy, "zero")
+	default:
+		return false, false
+	}
+	return is, true
+}
+
+// compare decides a comparison of two literals of one form.
+func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
+	if !x.Complete || !y.Complete {
+		return false, false
+	}
+	var order int
+	switch {
+	case x.Form != y.Form:
+		return false, false
+	case x.Form == "number":
+		a, err := strconv.ParseFloat(x.Value, 64)
+		b, err2 := strconv.ParseFloat(y.Value, 64)
+		if err != nil || err2 != nil {
+			return false, false
+		}
+		order = cmp.Compare(a, b)
+	case x.Form == "text" || x.Form == "bool" || x.Form == "null":
+		order = cmp.Compare(x.Value, y.Value)
+	default:
+		return false, false
+	}
+	switch op {
+	case "==":
+		return order == 0, true
+	case "!=":
+		return order != 0, true
+	}
+	if x.Form != "number" {
+		return false, false
+	}
+	switch op {
+	case "<":
+		return order < 0, true
+	case "<=":
+		return order <= 0, true
+	case ">":
+		return order > 0, true
+	case ">=":
+		return order >= 0, true
+	}
+	return false, false
+}
+
+// mayRunUserCode says that an operator can be defined by the type of an
+// operand. It may then throw.
+func (w *walker) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
+	if !slices.Contains(w.rules.OperatorUser, string(op)) {
+		return
+	}
+	if slices.ContainsFunc(operands, func(v *graph.Value) bool { return w.about[v].literal == nil }) {
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
+	}
+}
+
+// fails says that an operation of the language may not complete.
+func (w *walker) fails(operation string, at syntax.Node) {
+	if !slices.Contains(w.rules.FailureOperations, operation) {
+		return
+	}
+	by := byThrow
+	if w.rules.FailureEffect == language.Abort {
+		by = byEnd
+	}
+	w.mayLeave(leaving{by: by, failure: failure{unknown: true}}, at, nil)
+}
