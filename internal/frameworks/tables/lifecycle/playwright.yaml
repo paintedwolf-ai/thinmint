@@ -1,0 +1,52 @@
+# https://playwright.dev/docs/api/class-test. `skip`, `fixme` and `fail` declare a test
+# only with a title and a function. Otherwise they are calls in a test or suite.
+framework: playwright
+surfaces: [js, ts, tsx]
+bind:
+- import: "@playwright/test"
+names:
+  test:
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, through: parameter, matched: position, provides: playwright.Fixtures}
+  test.only:
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [focus], through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, modifies: [focus], through: parameter, matched: position, provides: playwright.Fixtures}
+  test.skip:
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, modifies: [skip], through: parameter, matched: position, provides: playwright.Fixtures}
+  test.fixme: test.skip
+  test.fail:
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [must_fail], through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, modifies: [must_fail], through: parameter, matched: position, provides: playwright.Fixtures}
+  test.fail.only:
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [focus, must_fail], through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, modifies: [focus, must_fail], through: parameter, matched: position, provides: playwright.Fixtures}
+  test.describe:
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}}
+  test.describe.only:
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}, modifies: [focus]}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [focus]}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, modifies: [focus]}
+  test.describe.skip:
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}, modifies: [skip]}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip]}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, modifies: [skip]}
+  test.describe.fixme: test.describe.skip
+  test.describe.parallel: test.describe
+  test.describe.parallel.only: test.describe.only
+  test.describe.serial: test.describe
+  test.describe.serial.only: test.describe.only
+  test.beforeAll:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  test.beforeEach:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: before, each: test, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  test.afterEach:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: after, each: test, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  test.afterAll:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}

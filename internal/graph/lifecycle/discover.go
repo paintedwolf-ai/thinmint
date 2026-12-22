@@ -64,6 +64,7 @@ type place struct {
 	loops  []syntax.Node // the loops around it since the last suite or test
 	parent *found
 	direct bool // an item of a suite's own body
+	inBody bool // inside the body of a test, and not of a suite in it
 }
 
 func surface(n syntax.Node) string { return n.Tree().Surface().Name }

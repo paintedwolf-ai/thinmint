@@ -1,0 +1,58 @@
+# https://jestjs.io/docs/expect. toBe uses Object.is. Equality looks at members, and
+# toEqual takes one that is undefined for one that is missing. toMatchObject has no row.
+framework: jest-matchers
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest
+- chain: web-expect
+throws: expect.JestAssertionError
+failure: throw
+names:
+  not: {effect: step, negates: next}
+  resolves: {effect: step, settles: value}
+  rejects: {effect: step, settles: failure}
+  toBe: {effect: check, kind: identity, operands: [{expected: 0}]}
+  toEqual: {effect: check, kind: equal, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, ignores_absent]}
+  toStrictEqual: {effect: check, kind: equal, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, same_type]}
+  # The difference is less than half of the last place.
+  toBeCloseTo: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: 1, unit: places, default: 2}], compares: [close]}
+  toBeTruthy: {effect: check, kind: truthy}
+  toBeFalsy: {effect: check, kind: falsy}
+  toBeNull: {effect: check, kind: absent, nulls: ["null"]}
+  toBeUndefined: {effect: check, kind: absent, nulls: [undefined]}
+  toBeDefined: {effect: check, kind: present, nulls: [undefined]}
+  toBeNaN: {effect: check, kind: predicate}
+  toBeGreaterThan: {effect: check, kind: gt, operands: [{bound: 0}]}
+  toBeGreaterThanOrEqual: {effect: check, kind: ge, operands: [{bound: 0}]}
+  toBeLessThan: {effect: check, kind: lt, operands: [{bound: 0}]}
+  toBeLessThanOrEqual: {effect: check, kind: le, operands: [{bound: 0}]}
+  toBeInstanceOf: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype}
+  toContain: {effect: check, kind: contains, operands: [{expected: 0}]}
+  toContainEqual: {effect: check, kind: contains, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, ignores_absent]}
+  toHaveLength: {effect: check, kind: equal, operands: [{expected: 0}], view: size}
+  toHaveProperty:
+  - {takes: {count: [1]}, effect: check, kind: has_key, operands: [{key: 0, path: true}]}
+  - {takes: {count: [2]}, effect: check, kind: has_key, operands: [{key: 0, path: true}, {matcher: 1, group: jest}, {expected: 1}], compares: [deep, ignores_absent]}
+  toMatch:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex}
+  toThrow:
+  - {takes: {count: [0]}, effect: check, use: must_fail}
+  - {takes: {types: [class]}, effect: check, operands: [{failure: 0}], use: must_fail}
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}], use: must_fail, view: message}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], use: must_fail, syntax: regex, view: message}
+  # A snapshot that differs is reported, and the test goes on.
+  toMatchSnapshot:
+  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: record}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{message: 0}], failure: record}
+  toMatchInlineSnapshot:
+  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: record}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{expected: 0}], failure: record}
+  toThrowErrorMatchingSnapshot: {effect: check, kind: snapshot, operands: [{message: 0}], use: must_fail, view: message, failure: record}
+  toThrowErrorMatchingInlineSnapshot: {effect: check, kind: snapshot, operands: [{expected: 0}], use: must_fail, view: message, failure: record}
+  # Checks of what a mock returned have no row.
+  toHaveBeenCalled: {effect: check, kind: interaction}
+  toHaveBeenCalledTimes: {effect: check, kind: interaction, operands: [{count: 0}]}
+  toHaveBeenCalledWith: {effect: check, kind: interaction, operands: [{matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
+  toHaveBeenLastCalledWith: {effect: check, kind: interaction, operands: [{position: {value: last}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
+  toHaveBeenNthCalledWith: {effect: check, kind: interaction, operands: [{position: 0}, {matcher: {rest: 1}, group: jest}, {arguments: {rest: 1}}]}

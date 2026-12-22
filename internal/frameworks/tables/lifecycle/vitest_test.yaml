@@ -1,0 +1,20 @@
+# The members of `test`, in any order.
+framework: vitest
+surfaces: [js, ts, tsx]
+bind:
+- chain: vitest-test
+- chain: web-test
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  todo: {modifies: [skip]}
+  fails: {modifies: [must_fail]}
+  concurrent: {modifies: [tag]}
+  skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
+  ():
+  - {takes: {count: [1]}, registers: test, by: call, title: {argument: 0}, modifies: [skip]}
+  - {takes: {types: [any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: vitest.TestContext}
+  - {takes: {types: [any, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, through: parameter, matched: position, provides: vitest.TestContext, options: [{at: {argument: 1, member: skip}, then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, then: {modifies: [skip]}}, {at: {argument: 1, member: only}, then: {modifies: [focus]}}, {at: {argument: 1, member: fails}, then: {modifies: [must_fail]}}]}

@@ -1,0 +1,8 @@
+# https://nodejs.org/api/util.html
+framework: node:util
+surfaces: [js, ts, tsx]
+bind:
+- import: "node:util"
+- import: util
+names:
+  isDeepStrictEqual: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [deep, same_type], returns: passed}

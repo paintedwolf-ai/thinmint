@@ -31,9 +31,10 @@ func (p planned) stage() int {
 // the test comes before what the scopes around it run.
 func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 	var before, after [stages][]Hook
-	for _, s := range scopes {
+	scopes = reaching(scopes)
+	for i, s := range scopes {
 		if s.kind == inClass {
-			if h, ok := e.constructor(s, in); ok {
+			if h, ok := e.constructor(t, f, s, in, i == len(scopes)-1); ok {
 				before[building] = append(before[building], h)
 			}
 		}
@@ -56,6 +57,24 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 	}
 	t.Before = slices.Concat(before[:]...)
 	t.After = slices.Concat(after[forTest], after[forScope])
+}
+
+// reaching leaves out the classes around a class that no row makes a nested
+// suite. The runner treats such a class as if it stood alone.
+func reaching(scopes []*scope) []*scope {
+	var out []*scope
+	alone := false
+	for _, s := range slices.Backward(scopes) {
+		if s.kind == inClass {
+			if alone {
+				continue
+			}
+			alone = s.suite.row == nil || s.suite.row.By == "base"
+		}
+		out = append(out, s)
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // hooksOf lists the hooks of one scope and its bases, without those that a
@@ -202,21 +221,29 @@ func leadsTo(n syntax.Node, name string) bool {
 	return name != "" && n.Valid() && n.Kind() == syntax.Name && n.Name() == name
 }
 
-// constructor is a hook where the framework makes an instance for the test.
-func (e *engine) constructor(s *scope, in *inputs) (Hook, bool) {
+// constructor is a hook where the framework makes an instance for the test. The
+// class can say so, or the row of the test for the class that holds it.
+func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool) (Hook, bool) {
+	r := s.suite
+	if (r.row == nil || r.row.Instance == "" && !r.unknownField("instance")) && holds {
+		r = f.role
+	}
 	name := s.node.Tree().Surface().Rules.Construct.Constructor
+	if name == "" || r.row == nil || r.row.Instance == "" && !r.unknownField("instance") {
+		return Hook{}, false
+	}
 	for _, c := range slices.Backward(s.family()) {
-		if s.suite.row == nil || s.suite.row.Instance == "" {
-			break
-		}
 		for _, m := range e.members(c.node) {
-			if m.Kind() != syntax.Function || m.Name() != name || name == "" {
+			if m.Kind() != syntax.Function || m.Name() != name {
 				continue
+			}
+			if r.unknownField("instance") {
+				t.Gaps = append(t.Gaps, Gap{At: r.at, Reason: "how many tests share an instance is not known"})
 			}
 			body := callableOf(m)
 			return Hook{
-				Body: body.body(), Scope: inClass, Shared: s.suite.row.Instance == "scope", Ordered: true,
-				Inputs: in.within(s).of(body, s.suite, m, nil),
+				Body: body.body(), Scope: inClass, Shared: r.row.Instance == "scope", Ordered: true,
+				Inputs: in.within(s).of(body, r, m, nil),
 			}, true
 		}
 	}

@@ -201,7 +201,7 @@ func (e *engine) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		if packed, ok := e.packed(item, "position"); ok {
 			values = packed // a call that only holds the values of a row
 		} else if !whole {
-			if values, ok = e.unpack(item); !ok {
+			if values, ok = e.unpack(item, targets); !ok {
 				return nil, false
 			}
 		}

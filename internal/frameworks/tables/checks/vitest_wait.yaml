@@ -1,0 +1,12 @@
+# https://vitest.dev/api/vi. A number is the time limit.
+framework: vitest-wait
+surfaces: [js, ts, tsx]
+bind:
+- import: vitest
+- {ambient: true, from: [vitest]}
+failure: throw
+names:
+  vi.waitFor:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: holds_checks, returns: matched}
+  - {takes: {types: [any, object]}, effect: check, subject: {argument: 0}, operands: [{limit: {argument: 1, member: timeout}}, {limit: {argument: 1, member: interval}}], use: holds_checks, returns: matched}
+  - {takes: {types: [any, integer]}, effect: check, subject: {argument: 0}, operands: [{limit: 1}], use: holds_checks, returns: matched}

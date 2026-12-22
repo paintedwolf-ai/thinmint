@@ -58,11 +58,18 @@ func (e *engine) variable(n syntax.Node) ([]syntax.Node, bool) {
 	return e.elements(value)
 }
 
-// unpack lists the values of one row.
-func (e *engine) unpack(n syntax.Node) ([]syntax.Node, bool) {
+// unpack lists the values of one row. A record is one value, unless a key could
+// name one of the parameters.
+func (e *engine) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bool) {
 	switch n.Kind() {
 	case syntax.Collection:
-		return e.elements(n)
+		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
+			return e.elements(n)
+		}
+		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {
+			key := entry.One(syntax.PartKey)
+			return !key.Valid() || parameterNamed(targets, e.title(key)).Valid()
+		})
 	case syntax.Literal:
 		return []syntax.Node{n}, true
 	}
