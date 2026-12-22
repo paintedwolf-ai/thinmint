@@ -1097,6 +1097,51 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 `,
 			wantT621: true,
 		},
+		{
+			name: "one-element tuple destructuring binds empty list and fires T621",
+			src: `def test_case():
+    (xs,) = ([],)
+    for x in xs:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "scalar assignment of one-element tuple containing empty list is nonempty",
+			src: `def test_case():
+    xs = ([],)
+    for x in xs:
+        assert x == []
+`,
+			wantT621: false,
+		},
+		{
+			name: "unparenthesized one-element tuple with trailing comma is nonempty",
+			src: `def test_case():
+    xs = [],
+    for x in xs:
+        assert x == []
+`,
+			wantT621: false,
+		},
+		{
+			name: "ordinary multi-target destructuring binds empty element and fires T621",
+			src: `def test_case():
+    a, b = ([], [1])
+    for x in a:
+        assert x == 0
+`,
+			wantT621: true,
+		},
+		{
+			name: "ordinary multi-target destructuring binds nonempty element and clears T621",
+			src: `def test_case():
+    a, b = ([], [1])
+    for x in b:
+        assert x == 1
+`,
+			wantT621: false,
+		},
 	}
 
 	for _, tc := range scanCases {
@@ -1118,6 +1163,12 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 		{
 			name:         "assigned starred tuple alone is unknown not nonempty",
 			src:          "def test_case(items):\n    xs = (*items,)\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
+			name:         "unparenthesized starred tuple alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = *items,\n    for x in xs:\n        assert x == 0\n",
 			wantPossible: false,
 			wantKnown:    false,
 		},
