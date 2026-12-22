@@ -18,12 +18,10 @@ func escapeNamed(name string) escape {
 		"rust_token_tree": rustTokenTree,
 		"php_doc_tag":     phpDocTag,
 		"grouping":        group,
-		"precedence":      precedence,
 	}[name]
 }
 
 // escapeGiven has the names of the kinds that an escape can be given.
 var escapeGiven = map[string]*regexp.Regexp{
-	"grouping":   regexp.MustCompile(`^(kinds|right|rank_[1-9][0-9]*)$`),
-	"precedence": regexp.MustCompile(`^(chain|prefix|infix|cast|rank_[1-9][0-9]*)$`),
+	"grouping": regexp.MustCompile(`^(kinds|prefix|right|rank_[1-9][0-9]*)$`),
 }

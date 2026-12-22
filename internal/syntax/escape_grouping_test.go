@@ -154,3 +154,49 @@ func checkGrouping(t *testing.T, path, before, after string, next func(*rand.Ran
 		t.Errorf("only %d expressions parse", parsed)
 	}
 }
+
+var kotlinForms = forms{
+	atoms: []string{"a", "b.c", "f(d)", "1"},
+	forms: []term{
+		infix("||", 1), infix("&&", 2), infix("==", 3), infix("<", 4), infix("to", 7), infix("+", 9), infix("*", 10),
+		{form: "% ?: %", rank: 6, ranks: []int{6, 7}},
+		{form: "%..%", rank: 8, ranks: []int{8, 9}},
+		{form: "% is T", rank: 5, ranks: []int{5}},
+		{form: "% as T", rank: 11, ranks: []int{11}},
+		{form: "% as? T", rank: 11, ranks: []int{11}},
+		{form: "!%", rank: 12, ranks: []int{12}},
+		{form: "-%", rank: 12, ranks: []int{12}},
+		{form: "%!!", rank: 13, ranks: []int{13}},
+		{form: "%.m", rank: 13, ranks: []int{13}},
+		{form: "%?.m", rank: 13, ranks: []int{13}},
+		{form: "%.g(h)", rank: 13, ranks: []int{13}},
+		{form: "%[i]", rank: 13, ranks: []int{13}},
+	},
+}
+
+func TestGroupingOfKotlin(t *testing.T) {
+	checkGrouping(t, "x.kt", "fun f() { val x = ", " }", func(r *rand.Rand) term { return kotlinForms.make(r, 1+r.Intn(4)) })
+}
+
+var typescriptForms = forms{
+	atoms: []string{"a", "b.c", "f(d)", "1"},
+	forms: []term{
+		infix("||", 2), infix("&&", 3), infix("^", 5), infix("===", 7), infix("<", 8), infix("in", 8), {form: "% instanceof T", rank: 8, ranks: []int{8}}, {form: "void %", rank: 13, ranks: []int{13}}, infix("<<", 9), {form: "% ** %", rank: 12, ranks: []int{13, 12}}, infix("+", 10), infix("*", 11),
+		{form: "% as T", rank: 8, ranks: []int{8}},
+		{form: "% satisfies T", rank: 8, ranks: []int{8}},
+		{form: "!%", rank: 13, ranks: []int{13}},
+		{form: "typeof %", rank: 13, ranks: []int{13}},
+		{form: "-%", rank: 13, ranks: []int{13}},
+		{form: "%!", rank: 14, ranks: []int{14}},
+		{form: "%.m", rank: 14, ranks: []int{14}},
+		{form: "%?.m", rank: 14, ranks: []int{14}},
+		{form: "%.g(h)", rank: 14, ranks: []int{14}},
+		{form: "%`t`", rank: 14, ranks: []int{14}}, {form: "%[i]", rank: 14, ranks: []int{14}},
+	},
+}
+
+func TestGroupingOfTypeScript(t *testing.T) {
+	for _, path := range []string{"x.ts", "x.tsx"} {
+		checkGrouping(t, path, "x = ", ";", func(r *rand.Rand) term { return typescriptForms.make(r, 1+r.Intn(4)) })
+	}
+}
