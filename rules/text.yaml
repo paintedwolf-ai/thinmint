@@ -238,9 +238,8 @@ rules:
       test_order.py: |
         def test_x():
             out = render()
-            verify(out)
             assert "red" in out
-            assert "blue" in out
+            assert "red" in out
   - name: go_match
     surface: go
     expect: match
@@ -287,9 +286,8 @@ rules:
         )
         func TestOrder(t *testing.T) {
             out := render()
-            verify(out)
             if !strings.Contains(out, "red") { t.Fatal() }
-            if !strings.Contains(out, "blue") { t.Fatal() }
+            if !strings.Contains(out, "red") { t.Fatal() }
         }
   - name: js_match
     surface: js
@@ -322,9 +320,8 @@ rules:
       order.test.js: |
         test("order", () => {
           const out = render();
-          verify(out);
           expect(out).toContain("red");
-          expect(out).toContain("blue");
+          expect(out).toContain("red");
         });
   - name: ts_match
     surface: ts
@@ -357,9 +354,8 @@ rules:
       order.test.ts: |
         test("order", () => {
           const out = render();
-          verify(out);
           expect(out).toContain("red");
-          expect(out).toContain("blue");
+          expect(out).toContain("red");
         });
   - name: tsx_match
     surface: tsx
@@ -392,9 +388,8 @@ rules:
       order.test.tsx: |
         test("order", () => {
           const out = render();
-          verify(out);
           expect(out).toContain("red");
-          expect(out).toContain("blue");
+          expect(out).toContain("red");
         });
   - name: rs_match
     surface: rs
@@ -430,9 +425,8 @@ rules:
         #[test]
         fn order() {
             let out = render();
-            verify(&out);
             assert!(out.contains("red"));
-            assert!(out.contains("blue"));
+            assert!(out.contains("red"));
         }
   - name: java_match
     surface: java
@@ -476,9 +470,8 @@ rules:
         class OrderTest {
           @Test void order() {
             String out = render();
-            verify(out);
             assertThat(out).contains("red");
-            assertThat(out).contains("blue");
+            assertThat(out).contains("red");
           }
         }
   - name: kt_match
@@ -526,9 +519,8 @@ rules:
         class OrderTest {
           @Test fun order() {
             val out = render()
-            verify(out)
             assertContains(out, "red")
-            assertContains(out, "blue")
+            assertContains(out, "red")
           }
         }
   - name: cs_match
@@ -570,9 +562,8 @@ rules:
         public class OrderTests {
           [Fact] public void Order() {
             string text = render();
-            verify(text);
             Assert.Contains("red", text);
-            Assert.Contains("blue", text);
+            Assert.Contains("red", text);
           }
         }
   - name: rb_match
@@ -611,9 +602,8 @@ rules:
         RSpec.describe 'order' do
           it 'checks' do
             out = render()
-            verify(out)
             expect(out).to include('red')
-            expect(out).to include('blue')
+            expect(out).to include('red')
           end
         end
   - name: php_match
@@ -658,9 +648,8 @@ rules:
         class OrderTest extends TestCase {
           public function testOrder(): void {
             $out = render();
-            verify($out);
             $this->assertStringContainsString('red', $out);
-            $this->assertStringContainsString('blue', $out);
+            $this->assertStringContainsString('red', $out);
           }
         }
   - name: swift_match
@@ -702,9 +691,8 @@ rules:
         final class OrderTests: XCTestCase {
           func testOrder() {
             let out = render()
-            verify(out)
             XCTAssertTrue(out.contains("red"))
-            XCTAssertTrue(out.contains("blue"))
+            XCTAssertTrue(out.contains("red"))
           }
         }
   - name: cpp_match
@@ -747,7 +735,6 @@ rules:
         using ::testing::HasSubstr;
         TEST(OrderSuite, Order) {
           auto out = render();
-          verify(out);
           EXPECT_THAT(out, HasSubstr("red"));
-          EXPECT_THAT(out, HasSubstr("blue"));
+          EXPECT_THAT(out, HasSubstr("red"));
         }
