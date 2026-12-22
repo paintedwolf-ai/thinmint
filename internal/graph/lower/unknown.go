@@ -90,7 +90,7 @@ func (c call) unresolved(reason string) *graph.Value {
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
 	for _, x := range slices.Clone(reach) {
-		reach = append(reach, c.escape(x, by, 0)...)
+		reach = append(reach, c.escape(x, by, map[*graph.Value]bool{})...)
 	}
 	for _, fn := range c.closures {
 		if fn.escaped {

@@ -59,10 +59,11 @@ func holds(v *graph.Value) bool {
 
 // escape notes that other code received a value and may run the functions in
 // it. It returns what those functions see, and loses what they write.
-func (w *state) escape(v, by *graph.Value, depth int) []*graph.Value {
-	if v == nil || depth > maxDepth {
+func (w *state) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
+	if v == nil || seen[v] {
 		return nil
 	}
+	seen[v] = true
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
@@ -70,8 +71,11 @@ func (w *state) escape(v, by *graph.Value, depth int) []*graph.Value {
 	}
 	if holds(v) {
 		for _, a := range v.Args {
-			out = append(out, w.escape(a, by, depth+1)...)
+			out = append(out, w.escape(a, by, seen)...)
 		}
+	}
+	for _, s := range slices.Clone(w.byObject[v]) {
+		out = append(out, w.escape(w.now.env.get(s), by, seen)...)
 	}
 	return out
 }

@@ -98,6 +98,19 @@ func TestFailingArmThatIsNotReached(t *testing.T) {
 	}
 }
 
+func TestUnresolvedCallThatIsNotReached(t *testing.T) {
+	for _, surface := range []string{"py", "js"} {
+		for value, want := range map[string]int{"2": 0, "1": 1} {
+			w := lowered(t, surface, test(func() drafts {
+				return drafts{given(op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", value)), on("other")), on("check", "b")}
+			})()...)
+			if len(w.test.Unknowns) != want {
+				t.Errorf("%s: 1 == %s gave %d unknowns, want %d", surface, value, len(w.test.Unknowns), want)
+			}
+		}
+	}
+}
+
 func TestFailingArmAfterFailure(t *testing.T) {
 	expect(t, test(func() drafts {
 		return drafts{on("mark"), when(arm(st.Block(on("mark")), "x")), on("check", "b")}
