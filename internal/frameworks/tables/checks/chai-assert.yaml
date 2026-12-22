@@ -77,25 +77,21 @@ names:
   notInstanceOf: {effect: check, kind: type, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], accepts_type: subtype, negates: next}
   include:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
-  - {takes: {types: [any, integer]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   notInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
-  - {takes: {types: [any, integer]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
   deepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
-  - {takes: {types: [any, integer]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   notDeepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
-  - {takes: {types: [any, integer]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep], negates: next}
@@ -146,4 +142,34 @@ names:
   - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
   fail:
   - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
-  - {takes: {count: [2, 3, 4]}, effect: failure, operands: [{expected: 1}, {message: 2}, {operator: 3}]}
+  - {takes: {count: [2, 3, 4]}, effect: failure, operands: [{arguments: 0}, {expected: 1}, {message: 2}, {operator: 3}]}
+  # These look at own or nested members, at a set of keys, or at the order of a part.
+  operator: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  ownInclude: operator
+  notOwnInclude: operator
+  deepOwnInclude: operator
+  notDeepOwnInclude: operator
+  nestedInclude: operator
+  notNestedInclude: operator
+  deepNestedInclude: operator
+  notDeepNestedInclude: operator
+  ownProperty: operator
+  notOwnProperty: operator
+  ownPropertyVal: operator
+  notOwnPropertyVal: operator
+  deepOwnPropertyVal: operator
+  notDeepOwnPropertyVal: operator
+  hasAnyKeys: operator
+  hasAllKeys: operator
+  containsAllKeys: operator
+  doesNotHaveAnyKeys: operator
+  doesNotHaveAllKeys: operator
+  hasAnyDeepKeys: operator
+  hasAllDeepKeys: operator
+  containsAllDeepKeys: operator
+  doesNotHaveAnyDeepKeys: operator
+  doesNotHaveAllDeepKeys: operator
+  includeOrderedMembers: operator
+  notIncludeOrderedMembers: operator
+  includeDeepOrderedMembers: operator
+  notIncludeDeepOrderedMembers: operator
