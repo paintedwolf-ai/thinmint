@@ -26,10 +26,18 @@ func isClosureScope(n *node) bool {
 		return true
 	}
 	switch kind(n) {
-	case "lambda_expression", "anonymous_method_expression", "anonymous_function", "do_block", "function_definition", "function_declaration":
+	case "lambda_expression", "anonymous_method_expression", "anonymous_function", "do_block",
+		"function_definition", "function_declaration", "generator_function", "generator_function_declaration",
+		"local_function_statement", "method_definition", "method_declaration":
 		return true
 	}
 	return false
+}
+
+// opensScope adds the closure forms whose node kind means something else on
+// other surfaces.
+func (ci captureInvalidator) opensScope(n *node) bool {
+	return isClosureScope(n) || ci.b.lang == "rb" && kind(n) == "block"
 }
 
 // captureScope describes which outer bindings a closure may mutate. The zero
@@ -95,7 +103,15 @@ func (ci captureInvalidator) walkClosureParams(n *node, inner map[string]bool, c
 				addIdent(name)
 			} else if pat := field(p, "pattern"); pat != nil {
 				walkParam(pat)
+			} else {
+				addIdent(p.NamedChild(0))
 			}
+		case "variable_declaration", "lambda_function_type", "lambda_function_type_parameters":
+			for _, ch := range children(p) {
+				walkParam(ch)
+			}
+		case "lambda_parameter":
+			addIdent(field(p, "name"))
 		case "pattern":
 			if id := field(p, "bound_identifier"); id != nil {
 				addIdent(id)
@@ -108,7 +124,7 @@ func (ci captureInvalidator) walkClosureParams(n *node, inner map[string]bool, c
 			if name := b.text(p); name != "" {
 				inner[name] = true
 			}
-		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "tuple_pattern", "array_pattern", "object_pattern", "pair_pattern":
+		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "function_value_parameters", "closure_parameters", "tuple_pattern", "array_pattern", "object_pattern", "pair_pattern":
 			for _, ch := range children(p) {
 				walkParam(ch)
 			}
@@ -123,7 +139,8 @@ func (ci captureInvalidator) walkClosureParams(n *node, inner map[string]bool, c
 	}
 	for _, ch := range children(n) {
 		switch kind(ch) {
-		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters":
+		case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters",
+			"function_value_parameters", "parameter", "lambda_function_type":
 			walkParam(ch)
 		}
 	}
@@ -139,6 +156,13 @@ func (ci captureInvalidator) collectDeclNames(n *node, dst map[string]bool) {
 		}
 		if l == nil {
 			l = field(n, "declarator")
+		}
+	}
+	if l == nil {
+		for _, ch := range children(n) {
+			if kind(ch) == "variable_declaration" {
+				l = ch.NamedChild(0)
+			}
 		}
 	}
 	if l == nil {
@@ -173,7 +197,7 @@ func (ci captureInvalidator) walkCapturedWrites(n *node, shadowed map[string]boo
 	if n == nil {
 		return
 	}
-	if isClosureScope(n) {
+	if ci.opensScope(n) {
 		inner := maps.Clone(shadowed)
 		if inner == nil {
 			inner = map[string]bool{}
@@ -189,7 +213,7 @@ func (ci captureInvalidator) walkCapturedWrites(n *node, shadowed map[string]boo
 		}
 		for _, ch := range children(n) {
 			switch kind(ch) {
-			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "anonymous_function_use_clause":
+			case "formal_parameters", "parameter_list", "lambda_parameters", "implicit_parameter_list", "block_parameters", "parameters", "function_value_parameters", "parameter", "lambda_function_type", "anonymous_function_use_clause":
 				continue
 			}
 			if p := field(n, "parameter"); p != nil && ch.Id() == p.Id() {
@@ -216,24 +240,44 @@ func (ci captureInvalidator) walkCapturedWrites(n *node, shadowed map[string]boo
 			ci.walkCapturedWrites(r, shadowed, capScope, add)
 		} else if r := field(n, "right"); r != nil {
 			ci.walkCapturedWrites(r, shadowed, capScope, add)
-		} else if kind(n) == "variable_declarator" && n.NamedChildCount() >= 2 {
+		} else if (kind(n) == "variable_declarator" || kind(n) == "property_declaration") && n.NamedChildCount() >= 2 {
 			ci.walkCapturedWrites(n.NamedChild(n.NamedChildCount()-1), shadowed, capScope, add)
 		}
 		if shadowed != nil {
 			ci.collectDeclNames(n, shadowed)
 		}
 		return
-	case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement", "operator_assignment":
+	case "assignment":
+		ci.assign(n, shadowed, capScope, add)
+	case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "compound_assignment_expr", "assignment_expression", "assignment_statement", "operator_assignment":
 		if n.NamedChildCount() > 0 {
 			ci.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, capScope, add)
 		}
-	case "postfix_unary_expression", "prefix_unary_expression":
+	case "postfix_unary_expression", "prefix_unary_expression", "unary_expression":
 		if ci.hasIncDecToken(n) && n.NamedChildCount() > 0 {
 			ci.emitInvalidateIfUnshadowed(n.NamedChild(0), shadowed, capScope, add)
 		}
 	}
 	for _, ch := range children(n) {
 		ci.walkCapturedWrites(ch, shadowed, capScope, add)
+	}
+}
+
+// assign handles the plain assignment of surfaces that spell it without a
+// declaration. A Ruby block that assigns a name its test has not bound creates
+// a local of its own.
+func (ci captureInvalidator) assign(n *node, shadowed map[string]bool, capScope captureScope, add func(event)) {
+	for _, lhs := range unpack(n.NamedChild(0)) {
+		if kind(lhs) == "directly_assignable_expression" && lhs.NamedChildCount() == 1 {
+			lhs = lhs.NamedChild(0)
+		}
+		if name := ci.b.text(lhs); ci.b.lang == "rb" && kind(lhs) == "identifier" && !ci.b.shadow[name] {
+			if shadowed != nil {
+				shadowed[name] = true
+			}
+			continue
+		}
+		ci.emitInvalidateIfUnshadowed(lhs, shadowed, capScope, add)
 	}
 }
 
@@ -302,10 +346,56 @@ func (ci captureInvalidator) emitInvalidateIfUnshadowed(lhs *node, shadowed map[
 
 func (ci captureInvalidator) invalidateClosureWrites(call *node, add func(event)) {
 	traverse(call, func(c *node) bool {
-		if isClosureScope(c) {
+		if ci.opensScope(c) {
 			ci.walkCapturedWrites(c, nil, captureScope{}, add)
 			return false
 		}
 		return true
 	})
+}
+
+// hoistedWrites invalidates the bindings written by functions that stmt names
+// before their declaration appears later in the same block.
+func (ci captureInvalidator) hoistedWrites(stmt *node, later []*node, add func(event)) {
+	if ci.b.bindings == nil || ci.b.bindings.web == nil {
+		return
+	}
+	var hoisted map[string]*node
+	for _, n := range later {
+		if kind(n) == "function_declaration" || kind(n) == "generator_function_declaration" {
+			if hoisted == nil {
+				hoisted = map[string]*node{}
+			}
+			hoisted[ci.b.text(field(n, "name"))] = n
+		}
+	}
+	if hoisted == nil {
+		return
+	}
+	traverse(stmt, func(n *node) bool {
+		if kind(n) == "identifier" || kind(n) == "shorthand_property_identifier" {
+			name := ci.b.text(n)
+			ci.walkCapturedWrites(hoisted[name], nil, captureScope{}, add)
+			delete(hoisted, name)
+		}
+		return len(hoisted) > 0
+	})
+}
+
+// pythonClosureCapture reports the bindings a nested def can rebind. Python
+// makes every other assigned name local to the def.
+func pythonClosureCapture(b *builder, fn *node, outer captureScope) captureScope {
+	if kind(fn) != "function_definition" {
+		return outer
+	}
+	nonlocal := map[string]bool{}
+	traverse(field(fn, "body"), func(n *node) bool {
+		if kind(n) == "nonlocal_statement" {
+			for _, name := range children(n) {
+				nonlocal[b.text(name)] = true
+			}
+		}
+		return !isClosureScope(n)
+	})
+	return captureScope{restrictByRef: true, byRef: nonlocal}
 }

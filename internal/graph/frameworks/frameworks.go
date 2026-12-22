@@ -85,6 +85,9 @@ type Entry struct {
 	// Literal is a fixed expected operand, null or undefined.
 	Literal                                          string
 	Negate, Fatal, Callable, Positional, AutoMembers bool
+	// Static says a compiler or type checker evaluates the check wherever it
+	// is written, so no runtime path has to reach it.
+	Static bool
 	// Short says what fewer arguments than roles produce: condition or unknown.
 	Short string
 	// Context is the effect when the name opens a block, such as a with-statement.
@@ -585,7 +588,7 @@ func entry(doc *docload.Node) (Entry, error) {
 			return e, err
 		}
 	}
-	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
+	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers, "static": &e.Static} {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}
@@ -642,8 +645,8 @@ func entry(doc *docload.Node) (Entry, error) {
 			return e, doc.Errorf("a %s needs a %q", e.Effect, "kind")
 		}
 	default:
-		if e.Kind != "" || len(e.Roles) > 0 || e.Rest || e.Literal != "" {
-			return e, doc.Errorf("only checks and interactions have a kind or operand roles")
+		if e.Kind != "" || len(e.Roles) > 0 || e.Rest || e.Literal != "" || e.Static {
+			return e, doc.Errorf("only checks and interactions have a kind, operand roles or static evaluation")
 		}
 	}
 	if e.AutoMembers && e.Effect != Double {

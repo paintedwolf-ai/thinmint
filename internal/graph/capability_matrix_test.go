@@ -213,15 +213,15 @@ func TestCapabilityMatrixUnsupportedWithoutReasonRejected(t *testing.T) {
 	cells := ConformanceFixtures(fw.Builtin())
 
 	// Clear the reason on an existing unsupported cell.
-	cells[ConformanceKey{"interactions", "go"}] = ConformanceCell{Unsupported: "   "}
+	cells[ConformanceKey{"nullable_lookups", "go"}] = ConformanceCell{Unsupported: "   "}
 
 	err := validateCapabilityMatrix(caps, surfaces, cells)
 	if err == nil {
 		t.Fatal("expected error for unsupported cell with no reason, got nil")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "interactions") || !strings.Contains(msg, "go") || !strings.Contains(msg, "reason") {
-		t.Errorf("error %q must name cell (interactions, go) and missing reason", msg)
+	if !strings.Contains(msg, "nullable_lookups") || !strings.Contains(msg, "go") || !strings.Contains(msg, "reason") {
+		t.Errorf("error %q must name cell (nullable_lookups, go) and missing reason", msg)
 	}
 }
 
@@ -482,6 +482,20 @@ func buildFrameworkFixtures() map[frameworkKey]frameworkFixture {
 			Path:   "FwAssertJTest.kt",
 			Source: "import org.junit.jupiter.api.Test\nimport org.assertj.core.api.Assertions.assertThat\nclass FwAssertJTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
 			Verify: func(tests []*Test) bool { return hasEqualCallLiteral(tests, "f", "3") },
+		},
+		{"go", "testify-mock"}: {
+			Path:   "fw_testify_mock_test.go",
+			Source: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/mock\"\n)\ntype store struct{ mock.Mock }\nfunc TestX(t *testing.T) {\n\ts := &store{}\n\tf(s)\n\ts.AssertExpectations(t)\n}\n",
+			Verify: func(tests []*Test) bool {
+				return len(tests) == 1 && hasInteractionCheck(tests)
+			},
+		},
+		{"kt", "assertk"}: {
+			Path:   "FwAssertkTest.kt",
+			Source: "import org.junit.jupiter.api.Test\nimport assertk.assertThat\nimport assertk.assertions.isEqualTo\nclass FwAssertkTest {\n  @Test fun x() { assertThat(f(1)).isEqualTo(3) }\n}\n",
+			Verify: func(tests []*Test) bool {
+				return hasEqualCallLiteral(tests, "f", "3")
+			},
 		},
 		{"kt", "truth"}: {
 			Path:   "FwTruthTest.kt",

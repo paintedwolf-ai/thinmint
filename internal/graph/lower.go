@@ -19,7 +19,7 @@ func unpack(n *node) []*node {
 	return []*node{n}
 }
 
-func (b *builder) block(u *unit, n *node, depth int) []event {
+func (b *builder) lowerBlock(u *unit, n *node, depth int) []event {
 	if n == nil {
 		return nil
 	}
@@ -54,13 +54,22 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	switch kind(n) {
 	case "comment", "line_comment", "block_comment", "string", "string_literal", "template_string", "function_item":
 		return nil
-	case "function_definition", "function_declaration":
+	case "function_definition", "function_declaration", "generator_function_declaration", "local_function_statement":
 		if name := b.text(field(n, "name")); name != "" {
 			if u.test && b.usedLocals != nil && !b.usedLocals[name] {
-				return b.collectIdleChecks(u, field(n, "body"), depth)
+				return b.collectIdleChecks(u, functionBody(n), depth)
 			}
-			return []event{{op: "bind", declare: true, names: []string{name}, args: []term{{at: b.span(n), kind: "closure", raw: name}}}}
+			if u.test {
+				(captureInvalidator{b}).invalidateCapturedWrites(n, add)
+			}
+			add(event{op: "bind", declare: true, names: []string{name}, args: []term{{at: b.span(n), kind: "closure", raw: name}}})
+			return events
 		}
+	case "decorated_definition", "class_declaration", "class_definition":
+		if u.test {
+			(captureInvalidator{b}).invalidateClosureWrites(n, add)
+		}
+		return events
 	case "block", "statement_block", "statement_list", "statements", "compound_statement", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "declaration", "local_declaration_statement", "arrow_expression_clause", "using_statement", "lock_statement", "checked_statement", "fixed_statement", "unsafe_statement", "function_body", "lambda_literal", "else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block", "await_expression", "parenthesized_expression", "body_statement", "block_body", "then", "do", "else", "ensure", "parenthesized_statements":
 		if kind(n) == "expression_statement" && n.NamedChildCount() == 1 {
 			if evs, ok := (inertLowerer{b}).inertStatementEvents(u, n.NamedChild(0), depth); ok {
@@ -74,9 +83,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		leaveScopes := enterSettlementScopes(b, n, depth)
-		for _, c := range children(n) {
+		stmts := children(n)
+		for i, c := range stmts {
 			if b.count > 20000 {
 				break
+			}
+			if u.test {
+				(captureInvalidator{b}).hoistedWrites(c, stmts[i+1:], add)
 			}
 			if b.adapter.tableLoop != nil && b.adapter.tableLoop(b, c, u, events) {
 				continue
@@ -698,8 +711,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
 			web := webAssertionLowerer{b.source}
-			if web.webExpectTypeOf(n) {
-				return []event{{op: "check", name: "type", variant: "expect_type", at: at, expr: b.text(n)}}
+			if check, ok := web.webExpectTypeOf(n); ok {
+				return []event{check}
 			}
 			if check, ok := web.webExpectAssertions(n); ok {
 				add(check)
@@ -807,7 +820,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				(captureInvalidator{b}).invalidateClosureWrites(n, add)
 			}
 			e.op = "eval"
-			e.args = []term{b.term(n, 0)}
+			e.args = b.discardedCall(n)
 			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
 				args := children(field(n, "arguments"))
 				e.name = name
@@ -833,7 +846,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			(captureInvalidator{b}).invalidateClosureWrites(n, add)
 		}
 		e.op = "eval"
-		e.args = []term{b.term(n, 0)}
+		e.args = b.discardedCall(n)
 	case "infix_expression":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
 			return events

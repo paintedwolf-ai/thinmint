@@ -12,13 +12,17 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		return used
 	}
 	edges := map[string][]string{}
+	declared := b.declaredNames(body)
 	var walk func(n *node, owner string)
 	walk = func(n *node, owner string) {
 		if n == nil {
 			return
 		}
 		switch kind(n) {
-		case "function_definition", "function_declaration":
+		case "decorated_definition":
+			// The decorator receives the function and may keep or call it.
+			used[b.text(field(field(n, "definition"), "name"))] = true
+		case "function_definition", "function_declaration", "generator_function_declaration", "local_function_statement":
 			// Eager default parameter values (e.g. Python `def f(x=verify()):`)
 			// evaluate at definition time in the enclosing scope.
 			if params := field(n, "parameters"); params != nil {
@@ -31,7 +35,7 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 			// Record references from this local function's body under its own
 			// name so they count only if this function is transitively used.
 			if fnName := strings.TrimSpace(b.text(field(n, "name"))); fnName != "" {
-				walk(field(n, "body"), fnName)
+				walk(functionBody(n), fnName)
 			}
 			return
 		case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator":
@@ -55,13 +59,18 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 			// If RHS is a closure literal bound to a local name, attribute its
 			// body references to that binding rather than the enclosing scope.
 			if r != nil && isClosureLiteral(r) {
-				if lhsName := strings.TrimSpace(b.text(l)); lhsName != "" {
-					walk(closureBody(r), lhsName)
+				lhsName := strings.TrimSpace(b.text(l))
+				if !isBareIdentExpr(l) || storesOutside(n, lhsName, declared) {
+					// A field or an outer variable outlives the test body.
+					walk(closureBody(r), owner)
+					used[lhsName] = true
+					return
 				}
+				walk(closureBody(r), lhsName)
 				return
 			}
 		}
-		if kind(n) == "identifier" || kind(n) == "simple_identifier" {
+		if b.namesLocal(n) {
 			name := b.text(n)
 			if owner == "" {
 				used[name] = true
@@ -91,6 +100,51 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 		}
 	}
 	return used
+}
+
+// namesLocal reports whether n can refer to a local function. PHP calls a
+// named function through a name node or a string.
+func (b *builder) namesLocal(n *node) bool {
+	switch kind(n) {
+	case "identifier", "simple_identifier", "shorthand_property_identifier":
+		return true
+	case "name", "string_content":
+		return b.lang == "php"
+	}
+	return false
+}
+
+// declaredNames collects the names that body declares itself.
+func (b *builder) declaredNames(body *node) map[string]bool {
+	declared := map[string]bool{}
+	traverse(body, func(n *node) bool {
+		switch kind(n) {
+		case "short_var_declaration", "variable_declarator", "var_spec":
+			(captureInvalidator{b}).collectDeclNames(n, declared)
+		}
+		return true
+	})
+	return declared
+}
+
+// storesOutside reports whether an assignment writes a variable that the test
+// body did not declare. Python assignments declare their own target.
+func storesOutside(n *node, name string, declared map[string]bool) bool {
+	return kind(n) == "assignment_statement" && !declared[name]
+}
+
+// functionBody returns the body of a named function on surfaces with and
+// without a body field.
+func functionBody(n *node) *node {
+	if body := field(n, "body"); body != nil {
+		return body
+	}
+	for _, c := range children(n) {
+		if kind(c) == "function_body" {
+			return c
+		}
+	}
+	return nil
 }
 
 func isBareIdentExpr(n *node) bool {

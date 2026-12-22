@@ -32,7 +32,9 @@ both a bound call and a similar call with a different or shadowed binding.
 
 An entry describes an effect, such as a check, failure, registration or
 change to scoped state. For checks, distinguish the comparison kind,
-operand roles and whether failure stops execution. For expected failures,
+operand roles and whether failure stops execution. Set `static` when a
+compiler or type checker evaluates the check, so no runtime path has to
+reach it. For expected failures,
 identify which failure types are broad enough to accept unrelated errors.
 See the [table loader](../internal/graph/frameworks/frameworks.go) for accepted
 fields, effects and validation, and [pytest](../internal/graph/frameworks/tables/pytest.yaml)

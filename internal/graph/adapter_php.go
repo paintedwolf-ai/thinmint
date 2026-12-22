@@ -182,6 +182,9 @@ func phpAdapter() *adapter {
 // bindings by value only.
 func phpClosureCapture(b *builder, fn *node, outer captureScope) captureScope {
 	switch kind(fn) {
+	case "function_definition", "method_declaration":
+		// Named functions and methods never see the enclosing variables.
+		return captureScope{restrictByRef: true, restrictByVal: true}
 	case "anonymous_function":
 		byRef := map[string]bool{}
 		byVal := map[string]bool{}

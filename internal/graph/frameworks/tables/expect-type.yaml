@@ -1,5 +1,5 @@
-# Type-level assertions from expect-type and vitest. They have no runtime
-# effect.
+# Type-level assertions from expect-type and vitest. The type checker evaluates
+# them wherever they appear. They have no runtime effect.
 framework: expect-type
 surfaces: [js, ts, tsx]
 bind:
@@ -15,4 +15,4 @@ bind:
   - import: expect-type
     export: assertType
     role: expect-type
-unlisted: {effect: none}
+unlisted: {effect: check, kind: type, variant: expect_type, static: true}

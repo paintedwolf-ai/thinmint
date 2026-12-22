@@ -35,6 +35,26 @@ func (b *builder) cppSectionCall(stmt *node) (string, *node, bool) {
 	return title, body, true
 }
 
+// cppMacroBody lowers the block that follows a macro invocation. A macro that
+// stores the block in a function makes its return leave only the block, so a
+// macro without a table entry leaves the exit unknown.
+func (b *builder) cppMacroBody(u *unit, call, body *node, depth int) []event {
+	events := b.block(u, body, depth+1)
+	exits := false
+	eachEvent(events, func(e event) { exits = exits || e.op == "return" })
+	if !exits {
+		return events
+	}
+	out := []event{{op: "region", expr: "helper", at: b.span(body), body: events}}
+	macro := b.text(field(call, "function"))
+	if b.cppImports != nil && !b.shadow[macro] {
+		if _, _, bound := b.cppImports.resolveName(macro); bound {
+			return out
+		}
+	}
+	return append([]event{{op: "unknown", name: "macro expansion", at: b.span(call)}}, out...)
+}
+
 // cppUnwrapStream unwraps a left-associative << chain such as
 // EXPECT_EQ(a, b) << "message" to its leftmost call_expression.
 func cppUnwrapStream(s source, n *node) *node {
@@ -63,6 +83,7 @@ func (b *builder) cppLowerBlock(u *unit, n *node, depth int) ([]event, bool) {
 	}
 	stmts := children(n)
 	items := make([]item, 0, len(stmts))
+	macros := map[uintptr]*node{}
 	secCount := 0
 	for i := 0; i < len(stmts); i++ {
 		c := stmts[i]
@@ -80,10 +101,16 @@ func (b *builder) cppLowerBlock(u *unit, n *node, depth int) ([]event, bool) {
 			}
 			continue
 		}
+		if call, body, ok := cppBlockRegistration(c); ok {
+			macros[body.Id()] = call
+		}
 		items = append(items, item{node: c})
 	}
 
 	lowerStmt := func(c *node) []event {
+		if call := macros[c.Id()]; call != nil {
+			return b.cppMacroBody(u, call, c, depth)
+		}
 		if kind(c) == "expression_statement" && c.NamedChildCount() == 1 {
 			if inner := c.NamedChild(0); kind(inner) == "binary_expression" && b.text(field(inner, "operator")) == "<<" {
 				if call := cppUnwrapStream(b.source, inner); call != nil {

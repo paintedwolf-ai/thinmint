@@ -115,6 +115,7 @@ func goAdapter() *adapter {
 				m.globals = s.goGlobals(root)
 				m.pkg = s.goPackage(root)
 				s.goMethods(root, m)
+				s.goMockTypes(root, m)
 			},
 			initBuilder: func(b *builder, root *node) {
 				b.goPackages = b.goImports(root)

@@ -449,8 +449,38 @@ func (b *builder) kotlinLowerFluent(t *fw.Table, role string, chain []*node, out
 			return true
 		}
 		return b.kotlinLowerFluentSteps(t, rootArgs[0], chain[1:], outer, add)
+
+	case "assertk":
+		if len(rootArgs) == 0 {
+			add(event{op: "unknown", at: b.span(outer), name: "missing assertion operand"})
+			return true
+		}
+		return b.kotlinLowerAssertk(t, rootArgs[0], chain[1:], outer, add)
 	}
 	return false
+}
+
+// kotlinLowerAssertk lowers a chain of assertk extension matchers. A step that
+// is not one of them can replace the subject, so it and every later step stay
+// opaque conditions.
+func (b *builder) kotlinLowerAssertk(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+	matched := 0
+	if kind(actual) != "lambda_literal" && kind(actual) != "callable_reference" {
+		for _, step := range steps {
+			found, _, _, _, ok := b.kotlinImports.resolveCall(b.source, "", b.kotlinStepMethod(step))
+			if !ok || found != t {
+				break
+			}
+			matched++
+		}
+	}
+	if matched > 0 {
+		b.kotlinLowerFluentSteps(t, actual, steps[:matched], outer, add)
+	}
+	if matched < len(steps) {
+		add(event{op: "check", name: "condition", at: b.span(outer), expr: b.text(outer), args: []term{b.term(actual, 0)}})
+	}
+	return true
 }
 
 func (b *builder) kotlinLowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {

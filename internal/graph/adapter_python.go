@@ -224,6 +224,7 @@ func pythonAdapter() *adapter {
 		},
 		loweringHooks: loweringHooks{
 			catchClause:       pythonCatchClause,
+			closureCapture:    pythonClosureCapture,
 			loopIteratesItems: func(source, *node) bool { return true },
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				if kind(n) != "call" || b.pyClasses == nil {

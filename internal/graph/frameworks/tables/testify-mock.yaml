@@ -1,0 +1,18 @@
+# Testify mock expectations. A struct that embeds Mock promotes its methods.
+# Each one records a failure through the test handle in the first argument.
+framework: testify-mock
+failure_mode: record
+surfaces: [go]
+bind:
+  - import: github.com/stretchr/testify/mock
+    label: testify
+    handle_first: true
+  - import: github.com/stretchr/testify/mock
+    export: Mock
+    role: go-mock
+names:
+  AssertExpectationsForObjects: {effect: interaction, kind: interaction}
+  AssertExpectations: {effect: interaction, kind: interaction}
+  AssertNumberOfCalls: {effect: interaction, kind: interaction}
+  AssertCalled: {effect: interaction, kind: interaction}
+  AssertNotCalled: {effect: interaction, kind: interaction}

@@ -126,7 +126,9 @@ func TestRows(t *testing.T) {
 			Control:  "package p\nimport \"testing\"\nfunc TestFlow(t *testing.T) { x := f(1); y := g(x); y = 3; if y != 3 { t.Fatal() } }\n",
 		},
 		{"interactions", "go"}: {
-			Unsupported: "no built-in Go mock framework table",
+			Path:     "interact_test.go",
+			Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/mock\"\n)\ntype store struct{ mock.Mock }\nfunc TestLoads(t *testing.T) {\n\ts := &store{}\n\tf(s)\n\ts.AssertExpectations(t)\n}\n",
+			Control:  "package p\nimport \"testing\"\ntype store struct{ n int }\nfunc TestLoads(t *testing.T) {\n\ts := &store{}\n\tif f(s) != 3 {\n\t\tt.Fatal()\n\t}\n}\n",
 		},
 
 		// Python

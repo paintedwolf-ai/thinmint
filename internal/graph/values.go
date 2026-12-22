@@ -739,7 +739,7 @@ func (f *frame) run(events []event) {
 					continue
 				}
 			}
-			if (callConfinement{f}).confineReceiverStateChange(e, v) {
+			if f.goMockVerification(e, v) || (callConfinement{f}).confineReceiverStateChange(e, v) {
 				continue
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
@@ -753,7 +753,10 @@ func (f *frame) run(events []event) {
 						reason = "unresolved qualified call"
 					}
 				}
-				reach := v.Deps
+				reach := slices.Clone(v.Deps)
+				if len(e.args) == 2 {
+					reach = append(reach, f.receiverReach(e.args[1])...)
+				}
 				if f.u.receiver != "" {
 					touchesRecv := e.args[0].receiver == f.u.receiver || slices.ContainsFunc(e.args[0].args, func(a term) bool {
 						return a.kind == "id" && a.raw == f.u.receiver
@@ -894,6 +897,9 @@ func (f *frame) run(events []event) {
 			}
 			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr})
 			f.run(e.body)
+			continue
+		case "callback":
+			f.test.callUnknown("escaping callback", e.at, nil, []*Value{f.resolve(e.args[0])})
 			continue
 		case "unknown":
 			f.test.constructUnknown(e.name, e.at)

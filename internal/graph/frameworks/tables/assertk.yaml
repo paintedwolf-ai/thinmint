@@ -1,0 +1,36 @@
+# assertk fluent assertions. The value passed to assertThat is actual at
+# position 0; matcher arguments follow. Matchers are imported extensions.
+framework: assertk
+failure_mode: throw
+surfaces: [kt]
+bind:
+  - import: assertk
+    label: assertk
+  - import: assertk
+    export: assertThat
+    role: assertk
+  - import: assertk.assertions
+    label: assertk
+names:
+  assertFailure: {effect: check, kind: throws, operands: {actual: 0}, fatal: true}
+  isEqualTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  isNotEqualTo: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, fatal: true}
+  isSameInstanceAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  isNotSameInstanceAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1}, fatal: true}
+  isSameAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
+  isNotSameAs: {effect: check, kind: nonidentity, operands: {actual: 0, expected: 1}, fatal: true}
+  isTrue: {effect: check, kind: truthy, operands: {actual: 0}, fatal: true}
+  isFalse: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  isNull: {effect: check, kind: equal, operands: {actual: 0}, literal: "null", fatal: true}
+  isNotNull: {effect: check, kind: present, operands: {actual: 0}, fatal: true}
+  isInstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  isGreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
+  isGreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
+  isLessThan: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, fatal: true}
+  isLessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
+  isEmpty: {effect: check, kind: falsy, operands: {actual: 0}, fatal: true}
+  isNotEmpty: {effect: check, kind: nonempty, operands: {actual: 0}, fatal: true}
+  hasLength: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  hasSize: {effect: check, kind: length, operands: {actual: 0, expected: 1}, fatal: true}
+  contains: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  doesNotContain: {effect: check, kind: excludes, operands: {actual: 0, expected: 1}, fatal: true}

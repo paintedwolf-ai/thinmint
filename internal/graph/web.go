@@ -227,23 +227,24 @@ func (s webAssertionLowerer) webAssert(n *node) (event, bool) {
 	return check, true
 }
 
-func (s webAssertionLowerer) webExpectTypeOf(n *node) bool {
+func (s webAssertionLowerer) webExpectTypeOf(n *node) (event, bool) {
 	cur := n
 	for depth := 0; cur != nil && depth < 16; depth++ {
 		switch kind(cur) {
 		case "call_expression":
 			fn := field(cur, "function")
 			if (webBindingIndex{s.source}).role(fn, 0) == "expect-type" {
-				return true
+				entry, _ := s.role("expect-type", s.text(fn))
+				return event{op: "check", name: "type", variant: "expect_type", static: entry.Static, at: s.span(n), expr: s.text(n)}, true
 			}
 			cur = fn
 		case "member_expression":
 			cur = field(cur, "object")
 		default:
-			return false
+			return event{}, false
 		}
 	}
-	return false
+	return event{}, false
 }
 
 func (s webAssertionLowerer) tapeCall(n *node) (event, bool) {

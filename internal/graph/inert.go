@@ -215,7 +215,7 @@ func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
 					}
 				}
 				if method != "" && !b.kotlinShadowed(n, objText, method) {
-					if _, _, _, role, ok := b.kotlinImports.resolveCall(b.source, objText, method); ok && (role == "assertj" || role == "truth") {
+					if _, _, _, role, ok := b.kotlinImports.resolveCall(b.source, objText, method); ok && (role == "assertj" || role == "truth" || role == "assertk") {
 						return []*node{kotlinArgValue(rawArgs[0])}
 					}
 				}

@@ -560,6 +560,10 @@ func (cc callConfinement) confineReceiverStateChange(e event, v *Value) bool {
 	if targetVal.Origin == nil || targetVal.Origin.Target == "" || !targetVal.Origin.Production {
 		return false
 	}
+	// A method that receives the testing handle can fail the test.
+	if slices.ContainsFunc(targetVal.Origin.Arguments, (*Value).IsTestingHandle) {
+		return false
+	}
 	alias, _, ok := splitMemberCall(targetVal.Name)
 	if !ok || alias == "" || f.invalid[alias] || f.reassigned[alias] {
 		return false

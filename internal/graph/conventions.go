@@ -28,6 +28,7 @@ func (s source) apply(e fw.Entry, args []*node) (out event) {
 		if out.op == "check" && e.FailureMode == fw.FailureThrow {
 			out.throws = true
 		}
+		out.static = out.op == "check" && e.Static
 	}()
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {

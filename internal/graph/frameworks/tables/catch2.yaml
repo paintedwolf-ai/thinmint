@@ -27,6 +27,10 @@ bind:
     label: catch2
   - import: catch2/generators/catch_generators_all.hpp
     label: catch2
+  - import: catch2/benchmark/catch_benchmark.hpp
+    label: catch2
+  - import: catch2/benchmark/catch_benchmark_all.hpp
+    label: catch2
 names:
   TEST_CASE: {effect: registration, registration: test}
   TEST_CASE_METHOD: {effect: registration, registration: test, variant: fixture}
@@ -55,8 +59,8 @@ names:
   REQUIRE_THROWS_MATCHES: {effect: check, kind: throws, rest: true, fatal: true, root_types: [std::exception, exception]}
   REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
   REQUIRE_THAT: {effect: check, kind: condition, rest: true, variant: matcher, fatal: true}
-  STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
-  STATIC_REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
+  STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true, static: true}
+  STATIC_REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true, static: true}
 
   CHECK: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
   CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, failure_mode: record}
@@ -67,8 +71,8 @@ names:
   CHECK_NOTHROW: {effect: check, kind: condition, rest: true, failure_mode: record}
   CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher, failure_mode: record}
   CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
-  STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
-  STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
+  STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}, static: true}
+  STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, static: true}
 
   FAIL: {effect: failure, fatal: true}
   FAIL_CHECK: {effect: failure}
@@ -79,3 +83,4 @@ names:
   WARN: {effect: output}
   CAPTURE: {effect: output}
   GENERATE: {effect: none}
+  BENCHMARK: {effect: none}
