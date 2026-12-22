@@ -50,9 +50,16 @@ func (e *engine) isHandle(t syntax.Node, f *found) bool {
 // launched reports whether a suite runs. In most frameworks every suite does. In
 // others only one that a call names, or a base of one.
 func (e *engine) launched(s *scope) bool {
-	needed := slices.ContainsFunc(e.Registrations(surface(s.node)), func(m frameworks.Match) bool {
-		row, _ := m.Lifecycle(frameworks.Call{Count: -1})
-		return slices.Contains(s.suite.frameworks, m.From[0].Framework) && runsClass(row)
+	needed := slices.ContainsFunc(e.Tables(), func(t *frameworks.Table) bool {
+		if !slices.Contains(s.suite.frameworks, t.Framework) || !slices.Contains(t.Surfaces, surface(s.node)) {
+			return false
+		}
+		for _, rows := range t.Lifecycle {
+			if slices.ContainsFunc(rows, runsClass) {
+				return true
+			}
+		}
+		return false
 	})
 	if !needed {
 		return true

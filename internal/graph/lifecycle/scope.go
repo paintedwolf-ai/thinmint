@@ -25,6 +25,7 @@ type scope struct {
 	suite     role     // what makes a class or call a suite, if anything
 	mark      mark
 	rows      []role // annotations that supply rows to each test
+	gives     []role // annotations that fill a parameter of each test
 	hooks     []declared
 	providers []declared
 	lineage   []*scope // a class and its bases, the outermost base first
@@ -202,6 +203,9 @@ func (s *scope) annotate(e *engine, r role) {
 	s.mark = s.mark.and(e.markOf(r))
 	if r.row.Rows != nil || r.unknownField("rows") {
 		s.rows = append(s.rows, r)
+	}
+	if gives(r) {
+		s.gives = append(s.gives, r)
 	}
 }
 

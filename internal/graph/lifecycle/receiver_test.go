@@ -194,3 +194,52 @@ func TestADecoratorOfTheProject(t *testing.T) {
 		}
 	}
 }
+
+const givingRows = `framework: two
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  Suite: {registers: suite, by: base}
+  give:
+    by: annotation
+    through: parameter
+    matched: position
+    provides: plugin.Double
+    options: [{at: {argument: 1}, then: {through: context}}]
+`
+
+// Annotations that pass a value fill the parameters from the one nearest to the
+// function outward, and those of the class come last.
+func TestAnnotationsThatFillParameters(t *testing.T) {
+	t.Parallel()
+	give := func(args ...string) *syntax.Draft { return st.Call(dotted("plugin.give"), texts(args...)...) }
+	for name, c := range map[string]struct {
+		class, marks []*syntax.Draft
+		params       []string
+		want, gaps   string
+	}{
+		"one":                {nil, []*syntax.Draft{give("a")}, []string{"x"}, "x plugin.Double", ""},
+		"two":                {nil, []*syntax.Draft{give("a"), give("b")}, []string{"x", "y"}, "x plugin.Double, y plugin.Double", ""},
+		"with its value":     {nil, []*syntax.Draft{give("a", "b")}, []string{"x"}, "", unsupplied},
+		"on the class":       {[]*syntax.Draft{give("a")}, []*syntax.Draft{give("b")}, []string{"x", "y"}, "x plugin.Double, y plugin.Double", ""},
+		"no parameter left":  {nil, []*syntax.Draft{give("a"), give("b")}, []string{"x"}, "x plugin.Double", "an annotation fills a parameter that the test does not have"},
+		"one parameter over": {nil, []*syntax.Draft{give("a")}, []string{"x", "y"}, "x plugin.Double", unsupplied},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			params := c.params
+			if surface == "py" {
+				params = append([]string{"self"}, params...)
+			}
+			shop := with(class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, with(st.Func("TestA"), takes(params...), on(c.marks...))), on(c.class...))
+			tree := st.File(t, st.Surface(t, surface), "a", shop)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, givingRows), tree)
+			var got []string
+			for _, in := range tests[0].Inputs {
+				got = append(got, in.Name+" "+in.Provided)
+			}
+			if strings.Join(got, ", ") != c.want || gaps(tests[0]) != c.gaps || !tests[0].Runs.Runs {
+				t.Errorf("%s in %s: got %q, gaps %q, %+v", name, surface, got, gaps(tests[0]), tests[0].Runs)
+			}
+		}
+	}
+}
