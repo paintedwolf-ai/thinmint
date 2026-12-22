@@ -225,6 +225,25 @@ func pythonAdapter() *adapter {
 		loweringHooks: loweringHooks{
 			catchClause:       pythonCatchClause,
 			loopIteratesItems: func(source, *node) bool { return true },
+			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
+				if kind(n) != "call" || b.pyClasses == nil {
+					return false
+				}
+				name := b.text(field(n, "function"))
+				method, ok := strings.CutPrefix(name, "self.")
+				if !ok || strings.Contains(method, ".") {
+					return false
+				}
+				info := b.pythonEnclosingClassInfo(u.Start, u.End)
+				if info == nil {
+					return false
+				}
+				if info.methods[method] || !b.pythonClassMayInheritTestCase(info) {
+					add(event{op: "eval", at: b.span(n), args: []term{b.term(n, 0)}})
+					return true
+				}
+				return false
+			},
 			importedCall: func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool) {
 				if b.inKnownSetupHook && b.pythonIsSuperHookCall(n) {
 					return nil, true

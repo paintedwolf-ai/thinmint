@@ -1,6 +1,9 @@
 package graph
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 func isLiteralAmbientArg(v *Value) bool {
 	if v == nil || v.Unknown || v.Origin != nil {
@@ -25,7 +28,13 @@ func (f *frame) classifyAmbient(v *Value) (ambient, pure, total bool) {
 		return false, false, false
 	}
 	shadowed := func(name string) bool {
-		return f.vars[name] != nil
+		if slices.Contains(f.u.params, name) {
+			return true
+		}
+		if bound := f.vars[name]; bound != nil && !(bound.Kind == "id" && bound.Raw == name) {
+			return true
+		}
+		return false
 	}
 	fileMod := func() (module, bool) {
 		if f.p == nil {
