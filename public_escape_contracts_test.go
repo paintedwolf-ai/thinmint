@@ -250,6 +250,27 @@ TEST_CASE("runs") {
 	})
 }
 
+// A branch that holds only type assertions is not an unchecked branch, and a
+// test that holds only type assertions has no runtime path to miss.
+func TestTypeAssertionBranches(t *testing.T) {
+	ts := func(narrowed, after string) string {
+		return `import { expectTypeOf, expect, it } from "vitest";
+import { parse } from "lib";
+it("narrows", () => {
+  const r = parse("a");
+  if (r.ok) {
+    ` + narrowed + `
+  }` + after + `
+});
+`
+	}
+	runCertaintyCases(t, "T622", []certaintyCase{
+		{name: "only type assertions", path: "a.test.ts", src: ts("expectTypeOf(r.value).toEqualTypeOf();", "")},
+		{name: "type assertion against runtime check", path: "a.test.ts", src: ts("expectTypeOf(r.value).toEqualTypeOf();", " else { expect(r.error).toBe(1); }")},
+		{name: "runtime check", path: "a.test.ts", fires: true, src: ts("expect(r.value).toBe(1);", "")},
+	})
+}
+
 func TestExpectedExceptionContracts(t *testing.T) {
 	php := func(body string) string {
 		return phpHead + "  public function testFails(): void {\n" + body + "\n  }\n}\n"
@@ -331,6 +352,40 @@ class ATest {
 		{name: "go no verification", path: "a_test.go", fires: true, src: mocks("mock.Mock", "")},
 		{name: "kt assertk", path: "src/test/kotlin/ATest.kt", src: kt("import assertk.assertThat\nimport assertk.assertions.isNotNull", "assertThat(x).isNotNull()")},
 		{name: "kt unresolved receiver", path: "src/test/kotlin/ATest.kt", cause: "unresolved qualified call", src: kt("import other.verifying", "verifying(x.clock).isNotNull()")},
+		{name: "kt receiver without test values", path: "src/test/kotlin/ATest.kt", fires: true, src: kt("import other.schema", "schema(3).build()")},
 		{name: "kt no verification", path: "src/test/kotlin/ATest.kt", fires: true, src: kt("", "")},
+	})
+}
+
+// A factory method returns the tests that hold the checks.
+func TestDynamicTestFactoryIsNotMissingChecks(t *testing.T) {
+	java := func(annotation string) string {
+		return `import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+class ATest {
+  @` + annotation + ` Object runs() {
+    Prod p = new Prod();
+    p.compute(1);
+    return null;
+  }
+}
+`
+	}
+	kt := func(annotation string) string {
+		return `import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+class ATest {
+  @` + annotation + ` fun runs() {
+    val p = Prod()
+    p.compute(1)
+  }
+}
+`
+	}
+	runCertaintyCases(t, "T702", []certaintyCase{
+		{name: "java factory", path: "src/test/java/ATest.java", src: java("TestFactory")},
+		{name: "java test", path: "src/test/java/ATest.java", fires: true, src: java("Test")},
+		{name: "kt factory", path: "src/test/kotlin/ATest.kt", src: kt("TestFactory")},
+		{name: "kt test", path: "src/test/kotlin/ATest.kt", fires: true, src: kt("Test")},
 	})
 }

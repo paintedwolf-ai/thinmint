@@ -12,7 +12,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	if depth > 0 || !u.test {
 		return events
 	}
-	return append((escapeIndex{b}).verifyingCallbacks(u, n, events), hoistStaticChecks(events)...)
+	return append((escapeIndex{b}).verifyingCallbacks(u, n, events), detachStaticChecks(events)...)
 }
 
 // escapeIndex finds functions whose verification the lowered events omit.

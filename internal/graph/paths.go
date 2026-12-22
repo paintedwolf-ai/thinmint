@@ -10,23 +10,23 @@ import (
 // enumeration records a concrete path for each modeled transfer. A symbolic
 // iteration represents the first iteration only.
 type instruction struct {
-	at                      Span
-	op                      string
-	expr                    string
-	guard                   *Value
-	check                   *Check
-	operation               *Operation
-	loop                    *Loop
-	region                  *Region
-	otherRegion             *Region
-	cleanupRegion           *Region
-	exitObj                 *Exit
-	body, other, cleanup    []instruction
-	settleKeys              []string
-	catchScope              catchScope
-	throwKind               throwKind
-	unknown, throws         bool
-	settled, settledUnknown bool
+	at                        Span
+	op                        string
+	expr                      string
+	guard                     *Value
+	check                     *Check
+	operation                 *Operation
+	loop                      *Loop
+	region                    *Region
+	otherRegion               *Region
+	cleanupRegion             *Region
+	exitObj                   *Exit
+	body, other, cleanup      []instruction
+	settleKeys                []string
+	catchScope                catchScope
+	throwKind                 throwKind
+	unknown, throws, detached bool
+	settled, settledUnknown   bool
 }
 type route struct {
 	failed bool
@@ -146,6 +146,9 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				r.failed = true
 				r.Exits = append(r.Exits, &Exit{Kind: "fail", Span: i.at})
 			case "check":
+				if i.detached {
+					break
+				}
 				if !r.Construct {
 					r.Checks = append(r.Checks, i.check)
 				}

@@ -19,6 +19,7 @@ var certaintyProduction = map[string]string{
 	"prod.js":                 "export function compute(x) { return x + 1; }\nexport function run(f) { return f; }\n",
 	"prod.py":                 "def compute(x):\n    return x + 1\n",
 	"prod.go":                 "package p\nfunc compute(x int) int { return x + 1 }\n",
+	"src/main/java/Prod.java": "class Prod { int compute(int x) { return x + 1; } }\n",
 	"src/main/kotlin/Prod.kt": "class Prod { fun compute(x: Int): Int { return x + 1 } }\n",
 	"src/Lib.php":             "<?php\nclass Lib { public static function compute(int $x): int { return $x + 1; } }\n",
 }

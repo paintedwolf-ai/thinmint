@@ -266,6 +266,10 @@ func (b *builder) javaPrepareTest(u *unit, n *node) {
 				u.skipped = true
 				return
 			}
+			if e.Variant == "factory" {
+				// The runner executes the tests that the method returns.
+				u.hasSubtests = true
+			}
 			if e.Registration == "test" && kind(ann) == "annotation" {
 				for _, arg := range children(field(ann, "arguments")) {
 					if kind(arg) == "element_value_pair" && b.text(field(arg, "key")) == "enabled" && b.text(field(arg, "value")) == "false" {

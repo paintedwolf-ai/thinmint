@@ -18,7 +18,7 @@ names:
   Test: {effect: registration, registration: test}
   ParameterizedTest: {effect: registration, registration: test, variant: parameterized}
   RepeatedTest: {effect: registration, registration: test}
-  TestFactory: {effect: registration, registration: test}
+  TestFactory: {effect: registration, registration: test, variant: factory}
   TestTemplate: {effect: registration, registration: test}
   BeforeEach: {effect: setup}
   BeforeAll: {effect: setup}

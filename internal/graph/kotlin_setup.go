@@ -594,6 +594,10 @@ func (b *builder) kotlinPrepareTest(u *unit, n *node) {
 				u.skipped = true
 				return
 			}
+			if e.Variant == "factory" {
+				// The runner executes the tests that the method returns.
+				u.hasSubtests = true
+			}
 		}
 	}
 	checkSkip(n)

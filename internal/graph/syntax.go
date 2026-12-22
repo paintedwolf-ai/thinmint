@@ -16,7 +16,7 @@ type event struct {
 	settleKeys                                     []string
 	body, other, cleanup                           []event
 	declare, fatal, hasMsg, throws, settledUnknown bool
-	static                                         bool
+	static, detached                               bool
 	msg                                            term
 }
 type term struct {
