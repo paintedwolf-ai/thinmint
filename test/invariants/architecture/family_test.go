@@ -80,7 +80,9 @@ func TestPackageBoundaries(t *testing.T) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph/leak.go:internal/engine")
 	})
 }
 
@@ -155,7 +157,9 @@ func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/bad.go", 3, "internal/graph/bad.go:field:Severity")
 	})
 }
 
@@ -252,7 +256,9 @@ func TestReportsDoNotBranchOnRuleID(t *testing.T) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "output_views.go", 7, "output_views.go:render")
 	})
 }
 
@@ -311,7 +317,9 @@ func main() { _ = buildAlt() }
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "main.go", 5, "main.go:buildAlt:query.Registry")
 	})
 
 	t.Run("aliased unauthorized query.Registry constructor and new fail", func(t *testing.T) {
@@ -366,7 +374,9 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/alt_yaml.go", 3, "internal/engine/alt_yaml.go:yaml:go.yaml.in/yaml/v4")
 	})
 
 	t.Run("competing tree-sitter parser import in engine fails", func(t *testing.T) {

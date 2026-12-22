@@ -141,26 +141,21 @@ var Family = invariants.Family{
 				invariants.Package("internal/engine"),
 			},
 			Check: func(r *invariants.Run) {
-				enginePkg := r.Go().Pkg("internal/engine")
-				queryPkg := r.Go().Pkg("internal/query")
-				graphPkg := r.Go().Pkg("internal/graph")
-
-				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
-					if f.Imports(enginePkg) && !r.Exempt(f.Rel+":internal/engine") {
-						r.Report("%s: internal/graph must not import internal/engine", f.Rel)
-					}
-					if f.Imports(queryPkg) && !r.Exempt(f.Rel+":internal/query") {
-						r.Report("%s: internal/graph must not import internal/query", f.Rel)
-					}
-				}
-				for _, f := range r.GoFiles(invariants.Production, "internal/query") {
-					if f.Imports(enginePkg) && !r.Exempt(f.Rel+":internal/engine") {
-						r.Report("%s: internal/query must not import internal/engine", f.Rel)
-					}
-					if f.Imports(graphPkg) && !r.Exempt(f.Rel+":internal/graph") {
-						r.Report("%s: internal/query must not import internal/graph", f.Rel)
+				check := func(dir, other string) {
+					for _, f := range r.GoFiles(invariants.Production, dir) {
+						for _, imp := range f.Syntax().Imports {
+							path, err := strconv.Unquote(imp.Path.Value)
+							r.Must(err)
+							for _, forbidden := range []string{"internal/engine", other} {
+								if path == r.Go().Pkg(forbidden) {
+									r.ReportKey(f.Rel+":"+forbidden, imp.Pos(), "%s must not import %s", dir, forbidden)
+								}
+							}
+						}
 					}
 				}
+				check("internal/graph", "internal/query")
+				check("internal/query", "internal/graph")
 			},
 		},
 		{
@@ -226,13 +221,13 @@ var Family = invariants.Family{
 					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
 						switch node := n.(type) {
 						case *ast.TypeSpec:
-							if forbiddenAdapterIdentNames[node.Name.Name] && !r.Exempt(f.Rel+":type:"+node.Name.Name) {
-								r.ReportAt(node.Name.Pos(), "adapter declares forbidden finding/severity type %s", node.Name.Name)
+							if forbiddenAdapterIdentNames[node.Name.Name] {
+								r.ReportKey(f.Rel+":type:"+node.Name.Name, node.Name.Pos(), "adapter declares forbidden finding/severity type %s", node.Name.Name)
 							}
 						case *ast.Field:
 							for _, name := range node.Names {
-								if forbiddenAdapterIdentNames[name.Name] && !r.Exempt(f.Rel+":field:"+name.Name) {
-									r.ReportAt(name.Pos(), "adapter declares forbidden finding/severity field %s", name.Name)
+								if forbiddenAdapterIdentNames[name.Name] {
+									r.ReportKey(f.Rel+":field:"+name.Name, name.Pos(), "adapter declares forbidden finding/severity field %s", name.Name)
 								}
 							}
 						}
@@ -358,15 +353,15 @@ var Family = invariants.Family{
 							if strings.HasSuffix(f.Source(r.Go(), node.X), ".Rule.ID") ||
 								strings.HasSuffix(f.Source(r.Go(), node.Y), ".Rule.ID") {
 								if _, ok := invariants.StringLit(node.X); ok {
-									r.ReportAt(node.Pos(), "report branches on literal Rule.ID")
+									r.ReportKey(f.Site(node.Pos()), node.Pos(), "report branches on literal Rule.ID")
 								}
 								if _, ok := invariants.StringLit(node.Y); ok {
-									r.ReportAt(node.Pos(), "report branches on literal Rule.ID")
+									r.ReportKey(f.Site(node.Pos()), node.Pos(), "report branches on literal Rule.ID")
 								}
 							}
 						case *ast.SwitchStmt:
 							if node.Tag != nil && strings.HasSuffix(f.Source(r.Go(), node.Tag), ".Rule.ID") {
-								r.ReportAt(node.Pos(), "report switches on Rule.ID")
+								r.ReportKey(f.Site(node.Pos()), node.Pos(), "report switches on Rule.ID")
 							}
 						}
 						return true
@@ -392,11 +387,11 @@ var Family = invariants.Family{
 					inGraph := strings.HasPrefix(f.Rel, "internal/graph/")
 					for _, imp := range f.Syntax().Imports {
 						path := strings.Trim(imp.Path.Value, `"`)
-						if isYAMLModule(path) && !inQueryOrDocload && !r.Exempt(f.Rel+":yaml:"+path) {
-							r.ReportAt(imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
+						if isYAMLModule(path) && !inQueryOrDocload {
+							r.ReportKey(f.Rel+":yaml:"+path, imp.Pos(), "%s: competing YAML decoder import %q outside internal/query or internal/docload", f.Rel, path)
 						}
-						if isTreeSitterModule(path) && !inGraph && !r.Exempt(f.Rel+":treesitter:"+path) {
-							r.ReportAt(imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
+						if isTreeSitterModule(path) && !inGraph {
+							r.ReportKey(f.Rel+":treesitter:"+path, imp.Pos(), "%s: competing tree-sitter parser import %q outside internal/graph", f.Rel, path)
 						}
 					}
 				}
@@ -429,20 +424,20 @@ var Family = invariants.Family{
 							}
 							switch node := n.(type) {
 							case *ast.CompositeLit:
-								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
+								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) {
+									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
 									if res := r.ResolveIdent(f, id); res.Kind == invariants.NotAReference && res.NotRef == invariants.NotRefBuiltin {
-										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-											r.ReportAt(node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
+										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
+											r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
 										}
 									}
 								}
 							case *ast.ValueSpec:
-								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
-									r.ReportAt(node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
+								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) {
+									r.ReportKey(f.Site(node.Pos())+":query.Registry", node.Pos(), "%s: unauthorized zero-value query.Registry declaration outside internal/engine", f.Rel)
 								}
 							}
 							return true

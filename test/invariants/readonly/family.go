@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -146,70 +147,44 @@ var Family = invariants.Family{
 								}
 							}
 						}
-						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
-							pkgPath := ref.Object.Pkg
-							name := ref.Object.Name
-							site := f.Site(ref.Pos)
-
-							// 1. os/exec.Command*, syscall.Exec/ForkExec/StartProcess, and os.StartProcess only inside internal/engine/repository.go:gitCommand,
-							// and gitCommand must invoke the literal "git" executable directly.
-							if pkgPath != enginePkg {
+						r.CallsTo(f, pkg.Syntax()[i], snib.ReportUse("call process and Git functions directly"), func(call *ast.CallExpr, id invariants.Identity) {
+							site := f.Site(call.Pos())
+							if id.Pkg != enginePkg {
 								if site != "internal/engine/repository.go:gitCommand" {
-									if !r.Exempt(site) {
-										r.ReportAt(ref.Pos, "process execution %s.%s outside the Git door", pkgPath, name)
-									}
+									r.ReportKey(site, call.Pos(), "process execution %s outside the Git door", id)
 									return
 								}
-								if ref.Use != invariants.RefCall {
-									r.ReportAt(ref.Pos, "gitCommand must call os/exec.Command directly, not reference %s.%s as a value", pkgPath, name)
+								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
+									r.ReportKey(site, call.Pos(), "gitCommand must use os/exec.Command, not %s", id)
 									return
 								}
-								if pkgPath != "os/exec" || (name != "Command" && name != "CommandContext") {
-									r.ReportAt(ref.Pos, "gitCommand must use os/exec.Command, not %s.%s", pkgPath, name)
-									return
+								index := 0
+								if id.Name == "CommandContext" {
+									index = 1
 								}
-								call := ref.Node.(*ast.CallExpr)
-								binIdx := 0
-								if name == "CommandContext" {
-									binIdx = 1
-								}
-								if len(call.Args) <= binIdx {
-									r.ReportAt(ref.Pos, "gitCommand invokes %s.%s without executable", pkgPath, name)
-								} else if exe, ok := r.ConstString(f, call.Args[binIdx]); !ok || exe != "git" {
-									r.ReportAt(ref.Pos, "gitCommand executable must be literal \"git\", got %q", exe)
+								arg := r.Argument(call, index)
+								if exe, status := r.StringValue(f, arg, snib.ReportUse("use a constant Git executable")); status == snib.StringConstant && exe != "git" {
+									r.ReportKey(site, arg.Pos(), "gitCommand must execute git, got %q", exe)
 								}
 								return
 							}
 
-							// 2. Every use of git(...) or gitCommand(...) must pass a literal read-only subcommand
-							// and must not pass config/filter/textconv escape flags.
+							// git forwards the subcommand checked at its callers.
 							if site == "internal/engine/repository.go:git" {
 								return
 							}
-							if ref.Use != invariants.RefCall {
-								if !r.Exempt(site) {
-									r.ReportAt(ref.Pos, "%s referenced as a value without a constant read-only Git verb", name)
-								}
+							arg := r.Argument(call, 0)
+							subcmd, status := r.StringValue(f, arg, snib.ReportUse("use a constant read-only Git verb"))
+							if status != snib.StringConstant {
 								return
 							}
-							call := ref.Node.(*ast.CallExpr)
-							if len(call.Args) == 0 {
-								r.ReportAt(ref.Pos, "%s called with no subcommand", name)
-								return
-							}
-							subcmd, ok := r.ConstString(f, call.Args[0])
-							if !ok {
-								r.ReportAt(ref.Pos, "%s subcommand must be a constant read-only Git verb", name)
-								return
-							}
-							if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
-								r.ReportAt(ref.Pos, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
+							if !allowedReadOnlyGitSubcommands[subcmd] {
+								r.ReportKey(site+":"+subcmd, arg.Pos(), "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
 							}
 							for _, arg := range call.Args[1:] {
-								if flag, ok := r.ConstString(f, arg); ok {
-									if forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=") {
-										r.ReportAt(arg.Pos(), "%s passes forbidden Git flag %q", name, flag)
-									}
+								flag, status := r.StringValue(f, arg, snib.AcceptUse("Git operands include paths and object IDs selected at runtime"))
+								if status == snib.StringConstant && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
+									r.ReportKey(site+":"+flag, arg.Pos(), "%s passes forbidden Git flag %q", id.Name, flag)
 								}
 							}
 						}, targets...)
