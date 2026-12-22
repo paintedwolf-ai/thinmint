@@ -1,0 +1,98 @@
+# Pest 5.5, src/Mixins/Expectation.php and src/Expectation.php. What reads each element,
+# json, sequence, match, when, unless and a member of the subject have no row, so a check
+# after one of them is unknown. So are toContainEqual, whose equality depends on the
+# version, and toHaveKeys, whose negation asks that none of the keys is there.
+framework: pest
+surfaces: [php]
+bind: [{chain: pest}]
+failure: throw
+throws: \PHPUnit\Framework\ExpectationFailedException
+derives:
+  \PHPUnit\Framework\ExpectationFailedException: \PHPUnit\Framework\AssertionFailedError
+  \PHPUnit\Framework\AssertionFailedError: \PHPUnit\Framework\Exception
+  \PHPUnit\Framework\Exception: \RuntimeException
+names:
+  # assertSame, so by ===.
+  toBe: {effect: check, kind: identity, operands: [{expected: [0, expected]}, {message: [1, message]}]}
+  toBeTrue: {effect: check, kind: identity, operands: [{expected: {value: true}}, {message: [0, message]}]}
+  toBeFalse: {effect: check, kind: identity, operands: [{expected: {value: false}}, {message: [0, message]}]}
+  toBeTruthy: {effect: check, kind: truthy, operands: [{message: [0, message]}]}
+  toBeFalsy: {effect: check, kind: falsy, operands: [{message: [0, message]}]}
+  toBeNull: {effect: check, kind: absent, operands: [{message: [0, message]}]}
+  # What empty() says, and an object that can be counted is empty without elements.
+  toBeEmpty: {effect: check, kind: empty, operands: [{message: [0, message]}], zero: true}
+  # By PHPUnit's comparator, as assertEquals.
+  toEqual: {effect: check, kind: equal, operands: [{expected: [0, expected]}, {message: [1, message]}], compares: [own]}
+  toEqualCanonicalizing: {effect: check, kind: equal, operands: [{expected: [0, expected]}, {message: [1, message]}], compares: [own, ignores_order]}
+  toEqualWithDelta: {effect: check, kind: equal, operands: [{expected: [0, expected]}, {tolerance: [1, delta], unit: absolute}, {message: [2, message]}], compares: [own, close]}
+  toBeGreaterThan: {effect: check, kind: gt, operands: [{bound: [0, expected]}, {message: [1, message]}]}
+  toBeGreaterThanOrEqual: {effect: check, kind: ge, operands: [{bound: [0, expected]}, {message: [1, message]}]}
+  toBeLessThan: {effect: check, kind: lt, operands: [{bound: [0, expected]}, {message: [1, message]}]}
+  toBeLessThanOrEqual: {effect: check, kind: le, operands: [{bound: [0, expected]}, {message: [1, message]}]}
+  toBeBetween: {effect: check, kind: within, operands: [{bound: [0, lowestValue], included: true}, {bound: [1, highestValue], included: true}, {message: [2, message]}]}
+  # By === in a list, or as a part of a text. Negated, one of several is missing.
+  toContain: {effect: check, kind: contains, compares: [identical], operands: [{expected: {rest: 0}}]}
+  toBeIn: {effect: check, kind: contains, compares: [identical], subject: [{argument: 0}, {argument: values}], operands: [{expected: receiver}, {message: [1, message]}]}
+  toStartWith: {effect: check, kind: prefix, operands: [{expected: [0, expected]}, {message: [1, message]}]}
+  toEndWith: {effect: check, kind: suffix, operands: [{expected: [0, expected]}, {message: [1, message]}]}
+  toMatch: {effect: check, kind: pattern, operands: [{expected: [0, expression]}, {message: [1, message]}], syntax: regex}
+  toHaveCount: {effect: check, kind: equal, operands: [{expected: [0, count]}, {message: [1, message]}], view: size}
+  toHaveLength: {effect: check, kind: equal, operands: [{expected: [0, number]}, {message: [1, message]}], view: size}
+  toHaveSameSize: {effect: check, kind: predicate, operands: [{arguments: [0, expected]}, {message: [1, message]}]}
+  # A dot in a key goes into the array inside.
+  toHaveKey: {effect: check, kind: has_key, operands: [{key: [0, key], path: true}, {message: message}], options: [{at: [{argument: 1}, {argument: value}], then: {compares: [own], operands: [{key: [0, key], path: true}, {expected: [1, value]}, {message: [2, message]}]}}]}
+  toHaveProperty: {effect: check, kind: has_key, operands: [{key: [0, name]}, {message: message}], options: [{at: [{argument: 1}, {argument: value}], then: {compares: [own], operands: [{key: [0, name]}, {expected: [1, value]}, {message: [2, message]}]}}]}
+  toMatchArray: {effect: check, kind: superset, operands: [{expected: [0, array]}, {message: [1, message]}], compares: [own]}
+  toMatchObject: {effect: check, kind: superset, operands: [{expected: [0, object]}, {message: [1, message]}], compares: [own]}
+  toBeInstanceOf: {effect: check, kind: type, operands: [{expected: [0, class]}, {message: [1, message]}], accepts_type: subtype}
+  toContainOnlyInstancesOf: {effect: check, kind: type, operands: [{expected: [0, class]}, {message: [1, message]}], accepts_type: subtype, each: true}
+  toBeArray: {effect: check, kind: equal, operands: [{expected: {value: array}}, {message: [0, message]}], view: type}
+  toBeBool: {effect: check, kind: equal, operands: [{expected: {value: bool}}, {message: [0, message]}], view: type}
+  toBeFloat: {effect: check, kind: equal, operands: [{expected: {value: float}}, {message: [0, message]}], view: type}
+  toBeInt: {effect: check, kind: equal, operands: [{expected: {value: int}}, {message: [0, message]}], view: type}
+  toBeObject: {effect: check, kind: equal, operands: [{expected: {value: object}}, {message: [0, message]}], view: type}
+  toBeString: {effect: check, kind: equal, operands: [{expected: {value: string}}, {message: [0, message]}], view: type}
+  toBeNumeric: {effect: check, kind: predicate, operands: [{message: [0, message]}]}
+  toBeCallable: toBeNumeric
+  toBeIterable: toBeNumeric
+  toBeList: toBeNumeric
+  toBeResource: toBeNumeric
+  toBeScalar: toBeNumeric
+  toBeJson: toBeNumeric
+  toBeNan: toBeNumeric
+  toBeInfinite: toBeNumeric
+  toBeDigits: toBeNumeric
+  toBeUppercase: toBeNumeric
+  toBeLowercase: toBeNumeric
+  toBeAlphaNumeric: toBeNumeric
+  toBeAlpha: toBeNumeric
+  toBeSnakeCase: toBeNumeric
+  toBeKebabCase: toBeNumeric
+  toBeCamelCase: toBeNumeric
+  toBeStudlyCase: toBeNumeric
+  toBeUuid: toBeNumeric
+  toBeUlid: toBeNumeric
+  toBeEmail: toBeNumeric
+  toBeUrl: toBeNumeric
+  toBeSlug: toBeNumeric
+  toBeIpAddress: toBeNumeric
+  toBeMacAddress: toBeNumeric
+  toBeHostname: toBeNumeric
+  toBeDomain: toBeNumeric
+  toBeBase64: toBeNumeric
+  toBeHexadecimal: toBeNumeric
+  toBeDirectory: toBeNumeric
+  toBeReadableDirectory: toBeNumeric
+  toBeWritableDirectory: toBeNumeric
+  toBeFile: toBeNumeric
+  toBeReadableFile: toBeNumeric
+  toBeWritableFile: toBeNumeric
+  toMatchXmlSchema: {effect: check, kind: predicate, operands: [{arguments: [0, schema]}, {message: [1, message]}]}
+  toMatchSnapshot: {effect: check, kind: snapshot, operands: [{message: [0, message]}, {arguments: [1, as]}]}
+  toMatchConstraint: {effect: check, operands: [{matcher: [0, constraint], group: phpunit}, {message: [1, message]}]}
+  # A text is a class if there is one of that name, and else a part of the message.
+  toThrow:
+  - {takes: {types: [class]}, effect: check, use: must_fail, operands: [{failure: [0, exception]}, {message: message}], options: [{at: [{argument: 1}, {argument: exceptionMessage}], then: {kind: contains, view: message, operands: [{failure: [0, exception]}, {expected: [1, exceptionMessage]}, {message: [2, message]}]}}]}
+  # It negates one check, and not the next.
+  not: {effect: step, negates: next}
+  and: {effect: step, subject: [{argument: 0}, {argument: value}], yields: pest}
