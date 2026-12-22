@@ -551,7 +551,7 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 			return true, true
 		}
 	}
-	if op.FailureExitsClosed && !op.Unknown {
+	if op.FailureExitsClosed {
 		return false, true
 	}
 	return false, false
