@@ -235,17 +235,7 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
-		if len(v.Flows) == 0 && len(v.Values) > 0 {
-			v.BuildFlows()
-		}
-		if a.incoming == nil {
-			a.incoming = map[*graph.Value][]*graph.Value{}
-		}
-		for _, fe := range v.Flows {
-			if fe != nil && fe.From != nil && fe.To != nil {
-				a.incoming[fe.To] = append(a.incoming[fe.To], fe.From)
-			}
-		}
+		a.indexFlows(v)
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -344,6 +334,7 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 	var cases, pairs []*node
 	for _, t := range tests {
+		a.indexFlows(t)
 		c := a.make("Case", &struct{ t *graph.Test }{t})
 		c.Data = t
 		c.Fields["checks"] = many(a, t.Checks)

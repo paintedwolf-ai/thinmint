@@ -73,23 +73,29 @@ func (a *arena) project(c *graph.Check, part string, roots []*graph.Value) *node
 
 // When a guard is the negation of the assertion, taking the other branch
 // already establishes the checked relation (for example, err == nil).
-func complementary(c *graph.Check, guard *graph.Value) bool {
+func complementary(c *graph.Check, guard *graph.Value) query.Truth {
+	if c == nil || guard == nil || c.Kind == "condition" || guard.Unknown {
+		return query.Unknown
+	}
 	if guard.Kind != "expression" || len(guard.Args) != 2 || len(c.Operands) != 2 {
-		return false
+		return query.False
 	}
 	if !(c.Kind == "equal" && (guard.Name == "!=" || guard.Name == "!==") || c.Kind == "not_equal" && (guard.Name == "==" || guard.Name == "===")) {
-		return false
+		return query.False
 	}
 	for i, arg := range guard.Args {
 		other := c.Operands[i]
+		if arg == nil || other == nil || arg.Unknown || other.Unknown {
+			return query.Unknown
+		}
 		if arg == other || arg.Kind == "null" && other.Kind == "null" {
 			continue
 		}
 		left, ok := literal(arg)
 		right, valid := literal(other)
 		if !ok || !valid || left != right {
-			return false
+			return query.False
 		}
 	}
-	return true
+	return query.True
 }

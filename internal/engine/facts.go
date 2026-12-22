@@ -23,6 +23,41 @@ type closure struct {
 type flowClosure struct {
 	reach    map[*graph.Value]closure
 	incoming map[*graph.Value][]*graph.Value
+	indexed  map[*graph.Test]bool
+}
+
+func (fc *flowClosure) indexFlows(t *graph.Test) {
+	if t == nil {
+		return
+	}
+	if fc.indexed == nil {
+		fc.indexed = map[*graph.Test]bool{}
+	}
+	if fc.indexed[t] {
+		return
+	}
+	fc.indexed[t] = true
+	if len(t.Flows) == 0 && len(t.Values) > 0 {
+		t.BuildFlows()
+	}
+	if fc.incoming == nil {
+		fc.incoming = map[*graph.Value][]*graph.Value{}
+	}
+	for _, fe := range t.Flows {
+		if fe != nil && fe.From != nil && fe.To != nil {
+			fc.incoming[fe.To] = append(fc.incoming[fe.To], fe.From)
+		}
+	}
+}
+
+func isNonThrowingAmbient(op *graph.Operation) bool {
+	if op == nil || !op.Pure || !strings.HasPrefix(op.Target, "ambient:") {
+		return false
+	}
+	// ENV.fetch raises KeyError when no default is given; other recognized
+	// ambient reads (e.g. os.environ.get, os.getenv, os.Getenv) return a
+	// fallback value without throwing.
+	return !strings.HasPrefix(op.Name, "ENV.fetch")
 }
 
 // Many rules ask about the same operand. Traverse each backward slice once.
@@ -270,7 +305,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return predicate.eval(candidate)
 		case "complementary":
-			return truth(complementary(v, other.(*graph.Value)))
+			return complementary(v, other.(*graph.Value))
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -352,7 +387,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "mock_setup":
 			return truth(v.MockSetup)
 		case "fallible":
-			return truth(!v.Total && !v.MockSetup)
+			return truth(!v.Total && !v.MockSetup && !isNonThrowingAmbient(v))
 		case "multi_failure_exit":
 			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
@@ -360,7 +395,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "returned_expression":
 			return returnedExpression(v, other.(*graph.Value))
 		case "production":
-			return truth(v.Production)
+			if v.Production {
+				return query.True
+			}
+			if v.Unknown {
+				return query.Unknown
+			}
+			return query.False
 		case "same_target":
 			w := other.(*graph.Operation)
 			if v.Target == "" || w.Target == "" {
@@ -378,7 +419,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return equivalentOperations(v, other.(*graph.Operation))
 		case "replaces":
 			w := other.(*graph.Operation)
-			return truth(v.PatchTarget != "" && w.Target != "" && v.PatchTarget == w.Target)
+			if v.PatchTarget == "" {
+				return query.False
+			}
+			if w == nil || w.Target == "" {
+				return query.Unknown
+			}
+			return truth(v.PatchTarget == w.Target)
 		}
 		if v.Unknown {
 			return query.Unknown

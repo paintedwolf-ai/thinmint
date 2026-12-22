@@ -483,3 +483,200 @@ rules:
 		}
 	})
 }
+
+func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
+	replayCase := func(t *testing.T, files map[string]string, testFile, opName string) (answer, bool) {
+		t.Helper()
+		idx := &graph.Index{}
+		for path, src := range files {
+			if err := idx.Add(path, []byte(src)); err != nil {
+				t.Fatalf("index %s: %v", path, err)
+			}
+		}
+		tests := idx.Lowerer(nil)(testFile)
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
+		}
+		gt := tests[0]
+		a := newArena()
+		a.fileTests = tests
+		a.wrap(gt)
+		var target *graph.Operation
+		for _, op := range gt.Operations {
+			if op.Name == opName {
+				target = op
+				break
+			}
+		}
+		if target == nil || len(target.Results) == 0 {
+			t.Fatalf("operation %q with result not found in %+v", opName, gt.Operations)
+		}
+		return replayAlternativeForSubject(a, gt, target.Results[0])
+	}
+
+	t.Run("plain_type_check_emits_text_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.py":      "def compute():\n    return 'n1'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    r = compute()\n    assert isinstance(r, str)\n",
+		}, "test_case.py", "compute")
+		if !ok || ans.Kind != "text" {
+			t.Fatalf("plain isinstance(r, str) expected validated text witness, got ok=%v ans=%+v", ok, ans)
+		}
+	})
+
+	t.Run("fstring_assertion_withholds_invalid_empty_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.py":      "def compute():\n    return 'n1'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    r = compute()\n    assert isinstance(r, str)\n    assert f'{r}!' == 'n1!'\n",
+		}, "test_case.py", "compute")
+		if ok {
+			t.Fatalf("f-string check must withhold replay witness, got %+v", ans)
+		}
+	})
+
+	t.Run("template_literal_assertion_withholds_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).toBe('string');\n  expect(`${r}!`).toBe('n1!');\n});\n",
+		}, "case.test.js", "compute")
+		if ok {
+			t.Fatalf("template literal check must withhold replay witness, got %+v", ans)
+		}
+	})
+
+	t.Run("closure_reading_subject_withholds_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.py":      "def compute():\n    return 'n1'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    r = compute()\n    assert isinstance(r, str)\n    fn = lambda: r\n    assert fn() == 'n1'\n",
+		}, "test_case.py", "compute")
+		if ok {
+			t.Fatalf("closure check must withhold replay witness, got %+v", ans)
+		}
+	})
+
+	t.Run("negated_type_check_contradicting_positive_rejects_candidate", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).toBe('string');\n  expect(typeof r).not.toBe('string');\n});\n",
+		}, "case.test.js", "compute")
+		if ok {
+			t.Fatalf("contradictory negated type check must reject witness, got %+v", ans)
+		}
+	})
+
+	t.Run("negated_type_check_compatible_with_positive_accepts_candidate", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).toBe('string');\n  expect(typeof r).not.toBe('number');\n});\n",
+		}, "case.test.js", "compute")
+		if !ok || ans.Kind != "text" {
+			t.Fatalf("compatible negated type check expected text witness, got ok=%v ans=%+v", ok, ans)
+		}
+	})
+
+	t.Run("negated_type_check_alone_withholds_unresolved_type", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).not.toBe('number');\n});\n",
+		}, "case.test.js", "compute")
+		if ok {
+			t.Fatalf("negated type check alone must withhold rather than replay as positive, got %+v", ans)
+		}
+	})
+}
+
+func TestFallibleAmbientAndFM05TruthAndFamilyFlows(t *testing.T) {
+	t.Run("fallible_distinguishes_nonthrowing_ambient_from_throwing_and_unknown", func(t *testing.T) {
+		a := newArena()
+		ambientGet := &graph.Operation{Name: "os.environ.get", Pure: true, Target: "ambient:os.environ.get"}
+		envFetch := &graph.Operation{Name: "ENV.fetch", Pure: true, Target: "ambient:ENV.fetch"}
+		unknownOp := &graph.Operation{Name: "load_config", Unknown: true}
+		totalOp := &graph.Operation{Name: "pure_fn", Pure: true, Total: true, Target: "lib.py::pure_fn"}
+		if got := a.fact("fallible", []any{a.wrap(ambientGet)}); got != query.False {
+			t.Fatalf("fallible(os.environ.get) = %s, want False", got)
+		}
+		if got := a.fact("fallible", []any{a.wrap(envFetch)}); got != query.True {
+			t.Fatalf("fallible(ENV.fetch) = %s, want True", got)
+		}
+		if got := a.fact("fallible", []any{a.wrap(unknownOp)}); got != query.True {
+			t.Fatalf("fallible(load_config) = %s, want True", got)
+		}
+		if got := a.fact("fallible", []any{a.wrap(totalOp)}); got != query.False {
+			t.Fatalf("fallible(totalOp) = %s, want False", got)
+		}
+	})
+
+	t.Run("fm05_production_replaces_complementary_preserve_unknown", func(t *testing.T) {
+		a := newArena()
+		prodOp := &graph.Operation{Name: "prod", Production: true, Target: "prod.py::prod"}
+		helperOp := &graph.Operation{Name: "helper", Production: false, Target: "test.py::helper"}
+		unresolvedOp := &graph.Operation{Name: "mystery", Unknown: true}
+		if got := a.fact("production", []any{a.wrap(prodOp)}); got != query.True {
+			t.Fatalf("production(prodOp) = %s, want True", got)
+		}
+		if got := a.fact("production", []any{a.wrap(helperOp)}); got != query.False {
+			t.Fatalf("production(helperOp) = %s, want False", got)
+		}
+		if got := a.fact("production", []any{a.wrap(unresolvedOp)}); got != query.Unknown {
+			t.Fatalf("production(unresolvedOp) = %s, want Unknown", got)
+		}
+
+		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod"}
+		nonPatch := &graph.Operation{Name: "call"}
+		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(prodOp)}); got != query.True {
+			t.Fatalf("replaces(patch, prod) = %s, want True", got)
+		}
+		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(helperOp)}); got != query.False {
+			t.Fatalf("replaces(patch, helper) = %s, want False", got)
+		}
+		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(unresolvedOp)}); got != query.Unknown {
+			t.Fatalf("replaces(patch, unresolved) = %s, want Unknown", got)
+		}
+		if got := a.fact("replaces", []any{a.wrap(nonPatch), a.wrap(unresolvedOp)}); got != query.False {
+			t.Fatalf("replaces(nonPatch, unresolved) = %s, want False", got)
+		}
+
+		x := &graph.Value{Kind: "id", Raw: "x"}
+		nullVal := &graph.Value{Kind: "null", Raw: "None"}
+		unkVal := &graph.Value{Kind: "", Unknown: true}
+		eqNull := &graph.Check{Kind: "equal", Operands: []*graph.Value{x, nullVal}}
+		neNullGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, nullVal}}
+		eqTwoGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, {Kind: "number", Raw: "2"}}}
+		unkGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, unkVal}}
+		condCheck := &graph.Check{Kind: "condition", Operands: []*graph.Value{x}}
+		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(neNullGuard)}); got != query.True {
+			t.Fatalf("complementary(eqNull, neNullGuard) = %s, want True", got)
+		}
+		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(eqTwoGuard)}); got != query.False {
+			t.Fatalf("complementary(eqNull, eqTwoGuard) = %s, want False", got)
+		}
+		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(unkGuard)}); got != query.Unknown {
+			t.Fatalf("complementary(eqNull, unkGuard) = %s, want Unknown", got)
+		}
+		if got := a.fact("complementary", []any{a.wrap(condCheck), a.wrap(neNullGuard)}); got != query.Unknown {
+			t.Fatalf("complementary(condCheck, neNullGuard) = %s, want Unknown", got)
+		}
+	})
+
+	t.Run("flows_to_populated_in_family_and_table_scope", func(t *testing.T) {
+		idx := &graph.Index{}
+		src := "def test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\n" +
+			"def test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n"
+		if err := idx.Add("test_fam.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Lowerer(nil)("test_fam.py")
+		if len(tests) != 2 {
+			t.Fatalf("expected 2 tests, got %d", len(tests))
+		}
+		a := newArena()
+		_ = a.family(tests)
+		op := tests[0].Operations[0]
+		if len(op.Arguments) != 1 || len(op.Results) != 1 {
+			t.Fatalf("unexpected op shape: %+v", op)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(op.Arguments[0]), a.wrap(op.Results[0])}); got != query.True {
+			t.Fatalf("flows_to(arg, result) in family scope = %s, want True", got)
+		}
+	})
+}
