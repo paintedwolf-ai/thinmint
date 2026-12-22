@@ -1,0 +1,25 @@
+# https://sinonjs.org. A stub does not run the original, and a spy does. An object as the
+# only argument replaces all of its methods, which has no row.
+framework: sinon
+surfaces: [js, ts, tsx]
+bind:
+- import: sinon
+- import: sinon.default
+- chain: sinon-sandbox
+names:
+  spy:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: sinon-double}
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: sinon-double}
+  stub:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, yields: sinon-double}
+  fake:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: sinon-double}
+  fake.returns: {effect: double, original: not_called, sets: value, operands: [{arguments: 0}], yields: sinon-double}
+  fake.throws: {effect: double, original: not_called, sets: failure, operands: [{arguments: 0}], yields: sinon-double}
+  restore: {effect: double, ends: all}
+  resetHistory: {effect: none}
+  createSandbox:
+  - {takes: {count: [0]}, effect: none, yields: sinon-sandbox}
