@@ -23,5 +23,8 @@ names:
   fake.rejects: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: failure, yields: sinon-double}
   restore: {effect: double, ends: all}
   resetHistory: {effect: none}
+  mock:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-expectation}
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: sinon-mock}
   createSandbox:
   - {takes: {count: [0]}, effect: none, yields: sinon-sandbox}
