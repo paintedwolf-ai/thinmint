@@ -765,7 +765,6 @@ rules:
     as: item
     where:
       all:
-      - call: [slice.disconnected, test, item]
       - every:
           from: test.checks
           as: c
@@ -779,6 +778,7 @@ rules:
                 as: input
                 where:
                   fact: [same, input, c.subject]
+      - call: [slice.disconnected, test, item]
   witness: effect_trace
   risk: The checks revalidate the supplied input while the pure operation's output can change.
   advice: Assert the relation between input and result.

@@ -2805,12 +2805,12 @@ rules:
     as: op
     where:
       all:
-      - fact: [production, op]
       - exists:
-          from: test.operations
+          from: test.patches
           as: patch
           where:
             fact: [replaces, patch, op]
+      - fact: [production, op]
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
@@ -3221,7 +3221,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "source_span"
-    witness_value: "make_item"
+    witness_value: "make_item; work"
     files:
       test_ef.py: |
         import pytest
@@ -3242,7 +3242,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.js: |
         test("broad", () => {
@@ -3261,7 +3261,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.ts: |
         test("broad", () => {
@@ -3280,7 +3280,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "source_span"
-    witness_value: "makeItem"
+    witness_value: "makeItem; work"
     files:
       ef.test.tsx: |
         test("broad", () => {
@@ -3299,7 +3299,7 @@ rules:
     expect: match
     span: ef_test.rs:5
     witness_type: "source_span"
-    witness_value: "make_item"
+    witness_value: "make_item; work"
     files:
       ef_test.rs: |
         fn make_item() -> i32 { panic!("prep") }
@@ -3346,31 +3346,59 @@ rules:
       - call: [check.ambiguous_failure, test, item]
       - call: [check.reachable, test, item]
   witness: paired_slice
-  risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
+  risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
   advice: Keep only the single call expected to fail inside the expected-failure block.
   examples:
   - name: py_match
     surface: py
     expect: match
-    span: test_ef.py:3
-    witness_type: "paired_slice"
-    witness_value: "pytest.raises(ValueError)"
+    span: test_ef.py:4
+    witness_type: "source_span"
+    witness_value: "parse_cfg; work"
     files:
+      helpers.py: |
+        def parse_cfg(x):
+            if not x:
+                raise ValueError("bad config")
+            return x
+        def work(cfg):
+            if cfg == "x":
+                raise ValueError("bad work")
       test_ef.py: |
         import pytest
-        def test_multi():
+        from helpers import parse_cfg, work
+        def test_multi(raw):
             with pytest.raises(ValueError):
-                cfg = parse_cfg("x")
+                cfg = parse_cfg(raw)
                 work(cfg)
   - name: py_control
     surface: py
     expect: clear
     files:
+      helpers.py: |
+        def parse_cfg(x):
+            if not x:
+                raise ValueError("bad config")
+            return x
+        def work(cfg):
+            if cfg == "x":
+                raise ValueError("bad work")
       test_ef.py: |
         import pytest
-        def test_single():
-            cfg = parse_cfg("x")
+        from helpers import parse_cfg, work
+        def test_single(raw):
+            cfg = parse_cfg(raw)
             with pytest.raises(ValueError):
+                work(cfg)
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_ef.py: |
+        import pytest
+        def test_multi_opaque(raw):
+            with pytest.raises(ValueError):
+                cfg = parse_cfg(raw)
                 work(cfg)
 - id: T628
   title: A successful path skips every check

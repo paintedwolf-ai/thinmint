@@ -16,6 +16,7 @@ type source struct {
 	data                     []byte
 	bindings                 *jsBindings
 	pyImports                map[string]string
+	pyClasses                *pyClassIndex
 	pyShadow                 map[string]bool
 	localShadow              map[string]bool
 	classFields              map[string]bool

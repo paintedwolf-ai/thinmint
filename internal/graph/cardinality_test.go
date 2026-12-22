@@ -184,3 +184,74 @@ func TestParseIntLiterals(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedLoopVisits(t *testing.T) {
+	hasOrderedVisits := func(u *Test, firstIter, secondIter int, requireKnown bool) bool {
+		if len(u.Loops) < 2 {
+			return false
+		}
+		outer, inner := u.Loops[0], u.Loops[1]
+		for _, p := range u.Paths {
+			if requireKnown && p.Unknown {
+				continue
+			}
+			if len(p.Visits) == 2 &&
+				p.Visits[0].Loop == outer && p.Visits[0].Iterations == firstIter &&
+				p.Visits[1].Loop == inner && p.Visits[1].Iterations == secondIter {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("single_pass_iterator_allows_inner_exhaustion_and_blocks_reverse", func(t *testing.T) {
+		u := one(t, "test_rep.py", "def test_iter():\n    items = iter(fetch())\n    for i in items:\n        for j in items:\n            assert i + j >= 0\n")
+		if !hasOrderedVisits(u, 1, 0, true) {
+			t.Fatalf("expected known (1,0) exhaustion path for iter(fetch()), paths=%+v", u.Paths)
+		}
+		seq := one(t, "test_rep.py", "def test_seq():\n    items = iter(fetch())\n    for i in items:\n        assert i >= 0\n    for j in items:\n        assert j >= 0\n")
+		if hasOrderedVisits(seq, 0, 1, false) {
+			t.Fatalf("single-pass iterator must not allow (0,1) reverse transition, paths=%+v", seq.Paths)
+		}
+	})
+
+	t.Run("shadowed_iter_withholds_inner_exhaustion", func(t *testing.T) {
+		u := one(t, "test_rep.py", "def test_shadow():\n    def iter(x):\n        return x\n    items = iter(fetch())\n    for i in items:\n        for j in items:\n            assert i + j >= 0\n")
+		if hasOrderedVisits(u, 1, 0, true) {
+			t.Fatalf("shadowed iter (IteratorUnknown) must mark (1,0) path Unknown, paths=%+v", u.Paths)
+		}
+	})
+
+	t.Run("uncertain_dynamic_withholds_contradiction_and_reverse", func(t *testing.T) {
+		u := one(t, "test_rep.py", "def test_dyn():\n    items = fetch()\n    for i in items:\n        for j in items:\n            assert i + j >= 0\n")
+		if hasOrderedVisits(u, 1, 0, true) {
+			t.Fatalf("uncertain dynamic binding must mark (1,0) path Unknown, paths=%+v", u.Paths)
+		}
+		if !hasOrderedVisits(u, 1, 0, false) {
+			t.Fatalf("uncertain dynamic binding must retain Unknown (1,0) path rather than proving impossibility, paths=%+v", u.Paths)
+		}
+		outerEmptyKnown := false
+		for _, p := range u.Paths {
+			if !p.Unknown && len(p.Visits) == 1 && p.Visits[0].Loop == u.Loops[0] && p.Visits[0].Iterations == 0 {
+				outerEmptyKnown = true
+			}
+		}
+		if !outerEmptyKnown {
+			t.Fatalf("uncertain dynamic binding must keep known outer 0-iteration path, paths=%+v", u.Paths)
+		}
+		seq := one(t, "test_rep.py", "def test_seq_dyn():\n    items = fetch()\n    for i in items:\n        assert i >= 0\n    for j in items:\n        assert j >= 0\n")
+		if hasOrderedVisits(seq, 0, 1, true) {
+			t.Fatalf("uncertain dynamic binding must mark (0,1) reverse path Unknown, paths=%+v", seq.Paths)
+		}
+		if !hasOrderedVisits(seq, 0, 1, false) {
+			t.Fatalf("uncertain dynamic binding must retain Unknown (0,1) path rather than proving impossibility, paths=%+v", seq.Paths)
+		}
+	})
+
+	t.Run("repeatable_sequence_has_no_empty_path", func(t *testing.T) {
+		u := one(t, "test_rep.py", "def test_lit():\n    items = [1, 2]\n    for i in items:\n        for j in items:\n            assert i + j >= 0\n")
+		if hasOrderedVisits(u, 1, 0, false) {
+			t.Fatalf("repeatable sequence literal must not fork (1,0) path, paths=%+v", u.Paths)
+		}
+	})
+}

@@ -114,6 +114,12 @@ func phpAdapter() *adapter {
 				imp := s.buildPHPImports(root)
 				m.pkg = imp.ns
 				m.typeImports = imp.types
+				for fn, fqn := range imp.funcs {
+					if m.typeImports == nil {
+						m.typeImports = map[string]string{}
+					}
+					m.typeImports["func:"+fn] = fqn
+				}
 			},
 			frameworkLabels: phpFrameworkLabels,
 			initBuilder: func(b *builder, root *node) {

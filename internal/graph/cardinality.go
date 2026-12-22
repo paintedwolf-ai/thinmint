@@ -19,6 +19,31 @@ const (
 	multiple
 )
 
+func isScalarAssignTarget(lhs *node) bool {
+	if lhs == nil {
+		return false
+	}
+	switch kind(lhs) {
+	case "identifier", "simple_identifier", "variable_name":
+		return true
+	}
+	return false
+}
+
+func rhsTerms(s source, lhs, rhs *node) []term {
+	if isScalarAssignTarget(lhs) && rhs != nil {
+		switch kind(rhs) {
+		case "tuple":
+			return []term{s.term(rhs, 0)}
+		case "expression_list":
+			if rhs.NamedChildCount() > 1 || (rhs.ChildCount() >= 2 && s.text(rhs.Child(rhs.ChildCount()-1)) == ",") {
+				return []term{{at: s.span(rhs), kind: "collection", raw: s.text(rhs), args: s.terms(children(rhs), 0)}}
+			}
+		}
+	}
+	return s.terms(unpack(rhs), 0)
+}
+
 func sizeClass(n int64) cardinality {
 	if n <= 0 {
 		return empty
