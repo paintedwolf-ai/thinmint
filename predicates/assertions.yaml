@@ -130,16 +130,7 @@ predicates:
 - name: check.positive
   params: [{c: Check}]
   where:
-    all:
-    - call: [check.membership, c]
-    - not:
-        fact: [check_operator, c, excludes]
-- name: check.collection_membership
-  params: [{c: Check}]
-  where:
-    all:
-    - call: [check.positive, c]
-    - fact: [collection, c.subject]
+    fact: [check_operator, c, contains]
 - name: value.input
   params: [{t: Test}, {v: Value}]
   where:

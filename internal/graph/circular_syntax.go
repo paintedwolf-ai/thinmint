@@ -1,8 +1,20 @@
 package graph
 
+func isLoopVarIdent(n *node) bool {
+	switch kind(n) {
+	case "identifier", "simple_identifier", "variable_name":
+		return true
+	}
+	return false
+}
+
 func (s source) itemIteration(n, left *node) bool {
 	names := unpack(left)
-	if len(names) != 1 || kind(names[0]) != "identifier" {
+	if s.adapter.rangeSingleVarIsKey {
+		if len(names) != 2 || !isLoopVarIdent(names[1]) {
+			return false
+		}
+	} else if len(names) != 1 || !isLoopVarIdent(names[0]) {
 		return false
 	}
 	if s.adapter.loopIteratesItems != nil {

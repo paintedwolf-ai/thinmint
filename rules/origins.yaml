@@ -1547,18 +1547,15 @@ rules:
     witness_type: "omitted write"
     files:
       lib.rb: |
-        class Box
-          attr_accessor :active
-        end
         def enable(obj)
-          obj.active = true
+          obj[:active] = true
           true
         end
       write_spec.rb: |
         require_relative 'lib'
         RSpec.describe 'write' do
-          let(:obj) { Box.new }
           it 'unchecked' do
+            obj = {}
             expect(enable(obj)).to eq(true)
           end
         end
@@ -1567,20 +1564,17 @@ rules:
     expect: clear
     files:
       lib.rb: |
-        class Box
-          attr_accessor :active
-        end
         def enable(obj)
-          obj.active = true
+          obj[:active] = true
           true
         end
       write_spec.rb: |
         require_relative 'lib'
         RSpec.describe 'write' do
-          let(:obj) { Box.new }
           it 'checked' do
+            obj = {}
             expect(enable(obj)).to eq(true)
-            expect(obj.active).to eq(true)
+            expect(obj[:active]).to eq(true)
           end
         end
 - id: T622

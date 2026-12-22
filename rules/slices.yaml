@@ -431,7 +431,8 @@ rules:
     as: item
     where:
       all:
-      - call: [check.collection_membership, item]
+      - call: [check.positive, item]
+      - fact: [collection, item.subject]
       - call: [slice.literals, item.slice]
       - exists:
           from: item.subject.arguments

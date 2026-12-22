@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,37 +150,17 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
-	predEntries, err := os.ReadDir(filepath.Join("..", "..", "predicates"))
-	if err != nil {
-		t.Fatalf("read bundled predicates: %v", err)
-	}
-	var predSources []query.Source
-	for _, entry := range predEntries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join("..", "..", "predicates", entry.Name()))
-		if err != nil {
-			t.Fatalf("read predicate %s: %v", entry.Name(), err)
-		}
-		predSources = append(predSources, query.Source{Name: entry.Name(), Data: data})
-	}
-	plan, err := query.Compile(predSources, reg)
-	if err != nil {
-		t.Fatalf("compile bundled predicates: %v", err)
-	}
 	seenKeys := map[string]bool{}
 	for _, b := range narrowConstructBindings {
 		if seenKeys[b.key] {
 			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
 		}
 		seenKeys[b.key] = true
-		if pred, isCall := strings.CutPrefix(b.key, "call:"); isCall {
-			if _, err := plan.Describe("predicates", pred); err != nil {
-				t.Errorf("narrowConstructBindings key %q references unknown predicate %q: %v", b.key, pred, err)
+		for _, part := range strings.Split(b.key, "+") {
+			if part == "field:parameters" {
+				continue
 			}
-		} else if b.key != "field:parameters" {
-			base, _, _ := strings.Cut(b.key, ":")
+			base, _, _ := strings.Cut(part, ":")
 			if _, ok := reg.Facts[base]; !ok {
 				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)
 			}

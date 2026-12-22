@@ -121,6 +121,11 @@ func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) 
 	if parent == nil || (il.b.lang != "kt" && il.b.lang != "swift") {
 		return nil, false
 	}
+	if il.b.lang == "kt" {
+		if _, _, _, ok := il.b.kotlinUnpackGenericTrailingLambda(child); ok {
+			return nil, false
+		}
+	}
 	pk := kind(parent)
 	if pk != "statements" && pk != "function_body" && pk != "block" {
 		return nil, false

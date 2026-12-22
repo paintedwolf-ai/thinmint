@@ -571,6 +571,8 @@ func (f *frame) write(e event) {
 		target := v
 		if x.receiver != "" && f.vars[x.receiver] != nil {
 			target = f.vars[x.receiver]
+		} else if x.kind == "expression" && x.name == "index" && len(x.args) > 0 && x.args[0].kind == "id" && f.vars[x.args[0].raw] != nil {
+			target = f.vars[x.args[0].raw]
 		}
 		local := slices.Contains(f.caller.Arguments, target)
 		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})
@@ -780,7 +782,7 @@ func (f *frame) run(events []event) {
 				f.test.callUnknown("unverified forEach receiver", e.at, o, []*Value{inst.guard})
 				continue
 			}
-			l := &Loop{Items: (e.expr == "items" || e.expr == "foreach") && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			l := &Loop{Items: e.expr == "items" || e.expr == "foreach", Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
