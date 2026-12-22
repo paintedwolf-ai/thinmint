@@ -1067,6 +1067,18 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		}
 	})
 
+	t.Run("base_unknown_is_compared", func(t *testing.T) {
+		before, after := makeReport(10, "id-1"), makeReport(10, "id-1")
+		after.Groups[0].Findings[0].BaseUnknown = true
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(diff.Changed) != 1 || diff.Changed[0].Before.BaseUnknown || !diff.Changed[0].After.BaseUnknown || diff.Status() != "diff" {
+			t.Fatalf("a finding whose base state became unknown must be reported: %+v", diff)
+		}
+	})
+
 	// Unequal source_digest must prevent CompleteParity while still producing useful diffs.
 	t.Run("source_digest_mismatch_prevents_complete_parity", func(t *testing.T) {
 		before := makeReport(10, "id-1")

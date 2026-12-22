@@ -1,9 +1,11 @@
 # RSpec example groups, hooks, lazy let/subject definitions, and core matchers.
 # expect(actual).to / not_to binds actual at position 0 followed by matcher args.
 # Unlisted matchers stay unresolved (custom matcher stop boundary).
+# be_within(delta) is completed by of(expected) or percent_of(expected).
 framework: rspec
 failure_mode: throw
 surfaces: [rb]
+labels: {of: absolute, percent_of: percent}
 bind:
   - import: rspec
     label: rspec
@@ -68,7 +70,7 @@ names:
   be_instance_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
   be_a_kind_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
   be_an_instance_of: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
-  be_within: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  be_within: {effect: check, kind: allclose, operands: {actual: 0, tolerance: 1, expected: 2}, fatal: true}
   have_attributes: {effect: check, kind: condition, rest: true, fatal: true}
   respond_to: {effect: check, kind: condition, rest: true, fatal: true}
   change: {effect: check, kind: condition, rest: true, fatal: true}

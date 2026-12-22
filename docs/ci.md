@@ -11,7 +11,7 @@ the repository.
 | Exit code | Meaning |
 |---|---|
 | `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). |
-| `1` | `--gate` was requested and at least one unacknowledged `cannot_fail` finding from a rule declaring `gate: true` is present (under `--changed BASE`, only findings whose stable identity was absent at `BASE` fail the gate). |
+| `1` | `--gate` was requested and at least one unacknowledged `cannot_fail` finding from a rule declaring `gate: true` is present (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths), even if other paths were clean. |
 
 A proven gate failure takes precedence over an unanalyzed path, so a run with both

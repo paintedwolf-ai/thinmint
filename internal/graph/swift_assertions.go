@@ -26,14 +26,9 @@ func (b *builder) swiftShadowed(n *node, obj, name string) bool {
 	return b.shadow[obj]
 }
 
-// swiftCallArgs extracts value_argument children from a Swift call_suffix,
-// splitting positional arguments from labeled arguments and any trailing closure.
-type swiftArg struct {
-	label string
-	value *node
-}
-
-func swiftCallArgs(s source, suffix *node) (args []swiftArg, trailing *node) {
+// swiftCallArgs extracts value_argument children from a Swift call_suffix with
+// their labels, and any trailing closure.
+func swiftCallArgs(s source, suffix *node) (args []callArg, trailing *node) {
 	if suffix == nil {
 		return nil, nil
 	}
@@ -49,7 +44,7 @@ func swiftCallArgs(s source, suffix *node) (args []swiftArg, trailing *node) {
 					lbl = s.text(ln)
 				}
 				if val := field(va, "value"); val != nil {
-					args = append(args, swiftArg{label: lbl, value: val})
+					args = append(args, callArg{label: lbl, value: val})
 				}
 			}
 		case "lambda_literal":
@@ -131,14 +126,8 @@ func (b *builder) swiftLowerMacro(u *unit, n *node, add func(event)) bool {
 		}
 	}
 
-	var pos []*node
-	for _, a := range allArgs {
-		if a.label == "" {
-			pos = append(pos, a.value)
-		}
-	}
 	if entry.Effect == fw.Check {
-		check := b.apply(entry, pos)
+		check := applyCall(b.source, entry, allArgs)
 		check.fatal = entry.Fatal
 		check.at = b.span(n)
 		check.expr = b.text(n)
@@ -188,16 +177,10 @@ func (b *builder) swiftLowerCallExpr(u *unit, n *node, add func(event)) bool {
 	}
 
 	allArgs, trailing := swiftCallArgs(b.source, suffix)
-	var pos []*node
-	for _, a := range allArgs {
-		if a.label == "" {
-			pos = append(pos, a.value)
-		}
-	}
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		check := b.apply(entry, pos)
+		check := applyCall(b.source, entry, allArgs)
 		check.fatal = entry.Fatal
 		check.at = b.span(n)
 		check.expr = b.text(n)

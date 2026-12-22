@@ -194,13 +194,14 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 		fmt.Fprintf(w, "  - %s [%s] %s::%s (%s) id=%s\n", e.RuleID, e.Surface, e.Path, e.Test, e.Severity, e.ID)
 	}
 	for _, c := range changed {
-		fmt.Fprintf(w, "  ~ %s [%s] %s::%s id=%s (severity %s->%s, witness_type %q->%q, witness %q->%q, assumptions %q->%q, scope %q->%q)\n",
+		fmt.Fprintf(w, "  ~ %s [%s] %s::%s id=%s (severity %s->%s, witness_type %q->%q, witness %q->%q, assumptions %q->%q, scope %q->%q, base_unknown %t->%t)\n",
 			c.RuleID, c.Surface, c.After.Path, c.After.Test, c.ID,
 			c.Before.Severity, c.After.Severity,
 			c.Before.WitnessType, c.After.WitnessType,
 			c.Before.Witness, c.After.Witness,
 			c.Before.Assumptions, c.After.Assumptions,
-			c.Before.ReplayScope, c.After.ReplayScope)
+			c.Before.ReplayScope, c.After.ReplayScope,
+			c.Before.BaseUnknown, c.After.BaseUnknown)
 	}
 	if !d.ResolutionKnown {
 		fmt.Fprintln(w, "resolution: UNKNOWN (diagnostics missing on baseline or candidate)")

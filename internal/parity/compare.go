@@ -25,6 +25,7 @@ type Entry struct {
 	GroupChange           string `json:"group_change,omitempty"`
 	GroupIncomplete       bool   `json:"group_incomplete,omitempty"`
 	GroupAmbiguousBase    bool   `json:"group_ambiguous_base,omitempty"`
+	BaseUnknown           bool   `json:"base_unknown,omitempty"`
 	Severity              string `json:"severity"`
 	Claim                 string `json:"claim,omitempty"`
 	Gate                  bool   `json:"gate,omitempty"`
@@ -494,6 +495,7 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				GroupChange:           g.Change,
 				GroupIncomplete:       g.Incomplete,
 				GroupAmbiguousBase:    g.AmbiguousBase,
+				BaseUnknown:           f.BaseUnknown,
 				Severity:              f.Rule.Severity,
 				Claim:                 f.Rule.Claim,
 				Gate:                  f.Rule.Gate,

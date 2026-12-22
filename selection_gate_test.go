@@ -87,7 +87,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"vendor/test_v.py":         weakTest,
 		"notes/readme.md":          "notes\n",
 		"gone/test_gone.py":        strongTest,
-		"gone/service.py":             "x = 1\n",
+		"gone/service.py":          "x = 1\n",
 		"vendor/readme.md":         "notes\n",
 		"huge/test_huge.py":        strings.Repeat("# padding\n", 450_000),
 		"mixed/calc.py":            "def add(a, b):\n    return a + b\n",
