@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
@@ -38,14 +39,14 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 // the name of that value as their module.
 func (s *Set) Row(surface string, id resolve.Identity) (Match, bool) {
 	return s.match(surface, func(t *Table, name string) bool {
-		return t.group() == "" && t.reaches(id, name)
+		return t.group() == "" && t.reaches(surface, id, name)
 	})
 }
 
 // Matcher returns the rows of an operand in a group of matchers.
 func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool) {
 	return s.match(surface, func(t *Table, name string) bool {
-		return t.group() == group && t.reaches(id, name)
+		return t.group() == group && t.reaches(surface, id, name)
 	})
 }
 
@@ -73,13 +74,16 @@ func (s *Set) Registrations(surface string) []Match {
 	return out
 }
 
-// Supplies reports whether a table lists the member for the module. The
-// opposite is not known: no table says what a module lacks.
-func (s *Set) Supplies(surface, module, member string) bool {
-	_, ok := s.match(surface, func(t *Table, name string) bool {
-		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Import != "" && dotted(b.Import) == dotted(module) })
+// Supplies reports whether a table lists the member for a module or a base
+// class, and whether that is a macro. If none does, nothing is known: no table
+// says what a module lacks.
+func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
+	m, found := s.match(surface, func(t *Table, name string) bool {
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module) })
 	})
-	return ok
+	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
+		return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Import == module && b.Space == "macro" })
+	})
 }
 
 // Ambient reports whether the runner supplies the name without an import.
@@ -128,23 +132,30 @@ func (t *Table) group() string {
 }
 
 // reaches reports whether a binding of the table leads to its row name from id.
-func (t *Table) reaches(id resolve.Identity, name string) bool {
-	if id.Outcome != resolve.External {
-		return false
-	}
-	path := dotted(strings.Join(id.Members, "."))
-	if id.Module != "" {
-		path = dotted(id.Module) + "." + path
-	}
+// An import may state the first parts of that name as its module.
+func (t *Table) reaches(surface string, id resolve.Identity, name string) bool {
+	parts := strings.Split(name, ".")
 	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
 		if b.Ambient {
-			return id.Module == "" && path == dotted(name)
+			return id.Outcome == resolve.External && id.Module == "" && strings.Join(id.Members, ".") == name
 		}
 		at := b.Import + b.Extension + b.Base + b.Provided // one of them is set
-		return at != "" && path == dotted(at)+"."+dotted(name)
+		for i := range parts {
+			module := strings.Join(append([]string{at}, parts[:i]...), separator(surface))
+			if members, ok := id.In(module); at != "" && ok && slices.Equal(members, parts[i:]) {
+				return true
+			}
+		}
+		return false
 	})
 }
 
-// dotted writes a path with one separator, so that a module and its members can
-// be split at any place.
-func dotted(path string) string { return strings.NewReplacer("::", ".", `\`, ".").Replace(path) }
+// separator is what the surface writes between the parts of a full name.
+func separator(surface string) string {
+	for _, s := range language.Surfaces() {
+		if s.Name == surface {
+			return s.Rules.NamePath.Separator
+		}
+	}
+	return "."
+}

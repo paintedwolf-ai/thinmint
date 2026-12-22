@@ -41,7 +41,7 @@ type LifecycleRow struct {
 type Convention struct {
 	Prefix    string   `doc:"prefix"`
 	Pattern   string   `doc:"pattern"`
-	Kind      string   `doc:"kind" oneof:"function class member"`
+	Kind      string   `doc:"kind" oneof:"function class member field"`
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
 	Base      string   `doc:"base"`

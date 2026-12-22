@@ -14,6 +14,7 @@ type escape func(c *converter, it item, given groups, rest *rule) []*Draft
 func escapeNamed(name string) escape {
 	return map[string]escape{
 		"go_build_line": goBuildLine,
+		"precedence":    precedence,
 	}[name]
 }
 
