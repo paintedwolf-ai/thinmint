@@ -156,6 +156,7 @@ func kotlinLabeledArgs(s source, rawArgs []*node, trailingLambda *node) []callAr
 
 // kotlinTypeSyntax reads declared types of properties and parameters.
 var kotlinTypeSyntax = &typeSyntax{
+	call: "call_expression", toText: ".toString()",
 	literals: map[string]string{
 		"string_literal": fw.Text, "multiline_string_literal": fw.Text,
 		"number_literal": fw.Integer, "float_literal": fw.Real, "lambda_literal": fw.Callable,

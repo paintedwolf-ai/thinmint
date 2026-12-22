@@ -41,6 +41,7 @@ func csharpLabeledArgs(s source, n *node) []callArg {
 
 // csharpTypeSyntax reads declared types of locals, members and parameters.
 var csharpTypeSyntax = &typeSyntax{
+	call: "invocation_expression", toText: ".ToString()",
 	literals: map[string]string{
 		"string_literal": fw.Text, "verbatim_string_literal": fw.Text,
 		"raw_string_literal": fw.Text, "interpolated_string_expression": fw.Text,

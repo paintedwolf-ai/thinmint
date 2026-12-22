@@ -305,6 +305,11 @@ type typeSyntax struct {
 	literals map[string]string
 	types    map[string]string
 	declares func(s source, n *node, name string) (typ string, value *node, ok bool)
+	// call is the node kind of a call, and toText the suffix of one that every
+	// value answers with text. formats lists the methods of text that return
+	// text, qualified when they are static.
+	call, toText string
+	formats      map[string]bool
 }
 
 // argumentType returns the static type that syntax establishes for an
@@ -344,6 +349,12 @@ func (ts *typeSyntax) of(s source, n *node, d int) string {
 		}
 	case "identifier":
 		return ts.declared(s, n, d)
+	case ts.call:
+		receiver, name := field(n, "object"), s.text(field(n, "name"))
+		if strings.HasSuffix(s.text(n), ts.toText) || ts.formats[s.text(receiver)+"."+name] ||
+			ts.formats[name] && ts.of(s, receiver, d+1) == fw.Text {
+			return fw.Text
+		}
 	}
 	return ""
 }

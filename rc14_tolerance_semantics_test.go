@@ -107,6 +107,7 @@ wide_delta: Assert.AreEqual(1.2, Calc.Price(1.0), 2, "price");
 narrow_delta: Assert.AreEqual(1.2, Calc.Price(1.0), delta: 0.1);
 unknown_delta_variable: double tol = Load(); Assert.AreEqual(1.2, Calc.Price(1.0), tol);
 narrow_message: Assert.AreEqual(1.2, Calc.Price(1.0), $"price {Load()}");
+narrow_to_string: Assert.AreEqual(1.2, Calc.Price(1.0), Load().ToString());
 `)},
 		{"shouldly", csharp, "Shop.Tests/CalcTests.cs", csTest("using Xunit;\nusing Shouldly;\n", "Fact", `
 wide_tolerance: Calc.Price(1.0).ShouldBe(1.2, 2);
@@ -129,6 +130,9 @@ unknown_inherited: assertEquals(1.2, Calc.price(1.0), INHERITED);
 unknown_not_equal: assertNotEquals(1.2, Calc.price(1.0), 2.0);
 narrow_message: String why = name(); assertEquals(1.2, Calc.price(1.0), why);
 narrow_supplier: assertEquals(1.2, Calc.price(1.0), () -> "price");
+narrow_to_string: assertEquals(1.2, Calc.price(1.0), load().toString());
+narrow_formatted: assertEquals(1.2, Calc.price(1.0), "price %s".formatted(load()));
+unknown_call_delta: assertEquals(1.2, Calc.price(1.0), load().size());
 `)},
 		{"junit4", java, "src/test/java/shop/CalcTest.java", jvmTest("package shop;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\npublic class CalcTest {\n", "public void", "}\n", `
 wide_delta: assertEquals(1.2, Calc.price(1.0), 2.0);
@@ -162,6 +166,7 @@ unknown_property: val c = Calc(); assertEquals(1.2, c.price(1.0), loose)
 unknown_not_equal: val c = Calc(); assertNotEquals(1.2, c.price(1.0), absoluteTolerance = 2.0)
 narrow_message: val c = Calc(); assertEquals(1.2, c.price(1.0), "price")
 narrow_lambda: val c = Calc(); assertEquals(1.2, c.price(1.0)) { "price" }
+narrow_to_string: val c = Calc(); assertEquals(1.2, c.price(1.0), load().toString())
 `)},
 		{"kotest", kotlin, "src/test/kotlin/CalcTest.kt", jvmTest("package shop\nimport org.junit.jupiter.api.Test\nimport io.kotest.matchers.shouldBe\nimport io.kotest.matchers.shouldNotBe\nimport io.kotest.matchers.doubles.plusOrMinus\nclass CalcTest {\n", "fun", "}\n", `
 wide_infix: val c = Calc(); c.price(1.0) shouldBe (1.2 plusOrMinus 2.0)

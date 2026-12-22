@@ -98,6 +98,8 @@ func (b *builder) javaShadowed(n *node, obj, method string) bool {
 
 // javaTypeSyntax reads declared types of locals, fields and parameters.
 var javaTypeSyntax = &typeSyntax{
+	call: "method_invocation", toText: ".toString()",
+	formats: map[string]bool{"formatted": true, "String.format": true, "String.join": true, "String.valueOf": true},
 	literals: map[string]string{
 		"string_literal": fw.Text, "text_block": fw.Text,
 		"decimal_integer_literal": fw.Integer, "hex_integer_literal": fw.Integer,
