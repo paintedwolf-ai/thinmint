@@ -102,22 +102,22 @@ func (w *walker) bodyOf(fn syntax.Node) *graph.Value {
 }
 
 // enter runs a function at a call. Its checks and exits belong to the test.
-func (w *walker) enter(c call, fn *closure) *graph.Value {
-	f := &frame{function: fn.node, up: fn.up, caller: w.frame, self: fn.self, site: w.frame.site, depth: w.frame.depth + 1}
+func (c call) enter(fn *closure) *graph.Value {
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
 	if f.site == nil {
-		at := w.span(c.at)
+		at := c.span(c.at)
 		f.site = &at
 	}
-	if reason := w.refuses(f); reason != "" {
-		return w.unresolved(c, reason)
+	if reason := c.refuses(f); reason != "" {
+		return c.unresolved(reason)
 	}
 	fn.called = true
-	w.frames++
+	c.frames++
 	var v *graph.Value
-	w.in("helper", c.at, false, func() {
-		v = w.activate(f, func() *graph.Value {
-			w.pass(fn, c.arguments)
-			return w.bodyOf(fn.node)
+	c.in("helper", c.at, false, func() {
+		v = c.activate(f, func() *graph.Value {
+			c.pass(fn)
+			return c.bodyOf(fn.node)
 		})
 	})
 	return v
@@ -157,7 +157,7 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 func (w *walker) nested(n syntax.Node) *graph.Value {
 	v := w.lambda(n)
 	w.about[v].runs.self = nil
-	w.bindName(n, v)
+	binder{w}.bindName(n, v)
 	return v
 }
 
@@ -174,7 +174,7 @@ func (w *walker) uncalled() {
 			w.in("uninvoked", c.node, true, func() {
 				f := &frame{function: c.node, up: c.up, caller: w.globals, self: c.self}
 				w.activate(f, func() *graph.Value {
-					w.pass(c, nil)
+					call{walker: w, at: c.node}.pass(c)
 					return w.bodyOf(c.node)
 				})
 			})

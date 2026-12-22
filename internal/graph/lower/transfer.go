@@ -36,20 +36,20 @@ func (w *walker) exit(n syntax.Node) *graph.Value {
 
 // returnsFrom is the function that a return leaves. Some lambdas return from
 // the function around them.
-func (w *walker) returnsFrom(leaves string) *target {
-	f := w.frame
+func (p place) returnsFrom(leaves string) *target {
+	f := p.frame
 	for leaves != "lambda" && f.up != nil && f.up.target != nil && f.function.Attr(syntax.AttrReturns) == "enclosing" {
 		f = f.up
 	}
 	return f.target
 }
 
-func (w *walker) jumpsTo(label, by string) *target {
-	for i := len(w.targets) - 1; i >= 0; i-- {
-		t := w.targets[i]
+func (p place) jumpsTo(label, by string) *target {
+	for i := len(p.targets) - 1; i >= 0; i-- {
+		t := p.targets[i]
 		if label != "" {
 			if t.node.Label() == label {
-				return w.labeled(i)
+				return p.labeled(i)
 			}
 			continue
 		}
@@ -61,10 +61,10 @@ func (w *walker) jumpsTo(label, by string) *target {
 }
 
 // labeled is the loop or branch that is all a labeled block holds, or the block.
-func (w *walker) labeled(i int) *target {
-	t := w.targets[i]
-	if t.node.Kind() == syntax.Block && i+1 < len(w.targets) && len(t.node.All(syntax.PartItems)) == 1 {
-		if inner := w.targets[i+1]; inner.node.Parent() == t.node {
+func (p place) labeled(i int) *target {
+	t := p.targets[i]
+	if t.node.Kind() == syntax.Block && i+1 < len(p.targets) && len(t.node.All(syntax.PartItems)) == 1 {
+		if inner := p.targets[i+1]; inner.node.Parent() == t.node {
 			return inner
 		}
 	}

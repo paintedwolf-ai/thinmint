@@ -38,7 +38,7 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 			w.bind(t, values[i])
 		}
 	} else if len(values) == 1 {
-		w.unpack(n, targets, values[0])
+		binder{w}.unpack(n, targets, values[0])
 	}
 	return values[len(values)-1]
 }
@@ -80,124 +80,129 @@ func (w *walker) remove(t syntax.Node) {
 }
 
 // bind stores a value in a place, or its parts in the places of a pattern.
-func (w *walker) bind(t syntax.Node, v *graph.Value) {
+func (w *walker) bind(t syntax.Node, v *graph.Value) { binder{w}.bind(t, v) }
+
+// binder gives values to targets, and says which values a pattern accepts.
+type binder struct{ *walker }
+
+func (b binder) bind(t syntax.Node, v *graph.Value) {
 	if v == nil {
-		v = w.made(t, "id")
+		v = b.made(t, "id")
 		v.Unknown = true
 	}
 	switch t.Kind() {
 	case syntax.Name:
-		w.bindName(t, v)
+		b.bindName(t, v)
 	case syntax.Parameter:
-		w.bind(t.One(syntax.PartTarget), v)
+		b.bind(t.One(syntax.PartTarget), v)
 	case syntax.Binding:
 		for _, x := range t.All(syntax.PartTargets) {
-			w.bind(x, v)
+			b.bind(x, v)
 		}
 	case syntax.Member:
-		if o := w.eval(t.One(syntax.PartObject)); o != nil {
-			w.write(o, t.One(syntax.PartName).Name(), v)
+		if o := b.eval(t.One(syntax.PartObject)); o != nil {
+			b.write(o, t.One(syntax.PartName).Name(), v)
 		}
 	case syntax.Index:
-		w.store(t, v)
+		b.store(t, v)
 	case syntax.Pattern:
-		w.bindPattern(t, v)
+		b.bindPattern(t, v)
 	case syntax.Collection:
-		w.unpack(t, t.All(syntax.PartEntries), v)
+		b.unpack(t, t.All(syntax.PartEntries), v)
 	case syntax.Entry:
-		w.bind(t.One(syntax.PartValue), v)
+		b.bind(t.One(syntax.PartValue), v)
 	case syntax.OperatorNode:
-		w.bindThrough(t, v)
+		b.bindThrough(t, v)
 	default:
-		w.opaque(t)
+		b.opaque(t)
 	}
 }
 
 // bindThrough stores where a pointer leads.
-func (w *walker) bindThrough(t syntax.Node, v *graph.Value) {
-	p := w.eval(t.All(syntax.PartOperands)[0])
+func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
+	p := b.eval(t.All(syntax.PartOperands)[0])
 	if p == nil {
 		return
 	}
-	if s := w.about[p].address; s != nil {
-		w.set(s, v)
+	if s := b.about[p].address; s != nil {
+		b.set(s, v)
 		return
 	}
-	w.write(p, "*", v)
+	b.write(p, "*", v)
 }
 
-func (w *walker) bindName(t syntax.Node, v *graph.Value) {
-	if id := w.Identity(t); id.Binding != (resolve.Binding{}) {
-		w.set(w.slotOf(id.Binding), v)
+func (b binder) bindName(t syntax.Node, v *graph.Value) {
+	if id := b.Identity(t); id.Binding != (resolve.Binding{}) {
+		b.set(b.slotOf(id.Binding), v)
 	}
 }
 
 // store writes an element. With a key that is not a literal it may be any.
-func (w *walker) store(t syntax.Node, v *graph.Value) {
-	object := w.eval(t.One(syntax.PartObject))
-	keys := w.all(t.All(syntax.PartKeys))
+func (b binder) store(t syntax.Node, v *graph.Value) {
+	object := b.eval(t.One(syntax.PartObject))
+	keys := b.all(t.All(syntax.PartKeys))
 	if object == nil {
 		return
 	}
-	if name, ok := w.keyName(keys); ok {
-		w.write(object, name, v)
+	if name, ok := b.keyName(keys); ok {
+		b.write(object, name, v)
 		return
 	}
-	w.mutated(object)
+	b.mutated(object)
 }
 
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
-func (w *walker) write(object *graph.Value, name string, v *graph.Value) {
+func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 	object.Killed = true
-	w.test.HasWrites = true
-	w.set(w.memberSlot(object, name), v)
+	b.test.HasWrites = true
+	b.set(b.memberSlot(object, name), v)
 }
 
-func (w *walker) bindPattern(p syntax.Node, v *graph.Value) {
+func (b binder) bindPattern(p syntax.Node, v *graph.Value) {
 	switch p.Attr(syntax.AttrForm) {
 	case "bind":
-		if !w.compares(p) {
-			w.bindName(p, v)
+		if !b.compares(p) {
+			b.bindName(p, v)
 		}
 		for _, x := range p.All(syntax.PartParts) {
-			w.bind(x, v)
+			b.bind(x, v)
 		}
 	case "list":
-		w.unpack(p, p.All(syntax.PartParts), v)
+		b.unpack(p, p.All(syntax.PartParts), v)
 	case "record":
 		for _, e := range p.All(syntax.PartParts) {
-			w.bindEntry(e, v)
+			b.bindEntry(e, v)
 		}
 	case "type", "all", "alternatives", "present":
 		for _, x := range p.All(syntax.PartParts) {
-			w.bind(x, v)
+			b.bind(x, v)
 		}
 	}
 }
 
-func (w *walker) bindEntry(e syntax.Node, v *graph.Value) {
+func (b binder) bindEntry(e syntax.Node, v *graph.Value) {
 	key := e.One(syntax.PartKey)
 	if e.Attr(syntax.AttrSpread) != "" || !key.Valid() {
-		w.bind(e.One(syntax.PartValue), w.derived(e, "member", v))
+		b.bind(e.One(syntax.PartValue), b.derived(e, "member", v))
 		return
 	}
 	name := key.Name()
 	if key.Kind() == syntax.Literal {
 		name = key.Literal().Value
 	}
-	w.bind(e.One(syntax.PartValue), w.memberOf(e, v, name))
+	b.bind(e.One(syntax.PartValue), b.memberOf(e, v, name))
 }
 
 // unpack gives each target the part of the value at its position.
-func (w *walker) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
+func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 	if v == nil {
-		v = w.made(at, "id")
+		v = b.made(at, "id")
 		v.Unknown = true
 	}
-	items := w.items(v)
+	items := items(v)
 	if len(items) != len(targets) {
-		w.fails("unpack", at)
+		b.fails("unpack", at)
 	}
 	exact := true // false after a rest element
 	for i, t := range targets {
@@ -209,68 +214,68 @@ func (w *walker) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 		case exact && len(items) == len(targets):
 			part = items[i]
 		case exact:
-			part = w.memberOf(t, v, "["+strconv.Itoa(i)+"]")
+			part = b.memberOf(t, v, "["+strconv.Itoa(i)+"]")
 		default:
-			part = w.derived(t, "member", v)
+			part = b.derived(t, "member", v)
 		}
-		w.bind(t, part)
+		b.bind(t, part)
 	}
 }
 
 // matches is the condition that a pattern accepts a value.
-func (w *walker) matches(p syntax.Node, v *graph.Value) *graph.Value {
+func (b binder) matches(p syntax.Node, v *graph.Value) *graph.Value {
 	parts := p.All(syntax.PartParts)
 	switch p.Attr(syntax.AttrForm) {
 	case "any":
-		return w.always(p)
+		return b.always(p)
 	case "bind":
-		if w.compares(p) {
-			return w.expression(p, "==", v, w.made(p, "id"))
+		if b.compares(p) {
+			return b.expression(p, "==", v, b.made(p, "id"))
 		}
 		if len(parts) == 0 {
-			return w.always(p)
+			return b.always(p)
 		}
-		return w.matches(parts[0], v)
+		return b.matches(parts[0], v)
 	case "value":
-		return w.matchesValue(p, v)
+		return b.matchesValue(p, v)
 	case "alternatives":
 		var out *graph.Value
 		for _, x := range parts {
-			out = w.either(out, w.matches(x, v), p)
+			out = b.either(out, b.matches(x, v), p)
 		}
 		return out
 	case "not":
-		return w.expression(p, "!", w.matches(parts[0], v))
+		return b.expression(p, "!", b.matches(parts[0], v))
 	case "present":
-		return w.expression(p, "!=", v, w.null(p))
+		return b.expression(p, "!=", v, b.null(p))
 	}
-	return w.expression(p, "matches", v)
+	return b.expression(p, "matches", v)
 }
 
-func (w *walker) matchesValue(p syntax.Node, v *graph.Value) *graph.Value {
-	value := w.eval(p.One(syntax.PartValue))
+func (b binder) matchesValue(p syntax.Node, v *graph.Value) *graph.Value {
+	value := b.eval(p.One(syntax.PartValue))
 	if v == nil && value != nil {
 		return value // without a subject, the pattern is a test
 	}
 	if value == nil {
-		return w.expression(p, "matches", v)
+		return b.expression(p, "matches", v)
 	}
 	op := syntax.OpEq
 	if s := p.Attr(syntax.AttrOp); s != "" {
 		op = syntax.Operator(s)
 	}
-	return w.expression(p, symbol(op), v, value)
+	return b.expression(p, symbol(op), v, value)
 }
 
 // compares says that a bare name in a pattern is a constant and not a binding.
-func (w *walker) compares(p syntax.Node) bool {
-	if w.rules.PatternName != language.Constant {
+func (b binder) compares(p syntax.Node) bool {
+	if b.rules.PatternName != language.Constant {
 		return false
 	}
-	id := w.Identity(p)
+	id := b.Identity(p)
 	return id.Outcome == resolve.External || id.Outcome == resolve.Definite && id.Decl != p
 }
 
-func (w *walker) always(at syntax.Node) *graph.Value {
-	return w.literal(at, syntax.LiteralValue{Form: "bool", Value: "true", Complete: true})
+func (b binder) always(at syntax.Node) *graph.Value {
+	return b.literal(at, syntax.LiteralValue{Form: "bool", Value: "true", Complete: true})
 }

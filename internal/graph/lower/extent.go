@@ -52,15 +52,15 @@ func (r *reading) subject(s checks.Subject) {
 			fn = &closure{node: fns[0], up: r.frameAround(fns[0])}
 		}
 	}
-	c := call{at: s.Node, callee: v}
+	c := call{walker: r.walker, at: s.Node, callee: v}
 	for _, a := range s.Applied {
 		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", r.valueOf(a)})
 	}
 	if fn != nil {
-		r.apply(c, fn)
+		c.apply(fn)
 		return
 	}
-	r.unresolved(c, "unresolved call")
+	c.unresolved("unresolved call")
 }
 
 // failures are the types that a check expects or a row accepts. Without one,
@@ -148,7 +148,7 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 		r.in("handler", o.Node, true, func() {
 			v := r.eval(o.Node)
 			if fn := r.about[v].runs; fn != nil {
-				r.set(result, r.enter(call{at: s.At, arguments: []argument{{}}}, fn))
+				r.set(result, call{walker: r.walker, at: s.At, arguments: []argument{{}}}.enter(fn))
 			}
 		})
 		ended = []flow{ended[0], r.now}
@@ -183,25 +183,25 @@ func (w *walker) opens(item syntax.Node) func(rest func()) *graph.Value {
 			r.step(s)
 		}
 		v := r.extent(last, func() {
-			w.bindItem(item, source)
+			binder{w}.bindItem(item, source)
 			rest()
 		})
-		w.bindTo(item, v)
+		binder{w}.bindTo(item, v)
 		return v
 	}
 }
 
 // bindItem gives the name of an item a value for the body.
-func (w *walker) bindItem(item, source syntax.Node) {
+func (b binder) bindItem(item, source syntax.Node) {
 	if item != source {
-		w.bindTo(item, w.derived(source, "opened"))
+		b.bindTo(item, b.derived(source, "opened"))
 	}
 }
 
-func (w *walker) bindTo(item syntax.Node, v *graph.Value) {
+func (b binder) bindTo(item syntax.Node, v *graph.Value) {
 	if item.Kind() == syntax.Binding && v != nil {
 		for _, t := range item.All(syntax.PartTargets) {
-			w.bind(t, v)
+			b.bind(t, v)
 		}
 	}
 }

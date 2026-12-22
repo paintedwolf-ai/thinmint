@@ -155,7 +155,7 @@ func links(n syntax.Node) syntax.Node {
 }
 
 // skipsSome says that a node is a whole access chain with an optional part.
-func (w *walker) skipsSome(n syntax.Node) bool {
+func skipsSome(n syntax.Node) bool {
 	next := links(n)
 	if !next.Valid() || links(n.Parent()) == n {
 		return false

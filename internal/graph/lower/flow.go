@@ -147,7 +147,7 @@ type likeness struct {
 	unknown, failed bool
 }
 
-func (w *state) likeness(p path, known int) likeness {
+func (m *memory) likeness(p path, known int) likeness {
 	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed}
 }
 
@@ -266,11 +266,11 @@ func without(c, drop *choice) *choice {
 }
 
 // relevant drops the choices about values that nothing holds any more.
-func (w *state) relevant(e *env, c *choice) *choice {
+func (m *memory) relevant(e *env, c *choice) *choice {
 	var kept []*choice
 	dropped := false
 	for x := c; x != nil; x = x.before {
-		if w.held(e, x.of) {
+		if m.held(e, x.of) {
 			kept = append(kept, x)
 		} else {
 			dropped = true
@@ -288,7 +288,7 @@ func (w *state) relevant(e *env, c *choice) *choice {
 
 // numberOf gives equal lists of choices the same number. The truth of open is
 // left out.
-func (w *state) numberOf(c, open *choice) int {
+func (m *memory) numberOf(c, open *choice) int {
 	n := 0
 	var list []*choice
 	for ; c != nil; c = c.before {
@@ -296,9 +296,9 @@ func (w *state) numberOf(c, open *choice) int {
 	}
 	for _, x := range slices.Backward(list) {
 		if x == open {
-			n = w.choices.after(n, x.of)
+			n = m.choices.after(n, x.of)
 		} else {
-			n = w.choices.after(n, [3]any{x.of, x.is, x.truth})
+			n = m.choices.after(n, [3]any{x.of, x.is, x.truth})
 		}
 	}
 	return n

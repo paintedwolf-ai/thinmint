@@ -46,11 +46,11 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	for _, s := range e.Steps {
 		reach = append(reach, r.values[s.Subject.Node])
 	}
-	c := call{at: n}
+	c := call{walker: r.walker, at: n}
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
 	}
-	v := r.operation(c)
+	v := c.operation()
 	v.Origin.Unknown = true
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true})
 	return v
@@ -114,13 +114,13 @@ func (r *reading) operands(from []checks.Operand) []*graph.Value {
 
 // effect records a call whose row describes something other than a check.
 func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
-	c := call{at: s.At}
+	c := call{walker: r.walker, at: s.At}
 	for _, v := range append([]*graph.Value{subject}, operands...) {
 		if v != nil {
 			c.arguments = append(c.arguments, argument{value: v})
 		}
 	}
-	v := r.operation(c)
+	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
 	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable"}, s.Row.Effect)
@@ -148,7 +148,7 @@ func (r *reading) skip(s checks.Step) {
 	}
 	condition := r.valueOf(s.Operands[i].Node)
 	if fn := r.about[condition].runs; fn != nil {
-		condition = r.enter(call{at: s.At}, fn)
+		condition = call{walker: r.walker, at: s.At}.enter(fn)
 	}
 	if condition == nil {
 		condition = r.made(s.At, "id")

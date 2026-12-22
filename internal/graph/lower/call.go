@@ -12,6 +12,7 @@ import (
 
 // call is a call whose callee and arguments were evaluated.
 type call struct {
+	*walker
 	at        syntax.Node
 	callee    *graph.Value
 	receiver  *graph.Value
@@ -34,11 +35,11 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	if e, ok := w.Read(w.instance, n); ok {
 		return w.reading().steps(n, e)
 	}
-	return w.perform(w.prepare(n))
+	return w.prepare(n).perform()
 }
 
 // instance says what a node holds an instance of in this activation.
-func (w *walker) instance(n syntax.Node) (resolve.Identity, bool) {
+func (w *state) instance(n syntax.Node) (resolve.Identity, bool) {
 	if n.Kind() == syntax.Name {
 		if b := w.Identity(n).Binding; b != (resolve.Binding{}) {
 			if id := w.about[w.now.env.get(w.slotOf(b))].instance; id != nil {
@@ -50,7 +51,7 @@ func (w *walker) instance(n syntax.Node) (resolve.Identity, bool) {
 }
 
 // memberIdentity resolves a member through what the object holds here.
-func (w *walker) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {
+func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {
 	if id := w.about[object].instance; id != nil {
 		return w.Member(*id, n)
 	}
@@ -58,7 +59,7 @@ func (w *walker) memberIdentity(n syntax.Node, object *graph.Value) resolve.Iden
 }
 
 func (w *walker) prepare(n syntax.Node) call {
-	c := call{at: n}
+	c := call{walker: w, at: n}
 	if callee := n.One(syntax.PartCallee); callee.Valid() {
 		c.callee = w.eval(callee)
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
@@ -95,70 +96,70 @@ func (w *walker) prepared(n syntax.Node) func() {
 		return func() { r.steps(n, e) }
 	}
 	c := w.prepare(n)
-	return func() { w.perform(c) }
+	return func() { c.perform() }
 }
 
-func (w *walker) perform(c call) *graph.Value {
-	known := w.about[c.callee]
+func (c call) perform() *graph.Value {
+	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
-		if fns, complete := w.Functions(callee); complete && len(fns) == 1 {
-			known.runs = &closure{node: fns[0], up: w.frameAround(fns[0]), self: c.receiver}
+		if fns, complete := c.Functions(callee); complete && len(fns) == 1 {
+			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
 	}
 	switch {
 	case known.runs != nil:
-		return w.apply(c, known.runs)
+		return c.apply(known.runs)
 	case known.class.Valid():
-		return w.construct(c, known.class)
+		return c.construct(known.class)
 	}
-	if id := w.Identity(c.at.One(syntax.PartCallee)); w.isFailureType(id) {
-		v := w.operation(c)
+	if id := c.Identity(c.at.One(syntax.PartCallee)); c.isFailureType(id) {
+		v := c.operation()
 		v.Origin.Total = true
-		w.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
+		c.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
 		return v
 	}
-	return w.unresolved(c, "unresolved call")
+	return c.unresolved("unresolved call")
 }
 
 // apply uses the summary of a function where it says all that the test can
 // notice, and enters the function otherwise.
-func (w *walker) apply(c call, fn *closure) *graph.Value {
-	s := w.summary(fn.node)
-	if s.generates || fn.node.Has(syntax.IsAsync) && w.rules.CallAsync == language.Deferred {
-		return w.postponed(c, fn)
+func (c call) apply(fn *closure) *graph.Value {
+	s := c.summary(fn.node)
+	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
+		return c.postponed(fn)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
-	if s.acts == yes || written || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), w.active) {
-		return w.enter(c, fn)
+	if s.acts == yes || written || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+		return c.enter(fn)
 	}
 	fn.called = true
 	if s.acts == perhaps {
-		v := w.unresolved(c, "a call that is not fully resolved")
+		v := c.unresolved("a call that is not fully resolved")
 		describe(v.Origin, fn.node, s)
 		return v
 	}
-	v := w.operation(c)
+	v := c.operation()
 	describe(v.Origin, fn.node, s)
 	for _, b := range s.writes {
-		w.lose(w.slotOf(b), v)
+		c.lose(c.slotOf(b), v)
 	}
 	if !s.total {
-		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 	}
 	return v
 }
 
 // active says that a value can act for the test when code receives it: a
 // function, or a value that the framework supplies.
-func (w *walker) active(v *graph.Value) bool {
+func (w *state) active(v *graph.Value) bool {
 	return v != nil && (v.TestingHandle || w.about[v].runs != nil || w.about[v].instance != nil)
 }
 
 // postponed is a call whose body runs only when its value is used.
-func (w *walker) postponed(c call, fn *closure) *graph.Value {
-	v := w.operation(c)
+func (c call) postponed(fn *closure) *graph.Value {
+	v := c.operation()
 	fn.called = true
-	w.about[v] = about{later: func() *graph.Value { return w.enter(c, fn) }}
+	c.about[v] = about{later: func() *graph.Value { return c.enter(fn) }}
 	return v
 }
 
@@ -174,30 +175,30 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 	return v
 }
 
-func (w *walker) construct(c call, class syntax.Node) *graph.Value {
-	v := w.operation(c)
+func (c call) construct(class syntax.Node) *graph.Value {
+	v := c.operation()
 	v.AlwaysTruthy = true
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
-	w.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
-	made := w.Named(id, w.rules.Construct.Constructor)
+	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
+	made := c.Named(id, c.rules.Construct.Constructor)
 	if made.Outcome == resolve.Definite && made.Decl.Kind() == syntax.Function {
-		w.apply(c, &closure{node: made.Decl, up: w.globals, self: v})
+		c.apply(&closure{node: made.Decl, up: c.globals, self: v})
 	}
 	return v
 }
 
 // operation records a call and its result.
-func (w *walker) operation(c call) *graph.Value {
-	op := &graph.Operation{Span: w.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
-	w.test.Operations = append(w.test.Operations, op)
-	w.region.Operations = append(w.region.Operations, op)
-	v := w.derived(c.at, "call", c.values()...)
+func (c call) operation() *graph.Value {
+	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
+	c.test.Operations = append(c.test.Operations, op)
+	c.region.Operations = append(c.region.Operations, op)
+	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
 		v.Deps = append(v.Deps, c.receiver)
 	}
 	op.Results = []*graph.Value{v}
-	w.record(op)
+	c.record(op)
 	return v
 }
 

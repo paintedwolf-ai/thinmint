@@ -36,7 +36,7 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 		return nil
 	}
 	var v *graph.Value
-	if w.skipsSome(n) {
+	if skipsSome(n) {
 		v = w.optionalChain(n, func() *graph.Value { return w.node(n) })
 	} else {
 		v = w.node(n)
@@ -159,7 +159,7 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 
 // read gives what a name holds. A name that the walk has not seen written keeps
 // one value, so that two reads of it agree.
-func (w *walker) read(n syntax.Node) *graph.Value {
+func (w *state) read(n syntax.Node) *graph.Value {
 	id := w.Identity(n)
 	if id.Binding == (resolve.Binding{}) {
 		v := w.made(n, "id")
@@ -176,7 +176,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 }
 
 // first is the value of a variable that nothing on these paths has written.
-func (w *walker) first(n syntax.Node, id resolve.Identity) *graph.Value {
+func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	if c, ok := w.Constant(n); ok && c.Literal.Complete {
 		return w.literal(n, c.Literal)
 	}
@@ -186,7 +186,7 @@ func (w *walker) first(n syntax.Node, id resolve.Identity) *graph.Value {
 }
 
 // declared notes that a value is a function or class of the project.
-func (w *walker) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
+func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
 	if id.Outcome != resolve.Definite {
 		return
 	}
@@ -361,7 +361,7 @@ func (w *walker) conversion(n syntax.Node) *graph.Value {
 	switch n.Attr(syntax.AttrForm) {
 	case "test":
 		if p := n.One(syntax.PartPattern); p.Valid() {
-			v := w.matches(p, value)
+			v := binder{w}.matches(p, value)
 			w.bind(p, value)
 			return v
 		}

@@ -27,16 +27,16 @@ func (p *passing) take(is func(argument) bool) (argument, bool) {
 }
 
 // pass binds the parameters of the function that was entered.
-func (w *walker) pass(fn *closure, arguments []argument) {
+func (c call) pass(fn *closure) {
 	parameters := fn.node.All(syntax.PartParameters)
 	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
-		w.bind(r, fn.self)
-	} else if fn.self != nil && w.rules.MemberSelf.FirstParameter && len(parameters) > 0 && !fn.node.Has(syntax.IsStatic) {
-		w.bind(parameters[0], fn.self)
+		c.bind(r, fn.self)
+	} else if fn.self != nil && c.rules.MemberSelf.FirstParameter && len(parameters) > 0 && !fn.node.Has(syntax.IsStatic) {
+		c.bind(parameters[0], fn.self)
 		parameters = parameters[1:]
 	}
-	spread := slices.ContainsFunc(arguments, func(a argument) bool { return a.spread })
-	left := passing{slices.Clone(arguments)}
+	spread := slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread })
+	left := passing{slices.Clone(c.arguments)}
 	for _, p := range parameters {
 		name, variadic := parameterName(p), p.Attr(syntax.AttrVariadic)
 		a, ok := left.take(func(a argument) bool { return a.label != "" && a.label == name })
@@ -45,13 +45,13 @@ func (w *walker) pass(fn *closure, arguments []argument) {
 		}
 		switch {
 		case ok:
-			w.bind(p, a.value)
+			c.bind(p, a.value)
 		case variadic != "":
-			w.bind(p, w.collected(p, &left))
+			c.bind(p, c.collected(p, &left))
 		case p.One(syntax.PartDefault).Valid() && !spread:
-			w.bind(p, w.eval(p.One(syntax.PartDefault)))
+			c.bind(p, c.eval(p.One(syntax.PartDefault)))
 		default:
-			w.bind(p, nil)
+			c.bind(p, nil)
 		}
 	}
 }
@@ -67,16 +67,16 @@ func parameterName(p syntax.Node) string {
 }
 
 // collected is what a variadic parameter takes.
-func (w *walker) collected(p syntax.Node, left *passing) *graph.Value {
+func (c call) collected(p syntax.Node, left *passing) *graph.Value {
 	var parts []*graph.Value
 	labels := p.Attr(syntax.AttrVariadic) == "map"
 	for {
 		a, ok := left.take(func(a argument) bool { return a.spread || (a.label != "") == labels })
 		if !ok {
-			return w.derived(p, collectionKind, parts...)
+			return c.derived(p, collectionKind, parts...)
 		}
 		if a.spread {
-			a.value = w.derived(p, spreadKind, a.value)
+			a.value = c.derived(p, spreadKind, a.value)
 		}
 		parts = append(parts, a.value)
 	}

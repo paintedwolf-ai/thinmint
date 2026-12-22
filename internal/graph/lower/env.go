@@ -85,19 +85,19 @@ func (w *state) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 
-func (w *state) memberSlot(object *graph.Value, member string) *slot {
-	return w.slot(slot{object: object, member: member})
+func (m *memory) memberSlot(object *graph.Value, member string) *slot {
+	return m.slot(slot{object: object, member: member})
 }
 
-func (w *state) slot(key slot) *slot {
-	s := w.slots[key]
+func (m *memory) slot(key slot) *slot {
+	s := m.slots[key]
 	if s == nil {
-		s = &slot{at: w.nextSlot(), frame: key.frame, name: key.name, object: key.object, member: key.member}
-		w.slots[key] = s
+		s = &slot{at: m.nextSlot(), frame: key.frame, name: key.name, object: key.object, member: key.member}
+		m.slots[key] = s
 		if s.object != nil {
-			w.byObject[s.object] = append(w.byObject[s.object], s)
+			m.byObject[s.object] = append(m.byObject[s.object], s)
 		} else {
-			w.byFrame[s.frame] = append(w.byFrame[s.frame], s)
+			m.byFrame[s.frame] = append(m.byFrame[s.frame], s)
 		}
 	}
 	return s
@@ -105,9 +105,9 @@ func (w *state) slot(key slot) *slot {
 
 // put stores a value and notes where it is, so that a choice about a value that
 // is gone can be forgotten.
-func (w *state) put(e *env, s *slot, v *graph.Value) {
+func (m *memory) put(e *env, s *slot, v *graph.Value) {
 	e.set(s, v)
-	w.hold(holder{s, v}, v, 0)
+	m.hold(holder{s, v}, v, 0)
 }
 
 // discover gives a slot the value of its first read. It had that value before
@@ -134,33 +134,33 @@ type holder struct {
 }
 
 // hold also notes the values that a condition on v looks at.
-func (w *state) hold(h holder, v *graph.Value, depth int) {
-	if v == nil || depth > 4 || slices.Contains(w.holders[v], h) {
+func (m *memory) hold(h holder, v *graph.Value, depth int) {
+	if v == nil || depth > 4 || slices.Contains(m.holders[v], h) {
 		return
 	}
-	w.holders[v] = append(w.holders[v], h)
+	m.holders[v] = append(m.holders[v], h)
 	if v.Kind == joinKind || v.Kind == expressionKind {
 		for _, d := range v.Deps {
-			w.hold(h, d, depth+1)
+			m.hold(h, d, depth+1)
 		}
 	}
 }
 
-func (w *state) held(e *env, v *graph.Value) bool {
-	return slices.ContainsFunc(w.holders[v], func(h holder) bool { return e.get(h.slot) == h.root })
+func (m *memory) held(e *env, v *graph.Value) bool {
+	return slices.ContainsFunc(m.holders[v], func(h holder) bool { return e.get(h.slot) == h.root })
 }
 
 // temporary returns a slot for the value of a branch inside an expression. It
 // is cleared when the statement ends.
-func (w *state) temporary() *slot {
-	s := &slot{at: w.nextSlot()}
-	w.temps = append(w.temps, s)
+func (m *memory) temporary() *slot {
+	s := &slot{at: m.nextSlot()}
+	m.temps = append(m.temps, s)
 	return s
 }
 
-func (w *state) nextSlot() int {
-	w.used++
-	return w.used
+func (m *memory) nextSlot() int {
+	m.used++
+	return m.used
 }
 
 // memory is what the walk keeps about slots and values.

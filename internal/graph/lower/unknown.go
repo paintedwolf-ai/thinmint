@@ -70,8 +70,8 @@ func contents(n syntax.Node) (u unknown) {
 
 // unresolved is a call without a row and without a function of the project. It
 // may check, change or keep what it is given.
-func (w *walker) unresolved(c call, reason string) *graph.Value {
-	v := w.operation(c)
+func (c call) unresolved(reason string) *graph.Value {
+	v := c.operation()
 	v.Origin.Unknown = true
 	reach := c.values()
 	for r := c.receiver; r != nil; r = r.Receiver {
@@ -81,15 +81,15 @@ func (w *walker) unresolved(c call, reason string) *graph.Value {
 		}
 	}
 	for _, x := range slices.Clone(reach) {
-		reach = append(reach, w.escape(x, v, 0)...)
+		reach = append(reach, c.escape(x, v, 0)...)
 	}
-	w.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
+	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
 	for _, x := range reach {
-		w.loseMembers(x, v, map[*graph.Value]bool{})
+		c.loseMembers(x, v, map[*graph.Value]bool{})
 	}
-	for _, s := range slices.Clone(w.byFrame[w.globals]) {
-		if s.written && w.now.env.get(s) != nil {
-			w.lose(s, v)
+	for _, s := range slices.Clone(c.byFrame[c.globals]) {
+		if s.written && c.now.env.get(s) != nil {
+			c.lose(s, v)
 		}
 	}
 	return v

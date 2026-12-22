@@ -7,7 +7,7 @@ import (
 )
 
 // finish turns the paths that reached the end and those that left into facts.
-func (w *walker) finish() {
+func (w *state) finish() {
 	paths := slices.Clone(w.now.paths)
 	for _, l := range w.out {
 		paths = append(paths, l.flow.paths...)

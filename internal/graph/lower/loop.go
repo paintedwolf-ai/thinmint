@@ -15,16 +15,15 @@ func (w *walker) loop(n syntax.Node) *graph.Value {
 	for _, i := range n.All(syntax.PartInit) {
 		w.run(i)
 	}
-	l := &graph.Loop{Span: w.span(n)}
-	w.test.Loops = append(w.test.Loops, l)
+	l := &looping{w, n, &graph.Loop{Span: w.span(n)}, &target{node: n, frame: w.frame, breaks: true, continues: true}}
+	w.test.Loops = append(w.test.Loops, l.facts)
 	after := n.One(syntax.PartOtherwise)
-	to := &target{node: n, frame: w.frame, breaks: true, continues: true}
-	w.targets = append(w.targets, to)
+	w.targets = append(w.targets, l.to)
 	var ended flow
 	if over := n.One(syntax.PartOver); over.Valid() {
-		ended = w.each(n, over, l, to)
+		ended = l.each(over)
 	} else {
-		ended = w.while(n, l, to)
+		ended = l.while()
 	}
 	w.targets = w.targets[:len(w.targets)-1]
 	broken := w.now
@@ -36,115 +35,123 @@ func (w *walker) loop(n syntax.Node) *graph.Value {
 	return nil
 }
 
+// looping is the reading of one loop.
+type looping struct {
+	*walker
+	n     syntax.Node
+	facts *graph.Loop
+	to    *target
+}
+
 // each iterates over a value. It returns the flow of the loop that ran to its
 // end and leaves the flow of a break in now.
-func (w *walker) each(n, over syntax.Node, l *graph.Loop, to *target) flow {
-	guard := w.eval(over)
-	l.Guard, l.Items = guard, true
-	at := w.span(over)
-	l.Collection = &at
-	w.fails("iterate", over)
-	least, most := w.size(guard)
-	base := w.fork()
+func (l *looping) each(over syntax.Node) flow {
+	guard := l.eval(over)
+	l.facts.Guard, l.facts.Items = guard, true
+	at := l.span(over)
+	l.facts.Collection = &at
+	l.fails("iterate", over)
+	least, most := size(guard)
+	base := l.fork()
 	none := flow{env: base.push()}
 	if least == 0 {
-		none.paths = slices.Clone(w.now.paths)
+		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
-			w.recordOn(&none.paths[i], &graph.Visit{Loop: l})
+			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
 	if most == 0 {
-		w.now = flow{env: base.push()}
+		l.now = flow{env: base.push()}
 	}
 	if most != 1 {
-		w.carried(n)
+		l.carried()
 	}
-	l.Element = w.keep(&graph.Value{Span: w.span(n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
-	if items := w.items(guard); len(items) == 1 {
-		l.Element = items[0]
+	l.facts.Element = l.keep(&graph.Value{Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
+	if items := items(guard); len(items) == 1 {
+		l.facts.Element = items[0]
 	}
-	w.record(&graph.Visit{Loop: l, Iterations: 1})
-	broken := w.iteration(n, l, to, base, func() {
-		if t := n.One(syntax.PartTarget); t.Valid() {
-			w.bind(t, l.Element)
+	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
+	broken := l.iteration(base, func() {
+		if t := l.n.One(syntax.PartTarget); t.Valid() {
+			l.bind(t, l.facts.Element)
 		}
-		w.eval(n.One(syntax.PartBody))
+		l.eval(l.n.One(syntax.PartBody))
 	})
-	ended := w.join(base, none, w.now)
-	w.now = broken
+	ended := l.join(base, none, l.now)
+	l.now = broken
 	return ended
 }
 
 // while repeats as long as a condition holds, or without end.
-func (w *walker) while(n syntax.Node, l *graph.Loop, to *target) flow {
-	base := w.fork()
-	w.carried(n)
-	test := n.One(syntax.PartTest)
+func (l *looping) while() flow {
+	base := l.fork()
+	l.carried()
+	test := l.n.One(syntax.PartTest)
 	ended := flow{env: base.push()}
-	first := n.Attr(syntax.AttrTests) != "after"
+	first := l.n.Attr(syntax.AttrTests) != "after"
 	decide := func() {
 		if !test.Valid() {
 			return
 		}
-		l.Guard = w.eval(test)
-		yes, no := w.split(l.Guard)
-		if n.Attr(syntax.AttrForm) == "until" {
+		l.facts.Guard = l.eval(test)
+		yes, no := l.split(l.facts.Guard)
+		if l.n.Attr(syntax.AttrForm) == "until" {
 			yes, no = no, yes
 		}
-		ended, w.now = w.join(base, ended, no), yes
+		ended, l.now = l.join(base, ended, no), yes
 	}
 	if first {
 		decide()
 	}
-	w.record(&graph.Visit{Loop: l, Iterations: 1})
-	broken := w.iteration(n, l, to, base, func() {
-		w.eval(n.One(syntax.PartBody))
+	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
+	broken := l.iteration(base, func() {
+		l.eval(l.n.One(syntax.PartBody))
 	})
-	for _, s := range n.All(syntax.PartStep) {
-		w.run(s)
+	for _, s := range l.n.All(syntax.PartStep) {
+		l.run(s)
 	}
 	if test.Valid() {
 		if !first {
 			decide()
 		} else {
-			ended = w.join(base, ended, w.now)
+			ended = l.join(base, ended, l.now)
 		}
 	}
-	w.now = broken
+	l.now = broken
 	return ended
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
-func (w *walker) iteration(n syntax.Node, l *graph.Loop, to *target, base *env, body func()) flow {
-	from := len(w.test.Checks)
-	out := w.exits(func() { w.in("loop", n, true, body) })
-	l.Checks = slices.Clone(w.test.Checks[from:])
+func (l *looping) iteration(base *env, body func()) flow {
+	from := len(l.test.Checks)
+	out := l.exits(func() { l.in("loop", l.n, true, body) })
+	l.facts.Checks = slices.Clone(l.test.Checks[from:])
 	var broken []flow
-	out = slices.DeleteFunc(out, func(l leaving) bool {
-		if l.to == to && l.by == byBreak {
-			broken = append(broken, l.flow)
+	out = slices.DeleteFunc(out, func(x leaving) bool {
+		if x.to == l.to && x.by == byBreak {
+			broken = append(broken, x.flow)
 			return true
 		}
 		return false
 	})
-	w.take(base, out, func(l *leaving) bool { return l.to == to })
-	return w.join(base, append(broken, flow{env: base.push()})...)
+	l.take(base, out, func(x *leaving) bool { return x.to == l.to })
+	return l.join(base, append(broken, flow{env: base.push()})...)
 }
 
 // carried makes what the loop writes unknown at the start of its body.
-func (w *walker) carried(n syntax.Node) {
-	for _, b := range w.Touches(n).Writes {
-		s := w.slotOf(b)
-		before := w.now.env.get(s)
+func (l *looping) carried() {
+	for _, b := range l.Touches(l.n).Writes {
+		s := l.slotOf(b)
+		before := l.now.env.get(s)
 		if before == nil {
 			continue
 		}
-		w.set(s, w.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
+		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
 	}
 }
 
 // size bounds how many elements a value has. most is -1 if nothing is known.
-func (w *walker) size(v *graph.Value) (least, most int) {
+func size(v *graph.Value) (least, most int) {
 	if v == nil || v.Kind != collectionKind {
 		return 0, -1
 	}
@@ -156,8 +163,8 @@ func (w *walker) size(v *graph.Value) (least, most int) {
 	return len(v.Args), len(v.Args)
 }
 
-func (w *walker) items(v *graph.Value) []*graph.Value {
-	if _, most := w.size(v); most < 0 {
+func items(v *graph.Value) []*graph.Value {
+	if _, most := size(v); most < 0 {
 		return nil
 	}
 	return v.Args
