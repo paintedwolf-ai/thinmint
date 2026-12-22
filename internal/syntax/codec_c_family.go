@@ -8,8 +8,6 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 func kotlinName(l literal) ([]piece, bool) { return one(strings.Trim(l.text, "`"), true) }
@@ -302,17 +300,17 @@ func whole(p []piece, ok bool) ([]piece, bool) {
 	return p, ok
 }
 
-func parentText(l literal) string { return l.node.Parent().Utf8Text(l.source) }
+func parentText(l literal) string { return textOf(l.node.Parent(), l.source) }
 
 // kotlinPart reads one stretch of a string that has other parts. The grammar
 // makes a $ a stretch of its own and leaves the name of the hole to the next.
 func kotlinPart(l literal) ([]piece, bool) {
 	raw := strings.HasPrefix(parentText(l), `"""`)
-	stretch := func(n *ts.Node) string {
+	stretch := func(n *node) string {
 		if n == nil || n.Kind() != "string_content" {
 			return ""
 		}
-		return n.Utf8Text(l.source)
+		return textOf(n, l.source)
 	}
 	next, prev := stretch(l.node.NextSibling()), stretch(l.node.PrevSibling())
 	switch {
@@ -324,13 +322,9 @@ func kotlinPart(l literal) ([]piece, bool) {
 	return kotlinHoles(l.text, raw)
 }
 
-func edges(n *ts.Node) (first, last bool) {
+func edges(n *node) (first, last bool) {
 	p := n.Parent()
-	var named []uintptr
-	for i := range p.NamedChildCount() {
-		named = append(named, p.NamedChild(i).Id())
-	}
-	return len(named) > 0 && named[0] == n.Id(), len(named) > 0 && named[len(named)-1] == n.Id()
+	return p.NamedChild(0) == n, p.NamedChild(p.NamedChildCount()-1) == n
 }
 
 func hashesOf(s string) string { return s[:len(s)-len(strings.TrimLeft(s, "#"))] }

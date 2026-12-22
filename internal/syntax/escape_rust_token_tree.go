@@ -3,8 +3,6 @@ package syntax
 import (
 	"slices"
 	"strings"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // rustTokenTree reads tokens that the grammar leaves unparsed: the arguments of
@@ -52,7 +50,7 @@ func rustTokenTree(c *converter, it item, _ groups, rest *rule) []*Draft {
 }
 
 // inside returns where the text between the delimiters of n starts and ends.
-func inside(n *ts.Node) (from, to int) {
+func inside(n *node) (from, to int) {
 	start, end := n.ByteRange()
 	return int(start) + 1, int(end) - 1
 }
@@ -64,22 +62,20 @@ func argument(value *Draft) *Draft {
 // again parses source[from:to] between two texts and gives read the first node
 // of a kind. The drafts that read returns get their place in this file. It is
 // false if any of the text does not parse or if read finds nothing.
-func (c *converter) again(before string, from, to int, after, kind string, read func(*converter, *ts.Node) []*Draft) ([]*Draft, bool) {
-	if c.depth > 40 || from > to || !c.spend(len(before)+to-from+len(after)) {
+func (c *converter) again(before string, from, to int, after, kind string, read func(*converter, *node) []*Draft) ([]*Draft, bool) {
+	if c.depth > 40 || from > to {
 		return nil, false
 	}
 	text := slices.Concat([]byte(before), c.source[from:to], []byte(after))
-	tree := c.parser.Parse(text, nil)
-	if tree == nil {
+	root, err := c.read(text)
+	if err != nil {
 		return nil, false
 	}
-	defer tree.Close()
-	root := tree.RootNode()
 	n := first(root, kind)
 	if root.HasError() || root.NamedChildCount() != 1 || n == nil || keyworded(root, text, len(before), len(text)-len(after)) {
 		return nil, false
 	}
-	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, left: c.left, depth: c.depth + 1, read: map[uintptr]bool{}, passed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, listed: map[uintptr]bool{}}
+	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, left: c.left, depth: c.depth + 1}
 	sub.open(root)
 	out := read(sub, n)
 	if c.lines == nil {
@@ -101,33 +97,18 @@ func (c *converter) again(before string, from, to int, after, kind string, read 
 var strict = strings.Fields("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self static struct super trait true type unsafe use where while")
 
 // keyworded reports whether a keyword was read as a name.
-func keyworded(n *ts.Node, text []byte, from, to int) bool {
-	start, end := n.ByteRange()
-	if int(end) <= from || int(start) >= to || n.Kind() == "token_tree" {
-		return false // the words among tokens are read when the tokens are
-	}
-	if n.Kind() == "identifier" && n.IsNamed() {
-		_, found := slices.BinarySearch(strict, string(text[start:end]))
-		return found
-	}
-	for i := range n.NamedChildCount() {
-		if keyworded(n.NamedChild(i), text, from, to) {
-			return true
+func keyworded(root *node, text []byte, from, to int) bool {
+	for n, inside := root, true; n != nil; n = n.after(root, inside) {
+		start, end := n.ByteRange()
+		// The words among tokens are read when the tokens are.
+		inside = n.IsNamed() && int(end) > from && int(start) < to && n.Kind() != "token_tree"
+		if inside && n.Kind() == "identifier" {
+			if _, found := slices.BinarySearch(strict, string(text[start:end])); found {
+				return true
+			}
 		}
 	}
 	return false
-}
-
-func first(n *ts.Node, kind string) *ts.Node {
-	if n.Kind() == kind {
-		return n
-	}
-	for i := range n.NamedChildCount() {
-		if x := first(n.NamedChild(i), kind); x != nil {
-			return x
-		}
-	}
-	return nil
 }
 
 // move shifts d to where its text is in the file, without the text added around.
@@ -147,7 +128,7 @@ func (d *Draft) move(by, from, to int, lines []int) {
 
 // rustArguments reads the text as the arguments of a call. None is a result too.
 func (c *converter) rustArguments(from, to int) ([]*Draft, bool) {
-	got, ok := c.again("f(", from, to, ");", "call_expression", func(c *converter, n *ts.Node) []*Draft {
+	got, ok := c.again("f(", from, to, ");", "call_expression", func(c *converter, n *node) []*Draft {
 		if int(n.EndByte()) != len(c.source)-1 {
 			return nil
 		}
@@ -167,7 +148,7 @@ func (c *converter) rustArguments(from, to int) ([]*Draft, bool) {
 
 // rustArgument reads one expression. name = value labels the value, since a
 // macro argument that starts with a bare name is not known to be a place.
-func (c *converter) rustArgument(n *ts.Node) []*Draft {
+func (c *converter) rustArgument(n *node) []*Draft {
 	label := ""
 	if n.Kind() == "assignment_expression" && n.ChildByFieldName("left").Kind() == "identifier" {
 		label = c.text(item{node: n.ChildByFieldName("left")})
@@ -192,7 +173,7 @@ func (c *converter) rustArgument(n *ts.Node) []*Draft {
 
 // patternLike says whether an expression of this kind can also be a pattern. A
 // macro inside would be read twice at every depth.
-func patternLike(n *ts.Node) bool {
+func patternLike(n *node) bool {
 	switch n.Kind() {
 	case "identifier", "scoped_identifier", "call_expression", "struct_expression", "tuple_expression", "array_expression", "reference_expression", "range_expression", "unary_expression", "parenthesized_expression", "unit_expression",
 		"string_literal", "raw_string_literal", "char_literal", "integer_literal", "float_literal", "boolean_literal":
@@ -208,7 +189,7 @@ func patternLike(n *ts.Node) bool {
 
 // rustPattern reads the text as the pattern of a match arm with its guard.
 func (c *converter) rustPattern(from, to int) (pattern *Draft, test []*Draft) {
-	got, ok := c.again("match x{", from, to, "=>(),}", "match_arm", func(c *converter, arm *ts.Node) []*Draft {
+	got, ok := c.again("match x{", from, to, "=>(),}", "match_arm", func(c *converter, arm *node) []*Draft {
 		if int(arm.EndByte()) != len(c.source)-1 {
 			return nil
 		}
@@ -222,7 +203,7 @@ func (c *converter) rustPattern(from, to int) (pattern *Draft, test []*Draft) {
 
 // rustBlock reads the text as the statements of a block.
 func (c *converter) rustBlock(from, to int) *Draft {
-	got, ok := c.again("fn f(){", from, to, "}", "function_item", func(c *converter, n *ts.Node) []*Draft {
+	got, ok := c.again("fn f(){", from, to, "}", "function_item", func(c *converter, n *node) []*Draft {
 		if int(n.EndByte()) != len(c.source) {
 			return nil
 		}
@@ -236,7 +217,7 @@ func (c *converter) rustBlock(from, to int) *Draft {
 
 // rustRepeat reads x; n as the items of the list [x; n].
 func (c *converter) rustRepeat(from, to int) *Draft {
-	got, ok := c.again("[", from, to, "];", "array_expression", func(c *converter, n *ts.Node) []*Draft {
+	got, ok := c.again("[", from, to, "];", "array_expression", func(c *converter, n *node) []*Draft {
 		if n.ChildByFieldName("length") == nil || int(n.EndByte()) != len(c.source)-1 {
 			return nil
 		}
@@ -302,7 +283,7 @@ func (c *converter) rustPiece(from, to int) *Draft {
 		}
 	}
 	// name: value labels a value, the way a struct literal does.
-	field, ok := c.again("X{", from, to, "};", "field_initializer_list", func(c *converter, n *ts.Node) []*Draft {
+	field, ok := c.again("X{", from, to, "};", "field_initializer_list", func(c *converter, n *node) []*Draft {
 		if n.NamedChildCount() != 1 || n.NamedChild(0).Kind() != "field_initializer" {
 			return nil
 		}
@@ -317,7 +298,7 @@ func (c *converter) rustPiece(from, to int) *Draft {
 	if x := c.rustArrow(from, to); x != nil {
 		return argument(x)
 	}
-	t, ok := c.again("type X=", from, to, ";", "type_item", func(c *converter, n *ts.Node) []*Draft {
+	t, ok := c.again("type X=", from, to, ";", "type_item", func(c *converter, n *node) []*Draft {
 		return c.convert(c.open(n.ChildByFieldName("type")))
 	})
 	if ok {
@@ -353,15 +334,16 @@ func (c *converter) rustArrow(from, to int) *Draft {
 // not complete.
 func (c *converter) tokens(it item, from, to int) *Draft {
 	var held []*Draft
-	var walk func(n *ts.Node)
-	walk = func(n *ts.Node) {
-		switch n.Kind() {
-		case "token_tree", "token_repetition", "token_tree_pattern", "token_repetition_pattern", "token_binding_pattern":
-			for i := range n.NamedChildCount() {
-				walk(n.NamedChild(i))
+	keep := func(root *node) {
+		for n, inside := root, true; n != nil; n = n.after(root, inside) {
+			switch n.Kind() {
+			case "token_tree", "token_repetition", "token_tree_pattern", "token_repetition_pattern", "token_binding_pattern":
+				inside = true
+			default:
+				if inside = false; n.IsNamed() {
+					held = append(held, c.convert(c.open(n))...)
+				}
 			}
-		default:
-			held = append(held, c.convert(c.open(n))...)
 		}
 	}
 	reason := "macro tokens that are no expression"
@@ -380,7 +362,7 @@ func (c *converter) tokens(it item, from, to int) *Draft {
 			d.Span.End = span.End
 		}
 		if k.node.IsNamed() {
-			walk(k.node)
+			keep(k.node)
 		}
 	}
 	d.put(PartInside, held)
@@ -415,7 +397,7 @@ func (c *converter) rustCfgAttr(it item) ([]*Draft, bool) {
 		if start >= end || strings.TrimSpace(string(c.source[start:end])) == "" {
 			continue
 		}
-		got, ok := c.again("#[", start, end, "]", "attribute", func(c *converter, n *ts.Node) []*Draft { return c.convert(c.open(n)) })
+		got, ok := c.again("#[", start, end, "]", "attribute", func(c *converter, n *node) []*Draft { return c.convert(c.open(n)) })
 		if !ok {
 			return nil, false
 		}
@@ -482,7 +464,7 @@ func (c *converter) rustMacro(it item, out []*Draft) {
 	if f != nil {
 		f.Parts[PartBody][0].whole = "" // until its one rule has been read
 	}
-	var rule *ts.Node
+	var rule *node
 	for _, k := range it.kids {
 		if k.node.Kind() == "macro_rule" {
 			if rule != nil {
@@ -533,7 +515,7 @@ func functionIn(in []*Draft) *Draft {
 func (c *converter) readAll(it item) {
 	for _, k := range it.kids {
 		if !broken(k.node) {
-			c.read[k.node.Id()] = true
+			k.node.read = true
 		}
 	}
 }

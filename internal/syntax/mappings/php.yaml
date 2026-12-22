@@ -5,7 +5,7 @@ grammar: php
 # variables that every function sees.
 reserved: [class, CLASS, isset, empty, die, exit, eval, get, set, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
 # Words that only introduce a construct whose entry says what it is.
-keywords: [abstract, and, array, as, break, case, catch, class, clone, const, continue, declare, default, do, echo, else, elseif, enddeclare, endfor, endforeach, endif, endswitch, endwhile, enum, exit, extends, encoding, final, finally, float, fn, for, foreach, function, global, goto, if, implements, include, include_once, instanceof, insteadof, int, interface, match, namespace, new, object, or, print, private, protected, public, readonly, require, require_once, return, static, strict_types, string, switch, throw, ticks, trait, try, unset, use, while, xor, list, bool, self, parent, "null", "yield from", yield]
+separators: [",", ";"]
 groups:
   literal: [boolean, encapsed_string, float, heredoc, integer, nowdoc, "null", string]
   primary_expression: [anonymous_function, array_creation_expression, arrow_function, class_constant_access_expression, dynamic_variable_name, function_call_expression, literal, member_access_expression, member_call_expression, name, nullsafe_member_access_expression, nullsafe_member_call_expression, object_creation_expression, parenthesized_expression, print_intrinsic, qualified_name, relative_name, scoped_call_expression, scoped_property_access_expression, shell_command_expression, subscript_expression, throw_expression, update_expression, variable_name]
@@ -60,6 +60,7 @@ kinds:
   # `use function` and `use const` say which names they mean. A plain `use` names a
   # class and a namespace.
   namespace_use_declaration:
+    ignores: {"'\\'": the path is always complete}
     cases:
     - {when: [{has: {field: body}}, {has: {field: type}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}], set: {space: {from: {field: type}, values: {const: value, function: function}}}}}}
     - {when: [{has: {field: body}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}]}}}
@@ -94,12 +95,13 @@ kinds:
   colon_block: {use: statements}
   empty_statement: {transparent: none}
   echo_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: echo, space: keyword}}, arguments: {child: [expression, sequence_expression], as: argument}}}
-  exit_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: exit, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  exit_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: exit, space: keyword}}, arguments: {child: [expression], as: argument}}, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
   unset_statement: {is: binding, set: {removes: true}, parts: {targets: {child: [expression]}}}
   global_declaration: {is: binding, set: {scope: module}, parts: {targets: {child: [variable_name, dynamic_variable_name]}}}
   function_static_declaration: {child: [static_variable_declaration]}
   static_variable_declaration: {is: binding, set: {declares: true, static: true, scope: function}, parts: {targets: {field: name}, values: {field: value}}}
   declare_statement:
+    ignores: {"':'": another way to write the block, "'enddeclare'": another way to write the block}
     cases:
     - {when: [{has: {child: [statement]}}], is: block, parts: {items: {child: [statement]}}, ignores: {declare_directive: how PHP compiles the file}}
     - {transparent: none}
@@ -122,11 +124,11 @@ kinds:
   else_clause: {is: arm, parts: {body: {field: body, as: block}}}
   switch_statement: {is: branch, set: {breakable: true}, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [case_statement, default_statement]}]}}}
   switch_block: {opaque: the statement reads its cases}
-  case_statement: {is: arm, set: {falls: true}, parts: {patterns: {is: pattern, set: {form: value, op: loose_eq}, parts: {value: {field: value}}}, body: {use: statements}}}
-  default_statement: {is: arm, set: {falls: true}, parts: {body: {use: statements}}}
+  case_statement: {is: arm, set: {falls: true}, parts: {patterns: {is: pattern, set: {form: value, op: loose_eq}, parts: {value: {field: value}}}, body: {use: statements}}, ignores: {"':'": the same as a semicolon}}
+  default_statement: {is: arm, set: {falls: true}, parts: {body: {use: statements}}, ignores: {"':'": the same as a semicolon}}
   while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {use: body}}}
   do_statement: {is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {use: body}}}
-  for_statement: {is: loop, set: {form: while, tests: before}, parts: {init: {field: initialize}, test: {field: condition}, body: {use: body}, step: {field: update}}}
+  for_statement: {is: loop, set: {form: while, tests: before}, parts: {init: {field: initialize}, test: {field: condition}, body: {use: body}, step: {field: update}}, ignores: {"':'": another way to write the block, "'endfor'": another way to write the block}}
   sequence_expression: {transparent: true}
   foreach_statement: {is: loop, set: {form: each}, parts: {target: {child: [expression, by_ref, list_literal, pair], after: "'as'"}, over: {child: [expression], before: "'as'"}, body: {use: body}}}
   pair: {is: entry, set: {by: {from: {in: [{child: [by_ref]}, {child: ["'&'"]}]}, values: {"&": reference}}}, parts: {key: {child: [expression], before: "'=>'"}, value: {any: [{in: [{child: [by_ref]}, {child: [expression]}]}, {child: [expression, list_literal], after: "'=>'"}]}}}
@@ -150,14 +152,14 @@ kinds:
       parts: {type: {field: type}, targets: {in: [{item: true}, {child: [name], before: "'='"}]}, values: {in: [{item: true}, {child: [expression], after: "'='"}]}}
       ignores: {attributes: about the name and no value, abstract_modifier: not allowed here, final_modifier: not allowed here, readonly_modifier: not allowed here, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
   const_element: {opaque: the declaration reads it}
-  function_definition: {is: function, set: {name: {from: {field: name}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {reference_modifier: the caller must ask for the reference too}}
+  function_definition: {is: function, set: {public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {reference_modifier: the caller must ask for the reference too}}
   method_declaration:
     cases:
     - {when: [{has: {field: name}}], escape: php_doc_tag}
     - is: function
-      set: {name: {from: {field: name}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}}
+      set: {name: {from: {field: name}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}, public: {lacks: {in: [{child: [visibility_modifier]}, {child: ["'private'", "'protected'"]}]}}}
       parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}
-      ignores: {final_modifier: no value depends on it, readonly_modifier: not allowed here, reference_modifier: the caller must ask for the reference too, var_modifier: not allowed here, visibility_modifier: only private is kept}
+      ignores: {final_modifier: no value depends on it, readonly_modifier: not allowed here, reference_modifier: the caller must ask for the reference too, var_modifier: not allowed here, visibility_modifier: protected is as good as neither}
   formal_parameters: {opaque: a function reads its parameters}
   simple_parameter: {is: parameter, set: {label: {from: {in: [{field: name}, {child: [name]}]}}, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}, default: {field: default_value}}}
   variadic_parameter: {is: parameter, set: {variadic: list, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}}}
@@ -172,12 +174,12 @@ kinds:
     cases:
     - {when: [{has: {field: name}}], escape: php_doc_tag}
     - is: class
-      set: {form: class, name: {from: {field: name}}, abstract: {has: {child: [abstract_modifier]}}}
+      set: {form: class, public: true, name: {from: {field: name}}, abstract: {has: {child: [abstract_modifier]}}}
       parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}
       ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
-  interface_declaration: {is: class, set: {form: interface, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
-  trait_declaration: {is: class, set: {form: class, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
-  enum_declaration: {is: class, set: {form: enum, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
+  interface_declaration: {is: class, set: {form: interface, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
+  trait_declaration: {is: class, set: {form: class, public: true, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
+  enum_declaration: {is: class, set: {form: enum, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
   enum_case: {is: field, set: {name: {from: {field: name}}, static: true, const: true}, parts: {annotations: {use: annotations}, value: {is: call, set: {form: construct}, parts: {arguments: {field: value, as: argument}}}}}
   # The base of a class without a name is the call that makes its only object.
   anonymous_class:
@@ -260,6 +262,7 @@ kinds:
     - {when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}], is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, number: integer, value: "1"}}}}
     - {is: binding, set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: before}, parts: {targets: {field: argument}, values: {is: literal, set: {form: number, number: integer, value: "1"}}}}
   list_literal:
+    ignores: {"'('": two ways to write the same, "')'": two ways to write the same, "'['": two ways to write the same, "']'": two ways to write the same, "'list'": two ways to write the same}
     cases:
     - when: [{has: {child: ["'=>'"]}}]
       is: pattern
@@ -410,8 +413,8 @@ kinds:
   nowdoc: {decode: php_heredoc}
   # Backquotes run a program and give what it prints.
   shell_command_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`", space: keyword}}, arguments: {is: argument, parts: {value: {self: true, decode: php_string}}}}}
-  string_content: {transparent: none}
-  escape_sequence: {transparent: none}
+  string_content: {transparent: none, ignores: {any: the text around it is read whole}}
+  escape_sequence: {transparent: none, ignores: {any: the text around it is read whole}}
   heredoc_body: {opaque: the string reads it}
   heredoc_start: {transparent: none}
   heredoc_end: {transparent: none}
