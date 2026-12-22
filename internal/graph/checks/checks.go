@@ -28,6 +28,7 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Each     bool     // every element of the subject must pass
 	Gives    Chain    // of what a resource binds or a decorator passes on
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
@@ -87,6 +88,9 @@ type Chain struct {
 	name, words string // the words are apart by spaces
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
+	view        string // what the checks look at of the subject, until a link joins another
+	each        bool   // the checks look at every element of the subject
+	notEach     bool   // and one element must fail
 	joined      Join
 	given       *Chain   // what the value gives, if that is another chain
 	doubts      []string // fields that an earlier link left open and that change every later check
@@ -136,10 +140,14 @@ func Matcher(in Context, value syntax.Node) (Expression, bool) {
 // Facts is what a table needs to know of one call to choose its row.
 func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
 
-// At finds what a source names in one call. If open is set, something there
-// cannot be placed.
-func At(in Context, one syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
-	f := in.call(one).at(s)
+// At finds what a source names in one call, by the names that the row gives its
+// parameters. If open is set, something there cannot be placed.
+func At(in Context, one syntax.Node, takes *frameworks.Takes, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	c := in.call(one)
+	if takes != nil {
+		c.parameters = takes.Names
+	}
+	f := c.at(s)
 	return f.nodes, f.open
 }
 

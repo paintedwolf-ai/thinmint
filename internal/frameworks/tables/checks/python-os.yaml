@@ -3,5 +3,5 @@ framework: python
 surfaces: [py]
 bind: [{import: os}]
 names:
-  getenv: {effect: ambient, operands: [{arguments: [0, key]}, {arguments: [1, default]}]}
+  getenv: {takes: {names: [key, default]}, effect: ambient, operands: [{arguments: 0}, {arguments: 1}]}
   environ.get: getenv

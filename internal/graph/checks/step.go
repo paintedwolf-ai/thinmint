@@ -18,11 +18,15 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		return 1
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
+	for _, n := range *in.assumed {
+		s.assume(n, NoFunction)
+	}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
 		s.Unknown = append(slices.Clone(s.Unknown), "kind")
 	}
 	s.Subject = in.subject(&s, c)
+	s.Each = row.Each
 	in.replaces(&s)
 	for _, last := range []bool{false, true} {
 		for _, o := range row.Operands { // the labels that are left come last
@@ -47,7 +51,13 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	if row.Effect == "check" || row.Effect == "comparison" {
 		c.doubtful(&s)
 		s.Joined, c.joined = c.joined, ""
-		r.settle(&s, c.negated(row))
+		negated := c.negated(row)
+		c.look(&s)
+		r.settle(&s, negated)
+		c.every(&s)
+	}
+	if row.Effect == "step" && row.Joins != "" && c.notEach {
+		c.together(s.At)
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
@@ -76,6 +86,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	if row == nil {
 		return in, nil, nil
 	}
+	in.named(row)
 	for _, o := range row.Operands {
 		for _, at := range o.At {
 			if at.From == "link" || at.From == "stream" {
@@ -90,9 +101,18 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		in.later = append(in.later, l)
 	}
 	if in.later != nil {
+		in.parameters = nil
 		row, unknown = m.Check(in.facts())
+		in.named(row)
 	}
 	return in, row, unknown
+}
+
+// named places the arguments by the names that a row gives its parameters.
+func (c *call) named(row *frameworks.CheckRow) {
+	if row.Takes != nil {
+		c.parameters = row.Takes.Names
+	}
 }
 
 // subject finds what a row looks at. A link without one of its own looks at the
@@ -278,6 +298,39 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 	return out != (row.Negates != "")
 }
 
+// look gives a check the view that a link before it chose.
+func (c *chain) look(s *Step) {
+	if c.view == "" {
+		return
+	}
+	if s.Subject.View != "" {
+		s.gap(s.At, "this looks at a part of what an earlier link chose")
+	}
+	s.Subject.View = c.view
+}
+
+// every asks a check of each element, if a link before it says so.
+func (c *chain) every(s *Step) {
+	if !c.each {
+		return
+	}
+	if s.Each || s.Negated {
+		s.gap(s.At, "what every element must pass has no meaning here")
+	}
+	s.Each, s.Negated = true, c.notEach
+}
+
+// together leaves the checks open that one element must fail as a whole.
+func (c *chain) together(at syntax.Node) {
+	const reason = "one element must fail these checks together"
+	for i := range c.Steps {
+		if s := &c.Steps[i]; s.Each && s.Row.Effect == "check" {
+			s.gap(at, reason)
+		}
+	}
+	c.stop(at, reason)
+}
+
 // gives is what a resource binds or a decorator passes on. A name that is replaced
 // by a value itself gives that value, and no chain.
 func (c *chain) gives(row *frameworks.CheckRow) Chain {
@@ -297,6 +350,15 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		if settles != "" {
 			c.Settles = settles
 		}
+		if row.Joins != "" {
+			c.view = ""
+		}
+		if row.View != "" {
+			c.view = row.View
+		}
+		if row.Each {
+			c.each, c.notEach, c.next, c.rest = true, c.next != c.rest, false, false
+		}
 		c.next = c.next != (row.Negates == "next")
 		c.rest = c.rest != (row.Negates == "rest")
 		if row.Joins != "" {
@@ -304,8 +366,11 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		}
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
-		c.Settles = settles
+		c.Settles, c.view, c.each, c.notEach = settles, row.View, row.Each, false
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
+	}
+	if row.Use == "must_fail" && settles != "" {
+		c.Settles = settles
 	}
 	defer func() {
 		if row.Gives != "" && row.Sets != "binding" {
@@ -346,12 +411,12 @@ func (r *reader) settle(s *Step, negated bool) {
 	if !s.Negated || s.Subject.Use != "" && s.Subject.Use != "value" {
 		return // to fail in no such way is more than to fail in another
 	}
+	if s.Each {
+		return // that one element fails is not that every one does
+	}
 	states := s.Row
 	if s.States != nil {
 		states = s.States
-	}
-	if states.Each {
-		return // that one element fails is not that every one does
 	}
 	if states.Negated == "each" {
 		s.Kind, s.Negated = frameworks.Excludes, false
