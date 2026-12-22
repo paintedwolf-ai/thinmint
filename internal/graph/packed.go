@@ -143,6 +143,14 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		for j := range x.settleKeys {
 			b.text(&x.settleKeys[j], write)
 		}
+		if write {
+			b.count(len(x.expectedFailureTypes))
+		} else if n := b.number(); n != 0 {
+			x.expectedFailureTypes = make([]string, n)
+		}
+		for j := range x.expectedFailureTypes {
+			b.text(&x.expectedFailureTypes[j], write)
+		}
 		b.terms(&x.args, path, write)
 		b.events(&x.body, path, write)
 		b.events(&x.other, path, write)

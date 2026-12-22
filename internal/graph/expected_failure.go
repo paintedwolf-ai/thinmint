@@ -435,7 +435,7 @@ func collectFailureExitInfo(s source, body *node) (exits []Span, types []string,
 		return nil, nil, false
 	}
 	closed = true
-	raiseCtorCalls := map[*node]bool{}
+	raiseCtorCalls := map[Span]bool{}
 	traverse(body, func(n *node) bool {
 		if n != body {
 			switch kind(n) {
@@ -462,7 +462,7 @@ func collectFailureExitInfo(s source, body *node) (exits []Span, types []string,
 			case "call":
 				fn := field(expr, "function")
 				if kind(fn) == "identifier" {
-					raiseCtorCalls[expr] = true
+					raiseCtorCalls[s.span(expr)] = true
 					if name := s.text(fn); name != "" && !slices.Contains(types, name) {
 						types = append(types, name)
 					}
@@ -490,7 +490,7 @@ func collectFailureExitInfo(s source, body *node) (exits []Span, types []string,
 					ctor = field(expr, "type")
 				}
 				if kind(ctor) == "identifier" || kind(ctor) == "type_identifier" {
-					raiseCtorCalls[expr] = true
+					raiseCtorCalls[s.span(expr)] = true
 					if name := s.text(ctor); name != "" && !slices.Contains(types, name) {
 						types = append(types, name)
 					}
@@ -514,12 +514,12 @@ func collectFailureExitInfo(s source, body *node) (exits []Span, types []string,
 			if s.text(field(n, "function")) == "panic" {
 				exits = append(exits, s.span(n))
 			}
-			if !raiseCtorCalls[n] {
+			if !raiseCtorCalls[s.span(n)] {
 				closed = false
 			}
 		case "call", "method_invocation", "invocation_expression",
 			"function_call_expression", "member_call_expression", "scoped_call_expression":
-			if !raiseCtorCalls[n] {
+			if !raiseCtorCalls[s.span(n)] {
 				closed = false
 			}
 		}

@@ -200,7 +200,7 @@ def test_unbound():
 			"test_inner_assert.py": `import pytest
 
 def test_inner_check():
-    with pytest.raises(ValueError):
+    with pytest.raises(Exception):
         x = prep()
         assert x == 1
         work(x)
