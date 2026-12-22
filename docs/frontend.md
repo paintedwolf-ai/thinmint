@@ -1046,13 +1046,25 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
-`text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, `list` for a list or a tuple, and `any`. An object or a map that is
+`text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
+members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
+or one that holds such a value, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
+
+`names` in `takes` lists all parameters in order, also for a single row:
+
+```yaml
+assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+```
+
+An argument with a label then stands at the position of its name, so operands give only
+the position. A label that is not in the list rules the row out. A function that takes any label,
+such as one with `**kwargs`, has no `names`, and its rows give each place in full:
+`[{argument: 0}, {argument: spec}]`.
 
 Of two alternatives that both fit for certain, one takes the place of the other if it
 states a type wherever the other does, and at one more place. This is how a language
@@ -1070,11 +1082,15 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, a value of the type in `type`, or anything if there is neither. They
+values in `is`, a value of the type in `type`, or anything if there is neither. A value in
+`is` can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
+Another constant of the same type is another value, and any other name may hold it. They
 are unknown if that cannot be decided, or if two options that apply disagree. The
 types are those of `takes`, and `failure`: a class of the failure types or an instance
 of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning.
+and it has none that they name, the argument has no meaning. If `callable` is the only type
+they ask for, the row itself is for every other value, and a value of no known type is
+taken for no function. The check records that assumption.
 
 A key, a list or a text that says nothing where it stands does not load.
 
@@ -1131,10 +1147,11 @@ Such a table gives every check of the framework a row.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
-`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own` and `method`. Without it the match is exact,
+`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
 by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
 with objects. With `partial`, on a `superset`,
-nested members are compared as `superset` too. With `ignores_absent`, a key that holds the absent value of the language
+nested members are compared as `superset` too. A `subset` or `superset` is unknown where
+one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
 identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
@@ -1143,19 +1160,27 @@ of it is only that identical values are equal, unless they may be NaN, and that 
 different constants are not if both are integers, both texts or both truth values. With
 `method`, the equality method that the type declares decides, whatever `value.eq` does: that
 of a type in the tree is read, a scalar or a text equals the same value of the same type,
-with a boxed NaN equal to itself and 0.0 unequal to -0.0, an array equals only itself, and
+with a boxed NaN equal to itself, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
 Two numbers with the same value are unknown if their types
 differ or are not settled, since a compiler can widen one of them, and two reals that
-differ are unequal only if their types are the same. With `deep` beside `method`, the
+differ are unequal only if their types are the same. 0.0 against -0.0 is unknown, since Java
+tells them apart and .NET does not. So is a type in the tree with another comparison that a
+framework can ask first, such as a C# type with `CompareTo` and without `IEquatable<T>`. With `deep` beside `method`, the
 elements of lists and arrays are compared, also of those inside, and the members of an
-object are not. `loose`, `identical`, `own` and
+object are not. With `elements` instead, only the elements of the outer collection are
+compared, each by the other words given, so with `method` an array inside a list equals
+only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
+does in many places. That is exact for two constants of ASCII letters, digits and single
+spaces, and unknown for every other text. `loose`, `identical`, `own` and
 `method` exclude each other. `loose` says that the match accepts more than `value.eq`, and not how much.
 
 `each: true` says that every element of the subject must pass. With an empty subject
 nothing is checked. Its negation says that one element fails. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
-the model proves that one implies the other. A length check is `equal` with
+the model proves that one implies the other. On a step, `each` holds for the checks after it
+in the chain, also after `joins`, until a step has a subject of its own. A negation before
+such a step says that one element fails, and one after it belongs to the check. A length check is `equal` with
 `view: size`.
 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
@@ -1187,7 +1212,8 @@ literal shows that it is a value. If its type is not known, it is a value on the
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
-`view: message`. The next link sees the whole exception again.
+`view: message`. The next link sees the whole exception again. On a step, `view` holds for
+the checks after it, until a step with `joins` or one with a subject of its own.
 
 ### Use
 
@@ -1198,7 +1224,7 @@ literal shows that it is a value. If its type is not known, it is a value on the
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
-| `holds_checks` | It is run and the checks inside count, each with its own meaning. |
+| `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
 With a use other than `value`, the subject is a callable or a block and is
 lowered as a region of the test. An argument that is not a function in the
@@ -1326,7 +1352,7 @@ A row on a chain can be a check, a step, or both.
 | `gives` | the chain of what a resource binds or a decorator passes on, where that is not what the call returns. `with patch(...) as m` gives a mock, and `patch(...)` returns a patcher. With `sets: binding` the value itself is given. |
 | `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
-| `settles` | `value` or `failure`: the subject becomes what the promise settles to |
+| `settles` | `value` or `failure`: the subject becomes what the promise settles to. `failure` beside `use: must_fail` and `yields`: the links after the check are about what was thrown. |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
 | `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
