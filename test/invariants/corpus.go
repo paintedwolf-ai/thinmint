@@ -33,12 +33,6 @@ type (
 	Reference = snib.Reference
 )
 
-// Resolution constants re-exported from github.com/paintedwolf-ai/snib.
-const (
-	NotAReference = snib.NotAReference
-	NotRefBuiltin = snib.NotRefBuiltin
-)
-
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
 var (
 	Evaluate      = snib.Evaluate

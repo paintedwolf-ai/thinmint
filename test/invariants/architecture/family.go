@@ -447,10 +447,8 @@ var Family = invariants.Family{
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
-									if res := r.ResolveIdent(f, id); res.Kind == invariants.NotAReference && res.NotRef == invariants.NotRefBuiltin {
-										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
-											r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
-										}
+									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" && isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
+										r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
 									}
 								}
 							case *ast.ValueSpec:

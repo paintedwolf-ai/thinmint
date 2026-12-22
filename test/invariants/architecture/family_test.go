@@ -289,7 +289,8 @@ import (
 func passThrough(r query.Registry, p *query.Registry) (query.Registry, *query.Registry) { return r, p }
 func main() {
 	r := engine.Registry()
-	_, _ = passThrough(r, &r)
+	new := func(existing *query.Registry) *query.Registry { return existing }
+	_, _ = passThrough(r, new(&r))
 }
 `,
 			"internal/graph/unrelated.go": `package graph
