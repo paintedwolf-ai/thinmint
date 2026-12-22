@@ -1100,6 +1100,11 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. |
+
+A name needs a row with `kind: unknown` where it would mean something else without
+one, above all on a double whose members are doubles themselves (`members: same`).
+Such a table gives every check of the framework a row.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
