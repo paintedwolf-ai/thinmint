@@ -1,0 +1,56 @@
+obligation: "A function that the language provides and that always throws can fail the test. A local function with the same name does not."
+pairs:
+- surface: kt
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- kt/positive/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      error("x")
+    }
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/control/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  fun error(m: String) { return }
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      error("x")
+    }
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import vendorlib.error
+class ATest {
+  @Test fun a() {
+    if (Prod.compute(1) != 2) {
+      error("x")
+    }
+  }
+}
