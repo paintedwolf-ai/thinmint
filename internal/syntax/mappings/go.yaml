@@ -1,0 +1,746 @@
+grammar: go
+# Names the grammar reads as identifiers. The blank identifier binds nothing. In a
+# type switch, nil stands where a type does.
+reserved: ["_", nil]
+keywords:
+  - break
+  - case
+  - chan
+  - const
+  - continue
+  - default
+  - defer
+  - else
+  - fallthrough
+  - for
+  - func
+  - go
+  - goto
+  - if
+  - import
+  - interface
+  - map
+  - package
+  - range
+  - return
+  - select
+  - struct
+  - switch
+  - type
+  - var
+groups:
+  _expression:
+    - binary_expression
+    - call_expression
+    - composite_literal
+    - "false"
+    - float_literal
+    - func_literal
+    - identifier
+    - imaginary_literal
+    - index_expression
+    - int_literal
+    - interpreted_string_literal
+    - iota
+    - nil
+    - parenthesized_expression
+    - raw_string_literal
+    - rune_literal
+    - selector_expression
+    - slice_expression
+    - "true"
+    - type_assertion_expression
+    - type_conversion_expression
+    - type_instantiation_expression
+    - unary_expression
+  _simple_type:
+    - array_type
+    - channel_type
+    - function_type
+    - generic_type
+    - interface_type
+    - map_type
+    - negated_type
+    - pointer_type
+    - qualified_type
+    - slice_type
+    - struct_type
+    - type_identifier
+  _type: [_simple_type, parenthesized_type]
+  _simple_statement:
+    - assignment_statement
+    - dec_statement
+    - expression_statement
+    - inc_statement
+    - send_statement
+    - short_var_declaration
+  _statement:
+    - _simple_statement
+    - block
+    - break_statement
+    - const_declaration
+    - continue_statement
+    - defer_statement
+    - empty_statement
+    - expression_switch_statement
+    - fallthrough_statement
+    - for_statement
+    - go_statement
+    - goto_statement
+    - if_statement
+    - labeled_statement
+    - return_statement
+    - select_statement
+    - type_declaration
+    - type_switch_statement
+    - var_declaration
+kinds:
+  # File
+  source_file:
+    cases:
+      - when: [{has: {child: [comment], before: package_clause}}]
+        escape: go_build_line
+      - is: module
+        set: {name: {from: {in: [{child: [package_clause]}, {child: [package_identifier]}]}}}
+        parts: {items: {child: [_statement, function_declaration, import_declaration, method_declaration]}}
+  package_clause: {transparent: none}
+  comment: {transparent: none}
+  import_declaration: {transparent: true}
+  import_spec_list: {transparent: true}
+  import_spec:
+    cases:
+      - when: [{of: {field: name}, kind: [dot]}]
+        is: import
+        set: {form: wildcard}
+        parts: {path: {field: path}}
+        ignores: {name: the form says it}
+      - when: [{of: {field: name}, kind: [blank_identifier]}]
+        is: import
+        set: {form: whole}
+        parts:
+          path: {field: path}
+          names: {is: entry, parts: {value: {is: pattern, set: {form: any}}}}
+        ignores: {name: the pattern says it}
+      - when: [{has: {field: name}}]
+        is: import
+        set: {form: whole}
+        parts:
+          path: {field: path}
+          names: {every: {field: name}, is: entry, parts: {value: {item: true}}}
+      - is: import
+        set: {form: whole}
+        parts: {path: {field: path}}
+  dot: {transparent: none}
+  blank_identifier: {transparent: none}
+
+  # Declarations
+  const_declaration: {transparent: true}
+  var_declaration: {transparent: true}
+  var_spec_list: {transparent: true}
+  const_spec:
+    cases:
+      - when: [{has: {field: value}}]
+        is: binding
+        set: {declares: true, scope: block, constant: true}
+        parts:
+          type: {field: type}
+          values: {in: [{field: value}, {child: [_expression]}]}
+          targets: {field: name}
+      - is: binding
+        set: {declares: true, scope: block, constant: true}
+        parts:
+          type: {field: type}
+          values: {is: opaque, set: {reason: it repeats the expression of the constant before it}}
+          targets: {field: name}
+  var_spec:
+    is: binding
+    set: {declares: true, scope: block}
+    parts:
+      type: {field: type}
+      values: {in: [{field: value}, {child: [_expression]}]}
+      targets: {field: name}
+  short_var_declaration:
+    is: binding
+    set: {declares: true, scope: block}
+    parts:
+      values: {in: [{field: right}, {child: [_expression]}]}
+      targets: {in: [{field: left}, {child: [_expression]}]}
+  function_declaration:
+    is: function
+    set: {name: {from: {field: name}}}
+    parts:
+      type_parameters: {in: [{field: type_parameters}, {child: [type_parameter_declaration]}]}
+      parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
+      result:
+        any:
+          - {in: [{field: result, where: [{kind: [parameter_list]}, {of: {child: [parameter_declaration]}, count: 1}]}, {child: [parameter_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+          - every: {field: result, where: [{kind: [parameter_list]}, {has: {child: [parameter_declaration], where: [{has: {field: name}}]}}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}]}}
+          - every: {field: result, where: [{kind: [parameter_list]}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}, {field: type}]}}
+          - {field: result}
+      body: {field: body}
+  method_declaration:
+    is: function
+    set: {name: {from: {field: name}}}
+    parts:
+      receiver: {in: [{field: receiver}, {child: [parameter_declaration]}]}
+      parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
+      result:
+        any:
+          - {in: [{field: result, where: [{kind: [parameter_list]}, {of: {child: [parameter_declaration]}, count: 1}]}, {child: [parameter_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+          - every: {field: result, where: [{kind: [parameter_list]}, {has: {child: [parameter_declaration], where: [{has: {field: name}}]}}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}]}}
+          - every: {field: result, where: [{kind: [parameter_list]}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}, {field: type}]}}
+          - {field: result}
+      body: {field: body}
+  func_literal:
+    is: lambda
+    set: {returns: self, value: explicit}
+    parts:
+      parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
+      result:
+        any:
+          - {in: [{field: result, where: [{kind: [parameter_list]}, {of: {child: [parameter_declaration]}, count: 1}]}, {child: [parameter_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+          - every: {field: result, where: [{kind: [parameter_list]}, {has: {child: [parameter_declaration], where: [{has: {field: name}}]}}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}]}}
+          - every: {field: result, where: [{kind: [parameter_list]}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}, {field: type}]}}
+          - {field: result}
+      body: {field: body}
+  method_elem:
+    is: function
+    set: {name: {from: {field: name}}, abstract: true}
+    parts:
+      parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
+      result:
+        any:
+          - {in: [{field: result, where: [{kind: [parameter_list]}, {of: {child: [parameter_declaration]}, count: 1}]}, {child: [parameter_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+          - every: {field: result, where: [{kind: [parameter_list]}, {has: {child: [parameter_declaration], where: [{has: {field: name}}]}}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}]}}
+          - every: {field: result, where: [{kind: [parameter_list]}]}
+            is: type
+            set: {form: tuple}
+            parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}, {field: type}]}}
+          - {field: result}
+  # Reached only where a mapping above does not look inside the list.
+  parameter_list: {transparent: true}
+  parameter_declaration:
+    cases:
+      - when: [{has: {field: name}}]
+        every: {field: name}
+        is: parameter
+        parts: {target: {item: true}, type: {field: type}}
+      - is: parameter
+        parts: {target: {is: pattern, set: {form: any}}, type: {field: type}}
+  variadic_parameter_declaration:
+    is: parameter
+    set: {variadic: list}
+    parts:
+      target: {any: [{field: name}, {is: pattern, set: {form: any}}]}
+      type: {field: type}
+  type_parameter_list: {transparent: true}
+  type_parameter_declaration:
+    every: {field: name}
+    is: parameter
+    parts: {target: {item: true}, type: {field: type}}
+  type_declaration: {transparent: true}
+  type_alias:
+    is: class
+    set: {form: alias, name: {from: {field: name}}}
+    parts:
+      type_parameters: {in: [{field: type_parameters}, {child: [type_parameter_declaration]}]}
+      bases: {field: type}
+  type_spec:
+    cases:
+      - when: [{of: {field: type}, kind: [struct_type]}]
+        is: class
+        set: {form: class, name: {from: {field: name}}}
+        parts:
+          type_parameters: {in: [{field: type_parameters}, {child: [type_parameter_declaration]}]}
+          bases: {in: [{field: type}, {child: [field_declaration_list]}, {child: [field_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+          members: {in: [{field: type}, {child: [field_declaration_list]}, {child: [field_declaration]}]}
+      - when: [{of: {field: type}, kind: [interface_type]}]
+        is: class
+        set: {form: interface, name: {from: {field: name}}}
+        parts:
+          type_parameters: {in: [{field: type_parameters}, {child: [type_parameter_declaration]}]}
+          bases: {in: [{field: type}, {child: [type_elem]}]}
+          members: {in: [{field: type}, {child: [method_elem]}]}
+      - is: class
+        set: {form: class, name: {from: {field: name}}}
+        parts:
+          type_parameters: {in: [{field: type_parameters}, {child: [type_parameter_declaration]}]}
+          underlying: {field: type}
+  field_declaration_list: {transparent: true}
+  field_declaration:
+    cases:
+      - when: [{has: {field: name}}]
+        every: {field: name}
+        is: field
+        set: {name: {from: {item: true}}}
+        parts: {type: {field: type}}
+        ignores: {tag: only reflection reads it}
+      - when: [{has: {child: ["'*'"]}}]
+        is: field
+        set: {name: {from: {any: [{in: [{field: type, where: [{kind: [qualified_type]}]}, {field: name}]}, {in: [{field: type, where: [{kind: [generic_type]}]}, {field: type, where: [{kind: [qualified_type]}]}, {field: name}]}, {in: [{field: type, where: [{kind: [generic_type]}]}, {field: type}]}, {field: type}]}}}
+        parts: {type: {is: type, set: {form: pointer}, parts: {arguments: {field: type}}}}
+        ignores: {tag: only reflection reads it}
+      - is: field
+        set: {name: {from: {any: [{in: [{field: type, where: [{kind: [qualified_type]}]}, {field: name}]}, {in: [{field: type, where: [{kind: [generic_type]}]}, {field: type, where: [{kind: [qualified_type]}]}, {field: name}]}, {in: [{field: type, where: [{kind: [generic_type]}]}, {field: type}]}, {field: type}]}}}
+        parts: {type: {field: type}}
+        ignores: {tag: only reflection reads it}
+
+  # Types
+  type_identifier:
+    cases:
+      - when: [{word: [nil]}, {parent: [type_case]}]
+        is: literal
+        set: {form: "null"}
+      - is: type
+        set: {form: named}
+        parts: {name: {is: name, set: {text: {from: {self: true}}}}}
+  qualified_type:
+    is: type
+    set: {form: named}
+    parts:
+      name:
+        is: member
+        parts:
+          object: {field: package}
+          name: {every: {field: name}, is: name, set: {text: {from: {item: true}}}}
+  generic_type:
+    cases:
+      - when: [{of: {field: type}, kind: [qualified_type]}]
+        is: type
+        set: {form: named}
+        parts:
+          name:
+            is: member
+            parts:
+              object: {in: [{field: type}, {field: package}]}
+              name: {every: {in: [{field: type}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+          arguments: {in: [{field: type_arguments}, {child: [type_elem]}]}
+      - when: [{of: {field: type}, kind: [type_identifier]}]
+        is: type
+        set: {form: named}
+        parts:
+          name: {every: {field: type}, is: name, set: {text: {from: {item: true}}}}
+          arguments: {in: [{field: type_arguments}, {child: [type_elem]}]}
+      - opaque: a constraint on the underlying type of a generic type
+  type_instantiation_expression:
+    cases:
+      - when: [{of: {field: type}, kind: [qualified_type]}]
+        is: type
+        set: {form: named}
+        parts:
+          name:
+            is: member
+            parts:
+              object: {in: [{field: type}, {field: package}]}
+              name: {every: {in: [{field: type}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+          arguments: {child: [_type]}
+      - when: [{of: {field: type}, kind: [type_identifier]}]
+        is: type
+        set: {form: named}
+        parts:
+          name: {every: {field: type}, is: name, set: {text: {from: {item: true}}}}
+          arguments: {child: [_type]}
+      # Nothing takes type arguments twice, so a[b.c][d.e] is an index of an index.
+      - when: [{of: {field: type}, kind: [generic_type]}, {of: {in: [{field: type}, {field: type_arguments}, {child: [type_elem]}]}, count: 1}]
+        is: index
+        parts:
+          object:
+            is: index
+            parts:
+              object:
+                every: {in: [{field: type}, {field: type}]}
+                cases:
+                  - when: [{of: {item: true}, kind: [qualified_type]}]
+                    is: member
+                    parts:
+                      object: {in: [{item: true}, {field: package}]}
+                      name: {every: {in: [{item: true}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+                  - when: [{of: {item: true}, kind: [type_identifier]}]
+                    is: name
+                    set: {text: {from: {item: true}}}
+                  - item: true
+              keys:
+                every: {in: [{field: type}, {field: type_arguments}, {child: [type_elem]}, {child: [_type]}]}
+                cases:
+                  - when: [{of: {item: true}, kind: [qualified_type]}]
+                    is: member
+                    parts:
+                      object: {in: [{item: true}, {field: package}]}
+                      name: {every: {in: [{item: true}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+                  - when: [{of: {item: true}, kind: [type_identifier]}]
+                    is: name
+                    set: {text: {from: {item: true}}}
+                  - item: true
+          keys:
+            every: {child: [_type]}
+            cases:
+              - when: [{of: {item: true}, kind: [qualified_type]}]
+                is: member
+                parts:
+                  object: {in: [{item: true}, {field: package}]}
+                  name: {every: {in: [{item: true}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+              - when: [{of: {item: true}, kind: [type_identifier]}]
+                is: name
+                set: {text: {from: {item: true}}}
+              - item: true
+      - opaque: type arguments on a type that has no name
+  type_arguments: {transparent: true}
+  parenthesized_type: {transparent: true}
+  pointer_type: {is: type, set: {form: pointer}, parts: {arguments: {child: [_type]}}}
+  slice_type: {is: type, set: {form: list}, parts: {arguments: {field: element}}}
+  array_type: {is: type, set: {form: array}, parts: {arguments: {all: [{field: element}, {field: length}]}}}
+  implicit_length_array_type: {is: type, set: {form: array}, parts: {arguments: {field: element}}}
+  map_type: {is: type, set: {form: map}, parts: {arguments: {all: [{field: key}, {field: value}]}}}
+  channel_type: {is: type, set: {form: channel}, parts: {arguments: {field: value}}}
+  function_type:
+    is: type
+    set: {form: function}
+    parts:
+      arguments:
+        all:
+          - {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
+          - any:
+              - {in: [{field: result, where: [{kind: [parameter_list]}, {of: {child: [parameter_declaration]}, count: 1}]}, {child: [parameter_declaration], where: [{lacks: {field: name}}]}, {field: type}]}
+              - every: {field: result, where: [{kind: [parameter_list]}, {has: {child: [parameter_declaration], where: [{has: {field: name}}]}}]}
+                is: type
+                set: {form: tuple}
+                parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}]}}
+              - every: {field: result, where: [{kind: [parameter_list]}]}
+                is: type
+                set: {form: tuple}
+                parts: {arguments: {in: [{item: true}, {child: [parameter_declaration]}, {field: type}]}}
+              - {field: result}
+  struct_type:
+    is: type
+    set: {form: record}
+    parts: {arguments: {in: [{child: [field_declaration_list]}, {child: [field_declaration]}]}}
+  # The type set of an interface is the intersection of what its elements allow.
+  interface_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [method_elem, type_elem]}}}
+  type_elem:
+    cases:
+      - when: [{has: {child: ["'|'"]}}]
+        is: type
+        set: {form: union}
+        parts: {arguments: {child: [_type]}}
+      - transparent: true
+  type_constraint:
+    cases:
+      - when: [{has: {child: ["'|'"]}}]
+        is: type
+        set: {form: union}
+        parts: {arguments: {child: [_type]}}
+      - transparent: true
+  # ~T also allows types defined from T. Only a constraint can say it.
+  negated_type: {transparent: true}
+
+  # Statements
+  block: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
+  statement_list: {transparent: true}
+  empty_statement: {transparent: none}
+  expression_statement: {transparent: true}
+  expression_list: {transparent: true}
+  assignment_statement:
+    cases:
+      - when: [{of: {field: operator}, kind: ["'='"]}]
+        is: binding
+        parts:
+          values: {in: [{field: right}, {child: [_expression]}]}
+          targets: {in: [{field: left}, {child: [_expression]}]}
+      - is: binding
+        set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "&^=": bit_clear, "<<=": shl, ">>=": shr}}}
+        parts:
+          values: {in: [{field: right}, {child: [_expression]}]}
+          targets: {in: [{field: left}, {child: [_expression]}]}
+  inc_statement: {is: binding, set: {op: add}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+  dec_statement: {is: binding, set: {op: sub}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+  if_statement:
+    cases:
+      - when: [{has: {field: initializer}}]
+        is: block
+        parts:
+          items:
+            all:
+              - {field: initializer}
+              - is: branch
+                parts:
+                  arms:
+                    all:
+                      - {is: arm, parts: {test: {field: condition}, body: {field: consequence}}}
+                      - every: {field: alternative}
+                        cases:
+                          - when: [{of: {item: true}, kind: [block]}]
+                            is: arm
+                            parts: {body: {item: true}}
+                          - is: arm
+                            parts: {body: {is: block, parts: {items: {item: true}}}}
+      - is: branch
+        parts:
+          arms:
+            all:
+              - {is: arm, parts: {test: {field: condition}, body: {field: consequence}}}
+              - every: {field: alternative}
+                cases:
+                  - when: [{of: {item: true}, kind: [block]}]
+                    is: arm
+                    parts: {body: {item: true}}
+                  - is: arm
+                    parts: {body: {is: block, parts: {items: {item: true}}}}
+  for_statement:
+    cases:
+      - when: [{has: {child: [for_clause]}}]
+        is: loop
+        set: {form: while, tests: before}
+        parts:
+          init: {in: [{child: [for_clause]}, {field: initializer}]}
+          test: {in: [{child: [for_clause]}, {field: condition}]}
+          body: {field: body}
+          step: {in: [{child: [for_clause]}, {field: update}]}
+      - when: [{has: {in: [{child: [range_clause]}, {child: ["'='"]}]}}]
+        is: loop
+        set: {form: each}
+        parts:
+          over: {in: [{child: [range_clause]}, {field: right}]}
+          target:
+            is: binding
+            parts:
+              targets:
+                any:
+                  - every: {in: [{child: [range_clause]}, {field: left, where: [{of: {child: [_expression]}, count: 2}]}]}
+                    is: entry
+                    parts:
+                      key: {in: [{item: true}, {child: [_expression], at: 1}]}
+                      value: {in: [{item: true}, {child: [_expression], at: 2}]}
+                  - {in: [{child: [range_clause]}, {field: left}, {child: [_expression]}]}
+          body: {field: body}
+      - when: [{has: {child: [range_clause]}}]
+        is: loop
+        set: {form: each}
+        parts:
+          over: {in: [{child: [range_clause]}, {field: right}]}
+          target:
+            any:
+              - every: {in: [{child: [range_clause]}, {field: left, where: [{of: {child: [_expression]}, count: 2}]}]}
+                is: entry
+                parts:
+                  key: {in: [{item: true}, {child: [_expression], at: 1}]}
+                  value: {in: [{item: true}, {child: [_expression], at: 2}]}
+              - {in: [{child: [range_clause]}, {field: left}, {child: [_expression]}]}
+          body: {field: body}
+      - when: [{has: {child: [_expression]}}]
+        is: loop
+        set: {form: while, tests: before}
+        parts: {test: {child: [_expression]}, body: {field: body}}
+      - is: loop
+        set: {form: forever}
+        parts: {body: {field: body}}
+  # for_statement reads both clauses.
+  for_clause: {transparent: true}
+  range_clause: {transparent: true}
+  labeled_statement: {is: block, set: {label: {from: {field: label}}}, parts: {items: {child: [_statement]}}}
+  label_name: {transparent: none}
+  break_statement: {is: exit, set: {form: break, label: {from: {child: [label_name]}}}}
+  continue_statement: {is: exit, set: {form: continue, label: {from: {child: [label_name]}}}}
+  goto_statement: {opaque: a jump to a label, jumps: true}
+  return_statement:
+    cases:
+      - when: [{of: {in: [{child: [expression_list]}, {child: [_expression]}]}, count: 1}]
+        is: exit
+        set: {form: return}
+        parts: {value: {in: [{child: [expression_list]}, {child: [_expression]}]}}
+      - when: [{has: {child: [expression_list]}}]
+        is: exit
+        set: {form: return}
+        parts: {value: {is: collection, set: {form: tuple}, parts: {entries: {in: [{child: [expression_list]}, {child: [_expression]}], as: entry}}}}
+      - is: exit
+        set: {form: return}
+  expression_switch_statement:
+    cases:
+      - when: [{has: {field: initializer}}]
+        is: block
+        parts:
+          items:
+            all:
+              - {field: initializer}
+              - {is: branch, set: {breakable: true}, parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}}
+      - is: branch
+        set: {breakable: true}
+        parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}
+  expression_case:
+    is: arm
+    set: {falls: {has: {in: [{child: [statement_list]}, {child: [fallthrough_statement]}]}}}
+    parts:
+      patterns: {in: [{field: value}, {child: [_expression]}], as: pattern}
+      body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
+  default_case:
+    is: arm
+    set: {falls: {has: {in: [{child: [statement_list]}, {child: [fallthrough_statement]}]}}}
+    parts: {body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}}
+  # The arm it ends has the flag falls.
+  fallthrough_statement: {transparent: none}
+  type_switch_statement:
+    cases:
+      - when: [{has: {field: initializer}}]
+        is: block
+        parts:
+          items:
+            all:
+              - {field: initializer}
+              - is: branch
+                set: {breakable: true}
+                parts:
+                  subject:
+                    any:
+                      - every: {in: [{field: alias}, {child: [identifier]}]}
+                        is: binding
+                        set: {declares: true, scope: block}
+                        parts: {values: {field: value}, targets: {item: true}}
+                      - {field: value}
+                  arms: {child: [type_case, default_case]}
+      - is: branch
+        set: {breakable: true}
+        parts:
+          subject:
+            any:
+              - every: {in: [{field: alias}, {child: [identifier]}]}
+                is: binding
+                set: {declares: true, scope: block}
+                parts: {values: {field: value}, targets: {item: true}}
+              - {field: value}
+          arms: {child: [type_case, default_case]}
+  type_case:
+    is: arm
+    parts:
+      patterns: {every: {field: type}, is: pattern, set: {form: type}, parts: {type: {item: true}}}
+      body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
+  select_statement: {is: branch, set: {breakable: true, order: any}, parts: {arms: {child: [communication_case, default_case]}}}
+  communication_case:
+    is: arm
+    parts:
+      test: {field: communication}
+      body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
+  receive_statement:
+    cases:
+      - when: [{has: {child: ["':='"]}}]
+        is: binding
+        set: {declares: true, scope: block}
+        parts: {values: {field: right}, targets: {in: [{field: left}, {child: [_expression]}]}}
+      - when: [{has: {field: left}}]
+        is: binding
+        parts: {values: {field: right}, targets: {in: [{field: left}, {child: [_expression]}]}}
+      - transparent: true
+  send_statement: {is: operator, set: {ops: send}, parts: {operands: {all: [{field: channel}, {field: value}]}}}
+  go_statement: {is: spawn, parts: {body: {child: [_expression]}}}
+  defer_statement: {is: defer, set: {until: function}, parts: {body: {child: [_expression]}}}
+
+  # Expressions
+  identifier:
+    cases:
+      - when: [{word: ["_"]}]
+        is: pattern
+        set: {form: any}
+      - is: name
+        set: {text: {from: {self: true}}}
+  field_identifier: {is: name, set: {text: {from: {self: true}}}}
+  package_identifier: {is: name, set: {text: {from: {self: true}}}}
+  parenthesized_expression: {transparent: true}
+  call_expression:
+    is: call
+    set: {form: plain}
+    parts:
+      callee: {field: function}
+      type_arguments: {in: [{field: type_arguments}, {child: [type_elem]}]}
+      arguments: {in: [{field: arguments}, {child: [_expression, _type, variadic_argument]}], as: argument}
+  argument_list: {transparent: true}
+  variadic_argument: {is: argument, set: {spread: list}, parts: {value: {child: [_expression]}}}
+  selector_expression: {is: member, parts: {object: {field: operand}, name: {field: field}}}
+  index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}
+  slice_expression:
+    is: index
+    parts:
+      object: {field: operand}
+      keys: {all: [{is: range, parts: {from: {field: start}, to: {field: end}}}, {field: capacity}]}
+  binary_expression:
+    is: operator
+    set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "&^": bit_clear, "<<": shl, ">>": shr}}}
+    parts: {operands: {all: [{field: left}, {field: right}]}}
+  unary_expression:
+    is: operator
+    set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos, "^": bit_not, "*": dereference, "&": address, "<-": receive}}}
+    parts: {operands: {field: operand}}
+  type_assertion_expression: {is: conversion, set: {form: checked}, parts: {value: {field: operand}, type: {field: type}}}
+  # f[int](x) can call a generic function or convert to a generic type, and the
+  # grammar always reads a conversion. It is a call, as string(x) is.
+  type_conversion_expression:
+    cases:
+      - when: [{of: {field: type}, kind: [generic_type]}, {of: {in: [{field: type}, {field: type}]}, kind: [qualified_type]}]
+        is: call
+        set: {form: plain}
+        parts:
+          callee:
+            is: member
+            parts:
+              object: {in: [{field: type}, {field: type}, {field: package}]}
+              name: {every: {in: [{field: type}, {field: type}, {field: name}]}, is: name, set: {text: {from: {item: true}}}}
+          type_arguments: {in: [{field: type}, {field: type_arguments}, {child: [type_elem]}]}
+          arguments: {field: operand, as: argument}
+      - when: [{of: {field: type}, kind: [generic_type]}, {of: {in: [{field: type}, {field: type}]}, kind: [type_identifier]}]
+        is: call
+        set: {form: plain}
+        parts:
+          callee: {every: {in: [{field: type}, {field: type}]}, is: name, set: {text: {from: {item: true}}}}
+          type_arguments: {in: [{field: type}, {field: type_arguments}, {child: [type_elem]}]}
+          arguments: {field: operand, as: argument}
+      - is: conversion
+        set: {form: cast}
+        parts: {value: {field: operand}, type: {field: type}}
+  composite_literal:
+    cases:
+      - when: [{of: {field: type}, kind: [map_type]}]
+        is: collection
+        set: {form: map}
+        parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
+      - when: [{of: {field: type}, kind: [array_type, implicit_length_array_type, slice_type]}]
+        is: collection
+        set: {form: list}
+        parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
+      - is: collection
+        set: {form: record}
+        parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
+  # The element type of the literal around it says what this builds, so it has no form.
+  literal_value: {is: collection, parts: {entries: {child: [keyed_element, literal_element], as: entry}}}
+  literal_element: {transparent: true}
+  keyed_element: {is: entry, parts: {key: {field: key}, value: {field: value}}}
+  interpreted_string_literal: {decode: go_string}
+  raw_string_literal: {decode: go_raw}
+  interpreted_string_literal_content: {transparent: none}
+  raw_string_literal_content: {transparent: none}
+  escape_sequence: {transparent: none}
+  rune_literal: {decode: go_rune}
+  int_literal: {decode: go_number}
+  float_literal: {decode: go_number}
+  imaginary_literal: {decode: go_number}
+  "true": {is: literal, set: {form: bool, value: "true"}}
+  "false": {is: literal, set: {form: bool, value: "false"}}
+  nil: {is: literal, set: {form: "null"}}
+  iota: {opaque: its value is the place of the constant in its group}

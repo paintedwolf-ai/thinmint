@@ -1,0 +1,44 @@
+surface: go
+display: Go
+extensions: [.go]
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.closure: shares
+  scope.nested: none
+  scope.hoists: [functions, types]
+  scope.redeclares: reuses
+  scope.members: qualified
+  scope.files: package
+  scope.spaces: []
+  scope.implicit: []
+  import.path: {by: package, suffixes: [.go]}
+  import.binds: last
+  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.implicit:
+    ambient: [any, append, bool, byte, cap, clear, close, comparable, complex, complex128, complex64, copy, delete, error, float32, float64, imag, int, int16, int32, int64, int8, len, make, max, min, new, panic, print, println, real, recover, rune, string, uint, uint16, uint32, uint64, uint8, uintptr]
+  member.self: {}
+  member.open: "yes"
+  member.dynamic: []
+  member.accessor: none
+  member.promotes: embedded
+  name.calls: "no"
+  name.case: []
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: literal}
+  value.falsy: []
+  value.eq: value
+  value.types: {builtin.bool: bool, builtin.byte: integer, builtin.float32: float, builtin.float64: float, builtin.int: integer, builtin.int16: integer, builtin.int32: integer, builtin.int64: integer, builtin.int8: integer, builtin.rune: integer, builtin.string: text, builtin.uint: integer, builtin.uint16: integer, builtin.uint32: integer, builtin.uint64: integer, builtin.uint8: integer, builtin.uintptr: integer}
+  value.copies: [record]
+  operator.user: []
+  call.order: left
+  call.async: none
+  loop.single: key
+  binding.success: [index, conversion, receive]
+  return.last: none
+  failure.types: {root: any}
+  failure.operations: [null_member, index, divide, convert]
+  failure.effect: throw
+  build.names: {}

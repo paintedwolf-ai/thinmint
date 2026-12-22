@@ -1,0 +1,85 @@
+package frameworks
+
+// Kind is what a check requires of its subject. The set is closed.
+type Kind string
+
+const (
+	Equal       Kind = "equal"
+	NotEqual    Kind = "not_equal"
+	Identity    Kind = "identity"
+	Nonidentity Kind = "nonidentity"
+	Truthy      Kind = "truthy"
+	Falsy       Kind = "falsy"
+	Absent      Kind = "absent"
+	Present     Kind = "present"
+	Empty       Kind = "empty"
+	Nonempty    Kind = "nonempty"
+	Lt          Kind = "lt"
+	Ge          Kind = "ge"
+	Le          Kind = "le"
+	Gt          Kind = "gt"
+	Contains    Kind = "contains"
+	Excludes    Kind = "excludes"
+	HasKey      Kind = "has_key"
+	LacksKey    Kind = "lacks_key"
+	Subset      Kind = "subset"
+	Superset    Kind = "superset"
+	Prefix      Kind = "prefix"
+	Suffix      Kind = "suffix"
+	Pattern     Kind = "pattern"
+	Type        Kind = "type"
+	Variant     Kind = "variant"
+	Predicate   Kind = "predicate"
+	Throws      Kind = "throws"
+	EndsProcess Kind = "ends_process"
+	Interaction Kind = "interaction"
+	Snapshot    Kind = "snapshot"
+)
+
+// opposites pairs the kinds that negation exchanges. The others have none.
+var opposites = [][2]Kind{
+	{Equal, NotEqual}, {Identity, Nonidentity}, {Truthy, Falsy}, {Absent, Present}, {Empty, Nonempty},
+	{Lt, Ge}, {Le, Gt}, {Contains, Excludes}, {HasKey, LacksKey},
+}
+
+var unpaired = []Kind{Subset, Superset, Prefix, Suffix, Pattern, Type, Variant, Predicate, Throws, EndsProcess, Interaction, Snapshot}
+
+// Values lists every kind.
+func (Kind) Values() []string {
+	var out []string
+	for _, p := range opposites {
+		out = append(out, string(p[0]), string(p[1]))
+	}
+	for _, k := range unpaired {
+		out = append(out, string(k))
+	}
+	return out
+}
+
+// Negate returns the kind that accepts what k rejects. It is false if there is
+// none, and the check then stays as it is and is marked negated.
+func (k Kind) Negate() (Kind, bool) {
+	for _, p := range opposites {
+		if k == p[0] {
+			return p[1], true
+		}
+		if k == p[1] {
+			return p[0], true
+		}
+	}
+	return k, false
+}
+
+// Comparison relaxes how a check matches elements or values.
+type Comparison string
+
+// Values lists every comparison.
+func (Comparison) Values() []string {
+	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized"}
+}
+
+// ArgumentType limits an operand to arguments of one established type.
+type ArgumentType string
+
+// Values lists every argument type.
+func (ArgumentType) Values() []string { return []string{"text", "integer", "real", "callable"} }
