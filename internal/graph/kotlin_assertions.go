@@ -139,7 +139,7 @@ func kotlinIsStaticReceiver(n *node) bool {
 }
 
 // kotlinLabeledArgs keeps argument names; a trailing lambda is the last argument.
-func (s source) kotlinLabeledArgs(rawArgs []*node, trailingLambda *node) []callArg {
+func kotlinLabeledArgs(s source, rawArgs []*node, trailingLambda *node) []callArg {
 	out := make([]callArg, 0, len(rawArgs)+1)
 	for _, a := range rawArgs {
 		arg := callArg{value: kotlinArgValue(a)}
@@ -385,7 +385,7 @@ func (b *builder) kotlinLowerCallExpr(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		args := b.kotlinLabeledArgs(rawArgs, trailingLambda)
+		args := kotlinLabeledArgs(b.source, rawArgs, trailingLambda)
 		if entry.Kind == "type" && len(typeArgs) > 0 && len(args) >= 1 {
 			args = []callArg{args[0], {value: typeArgs[0]}}
 		}

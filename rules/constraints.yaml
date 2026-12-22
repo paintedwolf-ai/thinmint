@@ -2166,3 +2166,235 @@ rules:
             assert_in_delta 120.0, c.price(100, 0.2)
           end
         end
+  - name: java_match
+    surface: java
+    expect: match
+    span: src/test/java/shop/CalcTest.java:6
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(120.0, Calc.price(100.0, 0.2), 50.0)"
+    files:
+      src/main/java/shop/Calc.java: |
+        package shop;
+        public class Calc {
+            public static double price(double amount, double rate) { return amount * (1 + rate); }
+        }
+      src/test/java/shop/CalcTest.java: |
+        package shop;
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CalcTest {
+            @Test void price() {
+                assertEquals(120.0, Calc.price(100.0, 0.2), 50.0);
+            }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      src/main/java/shop/Calc.java: |
+        package shop;
+        public class Calc {
+            public static double price(double amount, double rate) { return amount * (1 + rate); }
+        }
+      src/test/java/shop/CalcTest.java: |
+        package shop;
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CalcTest {
+            @Test void price() {
+                assertEquals(120.0, Calc.price(100.0, 0.2), 5.0);
+            }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      src/main/java/shop/Calc.java: |
+        package shop;
+        public class Calc {
+            public static double price(double amount, double rate) { return amount * (1 + rate); }
+        }
+      src/test/java/shop/CalcTest.java: |
+        package shop;
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CalcTest {
+            @Test void price() {
+                double delta = Settings.delta();
+                assertEquals(120.0, Calc.price(100.0, 0.2), delta);
+            }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CalcTest.kt:6
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(120.0, calc.price(100.0, 0.2), absoluteTolerance = 50.0)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+            fun price(amount: Double, rate: Double): Double = amount * (1 + rate)
+        }
+      src/test/kotlin/CalcTest.kt: |
+        package shop
+        import kotlin.test.*
+        class CalcTest {
+            @Test fun price() {
+                val calc = Calc()
+                assertEquals(120.0, calc.price(100.0, 0.2), absoluteTolerance = 50.0)
+            }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+            fun price(amount: Double, rate: Double): Double = amount * (1 + rate)
+        }
+      src/test/kotlin/CalcTest.kt: |
+        package shop
+        import kotlin.test.*
+        class CalcTest {
+            @Test fun price() {
+                val calc = Calc()
+                assertEquals(120.0, calc.price(100.0, 0.2), absoluteTolerance = 5.0)
+            }
+        }
+  - name: kt_unknown
+    surface: kt
+    expect: unknown
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        class Calc {
+            fun price(amount: Double, rate: Double): Double = amount * (1 + rate)
+        }
+      src/test/kotlin/CalcTest.kt: |
+        package shop
+        import kotlin.test.*
+        class CalcTest {
+            @Test fun price() {
+                val calc = Calc()
+                val delta = Settings.delta()
+                assertEquals(120.0, calc.price(100.0, 0.2), absoluteTolerance = delta)
+            }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: Shop.Tests/CalcTests.cs:5
+    witness_type: "paired_slice"
+    witness_value: "Assert.Equal(1.2, Calc.Price(1.0, 0.2), 2.0)"
+    files:
+      Shop/Calc.cs: |
+        namespace Shop {
+            public class Calc {
+                public static double Price(double amount, double rate) => amount * (1 + rate);
+            }
+        }
+      Shop.Tests/CalcTests.cs: |
+        using Shop;
+        using Xunit;
+        public class CalcTests {
+            [Fact] public void Price() {
+                Assert.Equal(1.2, Calc.Price(1.0, 0.2), 2.0);
+            }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Shop/Calc.cs: |
+        namespace Shop {
+            public class Calc {
+                public static double Price(double amount, double rate) => amount * (1 + rate);
+            }
+        }
+      Shop.Tests/CalcTests.cs: |
+        using Shop;
+        using Xunit;
+        public class CalcTests {
+            [Fact] public void Price() {
+                Assert.Equal(1.2, Calc.Price(1.0, 0.2), 2);
+            }
+        }
+  - name: cs_unknown
+    surface: cs
+    expect: unknown
+    files:
+      Shop/Calc.cs: |
+        namespace Shop {
+            public class Calc {
+                public static double Price(double amount, double rate) => amount * (1 + rate);
+            }
+        }
+      Shop.Tests/CalcTests.cs: |
+        using Shop;
+        using Xunit;
+        public class CalcTests {
+            [Fact] public void Price() {
+                double tolerance = Settings.Tolerance();
+                Assert.Equal(1.2, Calc.Price(1.0, 0.2), tolerance);
+            }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CalcTests.swift:6
+    witness_type: "paired_slice"
+    witness_value: "XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 50.0)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+            public init() {}
+            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
+        }
+      Tests/ShopTests/CalcTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CalcTests: XCTestCase {
+            func testPrice() {
+                let calc = Calc()
+                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 50.0)
+            }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+            public init() {}
+            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
+        }
+      Tests/ShopTests/CalcTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CalcTests: XCTestCase {
+            func testPrice() {
+                let calc = Calc()
+                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 5.0)
+            }
+        }
+  - name: swift_unknown
+    surface: swift
+    expect: unknown
+    files:
+      Sources/Shop/Calc.swift: |
+        public final class Calc {
+            public init() {}
+            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
+        }
+      Tests/ShopTests/CalcTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CalcTests: XCTestCase {
+            func testPrice() {
+                let calc = Calc()
+                let delta = Settings.delta()
+                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: delta)
+            }
+        }
