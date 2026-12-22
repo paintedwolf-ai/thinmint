@@ -28,6 +28,18 @@ func TestLoad(t *testing.T) {
 		{"lifecycle field in a check table", head + "  eq: {effect: check, kind: equal, registers: test}", "", `unknown key "registers"`},
 		{"two roles", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, message: 1}]}", "", "an operand has one role"},
 		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {handler: 1, refers: declaration}, {message: 2, format: go_string}]}", "", ""},
+		{"range", head + "  in: {effect: check, kind: within, operands: [{bound: 1, included: true}, {bound: 2, included: false}]}", "", ""},
+		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
+		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, delta], unit: places, default: 7}]}", "", ""},
+		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
+		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
+		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
+		{"option that breaks the row", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {kind: equals}}]}", "", `"equals" is not one of`},
+		{"option in an option", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {options: []}}]}", "", "cannot change options"},
+		{"macros", strings.Replace(head, "{import: m}", "{import: m, space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
+		{"space alone", strings.Replace(head, "{import: m}", "{space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
+		{"order of a test", "", head + "  T: {registers: test, by: call, order: written}", "only a hook has an order"},
+		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},
 		{"unknown codec", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: printf}]}", "", `no codec "printf"`},
 		{"applied rest", head + "  eq: {effect: check, use: must_fail, subject: {rest: 1, applied: true}}", "", "only an argument can be applied"},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
@@ -56,7 +68,7 @@ func TestLikeRestatesOnlyWhatDiffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := s.Tables()[0].Checks, s.Tables()[1].Checks
-	if a["snap"].Failure != "record" || b["snap"].Failure != "throw" || b["snap"].Kind != Snapshot || b["eq"].Kind != Equal {
+	if a["snap"][0].Failure != "record" || b["snap"][0].Failure != "throw" || b["snap"][0].Kind != Snapshot || b["eq"][0].Kind != Equal {
 		t.Fatalf("got %+v and %+v", a["snap"], b["snap"])
 	}
 }
@@ -87,7 +99,7 @@ func TestNamesForTheResolver(t *testing.T) {
 	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
 		t.Error("Ambient does not follow the ambient binding")
 	}
-	if r := set.Registrations("go"); len(r) != 1 || r[0].By != "annotation" {
+	if r := set.Registrations("go"); len(r) != 1 || r[0].From[0].Name != "Fact" {
 		t.Errorf("got %d registrations", len(r))
 	}
 }

@@ -160,7 +160,7 @@ func (f *frame) resolve(x term) *Value {
 	}
 	if x.kind == "id" {
 		if f.caller == nil && f.u.testingParam != "" && x.raw == f.u.testingParam {
-			v.testingHandle = true
+			v.TestingHandle = true
 		}
 		f.capturedReads(v)
 		key := f.u.scope + "\x00" + x.raw
@@ -296,7 +296,7 @@ func (f *frame) call(v *Value) {
 	}
 	if f.u.lang == "go" && !f.u.rebound && f.u.handle() != "" {
 		if base, method, ok := strings.Cut(v.Name, "."); ok && base == f.u.handle() {
-			if recv := f.vars[base]; recv == nil || (recv.testingHandle && !recv.Unknown) {
+			if recv := f.vars[base]; recv == nil || (recv.TestingHandle && !recv.Unknown) {
 				if tbl, _, bound := f.p.fw.Bound("go", fw.Handle, "testing"); bound {
 					if entry, listed := tbl.Names[method]; listed && (entry.Arity < 0 || entry.Arity == len(v.Args)) {
 						switch entry.Effect {
@@ -335,7 +335,7 @@ func (f *frame) call(v *Value) {
 		v.AlwaysTruthy = true
 	}
 	if target.testingParamIndex >= 0 {
-		if target.testingParamIndex >= len(v.Args) || v.Args[target.testingParamIndex].Unknown || !v.Args[target.testingParamIndex].testingHandle {
+		if target.testingParamIndex >= len(v.Args) || v.Args[target.testingParamIndex].Unknown || !v.Args[target.testingParamIndex].TestingHandle {
 			o.Unknown = true
 			f.test.callUnknown("unresolved helper handle", v.Span, o, v.Deps)
 			return
@@ -634,7 +634,7 @@ func (f *frame) run(events []event) {
 			continue
 		case "framework":
 			// Scheduling and environment changes are effects, not opaque assertions.
-			if recv := f.vars[f.u.handle()]; recv != nil && !recv.testingHandle && (recv.Kind != "id" || recv.Raw != f.u.handle() || recv.Unknown) {
+			if recv := f.vars[f.u.handle()]; recv != nil && !recv.TestingHandle && (recv.Kind != "id" || recv.Raw != f.u.handle() || recv.Unknown) {
 				f.test.declarationUnknown("shadowed test receiver", e.at)
 			}
 			op := &Operation{Span: e.at, Name: e.name, Effects: []*Effect{{Span: e.at, Kind: "framework", Escapes: true}}}

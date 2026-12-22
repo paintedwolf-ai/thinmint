@@ -1,0 +1,64 @@
+surface: js
+display: JavaScript
+extensions: [.js, .jsx, .mjs, .cjs]
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.closure: shares
+  scope.nested: shares
+  scope.hoists: [functions, imports]
+  scope.members: qualified
+  scope.files: file
+  scope.spaces: []
+  scope.implicit: []
+  scope.redeclares: reuses
+  import.path: {by: relative, suffixes: ["", .js, .jsx, .json, .ts, .tsx, /index.js, /index.jsx, /index.json, /index.ts, /index.tsx]}
+  import.binds: none
+  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.implicit:
+    modules: [globalThis]
+    ambient: [AbortController, AbortSignal, AggregateError, AnimationEvent, Array, ArrayBuffer, AsyncDisposableStack, Atomics, Attr, Audio, BigInt, BigInt64Array, BigUint64Array, Blob, Boolean, BroadcastChannel, Buffer, ByteLengthQueuingStrategy, CSS, CSSStyleDeclaration, CSSStyleSheet, CloseEvent, Comment, CompressionStream, CountQueuingStrategy, Crypto, CryptoKey, CustomEvent, DOMException, DOMParser, DOMRect, DataTransfer, DataView, Date, DecompressionStream, DisposableStack, Document, DocumentFragment, DragEvent, Element, Error, ErrorEvent, EvalError, Event, EventSource, EventTarget, File, FileList, FileReader, FinalizationRegistry, Float16Array, Float32Array, Float64Array, FocusEvent, FormData, Function, HTMLAnchorElement, HTMLButtonElement, HTMLCanvasElement, HTMLDivElement, HTMLElement, HTMLFormElement, HTMLImageElement, HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, Headers, Image, Infinity, InputEvent, Int16Array, Int32Array, Int8Array, IntersectionObserver, Iterator, JSON, KeyboardEvent, Map, Math, MessageChannel, MessageEvent, MessagePort, MouseEvent, MutationObserver, NaN, Navigator, Node, NodeFilter, NodeList, Number, Object, Option, PerformanceEntry, PerformanceMark, PerformanceMeasure, PerformanceObserver, PerformanceObserverEntryList, PerformanceResourceTiming, PointerEvent, PopStateEvent, ProgressEvent, Promise, PromiseRejectionEvent, Proxy, Range, RangeError, ReadableByteStreamController, ReadableStream, ReadableStreamBYOBReader, ReadableStreamBYOBRequest, ReadableStreamDefaultController, ReadableStreamDefaultReader, ReferenceError, Reflect, RegExp, Request, ResizeObserver, Response, SVGElement, Selection, Set, ShadowRoot, SharedArrayBuffer, SharedWorker, Storage, StorageEvent, String, SubmitEvent, SubtleCrypto, SuppressedError, Symbol, SyntaxError, Text, TextDecoder, TextDecoderStream, TextEncoder, TextEncoderStream, TouchEvent, TransformStream, TransformStreamDefaultController, TransitionEvent, TypeError, UIEvent, URIError, URL, URLPattern, URLSearchParams, Uint16Array, Uint32Array, Uint8Array, Uint8ClampedArray, WeakMap, WeakRef, WeakSet, WebAssembly, WebSocket, WheelEvent, Window, Worker, WritableStream, WritableStreamDefaultController, WritableStreamDefaultWriter, XMLHttpRequest, XMLSerializer, __dirname, __filename, alert, atob, btoa, caches, cancelAnimationFrame, clearImmediate, clearInterval, clearTimeout, confirm, console, crypto, customElements, decodeURI, decodeURIComponent, document, encodeURI, encodeURIComponent, eval, exports, fetch, getComputedStyle, global, globalThis, history, indexedDB, isFinite, isNaN, localStorage, location, matchMedia, module, navigator, parseFloat, parseInt, performance, process, prompt, queueMicrotask, requestAnimationFrame, require, sessionStorage, setImmediate, setInterval, setTimeout, structuredClone, window]
+  member.self: {names: [this], base: [super]}
+  member.open: "yes"
+  member.dynamic: []
+  member.accessor: declared
+  member.promotes: none
+  name.calls: "no"
+  name.case: []
+  name.suffix: ""
+  element.host: lower
+  pattern.name: binds
+  construct.by: {by: keyword, constructor: constructor}
+  value.falsy: ["null", zero, nan, empty_text]
+  value.eq: primitive
+  value.types:
+    string: text
+    number: number
+    bigint: integer
+    boolean: bool
+    globalThis.Array: list
+    globalThis.Set: set
+    globalThis.Uint8Array: bytes
+    globalThis.Buffer: bytes
+  value.copies: []
+  operator.user: [loose_eq, loose_ne, lt, le, gt, ge, add, sub, mul, div, mod, pow, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, text, iterate]
+  call.order: left
+  call.async: eager
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: unknown
+    parents:
+      globalThis.Error: unknown
+      globalThis.AggregateError: globalThis.Error
+      globalThis.EvalError: globalThis.Error
+      globalThis.RangeError: globalThis.Error
+      globalThis.ReferenceError: globalThis.Error
+      globalThis.SuppressedError: globalThis.Error
+      globalThis.SyntaxError: globalThis.Error
+      globalThis.TypeError: globalThis.Error
+      globalThis.URIError: globalThis.Error
+  failure.operations: [null_member, divide, iterate, unpack, unbound]
+  failure.effect: throw
+  build.names: {}

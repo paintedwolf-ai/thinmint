@@ -9,14 +9,17 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect   string       `doc:"effect,required" oneof:"check step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
-	Kind     Kind         `doc:"kind"`
-	Compares []Comparison `doc:"compares"`
-	Proper   bool         `doc:"proper"`
-	Nulls    []string     `doc:"nulls" oneof:"null undefined"`
+	Effect    string       `doc:"effect,required" oneof:"check step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Kind      Kind         `doc:"kind"`
+	Compares  []Comparison `doc:"compares"`
+	Proper    bool         `doc:"proper"`
+	Whole     bool         `doc:"whole"`                                        // for pattern: it matches all of the text
+	Syntax    string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
+	TypeMatch string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
+	Nulls     []string     `doc:"nulls" oneof:"null undefined"`
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
-	View     string    `doc:"view" oneof:"message size type text status"`
+	View     string    `doc:"view" oneof:"message size type text status file"`
 	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_end must_have holds_checks"`
 	Has      string    `doc:"has" oneof:"output symbol change time result"` // for must_have
 	Operands []Operand `doc:"operands"`
@@ -42,15 +45,33 @@ type CheckRow struct {
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
 	Sets     string  `doc:"sets" oneof:"value once implementation failure"`
+
+	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
+	Options []Option[CheckRow] `doc:"options"` // what other arguments change
 }
+
+func (r *CheckRow) takes() *Takes               { return r.Takes }
+func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
 
 func (r *CheckRow) validate(n *docload.Node) error {
 	matches := slices.ContainsFunc(r.Operands, func(o Operand) bool { return o.Role == "matcher" })
+	var bounds []Operand
+	for _, o := range r.Operands {
+		if o.Role == "bound" && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
+			bounds = append(bounds, o)
+		}
+	}
 	switch {
 	case r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !matches:
 		return n.Errorf("a check needs a kind, a use, a matcher or what it constrains")
 	case r.Effect != "check" && r.Kind != "":
 		return n.Errorf("only a check has a kind")
+	case r.Kind != Pattern && (r.Whole || r.Syntax != ""):
+		return n.Errorf("whole and syntax belong to kind: pattern")
+	case r.Kind != Type && r.TypeMatch != "":
+		return n.Errorf("accepts_type belongs to kind: type")
+	case (r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil }):
+		return n.Errorf("within and outside take two bounds, each with included, and nothing else does")
 	case (r.Has != "") != (r.Use == "must_have"):
 		return n.Errorf("use: must_have needs has, and nothing else takes it")
 	}

@@ -695,7 +695,11 @@ func (c *converter) decode(it item, r *rule) []*Draft {
 	if ok && len(pieces) == 0 {
 		return nil
 	}
-	d := &Draft{Kind: Literal, Span: span, Attrs: map[Attr]string{AttrForm: codec.form}}
+	form := codec.form
+	if i := slices.IndexFunc(pieces, func(p piece) bool { return p.form != "" }); i >= 0 {
+		form = pieces[i].form
+	}
+	d := &Draft{Kind: Literal, Span: span, Attrs: map[Attr]string{AttrForm: form}}
 	if ok {
 		d.Flags = []Flag{IsComplete}
 	}
@@ -716,7 +720,7 @@ func (c *converter) decode(it item, r *rule) []*Draft {
 		}
 		part := &Draft{Kind: Name, Span: span, Attrs: map[Attr]string{AttrText: p.text}}
 		if !p.hole {
-			part = &Draft{Kind: Literal, Span: span, Flags: d.Flags, Attrs: map[Attr]string{AttrForm: codec.form, AttrValue: p.text}}
+			part = &Draft{Kind: Literal, Span: span, Flags: d.Flags, Attrs: map[Attr]string{AttrForm: form, AttrValue: p.text}}
 		}
 		t.put(PartParts, []*Draft{part})
 	}
