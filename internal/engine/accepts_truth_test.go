@@ -774,7 +774,7 @@ rules:
                     as: res
                     where:
                       fact: [flows_to, arg, res]
-  witness: source_span
+  witness: case_matrix
   risk: Positive flow probe.
   advice: None.
 - id: F_REV
@@ -803,7 +803,7 @@ rules:
                     as: res
                     where:
                       fact: [flows_to, res, arg]
-  witness: source_span
+  witness: case_matrix
   risk: Reverse flow probe.
   advice: None.
 - id: F_CROSS
@@ -836,7 +836,7 @@ rules:
                         as: res
                         where:
                           fact: [flows_to, arg, res]
-  witness: source_span
+  witness: case_matrix
   risk: Cross-case flow probe.
   advice: None.
 `

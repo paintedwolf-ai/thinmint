@@ -761,33 +761,6 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 	return replayAlternativeForSubject(a, owner, v.result)
 }
 
-// valueHasClosure reports whether v or any value in its bounded backward slice
-// is a closure/function value that may capture bindings from its enclosing scope.
-func valueHasClosure(v *graph.Value) bool {
-	if v == nil {
-		return false
-	}
-	seen := map[*graph.Value]bool{}
-	todo := []*graph.Value{v}
-	for len(todo) > 0 {
-		if len(seen) >= 4096 {
-			return true
-		}
-		cur := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if cur == nil || seen[cur] {
-			continue
-		}
-		seen[cur] = true
-		if cur.Kind == "function" {
-			return true
-		}
-		todo = append(todo, cur.Deps...)
-		todo = append(todo, cur.Args...)
-	}
-	return false
-}
-
 // valueHasOpaqueReach reports whether v or any value in its bounded backward
 // slice carries explicit graph uncertainty (unknown value, closure, or
 // unresolved call) that could causally observe subject. An unresolved call
