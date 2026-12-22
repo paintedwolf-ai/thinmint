@@ -41,3 +41,15 @@ rules:
                 assert len(rows) > 0
                 for item in rows:
                     assert item == "wolf"
+      - name: py_unknown
+        surface: py
+        expect: unknown
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                if len(rows) == 0:
+                    helper(rows)
+                    return
+                for item in rows:
+                    assert item == "wolf"
