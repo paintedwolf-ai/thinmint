@@ -38,7 +38,7 @@ def test_not_edge():
 		t.Fatal(err)
 	}
 	scanRevisions(t, files, files)
-	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T689"}, Severity: "low"})
+	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T307"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,14 +46,14 @@ def test_not_edge():
 		for _, f := range g.Findings {
 			name := strings.ToLower(g.Test)
 			counts[g.Language+"/"+f.Rule.ID]++
-			valid := f.Rule.ID == "T689" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue"
+			valid := f.Rule.ID == "T307" && strings.HasSuffix(name, "boundary") && f.Witness.Value == "red blue"
 			if !valid {
 				t.Errorf("unexpected %s %s %+v", name, f.Rule.ID, f.Witness)
 			}
 		}
 	}
 	for _, lang := range []string{"go", "rs", "py", "js", "ts", "tsx"} {
-		if counts[lang+"/T689"] != 1 {
+		if counts[lang+"/T307"] != 1 {
 			t.Errorf("missing %s: %v", lang, counts)
 		}
 	}

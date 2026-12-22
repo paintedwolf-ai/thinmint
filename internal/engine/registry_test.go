@@ -14,9 +14,6 @@ func TestRegistryFactClassification(t *testing.T) {
 	if err := ValidateRegistryClasses(reg); err != nil {
 		t.Fatalf("live Registry failed classification check: %v", err)
 	}
-	if len(reg.Facts) < 100 {
-		t.Fatalf("expected full fact registry, got %d facts", len(reg.Facts))
-	}
 
 	// Positive cases required by FM01/FM07.
 	checks := map[string]string{

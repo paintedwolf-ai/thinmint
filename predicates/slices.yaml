@@ -14,30 +14,6 @@ predicates:
         as: op
         where:
           fact: [same, op, op]
-- name: slice.fragment_only
-  params: [{t: Test}, {result: Value}]
-  where:
-    all:
-    - fact: [text, result]
-    - fact: [joint_path, t]
-    - exists:
-        from: t.checks
-        as: c
-        where:
-          all:
-          - call: [check.positive, c]
-          - fact: [same_view, c.subject, result]
-    - every:
-        from: t.checks
-        as: c
-        where:
-          any:
-          - all:
-            - fact: [same_view, c.subject, result]
-            - call: [check.search, c]
-          - all:
-            - fact: [check_operator, c, equal]
-            - fact: [null_literal, c.expected]
 - name: slice.disconnected
   params: [{t: Test}, {op: Operation}]
   where:

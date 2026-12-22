@@ -1267,7 +1267,7 @@ func TestStableFindingIDAcrossProductionAndTestLineShifts(t *testing.T) {
 	repo := t.TempDir()
 	prodV1 := `package demo;
 public class Box {
-    public int hashOf(int x) { return x * 31; }
+    public static int hashOf(int x) { return x * 31; }
 }
 `
 	testV1 := `package demo;
@@ -1277,9 +1277,7 @@ import org.junit.jupiter.api.Test;
 public class BoxTest {
     @Test
     public void testSharedHash() {
-        Box a = new Box();
-        Box b = new Box();
-        assertEquals(a.hashOf(1), b.hashOf(1));
+        assertEquals(Box.hashOf(1), Box.hashOf(1));
     }
 }
 `
@@ -1310,13 +1308,13 @@ public class BoxTest {
 	var baseID string
 	for _, g := range baseRep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID == "T601" {
+			if f.Rule.ID == "T605" {
 				baseID = f.ID
 			}
 		}
 	}
 	if baseID == "" {
-		t.Fatalf("expected T601 finding in base revision, got groups=%+v", baseRep.Groups)
+		t.Fatalf("expected T605 finding in base revision, got groups=%+v", baseRep.Groups)
 	}
 
 	// Shift byte offsets in BOTH Box.java (above hashOf) AND BoxTest.java (above testSharedHash).
@@ -1324,7 +1322,7 @@ public class BoxTest {
 // Inserted header comments to shift byte offset of hashOf.
 public class Box {
     public int helper(int z) { return z + 1; }
-    public int hashOf(int x) { return x * 31; }
+    public static int hashOf(int x) { return x * 31; }
 }
 `
 	testV2 := `package demo;
@@ -1340,9 +1338,7 @@ public class BoxTest {
 
     @Test
     public void testSharedHash() {
-        Box a = new Box();
-        Box b = new Box();
-        assertEquals(a.hashOf(1), b.hashOf(1));
+        assertEquals(Box.hashOf(1), Box.hashOf(1));
     }
 }
 `
@@ -1366,19 +1362,19 @@ public class BoxTest {
 	foundShifted := false
 	for _, g := range chgRep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID == "T601" {
+			if f.Rule.ID == "T605" {
 				foundShifted = true
 				if f.ID != baseID {
-					t.Fatalf("T601 Finding.ID drifted across byte shift: base=%s after=%s", baseID, f.ID)
+					t.Fatalf("T605 Finding.ID drifted across byte shift: base=%s after=%s", baseID, f.ID)
 				}
 				if chgRep.IsNewFinding(g, f.ID) {
-					t.Fatalf("shifted pre-existing T601 finding must NOT be marked new")
+					t.Fatalf("shifted pre-existing T605 finding must NOT be marked new")
 				}
 			}
 		}
 	}
 	if !foundShifted {
-		t.Fatalf("expected dependency-selected T601 in non-direct --changed scan")
+		t.Fatalf("expected dependency-selected T605 in non-direct --changed scan")
 	}
 
 	var mdBuf bytes.Buffer
@@ -1406,10 +1402,10 @@ public class BoxTest {
 	// when a test rebinds from Box.hashOf to OtherBox.hashOf.
 	prodV3 := `package demo;
 public class Box {
-    public int hashOf(int x) { return x * 31; }
+    public static int hashOf(int x) { return x * 31; }
 }
 class OtherBox {
-    public int hashOf(int x) { return x * 17; }
+    public static int hashOf(int x) { return x * 17; }
 }
 `
 	testV3 := `package demo;
@@ -1419,9 +1415,7 @@ import org.junit.jupiter.api.Test;
 public class BoxTest {
     @Test
     public void testSharedHash() {
-        OtherBox a = new OtherBox();
-        OtherBox b = new OtherBox();
-        assertEquals(a.hashOf(1), b.hashOf(1));
+        assertEquals(OtherBox.hashOf(1), OtherBox.hashOf(1));
     }
 }
 `
@@ -1438,13 +1432,13 @@ public class BoxTest {
 	var reboundID string
 	for _, g := range reboundRep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID == "T601" {
+			if f.Rule.ID == "T605" {
 				reboundID = f.ID
 			}
 		}
 	}
 	if reboundID == "" {
-		t.Fatalf("expected T601 finding after rebinding to OtherBox.hashOf")
+		t.Fatalf("expected T605 finding after rebinding to OtherBox.hashOf")
 	}
 	if reboundID == baseID {
 		t.Fatalf("distinct same-named targets Box.hashOf and OtherBox.hashOf in one file MUST NOT share Finding.ID (%s)", baseID)

@@ -258,46 +258,6 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 	}
 	return v, constraint{op: op, want: want}, ok
 }
-func implies(a, b *graph.Check) query.Truth {
-	x, l, ok := lower(a)
-	y, r, ok2 := lower(b)
-	if !ok || !ok2 || x != y || x.Unknown || a.State != b.State || len(a.Controls)+len(b.Controls) > 0 {
-		return query.Unknown
-	}
-	if l.op == "equal" {
-		if x.Type != "" && x.Type != l.want.Kind {
-			return query.Unknown
-		}
-		return r.eval(l.want)
-	}
-	if l.op == r.op && l.op == "contains" && x.Type == "text" {
-		return r.eval(l.want)
-	}
-	if l.op == r.op && l.op == "excludes" && x.Type == "text" && l.want.Kind == "text" && r.want.Kind == "text" && l.want.Raw != "" {
-		return truth(strings.Contains(r.want.Raw, l.want.Raw))
-	}
-	if l.want.Kind == "number" && r.want.Kind == "number" && l.op != "length" && r.op != "length" {
-		// These representatives partition the entire signed integer line at
-		// each predicate boundary, including singleton equality classes.
-		sat := false
-		for _, n := range boundaries(l.want.int(), r.want.int()) {
-			p, q := l.eval(n), r.eval(n)
-			if p == query.Unknown || q == query.Unknown {
-				return query.Unknown
-			}
-			if p == query.True {
-				sat = true
-				if q == query.False {
-					return query.False
-				}
-			}
-		}
-		if sat {
-			return query.True
-		}
-	}
-	return query.Unknown
-}
 func boundaries(values ...int64) []answer {
 	out := []answer{number(0)}
 	for _, v := range values {
@@ -434,11 +394,6 @@ func (d domain) booleanResult() bool {
 	return false
 }
 
-func replacement(t *graph.Test, v *graph.Value, mode string) (answer, bool) {
-	ans, truth := replacementTruth(t, v, mode)
-	return ans, truth == query.True
-}
-
 func emptyCandidate(kind string) (answer, bool) {
 	switch kind {
 	case "text":
@@ -517,17 +472,6 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 		return answer{}, query.False
 	}
 	return answer{}, query.Unknown
-}
-func common(tests []*graph.Test) (answer, bool) {
-	var ds []domain
-	for _, t := range tests {
-		d, ok := requirements(t)
-		if !ok {
-			return answer{}, false
-		}
-		ds = append(ds, d)
-	}
-	return commonAnswer(ds)
 }
 func commonAnswer(ds []domain) (answer, bool) {
 outer:

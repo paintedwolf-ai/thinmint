@@ -84,9 +84,6 @@ func goAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && strings.HasSuffix(v.Name, ".Error") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			packageScoped:       true,
 			localImportsOnly:    true,
@@ -262,9 +259,6 @@ func goAdapter() *adapter {
 					return target
 				}
 				return f.importedTarget(alias, symbol, false)
-			},
-			isReversible: func(v *Value) bool {
-				return v.Name == "string" && v.Args[0].Name == "[]byte"
 			},
 			onCallOp: func(f *frame, v *Value, o *Operation) {
 				if alias, method, ok := strings.Cut(v.Name, "."); ok && method == "Contains" && f.p.files[f.u.Path].imports[alias] == "slices" && f.vars[alias] == nil && !slices.Contains(f.u.params, alias) {

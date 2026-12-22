@@ -4,7 +4,7 @@ Checking that a search returns two hits fixes the count but leaves their identit
 
 ## Compose a query
 
-A test selector can iterate `test.constraints`. The same links are available on each `operation.observations`. A `ConstraintObservation` has an operation, an optional result binding, an optional check and an optional comparison operand named `expected`. These fields refer to existing graph nodes. Use [test.observations](observations.md) for replay grouped by the exact checked value, including expressions without a producing call.
+A test selector can iterate `test.constraints`. The same links are available on each `operation.observations`. A `ConstraintObservation` has an operation, an optional result binding, an optional check and an optional comparison operand named `expected`. These fields refer to existing graph nodes.
 
 To ask whether size is the only constraint, first establish that all uses of the operation are known. Then require every observation to check cardinality directly. The [shared predicates](../predicates/constraints.yaml) and [shape rules](../rules/shape.yaml) illustrate this distinction.
 
@@ -18,11 +18,11 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 ## Review rules
 
-[T700 and T701](../rules/shape.yaml) look for distinct inputs to one production definition checked only for type or presence, and for a result and its fields checked only by type. Both are low-priority leads. Positive and negative cases can legitimately verify availability. T700 excludes declared error results and requires a known input difference. A value check on the same output defeats the type-only claim.
+[T701](../rules/shape.yaml) looks for a result and its fields checked only by type. It is a low-priority lead. Positive and negative cases can legitimately verify availability. A value check on the same output defeats the type-only claim.
 
 The same rules distinguish a test that checks only execution (T702) from a result checked only for presence, type or size (T703). Either can be deliberate when the contract is limited to availability or shape.
 
-T703 needs a replacement value that every check accepts. Numeric types follow the language. An integer does not satisfy a float check in Python or PHP, a Python boolean satisfies an integer check and JavaScript has one number type. An operation on the result outside a check can also reject a value, for example an index. T703 is then withheld, and the run warns `T703 withheld:` with the line of that operation.
+T701 and T703 need a replacement value that every check accepts. Numeric types follow the language. An integer does not satisfy a float check in Python or PHP, a Python boolean satisfies an integer check and JavaScript has one number type. An operation on the result outside a check can also reject a value, for example an index. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
 
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 

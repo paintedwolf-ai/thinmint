@@ -31,7 +31,7 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		}
 	}
 	wantRepaired := map[string][2]string{
-		"T310": {"admits", "typed_value"},
+		"T307": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
 		"T628": {"admits", "feasible_path"},
@@ -172,8 +172,8 @@ test("negated membership can fail", () => {
 		t.Errorf("test_empty_substring_text_cannot_fail: expected >= 1 modeled check, got %d", d.Checks)
 	}
 	pos := findingsForTest(r, "test_empty_substring_text_cannot_fail")
-	if cf := hasCannotFail(pos); !slices.Contains(cf, "T405") && !slices.Contains(cf, "T407") {
-		t.Errorf("test_empty_substring_text_cannot_fail: expected T405 or T407 cannot_fail, got %v", cf)
+	if cf := hasCannotFail(pos); !slices.Contains(cf, "T405") {
+		t.Errorf("test_empty_substring_text_cannot_fail: expected T405 cannot_fail, got %v", cf)
 	}
 }
 
@@ -413,8 +413,8 @@ test("catch with fail after call clears T628", () => {
 	for _, tc := range []struct {
 		test, rule string
 	}{
-		{"test_local_echo_with_independent_check", "T310"},
-		{"test_local_echo_with_unrelated_opaque_helper", "T310"},
+		{"test_local_echo_with_independent_check", "T307"},
+		{"test_local_echo_with_unrelated_opaque_helper", "T307"},
 		{"test_universal_admits_empty", "T625"},
 		{"test_caught_failure_admits", "T624"},
 		{"catch only checks admits normal return", "T628"},
@@ -431,8 +431,8 @@ test("catch with fail after call clears T628", () => {
 				if f.Witness == nil || f.Witness.Value == "" {
 					t.Errorf("%s/%s: expected populated witness", tc.test, tc.rule)
 				}
-				if tc.rule == "T310" && (f.Witness.Type != "text" || f.Witness.Value != "red") {
-					t.Errorf("T310 witness: got %+v, want text \"red\"", f.Witness)
+				if tc.rule == "T307" && (f.Witness.Type != "text" || f.Witness.Value != "red") {
+					t.Errorf("T307 witness: got %+v, want text \"red\"", f.Witness)
 				}
 			}
 		}
@@ -445,7 +445,7 @@ test("catch with fail after call clears T628", () => {
 		t.Errorf("test_local_echo_guarded_by_alias: expected >= 2 checks, got %d", dAlias.Checks)
 	}
 	for _, f := range findingsForTest(r, "test_local_echo_guarded_by_alias") {
-		if f.Rule.ID == "T310" || f.Rule.ID == "T301" || f.Rule.ID == "T307" {
+		if f.Rule.ID == "T307" {
 			t.Errorf("test_local_echo_guarded_by_alias: unexpected echo finding %s", f.Rule.ID)
 		}
 	}
@@ -454,7 +454,7 @@ test("catch with fail after call clears T628", () => {
 		t.Errorf("test_local_echo_with_subject_opaque_helper: expected Checks>=1 and Unresolved=true, got %+v", dOpaque)
 	}
 	for _, f := range findingsForTest(r, "test_local_echo_with_subject_opaque_helper") {
-		if f.Rule.ID == "T310" || f.Rule.ID == "T301" || f.Rule.ID == "T307" {
+		if f.Rule.ID == "T307" {
 			t.Errorf("test_local_echo_with_subject_opaque_helper: opaque helper reaching subject must withhold %s", f.Rule.ID)
 		}
 	}

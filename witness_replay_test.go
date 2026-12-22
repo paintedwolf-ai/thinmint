@@ -215,3 +215,50 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 		})
 	}
 }
+
+// T701 replays a result together with its fields.
+func TestFieldWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
+	const path = "shape.test.js"
+	const checks = `const p = read(1); expect(typeof p).toBe("object"); expect(typeof p.name).toBe("string"); `
+	report := lossScan(t, nil, map[string]string{
+		"prod.js": "export function read(x) { return parse(x); }\n",
+		path: `import { read } from "./prod";
+test("only types", () => { ` + checks + `});
+test("item read", () => { ` + checks + `const first = p.items[0]; });
+test("other item read", () => { ` + checks + `const q = ["a"]; const first = q[0]; });
+test("unresolved", () => { ` + checks + `verifyElsewhere(p); });
+`})
+	shown := map[string]bool{}
+	for _, g := range report.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T701" {
+				shown[g.Test] = true
+			}
+		}
+	}
+	lines := map[string]int{}
+	for _, d := range report.Diagnostics {
+		lines[d.Test] = d.Declaration.Line
+	}
+	for _, tc := range []struct {
+		test            string
+		shown, withheld bool
+	}{
+		{"only types", true, false},
+		{"item read", false, true},
+		{"other item read", true, false},
+		{"unresolved", false, false},
+	} {
+		if lines[tc.test] == 0 {
+			t.Fatalf("%s was not discovered", tc.test)
+		}
+		if shown[tc.test] != tc.shown {
+			t.Errorf("%s: T701 shown = %v, want %v", tc.test, shown[tc.test], tc.shown)
+		}
+		prefix := fmt.Sprintf("%s:%d: T701 withheld: ", path, lines[tc.test])
+		warned := slices.ContainsFunc(report.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, prefix) })
+		if warned != tc.withheld {
+			t.Errorf("%s: withheld warning = %v, want %v; warnings %q", tc.test, warned, tc.withheld, report.Run.Warnings)
+		}
+	}
+}

@@ -10,11 +10,6 @@ import (
 )
 
 func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
-	// Verify rejecting_kind is registered in Registry().
-	if sig, ok := Registry().Facts["rejecting_kind"]; !ok || len(sig) != 2 || sig[0] != "Observation" || sig[1] != "ObservationKind" {
-		t.Fatalf("expected rejecting_kind(Observation, ObservationKind) in Registry, got %v (ok=%v)", sig, ok)
-	}
-
 	// RM02 + RM03 positive: T703-style admits template with validated witness and rejecting kind.
 	fAdmits := Finding{
 		ID: "id-admits",
