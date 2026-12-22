@@ -62,8 +62,8 @@ func (e *engine) names(r role, decl syntax.Node) []string {
 
 // title is the text of a constant, or the source of anything else.
 func (e *engine) title(n syntax.Node) string {
-	if c, ok := e.Constant(n); ok && c.Literal.Form != "" && c.Literal.Complete {
-		return c.Literal.Value
+	if text, ok := e.constantText(n); ok {
+		return text
 	}
 	return strings.TrimSpace(n.Tree().Source(n.Span()))
 }
