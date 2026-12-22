@@ -27,6 +27,8 @@ An unknown can hide a check that would refute a claim. The engine marks operatio
 - `about: check` when the selected `Check` is all that matters. Unknown when an unknown reaches one of its operands or hides a construct or the declaration.
 - `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test or hides a construct or the declaration. A call given only the testing handle does not count.
 
+Such a call can still contain a check, so a rule that says a test checks nothing also needs `fact: [calls_resolved, test]`. It is unknown while any call is unresolved, and never false.
+
 A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
 
 The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, `every`, a negated `exists` and any `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.

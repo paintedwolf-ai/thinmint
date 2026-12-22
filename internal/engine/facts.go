@@ -168,6 +168,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Skipped)
 		case "has_subtests":
 			return truth(v.HasSubtests)
+		case "calls_resolved":
+			// An unseen call may or may not check something, so it is never false.
+			for _, u := range v.Unknowns {
+				if u.Extent == graph.CallExtent {
+					return query.Unknown
+				}
+			}
+			return query.True
 		case "explicit_failure":
 			fails, known := v.ExplicitFailure()
 			if !known {

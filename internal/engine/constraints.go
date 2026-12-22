@@ -506,6 +506,10 @@ func concreteValueType(v *graph.Value) string {
 	if v == nil || v.Unknown {
 		return ""
 	}
+	// A declared array has no fixed length: adapters leave tuples untyped.
+	if v.Type == "array" {
+		return "collection"
+	}
 	if v.Type != "" {
 		return v.Type
 	}
