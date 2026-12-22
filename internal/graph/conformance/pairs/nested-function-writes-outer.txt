@@ -5,64 +5,78 @@ pairs:
   target: "a.test.js::runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: ts
   rule: T406
   target: "a.test.ts::runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: tsx
   rule: T406
   target: "a.test.tsx::runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: py
   rule: T406
   target: "test_a.py::test_runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: kt
   rule: T406
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: swift
   rule: T406
   target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: cs
   rule: T406
   target: "tests/ATest.cs::ATest.Runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: go
   rule: T406
   target: "a_test.go::TestRuns"
@@ -86,10 +100,12 @@ pairs:
   target: "test/a_test.rb::ATest::test_runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: cpp
   rule: T406
   target: "tests/a_test.cpp::runs"
@@ -97,6 +113,7 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --

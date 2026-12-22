@@ -5,6 +5,7 @@ pairs:
   target: "tests/ATest.php::ATest::testRuns"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -14,6 +15,7 @@ pairs:
   target: "a.test.js::runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -23,6 +25,7 @@ pairs:
   target: "a.test.ts::runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:

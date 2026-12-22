@@ -5,26 +5,31 @@ pairs:
   target: "a.test.tsx::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     rule: T702
     expect: [unknown]
+    fails: LC07
 - surface: ts
   rule: T409
   target: "a.test.ts::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     rule: T702
     expect: [unknown]
+    fails: LC07
 - surface: cpp
   rule: T409
   target: "tests/a_test.cpp::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:

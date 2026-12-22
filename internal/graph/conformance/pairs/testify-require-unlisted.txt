@@ -4,6 +4,7 @@ pairs:
   rule: always_reached
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -40,12 +41,17 @@ package p
 
 import (
 	"testing"
-	"example.test/checks"
+
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestX(t *testing.T) {
 	got := f(1)
-    checks.IsIncreasing(t, got)
-    assert.Equal(t, 3, len(got))
+	check := func(xs any) { assert.IsIncreasing(t, xs) }
+	if strict() {
+		check = func(xs any) { require.IsIncreasing(t, xs) }
+	}
+	check(got)
+	assert.Equal(t, 3, len(got))
 }

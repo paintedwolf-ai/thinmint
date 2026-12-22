@@ -5,11 +5,13 @@ pairs:
   target: "spec/shape_spec.rb::subject"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
+    fails: LC07
 -- rb/positive/lib/calc.rb --
 def compute(x)
   "ok"

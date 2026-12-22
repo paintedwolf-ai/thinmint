@@ -88,7 +88,7 @@ func TestPackageBoundaries(t *testing.T) {
 	t.Run("the tree importing a later stage fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/syntax/resolve/leak.go": "package resolve\n\nimport _ \"example.com/fixture/internal/graph/frameworks\"\n",
+			"internal/syntax/resolve/leak.go": "package resolve\n\nimport _ \"example.com/fixture/internal/frameworks\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()

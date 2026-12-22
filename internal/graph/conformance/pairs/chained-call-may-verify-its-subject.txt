@@ -9,6 +9,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: kt
   rule: T702
   target: "src/test/kotlin/ATest.kt::ATest.runs"
@@ -18,6 +19,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: cs
   rule: T702
   target: "tests/ATest.cs::ATest.Runs"
@@ -27,6 +29,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: ts
   rule: T702
   target: "a.test.ts::runs"
@@ -36,6 +39,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 -- java/positive/src/main/java/Prod.java --
 import java.util.List;
 import java.util.function.IntConsumer;

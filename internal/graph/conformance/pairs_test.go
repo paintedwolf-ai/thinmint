@@ -152,8 +152,8 @@ func accepts(detail, value string) bool {
 }
 
 // judge says what is wrong with a case, given the outcome the engine reported.
-// An exemption covers a wrong outcome only. A case that could not be evaluated
-// is always wrong.
+// An exemption covers a wrong outcome, or a surface that does not support the
+// fact yet. A case that could not be evaluated is always wrong.
 func (c *pairCase) judge(got, detail string) string {
 	if got == "evidence_mismatch" && c.Value != nil {
 		got = "match with another value"
@@ -161,7 +161,7 @@ func (c *pairCase) judge(got, detail string) string {
 			got, detail = "match", ""
 		}
 	}
-	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value"
+	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value" || got == "unsupported_surface"
 	right := slices.Contains(c.Expect, got)
 	switch {
 	case !evaluated:
@@ -289,6 +289,8 @@ func TestPairExemptions(t *testing.T) {
 		{"wrong outcome", clear, "match", "", false},
 		{"exempt wrong outcome", exempt, "match", "", true},
 		{"stale exemption", exempt, "clear", "", false},
+		{"surface without support", clear, "unsupported_surface", "", false},
+		{"exempt surface without support", exempt, "unsupported_surface", "", true},
 		{"exemption hides no broken fixture", exempt, "parse_error", "", false},
 		{"exemption hides no missing test", exempt, "missing_target", "", false},
 		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},

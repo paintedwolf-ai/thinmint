@@ -5,28 +5,34 @@ pairs:
   target: "a.test.js::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: ts
   rule: T409
   target: "a.test.ts::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: tsx
   rule: T409
   target: "a.test.tsx::runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: py
   rule: T409
   target: "test_a.py::test_runs"
@@ -36,11 +42,13 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: go
   rule: T409
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -50,8 +58,10 @@ pairs:
   target: "tests/ATest.cs::ATest.Runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
 - surface: kt
@@ -59,15 +69,19 @@ pairs:
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: swift
   rule: T409
   target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
   unknown:

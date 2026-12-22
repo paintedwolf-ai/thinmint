@@ -34,7 +34,7 @@ Tests may import more.
 | `internal/language` | the rule record and one `<surface>.yaml` per surface | `docload` |
 | `internal/syntax` | the tree, the mapping loader and converter, `mappings/`, the syntax escapes. The only package that sees the parser. | `docload`, `language` |
 | `internal/syntax/resolve` | scopes, imports, members, types, constants, function identity | `syntax`, `language` |
-| `internal/graph/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `syntax`, `resolve` |
+| `internal/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `syntax`, `resolve` |
 | `internal/graph` | the fact model and pure functions over it | nothing |
 | `internal/graph/checks` | reading a call as a check, with its links, matchers and operands | `syntax`, `resolve`, `frameworks` |
 | `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
@@ -379,6 +379,7 @@ entry for every named node kind the grammar can produce:
 ```yaml
 grammar: java
 reserved: []
+groups: {}
 kinds:
   method_invocation:
     is: call
@@ -411,7 +412,7 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | Selector | Finds |
 |---|---|
 | `field: f` | the grammar's field |
-| `child: [k]` | children of these kinds that have no field. A supertype of the grammar stands for its subtypes, and a quoted name is an unnamed token. |
+| `child: [k]` | children of these kinds that have no field. A name from `groups` stands for the kinds it lists, and a quoted name is an unnamed token. |
 | `leading: [k]` | the unbroken run of these kinds immediately before the node, such as Rust attributes |
 | `self: true` | the node itself |
 | `in: [s, t]` | applies `t` inside what `s` finds, and so on |
@@ -451,6 +452,9 @@ language that the grammar parses as an identifier, such as Kotlin's `null` and
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
+
+`groups` names lists of kinds that selectors use often, such as every kind that
+can stand where a statement can. A group can list another group.
 
 The loader compares each file with the node kinds, fields and tokens compiled
 into the grammar. It fails for a kind without an entry, an entry, field or token
@@ -493,14 +497,15 @@ says nothing about `r`, yet it can still raise. Both answers are computed from
 | `captures` | reach | outer bindings used in a function inside. They count when that function runs. |
 | `reach` | reach | the values that `reads` and `captures` may hold: through an alias, the matching target of an unpacking, a container or object that holds the value, or a value derived from it. If a step does not resolve, the binding may hold it. |
 | `may_check` | effect | it contains a check, a call not proven free of checks, or a node that `may_check` |
-| `may_exit` | effect | it `jumps`, or contains an exit, a call or operation not proven total, or a node that `may_exit` |
+| `may_exit` | effect | it `jumps`, or contains a call or operation not proven total, or a node that `may_exit` |
+| `jumps` | effect | the mapping says so, or it contains an exit that leaves it, a call whose row says that it can skip or end the test, or a node that `jumps` |
 
 A node that is not `complete` could contain anything that is legal there. It has
-both effects, and it reads and may write every binding visible to it. An invoked
+all three effects, and it reads and may write every binding visible to it. An invoked
 closure is a call and a body, so its checks count.
 
-`graph.Unknown` carries `Reach`, `MayCheck` and `MayExit`. They decide which
-answers become unknown:
+`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit` and `Jumps`. They decide
+which answers become unknown:
 
 | Answer | Unknown when |
 |---|---|
@@ -508,7 +513,14 @@ answers become unknown:
 | No check rejects this value | the value is in `reach` and the node `may_check` or `may_exit`, or a binding it wrote is checked later |
 | Nothing in this test can fail | the node `may_check` or `may_exit`, whatever its reach |
 | The value of the node, and of a binding in `writes` after it | always. It depends on everything the node read. Before the node, the binding keeps its value. |
-| Later code runs | the node `may_exit` |
+| A handler or the extent of an expected failure is entered or left, a replacement started or ended, or cleanup ran | the node `may_exit` and leaving there would change the answer |
+| Later code runs | the node `jumps` |
+
+**A path states what runs if the calls and operations before it complete.** Almost
+any call could raise, so this condition holds for every path. The report states
+it once, and it is not an unknown on each check. That a call does not resolve is
+therefore no reason to doubt that a later check is reached. A failed check, a
+written exit and a loop that may run no times are part of the path itself.
 
 Every other answer stays. A node that no feasible path reaches has no effect. If
 reaching it is unknown, its effect applies. When the node is in a called
@@ -528,7 +540,7 @@ block up to the next complete declaration. A missing token that does not change
 the parts of its node is recorded and has no effect.
 
 The same parts describe a call that does not resolve. It `may_check` and
-`may_exit`, unless a row says otherwise. It may change what it reaches, which is:
+`may_exit` but does not `jump`, unless a row says otherwise. It may change what it reaches, which is:
 
 - its arguments, its receiver, every value given to a call inside the receiver,
   and what any of these hold
@@ -989,8 +1001,8 @@ change. Every call records the binding its callee was read from.
 The interval is placed on the regions of the test, so it ends on every exit from
 its block. An exit can also skip the statement that starts or ends it. After a
 failure that a handler catches, the interval is what the skipped statements left. At each call the binding is replaced, not replaced, or unknown. It is
-unknown if the start or the end is on one path only, if an unresolved call may
-have skipped one of them, or if code that is not
+unknown if the start or the end is on one path only, if a call that may raise
+could have skipped one of them and a handler lets the test go on, or if code that is not
 modeled received the double.
 
 What a double does can be set later, through the variable that holds it, the

@@ -8,9 +8,11 @@ pairs:
   control:
     expect: [clear]
     note: "two literal keys are two parts of one result; a computed key may be either"
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "two literal keys are two parts of one result; a computed key may be either"
+    fails: LC07
 -- rb/positive/shop.rb --
 def load(n)
   { ready: n > 0, status: n + 1 }

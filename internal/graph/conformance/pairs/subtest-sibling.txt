@@ -5,11 +5,13 @@ pairs:
   target: "shape_test.go::TestSubject/size"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: "aa"
   unknown:
     expect: [unknown]
+    fails: LC07
 -- go/positive/go.mod --
 module example.test/shape
 

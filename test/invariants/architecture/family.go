@@ -136,13 +136,13 @@ func isDetectorIDPrefix(s string, ruleIDs map[string]bool) bool {
 // layers lists what each front-end package may import from this module, as
 // docs/frontend.md gives it.
 var layers = map[string][]string{
-	"internal/language":         {"internal/docload"},
-	"internal/syntax":           {"internal/docload", "internal/language"},
-	"internal/syntax/resolve":   {"internal/syntax", "internal/language"},
-	"internal/graph":            {},
-	"internal/graph/frameworks": {"internal/docload", "internal/syntax", "internal/syntax/resolve"},
-	"internal/graph/checks":     {"internal/syntax", "internal/syntax/resolve", "internal/graph/frameworks"},
-	"internal/graph/lifecycle":  {"internal/syntax", "internal/syntax/resolve", "internal/graph/frameworks", "internal/graph/checks"},
+	"internal/language":        {"internal/docload"},
+	"internal/syntax":          {"internal/docload", "internal/language"},
+	"internal/syntax/resolve":  {"internal/syntax", "internal/language"},
+	"internal/frameworks":      {"internal/docload", "internal/syntax", "internal/syntax/resolve"},
+	"internal/graph":           {},
+	"internal/graph/checks":    {"internal/syntax", "internal/syntax/resolve", "internal/frameworks"},
+	"internal/graph/lifecycle": {"internal/syntax", "internal/syntax/resolve", "internal/frameworks", "internal/graph/checks"},
 }
 
 // forbidden covers the packages that layers does not list.

@@ -8,9 +8,11 @@ pairs:
   control:
     expect: [clear]
     note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
+    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

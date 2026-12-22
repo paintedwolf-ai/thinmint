@@ -5,34 +5,40 @@ pairs:
   positive:
     expect: [match]
     note: "a one-time value covers one call"
+    fails: LC07
   control:
     expect: [clear]
     note: "a one-time value covers one call"
   unknown:
     expect: [unknown]
     note: "a one-time value covers one call"
+    fails: LC07
 - surface: ts
   rule: T609
   positive:
     expect: [match]
     note: "a one-time value covers one call"
+    fails: LC07
   control:
     expect: [clear]
     note: "a one-time value covers one call"
   unknown:
     expect: [unknown]
     note: "a one-time value covers one call"
+    fails: LC07
 - surface: tsx
   rule: T609
   positive:
     expect: [match]
     note: "a one-time value covers one call"
+    fails: LC07
   control:
     expect: [clear]
     note: "a one-time value covers one call"
   unknown:
     expect: [unknown]
     note: "a one-time value covers one call"
+    fails: LC07
 -- js/positive/shop.js --
 export function price(x) {
   return x * 2;

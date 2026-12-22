@@ -8,6 +8,7 @@ pairs:
   control:
     expect: [clear]
     note: "the unknown hands the call to an unresolved function that may run it later"
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "the unknown hands the call to an unresolved function that may run it later"

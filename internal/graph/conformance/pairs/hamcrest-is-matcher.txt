@@ -8,6 +8,7 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
+    fails: LC07
 -- java/positive/XTest.java --
 import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;

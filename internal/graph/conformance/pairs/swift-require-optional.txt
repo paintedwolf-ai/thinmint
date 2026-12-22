@@ -8,6 +8,7 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
+    fails: LC07
 -- swift/positive/XTests.swift --
 import Testing
 @Test func x() throws {

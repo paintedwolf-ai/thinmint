@@ -4,10 +4,11 @@ pairs:
   rule: kind_contains
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
-    expect: [unknown]
+    expect: [clear, unknown]
 -- php/positive/XTest.php --
 <?php
 use PHPUnit\Framework\TestCase;

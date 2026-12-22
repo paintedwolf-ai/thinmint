@@ -1,7 +1,7 @@
 obligation: "The value a check returns is its subject"
 pairs:
 - surface: swift
-  rule: equivalent
+  rule: equivalent_equal
   positive:
     expect: [match]
   control:

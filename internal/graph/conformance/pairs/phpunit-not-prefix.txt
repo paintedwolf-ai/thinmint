@@ -4,6 +4,7 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:

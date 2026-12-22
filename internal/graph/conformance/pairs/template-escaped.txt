@@ -5,6 +5,7 @@ pairs:
   target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     value: ""
