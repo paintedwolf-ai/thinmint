@@ -3,7 +3,7 @@ grammar: php
 # Words that the grammar reads as names: `isset(…)` and the like, the hooks of a
 # property, the constants whose value depends on where they stand, and the
 # variables that every function sees.
-reserved: [isset, empty, die, exit, eval, get, set, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
+reserved: [class, CLASS, isset, empty, die, exit, eval, get, set, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
 # Words that only introduce a construct whose entry says what it is.
 keywords: [abstract, and, array, as, break, case, catch, class, clone, const, continue, declare, default, do, echo, else, elseif, enddeclare, endfor, endforeach, endif, endswitch, endwhile, enum, exit, extends, encoding, final, finally, float, fn, for, foreach, function, global, goto, if, implements, include, include_once, instanceof, insteadof, int, interface, match, namespace, new, object, or, print, private, protected, public, readonly, require, require_once, return, static, strict_types, string, switch, throw, ticks, trait, try, unset, use, while, xor, list, bool, self, parent, "null", "yield from", yield]
 groups:
@@ -57,21 +57,36 @@ kinds:
     - {when: [{has: {field: body}}], is: class, set: {form: namespace, name: {from: {field: name}}}, parts: {members: {in: [{field: body}, {child: [statement]}]}}}
     - {transparent: none}
   namespace_name: {fold: {child: [name]}, is: member}
+  # `use function` and `use const` say which names they mean. A plain `use` names a
+  # class and a namespace.
   namespace_use_declaration:
     cases:
-    - {when: [{has: {field: body}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}]}}, ignores: {type: a function and a class may share a name}}
-    - {child: [namespace_use_clause], ignores: {type: a function and a class may share a name}}
+    - {when: [{has: {field: body}}, {has: {field: type}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}], set: {space: {from: {field: type}, values: {const: value, function: function}}}}}}
+    - {when: [{has: {field: body}}], is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [namespace_name]}}}}, names: {in: [{field: body}, {child: [namespace_use_clause]}]}}}
+    # The word stands on the first name and holds for all.
+    - when: [{has: {in: [{child: [namespace_use_clause], at: 1}, {field: type}]}}]
+      every: {child: [namespace_use_clause]}
+      is: import
+      set: {form: whole}
+      parts:
+        path: {is: literal, set: {form: text, value: {from: {in: [{item: true}, {child: [name, qualified_name]}]}}}}
+        names:
+          every: {any: [{in: [{item: true}, {field: alias}]}, {in: [{item: true}, {child: [name]}]}, {in: [{item: true}, {child: [qualified_name]}, {child: [name]}]}]}
+          is: entry
+          set: {space: {from: {in: [{child: [namespace_use_clause], at: 1}, {field: type}]}, values: {const: value, function: function}}}
+          parts: {value: {item: true}}
+    - {child: [namespace_use_clause]}
   namespace_use_group: {opaque: the declaration reads it}
   namespace_use_clause:
     cases:
     # In `use A\{B, C\D as E};` a longer name continues the path.
     - when: [{parent: [namespace_use_group]}, {has: {child: [qualified_name]}}]
       is: entry
+      set: {space: {from: {field: type}, values: {const: value, function: function}}}
       parts: {value: {is: import, set: {form: whole}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [qualified_name]}}}}, names: {every: {field: alias}, is: entry, parts: {value: {item: true}}}}}}
-      ignores: {type: a function and a class may share a name}
-    - {when: [{parent: [namespace_use_group]}, {has: {field: alias}}], is: entry, parts: {key: {child: [name]}, value: {field: alias}}, ignores: {type: a function and a class may share a name}}
-    - {when: [{parent: [namespace_use_group]}], is: entry, parts: {value: {child: [name]}}, ignores: {type: a function and a class may share a name}}
-    - {is: import, set: {form: whole}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [name, qualified_name]}}}}, names: {every: {field: alias}, is: entry, parts: {value: {item: true}}}}, ignores: {type: a function and a class may share a name}}
+    - {when: [{parent: [namespace_use_group]}, {has: {field: alias}}], is: entry, set: {space: {from: {field: type}, values: {const: value, function: function}}}, parts: {key: {child: [name]}, value: {field: alias}}}
+    - {when: [{parent: [namespace_use_group]}], is: entry, set: {space: {from: {field: type}, values: {const: value, function: function}}}, parts: {value: {child: [name]}}}
+    - {is: import, set: {form: whole}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [name, qualified_name]}}}}, names: {every: {field: alias}, is: entry, parts: {value: {item: true}}}}, ignores: {type: the declaration reads it}}
 
   # Statements
   expression_statement: {child: [expression]}
@@ -83,8 +98,7 @@ kinds:
   unset_statement: {is: binding, set: {removes: true}, parts: {targets: {child: [expression]}}}
   global_declaration: {is: binding, set: {scope: module}, parts: {targets: {child: [variable_name, dynamic_variable_name]}}}
   function_static_declaration: {child: [static_variable_declaration]}
-  # It keeps its value from one call to the next.
-  static_variable_declaration: {is: binding, set: {declares: true, scope: function}, parts: {targets: {field: name}, values: {is: opaque, set: {reason: the first call sets it and later calls keep it}, parts: {inside: {field: value}}}}}
+  static_variable_declaration: {is: binding, set: {declares: true, static: true, scope: function}, parts: {targets: {field: name}, values: {field: value}}}
   declare_statement:
     cases:
     - {when: [{has: {child: [statement]}}], is: block, parts: {items: {child: [statement]}}, ignores: {declare_directive: how PHP compiles the file}}
@@ -287,7 +301,11 @@ kinds:
   member_access_expression: {is: member, parts: {object: {field: object}, name: {use: member_name}}}
   nullsafe_member_access_expression: {is: member, set: {optional: true}, parts: {object: {field: object}, name: {use: member_name}}}
   scoped_property_access_expression: {is: member, set: {static: true}, parts: {object: {field: scope}, name: {every: {field: name}, cases: [{when: [{of: {item: true}, kind: [variable_name]}], in: [{item: true}, {child: [name]}]}, {is: opaque, set: {reason: a value names the member}, parts: {inside: {item: true}}}]}}}
-  class_constant_access_expression: {is: member, set: {static: true}, parts: {object: {child: [expression, relative_scope], at: 1}, name: {child: [expression], after: "'::'"}}}
+  class_constant_access_expression:
+    cases:
+    # E::class is the type. $x::class is the class that $x has when it runs.
+    - {when: [{of: {child: [name], after: "'::'"}, word: [class, CLASS]}, {of: {child: [expression, relative_scope], at: 1}, kind: [name, qualified_name, relative_name, relative_scope]}], is: type, parts: {name: {child: [expression, relative_scope], at: 1}}, ignores: {name: the kind says it}}
+    - {is: member, set: {static: true}, parts: {object: {child: [expression, relative_scope], at: 1}, name: {child: [expression], after: "'::'"}}}
   subscript_expression:
     cases:
     # In a string `$a[key]` has a text for its key.
@@ -345,7 +363,7 @@ kinds:
     # `a ?: b` gives a if it is true, as `or` does in Python.
     - {when: [{lacks: {field: body}}], is: operator, set: {ops: or}, parts: {operands: {all: [{field: condition}, {field: alternative}]}}}
     - {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: body, as: block}}}, {is: arm, parts: {body: {field: alternative, as: block}}}]}}}
-  match_expression: {is: branch, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [match_conditional_expression, match_default_expression]}]}}}
+  match_expression: {is: branch, set: {must_match: true}, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [match_conditional_expression, match_default_expression]}]}}}
   match_block: {opaque: the expression reads its arms}
   match_conditional_expression: {is: arm, parts: {patterns: {every: {in: [{field: conditional_expressions}, {child: [expression]}]}, is: pattern, set: {form: value, op: same}, parts: {value: {item: true}}}, body: {field: return_expression, as: block}}}
   match_condition_list: {opaque: an arm reads its conditions}
