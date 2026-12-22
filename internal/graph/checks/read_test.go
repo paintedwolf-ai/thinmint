@@ -54,6 +54,8 @@ surfaces: [py, js]
 bind: [{chain: double}]
 names:
   called: {effect: check, kind: interaction}
+  gives: {effect: double, sets: value, settles: value, operands: [{result: 0}], yields: double}
+  step: {effect: step, sets: value, settles: value, operands: [{result: 0}]}
 `,
 	"links": `
 framework: links
@@ -437,6 +439,35 @@ func TestMatcherFromElsewhere(t *testing.T) {
 		in := Context{Program: fake{}, Set: set, Known: func(n syntax.Node) (Held, bool) { return Held{From: from}, n.Name() == "y" }}
 		if got := said(Read(in, items[2])); got != want {
 			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}
+
+// What a constant or a variable holds is part of a value too.
+func TestMatcherInsideFromElsewhere(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	source := st.Block(on("m.eq", num("3")), text("a"), then(on("chain.expect", st.Name("x")), "has", collection(st.Name("y"))))
+	items := st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems).All(syntax.PartItems)
+	for want, from := range map[string]syntax.Node{"contains(x)?": items[0], "contains(x expected:collection)": items[1]} {
+		in := Context{Program: fake{}, Set: set, Known: func(n syntax.Node) (Held, bool) { return Held{From: from}, n.Name() == "y" }}
+		if got := said(Read(in, items[2])); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}
+
+func TestResult(t *testing.T) {
+	t.Parallel()
+	in := Context{Program: fake{}, Set: load(t)}
+	for _, name := range []string{"gives", "step"} {
+		one := st.File(t, st.Surface(t, "js"), "x", then(on("call.double"), name, num("3"))).Root().One(syntax.PartItems)
+		e, ok := Read(in, one)
+		if !ok || len(e.Steps) != 2 || len(e.Steps[1].Operands) != 1 || e.Steps[1].Operands[0].Role != frameworks.AsResult || len(e.Steps[1].Gaps) > 0 {
+			t.Fatalf("got %+v", e)
+		}
+		if e.Steps[1].Row.Settles != "value" || e.Value.Chain.Settles != "" {
+			t.Errorf("%s: the promise is what the double gives, and not the double", name)
 		}
 	}
 }

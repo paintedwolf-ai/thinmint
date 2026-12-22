@@ -118,11 +118,12 @@ const (
 	AsCount     Role = "count"
 	AsPosition  Role = "position"
 	AsLimit     Role = "limit"
+	AsResult    Role = "result" // what a double is set to give
 )
 
 // Values lists every role.
 func (Role) Values() []string {
-	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit)}
+	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit), string(AsResult)}
 }
 
 // DecodeDoc reads an operand from a table.

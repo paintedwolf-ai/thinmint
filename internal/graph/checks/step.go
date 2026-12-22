@@ -233,9 +233,13 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 
 // follow moves the chain on from a row.
 func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
+	settles := row.Settles
+	if row.Sets != "" || row.Effect == "double" {
+		settles = "" // it is about what the double gives, and not about the subject
+	}
 	if row.Effect == "step" {
-		if row.Settles != "" {
-			c.Settles = row.Settles
+		if settles != "" {
+			c.Settles = settles
 		}
 		c.next = c.next != (row.Negates == "next")
 		c.rest = c.rest != (row.Negates == "rest")
@@ -244,7 +248,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		}
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
-		c.Settles = row.Settles
+		c.Settles = settles
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied}
 	}
 	switch {

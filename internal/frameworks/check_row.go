@@ -55,8 +55,8 @@ type Meaning struct {
 // Chaining is what a name does to the chain that it stands in.
 type Chaining struct {
 	Negates string   `doc:"negates" oneof:"next rest"`
-	Negated string   `doc:"negated" oneof:"each"` // for contains: when negated, none of the values is present
-	Settles string   `doc:"settles" oneof:"value failure"`
+	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
+	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
 	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference"`
 	Yields  string   `doc:"yields"`                     // the chain that continues here
@@ -169,7 +169,8 @@ func (r *CheckRow) subjectFaults() []fault {
 
 func (r *CheckRow) chainFaults() []fault {
 	return []fault{
-		{(r.Negates != "" || r.Settles != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates, settles and evaluated belong to a check or a step"},
+		{(r.Negates != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates and evaluated belong to a check or a step"},
+		{r.Settles != "" && r.isNot("check", "comparison", "step", "double"), "settles belongs to a check, a step or a double"},
 		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
 		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},
 		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
@@ -190,6 +191,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
+		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
 	}
 }
