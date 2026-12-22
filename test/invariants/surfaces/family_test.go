@@ -92,7 +92,7 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 	fw := frameworks.Builtin()
 
 	// Python allclose: valid order passes; swapped actual/expected fails.
-	pyCtrl := "def test_exact():\n    assert f(1) == 3.0\n"
+	pyCtrl := "def test_exact():\n    assert f(1) == 3\n"
 	if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
 		Path:     "test_tol.py",
 		Positive: "from numpy.testing import assert_allclose\ndef test_near():\n    assert_allclose(f(1), 3.0)\n",
@@ -109,7 +109,7 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 	}
 
 	// Go InDelta: valid 0.1 delta passes; wrong delta, dropped delta, and swapped operands fail.
-	goCtrl := "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3.0, f(1))\n}\n"
+	goCtrl := "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestExact(t *testing.T) {\n\tassert.Equal(t, 3, f(1))\n}\n"
 	if st := graph.EvaluateConformanceCell("tolerances", graph.ConformanceCell{
 		Path:     "tol_test.go",
 		Positive: "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestNear(t *testing.T) {\n\tassert.InDelta(t, 3.0, f(1), 0.1)\n}\n",
