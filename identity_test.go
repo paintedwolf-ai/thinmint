@@ -584,6 +584,58 @@ describe(` + "`Dyn ${dyn}`" + `, () => {
 	if !dynAmbiguous {
 		t.Fatalf("dynamic template suite labels must remain uncertain/uncontainerized (AmbiguousBase under --changed)")
 	}
+
+	// 6. Deep nested JS registration whose distinguishing outer suite lies beyond
+	//    64 AST ancestors (e.g. 18 nested describe blocks = ~72+ ancestors, within
+	//    the shared 256-step webEnclosingSuites traversal) must keep distinct IDs
+	//    and pair cleanly without AmbiguousBase.
+	wrapDeep := func(outer string) string {
+		var sb strings.Builder
+		sb.WriteString("describe(\"" + outer + "\", () => {\n")
+		for range 18 {
+			sb.WriteString("  describe(\"mid\", () => {\n")
+		}
+		sb.WriteString("    it(\"deep_leaf\", () => { expect(true).toBe(true); });\n")
+		for range 18 {
+			sb.WriteString("  });\n")
+		}
+		sb.WriteString("});\n")
+		return sb.String()
+	}
+	deepJS := "import { describe, it, expect } from \"vitest\";\n" + wrapDeep("OuterA") + wrapDeep("OuterB")
+	deepDir := initIdentityRepo(t, map[string]string{"deep.test.js": deepJS})
+	deepBase := strings.TrimSpace(runGit(t, deepDir, "rev-parse", "HEAD"))
+	if err := os.Chdir(deepDir); err != nil {
+		t.Fatal(err)
+	}
+	deepBefore, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deepIDs := map[string]bool{}
+	for _, g := range deepBefore.Groups {
+		deepIDs[g.ID] = true
+	}
+	if len(deepIDs) != 2 {
+		t.Fatalf("deep nested suites (>64 ancestors) must have 2 distinct IDs via shared 256-step traversal, got %d (%v)", len(deepIDs), deepIDs)
+	}
+	// Reorder OuterB before OuterA in --changed mode: must preserve both IDs with AmbiguousBase == false.
+	deepReordered := "import { describe, it, expect } from \"vitest\";\n" + wrapDeep("OuterB") + wrapDeep("OuterA")
+	if err := os.WriteFile(filepath.Join(deepDir, "deep.test.js"), []byte(deepReordered), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deepChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: deepBase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range deepChanged.Groups {
+		if g.AmbiguousBase {
+			t.Fatalf("deep nested suites (>64 ancestors) must pair cleanly without AmbiguousBase: %+v", g)
+		}
+		if !deepIDs[g.ID] {
+			t.Fatalf("reordering deep nested suites changed ID %s (before=%v)", g.ID, deepIDs)
+		}
+	}
 }
 
 func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {

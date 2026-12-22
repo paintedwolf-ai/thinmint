@@ -125,7 +125,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			return v.Kind == "member" && v.Name == "message" && len(v.Args) == 1 && v.Args[0] == source
 		},
 		adapterFlags: adapterFlags{
-			unwrapCast: unwrapCast,
+			unwrapCast:    unwrapCast,
+			ownsContainer: true,
 		},
 		moduleHooks: moduleHooks{
 			frameworkLabels: func(s source, root *node, add func(string)) {
@@ -213,10 +214,24 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if b.bindings != nil && b.bindings.web != nil && b.bindings.web.exhausted {
 					*setup = append(*setup, event{op: "unknown", name: "binding analysis budget exceeded", at: u.Span})
 				}
-				if skipped, exhausted := webEnclosingSuiteSkipped(b.source, n); skipped {
-					u.skipped = true
-				} else if exhausted {
-					*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})
+				suites, exhausted := webEnclosingSuites(b.source, n)
+				var labels []string
+				for _, suite := range suites {
+					if suite.Skipped {
+						u.skipped = true
+					}
+					if suite.Label != "" {
+						labels = append(labels, suite.Label)
+					}
+				}
+				if exhausted {
+					u.container = nil
+					u.unknown = true
+					if !u.skipped {
+						*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})
+					}
+				} else {
+					u.container = labels
 				}
 				if (webBindingIndex{b.source}).isShadowedInEnclosingBlock(n, "process", "node-process") {
 					*setup = append(*setup, event{op: "bind", declare: true, names: []string{"process"}, args: []term{{at: u.Span, kind: "unknown", raw: "process"}}})
@@ -234,15 +249,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 						}
 					}
 				}
-			},
-			suiteLabel: func(s source, p *node) string {
-				if kind(p) != "call_expression" || s.bindings == nil || s.bindings.web == nil {
-					return ""
-				}
-				if info, ok := (webBindingIndex{s}).suiteCallInfo(p); ok {
-					return info.Label
-				}
-				return ""
 			},
 		},
 		loweringHooks: loweringHooks{
@@ -626,16 +632,6 @@ func webTestCallSkipped(fn string) bool {
 		}
 	}
 	return false
-}
-
-func webEnclosingSuiteSkipped(s source, n *node) (bool, bool) {
-	suites, exhausted := webEnclosingSuites(s, n)
-	for _, suite := range suites {
-		if suite.Skipped {
-			return true, exhausted
-		}
-	}
-	return false, exhausted
 }
 
 func webTypeShadowed(s source, n *node, name string) bool {

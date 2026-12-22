@@ -141,23 +141,42 @@ func (s source) discover(root *node) []unit {
 	return b.result
 }
 
-const maxContainerDepth = 64
+const maxContainerDepth = maxWebAncestorWalk
+
+func initTestIdentity(s source, u *unit, n *node) {
+	u.fingerprint = sha256.Sum256(s.data[u.head:u.End])
+	if s.adapter != nil && s.adapter.ownsContainer {
+		return
+	}
+	labels, exhausted := enclosingContainer(s, n)
+	if exhausted {
+		u.container = nil
+		u.unknown = true
+		return
+	}
+	u.container = labels
+}
 
 // enclosingContainer walks bounded lexical ancestors of a test declaration to
 // collect structured enclosing class, module, namespace, or adapter-resolved
 // suite names (outermost to innermost) without flattening delimiters.
-func enclosingContainer(s source, n *node) []string {
+// When the ancestor bound is reached, it returns (nil, true) so callers never
+// assign a confident identity from a partial container path.
+func enclosingContainer(s source, n *node) ([]string, bool) {
 	var parts []string
-	for p, depth := n.Parent(), 0; p != nil && depth < maxContainerDepth; p, depth = p.Parent(), depth+1 {
+	for p, depth := n.Parent(), 0; p != nil; p, depth = p.Parent(), depth+1 {
+		if depth >= maxContainerDepth {
+			return nil, true
+		}
 		if label := containerLabel(s, p); label != "" {
 			parts = append(parts, label)
 		}
 	}
 	if len(parts) == 0 {
-		return nil
+		return nil, false
 	}
 	slices.Reverse(parts)
-	return parts
+	return parts, false
 }
 
 func containerLabel(s source, p *node) string {
@@ -256,7 +275,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.head = b.adapter.declHead(b.source, n)
 	}
 	if test {
-		u.fingerprint, u.container = sha256.Sum256(b.data[u.head:u.End]), enclosingContainer(b.source, n)
+		initTestIdentity(b.source, &u, n)
 	}
 	u.probe = b.membershipProbe(&u, body)
 	u.testingParamIndex = -1

@@ -36,6 +36,7 @@ type adapterFlags struct {
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
 	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
+	ownsContainer       bool // adapter populates u.container via its own bounded traversal (e.g. prepareTest)
 }
 
 // moduleHooks groups optional module indexing, discovery, and test-scoping hooks.
