@@ -56,6 +56,25 @@ func TestFunctionReferencesAreCallable(t *testing.T) {
 	}
 }
 
+// Records are equal by what they hold and other instances by identity.
+func TestRecordsHaveEqualMembers(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]bool{
+		"java.yaml record P(int x) {}":                 true,
+		"java.yaml class P { int x; }":                 false,
+		"kt.yaml data class P(val x: Int)":             true,
+		"kt.yaml @JvmInline value class P(val x: Int)": true,
+		"kt.yaml open class P(val x: Int)":             false,
+	} {
+		file, text, _ := strings.Cut(source, " ")
+		got := false
+		each(readWith(t, file, leastWork, text), func(d *Draft) { got = got || slices.Contains(d.Flags, IsEqualMembers) })
+		if got != want {
+			t.Errorf("%s: got %v", source, got)
+		}
+	}
+}
+
 // A macro inside a macro is read once at each depth, whatever its tokens are.
 func TestNestedMacrosGrowWithTheSource(t *testing.T) {
 	t.Parallel()

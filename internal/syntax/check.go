@@ -12,9 +12,8 @@ import (
 type checker struct {
 	*mapping
 	doc  *docload.Node
-	used map[string]bool // the unnamed tokens that some rule names
-	each []*rule         // the rules with every around this one, from the outside in
-	fold bool            // a fold with a start is around this one
+	each []*rule // the rules with every around this one, from the outside in
+	fold bool    // a fold with a start is around this one
 }
 
 var word = regexp.MustCompile(`^[A-Za-z_]+$`)
@@ -32,25 +31,21 @@ func (c *checker) check(f *mappingFile) error {
 		if !c.grammar.has(name) {
 			return r.at.Errorf("the grammar has no kind %s", name)
 		}
-		c.use(name)
 		if err := c.entry(r, false); err != nil {
 			return err
 		}
 	}
-	for _, w := range f.Keywords {
+	for _, w := range f.Separators {
 		if !c.grammar.tokens[w] {
-			return c.doc.Object["keywords"].Errorf("the grammar has no token %q", w)
+			return c.doc.Object["separators"].Errorf("the grammar has no token %q", w)
 		}
-		c.used[w] = true
+		if word.MatchString(w) {
+			return c.doc.Object["separators"].Errorf("%s is a word, which its kind reads or ignores", w)
+		}
 	}
 	for _, k := range sortedKeys(c.grammar.kinds) {
 		if c.kinds[k] == nil {
 			return c.doc.Errorf("the kind %s has no entry", k)
-		}
-	}
-	for _, t := range sortedKeys(c.grammar.tokens) {
-		if word.MatchString(t) && !c.used[t] {
-			return c.doc.Errorf("the token '%s' has no entry, no rule names it and it is not in keywords", t)
 		}
 	}
 	return nil
@@ -78,17 +73,10 @@ func (c *checker) expand(groups map[string][]string, name string, path []string)
 		case !c.grammar.has(k):
 			return nil, at.Errorf("the group %s lists %s, which the grammar lacks", name, k)
 		default:
-			c.use(k)
 			out = append(out, k)
 		}
 	}
 	return out, nil
-}
-
-func (c *checker) use(name string) {
-	if t, ok := tokenText(name); ok {
-		c.used[t] = true
-	}
 }
 
 // names checks grammar kinds, groups and tokens.
@@ -97,7 +85,6 @@ func (c *checker) names(r *rule, names ...string) error {
 		if k != "" && k != "ERROR" && c.groups[k] == nil && !c.grammar.has(k) {
 			return r.at.Errorf("the grammar has no kind %s", k)
 		}
-		c.use(k)
 	}
 	return nil
 }
@@ -152,7 +139,7 @@ func (c *checker) entry(r *rule, isCase bool) error {
 	case r.Opaque != "":
 		return r.only("opaque", when, "jumps", "ignores")
 	case r.Transparent == "none":
-		return r.only("transparent: none", when, "transparent")
+		return r.only("transparent: none", when, "transparent", "ignores")
 	case r.Transparent != "":
 		return r.only("transparent", when, "ignores")
 	case !isCase || r.When == nil:
@@ -175,6 +162,9 @@ func (c *checker) ignores(r *rule) error {
 	for _, name := range sortedKeys(r.Ignores) {
 		if r.Ignores[name] == "" {
 			return r.at.Errorf("ignoring %s needs a reason", name)
+		}
+		if name == "any" && r.Transparent == "none" {
+			continue
 		}
 		if !c.grammar.fields[name] {
 			if err := c.names(r, name); err != nil {
@@ -455,7 +445,6 @@ func (c *checker) attributes(r *rule, s *shape) error {
 			if from := w.From; from != nil && !from.named(c.groups) && !c.fixed(from, t) {
 				return r.at.Errorf("%s has a value for %q, which its selector does not find", name, t)
 			}
-			c.used[t] = true
 			given = append(given, w.Values[t])
 		}
 		for _, v := range given {

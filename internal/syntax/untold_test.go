@@ -95,7 +95,7 @@ func (m *machine) token(from, to int, text, field string) {
 	switch {
 	case m.known.read[text] || m.known.fields[field]:
 		m.edge(from, gEdge{to: to, labels: []string{field + ":'" + text + "'"}})
-	case m.known.ignored[text]:
+	case m.known.ignored[text] || strings.Trim(text, "\x00\r\n") == "":
 		m.edge(from, gEdge{to: to})
 	default:
 		m.edge(from, gEdge{to: to, token: text})
