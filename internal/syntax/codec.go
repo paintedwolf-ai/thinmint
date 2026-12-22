@@ -21,6 +21,7 @@ type piece struct {
 	text string
 	hole bool
 	node *ts.Node // or a node inside the literal, which is converted
+	form string   // instead of the codec's, when the literal's prefix decides it
 }
 
 // codec reads the literals of one form. It is false for text it cannot read.

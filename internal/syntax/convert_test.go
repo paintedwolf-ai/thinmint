@@ -211,3 +211,58 @@ func TestConverter(t *testing.T) {
 		})
 	}
 }
+
+// What a codec returns decides the node: text of the form it names, a template
+// for a hole, and nothing without pieces.
+func TestDecode(t *testing.T) {
+	m, err := mappings["go.yaml"]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		pieces []piece
+		ok     bool
+		want   string
+	}{
+		"text":      {[]piece{{text: "a"}, {text: "b"}}, true, "text ab complete"},
+		"own form":  {[]piece{{text: "a", form: "bytes"}}, true, "bytes a complete"},
+		"unread":    {[]piece{{text: "a"}}, false, "text a"},
+		"nothing":   {nil, true, ""},
+		"with hole": {[]piece{{text: "a"}, {text: "x", hole: true}}, true, "template(text a complete, name x)"},
+	} {
+		codecs["test"] = codec{"text", func(literal) ([]piece, bool) { return c.pieces, c.ok }}
+		conv := &converter{mapping: m, source: []byte("x"), read: map[uintptr]bool{}, listed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, parser: ts.NewParser()}
+		if err := conv.parser.SetLanguage(m.grammar.language); err != nil {
+			t.Fatal(err)
+		}
+		it, err := conv.parse(conv.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var show func([]*Draft) string
+		show = func(list []*Draft) string {
+			var out []string
+			for _, d := range list {
+				switch d.Kind {
+				case Template:
+					out = append(out, "template("+show(d.Parts[PartParts])+")")
+				case Name:
+					out = append(out, "name "+d.Attrs[AttrText])
+				default:
+					text := d.Attrs[AttrForm] + " " + d.Attrs[AttrValue]
+					if slices.Contains(d.Flags, IsComplete) {
+						text += " complete"
+					}
+					out = append(out, text)
+				}
+			}
+			return strings.Join(out, ", ")
+		}
+		if got := show(conv.decode(it, &rule{Decode: "test"})); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+		conv.trees[0].Close()
+		conv.parser.Close()
+	}
+	delete(codecs, "test")
+}
