@@ -48,34 +48,23 @@ func integer(text string, octal bool) (string, bool) {
 	return v.String(), true
 }
 
-// real writes a float so that it differs from every integer.
-func real(text string) (string, bool) {
-	f, err := strconv.ParseFloat(text, 64)
-	if math.IsInf(f, 1) {
-		return "inf", true // too large to hold, as 1e1000
-	}
-	if err != nil {
-		return "", false
-	}
-	v := strconv.FormatFloat(f, 'g', -1, 64)
-	if !strings.ContainsAny(v, ".e") {
-		v += ".0"
-	}
-	return v, true
-}
-
+// pythonNumber reads 1e1000 as infinity, as Python does.
 func pythonNumber(l literal) ([]piece, bool) {
 	text := strings.ToLower(strings.ReplaceAll(l.text, "_", ""))
-	imaginary := strings.HasSuffix(text, "j")
-	text = strings.TrimSuffix(text, "j")
-	v, ok := integer(strings.TrimSuffix(text, "l"), false)
-	if !ok {
-		v, ok = real(text)
+	text, imaginary := strings.CutSuffix(text, "j")
+	number := "integer"
+	v, ok := integer(text, false)
+	if !ok || imaginary {
+		number = "real"
+		v, ok = double(text)
+		if f, _ := strconv.ParseFloat(text, 64); math.IsInf(f, 1) {
+			v, ok = "inf", true
+		}
 	}
 	if imaginary {
-		v = strings.TrimSuffix(v, ".0") + "j"
+		number = "imaginary"
 	}
-	return []piece{{text: v}}, ok
+	return []piece{{text: v, number: number}}, ok
 }
 
 // pythonString also reads bytes, which the prefix tells apart.

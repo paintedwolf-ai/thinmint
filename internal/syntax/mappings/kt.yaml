@@ -359,8 +359,8 @@ kinds:
     cases:
     - {when: [{has: {self: true}}], use: chain}
     - {when: [{of: {field: operator}, kind: ["'!!'"]}], is: conversion, set: {form: present}, parts: {value: {field: argument}}}
-    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}, {has: {field: operator, after: _expression}}], is: binding, set: {gives: before, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {field: argument}}}
-    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}], is: binding, set: {gives: after, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}, {has: {field: operator, after: _expression}}], is: binding, set: {gives: before, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}], is: binding, set: {gives: after, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
     - {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
   in_expression: {is: operator, set: {ops: {from: {child: ["'!in'", "'in'"]}, values: {"in": in, "!in": not_in}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   is_expression:
@@ -405,9 +405,9 @@ kinds:
   string_content: {decode: kotlin_part}
   escape_sequence: {decode: kotlin_part}
   interpolation: {child: [_expression]}
-  character_literal: {decode: kotlin_text}
-  number_literal: {decode: decimal_number}
-  float_literal: {decode: decimal_number}
+  character_literal: {decode: kotlin_character}
+  number_literal: {decode: kotlin_number}
+  float_literal: {decode: kotlin_number}
 
   # ---- type expressions
   type_alias: {is: class, set: {form: alias, name: {from: {field: type}, decode: kotlin_name}, private: {has: {use: private}}}, parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {child: [_type]}}}

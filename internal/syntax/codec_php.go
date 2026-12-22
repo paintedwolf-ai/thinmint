@@ -13,15 +13,16 @@ var maxInt = new(big.Int).SetUint64(1<<63 - 1)
 // phpNumber gives a float for an integer that does not fit.
 func phpNumber(l literal) ([]piece, bool) {
 	text := strings.ToLower(strings.ReplaceAll(l.text, "_", ""))
-	if l.node.Kind() == "integer" {
+	if l.node == nil || l.node.Kind() == "integer" {
 		v, ok := integer(text, true)
-		if n, _ := new(big.Int).SetString(v, 10); !ok || n == nil || n.Cmp(maxInt) <= 0 {
-			return []piece{{text: v}}, ok
+		if n, _ := new(big.Int).SetString(v, 10); n != nil && n.Cmp(maxInt) > 0 {
+			text = v
+		} else if ok {
+			return []piece{{text: v, number: "integer"}}, true
 		}
-		text = v
 	}
-	v, ok := real(text)
-	return []piece{{text: v}}, ok
+	v, ok := double(text)
+	return []piece{{text: v, number: "real"}}, ok
 }
 
 func phpString(l literal) ([]piece, bool) {
