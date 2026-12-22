@@ -430,4 +430,28 @@ test('each proxy', function (): void {
 	if slices.ContainsFunc(eachProxy[0].Checks, func(c *Check) bool { return c.Kind == "equal" }) {
 		t.Errorf("Pest ->each()->toEqual must not bind equal directly to the outer subject")
 	}
+
+	// 9. Pest toMatchSnapshot emits snapshot variant with unknown expected operand, distinct from toBe.
+	snap := buildPHPTest(t, map[string]string{
+		"tests/SnapPest.php": `<?php
+test('snap', function (): void {
+    expect(f(1))->toMatchSnapshot();
+});
+test('exact', function (): void {
+    expect(f(1))->toBe(3);
+});
+`,
+	})
+	if len(snap) != 2 {
+		t.Fatalf("got %d Pest snapshot tests, want 2", len(snap))
+	}
+	if len(snap[0].Checks) != 1 || snap[0].Checks[0].Kind != "equal" || snap[0].Checks[0].Variant != "snapshot" {
+		t.Fatalf("Pest toMatchSnapshot check = %+v, want equal with variant=snapshot", snap[0].Checks)
+	}
+	if len(snap[0].Checks[0].Operands) != 2 || snap[0].Checks[0].Operands[0].Name != "f" || !snap[0].Checks[0].Operands[1].Unknown {
+		t.Errorf("Pest toMatchSnapshot operands = %+v, want [f, unknown]", snap[0].Checks[0].Operands)
+	}
+	if len(snap[1].Checks) != 1 || snap[1].Checks[0].Variant == "snapshot" {
+		t.Errorf("Pest toBe check = %+v, must not carry snapshot variant", snap[1].Checks)
+	}
 }
