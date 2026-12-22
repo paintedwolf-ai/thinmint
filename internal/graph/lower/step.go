@@ -33,6 +33,11 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
+	if e.Value.Chain != (checks.Chain{}) {
+		v := r.made(n, "chain")
+		r.about[v] = about{chain: e.Value.Chain, subject: r.values[s.Subject.Node]}
+		return v
+	}
 	if e.Value.Is == "subject" || e.Value.Is == "matched" {
 		return r.values[s.Subject.Node]
 	}
@@ -64,6 +69,9 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 	v, ok := r.values[n]
 	if !ok {
 		v = r.eval(n)
+		if on := r.about[v].subject; on != nil {
+			v = on // the value is a chain that was started before
+		}
 		r.values[n] = v
 	}
 	return v
@@ -84,7 +92,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "step":
 		return subject
 	case "failure":
-		r.fail(s.At, s.Row.Failure, failure{assertion: true}, nil)
+		r.fail(s.At, s.Row, nil)
 		return nil
 	case "skip":
 		r.skip(s)
@@ -102,10 +110,10 @@ func (r *reading) operands(from []checks.Operand) []*graph.Value {
 			}
 			continue
 		}
-		if o.Role == "call" || o.Role == "handler" {
+		if o.Role == frameworks.AsCall || o.Role == frameworks.AsHandler {
 			continue // it describes a call that is not made, or runs later
 		}
-		if v := r.valueOf(o.Node); v != nil && o.Role != "message" {
+		if v := r.valueOf(o.Node); v != nil && o.Role != frameworks.AsMessage {
 			out = append(out, v)
 		}
 	}
@@ -141,7 +149,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // skip ends the test without a verdict where its condition says so. Any value
 // that is not fixed leaves both ways.
 func (r *reading) skip(s checks.Step) {
-	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == "condition" })
+	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsCondition })
 	if s.Row.SkipWhen == "" || i < 0 {
 		r.leave(leaving{by: bySkip, settled: true}, s.At)
 		return
@@ -167,9 +175,9 @@ func (r *reading) skip(s checks.Step) {
 }
 
 // fail does what the failure of a check or of a failing call does.
-func (r *reading) fail(at syntax.Node, how string, f failure, check *graph.Check) {
-	l := leaving{by: byFailure, failure: f}
-	switch how {
+func (r *reading) fail(at syntax.Node, row *frameworks.CheckRow, check *graph.Check) {
+	l := leaving{by: byFailure, failure: raised(row.Throws)}
+	switch row.Failure {
 	case "record":
 		r.recordFailure(at, check)
 		return

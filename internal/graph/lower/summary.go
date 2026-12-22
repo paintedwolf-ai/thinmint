@@ -2,6 +2,7 @@ package lower
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -21,27 +22,36 @@ type summary struct {
 	writes    []resolve.Binding // variables outside it
 }
 
+// summarized is a function under the framework that runs the test, which can
+// decide what a name means.
+type summarized struct {
+	fn     syntax.Node
+	runner string
+}
+
 func (w *walker) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps}
 	}
-	s := &summarizer{Lowerer: w.Lowerer, rules: w.rules}
+	s := &summarizer{Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	return s.summarize(fn)
 }
 
 // summarizer makes the summary of one function.
 type summarizer struct {
 	*Lowerer
-	rules  *language.Rules
-	fn     syntax.Node
-	within *summarizer // the function whose call led here
-	depth  int
-	cyclic bool
-	out    *summary
+	rules   *language.Rules
+	runners []string
+	fn      syntax.Node
+	within  *summarizer // the function whose call led here
+	depth   int
+	cyclic  bool
+	out     *summary
 }
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
-	if s, ok := b.summaries.Load(fn); ok {
+	key := summarized{fn, strings.Join(b.runners, " ")}
+	if s, ok := b.summaries.Load(key); ok {
 		return s.(*summary)
 	}
 	for up := b; up != nil; up = up.within {
@@ -50,11 +60,11 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 			return &summary{acts: perhaps, callsBack: true} // the calls may not end
 		}
 	}
-	in := &summarizer{Lowerer: b.Lowerer, rules: b.rules, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
+	in := &summarizer{Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
 	in.read()
 	// Inside a cycle the answer depends on where it was entered.
 	if !in.cyclic || b.fn == (syntax.Node{}) {
-		b.summaries.Store(fn, in.out)
+		b.summaries.Store(key, in.out)
 	} else {
 		b.cyclic = true
 	}
@@ -142,7 +152,7 @@ func (b *summarizer) mayFail(n syntax.Node) bool {
 }
 
 func (b *summarizer) call(n syntax.Node) {
-	if e, ok := b.Read(nil, n); ok {
+	if e, ok := b.Read(b.runners, nil, n); ok {
 		b.row(e)
 		return
 	}

@@ -192,3 +192,32 @@ func TestPathsThatBecomeOne(t *testing.T) {
 		t.Errorf("a call on both ways is certain")
 	}
 }
+
+// late makes a call whose argument is a helper with a check and perhaps an exit.
+func late(kind syntax.Kind, ending func() draft) func() []draft {
+	return func() []draft {
+		body := drafts{on("check", "g")}
+		if ending != nil {
+			body = append(body, ending())
+		}
+		statement := st.N(kind, st.P(syntax.PartBody, st.Call(st.Name("f"), on("g"))))
+		if kind == syntax.Defer {
+			statement = st.N(kind, st.A(syntax.AttrUntil, "function"), st.P(syntax.PartBody, st.Call(st.Name("f"), on("g"))))
+		}
+		return drafts{
+			st.Func("test", statement, on("check", "b")),
+			st.Func("g", body...),
+			st.N(syntax.Function, st.A(syntax.AttrName, "f"), st.P(syntax.PartParameters, parameter("p")), st.P(syntax.PartBody, st.Block(on("check", "f")))),
+		}
+	}
+}
+
+func TestArgumentsOfDeferredCall(t *testing.T) {
+	expect(t, late(syntax.Defer, nil), "truthy g; truthy b; truthy f")
+	expect(t, late(syntax.Defer, func() draft { return on("skip") }), "truthy g; skip")
+}
+
+func TestArgumentsOfSpawnedCall(t *testing.T) {
+	expect(t, late(syntax.Spawn, nil), "truthy g; truthy f; truthy b")
+	expect(t, late(syntax.Spawn, func() draft { return on("skip") }), "truthy g; skip")
+}

@@ -18,11 +18,7 @@ type cleanupCode struct {
 }
 
 func (w *walker) deferUntilEnd(n syntax.Node) *graph.Value {
-	body := n.One(syntax.PartBody)
-	run := func() { w.eval(body) }
-	if body.Kind() == syntax.Call {
-		run = w.prepared(body)
-	}
+	run := w.atEnd(n.One(syntax.PartBody))
 	code := &cleanupCode{w.nextOrder(), w.frame, func() { w.in("cleanup", n, true, run) }}
 	if n.Attr(syntax.AttrUntil) == "block" {
 		code.until = w.block

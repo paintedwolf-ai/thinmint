@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -68,7 +69,7 @@ func (r *reading) subject(s checks.Subject) {
 func (r *reading) failures(s checks.Step) []syntax.Node {
 	var out []syntax.Node
 	for _, o := range s.Operands {
-		if o.Role == "failure" && o.Node.Valid() {
+		if o.Role == frameworks.AsFailure && o.Node.Valid() {
 			out = append(out, o.Node)
 		}
 	}
@@ -97,7 +98,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	}
 	r.now = completed
 	if r.now.live() {
-		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row.Failure, failure{assertion: true}, nil) })
+		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row, nil) })
 	}
 	r.now = r.join(base, append(held, r.now)...)
 	c := r.newCheck(s.At, string(s.Kind), operands...)
@@ -141,7 +142,7 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 		}
 	}
 	for _, o := range s.Operands {
-		if o.Role != "handler" || !o.Node.Valid() {
+		if o.Role != frameworks.AsHandler || !o.Node.Valid() {
 			continue
 		}
 		r.now = r.join(base, ended[1:]...)
@@ -169,7 +170,7 @@ func (w *walker) opens(item syntax.Node) func(rest func()) *graph.Value {
 	if source.Kind() != syntax.Call {
 		return nil
 	}
-	e, ok := w.Read(w.instance, source)
+	e, ok := w.asRow(source)
 	if !ok || len(e.Steps) == 0 || len(e.Gaps) > 0 {
 		return nil
 	}

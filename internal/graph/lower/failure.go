@@ -17,18 +17,24 @@ const (
 	yes
 )
 
-// failure is what is known of something thrown.
+// failure is what is known of something thrown: it is an instance of one of the
+// types, or of one of the types with these full names, or anything.
 type failure struct {
-	types     []resolve.Identity // it is one of these, or something below them
-	assertion bool               // a check or a failing call of the framework raised it
-	unknown   bool               // it may be anything
+	types   []resolve.Identity
+	names   []string
+	unknown bool
+}
+
+// raised is the failure of a check whose row names the type, if it does.
+func raised(name string) failure {
+	if name == "" {
+		return failure{unknown: true}
+	}
+	return failure{names: []string{name}}
 }
 
 func (f failure) or(g failure) failure {
-	if len(f.types) == 0 && !f.unknown && !f.assertion {
-		return g
-	}
-	return failure{append(slices.Clone(f.types), g.types...), f.assertion && g.assertion, f.unknown || g.unknown || f.assertion != g.assertion}
+	return failure{slices.Concat(f.types, g.types), slices.Concat(f.names, g.names), f.unknown || g.unknown}
 }
 
 // kinds judges which failures a handler takes.
@@ -37,90 +43,17 @@ type kinds struct {
 	rules *language.Rules
 }
 
-// accepts says whether a handler that names these types takes a failure.
+// accepts says whether a handler for these types takes a failure. Without a
+// type it takes every failure.
 func (k kinds) accepts(types []syntax.Node, f failure) verdict {
 	if len(types) == 0 {
 		return yes
 	}
 	best := no
 	for _, t := range types {
-		best = max(best, k.acceptsType(k.names.Identity(t), f))
+		best = max(best, k.takes(k.names.Identity(t), f))
 	}
 	return best
-}
-
-func (k kinds) acceptsType(handler resolve.Identity, f failure) verdict {
-	tree := k.rules.FailureTypes
-	name := handler.FullName()
-	if name != "" && name == tree.Root {
-		return yes
-	}
-	if handler.Outcome == resolve.Unknown || f.unknown {
-		return perhaps
-	}
-	if f.assertion {
-		if tree.Assertion == "" {
-			return perhaps
-		}
-		return k.below(tree.Assertion, name)
-	}
-	least, most := yes, no
-	for _, t := range f.types {
-		v := k.isKind(t, handler)
-		least, most = min(least, v), max(most, v)
-	}
-	if least == most {
-		return least
-	}
-	return perhaps
-}
-
-// below says whether a failure type of the language is the other one or
-// something under it. A name that the rules do not list may be either.
-func (k kinds) below(name, above string) verdict {
-	parents := k.rules.FailureTypes.Parents
-	for at, ok := name, true; ok; at, ok = parents[at] {
-		if at == above {
-			return yes
-		}
-	}
-	if _, known := parents[above]; !known {
-		return perhaps
-	}
-	return no
-}
-
-// isKind says whether an instance of one type is an instance of another.
-func (k kinds) isKind(t, of resolve.Identity) verdict {
-	switch t.Outcome {
-	case resolve.External:
-		if of.Outcome == resolve.Definite {
-			return no
-		}
-		if _, listed := k.rules.FailureTypes.Parents[t.FullName()]; !listed && t.FullName() != of.FullName() {
-			return perhaps
-		}
-		return k.below(t.FullName(), of.FullName())
-	case resolve.Definite:
-		classes, outside := k.names.Lineage(t.Decl)
-		if of.Outcome == resolve.Definite {
-			if slices.Contains(classes, of.Decl) {
-				return yes
-			}
-			for _, b := range outside {
-				if b.Outcome == resolve.Unknown {
-					return perhaps
-				}
-			}
-			return no
-		}
-		best := no
-		for _, b := range outside {
-			best = max(best, k.isKind(b.Identity, of))
-		}
-		return best
-	}
-	return perhaps
 }
 
 // acceptsNamed also takes the types that a row names in full.
@@ -130,33 +63,109 @@ func (k kinds) acceptsNamed(names []string, types []syntax.Node, f failure) verd
 	}
 	best := no
 	for _, name := range names {
-		switch {
-		case name == k.rules.FailureTypes.Root:
-			return yes
-		case f.unknown:
-			best = max(best, perhaps)
-		case f.assertion:
-			best = max(best, k.below(k.rules.FailureTypes.Assertion, name))
-		default:
-			for _, t := range f.types {
-				best = max(best, k.isNamed(t, name))
-			}
-		}
+		best = max(best, k.each(f, name == k.rules.FailureTypes.Root,
+			func(t resolve.Identity) verdict { return k.isNamed(t, name) },
+			func(n string) verdict { return k.below(n, name) }))
 	}
 	return best
 }
 
-func (k kinds) isNamed(t resolve.Identity, name string) verdict {
-	if t.Outcome == resolve.External {
-		return k.below(t.FullName(), name)
+func (k kinds) takes(handler resolve.Identity, f failure) verdict {
+	name := handler.FullName()
+	if handler.Outcome == resolve.Unknown {
+		return perhaps
+	}
+	return k.each(f, name != "" && name == k.rules.FailureTypes.Root,
+		func(t resolve.Identity) verdict { return k.isKind(t, handler) },
+		func(n string) verdict {
+			if handler.Outcome == resolve.Definite {
+				return no
+			}
+			return k.below(n, name)
+		})
+}
+
+// each asks for every type that a failure can have. The answer is certain if it
+// is the same for all of them.
+func (k kinds) each(f failure, all bool, is func(resolve.Identity) verdict, named func(string) verdict) verdict {
+	if all {
+		return yes
+	}
+	if f.unknown {
+		return perhaps
+	}
+	least, most := yes, no
+	for _, t := range f.types {
+		v := is(t)
+		least, most = min(least, v), max(most, v)
+	}
+	for _, n := range f.names {
+		v := named(n)
+		least, most = min(least, v), max(most, v)
+	}
+	if least == most {
+		return least
 	}
 	return perhaps
+}
+
+// below says whether a failure type is the other one or something under it. A
+// type that the rules do not list may be either.
+func (k kinds) below(name, above string) verdict {
+	parents := k.rules.FailureTypes.Parents
+	for at, ok := name, true; ok; at, ok = parents[at] {
+		if at == above {
+			return yes
+		}
+	}
+	if k.lists(name) && k.lists(above) {
+		return no
+	}
+	return perhaps
+}
+
+func (k kinds) lists(name string) bool {
+	_, ok := k.rules.FailureTypes.Parents[name]
+	return ok || name == k.rules.FailureTypes.Root
 }
 
 // isFailureType says that an identity is a type that the language declares for
 // failures. Making one does nothing else.
 func (k kinds) isFailureType(id resolve.Identity) bool {
 	name := id.FullName()
-	_, ok := k.rules.FailureTypes.Parents[name]
-	return name != "" && (ok || name == k.rules.FailureTypes.Root)
+	return name != "" && k.lists(name)
+}
+
+// isKind says whether an instance of one type is an instance of another.
+func (k kinds) isKind(t, of resolve.Identity) verdict {
+	switch {
+	case t.Outcome == resolve.External && of.Outcome == resolve.Definite:
+		return no
+	case t.Outcome == resolve.Definite && of.Outcome == resolve.Definite:
+		classes, outside := k.names.Lineage(t.Decl)
+		if slices.Contains(classes, of.Decl) {
+			return yes
+		}
+		if slices.ContainsFunc(outside, func(b resolve.Base) bool { return b.Outcome == resolve.Unknown }) {
+			return perhaps
+		}
+		return no
+	}
+	return k.isNamed(t, of.FullName())
+}
+
+// isNamed is isKind for a type outside the tree.
+func (k kinds) isNamed(t resolve.Identity, name string) verdict {
+	switch t.Outcome {
+	case resolve.External:
+		return k.below(t.FullName(), name)
+	case resolve.Definite:
+		best := no
+		_, outside := k.names.Lineage(t.Decl)
+		for _, b := range outside {
+			best = max(best, k.isNamed(b.Identity, name))
+		}
+		return best
+	}
+	return perhaps
 }

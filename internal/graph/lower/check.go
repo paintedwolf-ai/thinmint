@@ -66,7 +66,7 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 		if fails.live() {
 			base := r.now.env
 			r.now = fails
-			r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row.Failure, failure{assertion: true}, c) })
+			r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
 			holds.env = holds.env.push()
 			r.now = r.join(base, holds, r.now)
 		}
@@ -74,7 +74,7 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 	if !failing(s.Row) || !r.now.live() {
 		return
 	}
-	l := leaving{by: byThrow, failure: failure{assertion: true}}
+	l := leaving{by: byThrow, failure: raised(s.Row.Throws)}
 	switch s.Row.Failure {
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, r.frame.target, true

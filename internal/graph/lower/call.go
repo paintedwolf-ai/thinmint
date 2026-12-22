@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -32,22 +33,32 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
-	if e, ok := w.Read(w.instance, n); ok {
+	if e, ok := w.asRow(n); ok {
 		return w.reading().steps(n, e)
 	}
 	return w.prepare(n).perform()
 }
 
-// instance says what a node holds an instance of in this activation.
-func (w *state) instance(n syntax.Node) (resolve.Identity, bool) {
-	if n.Kind() == syntax.Name {
-		if b := w.Identity(n).Binding; b != (resolve.Binding{}) {
-			if id := w.about[w.now.env.get(w.slotOf(b))].instance; id != nil {
-				return *id, true
-			}
-		}
+// asRow gives the meaning that the tables have for a call.
+func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
+	return w.Read(w.runners, w.holds, n)
+}
+
+// holds says what a variable has in this activation.
+func (w *state) holds(n syntax.Node) (checks.Held, bool) {
+	if n.Kind() != syntax.Name {
+		return checks.Held{}, false
 	}
-	return resolve.Identity{}, false
+	b := w.Identity(n).Binding
+	if b == (resolve.Binding{}) {
+		return checks.Held{}, false
+	}
+	known := w.about[w.now.env.get(w.slotOf(b))]
+	held := checks.Held{Chain: known.chain}
+	if known.instance != nil {
+		held.Identity = *known.instance
+	}
+	return held, known.instance != nil || known.chain != checks.Chain{}
 }
 
 // memberIdentity resolves a member through what the object holds here.
@@ -85,7 +96,7 @@ func (w *walker) prepare(n syntax.Node) call {
 
 // prepared evaluates the parts of a deferred call now and makes the call later.
 func (w *walker) prepared(n syntax.Node) func() {
-	if e, ok := w.Read(w.instance, n); ok {
+	if e, ok := w.asRow(n); ok {
 		r := w.reading()
 		for _, s := range e.Steps {
 			r.valueOf(s.Subject.Node)
@@ -219,13 +230,15 @@ func describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
 }
 
-// spawn runs its body beside the test. Nothing yet says whether the test waits.
+// spawn runs its body beside the test. The callee and arguments of a call are
+// evaluated here. Nothing yet says whether the test waits.
 func (w *walker) spawn(n syntax.Node) *graph.Value {
+	run := w.atEnd(n.One(syntax.PartBody))
 	start := flow{slices.Clone(w.now.paths), w.fork().push()}
 	outer := w.watcher
 	w.watched = 0
 	w.exits(func() {
-		r := w.in("detached", n, true, func() { w.eval(n.One(syntax.PartBody)) })
+		r := w.in("detached", n, true, run)
 		r.SettledUnknown = true
 	})
 	version := w.version
@@ -235,6 +248,14 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 		w.now = start
 	}
 	return w.made(n, "task")
+}
+
+// atEnd evaluates what a statement needs where it stands and returns the rest.
+func (w *walker) atEnd(body syntax.Node) func() {
+	if body.Kind() == syntax.Call {
+		return w.prepared(body)
+	}
+	return func() { w.eval(body) }
 }
 
 // yield hands a value to the code that runs this function.

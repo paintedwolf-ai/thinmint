@@ -12,10 +12,11 @@ type state struct {
 	*Lowerer
 	test *graph.Test
 
-	now    flow
-	out    []leaving
-	region *graph.Region
-	ends   *target // the function that is the test
+	now     flow
+	out     []leaving
+	region  *graph.Region
+	ends    *target  // the function that is the test
+	runners []string // the framework that runs the test, if it is known
 	place
 
 	controls    []*graph.Value

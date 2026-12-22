@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -186,6 +187,8 @@ type about struct {
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be
 	later    func() *graph.Value // the call that runs when it is awaited
+	chain    checks.Chain        // what a check on it continues
+	subject  *graph.Value        // what that chain is about
 }
 
 func newMemory() memory {

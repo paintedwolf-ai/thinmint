@@ -6,11 +6,20 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// finish turns the paths that reached the end and those that left into facts.
+// finish turns the paths that reached the end and those that left into facts. A
+// path states what runs if the calls and checks before it complete, so the ways
+// out that only cleanup saw are not paths of the test.
 func (w *state) finish() {
-	paths := slices.Clone(w.now.paths)
+	paths, incomplete := slices.Clone(w.now.paths), []path(nil)
 	for _, l := range w.out {
-		paths = append(paths, l.flow.paths...)
+		if l.exit.Implicit || l.exit.Check != nil && !l.exit.Certain {
+			incomplete = append(incomplete, l.flow.paths...)
+		} else {
+			paths = append(paths, l.flow.paths...)
+		}
+	}
+	if len(paths) == 0 {
+		paths = incomplete
 	}
 	for _, p := range w.merge(flow{paths, w.now.env}).paths {
 		w.test.Paths = append(w.test.Paths, facts(p))

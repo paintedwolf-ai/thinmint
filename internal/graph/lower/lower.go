@@ -31,14 +31,15 @@ type meanings interface {
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
 	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base)
-	Read(known checks.Known, call syntax.Node) (checks.Expression, bool)
+	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
+	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
-	summaries sync.Map // syntax.Node to *summary
+	summaries sync.Map // summarized to *summary
 }
 
 type program struct {
@@ -46,8 +47,12 @@ type program struct {
 	set *frameworks.Set
 }
 
-func (p program) Read(known checks.Known, call syntax.Node) (checks.Expression, bool) {
-	return checks.Read(p.Program, p.set, known, call)
+func (p program) Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool) {
+	return checks.Read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, call)
+}
+
+func (p program) Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool) {
+	return checks.Matcher(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, value)
 }
 
 func (p program) Row(n syntax.Node) *frameworks.CheckRow {
@@ -76,6 +81,9 @@ func (l *Lowerer) walk(t *lifecycle.Test) *walker {
 		memory:  newMemory(),
 		bounds:  bounds{reached: map[string]bool{}},
 	}}
+	if t.Framework != "" {
+		w.runners = []string{t.Framework}
+	}
 	w.test.Span = w.span(t.Declaration)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.body(t)

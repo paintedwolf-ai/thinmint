@@ -154,7 +154,11 @@ var rows = map[string]frameworks.CheckRow{
 	"size":   {Effect: "size"},
 }
 
-func (w written) Read(_ checks.Known, call syntax.Node) (checks.Expression, bool) {
+func (written) Matcher([]string, checks.Known, syntax.Node) (checks.Expression, bool) {
+	return checks.Expression{}, false
+}
+
+func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expression, bool) {
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() || callee.Kind() != syntax.Name || w.Identity(callee).Decl.Valid() {
 		return checks.Expression{}, false
@@ -168,11 +172,11 @@ func (w written) Read(_ checks.Known, call syntax.Node) (checks.Expression, bool
 	for _, a := range call.All(syntax.PartArguments) {
 		values = append(values, a.One(syntax.PartValue))
 	}
-	operand := map[string]string{"skip": "condition", "check": "expected"}[row.Effect]
+	operand := map[string]frameworks.Role{"skip": frameworks.AsCondition, "check": frameworks.AsExpected}[row.Effect]
 	switch {
 	case row.Use == "must_fail" || row.Effect == "protects":
 		if len(values) > 0 {
-			s.Operands = []checks.Operand{{Role: "failure", Node: values[0]}}
+			s.Operands = []checks.Operand{{Role: frameworks.AsFailure, Node: values[0]}}
 		}
 		s.Subject.Source.From = "block"
 		if len(values) > 1 {
