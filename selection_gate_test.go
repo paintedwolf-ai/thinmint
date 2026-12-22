@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -251,6 +253,59 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 
 	if code, out, stderr := runBinary(t, bin, t.TempDir(), "scan", "--gate"); code != 2 || out != "" || !strings.Contains(stderr, "Git work tree is required") {
 		t.Errorf("outside a repository: %d %q %q", code, out, stderr)
+	}
+}
+
+// Resolved helper names contain the path of the test file. They enter the IDs
+// of operation and family claims, so those paths need the same root.
+func TestLocalHelperClaimsKeepTheirIdentityFromASubdirectory(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const policy = `schema: thinmint.rules/v1
+rules:
+- {id: CALL, title: Local call, scope: test, severity: high, claim: cannot_fail, gate: true, select: {from: test.operations, as: op, where: {not: {fact: [production, op]}}}, witness: source_span, risk: r, advice: a}
+- {id: GROUP, title: Family, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: families, as: group, where: {exists: {from: group.pairs, as: item, where: {fact: [nonexact, item.left]}}}}, witness: case_matrix, risk: r, advice: a}
+- {id: PAIR, title: Pair, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: family.pairs, as: item, where: {fact: [nonexact, item.left]}}, witness: case_matrix, risk: r, advice: a}
+`
+	const helper = "def label(v):\n    return 'item ' + v\n\ndef test_a():\n    assert 'a' in label('a')\n\ndef test_b():\n    assert 'b' in label('b')\n"
+	repo, rules := gateRepository(t, map[string]string{"pkg/sub/test_label.py": helper})
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": policy})
+	sub := filepath.Join(repo, "pkg", "sub")
+
+	byRule := func(dir string, args ...string) map[string][]string {
+		t.Helper()
+		_, out, stderr := runBinary(t, bin, dir, append([]string{"scan", "--rules-file", rules, "--format", "json"}, args...)...)
+		ids := map[string][]string{}
+		for _, g := range decodeGateReport(t, out).Groups {
+			for _, f := range g.Findings {
+				ids[f.Rule.ID] = append(ids[f.Rule.ID], f.ID)
+			}
+		}
+		for _, id := range []string{"CALL", "GROUP", "PAIR"} {
+			if len(ids[id]) == 0 {
+				t.Fatalf("no %s finding from %s\n%s", id, dir, stderr)
+			}
+			slices.Sort(ids[id])
+		}
+		return ids
+	}
+	root := byRule(repo, "pkg/sub/test_label.py")
+	for _, args := range [][]string{{"test_label.py"}, {"."}, nil} {
+		if got := byRule(sub, args...); !maps.EqualFunc(root, got, slices.Equal[[]string]) {
+			t.Errorf("IDs from the subdirectory with %q: %v, want %v", args, got, root)
+		}
+	}
+
+	acks := "schema: thinmint.ack/v1\nacknowledged:\n"
+	for _, ids := range root {
+		for _, id := range ids {
+			acks += "- {id: " + id + ", reason: intended}\n"
+		}
+	}
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"acks.yaml": acks})
+	for code, args := range map[int][]string{0: {"--acknowledged", filepath.Join(filepath.Dir(rules), "acks.yaml")}, 1: nil} {
+		if got, _, stderr := runBinary(t, bin, sub, append([]string{"scan", "--gate", "--rules-file", rules}, args...)...); got != code {
+			t.Errorf("gate from the subdirectory with %q: exit %d, want %d\n%s", args, got, code, stderr)
+		}
 	}
 }
 
