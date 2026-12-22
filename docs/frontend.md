@@ -1061,8 +1061,11 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, or holds anything if there is no `is`. They are unknown if that
-cannot be decided, or if two options that apply disagree.
+values in `is`, a value of the type in `type`, or anything if there is neither. They
+are unknown if that cannot be decided, or if two options that apply disagree. The
+types are those of `takes`, and `failure`: a class of the failure types or an instance
+of one, which is then no `class` or `object`. If options ask for the type of an argument
+and it has none that they name, the argument has no meaning.
 
 A key, a list or a text that says nothing where it stands does not load.
 
@@ -1215,6 +1218,7 @@ are:
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
+| `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
 | `type_argument: n` | `Assert.Throws<E>(...)` |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
@@ -1304,11 +1308,12 @@ A row on a chain can be a check, a step, or both.
 
 | Field | Values |
 |---|---|
-| `members` | beside `yields`. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
+| `gives` | the chain of what a resource binds or a decorator passes on, where that is not what the call returns. `with patch(...) as m` gives a mock, and `patch(...)` returns a patcher. With `sets: binding` the value itself is given. |
+| `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, or `difference`: a value that is empty if it held |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1383,10 +1388,13 @@ change. Every call records the binding its callee was read from.
 | Field | Values |
 |---|---|
 | `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
-| `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
+| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure`. The operand `result` is what is set. Several in a row are used in order, one for each call. |
+| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
+| `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
+| `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
+| `clears` | the calls made before it no longer count |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
@@ -1399,7 +1407,7 @@ that is not modeled received the double.
 
 What a double does can be set later, through the variable that holds it, the
 member it replaced, or the parameter a decorator passes it to. These are one
-value. A `once` value covers one call, and the calls after it use what was set
+value. What is set with `once` covers one call, and the calls after it use what was set
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
@@ -1504,7 +1512,8 @@ test. The table states this with `instance: test` or `instance: scope`.
 | `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
 
 The value is what a provider returns or yields, what the hook assigns, or a
-`provided` value whose members have rows. A provider can take its own inputs the
+`provided` value whose members have rows. If the name of the provided value has a row
+of its own, as `unittest.mock.MagicMock` does, the value is what a call of that name gives. A provider can take its own inputs the
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not
