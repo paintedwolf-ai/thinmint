@@ -2,8 +2,11 @@ package checks
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 func (s *Step) has(role frameworks.Role) bool {
@@ -70,4 +73,64 @@ func (c *chain) expected() {
 	if counts > 1 {
 		s.gap(s.At, "it states two numbers of calls")
 	}
+}
+
+// accepts reads a value that is compared by equality or stands for an argument
+// of an expected call, and can be a matcher there.
+func (c *call) accepts(s *Step, o *Operand) {
+	starts := []find{c.equal}
+	if o.Row.Group != "" {
+		starts = append(starts, func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
+			return c.set.Matcher(surface, o.Row.Group, id, runners...)
+		})
+	}
+	from := c.origin(o.Node)
+	for _, start := range starts {
+		if m, ok := c.read(from, start); ok {
+			o.Matcher = &m
+			return
+		}
+		if c.mentions(o.Node, start, map[syntax.Node]bool{}) {
+			s.gap(o.Node, "a part of this value accepts more than itself")
+			return
+		}
+	}
+	if o.Row.Group == "" || c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0 {
+		return
+	}
+	if c.set.Near(c.surface, o.Row.Group, c.names.Identity(from)) {
+		s.gap(o.Node, "this can be a matcher")
+		return
+	}
+	s.assume(o.Node, NoMatcher)
+}
+
+// described gives the arguments of a call that a row describes and that is not
+// made: m.get(any()) itself, or as the body of a function.
+func (c *call) described(s *Step, o Operand) []Operand {
+	n := o.Node
+	if n.Kind() == syntax.Lambda {
+		n = n.One(syntax.PartBody)
+		if n.Valid() && n.Kind() == syntax.Block {
+			items := n.All(syntax.PartItems)
+			if len(items) != 1 {
+				return nil
+			}
+			n = items[0]
+		}
+	}
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return nil
+	}
+	var out []Operand
+	for i, a := range n.All(syntax.PartArguments) {
+		v := Operand{Role: frameworks.AsArguments, Row: o.Row, Node: value(a), Label: label(a), Item: true}
+		if a.Kind() == syntax.Argument && a.Attr(syntax.AttrSpread) != "" {
+			s.gap(a, "the arguments of the expected call are open from "+strconv.Itoa(i+1))
+			return out
+		}
+		c.accepts(s, &v)
+		out = append(out, v)
+	}
+	return out
 }

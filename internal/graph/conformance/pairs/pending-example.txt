@@ -1,0 +1,65 @@
+obligation: "A pending example still runs. One declared as skipped does not."
+pairs:
+- surface: rb
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute' do
+  xit 'a' do
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/positive/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute' do
+  it 'a' do
+    pending 'x'
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/control/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/spec/a_spec.rb --
+require_relative '../prod'
+RSpec.describe 'compute' do
+  it 'a' do
+    skip 'x' if ENV['SLOW']
+    expect(compute(1)).to eq(2)
+  end
+end
+-- rb/unknown/spec/other_spec.rb --
+RSpec.describe 'other' do
+  it 'b' do
+    x = 1
+  end
+end

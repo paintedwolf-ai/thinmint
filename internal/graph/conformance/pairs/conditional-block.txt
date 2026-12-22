@@ -1,0 +1,78 @@
+obligation: "A block that runs under an assumption runs only when the assumption holds."
+pairs:
+- surface: java
+  rule: always_reached
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumingThat;
+class ATest {
+  @Test void a() throws Exception {
+    assumingThat(true, () -> {
+      assertEquals(2, Prod.compute(1));
+    });
+    Prod.compute(3);
+  }
+}
+-- java/positive/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumingThat;
+class ATest {
+  @Test void a() throws Exception {
+    assumingThat(false, () -> {
+      assertEquals(2, Prod.compute(1));
+    });
+    Prod.compute(3);
+  }
+}
+-- java/control/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumingThat;
+import vendorlib.Vendor;
+class ATest {
+  @Test void a() throws Exception {
+    assumingThat(Vendor.ready(), () -> {
+      assertEquals(2, Prod.compute(1));
+    });
+    Prod.compute(3);
+  }
+}
+-- java/unknown/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
