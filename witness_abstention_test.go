@@ -20,7 +20,6 @@ const (
 	inDropped = "syntax that is not modeled"
 	inShared  = "code outside this subtest"
 	inStorage = "a helper that reads shared storage"
-	inBranch  = "a branch condition"
 	inFailing = "an operation on the result that could fail"
 )
 
@@ -229,7 +228,7 @@ def test_unresolved():
 			{"test_helper_match_other", "text:", ""},
 			{"test_helper_global", "", inStorage},
 			{"test_helper_other_global", "text:", ""},
-			{"test_two_branches", "", inBranch},
+			{"test_two_branches", "", ""},
 			{"test_subscript", "", inFailing},
 			{"test_message", "text:", ""},
 			{"test_float", "float:0.5", ""},

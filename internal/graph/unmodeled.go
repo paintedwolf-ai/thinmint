@@ -50,27 +50,30 @@ type holders struct {
 // output, or never run.
 type carriedUses struct {
 	terms, control map[[2]int]bool
-	wide           map[string][]Span
-	receivers      map[int]string
-	quiet          []Span
-	checks         map[[2]int]string
-	setup          []Span
+	// checked holds the reads that a check evaluates. A failing guard keeps
+	// its branch beside the check made from its condition.
+	checked   map[[2]int]bool
+	wide      map[string][]Span
+	receivers map[int]string
+	quiet     []Span
+	checks    map[[2]int]string
+	setup     []Span
 	// binds holds names that a framework binds without an assignment.
 	binds map[string][]Span
 }
 
 func newCarriedUses(events []event) *carriedUses {
-	c := &carriedUses{terms: map[[2]int]bool{}, control: map[[2]int]bool{}, wide: map[string][]Span{}, receivers: map[int]string{}, checks: map[[2]int]string{}, binds: map[string][]Span{}}
+	c := &carriedUses{terms: map[[2]int]bool{}, control: map[[2]int]bool{}, checked: map[[2]int]bool{}, wide: map[string][]Span{}, receivers: map[int]string{}, checks: map[[2]int]string{}, binds: map[string][]Span{}}
 	c.events(events)
 	return c
 }
 
-func (c *carriedUses) term(t term, control bool) {
+func (c *carriedUses) term(t term, into map[[2]int]bool) {
 	key := [2]int{t.at.Start, t.at.End}
 	if t.kind != "" {
 		c.terms[key] = true
-		if control {
-			c.control[key] = true
+		if into != nil {
+			into[key] = true
 		}
 		if t.kind == "id" && t.at.End-t.at.Start != len(t.raw) {
 			c.wide[t.raw] = append(c.wide[t.raw], t.at)
@@ -80,18 +83,24 @@ func (c *carriedUses) term(t term, control bool) {
 		}
 	}
 	for _, a := range t.args {
-		c.term(a, control)
+		c.term(a, into)
 	}
 }
 
 func (c *carriedUses) events(events []event) {
 	for _, e := range events {
-		control := e.op == "if" || e.op == "loop" && e.expr != "items" && e.expr != "foreach"
+		var into map[[2]int]bool
+		switch {
+		case e.op == "if" || e.op == "loop" && e.expr != "items" && e.expr != "foreach":
+			into = c.control
+		case e.op == "check":
+			into = c.checked
+		}
 		for _, t := range e.args {
-			c.term(t, control)
+			c.term(t, into)
 		}
 		if e.hasMsg {
-			c.term(e.msg, false)
+			c.term(e.msg, nil)
 		}
 		switch e.op {
 		case "bind":
@@ -300,7 +309,7 @@ func (u *useScan) recordUnit(d *unit, inner bool, nested covering, shared map[bi
 			shared[b].add(d, r)
 		}
 		reason := useDropped
-		if carried.control[[2]int{r.at.Start, r.at.End}] {
+		if at := [2]int{r.at.Start, r.at.End}; carried.control[at] && !carried.checked[at] {
 			reason = useBranch
 		} else if carried.carries(r) {
 			continue
