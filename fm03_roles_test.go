@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
@@ -952,4 +953,79 @@ func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
 		}
 	}
 	return false
+}
+
+func TestT670DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
+	cases := []struct {
+		name         string
+		src          string
+		wantMatch    bool
+		wantTruth    query.Truth
+		wantDecisive string
+	}{
+		{
+			name: "unrelated lambda preserves T670 finding",
+			src: `def test_case():
+    unused = lambda: 1
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+`,
+			wantMatch: true,
+			wantTruth: query.True,
+		},
+		{
+			name: "deferred lambda capture defined before subject withholds T670",
+			src: `def test_case():
+    fn = lambda: out
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    assert fn() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.Unknown,
+			wantDecisive: "isolated_result",
+		},
+		{
+			name: "deferred nested def defined before subject withholds T670",
+			src: `def test_case():
+    def read_out():
+        return out
+    assert parse(2) == 4
+    out = emit(2)
+    assert "alpha" in out
+    assert read_out() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.Unknown,
+			wantDecisive: "isolated_result",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := lossScan(t, nil, map[string]string{"test_case.py": tc.src})
+			if got := hasRule(rep, "T670"); got != tc.wantMatch {
+				t.Fatalf("Scan T670 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
+			}
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T670", "test_case.py::test_case")
+			if err != nil {
+				t.Fatalf("ExplainRule T670: %v", err)
+			}
+			found := false
+			for _, b := range exp.Bindings {
+				if b.Truth != tc.wantTruth {
+					continue
+				}
+				if tc.wantDecisive == "" || (b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("ExplainRule T670 missing binding truth=%s decisive=%q; bindings=%+v", tc.wantTruth, tc.wantDecisive, exp.Bindings)
+			}
+		})
+	}
 }
