@@ -320,8 +320,8 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 						}
 					}
 				}
-			case "fallible":
-				if len(step.Args) == 1 {
+			case "fallible", "compatible_failure":
+				if len(step.Args) >= 1 {
 					if n := a.byID[step.Args[0]]; n != nil {
 						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
 							fallibleOps = append(fallibleOps, op)
@@ -430,7 +430,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				}
 			}
 		}
-		if hasRootFailure && len(matchedRegions) > 0 {
+		if len(matchedRegions) > 0 && (hasRootFailure || len(fallibleOps) >= 2) {
 			inMatchedRegion := func(op *graph.Operation) bool {
 				for _, r := range matchedRegions {
 					if slices.Contains(r.Operations, op) {
@@ -476,7 +476,15 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					labelSecond = fmt.Sprintf("line %d", second.Span.Line)
 				}
 				label := labelFirst + "; " + labelSecond
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "At least two distinct fallible operations share this expected-failure scope; either can satisfy the broad expectation."}
+				assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
+				if hasRootFailure {
+					if len(first.FailureExits) > 0 && len(second.FailureExits) > 0 {
+						assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
+					} else {
+						assumption = "Totality is unproved for at least one competing operation in this broad expected-failure scope."
+					}
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
 			}
 		}
 		if len(substitutions) > 1 {

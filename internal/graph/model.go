@@ -268,6 +268,7 @@ type Check struct {
 	State int
 	Span
 	Kind, Expr, Variant string
+	ExpectedFailures    []string
 	Operands, Controls  []*Value
 	Message             *Value
 	Original            []string
@@ -412,6 +413,8 @@ type Operation struct {
 	Results, Arguments                                                  []*Value
 	Effects                                                             []*Effect
 	FailureExits                                                        []Span
+	FailureTypes                                                        []string
+	AlwaysThrows                                                        bool
 	Production, Pure, Total, Transforms, MockSetup, ReturnsSet, Unknown bool
 }
 
