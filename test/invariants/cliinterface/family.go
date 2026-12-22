@@ -644,7 +644,8 @@ var Family = invariants.Family{
 	Name: "interface",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "cli-is-closed-set",
+			Name:  "cli-is-closed-set",
+			Claim: "CLI registrations and documentation agree with the command table, so undocumented flags cannot ship.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/cli", "Commands"),
 				invariants.GoPath("main.go"),
@@ -728,7 +729,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "formats-agree-on-findings",
+			Name:  "formats-agree-on-findings",
+			Claim: "Output formats agree on which findings a scan produced.",
 			Anchors: []invariants.Anchor{
 				invariants.GoPath("main.go"),
 				invariants.GoPath("output_views.go"),
@@ -758,7 +760,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-autoload-from-scanned-repo",
+			Name:  "no-autoload-from-scanned-repo",
+			Claim: "Scanning a repository cannot activate policy files from that repository.",
 			Anchors: []invariants.Anchor{
 				invariants.GoPath("main.go"),
 			},
@@ -825,7 +828,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "target-examples-and-exit-codes",
+			Name:  "target-examples-and-exit-codes",
+			Claim: "Examples and exit codes must agree so scripts can distinguish scan results.",
 			Anchors: []invariants.Anchor{
 				invariants.GoPath("main.go"),
 			},
