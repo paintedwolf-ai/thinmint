@@ -440,7 +440,6 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 // that parse as call expressions rather than collection literals.
 func TestKotlinCollectionFactoryLimitationProbe(t *testing.T) {
 	probe := "import kotlin.test.*\nclass MemTest {\n  @Test fun fixture() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(1))\n  }\n}\n"
-	control := "import kotlin.test.*\nclass MemTest {\n  @Test fun absent() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(9))\n  }\n}\n"
 	test := lowerSingleTest(t, "MemTest.kt", probe)
 	var found *graph.Check
 	for _, c := range test.Checks {
@@ -457,14 +456,6 @@ func TestKotlinCollectionFactoryLimitationProbe(t *testing.T) {
 	}
 	if found.Operands[0].Kind != "call" {
 		t.Fatalf("expected Kotlin listOf subject to lower as call, got %q", found.Operands[0].Kind)
-	}
-	rProbe := lossScan(t, nil, map[string]string{"MemTest.kt": probe})
-	if rProbe.Run.Tests != 1 || hasRule(rProbe, "T607") {
-		t.Fatalf("probe: Tests=%d T607=%v", rProbe.Run.Tests, hasRule(rProbe, "T607"))
-	}
-	rCtrl := lossScan(t, nil, map[string]string{"MemTest.kt": control})
-	if rCtrl.Run.Tests != 1 || hasRule(rCtrl, "T607") {
-		t.Fatalf("control: Tests=%d T607=%v", rCtrl.Run.Tests, hasRule(rCtrl, "T607"))
 	}
 }
 

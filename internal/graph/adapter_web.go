@@ -122,9 +122,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "member" && v.Name == "message" && len(v.Args) == 1 && v.Args[0] == source
-		},
 		adapterFlags: adapterFlags{
 			unwrapCast:    unwrapCast,
 			ownsContainer: true,
@@ -315,11 +312,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return term{}, false
 			},
-			normalizeMember: func(s source, n *node, t *term) {
-				if (t.raw == "document.body" || t.raw == "document.documentElement") && !(webBindingIndex{s}).isBound(n, "document") {
-					t.stdKind = StdDOM
-				}
-			},
 			stdType: func(s source, n *node, raw string) StdKind {
 				t := strings.TrimSpace(raw)
 				if t == "" {
@@ -365,17 +357,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					t.typ = "array"
 					t.iterKind = IteratorPreserving
 					t.iterArgIndices = []int{0}
-				}
-				if !(webBindingIndex{s}).isBound(n, "document") {
-					switch t.name {
-					case "document.createElement", "document.createElementNS":
-						t.stdKind = StdDOM
-					case "document.querySelector", "document.getElementById", "document.body.querySelector", "document.documentElement.querySelector":
-						t.stdKind = StdDOM
-						if len(t.args) == 1 {
-							t.lookupKind = LookupNullable
-						}
-					}
 				}
 				switch t.name {
 				case "Array", "Array.from", "Array.of":
@@ -532,47 +513,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 						v.IterSources = append(v.IterSources, v.Args[idx])
 					}
 				}
-			},
-			classifyValue: func(f *frame, v *Value, x term) {
-				if v.Kind != "call" {
-					return
-				}
-				var method string
-				for _, m := range []string{".querySelector", ".getElementById", ".closest", ".getAttribute"} {
-					if strings.HasSuffix(v.Name, m) {
-						method = m
-						break
-					}
-				}
-				if method == "" || len(v.Args) != 1 {
-					return
-				}
-				if v.Origin != nil && v.Origin.Target != "" {
-					v.LookupKind = LookupNone
-					return
-				}
-				if v.LookupKind == LookupNullable {
-					return
-				}
-				var recv *Value
-				if x.receiver != "" && strings.HasPrefix(v.Name, x.receiver+".") {
-					recv = f.vars[x.receiver]
-				} else if len(v.Deps) == 2 {
-					recv = v.Deps[1]
-				}
-				if recv == nil {
-					v.LookupKind = LookupUnknown
-					return
-				}
-				if recv.StdKind == StdDOM {
-					if method == ".getElementById" {
-						v.LookupKind = LookupNone
-						return
-					}
-					v.LookupKind = LookupNullable
-					return
-				}
-				v.LookupKind = LookupUnknown
 			},
 			validSizeReceiver: func(v, target *Value) bool {
 				if target == nil || target.Unknown || v.Kind != "member" || v.Name != "length" {

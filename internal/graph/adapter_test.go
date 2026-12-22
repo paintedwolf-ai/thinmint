@@ -135,7 +135,6 @@ func TestHalfRegisteredAdapterRejected(t *testing.T) {
 		{"imports", func(a *adapter) { a.imports = nil }},
 		{"resolveDef", func(a *adapter) { a.resolveDef = nil }},
 		{"sizeOf", func(a *adapter) { a.sizeOf = nil }},
-		{"messageOf", func(a *adapter) { a.messageOf = nil }},
 	}
 
 	for _, tc := range cases {

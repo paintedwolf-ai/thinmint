@@ -816,7 +816,7 @@ def test_unique_right():
 	}
 }
 
-func TestFactsTenMarkedPairs(t *testing.T) {
+func TestFactsMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
     if n > 0:
         return [1, 2]
@@ -838,8 +838,7 @@ def format_msg(s):
         return "status: ok"
     return "status: err"
 `
-	src := `import pytest
-from prod import compute_list, compute_text, compute_num, parse_text, format_msg
+	src := `from prod import compute_list, compute_num, format_msg
 
 # Pair 1 (T703): cardinality vs equality on production call
 def test_t703_pos():
@@ -859,26 +858,16 @@ def test_t625_ctrl():
     rows = fetch()
     assert rows == [1, 2]
 
-# Pair 3 (T700): distinct inputs checked only for presence vs value equality
-def test_t700_pos():
-    assert parse_text("ok") is not None
-    assert parse_text("b") is not None
-
-def test_t700_ctrl():
-    x = parse_text("ok")
-    assert x == "ok"
-    assert parse_text("b") is not None
-
-# Pair 4 (T203): text membership vs exact equality
-def test_t203_pos():
+# Pair 3 (T307): input fragment vs a check the input fails
+def test_t307_pos():
     x = format_msg("ok")
     assert "ok" in x
 
-def test_t203_ctrl():
+def test_t307_ctrl():
     x = format_msg("ok")
     assert x == "status: ok"
 
-# Pair 5 (T638): truncating zip loop vs strict=True zip loop
+# Pair 4 (T638): truncating zip loop vs strict=True zip loop
 def test_t638_pos():
     x = compute_list(1)
     for a, b in zip(x, [1, 2]):
@@ -889,7 +878,7 @@ def test_t638_ctrl():
     for a, b in zip(x, [1, 2], strict=True):
         assert a == b
 
-# Pair 6 (T405): true constant vs result check
+# Pair 5 (T405): true constant vs result check
 def test_t405_pos():
     x = compute_num()
     assert True
@@ -898,7 +887,7 @@ def test_t405_ctrl():
     x = compute_num()
     assert x == 42
 
-# Pair 7 (T306): exclusion-only check (accepts empty output) vs exact equality
+# Pair 6 (T306): exclusion-only check (accepts empty output) vs exact equality
 def test_t306_pos():
     x = format_msg("ok")
     assert "err" not in x
@@ -907,18 +896,7 @@ def test_t306_ctrl():
     x = format_msg("ok")
     assert x == "status: ok"
 
-# Pair 8 (T407): empty substring expected value vs non-empty substring expected value
-def test_t407_pos():
-    x = compute_text()
-    needle = ""
-    assert needle in x
-
-def test_t407_ctrl():
-    x = compute_text()
-    needle = "ok"
-    assert needle in x
-
-# Pair 9 (T408): inert bare comparison vs asserted comparison
+# Pair 7 (T408): inert bare comparison vs asserted comparison
 def test_t408_pos():
     x = compute_num()
     x == 42
@@ -927,15 +905,6 @@ def test_t408_ctrl():
     x = compute_num()
     assert x == 42
 
-# Pair 10 (T637): lenient xfail mark vs normal test
-@pytest.mark.xfail
-def test_t637_pos():
-    x = compute_num()
-    assert x == 42
-
-def test_t637_ctrl():
-    x = compute_num()
-    assert x == 42
 `
 	initFactTestRepo(t, map[string]string{
 		"prod.py":       prodSrc,
@@ -977,25 +946,19 @@ def test_t637_ctrl():
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
 		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
-		{"T700", "test_t700_pos", "test_t700_ctrl", "Check", "check_operator", "equal", [2]query.Truth{query.False, query.True}},
-		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
+		{"T307", "test_t307_pos", "test_t307_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
 		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "check_operator", "excludes", [2]query.Truth{query.True, query.False}},
-		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
 		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "check_operator", "inert", [2]query.Truth{query.True, query.False}},
-		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
 	}
 
 	seenRules := map[string]bool{}
 	for _, tc := range pairs {
 		if seenRules[tc.rule] {
-			t.Fatalf("duplicate rule %s in TestFactsTenMarkedPairs; must cover 10 distinct bundled rules", tc.rule)
+			t.Fatalf("duplicate rule %s in TestFactsMarkedPairs", tc.rule)
 		}
 		seenRules[tc.rule] = true
-	}
-	if len(seenRules) != 10 {
-		t.Fatalf("TestFactsTenMarkedPairs covers %d distinct rules, want 10", len(seenRules))
 	}
 
 	for _, tc := range pairs {
@@ -1131,15 +1094,6 @@ def test_cross_file_helper():
 	}
 	if len(whyClean.Bindings) == 0 || whyClean.Bindings[0].Truth == query.True || whyClean.Bindings[0].Decisive == nil {
 		t.Fatalf("expected non-matching binding with decisive clause for T405 on clean test, got %+v", whyClean.Bindings)
-	}
-
-	// Assertion-scope rule (T601): works cleanly under ExplainRule.
-	whyAssertion, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_explain.py::test_exact_eq")
-	if err != nil {
-		t.Fatalf("ExplainRule(T601 assertion scope): %v", err)
-	}
-	if len(whyAssertion.Bindings) == 0 {
-		t.Fatalf("expected candidate bindings for assertion-scope T601, got %+v", whyAssertion)
 	}
 
 	// Cross-file support parity: helpers.py is loaded via snapshotOf so check_exact resolves
@@ -1647,20 +1601,20 @@ rules:
 			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
 		}
 
-		// 2. Capability-matrix surface rejection: lenient_mark requires lenient_marks, which go lacks.
+		// 2. Capability-matrix surface rejection: truncating_loop is lowered on py only.
 		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
 rules:
   - id: UnsupSurf
-    title: Lenient mark on unsupported surface
+    title: Truncating loop on unsupported surface
     scope: test
     severity: low
     claim: cannot_fail
     select:
-      from: test.checks
+      from: test.loops
       as: item
       where:
-        fact: [lenient_mark, test]
-    witness: source_span
+        fact: [truncating_loop, item]
+    witness: typed_value
     risk: Risk.
     advice: Advice.
     examples:
@@ -1676,15 +1630,15 @@ rules:
             }
 `
 		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
-			t.Fatalf("expected unsupported_surface failure for lenient_mark on go, got rep=%+v err=%v", rep, err)
+			t.Fatalf("expected unsupported_surface failure for truncating_loop on go, got rep=%+v err=%v", rep, err)
 		}
 
 		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
-		// a rule with `not: fact: [lenient_mark, test]` is legitimately satisfiable on go!
+		// a rule that excludes truncating loops is legitimately satisfiable on go!
 		negatedFactYAML := `schema: thinmint.rules/v1
 rules:
   - id: NegOrdinary
-    title: Non-lenient constant check
+    title: Constant check without a truncating loop
     scope: test
     severity: low
     claim: cannot_fail
@@ -1697,7 +1651,11 @@ rules:
           - fact: [literal, item.subject]
           - fact: [literal, item.expected]
           - not:
-              fact: [lenient_mark, test]
+              exists:
+                from: test.loops
+                as: loop
+                where:
+                  fact: [truncating_loop, loop]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1895,8 +1853,8 @@ rules:
 			t.Fatalf("unexpected boundary/skipped results: %+v", brep)
 		}
 
-		// Retain the intentional pytest.skip suppression control for T636:
-		// production Scan discovers the test, marks it skipped, and suppresses T636
+		// Retain the intentional pytest.skip suppression control:
+		// production Scan discovers the test, marks it skipped, and reports nothing
 		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
 		// test as an expect:clear control (no_evaluated_targets).
 		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
@@ -1957,7 +1915,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [lenient_mark, test]
+        fact: [check_operator, item, equal]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -2090,7 +2048,7 @@ rules:
 		}
 
 		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
-		// tracked_expectation supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
+		// the snapshot variant supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
 		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
 		// SnapFull covers tsx in the same bundle!
 		mkPositiveSnapRule := func(id string, includeTSX bool) string {
@@ -2102,15 +2060,13 @@ rules:
             test('snap', () => {
               expect(render()).toMatchSnapshot();
             });
-          __snapshots__/ui.test.js.snap: |
-            exports["snap 1"] = "ok";
       - name: js_control
         surface: js
         expect: clear
         files:
           ui.test.js: |
             test('snap', () => {
-              expect(render()).toMatchSnapshot();
+              expect(render()).toBe("ok");
             });
       - name: ts_match
         surface: ts
@@ -2120,15 +2076,13 @@ rules:
             test('snap', () => {
               expect(render()).toMatchSnapshot();
             });
-          __snapshots__/ui.test.ts.snap: |
-            exports["snap 1"] = "ok";
       - name: ts_control
         surface: ts
         expect: clear
         files:
           ui.test.ts: |
             test('snap', () => {
-              expect(render()).toMatchSnapshot();
+              expect(render()).toBe("ok");
             });
 `
 			if includeTSX {
@@ -2140,20 +2094,18 @@ rules:
             test('snap', () => {
               expect(render()).toMatchSnapshot();
             });
-          __snapshots__/ui.test.tsx.snap: |
-            exports["snap 1"] = "ok";
       - name: tsx_control
         surface: tsx
         expect: clear
         files:
           ui.test.tsx: |
             test('snap', () => {
-              expect(render()).toMatchSnapshot();
+              expect(render()).toBe("ok");
             });
 `
 			}
 			return `  - id: ` + id + `
-    title: Tracked snapshot check
+    title: Snapshot check
     scope: test
     severity: low
     claim: cannot_fail
@@ -2161,7 +2113,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [tracked_expectation, item]
+        fact: [check_variant, item, snapshot]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -2182,8 +2134,8 @@ rules:
 		// (d) Removing a condition from a rule breaks its control and names the failing control via CLI!
 		brokenYAML := `schema: thinmint.rules/v1
 rules:
-  - id: LenientBroken
-    title: Lenient mark without condition
+  - id: ConditionBroken
+    title: Rule without its condition
     scope: test
     severity: low
     claim: cannot_fail
@@ -2192,7 +2144,7 @@ rules:
       as: item
       where:
         all:
-          - fact: [lenient_mark, test]
+          - fact: [check_operator, item, equal]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -2202,8 +2154,6 @@ rules:
         expect: match
         files:
           test_x.py: |
-            import pytest
-            @pytest.mark.xfail
             def test_x():
                 assert compute() == 1
       - name: py_control
@@ -2211,14 +2161,12 @@ rules:
         expect: clear
         files:
           test_x.py: |
-            import pytest
-            @pytest.mark.xfail
             def test_x():
                 assert compute() == 1
 `
 		out, err = runCLI(brokenYAML)
-		if err == nil || !strings.Contains(out, `"rule_id":"LenientBroken"`) || !strings.Contains(out, `"example":"py_control"`) || !strings.Contains(out, `"got":"match"`) {
-			t.Fatalf("expected CLI rules test to fail LenientBroken/py_control with got=match, err=%v out=%s", err, out)
+		if err == nil || !strings.Contains(out, `"rule_id":"ConditionBroken"`) || !strings.Contains(out, `"example":"py_control"`) || !strings.Contains(out, `"got":"match"`) {
+			t.Fatalf("expected CLI rules test to fail ConditionBroken/py_control with got=match, err=%v out=%s", err, out)
 		}
 	})
 }
@@ -2350,14 +2298,14 @@ rules:
 		t.Fatalf("expected matching proof steps in writeWhyNot text output:\n%s", textBuf.String())
 	}
 
-	// 4. Aggregate binding cap across assertion scope (70 assertions -> capped at 64 displayed,
+	// 4. Aggregate binding cap (70 assertions -> capped at 64 displayed,
 	// BindingsTruncated=true, BudgetExhausted=false, evaluation truth preserved).
-	repMany, err := engine.ExplainRule(plan, engine.Options{}, "T601", "test_many.py::test_many_assertions")
+	repMany, err := engine.ExplainRule(plan, engine.Options{}, "T405", "test_many.py::test_many_assertions")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(repMany.Bindings) != 64 {
-		t.Fatalf("expected aggregate binding display cap of 64 across assertion scope, got %d", len(repMany.Bindings))
+		t.Fatalf("expected aggregate binding display cap of 64, got %d", len(repMany.Bindings))
 	}
 	if !repMany.BindingsTruncated {
 		t.Fatalf("expected BindingsTruncated=true across 70 assertion bindings")

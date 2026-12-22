@@ -82,7 +82,6 @@ type loweringHooks struct {
 	binaryPath                 func(s source, n *node, d int) (term, bool)
 	sliceExpr                  func(s source, n *node, d int) (term, bool)
 	normalizeCall              func(s source, n, fn *node, t *term, d int)
-	normalizeMember            func(s source, n *node, t *term)
 	stdType                    func(s source, n *node, raw string) StdKind
 	predicateCall              func(s source, n *node, v term, neg bool) (event, bool)
 	textBoundary               func(v term, neg bool) (event, bool)
@@ -99,7 +98,6 @@ type valueSemanticsHooks struct {
 	typeSyntax            *typeSyntax
 	callTarget            func(f *frame, v *Value) *unit
 	globalKey             func(p *program, u *unit, name string) string
-	isReversible          func(v *Value) bool
 	onCallValue           func(f *frame, v *Value, x term)
 	onCallOp              func(f *frame, v *Value, o *Operation)
 	classifyValue         func(f *frame, v *Value, x term)
@@ -130,7 +128,6 @@ type adapter struct {
 	imports    func(s source, root *node) map[string]string
 	resolveDef func(p *program, caller *unit, name string) *unit
 	sizeOf     func(v *Value) *Value
-	messageOf  func(v, source *Value) bool
 
 	adapterFlags
 	moduleHooks
@@ -209,9 +206,6 @@ func validateAdapter(a *adapter) error {
 	}
 	if a.sizeOf == nil {
 		return missing("sizeOf")
-	}
-	if a.messageOf == nil {
-		return missing("messageOf")
 	}
 	return nil
 }

@@ -36,42 +36,6 @@ predicates:
     any:
     - fact: [check_operator, c, contains]
     - fact: [check_operator, c, excludes]
-- name: check.present
-  params: [{c: Check}]
-  where:
-    any:
-    - call: [check.presence, c]
-    - fact: [check_operator, c, truthy]
-- name: check.search
-  params: [{c: Check}]
-  where:
-    all:
-    - call: [check.membership, c]
-    - fact: [literal, c.expected]
-- name: check.echo
-  params: [{c: Check}]
-  where:
-    all:
-    - call: [check.search, c]
-    - not:
-        fact: [check_operator, c, excludes]
-    - exists:
-        from: c.subject.arguments
-        as: arg
-        where:
-          fact: [same_value, arg, c.expected]
-- name: check.on_result
-  params: [{c: Check}, {v: Value}]
-  where:
-    any:
-    - fact: [same, c.subject, v]
-    - call: [value.projects_from, c.subject, v]
-- name: check.guard
-  params: [{c: Check}, {v: Value}]
-  where:
-    all:
-    - call: [check.present, c]
-    - fact: [same, c.subject, v]
 - name: check.equal_constant
   params: [{c: Check}]
   where:
@@ -122,16 +86,6 @@ predicates:
   params: [{c: Check}]
   where:
     fact: [check_operator, c, contains]
-- name: value.input
-  params: [{t: Test}, {v: Value}]
-  where:
-    all:
-    - exists:
-        from: t.checks
-        as: c
-        where:
-          fact: [same, c.subject, v]
-    - fact: [accepts, t, v, argument]
 - name: path.any_bypass
   params: [{t: Test}]
   where:
@@ -140,31 +94,6 @@ predicates:
       as: p
       where:
         call: [path.unchecked_success, t, p]
-- name: oracle.shared_transform
-  params: [{op: Operation}, {lhs: Value}, {rhs: Value}]
-  where:
-    all:
-    - fact: [transforms, op]
-    - fact: [pure, op]
-    - fact: [scalar_projection, op, lhs]
-    - fact: [scalar_projection, op, rhs]
-    - call: [value.feeds, op, lhs]
-    - call: [value.feeds, op, rhs]
-- name: oracle.equivalent_call
-  params: [{op: Operation}, {lhs: Value}, {rhs: Value}]
-  where:
-    all:
-    - fact: [production, op]
-    - fact: [same, op, lhs.origin]
-    - fact: [equivalent, op, rhs.origin]
-- name: oracle.independent
-  params: [{t: Test}, {op: Operation}]
-  where:
-    exists:
-      from: t.checks
-      as: c
-      where:
-        fact: [independently_constrains, c, op]
 - name: oracle.mock_return
   params: [{c: Check}]
   where:
@@ -197,12 +126,6 @@ predicates:
         all:
         - fact: [killed, r]
         - call: [value.unobserved, t, r]
-- name: constraint.equivalent
-  params: [{a: Check}, {b: Check}]
-  where:
-    all:
-    - fact: [implies, a, b]
-    - fact: [implies, b, a]
 - name: family.compatible
   params: [{p: CasePair}]
   where:
@@ -246,47 +169,6 @@ predicates:
           - any:
             - fact: [independently_constrains, other, c.subject.origin]
             - fact: [independently_constrains, other, c.expected.origin]
-- name: family.same_contract
-  params: [{p: CasePair}]
-  where:
-    all:
-    - fact: [same_operation, p.left, p.right]
-    - fact: [same_setup, p.left, p.right]
-    - fact: [same_slice, p.left, p.right]
-- name: family.unpinned
-  params: [{p: CasePair}]
-  where:
-    all:
-    - call: [family.compatible, p]
-    - fact: [accepts_pair, p, swapped]
-- name: check.guarded_message
-  params: [{t: Test}, {c: Check}]
-  where:
-    all:
-    - exists:
-        from: c.controls
-        as: guard
-        where:
-          exists:
-            from: c.subject.dependencies
-            as: source
-            where:
-              all:
-              - fact: [message_of, c.subject, source]
-              - call: [value.depends_on, guard, source]
-    - exists:
-        from: t.paths
-        as: path
-        where:
-          call: [path.successful, t, path]
-    - every:
-        from: t.paths
-        as: path
-        where:
-          any:
-          - not:
-              call: [path.successful, t, path]
-          - fact: [contains, path.checks, c]
 - name: value.reflexive
   params: [{v: Value}]
   where:

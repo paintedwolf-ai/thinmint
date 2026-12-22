@@ -50,14 +50,6 @@ func (f *revisionFile) roots(a *arena, scope string, t *graph.Test) []fields {
 	switch scope {
 	case "test":
 		return []fields{{"test": a.wrap(t)}}
-	case "assertion":
-		root := a.wrap(t)
-		var out []fields
-		for _, c := range t.Checks {
-			check := a.wrap(c)
-			out = append(out, fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]})
-		}
-		return out
 	case "table":
 		return []fields{{"tables": []*node{a.family(f.related(scope, t))}}}
 	}
@@ -243,10 +235,8 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		}
 		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
 		a := was.arena()
-		for _, scope := range []string{"test", "assertion"} {
-			for _, roots := range was.roots(a, scope, prev) {
-				scratch.collect(group, a, p.Eval(scope, roots, a.fact))
-			}
+		for _, roots := range was.roots(a, "test", prev) {
+			scratch.collect(group, a, p.Eval("test", roots, a.fact))
 		}
 		was.groups[prev] = group
 		evaluated = append(evaluated, item)
@@ -255,7 +245,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	// evaluate its base family even when no existing member was selected.
 	families, rows := c.comparable(selected)
 	represent(was, families, rows)
-	scratch.compareFamilies(p, wasIDs, families, was.groups, false)
+	scratch.compareFamilies(p, wasIDs, families, was.groups)
 	scratch.compareRows(p, wasIDs, rows, was.groups)
 
 	for _, g := range was.groups {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -96,6 +97,9 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 				if !ok || subject != v || len(c.Controls) > 0 {
 					return query.Unknown
 				}
+				if v.Type != "text" && properFragment(p, x) {
+					return fragmentMembership(v, p)
+				}
 				if result := p.eval(x); result != query.True {
 					return result
 				}
@@ -108,6 +112,22 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 		}
 	}
 	return query.True
+}
+
+// A containment check looks for a fragment in text and for an element in a
+// collection. Only a proper fragment tells the two apart.
+func properFragment(p constraint, x answer) bool {
+	return (p.op == "contains" || p.op == "excludes") && x.Kind == "text" && p.want.Kind == "text" &&
+		x.Raw != p.want.Raw && strings.Contains(x.Raw, p.want.Raw)
+}
+
+// A proper fragment is not an element, so a collection search rejects it. An
+// unestablished type leaves the meaning of the check open.
+func fragmentMembership(v *graph.Value, p constraint) query.Truth {
+	if p.op == "contains" && (v.Type == "array" || v.Type == "collection") {
+		return query.False
+	}
+	return query.Unknown
 }
 
 // A unique integer satisfying several bounds is already pinned down.

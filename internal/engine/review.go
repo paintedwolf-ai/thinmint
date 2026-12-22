@@ -88,8 +88,6 @@ func boundValue(data any) *graph.Value {
 		v = x.after[0].result
 	case *constraintObservation:
 		v = x.result
-	case *observation:
-		v = x.result
 	}
 	if v == nil || v.Killed || v.Unknown {
 		return nil
