@@ -36,8 +36,8 @@ test("unresolved", () => { const n = count(1); expect(typeof n).toBe("number"); 
 
 func replayFixtures() (map[string]string, []replayCase) {
 	files := map[string]string{
-		"py/prod.py": "def compute(x):\n    return \"ok\"\n\ndef ratio(x):\n    return x / 2\n\ndef flag(x):\n    return unknown(x)\n",
-		"py/test_shape.py": `from prod import compute, ratio, flag
+		"py/prod.py": "def compute(x):\n    return \"ok\"\n\ndef ratio(x):\n    return x / 2\n\ndef flag(x):\n    return unknown(x)\n\ndef take(x, f):\n    f(x)\n    return \"ok\"\n",
+		"py/test_shape.py": `from prod import compute, ratio, flag, take
 
 def test_float():
     r = ratio(1)
@@ -133,6 +133,18 @@ def test_closure_argument():
     r = compute(lambda: 1)
     assert isinstance(r, str)
 
+def read_first(v):
+    n = v[0]
+
+def test_callback_once():
+    r = take("ok", read_first)
+    assert isinstance(r, str)
+
+def test_callback_reused():
+    r = take("ok", read_first)
+    assert isinstance(r, str)
+    read_first(r)
+
 def test_callback():
     r = compute(1)
     assert isinstance(r, str)
@@ -143,7 +155,6 @@ class Calc {
   public static function raw(int $x) { return $x / 2; }
   public static function logged($x) { note(Level::class); return $x / 2; }
   public static function first($x) { $n = $x[0]; return "ok"; }
-  public static function apply($x, $f) { note(Level::class); $f("ok"); return "ok"; }
 }
 `,
 		"php/tests/ShapeTest.php": `<?php
@@ -216,6 +227,8 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_bitwise_other", shown: []string{"0.5"}},
 		{path: py, test: "test_closure_argument", shown: []string{""}},
 		{path: py, test: "test_callback", withheld: true},
+		{path: py, test: "test_callback_once", shown: []string{""}},
+		{path: py, test: "test_callback_reused", withheld: true},
 		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testProducerUnknown", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testOwnUnknown", withheld: true},
