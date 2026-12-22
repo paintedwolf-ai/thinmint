@@ -33,6 +33,7 @@ type meanings interface {
 	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base)
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
+	Bases(surface, failure string) ([]string, bool)
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
 }
@@ -54,6 +55,10 @@ func (p program) Read(runners []string, known checks.Known, call syntax.Node) (c
 
 func (p program) Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool) {
 	return checks.Matcher(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, value)
+}
+
+func (p program) Bases(surface, failure string) ([]string, bool) {
+	return p.set.Bases(surface, failure)
 }
 
 func (p program) Handle(surface, provided string) bool { return p.set.Handle(surface, provided) }

@@ -47,10 +47,20 @@ type looping struct {
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
 	guard := l.eval(over)
-	l.facts.Guard, l.facts.Items = guard, true
 	at := l.span(over)
 	l.facts.Collection = &at
 	l.fails("iterate", over)
+	return l.repeat(guard, func() {
+		if t := l.n.One(syntax.PartTarget); t.Valid() {
+			l.bind(t, l.facts.Element)
+		}
+		l.eval(l.n.One(syntax.PartBody))
+	})
+}
+
+// repeat runs a body for each element of a value.
+func (l *looping) repeat(guard *graph.Value, body func()) flow {
+	l.facts.Guard, l.facts.Items = guard, true
 	least, most := size(guard)
 	base := l.fork()
 	none := flow{env: base.push()}
@@ -71,12 +81,7 @@ func (l *looping) each(over syntax.Node) flow {
 		l.facts.Element = items[0]
 	}
 	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
-	broken := l.iteration(base, func() {
-		if t := l.n.One(syntax.PartTarget); t.Valid() {
-			l.bind(t, l.facts.Element)
-		}
-		l.eval(l.n.One(syntax.PartBody))
-	})
+	broken := l.iteration(base, body)
 	ended := l.join(base, none, l.now)
 	l.now = broken
 	return ended

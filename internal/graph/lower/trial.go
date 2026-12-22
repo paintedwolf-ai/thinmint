@@ -33,7 +33,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	w := &walker{state{
 		Lowerer: l,
 		test:    &graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never},
-		kinds:   kinds{l.meanings, &surface.Rules},
+		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
 		now:     flow{paths: []path{{}}, env: &env{}},
 		memory:  newMemory(),
 		bounds:  bounds{reached: map[string]bool{}},

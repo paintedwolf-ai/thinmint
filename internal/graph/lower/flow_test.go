@@ -107,6 +107,33 @@ func TestExpectedFailure(t *testing.T) {
 	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
 }
 
+func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
+	around := func(callee, inner string) func() []draft {
+		return test(func() drafts {
+			return drafts{st.Call(st.Name(callee), st.Name("AnyError"), lambda(on(inner, "a"))), on("check", "b")}
+		})
+	}
+	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; AnyError; truthy b")
+	expect(t, around("expects", "assert"), "truthy a; fail")
+	// A call that nothing describes may throw something else.
+	expect(t, around("expects", "other"), "fail", "caught throw; AnyError; truthy b; unknown")
+}
+
+func TestCheckOfEachElement(t *testing.T) {
+	expect(t, test(func() drafts { return drafts{on("all", "xs"), on("check", "b")} }), "truthy; truthy b", "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{st.Call(st.Name("all"), list("x")), on("check", "b")}
+	}), "truthy x; truthy b")
+}
+
+func list(names ...string) draft {
+	var entries []draft
+	for _, n := range names {
+		entries = append(entries, st.N(syntax.Entry, st.P(syntax.PartValue, st.Name(n))))
+	}
+	return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
+}
+
 func TestClosures(t *testing.T) {
 	// A function that nothing can run holds checks on no path.
 	expect(t, test(func() drafts { return drafts{st.Let("f", lambda(on("check", "a"))), on("check", "b")} }), "truthy b")

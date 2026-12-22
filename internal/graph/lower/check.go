@@ -11,6 +11,9 @@ import (
 
 // check records a check, and the way the code goes on when it fails.
 func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	if s.Row.Each {
+		return r.every(s, subject, operands)
+	}
 	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
 	states(c, s, subject, operands, false)
@@ -35,6 +38,19 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	}
 	r.decide(s, c, condition)
 	return c.Caught
+}
+
+// every makes a check of each element. Without an element nothing is checked.
+func (r *reading) every(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	row := *s.Row
+	row.Each = false
+	s.Row = &row
+	base := r.fork()
+	l := &looping{r.walker, s.At, &graph.Loop{Span: r.span(s.At)}, &target{node: s.At, frame: r.frame}}
+	r.test.Loops = append(r.test.Loops, l.facts)
+	ended := l.repeat(subject, func() { r.check(s, l.facts.Element, operands) })
+	r.now = r.join(base, ended, l.now)
+	return nil
 }
 
 // isTruth says that a check asks for exactly true or exactly false.
