@@ -251,8 +251,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.head = b.adapter.declHead(b.source, n)
 	}
 	if test {
-		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
-		u.container = enclosingContainer(b.source, n)
+		u.fingerprint, u.container = sha256.Sum256(b.data[u.head:u.End]), enclosingContainer(b.source, n)
 	}
 	u.probe = b.membershipProbe(&u, body)
 	u.testingParamIndex = -1
