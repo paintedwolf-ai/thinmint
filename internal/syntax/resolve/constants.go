@@ -121,7 +121,7 @@ func (q *query) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant
 		return Constant{}, false
 	}
 	c, ok := q.constant(ds[0].value, busy)
-	if !ok || ds[0].kind != constant && q.addressed(b, ds[0]) {
+	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
 	if c.Items == nil {
@@ -143,23 +143,6 @@ func (d *decl) fixed(f *file) bool {
 		return d.node.Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
 	}
 	return false
-}
-
-// addressed reports whether a pointer to a variable is taken, through which
-// anything could give it another value.
-func (q *query) addressed(b Binding, d *decl) bool {
-	return slices.ContainsFunc(q.words()[b.Name], func(n syntax.Node) bool {
-		at := n
-		for up := at.Parent(); up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index); up = up.Parent() {
-			at = up
-		}
-		up := at.Parent()
-		if !up.Valid() || up.Kind() != syntax.OperatorNode || !slices.Contains(up.Ops(), syntax.OpAddress) {
-			return false
-		}
-		id := q.identity(n)
-		return id.Binding == b || id.Decl == d.node || id.Outcome == Unknown
-	})
 }
 
 // receives lists the calls that get a list through its name. It is false if a

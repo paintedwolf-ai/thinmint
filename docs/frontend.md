@@ -749,8 +749,9 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
 | `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
-| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. A function that runs later sees all of it. |
+| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
+| `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
@@ -761,15 +762,18 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
-| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
+| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
+| `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
 | `name.path` | a separator, and a root | How is a full name written? |
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
 | `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
+| `name.replaces` | yes, no | Can an annotation put something else in place of the function or class it marks? What a call of it gives is then known only if the annotation is. |
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
@@ -787,7 +791,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
-| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? |
+| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 
 Surfaces that differ only in what a library offers have the same rule values. A
@@ -838,7 +842,20 @@ state. A rule never names a framework, a file or a detector.
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
 a path is unknown, and never external. `bundled` names the directories that hold
-copies of other packages under their import paths, such as Go's `vendor`.
+copies of other packages under their import paths, such as Go's `vendor`. `tests`
+lists the ends of file names that are only built with the tests beside them, so an
+importer does not see what they declare. `library` lists the modules that come with
+the language, and the version the list is from. A file of the tree with such a name
+is meant only if it is in the source root of the importing file. Elsewhere the path
+is unknown.
+
+A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
+the place of the module, and anything else is external.
+
+A relative path that leads out of the outermost package is unknown. A package can give
+one name to a declaration and to a module inside it, and loading the module binds the
+name again. The answer is the later of the two. It is unknown if the package does not
+load the module and neither does the file that asks.
 
 ### Operations that can fail
 

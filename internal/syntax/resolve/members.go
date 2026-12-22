@@ -119,7 +119,7 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 		if other.rules.ImportPath.By == language.Directory {
 			return q.inSpace(q.folder(other), asking{file: other, name: name, at: at, role: r})
 		}
-		return q.exported(other, name, r, at)
+		return q.attribute(other, name, q.exported(other, name, r, at), at)
 	case syntax.Class:
 		return q.among(q.lineage(of.Decl), name, r, at)
 	}
@@ -129,7 +129,11 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 func (q *query) inSpace(s *space, a asking) Identity {
 	var ds []*decl
 	for _, p := range s.parts {
-		ds = append(ds, p.file.named(p.node, a.name, a.role)...)
+		for _, d := range p.file.named(p.node, a.name, a.role) {
+			if p.file.shows(d, q.fileOf(a.at)) {
+				ds = append(ds, d)
+			}
+		}
 	}
 	if len(ds) > 0 {
 		return q.pick(ds, a)

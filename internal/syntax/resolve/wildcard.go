@@ -126,7 +126,7 @@ func (f *file) readExports() (names []string, constant bool) {
 	}
 	ds := own.names[list]
 	value := ds[0].value
-	if len(ds) > 1 || ds[0].conditional() || !value.Valid() || value.Kind() != syntax.Collection {
+	if len(ds) > 1 || ds[0].conditional(syntax.Node{}) || !value.Valid() || value.Kind() != syntax.Collection {
 		return nil, false
 	}
 	if changed(f.root, ds[0].said, list) {

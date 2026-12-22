@@ -4,6 +4,7 @@ extensions: [.java]
 rules:
   scope.locals: block
   scope.assignment: assigns
+  scope.defaults: inside
   scope.redeclares: none
   scope.closure: reads
   scope.nested: reads
@@ -38,11 +39,14 @@ rules:
   member.self: {names: [this], base: [super]}
   member.open: "no"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: none
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   pattern.name: constant
   element.host: none
