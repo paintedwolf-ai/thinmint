@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     modules: [kotlin, kotlin.annotation, kotlin.collections, kotlin.comparisons, kotlin.io, kotlin.ranges, kotlin.sequences, kotlin.text, kotlin.math,
       kotlin.jvm, java.lang]
@@ -127,7 +128,7 @@ rules:
     kotlin.Float: float
     kotlin.Double: float
     kotlin.Number: [integer, float]
-    kotlin.Char: text
+    kotlin.Char: integer
     kotlin.String: text
     kotlin.CharSequence: text
     kotlin.Array: list

@@ -1,6 +1,8 @@
 package syntax
 
 import (
+	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -9,10 +11,6 @@ import (
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
-
-func javaNumber(l literal) ([]piece, bool) { return cNumber(l, false) }
-
-func decimalNumber(l literal) ([]piece, bool) { return cNumber(l, true) }
 
 func kotlinName(l literal) ([]piece, bool) { return one(strings.Trim(l.text, "`"), true) }
 
@@ -25,29 +23,82 @@ func csharpFormat(l literal) ([]piece, bool) { return one(strings.TrimPrefix(l.t
 
 func one(s string, ok bool) ([]piece, bool) { return []piece{{text: s}}, ok }
 
-var (
-	suffix    = regexp.MustCompile(`(?i)(ul|lu|[ulfdm])$`)
-	hexSuffix = regexp.MustCompile(`(?i)(ul|lu|[ul])$`) // f and d are digits
-)
-
-// cNumber reads the numbers of these languages. With decimal, a leading zero
-// does not make a number octal.
-func cNumber(l literal, decimal bool) ([]piece, bool) {
-	t := strings.TrimLeft(l.text, "\x00")
-	hex := len(t) > 1 && strings.EqualFold(t[:2], "0x")
-	if !hex || strings.ContainsAny(t, "pP") {
-		t = suffix.ReplaceAllString(t, "")
-	} else {
-		t = hexSuffix.ReplaceAllString(t, "")
+func javaNumber(l literal) ([]piece, bool) {
+	p, ok := cNumber(l.text, true, map[string]string{"l": "long", "f": "float", "d": "double"})
+	bits := uint(32)
+	if p[0].typ == "long" {
+		bits = 64
 	}
-	t = strings.ReplaceAll(t, "_", "")
-	if decimal && !hex && len(t) > 1 && t[0] == '0' && (t[1] >= '0' && t[1] <= '9') {
-		if t = strings.TrimLeft(t, "0"); t == "" || t[0] < '0' || t[0] > '9' {
-			t = "0" + t
-		}
+	v, whole := new(big.Int).SetString(p[0].text, 10)
+	if !ok || !whole || p[0].number != "integer" {
+		return p, ok
 	}
-	return goNumber(literal{text: t})
+	// In every base but ten a literal states the bits, so 0xFFFFFFFF is -1.
+	if len(l.text) > 1 && l.text[0] == '0' && v.BitLen() == int(bits) {
+		p[0].text = v.Sub(v, new(big.Int).Lsh(big.NewInt(1), bits)).String()
+	}
+	return p, v.BitLen() <= int(bits)
 }
+
+func kotlinNumber(l literal) ([]piece, bool) {
+	p, ok := cNumber(l.text, false, map[string]string{"l": "kotlin.Long", "f": "kotlin.Float", "u": "kotlin.UInt", "ul": "kotlin.ULong"})
+	if v, err := strconv.ParseUint(p[0].text, 10, 64); p[0].typ == "kotlin.UInt" && err == nil && v > math.MaxUint32 {
+		p[0].typ = "kotlin.ULong"
+	}
+	return p, ok
+}
+
+// cNumber reads a number that can end in the letters of its type. The names of
+// the types are for lower case letters. With octal, a leading zero is a base.
+func cNumber(text string, octal bool, types map[string]string) ([]piece, bool) {
+	t := strings.ToLower(strings.ReplaceAll(text, "_", ""))
+	letters := "ulfd"
+	if strings.HasPrefix(t, "0x") && !strings.Contains(t, "p") {
+		letters = "ul" // the others are digits
+	}
+	digits := strings.TrimRight(t, letters)
+	p := piece{number: "integer", typ: types[t[len(digits):]]}
+	if len(digits) < len(t) && p.typ == "" {
+		return []piece{{}}, false
+	}
+	whole := !strings.ContainsAny(t[len(digits):], "fd")
+	if v, ok := integer(digits, octal); ok && whole {
+		p.text = v
+		return []piece{p}, true
+	}
+	p.number = "real"
+	size := 64
+	if strings.HasSuffix(t[len(digits):], "f") {
+		size = 32
+	}
+	f, err := strconv.ParseFloat(digits, size)
+	if err != nil {
+		return []piece{p}, false
+	}
+	p.text = written(f)
+	return []piece{p}, true
+}
+
+var oneUnit = regexp.MustCompile(`^\\u+([0-9a-fA-F]{4})$`)
+
+// character reads 'a' as the number of its character.
+func character(l literal, escapes string) ([]piece, bool) {
+	inside := l.text[1:max(1, len(l.text)-1)]
+	if m := oneUnit.FindStringSubmatch(inside); m != nil {
+		v, err := strconv.ParseUint(m[1], 16, 16) // can be half of a character
+		return []piece{{text: strconv.FormatUint(v, 10), number: "character"}}, err == nil
+	}
+	s, ok := unescape(inside, "", escapes)
+	r, size := utf8.DecodeRuneInString(s)
+	if !ok || size == 0 || size < len(s) {
+		return []piece{{number: "character"}}, false
+	}
+	return []piece{{text: strconv.Itoa(int(r)), number: "character"}}, true
+}
+
+func javaCharacter(l literal) ([]piece, bool) { return character(l, javaEscapes) }
+
+func kotlinCharacter(l literal) ([]piece, bool) { return character(l, kotlinEscapes) }
 
 // unescape reads the escapes of the C family. It is false for one it does not know.
 func unescape(s, hashes string, known string) (string, bool) {
@@ -240,9 +291,6 @@ func kotlinText(l literal) ([]piece, bool) {
 		return whole(kotlinHoles(strings.TrimSuffix(t, `"""`), true))
 	}
 	inside := l.text[1:max(1, len(l.text)-1)]
-	if strings.HasPrefix(l.text, "'") {
-		return one(unescape(inside, "", kotlinEscapes))
-	}
 	return whole(kotlinHoles(inside, false))
 }
 

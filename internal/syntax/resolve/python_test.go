@@ -109,6 +109,19 @@ class TestShop(Base):  #0
 
 def test_free(shop):
     shop.price()  #10
+
+class Odd(Plain):
+    def swapped(self, other):
+        self = other
+        self.shared()  #11
+    def nested(self):
+        def inner(self):
+            self.shared()  #12
+        def kept():
+            self.shared()  #13
+    @staticmethod
+    def free(self):
+        self.shared()  #14
 `,
 	})
 	expect(t, p, "test_it.py", []want{
@@ -122,6 +135,10 @@ def test_free(shop):
 		{"#8", "self.shop.price", "test_it.py:5 function"},
 		{"#9", "shop.shared", "base.py:5 function"},
 		{"#10", "shop.price", "unknown"},
+		{"#11", "self.shared", "unknown"},
+		{"#12", "self.shared", "unknown"},
+		{"#13", "self.shared", "base.py:5 function"},
+		{"#14", "self.shared", "unknown"},
 	})
 	classes, outside := p.Lineage(p.Identity(at(t, p, "test_it.py", "#0", "Base")).Decl)
 	if len(classes) != 1 || len(outside) != 1 || outside[0].FullName() != "unittest.TestCase" {

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
@@ -79,7 +80,44 @@ type rule struct {
 func (r *rule) DecodeDoc(n *docload.Node) error {
 	type fields rule
 	r.at.Span = n.Span
-	return docload.Into(n, (*fields)(r))
+	if err := docload.Into(n, (*fields)(r)); err != nil {
+		return err
+	}
+	for _, name := range sortedKeys(r.Given) {
+		if len(r.Given[name]) == 0 {
+			return n.Errorf("given has nothing for %s", name)
+		}
+	}
+	return says(n, r)
+}
+
+// says rejects a key of n whose value in the struct v is empty, since it would
+// read as if it were not there.
+func says(n *docload.Node, v any) error {
+	stated := map[string]bool{}
+	for _, key := range keys(v) {
+		stated[key] = true
+	}
+	for _, key := range n.Keys() {
+		if !stated[key] {
+			return n.Object[key].Errorf("%s is empty", key)
+		}
+	}
+	return nil
+}
+
+// keys returns the keys whose fields in the struct v hold something.
+func keys(v any) []string {
+	var out []string
+	s := reflect.Indirect(reflect.ValueOf(v))
+	for i := range s.NumField() {
+		key, _, _ := strings.Cut(s.Type().Field(i).Tag.Get("doc"), ",")
+		f := s.Field(i)
+		if list := f.Kind() == reflect.Slice || f.Kind() == reflect.Map; key != "" && !f.IsZero() && (!list || f.Len() > 0) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // each replaces every rule written inside r, those of its tests and attributes
@@ -125,6 +163,24 @@ func (r *rule) inner() []*rule {
 	return out
 }
 
+// named reports whether r can find a node whose text the grammar does not fix.
+// The nodes of a field are taken to be tokens.
+func (r *rule) named(groups map[string][]string) bool {
+	var kind func(string) bool
+	kind = func(name string) bool {
+		if groups[name] != nil {
+			return slices.ContainsFunc(groups[name], kind)
+		}
+		_, token := tokenText(name)
+		return !token
+	}
+	if r.In != nil {
+		return r.In[len(r.In)-1].named(groups)
+	}
+	return r.Self || r.Item || slices.ContainsFunc(r.Child, kind) ||
+		slices.ContainsFunc(slices.Concat(r.Any, r.All), func(x *rule) bool { return x.named(groups) })
+}
+
 // siblings reports whether r takes siblings of the node it is for.
 func (r *rule) siblings() bool {
 	return r.Leading != nil || r.Following != nil || slices.ContainsFunc(r.inner(), (*rule).siblings)
@@ -140,6 +196,21 @@ type test struct {
 	Count   *int     `doc:"count"`
 	Parent  []string `doc:"parent"`
 	Nearest *nearest `doc:"nearest"`
+}
+
+// DecodeDoc reads a test, which must state something.
+func (t *test) DecodeDoc(n *docload.Node) error {
+	type fields test
+	if err := docload.Into(n, (*fields)(t)); err != nil {
+		return err
+	}
+	if len(n.Keys()) == 0 {
+		return n.Errorf("a test that states nothing")
+	}
+	if t.Nearest != nil && (len(t.Nearest.Of) == 0 || len(t.Nearest.Is) == 0) {
+		return n.Errorf("nearest needs kinds in of and is")
+	}
+	return says(n, t)
 }
 
 // nearest holds if the closest ancestor among Of is one of Is.
@@ -165,7 +236,9 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 		return nil
 	}
 	if s, ok := n.Text(); ok {
-		w.constant = s
+		if w.constant = s; s == "" {
+			return n.Errorf("an attribute without a value")
+		}
 		return nil
 	}
 	type fields with
@@ -175,7 +248,7 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 	if (w.From == nil) == (w.Has == nil) || w.Has != nil && (w.Values != nil || w.Decode != "") {
 		return n.Errorf("an attribute takes a constant, from or has")
 	}
-	return nil
+	return says(n, w)
 }
 
 // trivia is how a transparent node passes on: true gives its children, and
@@ -252,7 +325,15 @@ func openMapping(name string, read reader) (*mappingFile, *docload.Node, error) 
 		return nil, nil, err
 	}
 	f := &mappingFile{}
-	return f, doc, docload.Into(doc, f)
+	if err := docload.Into(doc, f); err != nil {
+		return nil, nil, err
+	}
+	for _, name := range sortedKeys(f.Groups) {
+		if len(f.Groups[name]) == 0 {
+			return nil, nil, doc.Object["groups"].Errorf("the group %s is empty", name)
+		}
+	}
+	return f, doc, nil
 }
 
 func loadMapping(name string, read reader) (*mapping, error) {
@@ -341,6 +422,11 @@ func (r *rule) without(g *grammar, groups map[string][]string) *rule {
 	lacks := func(name string) bool { return name != "any" && groups[name] == nil && !g.has(name) }
 	for _, list := range []*[]string{&r.Child, &r.Leading, &r.Following} {
 		*list = slices.DeleteFunc(*list, lacks)
+	}
+	for _, w := range r.Set {
+		if w.From != nil && !w.From.named(groups) {
+			maps.DeleteFunc(w.Values, func(text, _ string) bool { return !g.tokens[text] })
+		}
 	}
 	for _, t := range slices.Concat(r.When, r.Where) {
 		t.Kind, t.Parent = slices.DeleteFunc(t.Kind, lacks), slices.DeleteFunc(t.Parent, lacks)

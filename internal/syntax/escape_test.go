@@ -8,9 +8,9 @@ import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
-func readRust(t *testing.T, left int, source string) *Draft {
+func readWith(t *testing.T, file string, left int, source string) *Draft {
 	t.Helper()
-	m, err := mappings["rs.yaml"]()
+	m, err := mappings[file]()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,13 +36,33 @@ func each(d *Draft, visit func(*Draft)) {
 	}
 }
 
+// A reference to a function is not a read of what the function returns.
+func TestFunctionReferencesAreCallable(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		file, before, after string
+		sources             map[string]bool
+	}{
+		{"java.yaml", "class A { void f() { g(", "); } }", map[string]bool{"x::ready": true, "T::new": true, "x.ready": false}},
+		{"kt.yaml", "fun f() { g(", ") }", map[string]bool{"x::ready": true, "::ready": true, "x.ready": false, "ready": false}},
+	} {
+		for source, want := range tc.sources {
+			got := false
+			each(readWith(t, tc.file, leastWork, tc.before+source+tc.after), func(d *Draft) { got = got || slices.Contains(d.Flags, IsCallable) })
+			if got != want {
+				t.Errorf("%s: %s: got %v", tc.file, source, got)
+			}
+		}
+	}
+}
+
 // A macro inside a macro is read once at each depth, whatever its tokens are.
 func TestNestedMacrosGrowWithTheSource(t *testing.T) {
 	t.Parallel()
 	for _, around := range [][2]string{{"a!(", ")"}, {"a!((", ") if x)"}, {"a!(x => ", ")"}, {"a!(k: ", ", b)"}} {
 		size := func(depth int) (n int) {
 			source := "fn f() { " + strings.Repeat(around[0], depth) + "1" + strings.Repeat(around[1], depth) + "; }"
-			each(readRust(t, leastWork, source), func(*Draft) { n++ })
+			each(readWith(t, "rs.yaml", leastWork, source), func(*Draft) { n++ })
 			return n
 		}
 		if few, many := size(8), size(16); many > 3*few {
@@ -56,7 +76,7 @@ func TestParsingAgainHasALimit(t *testing.T) {
 	t.Parallel()
 	const source = "fn f() { a!(1, g(2)); }"
 	read := func(left int) (reasons []string) {
-		root := readRust(t, left, source)
+		root := readWith(t, "rs.yaml", left, source)
 		each(root, func(d *Draft) {
 			if d.Kind == Opaque {
 				reasons = append(reasons, d.Attrs[AttrReason])

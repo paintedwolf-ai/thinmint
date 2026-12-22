@@ -223,10 +223,16 @@ func check(s Step) string {
 		b.WriteString("not ")
 	}
 	fmt.Fprintf(&b, "%s%s", s.Kind, s.Subject.Use)
+	if s.Subject.Use == "must_fail" && s.Row.TypeMatch != "" {
+		b.WriteString(" " + s.Row.TypeMatch)
+	}
 	for _, c := range s.Compares {
 		fmt.Fprintf(&b, " %s", c)
 	}
 	b.WriteString("(" + shown(s.Subject.Node))
+	if s.Subject.Called {
+		b.WriteString(" called")
+	}
 	for _, a := range s.Subject.Applied {
 		b.WriteString(" applied:" + shown(a))
 	}
@@ -247,7 +253,7 @@ func check(s Step) string {
 	if len(s.Gaps)+len(s.Unknown) > 0 {
 		b.WriteString("?")
 	}
-	if slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher }) {
+	if slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher || a.Reason == NoFunction }) {
 		b.WriteString(" assumed")
 	}
 	return b.String()
@@ -503,7 +509,7 @@ func TestBlockSubject(t *testing.T) {
 	set := load(t)
 	call := on("call.raises", st.Name("E"))
 	tree := st.File(t, st.Surface(t, "py"), "x", st.N(syntax.Resource, st.P(syntax.PartItems, call), st.P(syntax.PartBody, st.Block(st.Name("f")))))
-	e, ok := Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set), Set: set}, tree.Root().One(syntax.PartItems).One(syntax.PartItems))
+	e, ok := Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set}, tree.Root().One(syntax.PartItems).One(syntax.PartItems))
 	if ok {
 		t.Fatalf("an unresolved name has no row, got %+v", e)
 	}

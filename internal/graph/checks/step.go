@@ -79,7 +79,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 func (c *call) subject(s *Step, on *chain) Subject {
 	out := Subject{View: s.Row.View, Use: s.Row.Use}
 	if len(s.Row.Subject) == 0 {
-		out.Source, out.Node, out.Applied = on.subject.Source, on.subject.Node, on.subject.Applied
+		out.Source, out.Node, out.Applied, out.Called = on.subject.Source, on.subject.Node, on.subject.Applied, on.subject.Called
 		return out
 	}
 	for _, at := range s.Row.Subject {
@@ -98,6 +98,9 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		out.Node = f.nodes[0]
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
+		}
+		if at.Called {
+			out.Called = c.called(s, out.Node)
 		}
 		return out
 	}
@@ -249,7 +252,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
 		c.Settles = settles
-		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied}
+		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
 	}
 	switch {
 	case row.Returns == "nothing":

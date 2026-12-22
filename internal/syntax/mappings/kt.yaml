@@ -323,12 +323,13 @@ kinds:
     - {when: [{has: {self: true}}], use: chain}
     # Foo::class is the type. For a variable it is the type of its value.
     - {when: [{has: {child: ["'::'"]}}, {of: {child: [identifier], at: last}, word: [class]}], is: type, set: {form: named}, parts: {name: {use: first}}, ignores: {identifier: the kind says it}}
-    - {is: member, set: {optional: {has: {child: ["'?.'"]}}, closed: {has: {child: ["'?.'"]}}}, parts: {object: {use: first}, name: {child: [identifier], at: last}}}
+    - {is: member, set: {optional: {has: {child: ["'?.'"]}}, closed: {has: {child: ["'?.'"]}}, callable: {has: {child: ["'::'"]}}}, parts: {object: {use: first}, name: {child: [identifier], at: last}}}
   callable_reference:
     cases:
+    - {when: [{has: {child: ["'class'"]}}], child: [_type], ignores: {type_modifiers: about the type and no value}}
     - {when: [{of: {child: [identifier], after: "'::'"}, word: [class]}], child: [_type], ignores: {identifier: the kind says it, type_modifiers: about the type and no value}}
-    - {when: [{has: {child: [_type]}}], is: member, parts: {object: {child: [_type]}, name: {child: [identifier], after: "'::'"}}, ignores: {type_modifiers: about the type and no value}}
-    - {child: [identifier]}
+    - {when: [{has: {child: [_type]}}], is: member, set: {callable: true}, parts: {object: {child: [_type]}, name: {child: [identifier], after: "'::'"}}, ignores: {type_modifiers: about the type and no value}}
+    - {is: name, set: {text: {from: {child: [identifier]}, decode: kotlin_name}, callable: true}}
   index_expression:
     cases:
     - {when: [{has: {self: true}}], use: chain}
@@ -359,8 +360,8 @@ kinds:
     cases:
     - {when: [{has: {self: true}}], use: chain}
     - {when: [{of: {field: operator}, kind: ["'!!'"]}], is: conversion, set: {form: present}, parts: {value: {field: argument}}}
-    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}, {has: {field: operator, after: _expression}}], is: binding, set: {gives: before, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {field: argument}}}
-    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}], is: binding, set: {gives: after, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}, {has: {field: operator, after: _expression}}], is: binding, set: {gives: before, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
+    - {when: [{of: {field: operator}, kind: ["'++'", "'--'"]}], is: binding, set: {gives: after, op: {from: {field: operator}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, number: integer, value: "1"}}, targets: {field: argument}}}
     - {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
   in_expression: {is: operator, set: {ops: {from: {child: ["'!in'", "'in'"]}, values: {"in": in, "!in": not_in}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   is_expression:
@@ -405,9 +406,9 @@ kinds:
   string_content: {decode: kotlin_part}
   escape_sequence: {decode: kotlin_part}
   interpolation: {child: [_expression]}
-  character_literal: {decode: kotlin_text}
-  number_literal: {decode: decimal_number}
-  float_literal: {decode: decimal_number}
+  character_literal: {decode: kotlin_character}
+  number_literal: {decode: kotlin_number}
+  float_literal: {decode: kotlin_number}
 
   # ---- type expressions
   type_alias: {is: class, set: {form: alias, name: {from: {field: type}, decode: kotlin_name}, private: {has: {use: private}}}, parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {child: [_type]}}}

@@ -17,6 +17,7 @@ type Source struct {
 	Value    Constant // for value
 	Member   string   // for argument: this member of an object that is written there
 	Applied  bool     // the arguments after this one are passed to it
+	Called   bool     // it is called if it is a function, and is a value if not
 }
 
 var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled"}
@@ -36,7 +37,9 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 	for _, key := range n.Keys() {
 		v := n.Object[key]
 		if key == "applied" {
-			if err := docload.Into(v, &s.Applied); err != nil {
+			if word, ok := v.Text(); ok && word == "known" {
+				s.Called = true
+			} else if err := docload.Into(v, &s.Applied); err != nil {
 				return err
 			}
 			continue
@@ -54,10 +57,10 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	if s.From == "" || (s.Applied || s.Member != "") && s.From != "argument" {
+	if s.From == "" || (s.Applied || s.Called || s.Member != "") && s.From != "argument" {
 		return n.Errorf("only an argument can be applied or have a member")
 	}
-	if s.Applied && s.Member != "" {
+	if (s.Applied || s.Called) && s.Member != "" {
 		return n.Errorf("a member is not applied to the arguments after it")
 	}
 	return nil
