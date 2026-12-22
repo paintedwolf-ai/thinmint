@@ -1247,8 +1247,8 @@ are:
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `others` on the `arguments` of an expected call says what a call of the same member with
-  other arguments does. `fail`: it fails the check, whatever other expectations say, as
+- `others` on the `arguments` of an expected call, or on the `call` that holds them, says
+  what a call of the same member with other arguments does. `fail`: it fails the check, whatever other expectations say, as
   with PHPUnit. `expected`: it fails unless another expectation of the member accepts it,
   as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
   neither of them: the calls that `never()` describes fail, and so do the others. Negation
