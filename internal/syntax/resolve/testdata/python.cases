@@ -467,7 +467,6 @@ def tax(): pass
 
 === relative import beyond the top
 none: ImportError
-today: wrong (8 import paths)
 --- a.py
 def h(): pass
 --- p/__init__.py
@@ -477,7 +476,7 @@ h()  #? h
 
 === stdlib module against a file elsewhere
 is: external json.loads
-today: wrong (8 import paths)
+today: unknown
 --- p/__init__.py
 --- p/t.py
 import json
@@ -1023,7 +1022,6 @@ C().go()  #? C().go
 
 === module that the package hides
 is: p/a.py:1 function
-today: wrong (8 import paths)
 --- p/__init__.py
 from .a import a
 --- p/a.py
@@ -1044,7 +1042,6 @@ b #? b
 
 === submodule loaded over a function of the package
 is: p/a.py:1 module
-today: wrong (8 import paths)
 --- p/__init__.py
 def a(): pass
 --- p/a.py
@@ -1066,7 +1063,6 @@ p.a() #? p.a
 
 === submodule loaded after a function of the package
 is: p/a.py:1 module
-today: wrong (8 import paths)
 --- p/__init__.py
 def a(): pass
 from .a import h
@@ -1078,6 +1074,7 @@ a #? a
 
 === function of the package whose submodule nobody loads
 is: p/__init__.py:1 function
+today: unknown
 --- p/__init__.py
 def a(): pass
 --- p/a.py
@@ -1105,7 +1102,6 @@ def h(): pass
 
 === relative import in a file without a package
 none: ImportError
-today: wrong (8 import paths)
 --- a.py
 def h(): pass
 --- t.py
@@ -1123,7 +1119,6 @@ h() #? h
 
 === relative wildcard beyond the top
 none: ImportError
-today: wrong (8 import paths)
 --- a.py
 def h(): pass
 --- p/__init__.py
@@ -1133,7 +1128,7 @@ h() #? h
 
 === name of a library module against a file elsewhere
 is: external json.loads
-today: wrong (8 import paths)
+today: unknown
 --- p/__init__.py
 --- p/t.py
 from json import loads
@@ -1238,3 +1233,38 @@ def f(v):
         case [g]: pass
     h() #? h
 f([1])
+
+=== wildcard that gives a name of its own module
+is: p/tax.py:1 function
+--- p/__init__.py
+from .tax import *
+--- p/tax.py
+def tax(): pass
+--- t.py
+from p import tax
+tax() #? tax
+
+=== function of a package that also loads the module under another name
+is: p/__init__.py:2 function
+--- p/__init__.py
+from . import a as _a
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+from p import a
+a() #? a
+
+=== submodule that a function of the package loads later
+is: p/a.py:1 module
+today: unknown
+--- p/__init__.py
+def a(): pass
+def load():
+    from .a import h
+load()
+--- p/a.py
+def h(): pass
+--- t.py
+import p
+p.a #? p.a

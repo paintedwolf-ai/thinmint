@@ -3,7 +3,6 @@ package resolve
 import (
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -69,10 +68,10 @@ func (q *query) imported(f *file, d *decl) Identity {
 		}
 		return id
 	}
-	of := q.imports(f, imp)
 	if imp.Attr(syntax.AttrForm) == "whole" {
-		return of
+		return q.whole(f, imp)
 	}
+	of := q.imports(f, imp)
 	name := d.name
 	if key := d.entry.One(syntax.PartKey); key.Valid() {
 		name = textOf(key)
@@ -146,22 +145,24 @@ func (q *query) found(f *file, text string, at found) Identity {
 	return id
 }
 
-// packageIn is the namespace that the files of a directory make. Where a
-// directory holds two, the name of one starts with that of the other, and only
-// the shorter can be imported.
+// packageIn is the namespace that the files of a directory make for others. A
+// file that is only built with the tests makes none.
 func (q *query) packageIn(dir string) Identity {
-	var best *space
+	var id Identity
 	for _, s := range q.byDir[dir] {
-		if best == nil || strings.HasPrefix(best.name, s.name) {
-			best = s
-		} else if !strings.HasPrefix(s.name, best.name) {
+		i := slices.IndexFunc(s.parts, func(p part) bool { return !p.file.excluded && !p.file.tests() })
+		if i < 0 {
+			continue
+		}
+		if id.space != nil {
 			return unknown("the directory holds several packages")
 		}
+		id = Identity{Outcome: Definite, Decl: s.parts[i].node, space: s}
 	}
-	if best == nil {
+	if id.space == nil {
 		return unknown(unloaded)
 	}
-	return Identity{Outcome: Definite, Decl: best.parts[0].node, space: best}
+	return id
 }
 
 // dotted resolves a path whose parts files declare.

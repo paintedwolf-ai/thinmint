@@ -12,12 +12,12 @@ rules:
   scope.files: package
   scope.spaces: []
   scope.implicit: []
-  import.path: {by: directory, suffixes: [.go], bundled: [vendor]}
+  import.path: {by: directory, suffixes: [.go], bundled: [vendor], tests: [_test.go]}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {}
   import.anchors: {}
-  import.exports: {}
+  import.exports: {capital: true}
   import.fallback: []
   import.implicit:
     modules: [builtin]
@@ -47,4 +47,4 @@ rules:
   failure.types: {root: any}
   failure.operations: [null_member, index, divide, convert]
   failure.effect: throw
-  build.names: {}
+  build.names: {ignore: false}

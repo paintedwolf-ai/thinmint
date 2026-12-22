@@ -19,8 +19,14 @@ type paths struct {
 	crates  map[string][]string // directories by the name that other code uses for them
 }
 
-// root is the directory of a manifest that names a module.
-type root struct{ prefix, dir string }
+// root is a directory that holds a module, under the prefix of its import
+// paths. One that a manifest puts in place of another holds only below the
+// directory of that manifest, and has no directory if it is outside the tree.
+type root struct {
+	prefix, dir string
+	replaces    bool
+	within      string
+}
 
 // found is what an import path names. An empty one means that the path names
 // nothing in the tree.
@@ -35,6 +41,8 @@ type found struct {
 const (
 	configured = "the project's configuration can give this path any meaning"
 	missing    = "the tree holds the package but not this part of it"
+	beyond     = "the path leads out of the outermost package"
+	library    = "the language has a module of this name, and the tree has another"
 )
 
 func (f found) none() bool {
@@ -56,6 +64,9 @@ func newPaths(files []string, support map[string][]byte) *paths {
 	slices.SortFunc(ps.roots, func(a, b root) int {
 		if len(a.prefix) != len(b.prefix) {
 			return len(b.prefix) - len(a.prefix)
+		}
+		if a.replaces != b.replaces {
+			return map[bool]int{true: -1, false: 1}[a.replaces]
 		}
 		return strings.Compare(a.dir, b.dir)
 	})
@@ -143,8 +154,11 @@ func (ps *paths) below(rule language.ImportPath, text string) found {
 func (ps *paths) directory(rule language.ImportPath, from, text string) found {
 	for _, r := range ps.roots {
 		rest, ok := strings.CutPrefix(text+"/", r.prefix+"/")
-		if !ok {
+		if !ok || r.replaces && !inside(from, r.within) {
 			continue
+		}
+		if r.dir == "" {
+			return found{}
 		}
 		if dir := path.Join(r.dir, rest); ps.folders[dir] {
 			return found{folder: dir}
@@ -171,7 +185,13 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 	if up := len(text) - len(rest); up > 0 {
 		dir := path.Dir(from)
 		for range up - 1 {
+			if dir == "." {
+				return found{reason: beyond}
+			}
 			dir = path.Dir(dir)
+		}
+		if dir == "." && !ps.isPackage(rule, dir) {
+			return found{reason: beyond}
 		}
 		if got := ps.under(rule, dir, parts); !got.none() {
 			return got
@@ -179,11 +199,14 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 		return found{reason: missing}
 	}
 	own := ps.sourceRoot(rule, from)
+	top, _, nested := strings.Cut(parts, "/")
 	for dir := own; ; dir = path.Dir(dir) {
 		if got := ps.under(rule, dir, parts); !got.none() {
+			if dir != own && slices.Contains(rule.Library.Modules, top) {
+				return found{reason: library}
+			}
 			return got
 		}
-		top, _, nested := strings.Cut(parts, "/")
 		if nested && ps.isPackage(rule, path.Join(dir, top)) {
 			return found{reason: missing}
 		}
@@ -191,8 +214,14 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			break
 		}
 	}
-	return ps.elsewhere(rule, own, parts)
+	got := ps.elsewhere(rule, own, parts)
+	if !got.none() && slices.Contains(rule.Library.Modules, top) {
+		return found{reason: library}
+	}
+	return got
 }
+
+func inside(file, dir string) bool { return dir == "." || strings.HasPrefix(file, dir+"/") }
 
 // under finds a module below one source root.
 func (ps *paths) under(rule language.ImportPath, dir, parts string) found {

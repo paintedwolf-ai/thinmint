@@ -75,6 +75,8 @@ type file struct {
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
 
+	excluded bool // no build has the file
+
 	exportList func() (names []string, constant bool)
 }
 
@@ -89,6 +91,7 @@ func newFile(t *syntax.Tree) *file {
 		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
+	f.excluded = f.left()
 	f.exportList = sync.OnceValues(f.readExports)
 	return f
 }
