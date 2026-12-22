@@ -133,7 +133,7 @@ kinds:
     cases:
     - {when: [{has: {child: [splat_argument]}}], is: pattern, set: {form: alternatives, op: matches}, parts: {parts: {child: [splat_argument]}}}
     - {is: pattern, set: {form: value, op: matches}, parts: {value: {child: [_expression]}}}
-  case_match: {is: branch, parts: {subject: {field: value}, arms: {all: [{field: clauses}, {field: else}]}}}
+  case_match: {is: branch, set: {must_match: true}, parts: {subject: {field: value}, arms: {all: [{field: clauses}, {field: else}]}}}
   in_clause: {is: arm, parts: {patterns: {use: patterns}, test: {field: guard}, body: {use: body}}}
   if_guard: {field: condition}
   unless_guard: {is: operator, set: {ops: not}, parts: {operands: {field: condition}}}
@@ -390,18 +390,9 @@ kinds:
   bare_string: {decode: ruby_string}
   character: {decode: ruby_character}
   simple_symbol: {decode: ruby_symbol}
-  delimited_symbol:
-    cases:
-    - {when: [{has: {child: [interpolation]}}], opaque: a symbol with holes}
-    - {decode: ruby_symbol}
-  bare_symbol:
-    cases:
-    - {when: [{has: {child: [interpolation]}}], opaque: a symbol with holes}
-    - {decode: ruby_symbol}
-  regex:
-    cases:
-    - {when: [{has: {child: [interpolation]}}], opaque: a pattern with holes}
-    - {decode: ruby_regex}
+  delimited_symbol: {decode: ruby_symbol}
+  bare_symbol: {decode: ruby_symbol}
+  regex: {decode: ruby_regex}
   # A backquoted text runs a command through the method "`".
   subshell: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`"}}, arguments: {is: argument, parts: {value: {decode: ruby_string}}}}}
   heredoc_beginning: {decode: ruby_heredoc}
