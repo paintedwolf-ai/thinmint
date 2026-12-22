@@ -24,7 +24,7 @@ names:
   toSatisfy: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
   toThrowError: toThrow
   toHaveBeenCalledOnce: {effect: check, kind: interaction, operands: [{count: {value: 1}}]}
-  toHaveBeenCalledExactlyOnceWith: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}]}
+  toHaveBeenCalledExactlyOnceWith: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
   toBeCalled: toHaveBeenCalled
   toBeCalledTimes: toHaveBeenCalledTimes
   toBeCalledWith: toHaveBeenCalledWith

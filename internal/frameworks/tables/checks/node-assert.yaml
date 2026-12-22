@@ -5,7 +5,9 @@ framework: node:assert
 surfaces: [js, ts, tsx]
 bind:
 - import: "node:assert"
+- import: "node:assert.default"
 - import: assert
+- import: assert.default
 throws: node:assert.AssertionError
 failure: throw
 names:

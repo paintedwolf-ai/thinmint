@@ -135,7 +135,7 @@ names:
   ifError: {effect: check, kind: falsy, subject: {argument: 0}}
   throws:
   - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail, returns: failure}
-  - {takes: {count: [2, 4], types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 3}], use: must_fail, returns: failure}
+  - {takes: {count: [2], types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 3}], use: must_fail, returns: failure}
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 3}], use: must_fail, view: message, returns: failure}
   - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 3}], use: must_fail, syntax: regex, view: message, returns: failure}
   - {takes: {types: [any, class, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{failure: 1}, {expected: 2}, {message: 3}], use: must_fail, view: message, returns: failure}
