@@ -124,15 +124,39 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExplainRule(Study01, test_ctrl.py::test_items): %v", err)
 	}
-	if len(ctrlExplain.Bindings) != 1 || ctrlExplain.Bindings[0].Truth != query.False {
-		t.Fatalf("control should clear with False binding (no early return), got %+v", ctrlExplain.Bindings)
+	if len(ctrlExplain.Bindings) == 0 {
+		t.Fatal("expected modeled path bindings on control")
+	}
+	for _, b := range ctrlExplain.Bindings {
+		if b.Truth != query.False {
+			t.Fatalf("control path should clear with False binding (no early return), got %+v", b)
+		}
+		sawNoEarlyReturn := false
+		for _, st := range b.Steps {
+			if st.Op == "path.early_return" && st.Truth == query.False {
+				sawNoEarlyReturn = true
+				break
+			}
+		}
+		if !sawNoEarlyReturn {
+			t.Fatalf("control path did not clear via path.early_return=false: %+v", b.Steps)
+		}
 	}
 	unkExplain, err := engine.ExplainRule(p, opts, "Study01", "test_unk.py::test_items")
 	if err != nil {
 		t.Fatalf("ExplainRule(Study01, test_unk.py::test_items): %v", err)
 	}
-	if len(unkExplain.Bindings) != 1 || unkExplain.Bindings[0].Truth != query.Unknown {
-		t.Fatalf("unresolved helper variant should abstain with Unknown binding, got %+v", unkExplain.Bindings)
+	sawUnknown := false
+	for _, b := range unkExplain.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("unresolved helper variant must not match: %+v", b)
+		}
+		if b.Truth == query.Unknown {
+			sawUnknown = true
+		}
+	}
+	if !sawUnknown {
+		t.Fatalf("unresolved helper variant should retain an Unknown path binding, got %+v", unkExplain.Bindings)
 	}
 	opts.Rules = []string{"Study01"}
 	a, err := engine.Scan(p, opts)
