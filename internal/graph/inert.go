@@ -49,7 +49,7 @@ func (il inertLowerer) comparisonOperands(n *node) ([]term, bool) {
 	if n == nil {
 		return nil, false
 	}
-	if il.b.lang == "kt" && il.b.kotlinIsGenericCallBinary(n) {
+	if il.b.lang == "kt" && il.b.kotlinNestedAngleBinary(n) {
 		return nil, false
 	}
 	switch kind(n) {
@@ -122,9 +122,6 @@ func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]even
 // are never treated as inert.
 func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) ([]event, bool) {
 	if parent == nil || (il.b.lang != "kt" && il.b.lang != "swift") {
-		return nil, false
-	}
-	if il.b.lang == "kt" && il.b.kotlinIsGenericCallBinary(child) {
 		return nil, false
 	}
 	pk := kind(parent)

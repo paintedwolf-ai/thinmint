@@ -388,14 +388,14 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 		{
 			name: "kotlin generic method call with type argument is not an inert comparison",
 			files: map[string]string{
-				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericGet() {\n    koin.get<Simple.ComponentInterface1>(named(\"default\"))\n  }\n}\n",
+				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericLookup() {\n    registry.lookup<Item.Token>(tag(\"primary\"))\n  }\n}\n",
 			},
 			want: false,
 		},
 		{
-			name: "kotlin generic top-level assertion call with type argument is not an inert comparison",
+			name: "kotlin generic top-level call with type argument is not an inert comparison",
 			files: map[string]string{
-				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericAssert() {\n    assertInstanceOf<Person>(maybePerson)\n  }\n}\n",
+				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericVerify() {\n    verifyType<Entry>(candidate)\n  }\n}\n",
 			},
 			want: false,
 		},

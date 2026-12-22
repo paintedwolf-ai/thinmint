@@ -62,10 +62,11 @@ func kotlinUnpackCall(n *node) (callee *node, typeArgs []*node, args []*node, tr
 	return callee, typeArgs, args, trailingLambda
 }
 
-// kotlinIsGenericCallBinary reports whether tree-sitter-kotlin parsed a generic
-// call such as `foo<Type>(args)` or `foo<Type> { ... }` as a nested
-// `(binary_expression (binary_expression callee "<" Type) ">" suffix)`.
-func (s source) kotlinIsGenericCallBinary(n *node) bool {
+// kotlinNestedAngleBinary reports whether tree-sitter-kotlin parsed a nested
+// `(binary_expression (binary_expression ... "<" ...) ">" ...)` shape, which is
+// ambiguous with generic type-argument syntax and is kept conservative rather
+// than treated as a discarded comparison.
+func (s source) kotlinNestedAngleBinary(n *node) bool {
 	if kind(n) != "binary_expression" || n.ChildCount() != 3 || s.text(n.Child(1)) != ">" {
 		return false
 	}
@@ -76,7 +77,7 @@ func (s source) kotlinIsGenericCallBinary(n *node) bool {
 // kotlinUnpackGenericTrailingLambda recognizes `callee<Type> { ... }`, which
 // tree-sitter-kotlin parses as `(binary_expression (binary_expression callee "<" Type) ">" lambda_literal)`.
 func (s source) kotlinUnpackGenericTrailingLambda(n *node) (callee *node, typeArg *node, lambda *node, ok bool) {
-	if !s.kotlinIsGenericCallBinary(n) {
+	if !s.kotlinNestedAngleBinary(n) {
 		return nil, nil, nil, false
 	}
 	right := field(n, "right")
