@@ -2,7 +2,6 @@ package syntax
 
 import (
 	"html"
-	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -103,8 +102,8 @@ func jsName(l literal) ([]piece, bool) {
 var oldOctal = regexp.MustCompile(`^0[0-7]+$`)
 
 // jsNumber gives the value that the program has. A number is a double, so
-// 9007199254740993 is 9007199254740992. A bigint is exact and keeps its n,
-// since 1n is not equal to 1.
+// 9007199254740993 is 9007199254740992, and there is one kind of it. A bigint is
+// exact, and 1n is not 1.
 func jsNumber(l literal) ([]piece, bool) {
 	s, whole := strings.CutSuffix(strings.ReplaceAll(l.text, "_", ""), "n")
 	if oldOctal.MatchString(s) {
@@ -113,23 +112,17 @@ func jsNumber(l literal) ([]piece, bool) {
 	if len(s) > 1 && s[0] == '0' && s[1] >= '0' && s[1] <= '9' {
 		s = strings.TrimLeft(s[:len(s)-1], "0") + s[len(s)-1:]
 	}
-	v := new(big.Rat)
-	if i, ok := new(big.Int).SetString(s, 0); ok {
-		v.SetInt(i)
-	} else if _, ok := v.SetString(s); !ok {
+	i, ok := new(big.Int).SetString(s, 0)
+	switch {
+	case whole && ok:
+		return []piece{{text: i.String(), number: "integer", typ: "bigint"}}, true
+	case whole:
 		return nil, false
+	case ok:
+		s = i.String()
 	}
-	if whole {
-		return []piece{{text: v.Num().String() + "n"}}, true
-	}
-	f, _ := v.Float64()
-	if math.IsInf(f, 0) {
-		return nil, false
-	}
-	if v.SetFloat64(f).IsInt() {
-		return []piece{{text: v.Num().String()}}, true
-	}
-	return []piece{{text: strconv.FormatFloat(f, 'g', -1, 64)}}, true
+	v, ok := double(s)
+	return []piece{{text: v}}, ok
 }
 
 // jsxText drops the line breaks and indentation around text, as the JSX

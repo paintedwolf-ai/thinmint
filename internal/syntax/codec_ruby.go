@@ -9,23 +9,32 @@ import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
-// rubyNumber keeps the r of a rational and writes an imaginary number with j.
+// rubyNumber reads a rational such as 1.5r as an exact decimal, and an imaginary
+// number as its factor. The grammar puts the suffixes around the number.
 func rubyNumber(l literal) ([]piece, bool) {
 	text := strings.ToLower(strings.ReplaceAll(l.text, "_", ""))
-	end := ""
-	if !strings.HasPrefix(text, "0x") || l.node != nil && l.node.Kind() != "integer" {
-		if t, ok := strings.CutSuffix(text, "i"); ok {
-			text, end = t, "j"
-		}
-		if t, ok := strings.CutSuffix(text, "r"); ok {
-			text, end = t, "r"+end
-		}
-	}
+	// No base has the digits i and r, so what ends in them is a suffix.
+	text, imaginary := strings.CutSuffix(text, "i")
+	text, rational := strings.CutSuffix(text, "r")
 	v, ok := integer(text, true)
-	if !ok {
-		v, ok = real(text)
+	p := piece{text: v, number: "integer"}
+	switch {
+	case !ok && rational:
+		// 1.5r is exact, so it does not go through a double.
+		whole, part, _ := strings.Cut(text, ".")
+		_, ok = integer(whole+part, false)
+		p.text = strings.TrimSuffix(strings.TrimRight(whole+"."+part, "0"), ".")
+	case !ok:
+		p.number = "real"
+		p.text, ok = double(text)
 	}
-	return []piece{{text: v + end}}, ok
+	if rational {
+		p.number, p.typ = "decimal", "::Rational"
+	}
+	if imaginary {
+		p.number, p.typ = "imaginary", ""
+	}
+	return []piece{p}, ok
 }
 
 func rubyCharacter(l literal) ([]piece, bool) {
