@@ -1167,6 +1167,12 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 			wantKnown:    false,
 		},
 		{
+			name:         "unparenthesized starred tuple alone is unknown not nonempty",
+			src:          "def test_case(items):\n    xs = *items,\n    for x in xs:\n        assert x == 0\n",
+			wantPossible: false,
+			wantKnown:    false,
+		},
+		{
 			name:         "assigned starred list alone is unknown not nonempty",
 			src:          "def test_case(items):\n    xs = [*items]\n    for x in xs:\n        assert x == 0\n",
 			wantPossible: false,
