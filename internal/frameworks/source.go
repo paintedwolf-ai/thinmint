@@ -73,12 +73,16 @@ func (s *Source) place(key string, v *docload.Node) error {
 // Operand is an input of a row with its role. A number or label alone is an
 // argument: {expected: 0}.
 type Operand struct {
-	Role string
-	Source
-	Type    ArgumentType
-	Pattern bool   // the same source read as a pattern
-	Refers  bool   // a text that names a declaration
-	Format  string // the codec that reads the names inside a format text
+	Role     string
+	At       []Source // the first one present is used
+	Type     ArgumentType
+	Pattern  bool   // the same source read as a pattern
+	Refers   bool   // a text that names a declaration
+	Group    string // of a matcher: the group of matchers it can be
+	Included *bool  // of a bound: whether the bound itself is inside
+	Unit     string // of a tolerance: absolute, relative, places or ulps
+	Default  string // the documented value when the argument is left out
+	Format   string // the codec that reads the names inside a format text
 }
 
 var operandRoles = []string{"expected", "tolerance", "message", "failure", "bound", "condition", "handler", "matcher", "operator", "predicate", "arguments", "call"}
@@ -96,6 +100,17 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			err = docload.Into(v, &o.Type)
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
+		case key == "group":
+			err = docload.Into(v, &o.Group)
+		case key == "included":
+			o.Included = new(bool)
+			err = docload.Into(v, o.Included)
+		case key == "unit":
+			if o.Unit, _ = v.Text(); !slices.Contains([]string{"absolute", "relative", "places", "ulps"}, o.Unit) {
+				err = v.Errorf("a unit is absolute, relative, places or ulps")
+			}
+		case key == "default":
+			err = docload.Into(v, (*Constant)(&o.Default))
 		case key == "refers":
 			word, _ := v.Text()
 			if o.Refers = word == "declaration"; !o.Refers {
@@ -117,16 +132,33 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	if o.Role == "" {
+	switch {
+	case o.Role == "":
 		return n.Errorf("an operand needs a role")
+	case o.Role != "matcher" && o.Group != "", o.Role != "bound" && o.Included != nil, o.Role != "tolerance" && o.Unit != "":
+		return n.Errorf("group belongs to a matcher, included to a bound and unit to a tolerance")
 	}
 	return nil
 }
 
 func (o *Operand) source(v *docload.Node) error {
-	word, text := v.Text()
-	if _, counted := v.Count(); counted || text && !slices.Contains(sourceWords, word) {
-		return o.place("argument", v)
+	places := []*docload.Node{v}
+	if v.IsList() {
+		places = v.List
 	}
-	return o.Source.DecodeDoc(v)
+	for _, v := range places {
+		var at Source
+		var err error
+		word, text := v.Text()
+		if _, counted := v.Count(); counted || text && !slices.Contains(sourceWords, word) {
+			err = at.place("argument", v)
+		} else {
+			err = at.DecodeDoc(v)
+		}
+		if err != nil {
+			return err
+		}
+		o.At = append(o.At, at)
+	}
+	return nil
 }

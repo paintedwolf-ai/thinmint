@@ -89,6 +89,15 @@ const (
 
 // Rules has one field for each language rule. Every surface states them all.
 type Rules struct {
+	ScopeRules
+	ImportRules
+	NameRules
+	ValueRules
+	RunRules
+}
+
+// ScopeRules say where a name is visible.
+type ScopeRules struct {
 	ScopeLocals     Choice   `doc:"scope.locals,required" oneof:"block function"`
 	ScopeAssignment Choice   `doc:"scope.assignment,required" oneof:"declares assigns"`
 	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads copies listed"`
@@ -99,40 +108,47 @@ type Rules struct {
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+}
 
+// ImportRules say what an import finds and binds.
+type ImportRules struct {
 	ImportPath     ImportPath     `doc:"import.path,required"`
 	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first path members none"`
 	ImportConflict ImportConflict `doc:"import.conflict,required"`
 	ImportImplicit Implicit       `doc:"import.implicit,required"`
+}
 
+// NameRules say what a name or a member refers to.
+type NameRules struct {
 	MemberSelf     Self     `doc:"member.self,required"`
 	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic  []string `doc:"member.dynamic,required"`
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	NameCalls      Choice   `doc:"name.calls,required" oneof:"yes no"`
+	NameCase       []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
+	NameSuffix     string   `doc:"name.suffix,required"`                             // empty when annotations have none
+	ElementHost    Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
+	PatternName    Choice   `doc:"pattern.name,required" oneof:"binds constant"`
+}
 
-	NameCalls   Choice   `doc:"name.calls,required" oneof:"yes no"`
-	NameCase    []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
-	NameSuffix  string   `doc:"name.suffix,required"`                             // empty when annotations have none
-	ElementHost Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
-	PatternName Choice   `doc:"pattern.name,required" oneof:"binds constant"`
+// ValueRules say what values are and how they compare.
+type ValueRules struct {
+	Construct    Construct           `doc:"construct.by,required"`
+	ValueFalsy   []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueEq      Choice              `doc:"value.eq,required" oneof:"value identity primitive coerces"`
+	ValueCopies  []Choice            `doc:"value.copies,required" oneof:"record collection"`
+	ValueTypes   map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple null"` // what the values of a built-in type are
+	OperatorUser []string            `doc:"operator.user,required"`                                                                    // operators of the tree, and truth, text and iterate
+}
 
-	Construct Construct `doc:"construct.by,required"`
-
-	ValueFalsy  []string `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
-	ValueEq     Choice   `doc:"value.eq,required" oneof:"value identity primitive coerces"`
-	ValueCopies []Choice `doc:"value.copies,required" oneof:"record collection"`
-
-	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple null"` // what the values of a built-in type are
-
-	OperatorUser []string `doc:"operator.user,required"` // operators of the tree, and truth, text and iterate
-
-	CallOrder      Choice   `doc:"call.order,required" oneof:"left unspecified"`
-	CallAsync      Choice   `doc:"call.async,required" oneof:"eager inline deferred none"`
-	LoopSingle     Choice   `doc:"loop.single,required" oneof:"item key"`
-	BindingSuccess []string `doc:"binding.success,required" oneof:"index conversion receive"`
-	ReturnLast     Choice   `doc:"return.last,required" oneof:"none lambda single body"`
-
+// RunRules say what runs and how it ends.
+type RunRules struct {
+	CallOrder         Choice          `doc:"call.order,required" oneof:"left unspecified"`
+	CallAsync         Choice          `doc:"call.async,required" oneof:"eager inline deferred none"`
+	LoopSingle        Choice          `doc:"loop.single,required" oneof:"item key"`
+	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
+	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
 	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match"`
 	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
