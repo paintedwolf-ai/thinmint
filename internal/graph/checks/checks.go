@@ -135,10 +135,14 @@ func Matcher(in Context, value syntax.Node) (Expression, bool) {
 // Facts is what a table needs to know of one call to choose its row.
 func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
 
-// At finds what a source names in one call. If open is set, something there
-// cannot be placed.
-func At(in Context, one syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
-	f := in.call(one).at(s)
+// At finds what a source names in one call, by the names that the row gives its
+// parameters. If open is set, something there cannot be placed.
+func At(in Context, one syntax.Node, takes *frameworks.Takes, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	c := in.call(one)
+	if takes != nil {
+		c.parameters = takes.Names
+	}
+	f := c.at(s)
 	return f.nodes, f.open
 }
 

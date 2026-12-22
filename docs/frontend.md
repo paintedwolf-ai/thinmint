@@ -1033,13 +1033,25 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
-`text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, and `any`. An object or a map that is
+`text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `list`, `object` for a value with
+members, `matcher` for a value with a row in the group that the operand at its place names,
+or one that holds such a value, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is none of these. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
+
+`names` in `takes` lists all parameters in order, also for a single row:
+
+```yaml
+assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+```
+
+An argument with a label then stands at the position of its name, so operands give only
+the position. A label that is not in the list rules the row out. A function that takes any label,
+such as one with `**kwargs`, has no `names`, and its rows give each place in full:
+`[{argument: 0}, {argument: spec}]`.
 
 Of two alternatives that both fit for certain, one takes the place of the other if it
 states a type wherever the other does, and at one more place. This is how a language
@@ -1057,11 +1069,15 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, a value of the type in `type`, or anything if there is neither. They
+values in `is`, a value of the type in `type`, or anything if there is neither. A value in
+`is` can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
+Another constant of the same type is another value, and any other name may hold it. They
 are unknown if that cannot be decided, or if two options that apply disagree. The
 types are those of `takes`, and `failure`: a class of the failure types or an instance
 of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning.
+and it has none that they name, the argument has no meaning. If `callable` is the only type
+they ask for, the row itself is for every other value, and a value of no known type is
+taken for no function. The check records that assumption.
 
 A key, a list or a text that says nothing where it stands does not load.
 

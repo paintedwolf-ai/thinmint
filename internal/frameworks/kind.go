@@ -98,12 +98,17 @@ type ArgumentType string
 const (
 	// AnyType accepts every argument.
 	AnyType ArgumentType = "any"
+	// CallableType is a function.
+	CallableType ArgumentType = "callable"
 	// FailureType is a class of the failure types, or an instance of one. Only an
 	// option asks for it.
 	FailureType ArgumentType = "failure"
+	// MatcherType is a value with a row in the group that the operand at its place
+	// names, or one that holds such a value.
+	MatcherType ArgumentType = "matcher"
 )
 
 // Values lists every argument type.
 func (ArgumentType) Values() []string {
-	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "failure", "any"}
+	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "bool", "matcher", "failure", "any"}
 }
