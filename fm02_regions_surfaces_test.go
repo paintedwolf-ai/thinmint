@@ -1061,7 +1061,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
 		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
-			"helpers.py":   "def step_a():\n    raise ValueError('a')\ndef step_b():\n    raise ValueError('b')\n",
+			"helpers.py":   "def step_a(x=0):\n    if x:\n        raise ValueError('a')\ndef step_b(x=0):\n    if x:\n        raise ValueError('b')\n",
 			"test_late.py": src,
 		})
 		plan, err := compile("", false)

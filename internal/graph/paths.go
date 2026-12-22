@@ -356,6 +356,9 @@ func (t *Test) buildRegions(block []instruction) {
 			i := &ins[idx]
 			if i.operation != nil {
 				reg.Operations = append(reg.Operations, i.operation)
+				if i.operation.AlwaysThrows {
+					return
+				}
 				continue
 			}
 			switch i.op {

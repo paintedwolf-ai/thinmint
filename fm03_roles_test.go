@@ -1230,20 +1230,49 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 func TestTypedFailureCompatibilityControls(t *testing.T) {
 	const helpers = `
 def parse_cfg(x):
-    raise ValueError("bad config")
+    if not x:
+        raise ValueError("bad config")
+    return x
 
 def work(cfg):
-    raise ValueError("bad work")
+    if cfg == "x":
+        raise ValueError("bad work")
 
-def lookup_only_key(x):
-    raise KeyError("missing")
+def always_fail(x):
+    raise ValueError("always fails")
 
-def lookup_with_opaque(x):
-    side_effect()
-    raise KeyError("missing")
+def caught_locally(x):
+    try:
+        raise ValueError("caught")
+    except ValueError:
+        return x
+
+def lookup_key(x):
+    if not x:
+        raise KeyError("missing")
+    return x
 
 def raise_user_warning(x):
-    raise UserWarning("not a warning emission")
+    if not x:
+        raise UserWarning("not a warning emission")
+    return x
+
+class CustomErr(Exception):
+    pass
+
+def raise_custom(x):
+    if not x:
+        raise CustomErr("local")
+    return x
+`
+	const shadowedHelpers = `
+class ValueError(Exception):
+    pass
+
+def raise_shadowed(x):
+    if not x:
+        raise ValueError("shadowed")
+    return x
 `
 	cases := []struct {
 		name      string
@@ -1254,7 +1283,7 @@ def raise_user_warning(x):
 		wantLabel string
 	}{
 		{
-			name: "two known compatible ValueError exits fire T627 with both sites",
+			name: "two reachable conditional ValueError exits fire T627 with both sites",
 			src: `import pytest
 from helpers import parse_cfg, work
 
@@ -1269,13 +1298,13 @@ def test_case():
 			wantLabel: "parse_cfg; work",
 		},
 		{
-			name: "known incompatible closed KeyError exit plus ValueError clears T627",
+			name: "unconditional first throw makes second call unreachable and withholds T627",
 			src: `import pytest
-from helpers import lookup_only_key, work
+from helpers import always_fail, work
 
 def test_case():
     with pytest.raises(ValueError):
-        cfg = lookup_only_key("x")
+        cfg = always_fail("x")
         work(cfg)
 `,
 			wantT627:  false,
@@ -1283,13 +1312,73 @@ def test_case():
 			wantTruth: query.False,
 		},
 		{
-			name: "KeyError exit with nested opaque call abstains under typed ValueError",
+			name: "unconditional first throw also withholds broad T626 and T627",
 			src: `import pytest
-from helpers import lookup_with_opaque, work
+from helpers import always_fail, work
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = always_fail("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "locally caught raise ValueError is not an escaping exit and abstains",
+			src: `import pytest
+from helpers import caught_locally, work
 
 def test_case():
     with pytest.raises(ValueError):
-        cfg = lookup_with_opaque("x")
+        cfg = caught_locally("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "shadowed ValueError class in callee does not match builtin ValueError",
+			src: `import pytest
+from shadowed import raise_shadowed
+from helpers import work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = raise_shadowed("x")
+        work(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "unrelated same-named local classes do not match by raw spelling",
+			src: `import pytest
+from helpers import raise_custom
+
+class CustomErr(Exception):
+    pass
+
+def test_case():
+    with pytest.raises(CustomErr):
+        cfg = raise_custom("x")
+        raise_custom(cfg)
+`,
+			wantT627:  false,
+			wantT626:  false,
+			wantTruth: query.Unknown,
+		},
+		{
+			name: "different builtin KeyError exit abstains conservatively under typed ValueError",
+			src: `import pytest
+from helpers import lookup_key, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = lookup_key("x")
         work(cfg)
 `,
 			wantT627:  false,
@@ -1358,6 +1447,7 @@ def test_case():
 		t.Run(tc.name, func(t *testing.T) {
 			rep := lossScan(t, nil, map[string]string{
 				"helpers.py":   helpers,
+				"shadowed.py":  shadowedHelpers,
 				"test_case.py": tc.src,
 			})
 			if got := hasRule(rep, "T627"); got != tc.wantT627 {

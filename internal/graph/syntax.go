@@ -12,6 +12,7 @@ type event struct {
 	op, name, expr, variant                        string
 	args                                           []term
 	names                                          []string
+	expectedFailures                               []string
 	settleKeys                                     []string
 	body, other, cleanup                           []event
 	declare, fatal, hasMsg, throws, settledUnknown bool
@@ -38,9 +39,9 @@ type unitTestingHandle struct {
 }
 
 type unitFailureInfo struct {
-	failureExits       []Span
-	failureTypes       []string
-	failureExitsClosed bool
+	failureExits []Span
+	failureTypes []string
+	alwaysThrows bool
 }
 
 type unit struct {

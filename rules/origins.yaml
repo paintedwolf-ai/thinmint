@@ -3352,9 +3352,12 @@ rules:
     files:
       helpers.py: |
         def parse_cfg(x):
-            raise ValueError("bad config")
+            if not x:
+                raise ValueError("bad config")
+            return x
         def work(cfg):
-            raise ValueError("bad work")
+            if cfg == "x":
+                raise ValueError("bad work")
       test_ef.py: |
         import pytest
         from helpers import parse_cfg, work
@@ -3368,9 +3371,12 @@ rules:
     files:
       helpers.py: |
         def parse_cfg(x):
-            raise ValueError("bad config")
+            if not x:
+                raise ValueError("bad config")
+            return x
         def work(cfg):
-            raise ValueError("bad work")
+            if cfg == "x":
+                raise ValueError("bad work")
       test_ef.py: |
         import pytest
         from helpers import parse_cfg, work

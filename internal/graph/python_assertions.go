@@ -469,10 +469,10 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return append(asBindings, sub(bodyNode)...)
 	}
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
-	failureVariant, aliasName := "", ""
+	failureVariant, aliasName, expectedFailures := "", "", []string(nil)
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
-			failureVariant = (pythonExpectedFailure{b}).pythonExpectedFailureVariant(info.mgr)
+			failureVariant, expectedFailures = (pythonExpectedFailure{b}).pythonExpectedFailureContract(info.mgr)
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -490,7 +490,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		return []event{{op: "region", expr: "expected_failure", at: at, body: []event{c}}}
 	}
 	if singleCall != nil {
-		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, args: []term{b.term(singleCall, 0)}}
+		c := event{op: "check", at: at, name: "throws", expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, expectedFailures: expectedFailures, args: []term{b.term(singleCall, 0)}}
 		return append(asBindings, event{op: "region", expr: "expected_failure", at: at, body: []event{c}})
 	}
 	bodyEvents := sub(bodyNode)
@@ -500,7 +500,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			break
 		}
 	}
-	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, body: bodyEvents})
+	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, expectedFailures: expectedFailures, body: bodyEvents})
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.
