@@ -1,0 +1,26 @@
+# https://docs.python.org/3/library/unittest.mock.html#the-patchers. A patch makes
+# the double and passes it to the test, unless the call gives what to put there.
+# It is an AsyncMock instead where the patched object is an async function.
+framework: unittest
+surfaces: [py]
+bind:
+- import: unittest.mock
+- import: mock
+names:
+  patch:
+    by: annotation
+    modifies: [tag]
+    through: parameter
+    matched: position
+    provides: unittest.mock.MagicMock
+    options:
+    - {at: [{argument: 1}, {argument: new}], then: {through: context}}
+  patch.object:
+    by: annotation
+    modifies: [tag]
+    through: parameter
+    matched: position
+    provides: unittest.mock.MagicMock
+    options:
+    - {at: [{argument: 2}, {argument: new}], then: {through: context}}
+  patch.dict: {by: annotation, modifies: [tag]}
