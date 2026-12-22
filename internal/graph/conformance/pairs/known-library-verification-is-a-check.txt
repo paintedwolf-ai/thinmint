@@ -8,7 +8,6 @@ pairs:
     fails: LC07
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 - surface: kt
@@ -33,7 +32,7 @@ import (
 
 type store struct{ mock.Mock }
 
-func (s *store) Load(id int) int { return s.Called(id).Int(0) }
+func (s *store) Load(id int) int { return id + 1 }
 
 func TestRuns(t *testing.T) {
 	s := &store{}
@@ -59,7 +58,7 @@ import (
 
 type store struct{ mock.Mock }
 
-func (s *store) Load(id int) int { return s.Called(id).Int(0) }
+func (s *store) Load(id int) int { return id + 1 }
 
 func TestRuns(t *testing.T) {
 	s := &store{}
@@ -84,7 +83,7 @@ import (
 
 type store struct{ fake.Recorder }
 
-func (s *store) Load(id int) int { return s.Called(id).Int(0) }
+func (s *store) Load(id int) int { return id + 1 }
 
 func TestRuns(t *testing.T) {
 	s := &store{}
