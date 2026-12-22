@@ -1,0 +1,48 @@
+obligation: "The only check is a match"
+pairs:
+- surface: py
+  rule: T702
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    match r:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(r)
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    return
+    match r:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(r)
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    verify_elsewhere(r)

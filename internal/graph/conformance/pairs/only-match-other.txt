@@ -1,0 +1,59 @@
+obligation: "A match can fail without reading the result"
+pairs:
+- surface: py
+  rule: T702
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+import os
+
+def test_subject():
+    r = compute(1)
+    n = os.environ.get("MODE")
+    match n:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(n)
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+import os
+
+def test_subject():
+    r = compute(1)
+    n = os.environ.get("MODE")
+    return
+    match n:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(n)
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    n = flag_elsewhere()
+    match n:
+        case "ok":
+            pass
+        case _:
+            raise AssertionError(n)

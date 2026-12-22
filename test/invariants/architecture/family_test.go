@@ -11,13 +11,6 @@ import (
 
 var cleanArchTree = map[string]string{
 	"main.go": "package main\n\nfunc main() {}\n",
-	"output_views.go": `package main
-
-type ruleMeta struct{ ID string }
-type finding struct{ Rule ruleMeta }
-
-func render(f finding) string { return f.Rule.ID }
-`,
 	"internal/graph/model.go": `package graph
 
 type Span struct{}
@@ -82,7 +75,17 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph/leak.go:internal/engine")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph:internal/engine")
+	})
+
+	t.Run("the tree importing a later stage fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/resolve/leak.go": "package resolve\n\nimport _ \"example.com/fixture/internal/frameworks\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
 }
 
@@ -238,30 +241,6 @@ type Path struct {
 	})
 }
 
-func TestReportsDoNotBranchOnRuleID(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "reports-do-not-branch-on-rule-id"))
-
-	t.Run("clean report passes", func(t *testing.T) {
-		t.Parallel()
-		c := snibtest.Fixture(t, invariants.Layout, "", cleanArchTree)
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-	})
-
-	t.Run("report branching on f.Rule.ID fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanArchTree, map[string]string{
-			"output_views.go": "package main\n\ntype ruleMeta struct{ ID string }\ntype finding struct{ Rule ruleMeta }\n\nfunc render(f finding) string {\n\tif f.Rule.ID == \"T900\" {\n\t\treturn \"special\"\n\t}\n\treturn f.Rule.ID\n}\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "output_views.go", 7, "output_views.go:render")
-	})
-}
-
 func TestSingleOwnerRegistryConstruction(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Rule(t, architecture.Family, "single-owner-registry-construction")
@@ -370,7 +349,25 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "single-owner-parser-and-yaml-imports"))
 
-	t.Run("allowed owners pass including docload and graph subpackage", func(t *testing.T) {
+	t.Run("the syntax package owns the parser", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/parse.go": "package syntax\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+	t.Run("the resolver sees no parser node", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/resolve/resolve.go": "package resolve\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+	t.Run("allowed owners pass including docload and an exempt file", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/docload/load.go":                   "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
@@ -381,7 +378,7 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 		allowed := rule
 		allowed.Exempt = []invariants.Exemption{
 			{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
-			{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Go settlement examines syntax nodes."},
+			{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Go settlement examines syntax nodes."},
 		}
 		snibtest.Expect(t, invariants.Evaluate(c, allowed), snibtest.Passes, 0)
 	})

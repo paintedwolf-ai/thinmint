@@ -1,0 +1,207 @@
+obligation: "A type-only check needs no runtime path. It holds or fails when the code is compiled or type-checked, even in code that never runs."
+pairs:
+- surface: tsx
+  rule: T409
+  target: "a.test.tsx::runs"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    rule: T702
+    expect: [unknown]
+- surface: ts
+  rule: T409
+  target: "a.test.ts::runs"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    rule: T702
+    expect: [unknown]
+- surface: cpp
+  rule: T409
+  target: "tests/a_test.cpp::runs"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    rule: T702
+    expect: [unknown]
+-- tsx/positive/a.test.tsx --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  expect(compute(2)).toBe(3);
+  const View = () => {
+    const v = compute(1);
+    expectTypeOf(v).toEqualTypeOf<number>();
+    return <p>x</p>;
+  };
+});
+-- tsx/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/control/a.test.tsx --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  expect(compute(2)).toBe(3);
+  const View = () => {
+    const v = compute(1);
+    expect(v).toBe(2);
+    return <p>x</p>;
+  };
+});
+-- tsx/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- tsx/unknown/a.test.tsx --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "./types";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const v = compute(1);
+  expectTypeOf(v).toEqualTypeOf<number>();
+});
+-- tsx/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- tsx/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  expect(compute(2)).toBe(3);
+  return;
+  expectTypeOf(compute(1)).toEqualTypeOf<number>();
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/positive/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  expect(compute(2)).toBe(3);
+  return;
+  expect(compute(1)).toBe(2);
+});
+-- ts/control/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/control/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { expectTypeOf } from "./types";
+import { compute } from "./prod";
+
+test("runs", async () => {
+  const v = compute(1);
+  expectTypeOf(v).toEqualTypeOf<number>();
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): number { return x + 1; }
+export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
+export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
+-- ts/unknown/queue.ts --
+export class Queue {
+  constructor(private items: any[]) {}
+  take(v: number): any {
+    const next = this.items.shift();
+    return typeof next === "function" ? next(v) : next;
+  }
+}
+-- cpp/positive/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/positive/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  REQUIRE(compute(1) == 2);
+  return;
+  STATIC_REQUIRE(sizeof(compute(1)) == 4);
+}
+-- cpp/control/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/control/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  REQUIRE(compute(1) == 2);
+  return;
+  REQUIRE(sizeof(compute(1)) == 4);
+}
+-- cpp/unknown/src/prod.cpp --
+int compute(int x) { return x + 1; }
+-- cpp/unknown/tests/a_test.cpp --
+#include <catch2/catch_all.hpp>
+#include <verify.hpp>
+
+int compute(int x);
+
+TEST_CASE("runs") {
+  int v = compute(1);
+  STATIC_VERIFY(sizeof(v) == 4);
+}

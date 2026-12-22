@@ -1,0 +1,62 @@
+obligation: "A patch decorator is active for the whole test it decorates."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+@patch('shop.price', return_value=10)
+def test_price(fake):
+    assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+@patch('shop.price', return_value=10)
+def test_other(fake):
+    fake.assert_not_called()
+
+
+def test_price():
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from marks import maybe
+
+
+@maybe(patch('shop.price', return_value=10))
+def test_price(*fakes):
+    assert shop.price(5) == 10

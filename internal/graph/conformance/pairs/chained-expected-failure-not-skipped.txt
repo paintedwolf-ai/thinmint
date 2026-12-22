@@ -1,0 +1,82 @@
+obligation: "A chained expected failure applies to the whole body, so an early return in the body does not skip it."
+pairs:
+- surface: php
+  rule: T409
+  target: "tests/ATest.php::fails"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+-- php/positive/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/positive/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/positive/tests/ATest.php --
+<?php
+
+it('fails', function () {
+    \Lib::compute(1);
+    return;
+})->throws(RuntimeException::class);
+-- php/control/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/control/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/control/tests/ATest.php --
+<?php
+
+it('fails', function () {
+    expect(\Lib::compute(1))->toBe(2);
+    return;
+    expect(\Lib::compute(2))->toBe(3);
+});
+-- php/unknown/src/Lib.php --
+<?php
+class Lib {
+  public static function compute(int $x): int { return $x + 1; }
+  public static function start(array $hooks): void { foreach ($hooks as $h) { $h(self::compute(1)); } }
+}
+-- php/unknown/src/Queue.php --
+<?php
+class Queue {
+  private array $items;
+  public function __construct(array $items) { $this->items = $items; }
+  public function take(int $v) {
+    $next = array_shift($this->items);
+    return is_callable($next) ? $next($v) : $next;
+  }
+}
+-- php/unknown/tests/ATest.php --
+<?php
+
+it('fails', function () {
+    \Lib::compute(1);
+    return;
+})->throwsIf(getenv('STRICT'), RuntimeException::class);

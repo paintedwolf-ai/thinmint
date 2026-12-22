@@ -1,0 +1,30 @@
+obligation: "With an object operand the check is a property subset, with a text operand a membership"
+pairs:
+- surface: js
+  rule: kind_contains
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.include({a: 1});
+})
+-- js/control/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.include("ab");
+})
+-- js/unknown/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.include(g());
+})

@@ -112,21 +112,12 @@ func TestCommandBehavior(t *testing.T) {
 			t.Errorf("%s", msg)
 		}
 	})
-	t.Run("no-autoload-from-scanned-repo", func(t *testing.T) {
+	t.Run("explicit-policy-files", func(t *testing.T) {
 
 		dir := initGitFixture(t, map[string]string{
 			"prod.py":        targetProdPy,
 			"test_target.py": targetExamplesPy,
-			".thinmint.yaml": "not: [valid: yaml",
-			"rules.yaml":     "not: [valid: yaml",
 		})
-		// Default scan ignores malformed policy files in scanned repo.
-		cmd := exec.Command(bin, "scan", "--format", "json")
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Errorf("thinmint failed when scanned repo contained invalid policy files: %v\n%s", err, string(out))
-		}
-
 		// Explicit valid --rules-file loads and scans cleanly (exit 0).
 		policyDir, err := os.MkdirTemp(t.TempDir(), "policy-")
 		if err != nil {

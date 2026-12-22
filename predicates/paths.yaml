@@ -84,4 +84,55 @@ predicates:
               from: path.checks
               as: c
               where:
-                fact: [contains, t.checks, c]
+                all:
+                - fact: [contains, t.checks, c]
+                - not:
+                    fact: [check_operator, c, inert]
+                - not:
+                    fact: [check_variant, c, expect_type]
+
+  # Can a result that the test obtained decide whether a check runs?
+  - name: test.skips_on_result
+    params: [{t: Test}]
+    where:
+      exists:
+        from: t.checks
+        as: c
+        where:
+          exists:
+            from: c.controls
+            as: guard
+            where:
+              all:
+              - call: [guard.reads_result, t, guard]
+              - not:
+                  call: [check.compared_by, c, guard]
+
+  # Does this guard depend on something the test obtained by calling code?
+  - name: guard.reads_result
+    params: [{t: Test}, {guard: Value}]
+    where:
+      exists:
+        from: t.operations
+        as: op
+        where:
+          exists:
+            from: op.results
+            as: result
+            where:
+              fact: [flows_to, result, guard]
+
+  # Does the guard already read both sides of this comparison?
+  - name: check.compared_by
+    params: [{c: Check}, {guard: Value}]
+    where:
+      all:
+      - fact: [binary_operands, c]
+      - every:
+          from: c.operands
+          as: operand
+          where:
+            all:
+            - not:
+                fact: [literal, operand]
+            - fact: [flows_to, operand, guard]

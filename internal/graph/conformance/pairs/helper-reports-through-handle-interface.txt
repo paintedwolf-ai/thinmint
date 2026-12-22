@@ -1,0 +1,142 @@
+obligation: "A project helper that receives the testing handle as an interface is a check when it reports failure through that interface."
+pairs:
+- surface: go
+  rule: T702
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	b := &book{}
+	b.Expect(1)
+	b.See(7)
+	b.Verify(t)
+}
+-- go/positive/book.go --
+package p
+
+type reporter interface {
+	Errorf(format string, args ...any)
+	Logf(format string, args ...any)
+}
+
+type book struct {
+	want int
+	seen int
+}
+
+func (b *book) Expect(n int) { b.want = n }
+
+func (b *book) See(n int) { b.seen += n }
+
+func (b *book) Verify(t reporter) {
+	if b.seen != b.want {
+		t.Errorf("saw %d of %d", b.seen, b.want)
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	b := &book{}
+	b.Expect(1)
+	b.See(7)
+	b.Verify(t)
+}
+-- go/control/book.go --
+package p
+
+type reporter interface {
+	Errorf(format string, args ...any)
+	Logf(format string, args ...any)
+}
+
+type book struct {
+	want int
+	seen int
+}
+
+func (b *book) Expect(n int) { b.want = n }
+
+func (b *book) See(n int) { b.seen += n }
+
+func (b *book) Verify(t reporter) {
+	if b.seen != b.want {
+		t.Logf("saw %d of %d", b.seen, b.want)
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestRuns(t *testing.T) {
+	b := &book{}
+	b.Expect(1)
+	b.See(7)
+	b.Verify(t)
+}
+-- go/unknown/book.go --
+package p
+
+import "example.com/remote"
+
+type reporter interface {
+	Errorf(format string, args ...any)
+	Logf(format string, args ...any)
+}
+
+type book struct {
+	want int
+	seen int
+}
+
+func (b *book) Expect(n int) { b.want = n }
+
+func (b *book) See(n int) { b.seen += n }
+
+func (b *book) Verify(t reporter) {
+	remote.Check(t, b.seen, b.want)
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+
+type hooks struct{ onDone func(int) }
+
+func start(h hooks) { h.onDone(compute(1)) }

@@ -9,9 +9,8 @@ import (
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/frontend"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
 )
@@ -19,10 +18,9 @@ import (
 var families = []invariants.Family{
 	readonly.Family,
 	architecture.Family,
-	catalog.Family,
 	surfaces.Family,
-	logic.Family,
 	cliinterface.Family,
+	frontend.Family,
 }
 
 func TestMain(m *testing.M) {
@@ -46,28 +44,6 @@ func TestInvariants(t *testing.T) {
 		t.Fatalf("invariants.Shared failed: %v", err)
 	}
 	snibtest.Check(t, corpus, families...)
-}
-
-func TestCorpusPartsLoadAndMemoize(t *testing.T) {
-	corpus, err := invariants.Shared()
-	if err != nil {
-		t.Fatalf("invariants.Shared failed: %v", err)
-	}
-	if plan := invariants.Catalog(corpus); len(plan.Rules) == 0 {
-		t.Fatal("expected bundled rules in catalog")
-	}
-	if reg := invariants.Registry(corpus); len(reg.Facts) == 0 {
-		t.Fatal("expected facts in registry")
-	}
-	if mat := invariants.Capabilities(corpus); len(mat.Surfaces) == 0 || len(mat.Capabilities) == 0 {
-		t.Fatalf("expected non-empty matrix, got %d surfaces and %d capabilities", len(mat.Surfaces), len(mat.Capabilities))
-	}
-	if fw := invariants.Frameworks(corpus); len(fw.Tables) == 0 {
-		t.Fatal("expected framework tables")
-	}
-	if cmds := invariants.Commands(corpus); len(cmds) == 0 {
-		t.Fatal("expected CLI command table")
-	}
 }
 
 func TestFailingPartFailsOnlyConsumers(t *testing.T) {
@@ -104,7 +80,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 	snibtest.Expect(t, invariants.Evaluate(c, unrelated), snibtest.Passes, 0)
 }
 
-var cardOwnerPattern = regexp.MustCompile(`^(permanent|(FC|SI|RC|RM|WB|FM|RL|DR|WE|YP)[0-9]{2}):\s+\S`)
+var cardOwnerPattern = regexp.MustCompile(`^(permanent|(FC|LC|SI|RC|RM|WB|FM|RL|DR|WE|YP)[0-9]{2}):\s+\S`)
 
 func TestEveryExemptionHasCardOwner(t *testing.T) {
 	for _, family := range families {

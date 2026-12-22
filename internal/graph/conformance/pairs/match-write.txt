@@ -1,0 +1,63 @@
+obligation: "A name an arm assigns is unknown after the match"
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    hit = False
+    match r:
+        case "ok":
+            hit = True
+        case _:
+            hit = False
+    assert hit
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    n = "ok"
+    hit = False
+    match n:
+        case "ok":
+            hit = True
+        case _:
+            hit = False
+    assert hit
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    hit = False
+    match r:
+        case "ok":
+            hit = True
+        case _:
+            hit = decide_elsewhere(r)
+    assert hit

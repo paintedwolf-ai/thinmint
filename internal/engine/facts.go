@@ -223,6 +223,22 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.Skipped)
 		case "has_subtests":
 			return truth(v.HasSubtests)
+		case "calls_resolved":
+			// An unseen call may or may not check something, so it is never false.
+			// An opaque construct or declaration can hide a call.
+			for _, u := range v.Unknowns {
+				if u.Extent != graph.VariableExtent {
+					return query.Unknown
+				}
+			}
+			// A call into production code keeps what it could not resolve on the
+			// operation, not on the test.
+			for _, op := range v.Operations {
+				if op.Unknown {
+					return query.Unknown
+				}
+			}
+			return query.True
 		case "explicit_failure":
 			fails, known := v.ExplicitFailure()
 			if !known {

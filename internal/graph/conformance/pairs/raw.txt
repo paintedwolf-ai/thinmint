@@ -1,0 +1,53 @@
+obligation: "A raw string interpolates only with its own delimiter"
+pairs:
+- surface: swift
+  rule: T703
+  target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- swift/positive/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/positive/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    XCTAssertNotNil(r)
+    XCTAssertEqual(#"\#(r)"#, "ok")
+  }
+}
+-- swift/control/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/control/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    XCTAssertNotNil(r)
+    XCTAssertEqual(#"\(r)"#, #"\(r)"#)
+  }
+}
+-- swift/unknown/Sources/Shop/Calc.swift --
+enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
+-- swift/unknown/Tests/ShopTests/ShapeTests.swift --
+import XCTest
+@testable import Shop
+
+final class ShapeTests: XCTestCase {
+  func testSubject() {
+    let r = Calc.compute(1)
+    XCTAssertNotNil(r)
+    XCTAssertEqual(#"\#(renderElsewhere(r))"#, "ok")
+  }
+}

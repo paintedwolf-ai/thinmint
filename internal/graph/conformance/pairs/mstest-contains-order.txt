@@ -1,0 +1,39 @@
+obligation: "Assert.Contains takes the expected text first, StringAssert.Contains the subject first"
+pairs:
+- surface: cs
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+[TestClass] public class XTests {
+  [TestMethod] public void X() {
+    var got = f(1);
+    Assert.AreEqual("abc", got);
+    Assert.Contains("ab", got);
+  }
+}
+-- cs/control/XTests.cs --
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+[TestClass] public class XTests {
+  [TestMethod] public void X() {
+    var got = f(1);
+    Assert.AreEqual("cd", got);
+    Assert.Contains("ab", got);
+  }
+}
+-- cs/unknown/XTests.cs --
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+[TestClass] public class XTests {
+  [TestMethod] public void X() {
+    var got = f(1);
+    Assert.AreEqual("abc", got);
+    Assert.Contains(g(), got);
+  }
+}
