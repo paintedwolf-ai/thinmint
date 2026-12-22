@@ -245,3 +245,32 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 		t.Fatal("expected wrong-command documented invocation `thinmint version --format json` to fail CheckDocCLIParity")
 	}
 }
+
+func TestClosedSet(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
+	for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
+		c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
+			"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+			"main.go": `package main
+import "flag"
+func main(){flag.String("format","","output")}
+`,
+			"README.md": "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`",
+		})
+		defer c.Close()
+		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+			formats := []string{"text", "json", "sarif", "markdown"}
+			scan := cli.CommandSpec{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}}
+			if want == snibtest.Violates {
+				scan.Formats = formats[:2]
+			}
+			return []cli.CommandSpec{scan, {Name: "explain", Formats: formats}, {Name: "facts"}, {Name: "frameworks"}, {Name: "languages"}, {Name: "predicates"}, {Name: "rules"}, {Name: "version"}}, nil
+		})
+		result := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, result, want, 1)
+		if want == snibtest.Violates {
+			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, "scan:formats")
+		}
+	}
+}
