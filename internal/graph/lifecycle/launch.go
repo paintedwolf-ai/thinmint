@@ -84,11 +84,14 @@ func runsClass(r *frameworks.LifecycleRow) bool {
 // findLaunches keeps the classes that the calls in a node run as suites, with
 // their bases, whose tests run along.
 func (e *engine) findLaunches(n syntax.Node) {
-	if n.Kind() == syntax.Call {
+	if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Valid() {
 		if m, ok := e.Row(surface(n), e.Identity(n.One(syntax.PartCallee))); ok {
 			if r := e.roleOf(m, n, resolve.Identity{}); runsClass(r.row) {
-				at, _ := e.first(n, r.row.Within)
-				if id := e.Type(at); at.Valid() && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
+				var id resolve.Identity
+				if at, _ := e.first(n, r.row.Within); at.Valid() {
+					id = e.Type(at)
+				}
+				if id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
 					classes, _ := e.Lineage(id.Decl)
 					for _, c := range append(classes, id.Decl) {
 						e.launches[c] = true

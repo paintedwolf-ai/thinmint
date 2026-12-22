@@ -40,6 +40,11 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 		if decl := declaredIn(n.Tree().Root(), n.Name()); decl.Valid() {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
 		}
+		for _, other := range d.trees {
+			if decl := declaredIn(other.Root(), n.Name()); decl.Valid() {
+				return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
+			}
+		}
 		if module, ok := d.imports[n.Name()]; ok {
 			return resolve.Identity{Outcome: resolve.External, Module: module, Assumed: d.assumed}
 		}
