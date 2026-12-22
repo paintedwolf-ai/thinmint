@@ -11,7 +11,7 @@ import (
 
 // source returns what a call holds at a place, or nothing.
 func source(call syntax.Node, s frameworks.Source) []syntax.Node {
-	if call.Kind() != syntax.Call {
+	if call.Kind() != syntax.Call || s.Member != "" {
 		return nil
 	}
 	switch s.From {

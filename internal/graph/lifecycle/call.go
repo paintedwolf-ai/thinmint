@@ -112,6 +112,9 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	case p.scope.kind == inFile && r.registers("hook") && p.parent != nil:
 		return false // a hook inside a test is part of its body
 	case r.registers("test") || r.registers("factory"):
+		if _, stated, known := e.bodyOf(r); p.parent != nil && known && !stated {
+			return false // a statement of the test around it, such as RSpec's skip
+		}
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
 		e.callSuite(n, r, others, open, p)

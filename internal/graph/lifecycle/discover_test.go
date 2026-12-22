@@ -44,6 +44,7 @@ func TestRegistration(t *testing.T) {
 		"an imported annotation":  {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")))}, "adds runs"},
 		"nested calls":            {"rb", "a.rb", []*syntax.Draft{block("RSpec.describe", texts("A"), block("describe", texts("b"), block("it", texts("c"), pass)))}, "A/b/c runs"},
 		"a call the file defines": {"rb", "a.rb", []*syntax.Draft{st.Func("it"), block("it", texts("c"), pass)}, ""},
+		"a statement in a test":   {"rb", "a.rb", []*syntax.Draft{block("it", texts("a"), st.Call(st.Name("pending"), text("later")))}, "a runs"},
 		"a call without a body":   {"rb", "a.rb", []*syntax.Draft{st.Call(st.Name("it"), text("later"))}, "later never"},
 	} {
 		tests, _ := run(t, c.surface, c.file, c.items...)
@@ -139,7 +140,30 @@ func TestWhatMayBeATestIsReported(t *testing.T) {
 		t.Errorf("got %d tests, unclassified %+v", len(tests), open)
 	}
 	tests, open = run(t, "py", "test_a.py", with(st.Func("test_a"), on(dotted("plugin.case"))))
-	if len(tests) != 1 || len(open) != 0 || !strings.Contains(gaps(tests[0]), "annotation") {
+	if len(tests) != 1 || len(open) != 0 || !strings.Contains(gaps(tests[0]), "annotation") || state(tests[0].Runs) != "unknown" {
 		t.Errorf("got %d tests, unclassified %+v", len(tests), open)
+	}
+}
+
+// A base that is not known may be the one that makes its members tests.
+func TestAnUnknownBaseIsNotDropped(t *testing.T) {
+	t.Parallel()
+	method := with(st.Func("test_a"), takes("self"))
+	for name, c := range map[string]struct {
+		base string
+		name string
+		open int
+	}{
+		"not listed":        {"plugin.Case", "test_a", 1},
+		"not declared":      {"Missing", "test_a", 1},
+		"not a test's name": {"plugin.Case", "check", 0},
+		"a base with a row": {"unittest.TestCase", "check", 0},
+	} {
+		member := *method
+		member.Attrs = map[syntax.Attr]string{syntax.AttrName: c.name}
+		tests, open := run(t, "py", "a.py", class("A", []*syntax.Draft{dotted(c.base)}, &member))
+		if len(tests) != 0 || len(open) != c.open {
+			t.Errorf("%s: got %d tests, unclassified %+v", name, len(tests), open)
+		}
 	}
 }

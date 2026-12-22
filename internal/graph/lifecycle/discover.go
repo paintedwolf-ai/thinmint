@@ -18,7 +18,7 @@ type program interface {
 
 // tables is what discovery asks the framework tables.
 type tables interface {
-	Row(surface string, id resolve.Identity) (frameworks.Match, bool)
+	Row(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool)
 	Link(surface, chain, name string) (frameworks.Match, bool)
 	Registrations(surface string) []frameworks.Match
 }

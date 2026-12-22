@@ -50,6 +50,10 @@ func (e *engine) call(at syntax.Node) frameworks.Call {
 		return frameworks.Call{}
 	}
 	return frameworks.Call{Count: len(positional(at)), Value: func(s frameworks.Source) frameworks.Value {
+		if s.Member != "" {
+			s.Member = ""
+			return frameworks.Value{Known: len(source(at, s)) == 0 && !spreads(at)}
+		}
 		nodes := source(at, s)
 		if len(nodes) == 0 {
 			return frameworks.Value{Known: !spreads(at)}
@@ -225,11 +229,17 @@ func (e *engine) takesOnly(n syntax.Node, typ string) bool {
 	if len(params) != 1 {
 		return false
 	}
-	t := params[0].One(syntax.PartType)
+	t := parameterType(params[0])
+	return t.Valid() && is(e.Identity(t), typ)
+}
+
+// parameterType is the type of a parameter, or what it points to.
+func parameterType(p syntax.Node) syntax.Node {
+	t := p.One(syntax.PartType)
 	for t.Valid() && t.Attr(syntax.AttrForm) == "pointer" {
 		t = first(t.All(syntax.PartArguments))
 	}
-	return t.Valid() && is(e.Identity(t), typ)
+	return t
 }
 
 // is reports whether an identity outside the tree has a full name.

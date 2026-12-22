@@ -29,6 +29,7 @@ type scope struct {
 	providers []declared
 	lineage   []*scope // a class and its bases, the outermost base first
 	bases     []resolve.Base
+	unread    resolve.Base // the first base that nothing explains
 	gaps      []Gap
 }
 
@@ -100,7 +101,8 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		e.readBase(s, base)
 	}
 	roles := e.roles(n, s)
-	s.gaps = append(s.gaps, openGaps(roles)...)
+	missing, unsure := openGaps(roles)
+	s.gaps, s.mark = append(s.gaps, missing...), s.mark.and(unsure)
 	for _, r := range roles {
 		if r.registers("suite") && s.suite.row == nil {
 			s.suite = r
@@ -120,6 +122,9 @@ func (e *engine) readBase(s *scope, base resolve.Base) {
 	}
 	if r.row == nil {
 		s.gaps = append(s.gaps, Gap{At: base.At, Missing: base.Identity, Reason: "a base class is outside the tree"})
+		if !s.unread.At.Valid() {
+			s.unread = base
+		}
 		return
 	}
 	switch {
@@ -164,7 +169,8 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 		}
 		if c := r.row.Convention; c != nil && c.Kind == "field" {
 			listed := e.listed(n)
-			s.gaps = append(s.gaps, openGaps(listed)...)
+			missing, unsure := openGaps(listed)
+			s.gaps, s.mark = append(s.gaps, missing...), s.mark.and(unsure)
 			for _, r := range listed {
 				s.annotate(e, r)
 			}
