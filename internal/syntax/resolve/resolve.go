@@ -6,7 +6,7 @@ import "github.com/paintedwolf-ai/thinmint/internal/syntax"
 
 // Names is what the resolver asks the framework tables.
 type Names interface {
-	Supplies(surface, module, member string) bool
+	Supplies(surface, module, member string) (found, macro bool)
 	Ambient(surface, name string) bool
 }
 

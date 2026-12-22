@@ -102,7 +102,7 @@ package resolve
 
 // Names is what the resolver asks the tables. frameworks.Set implements it.
 type Names interface {
-	Supplies(surface, module, member string) bool
+	Supplies(surface, module, member string) (found, macro bool)
 	Ambient(surface, name string) bool
 }
 
@@ -153,7 +153,7 @@ func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
 func (s *Set) Link(surface, chain, name string) (Match, bool)
 func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
-func (s *Set) Supplies(surface, module, member string) bool
+func (s *Set) Supplies(surface, module, member string) (found, macro bool)
 func (s *Set) Ambient(surface, name string) bool
 
 type Match struct{ From []Origin }
@@ -303,11 +303,11 @@ listed in the order they are evaluated unless the text says otherwise.
 | `defer` | body | `until`: block, function |
 | `yield` | value? | `form`: one, each |
 | **Expressions** | | |
-| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `forwards` |
+| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self` |
-| `member` | object?, name | `static`, `optional` |
-| `index` | object, keys* | `optional` |
+| `member` | object?, name | `static`, `optional`, `closed` |
+| `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete` |
 | `template` | parts*, tag? | |
@@ -432,7 +432,9 @@ in C style   has `falls`, and its branch is `breakable`.
 - **`and`, `or` and `coalesce` evaluate the right operand only when the left
   one requires it.** An optional member, index or call skips the rest of its
   access chain when the object is null. A comparison chain evaluates each
-  operand at most once and stops at the first false comparison.
+  operand at most once and stops at the first false comparison. `closed` marks
+  the last link of a chain that ends at a parenthesis, where the skipping stops:
+  `(a?.b).c` can fail and `a?.b.c` cannot.
 - **`finally` runs on every exit from the body or a handler.** An exit in
   `finally` replaces the exit in progress. `otherwise` runs only when the body
   completes.
@@ -553,7 +555,8 @@ grammars leave a hole such as Kotlin's `$name` inside plain text, and the codec
 splits it out. A literal with a hole is a `template`, and its parts keep their
 order. A codec can take a hole or a body from the nodes inside the literal or later
 in its statement, as for a Ruby heredoc, and never makes up a node. A literal
-without any piece makes no node. An imaginary number ends in `j`. Text a codec
+without any piece makes no node. An imaginary number ends in `j` and a big integer in
+`n`, so `1n` never equals `1`. Text a codec
 cannot read is not `complete`.
 
 ### Conditions
@@ -1273,7 +1276,9 @@ class a suite when a base resolves to the bound identity.
 
 `by: convention` states a documented rule of the runner, and all parts it lists
 must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
-`parameter` type, enclosing `base`. It is evidence that the runner calls the
+`parameter` type, enclosing `base`. With `kind: field` the documented name
+is that of a variable or member whose value has the meaning, as with pytest's
+`pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
 
 Whether a test runs is `runs`, `never` or a condition. Skip marks, focus on
@@ -1443,7 +1448,7 @@ cannot emit a fact, read a framework name or be called from outside its stage.
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `go_build_line` | syntax | `//go:build linux` before the package clause decides whether the file is built. | Elsewhere a build condition is syntax. The line becomes a `decided: build` branch around the items of the file. |
-| `prefix_chain` | syntax | The grammar binds a prefix operator more tightly than the calls, members and indexes after it, so `!a.isEmpty()` reads as `(!a).isEmpty()`. | The Kotlin and Swift grammars have this error and other grammars do not. The operator goes around the whole chain. Source in parentheses stays as written. The mapping gives the kinds. |
+| `precedence` | syntax | The grammar binds an operator more tightly than what follows its operand, so `!a.isEmpty()` reads as `(!a).isEmpty()` and `a && b!.c` as `(a && b)!.c`. | The Kotlin, Swift and TypeScript grammars have such errors and others do not. The node that follows moves to the operand that the language gives it. Source in parentheses stays as written. The mapping gives the operator kinds, their ranks and the kinds that chain. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same

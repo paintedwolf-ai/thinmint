@@ -87,14 +87,26 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 
 func TestNamesForTheResolver(t *testing.T) {
 	set, err := load(tables(map[string]string{
-		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}]\nnames:\n  eq: {effect: check, kind: equal}\n",
 		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
 	}), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !set.Supplies("go", "m", "eq") || set.Supplies("go", "n", "eq") || set.Supplies("go", "m", "it") || set.Supplies("py", "m", "eq") {
-		t.Error("Supplies does not follow the import binding and the surface")
+	for _, c := range []struct {
+		surface, module, member string
+		found, macro            bool
+	}{
+		{"go", "m", "eq", true, false},
+		{"go", "n", "eq", false, false},
+		{"go", "m", "it", false, false},
+		{"py", "m", "eq", false, false},
+		{"go", "h", "eq", true, true},
+		{"go", "m.Case", "eq", true, false},
+	} {
+		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
+			t.Errorf("%+v: got %v, %v", c, found, macro)
+		}
 	}
 	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
 		t.Error("Ambient does not follow the ambient binding")
