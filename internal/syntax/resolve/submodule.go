@@ -37,7 +37,7 @@ func (q *query) attribute(f *file, name string, id Identity, at syntax.Node) Ide
 	}
 	given := own.of(f, name)
 	if len(given) == 0 {
-		wild, open, ok := q.supplied(f, own.wilds, name, anySpace)
+		wild, open, ok := q.supplied(f, own.wilds, name, anySpace, syntax.Node{})
 		if !ok && len(open) == 0 {
 			return id
 		}
