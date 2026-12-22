@@ -118,7 +118,17 @@ func (s *Step) fold() {
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)
-	s.Subject.View, s.Subject.Use, s.Each = in.Subject.View, in.Subject.Use, in.Each
+	s.Subject.Use = in.Subject.Use
+	switch {
+	case s.Subject.View == "":
+		s.Subject.View = in.Subject.View
+	case in.Subject.View != "":
+		s.gap(s.Operands[at].Node, "this looks at a part of what the check looks at")
+	}
+	if s.Each && (in.Each || in.Negated) {
+		s.gap(s.Operands[at].Node, "what every element must pass has no meaning here")
+	}
+	s.Each = s.Each || in.Each
 	s.Sets = in.Sets
 	s.Operands = slices.Concat(s.Operands[:at], in.Operands, s.Operands[at+1:])
 }
