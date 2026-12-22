@@ -619,11 +619,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return a.depends(other.(*graph.Value), v)
 	}
 	if name == "input_to" {
-		if from := other.(*graph.Value); a.mayUse(from, v) {
-			return query.True
-		} else {
+		if from := other.(*graph.Value); !a.mayUse(from, v) {
 			return a.depends(from, v)
 		}
+		return query.True
 	}
 	if name == "same_view" {
 		return truth(graph.SameView(v, other.(*graph.Value)))

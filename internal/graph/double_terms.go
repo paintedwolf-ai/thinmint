@@ -10,13 +10,13 @@ import (
 // applies them in execution order. A trailing "?" step means the installed
 // callable may reach the original implementation.
 const (
-	doublePath    = "path"    // the target is one dotted import path
-	doubleObject  = "object"  // the target is an object and a member name
-	doubleSpy     = "spy"     // installs a wrapper that calls through
-	doubleSet     = "set"     // every later call uses the double
-	doubleSetAny  = "set?"    //
-	doubleOnce    = "once"    // the next call uses the double
-	doubleOnceAny = "once?"   //
+	doublePath    = "path"   // the target is one dotted import path
+	doubleObject  = "object" // the target is an object and a member name
+	doubleSpy     = "spy"    // installs a wrapper that calls through
+	doubleSet     = "set"    // every later call uses the double
+	doubleSetAny  = "set?"
+	doubleOnce    = "once" // the next call uses the double
+	doubleOnceAny = "once?"
 	doubleStart   = "start"   // a held patcher becomes active
 	doubleStop    = "stop"    // a patcher or spy restores the original
 	doubleKeep    = "keep"    // behavior is unchanged
@@ -258,17 +258,16 @@ func pythonMockStep(s source, args []*node) string {
 	return doubleSet
 }
 
-// pythonPatchManager reports whether a with-item installs a replacement or
-// opens a monkeypatch context, whose effect ends with the block.
+// pythonPatchManager reports whether a with-item installs a replacement.
 func (b *builder) pythonPatchManager(mgr *node) bool {
-	if kind(mgr) != "call" {
-		return false
-	}
-	fn := b.text(field(mgr, "function"))
-	if e, ok := b.pythonImportEntry(fn); ok {
-		return e.Effect == fw.Replacement
-	}
-	return strings.HasSuffix(fn, ".context")
+	e, ok := b.pythonImportEntry(b.text(field(mgr, "function")))
+	return ok && e.Effect == fw.Replacement
+}
+
+// monkeypatchContext recognizes a scope whose named handle undoes its patches
+// when the block ends. The frame decides whether the receiver is the fixture.
+func (b *builder) monkeypatchContext(mgr *node) bool {
+	return kind(mgr) == "call" && strings.HasSuffix(b.text(field(mgr, "function")), ".context")
 }
 
 func doubleScope(at Span, variant string) event {
