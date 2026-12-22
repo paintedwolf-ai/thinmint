@@ -1,0 +1,81 @@
+surface: rb
+display: Ruby
+extensions: [.rb]
+rules:
+  scope.locals: function
+  scope.assignment: declares
+  scope.closure: shares
+  scope.nested: none
+  scope.hoists: []
+  scope.members: bare
+  scope.files: loaded
+  scope.spaces: [function, instance]
+  scope.implicit: [it, _1, _2, _3, _4, _5, _6, _7, _8, _9]
+  scope.redeclares: reuses
+  import.path: {by: root, suffixes: [.rb]}
+  import.binds: members
+  import.conflict: {value: last, function: last, type: last, macro: last}
+  import.implicit:
+    ambient: [ARGF, ARGV, ArgumentError, Array, BasicObject, Binding, Class, ClosedQueueError, Comparable, Complex, ConditionVariable, DATA, Data, Dir, ENV, EOFError, Encoding, EncodingError, Enumerable, Enumerator, Errno, Exception, FalseClass, Fiber, FiberError, File, FileTest, Float, FloatDomainError, FrozenError, GC, Hash, IO, IOError, IndexError, Integer, Interrupt, Kernel, KeyError, LoadError, LocalJumpError, Marshal, MatchData, Math, Method, Module, Mutex, NameError, NilClass, NoMatchingPatternError, NoMatchingPatternKeyError, NoMemoryError, NoMethodError, NotImplementedError, Numeric, Object, ObjectSpace, Proc, Process, Queue, RUBY_DESCRIPTION, RUBY_ENGINE, RUBY_PLATFORM, RUBY_VERSION, Ractor, Random, Range, RangeError, Rational, Refinement, Regexp, RegexpError, RubyVM, RuntimeError, STDERR, STDIN, STDOUT, ScriptError, SecurityError, Set, Signal, SignalException, SizedQueue, StandardError, StopIteration, String, Struct, Symbol, SyntaxError, SystemCallError, SystemExit, SystemStackError, TOPLEVEL_BINDING, Thread, ThreadError, ThreadGroup, Time, TracePoint, TrueClass, TypeError, UnboundMethod, UncaughtThrowError, Warning, ZeroDivisionError, __callee__, __dir__, __method__, abort, at_exit, autoload, autoload?, binding, block_given?, caller, caller_locations, catch, eval, exec, exit, exit!, fail, fork, format, gets, global_variables, lambda, load, local_variables, loop, open, p, pp, print, printf, proc, putc, puts, raise, rand, readline, readlines, require, require_relative, select, set_trace_func, sleep, spawn, sprintf, srand, syscall, system, test, throw, trace_var, trap, untrace_var, warn]
+  member.self: {names: [self], base: [super]}
+  member.open: "yes"
+  member.dynamic: [const_missing, define_method, method_missing]
+  member.accessor: any
+  member.promotes: none
+  name.calls: "yes"
+  name.case: []
+  name.suffix: ""
+  element.host: none
+  pattern.name: binds
+  construct.by: {by: member, member: new, constructor: initialize}
+  value.falsy: ["null"]
+  value.eq: value
+  value.types: {"::Array": list, "::FalseClass": bool, "::Float": float, "::Hash": map, "::Integer": integer, "::NilClass": "null", "::Numeric": [integer, float], "::Set": set, "::String": text, "::TrueClass": bool}
+  value.copies: []
+  operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate]
+  call.order: left
+  call.async: none
+  loop.single: item
+  binding.success: []
+  return.last: body
+  failure.types:
+    root: "::Exception"
+    parents:
+      "::NoMemoryError": "::Exception"
+      "::ScriptError": "::Exception"
+      "::LoadError": "::ScriptError"
+      "::NotImplementedError": "::ScriptError"
+      "::SyntaxError": "::ScriptError"
+      "::SecurityError": "::Exception"
+      "::SignalException": "::Exception"
+      "::Interrupt": "::SignalException"
+      "::StandardError": "::Exception"
+      "::ArgumentError": "::StandardError"
+      "::UncaughtThrowError": "::ArgumentError"
+      "::EncodingError": "::StandardError"
+      "::FiberError": "::StandardError"
+      "::IOError": "::StandardError"
+      "::EOFError": "::IOError"
+      "::IndexError": "::StandardError"
+      "::KeyError": "::IndexError"
+      "::StopIteration": "::IndexError"
+      "::ClosedQueueError": "::StopIteration"
+      "::LocalJumpError": "::StandardError"
+      "::NameError": "::StandardError"
+      "::NoMethodError": "::NameError"
+      "::NoMatchingPatternError": "::StandardError"
+      "::NoMatchingPatternKeyError": "::NoMatchingPatternError"
+      "::RangeError": "::StandardError"
+      "::FloatDomainError": "::RangeError"
+      "::RegexpError": "::StandardError"
+      "::RuntimeError": "::StandardError"
+      "::FrozenError": "::RuntimeError"
+      "::SystemCallError": "::StandardError"
+      "::ThreadError": "::StandardError"
+      "::TypeError": "::StandardError"
+      "::ZeroDivisionError": "::StandardError"
+      "::SystemExit": "::Exception"
+      "::SystemStackError": "::Exception"
+  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, match]
+  failure.effect: throw
+  build.names: {}

@@ -22,8 +22,8 @@ type Table struct {
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
-	Checks    map[string]*CheckRow
-	Lifecycle map[string]*LifecycleRow
+	Checks    map[string][]*CheckRow // more than one are alternatives
+	Lifecycle map[string][]*LifecycleRow
 }
 
 // Tables returns every table in the order of their files.
@@ -140,27 +140,4 @@ func merge(base, over *docload.Node) *docload.Node {
 	return out
 }
 
-func sortedNames[R any](rows map[string]*R) []string { return slices.Sorted(maps.Keys(rows)) }
-
-type row[R any] interface {
-	*R
-	validate(*docload.Node) error
-}
-
-func decodeRows[R any, P row[R]](n *docload.Node) (map[string]*R, error) {
-	if !n.IsObject() {
-		return nil, n.Errorf("expected rows by name")
-	}
-	out := map[string]*R{}
-	for _, name := range n.Keys() {
-		r := new(R)
-		if err := docload.Into(n.Object[name], r); err != nil {
-			return nil, err
-		}
-		if err := P(r).validate(n.Object[name]); err != nil {
-			return nil, err
-		}
-		out[name] = r
-	}
-	return out, nil
-}
+func sortedNames[R any](rows map[string][]*R) []string { return slices.Sorted(maps.Keys(rows)) }

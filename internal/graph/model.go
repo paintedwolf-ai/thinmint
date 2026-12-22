@@ -65,7 +65,8 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
-	escaped       bool // raised by a call or expression, with no throw statement
+	Implicit      bool // raised by a call or expression, with no throw statement
+	Certain       bool // it happens whenever control gets here
 }
 
 // FlowEdge is a direct value-flow edge between two tracked values.
@@ -163,7 +164,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	}
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.escaped && (ex.Kind == "fail" || ex.Kind == "throw") {
+			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw") {
 				return true, true
 			}
 		}
@@ -362,7 +363,7 @@ type Value struct {
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	addressed      *Value
-	testingHandle  bool
+	TestingHandle  bool
 	ValueSemantics
 	MemberCall     bool
 	textView       bool
@@ -594,6 +595,18 @@ type Unknown struct {
 	Call   *Operation
 	Reach  []*Value
 	Shape  *CallShape
+
+	// What the source that is not known can do. docs/frontend.md says which
+	// answers each one makes unknown.
+	MayCheck, MayExit, Jumps bool
+}
+
+// SetOrder places a check among the others of the test, as they run.
+func (t *Test) SetOrder(c *Check, order int) {
+	if t.checkOrder == nil {
+		t.checkOrder = map[*Check]int{}
+	}
+	t.checkOrder[c] = order
 }
 
 // ParseLoss reports a declaration that contains or reads parse loss. It is
@@ -808,7 +821,7 @@ func (t *Test) Supports(v *Value) bool {
 // IsTestingHandle reports whether v is a resolved framework testing handle
 // (such as *testing.T or *testing.TB in Go).
 func (v *Value) IsTestingHandle() bool {
-	return v != nil && v.testingHandle
+	return v != nil && v.TestingHandle
 }
 
 // ChecksClosed reports whether no unknown can hold a check on a value under
@@ -819,7 +832,7 @@ func (t *Test) ChecksClosed() bool {
 	}
 	for _, u := range t.Unknowns {
 		for _, v := range u.Reach {
-			if !v.testingHandle {
+			if !v.TestingHandle {
 				return false
 			}
 		}

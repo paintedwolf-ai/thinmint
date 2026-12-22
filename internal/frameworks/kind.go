@@ -18,6 +18,8 @@ const (
 	Ge          Kind = "ge"
 	Le          Kind = "le"
 	Gt          Kind = "gt"
+	Within      Kind = "within"
+	Outside     Kind = "outside"
 	Contains    Kind = "contains"
 	Excludes    Kind = "excludes"
 	HasKey      Kind = "has_key"
@@ -39,7 +41,7 @@ const (
 // opposites pairs the kinds that negation exchanges. The others have none.
 var opposites = [][2]Kind{
 	{Equal, NotEqual}, {Identity, Nonidentity}, {Truthy, Falsy}, {Absent, Present}, {Empty, Nonempty},
-	{Lt, Ge}, {Le, Gt}, {Contains, Excludes}, {HasKey, LacksKey},
+	{Lt, Ge}, {Le, Gt}, {Within, Outside}, {Contains, Excludes}, {HasKey, LacksKey},
 }
 
 var unpaired = []Kind{Subset, Superset, Prefix, Suffix, Pattern, Type, Variant, Predicate, Throws, EndsProcess, Interaction, Snapshot}
@@ -81,5 +83,8 @@ func (Comparison) Values() []string {
 // ArgumentType limits an operand to arguments of one established type.
 type ArgumentType string
 
+// AnyType accepts every argument.
+const AnyType ArgumentType = "any"
+
 // Values lists every argument type.
-func (ArgumentType) Values() []string { return []string{"text", "integer", "real", "callable"} }
+func (ArgumentType) Values() []string { return []string{"text", "integer", "real", "callable", "any"} }

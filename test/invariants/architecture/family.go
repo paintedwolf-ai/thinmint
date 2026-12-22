@@ -138,7 +138,7 @@ var layers = map[string][]string{
 	"internal/language":        {"internal/docload"},
 	"internal/syntax":          {"internal/docload", "internal/language"},
 	"internal/syntax/resolve":  {"internal/syntax", "internal/language"},
-	"internal/frameworks":      {"internal/docload", "internal/syntax", "internal/syntax/resolve"},
+	"internal/frameworks":      {"internal/docload", "internal/language", "internal/syntax", "internal/syntax/resolve"},
 	"internal/graph":           {},
 	"internal/graph/checks":    {"internal/syntax", "internal/syntax/resolve", "internal/frameworks"},
 	"internal/graph/lifecycle": {"internal/syntax", "internal/syntax/resolve", "internal/frameworks", "internal/graph/checks"},
@@ -313,6 +313,9 @@ var Family = invariants.Family{
 				// idleChecks, unsettledChecks, failureScopes) and superseded
 				// detector flags on internal/graph.event.
 				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
+					if path.Dir(f.Rel) != "internal/graph" { // the packages below it have their own types
+						continue
+					}
 					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
 						ts, ok := n.(*ast.TypeSpec)
 						if !ok {

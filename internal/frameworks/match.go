@@ -3,6 +3,7 @@ package frameworks
 import (
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -10,32 +11,62 @@ import (
 // Load reads the tables of a directory.
 func Load(path string) (*Set, error) { return load(os.DirFS(path), ".") }
 
-// Match is what the tables say of one identity.
+// Match is what the tables say of one name. More than one table can.
 type Match struct {
-	Check     *CheckRow // either may be nil
-	Lifecycle *LifecycleRow
-	Unknown   []string // fields on which candidate rows differ
+	From      []Origin
+	checks    []*CheckRow
+	lifecycle []*LifecycleRow
 }
 
-const unwritten = "the tables cannot be matched yet"
+// Origin is the table and the name that a row stands under.
+type Origin struct {
+	Framework, Name string
+	Bind            []Binding
+}
 
-// Row returns the rows of a resolved name.
-func (s *Set) Row(surface string, id resolve.Identity) (Match, bool) { panic(unwritten) }
+// Check returns the check row for a call, and the fields that are not known. It
+// is nil if there is none that fits.
+func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
 
-// Link returns the rows of a name on the value that another row yields.
-func (s *Set) Link(surface, chain, name string) (Match, bool) { panic(unwritten) }
+// Lifecycle returns the lifecycle row for a call, and the fields that are not
+// known. It is nil if there is none.
+func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
+	return choose[LifecycleRow](m.lifecycle, c)
+}
+
+// Row returns the rows of a resolved name. The members of a provided value have
+// the name of that value as their module.
+func (s *Set) Row(surface string, id resolve.Identity) (Match, bool) {
+	return s.match(surface, func(t *Table, name string) bool {
+		return t.group() == "" && t.reaches(id, name)
+	})
+}
 
 // Matcher returns the rows of an operand in a group of matchers.
-func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool) { panic(unwritten) }
+func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool) {
+	return s.match(surface, func(t *Table, name string) bool {
+		return t.group() == group && t.reaches(id, name)
+	})
+}
 
-// Registrations returns the rows that apply without a call, by an annotation, a
-// base class or a convention.
-func (s *Set) Registrations(surface string) []*LifecycleRow {
-	var out []*LifecycleRow
+// Link returns the rows of a name on the value that another row yields. The
+// name () is for calling that value.
+func (s *Set) Link(surface, chain, name string) (Match, bool) {
+	return s.match(surface, func(t *Table, row string) bool {
+		return row == name && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Chain == chain && chain != "" })
+	})
+}
+
+// Registrations returns the rows that apply without a call: by an annotation, a
+// base class or a convention, and values that a runner supplies by name.
+func (s *Set) Registrations(surface string) []Match {
+	var out []Match
 	for _, t := range s.on(surface) {
 		for _, name := range sortedNames(t.Lifecycle) {
-			if r := t.Lifecycle[name]; slices.Contains([]string{"annotation", "base", "convention"}, r.By) {
-				out = append(out, r)
+			for _, r := range t.Lifecycle[name] {
+				if slices.Contains([]string{"annotation", "base", "convention"}, r.By) || r.Registers == "provider" && r.By == "" {
+					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: []*LifecycleRow{r}})
+				}
 			}
 		}
 	}
@@ -45,20 +76,75 @@ func (s *Set) Registrations(surface string) []*LifecycleRow {
 // Supplies reports whether a table lists the member for the module. The
 // opposite is not known: no table says what a module lacks.
 func (s *Set) Supplies(surface, module, member string) bool {
-	return s.lists(surface, member, func(b Binding) bool { return b.Import == module })
+	_, ok := s.match(surface, func(t *Table, name string) bool {
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Import != "" && dotted(b.Import) == dotted(module) })
+	})
+	return ok
 }
 
 // Ambient reports whether the runner supplies the name without an import.
 func (s *Set) Ambient(surface, name string) bool {
-	return s.lists(surface, name, func(b Binding) bool { return b.Ambient })
+	_, ok := s.match(surface, func(t *Table, row string) bool {
+		return row == name && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Ambient })
+	})
+	return ok
 }
 
-func (s *Set) lists(surface, name string, bound func(Binding) bool) bool {
-	return slices.ContainsFunc(s.on(surface), func(t *Table) bool {
-		return slices.ContainsFunc(t.Bind, bound) && (t.Checks[name] != nil || t.Lifecycle[name] != nil)
-	})
+func (s *Set) match(surface string, found func(t *Table, name string) bool) (Match, bool) {
+	var m Match
+	for _, t := range s.on(surface) {
+		for _, name := range slices.Compact(slices.Sorted(slices.Values(append(sortedNames(t.Checks), sortedNames(t.Lifecycle)...)))) {
+			if !found(t, name) {
+				continue
+			}
+			// A convention is about declarations. No use of a name reaches it.
+			called := slices.DeleteFunc(slices.Clone(t.Lifecycle[name]), func(r *LifecycleRow) bool { return r.By == "convention" })
+			if len(t.Checks[name])+len(called) == 0 {
+				continue
+			}
+			m.From = append(m.From, t.origin(name))
+			m.checks = append(m.checks, t.Checks[name]...)
+			m.lifecycle = append(m.lifecycle, called...)
+		}
+	}
+	return m, m.From != nil
 }
 
 func (s *Set) on(surface string) []*Table {
 	return slices.DeleteFunc(slices.Clone(s.tables), func(t *Table) bool { return !slices.Contains(t.Surfaces, surface) })
 }
+
+func (t *Table) origin(name string) Origin { return Origin{t.Framework, name, t.Bind} }
+
+// group returns the group of matchers that a table holds, if it holds one. Its
+// rows mean something only as an operand.
+func (t *Table) group() string {
+	for _, b := range t.Bind {
+		if b.Matcher != "" {
+			return b.Matcher
+		}
+	}
+	return ""
+}
+
+// reaches reports whether a binding of the table leads to its row name from id.
+func (t *Table) reaches(id resolve.Identity, name string) bool {
+	if id.Outcome != resolve.External {
+		return false
+	}
+	path := dotted(strings.Join(id.Members, "."))
+	if id.Module != "" {
+		path = dotted(id.Module) + "." + path
+	}
+	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
+		if b.Ambient {
+			return id.Module == "" && path == dotted(name)
+		}
+		at := b.Import + b.Extension + b.Base + b.Provided // one of them is set
+		return at != "" && path == dotted(at)+"."+dotted(name)
+	})
+}
+
+// dotted writes a path with one separator, so that a module and its members can
+// be split at any place.
+func dotted(path string) string { return strings.NewReplacer("::", ".", `\`, ".").Replace(path) }
