@@ -14,7 +14,7 @@ func readWith(t *testing.T, file string, left int, source string) *Draft {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &converter{mapping: m, source: []byte(source), left: &left, parser: ts.NewParser(), read: map[uintptr]bool{}, passed: map[uintptr]bool{}, claimed: map[uintptr]uintptr{}, listed: map[uintptr]bool{}}
+	c := &converter{mapping: m, source: []byte(source), left: &left, parser: ts.NewParser()}
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		t.Fatal(err)
@@ -23,7 +23,6 @@ func readWith(t *testing.T, file string, left int, source string) *Draft {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.trees[0].Close()
 	return c.convert(root)[0]
 }
 
