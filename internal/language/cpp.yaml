@@ -10,6 +10,7 @@ rules:
   scope.redeclares: none
   scope.members: bare
   scope.defaults: around
+  scope.receiver: refers
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
@@ -24,8 +25,11 @@ rules:
   member.self: {names: [this]}
   member.open: "no"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: none
+  name.replaces: "no"
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.case: []
