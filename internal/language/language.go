@@ -4,7 +4,6 @@ package language
 
 import (
 	"embed"
-	"fmt"
 	"path"
 	"strings"
 
@@ -134,6 +133,8 @@ type ImportRules struct {
 	ImportCalls   map[string]Choice `doc:"import.calls,required" oneof:"relative root"` // functions that load a file, and how each reads its path
 	ImportAnchors Anchors           `doc:"import.anchors,required"`
 	ImportExports Exports           `doc:"import.exports,required"`
+
+	ImportFallback []Choice `doc:"import.fallback,required" oneof:"function constant"` // the spaces whose names can also come from the root
 }
 
 // NameRules say what a name or a member refers to.
@@ -153,12 +154,13 @@ type NameRules struct {
 
 // ValueRules say what values are and how they compare.
 type ValueRules struct {
-	Construct    Construct           `doc:"construct.by,required"`
-	ValueFalsy   []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
-	ValueEq      Choice              `doc:"value.eq,required" oneof:"value identity primitive coerces"`
-	ValueCopies  []Choice            `doc:"value.copies,required" oneof:"record collection"`
-	ValueTypes   map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"` // what the values of a built-in type are
-	OperatorUser []string            `doc:"operator.user,required"`                                                                           // operators of the tree, and truth, text and iterate
+	Construct   Construct           `doc:"construct.by,required"`
+	ValueFalsy  []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueEq     Choice              `doc:"value.eq,required" oneof:"value identity primitive coerces"`
+	ValueCopies []Choice            `doc:"value.copies,required" oneof:"record collection"`
+	ValueTypes  map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"` // what the values of a built-in type are
+	// OperatorUser has the operators of the tree, and words for what no operator writes.
+	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge compare in not_in has_key matches not_matches and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not bit_clear shl shr concat address dereference send receive propagate attempt pipe truth text iterate index"`
 }
 
 // RunRules say what runs and how it ends.
@@ -169,7 +171,7 @@ type RunRules struct {
 	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
 	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
-	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test"`
+	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
 	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
 	BuildNames        map[string]bool `doc:"build.names,required"`
 }
@@ -234,9 +236,9 @@ type Construct struct {
 
 // FailureTypes is the tree of failure types a handler can name.
 type FailureTypes struct {
-	Root      string            `doc:"root,required"`
-	Assertion string            `doc:"assertion"` // empty when a failed assertion has no type
-	Parents   map[string]string `doc:"parents"`
+	Root      string              `doc:"root,required"`
+	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
+	Parents   map[string][]string `doc:"parents"`
 }
 
 //go:embed *.yaml
@@ -275,28 +277,10 @@ func Decode(src docload.Source) (*Surface, error) {
 	if err := docload.Into(n, s); err != nil {
 		return nil, err
 	}
-	if err := s.Rules.ImportImplicit.check(s.Rules.NamePath); err != nil {
-		return nil, n.Object["rules"].Object["import.implicit"].Errorf("%v", err)
-	}
-	types := s.Rules.FailureTypes
-	for child, parent := range types.Parents {
-		if _, ok := types.Parents[parent]; !ok && parent != types.Root {
-			return nil, n.Object["rules"].Object["failure.types"].Errorf("%s is below %s, which is not in the tree", child, parent)
-		}
+	if err := s.check(n); err != nil {
+		return nil, err
 	}
 	return s, nil
-}
-
-func (i Implicit) check(path NamePath) error {
-	if path.Root != "" {
-		return nil // the name of a declaration does not hold its module
-	}
-	for _, name := range i.Ambient {
-		if len(i.Modules) != 1 && !strings.Contains(name, path.Separator) {
-			return fmt.Errorf("%s does not say which module supplies it", name)
-		}
-	}
-	return nil
 }
 
 // Surfaces returns every surface in the order of their names.
