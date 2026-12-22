@@ -32,6 +32,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			s.gap(o.Node, "this argument goes to the subject as well")
 		}
 	}
+	if len(row.Subject) > 0 {
+		in.eitherSide(&s)
+	}
 	in.leftovers(&s)
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
@@ -193,6 +196,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
 				if m, ok := c.read(c.origin(n), c.equal); ok {
 					v.Matcher = &m
+				} else if c.mentions(n, c.equal, map[syntax.Node]bool{}) {
+					s.gap(n, "a part of this value accepts more than itself")
 				}
 			}
 			s.Operands = append(s.Operands, v)
