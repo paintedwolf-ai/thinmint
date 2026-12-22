@@ -487,8 +487,8 @@ type pythonApproxNormalizer struct {
 	s source
 }
 
-func (p pythonApproxNormalizer) isBoundPytestApprox(fn *node) bool {
-	s := p.s
+func (pa pythonApproxNormalizer) isBoundPytestApprox(fn *node) bool {
+	s := pa.s
 	if fn == nil || s.pyImports == nil {
 		return false
 	}
@@ -508,62 +508,66 @@ func (p pythonApproxNormalizer) isBoundPytestApprox(fn *node) bool {
 	return false
 }
 
-func (p pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
-	s := p.s
-	if !p.isBoundPytestApprox(fn) {
+func (pa pythonApproxNormalizer) normalize(n, fn *node, t *term, d int) bool {
+	s := pa.s
+	if !pa.isBoundPytestApprox(fn) {
 		return false
 	}
-	var expNode, relNode, absNode *node
+	var slots [4]*node
+	var seen [4]bool
 	posIdx := 0
-	splat := false
 	for _, a := range children(field(n, "arguments")) {
+		var slot int
+		var val *node
 		switch kind(a) {
 		case "list_splat", "dictionary_splat":
-			splat = true
+			t.approxKind = ApproxUnknown
+			return true
 		case "keyword_argument":
-			k := s.text(field(a, "name"))
-			val := field(a, "value")
-			switch k {
+			switch s.text(field(a, "name")) {
 			case "expected":
-				expNode = val
+				slot = 0
 			case "rel":
-				if kind(val) != "none" {
-					relNode = val
-				}
+				slot = 1
 			case "abs":
-				if kind(val) != "none" {
-					absNode = val
-				}
+				slot = 2
+			case "nan_ok":
+				slot = 3
+			default:
+				t.approxKind = ApproxUnknown
+				return true
 			}
+			val = field(a, "value")
 		default:
-			switch posIdx {
-			case 0:
-				expNode = a
-			case 1:
-				if kind(a) != "none" {
-					relNode = a
-				}
-			case 2:
-				if kind(a) != "none" {
-					absNode = a
-				}
+			if posIdx >= len(slots) {
+				t.approxKind = ApproxUnknown
+				return true
 			}
+			slot = posIdx
+			val = a
 			posIdx++
 		}
+		if seen[slot] {
+			t.approxKind = ApproxUnknown
+			return true
+		}
+		seen[slot] = true
+		slots[slot] = val
 	}
-	if splat || expNode == nil {
+	if !seen[0] || slots[0] == nil || (slots[3] != nil && kind(slots[3]) != "false") {
+		// Leave t.args intact so unmodeled argument dependencies are preserved.
 		t.approxKind = ApproxUnknown
 		return true
 	}
 	relTerm := term{kind: "null", at: t.at}
-	if relNode != nil {
-		relTerm = s.term(relNode, d+1)
+	if slots[1] != nil && kind(slots[1]) != "none" {
+		relTerm = s.term(slots[1], d+1)
 	}
 	absTerm := term{kind: "null", at: t.at}
-	if absNode != nil {
-		absTerm = s.term(absNode, d+1)
+	if slots[2] != nil && kind(slots[2]) != "none" {
+		absTerm = s.term(slots[2], d+1)
 	}
 	t.approxKind = ApproxPytest
-	t.args = []term{s.term(expNode, d+1), relTerm, absTerm}
+	t.args = []term{s.term(slots[0], d+1), relTerm, absTerm}
 	return true
 }

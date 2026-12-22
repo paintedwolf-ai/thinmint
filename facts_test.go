@@ -1043,7 +1043,7 @@ rules:
     as: c
     where:
       call: [check.empty_input, c]
-  witness: source_span
+  witness: paired_slice
   risk: Probe only.
   advice: Probe only.
 `

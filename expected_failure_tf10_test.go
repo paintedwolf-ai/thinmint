@@ -290,7 +290,7 @@ func TestWildcardAndBlockExpectedFailureLimitationProbes(t *testing.T) {
 // (b) non-interaction matcher chains preserve inner-to-outer argument order.
 func TestRubyPHPInteractionProjectionAndChainOrder(t *testing.T) {
 	t.Run("ruby mixed wildcard preserves metadata dependency", func(t *testing.T) {
-		src := "RSpec.describe 'wild' do\n  it 'mixed' do\n    store = spy('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with('a', anything).exactly(compute_count).times\n  end\nend\n"
+		src := "RSpec.describe 'wild' do\n  it 'mixed' do\n    store = spy('store')\n    store.put('a', 1)\n    expect(store).to have_received(:put).with('a', anything).exactly(compute_count()).times\n  end\nend\n"
 		test := lowerSingleTest(t, "wild_spec.rb", src)
 		foundWild, foundConcrete := false, false
 		for _, c := range test.Checks {
