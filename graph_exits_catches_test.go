@@ -571,20 +571,26 @@ test('ret then', () => {
 		}
 
 		// 401 #3 controls: swallowed conditional raise and return-before-fail must NOT promote guard to an independent check.
-		swallowed := lossScan(t, nil, map[string]string{
-			"prod.py": "def compute(x):\n    return x + 1\n",
-			"test_swallowed_guard.py": `from prod import compute
+		for raised, want := range map[string]bool{
+			"AssertionError": true,
+			// The constructor is a call that is not resolved.
+			"AssertionError(\"bad\")": false,
+		} {
+			swallowed := lossScan(t, nil, map[string]string{
+				"prod.py": "def compute(x):\n    return x + 1\n",
+				"test_swallowed_guard.py": `from prod import compute
 def test_swallowed():
     val = compute(1)
     try:
         if val != 2:
-            raise AssertionError
+            raise ` + raised + `
     except Exception:
         pass
 `,
-		})
-		if !hasRule(swallowed, "T702") {
-			t.Fatalf("swallowed conditional raise: must NOT promote guard to independent check (expected T702), got groups=%+v", swallowed.Groups)
+			})
+			if got := hasRule(swallowed, "T702"); got != want {
+				t.Fatalf("swallowed raise %s: must NOT promote guard to independent check: T702 = %v, want %v", raised, got, want)
+			}
 		}
 
 		retBeforeFail := lossScan(t, nil, map[string]string{

@@ -240,6 +240,51 @@ rules:
           r.Expect(1)
           r.Verify(t)
         }
+  - name: py_swallowed_failure_match
+    surface: py
+    expect: match
+    span: test_exec.py:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_swallows():
+            found = compute(1)
+            try:
+                if found != 2:
+                    raise AssertionError
+            except Exception:
+                pass
+  - name: py_swallowed_unresolved_constructor
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_swallows():
+            found = compute(1)
+            try:
+                if found != 2:
+                    raise AssertionError("bad")
+            except Exception:
+                pass
+  - name: rs_unresolved_constructor
+    surface: rs
+    expect: unknown
+    files:
+      src/lib.rs: |
+        fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err("empty") } else { Ok(1) } }
+        #[test]
+        fn bare_call() {
+            let _ = parse("");
+        }
   - name: go_match
     surface: go
     expect: match

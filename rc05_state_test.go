@@ -3,21 +3,20 @@ package main
 import "testing"
 
 func TestRC05ReceiverStateConfinement(t *testing.T) {
-	t.Run("python stateful counter without assertion reports T702", func(t *testing.T) {
-		for state, want := range map[string]bool{
-			"self.count = self.count + qty": true,
-			// append is not declared in the project, so what it does is unknown.
-			"self.count.append(qty)": false,
+	t.Run("go stateful cart without assertion reports T702", func(t *testing.T) {
+		for add, want := range map[string]bool{
+			"c.count = c.count + qty": true,
+			"external(c, qty)":        false,
 		} {
 			r := lossScan(t, nil, map[string]string{
-				"cart.py":      "class Cart:\n    def __init__(self):\n        self.count = 0\n    def add(self, qty):\n        " + state + "\n    def total(self):\n        return self.count\n",
-				"test_cart.py": "from cart import Cart\n\ndef test_no_check():\n    c = Cart()\n    c.add(2)\n    c.total()\n",
+				"cart.go":      "package shop\ntype Cart struct { count int }\nfunc (c *Cart) Add(qty int) { " + add + " }\nfunc (c *Cart) Total() int { return c.count }\n",
+				"cart_test.go": "package shop\nimport \"testing\"\nfunc TestNoCheck(t *testing.T) {\n\tc := &Cart{}\n\tc.Add(2)\n\tc.Total()\n}\n",
 			})
 			if r.Run.Unresolved != 0 {
-				t.Fatalf("%s: expected 0 unresolved tests, got %d (causes=%v)", state, r.Run.Unresolved, r.Run.Unknowns.Causes)
+				t.Fatalf("%s: expected 0 unresolved tests, got %d (causes=%v)", add, r.Run.Unresolved, r.Run.Unknowns.Causes)
 			}
 			if got := hasRule(r, "T702"); got != want {
-				t.Fatalf("%s: T702 = %v, want %v", state, got, want)
+				t.Fatalf("%s: T702 = %v, want %v", add, got, want)
 			}
 		}
 	})
