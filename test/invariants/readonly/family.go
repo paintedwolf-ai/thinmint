@@ -277,11 +277,15 @@ var Family = invariants.Family{
 			Name:  "no-policy-from-scanned-tree",
 			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
 			Exempt: []invariants.Exemption{
-				{Key: "internal/query/load.go:Load", Reason: "permanent: The explicit rules file loader delegates document decoding to docload."},
+				{Key: "internal/query/load.go:LoadModules", Reason: "permanent: The explicit module loader delegates document decoding to docload."},
+				{Key: "internal/query/pack.go:Load", Reason: "permanent: Explicit rules paths may name a single module."},
+				{Key: "internal/query/pack.go:loadPack", Reason: "permanent: Explicit pack directories require their manifest."},
+				{Key: "internal/query/pack.go:packModule", Reason: "permanent: The pack loader reads the modules named in its manifest."},
 				{Key: "internal/graph/frameworks/frameworks.go:Load", Reason: "permanent: The explicit framework file loader delegates document decoding to docload."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
+				invariants.Func("internal/query", "LoadModules"),
 				invariants.Func("internal/graph/frameworks", "Load"),
 				invariants.Func("internal/docload", "Load"),
 				invariants.Func("internal/docload", "LoadWithLimits"),
@@ -290,6 +294,7 @@ var Family = invariants.Family{
 				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
 				targets := []invariants.Identity{
 					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadModules"},
 					{Pkg: r.Go().Pkg("internal/graph/frameworks"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},

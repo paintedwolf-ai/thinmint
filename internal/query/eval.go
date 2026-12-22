@@ -41,11 +41,17 @@ type memo struct {
 	cost  int
 }
 
+type completeKey struct {
+	scope string
+	owner *Node
+}
+
 type evaluation struct {
 	plan      *Plan
 	roots     map[string]any
 	fact      func(string, []any) Truth
 	cache     map[key]memo
+	complete  map[completeKey]Truth
 	proof     []Step
 	budget    int
 	tracing   bool
@@ -60,6 +66,7 @@ func (e *evaluation) release() {
 		memoPool.Put(e.cache)
 		e.cache = nil
 	}
+	e.complete = nil
 }
 
 type traceNode struct {
@@ -113,6 +120,14 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	var res Result
 	p.evalRule(&e, target, &res)
 	return res, nil
+}
+
+// withheld reports whether the guard for about: checks already leaves every
+// candidate unknown. Running out of budget then hides no finding.
+func (e *evaluation) withheld(sel *expression, f *frame) bool {
+	e.budget = maxVisits
+	guard := sel.args[1].args[1]
+	return e.completeness(guard, f) != True && e.budget >= 0
 }
 
 func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
@@ -179,6 +194,9 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 	}
 	if e.budget < 0 {
 		res.Unknown++
+		if r.About == "checks" && e.withheld(sel, &f) {
+			return
+		}
 		res.Bounded = true
 		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
 	}
@@ -326,6 +344,15 @@ func decisiveCause(n *traceNode) *Step {
 	}
 	switch n.op {
 	case "all", "any":
+		if n.op == "all" && n.truth == Unknown {
+			for _, c := range n.children {
+				if c.op == "complete" && c.truth == Unknown {
+					if s := decisiveCause(c); s != nil {
+						return s
+					}
+				}
+			}
+		}
 		for _, c := range n.children {
 			if c.truth == n.truth {
 				if s := decisiveCause(c); s != nil {
@@ -360,6 +387,14 @@ func decisiveCause(n *traceNode) *Step {
 			}
 		}
 		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
+	case "complete":
+		if n.truth == Unknown && len(n.children) > 0 {
+			if s := completenessCause(n.children[0]); s != nil {
+				s.Truth = Unknown
+				return s
+			}
+		}
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 	default:
 		for _, c := range n.children {
 			if c.truth == n.truth {
@@ -370,6 +405,25 @@ func decisiveCause(n *traceNode) *Step {
 		}
 	}
 	return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
+}
+
+// completenessCause finds the offending unknown_reaches / unknown_extent leaf
+// inside a failed or uncertain complete guard.
+func completenessCause(n *traceNode) *Step {
+	if n == nil {
+		return nil
+	}
+	for _, c := range n.children {
+		if c.truth == Unknown || (n.op == "none" && c.truth == True) || (n.op != "none" && c.truth == n.truth) {
+			if s := completenessCause(c); s != nil {
+				return s
+			}
+		}
+	}
+	if n.op != "none" && n.op != "any" && n.op != "exists" && n.op != "all" {
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: Unknown}
+	}
+	return nil
 }
 
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
@@ -489,6 +543,19 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			e.trace = parent
 		}
 		return e.record("not", x.span, nil, t)
+	case "complete":
+		if cur != nil {
+			cur.args = []string{x.name}
+		}
+		t := e.completeness(x, f)
+		if cur != nil {
+			if t == True {
+				cur.children = nil
+			}
+			cur.truth = t
+			e.trace = parent
+		}
+		return e.record("complete", x.span, []any{x.name}, t)
 	case "fact", "call":
 		if cur != nil {
 			cur.op = x.name
@@ -640,6 +707,42 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		e.trace = parent
 	}
 	return Unknown
+}
+
+// completeness evaluates a compiled guard. A failed obligation means evidence is
+// missing, so it is unknown and stays unknown under negation. The walk over the
+// owner's unknowns has a budget of its own and costs the rule one visit, so the
+// answer cannot depend on which rule asked first. Exhausting that budget
+// exhausts the rule, which reports it.
+func (e *evaluation) completeness(x *expression, f *frame) Truth {
+	v, missing := e.ref(x.args[0], f)
+	target, ok := v.(*Node)
+	if missing || !ok || !e.visit() {
+		return Unknown
+	}
+	k := completeKey{x.name, target}
+	if t, ok := e.complete[k]; ok {
+		return t
+	}
+	remaining, start, cut := e.budget, len(e.proof), e.truncated
+	e.budget = maxVisits
+	t := Unknown
+	if e.test(x.args[1], &frame{target}) == True {
+		t = True
+		// Unknowns that do not matter are not evidence for the finding.
+		e.proof, e.truncated = e.proof[:start], cut
+	}
+	if e.budget < 0 {
+		return Unknown
+	}
+	e.budget = remaining
+	if !e.tracing {
+		if e.complete == nil {
+			e.complete = map[completeKey]Truth{}
+		}
+		e.complete[k] = t
+	}
+	return t
 }
 
 func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {

@@ -66,6 +66,7 @@ rules:
     claim: cannot_fail
     gate: false
     scope: test
+    about: checks
     select:
       from: test.operations
       as: op

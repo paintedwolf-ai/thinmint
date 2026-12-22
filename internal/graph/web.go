@@ -167,6 +167,15 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 						}
 					}
 					walkCalls(body)
+					if kind(actual) == "arrow_function" && kind(body) == "call_expression" &&
+						len(children(field(actual, "parameters"))) == 0 && field(actual, "parameter") == nil &&
+						len(expectedFailureCalls) > 0 && len(check.args) > 0 {
+						if check.args[0].kind == "exception" && len(check.args[0].args) == 1 && check.args[0].args[0].kind == "" {
+							check.args[0].args[0].kind = "closure"
+						} else if check.args[0].kind == "" {
+							check.args[0].kind = "closure"
+						}
+					}
 				}
 			}
 		}
