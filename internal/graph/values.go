@@ -810,14 +810,16 @@ func (f *frame) run(events []event) {
 			cf := frameControlFlow{f}
 			inst.body = cf.branch(e.body, nil, "", nil).steps
 			if e.op == "try" {
+				recordedNarrow := false
 				for _, cl := range e.other {
 					var caught *Value
 					if cl.expr != "" {
 						caught = f.add(&Value{Span: cl.at, Kind: "caught", Raw: cl.expr})
 					}
 					scope := parseCatchScope(cl.variant)
-					if scope == catchNarrow {
-						f.test.constructUnknown("narrow exception handler", cl.at)
+					if scope == catchNarrow && !recordedNarrow {
+						f.test.constructUnknown("narrow exception handler", e.at)
+						recordedNarrow = true
 					}
 					inst.clauses = append(inst.clauses, catchClause{
 						at:     cl.at,
@@ -837,7 +839,7 @@ func (f *frame) run(events []event) {
 			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
 			f.run(e.body)
 			bodySteps := slices.Clone(f.steps[stepStart:])
-			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", expectedType: e.name, at: e.at, body: bodySteps})
 			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0

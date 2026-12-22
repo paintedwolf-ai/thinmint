@@ -15,22 +15,19 @@ func failureEvent(at Span, entry fw.Entry) event {
 	return event{op: "fail", at: at, throws: entry.FailureMode == fw.FailureThrow}
 }
 
-// isPureFailureExit reports whether a branch body terminates directly in an
-// explicit failure or throw exit without executing any modeled check.
+// isPureFailureExit reports whether a branch body directly reaches an explicit
+// failure or throw exit without any prior return, skip, break, continue, check,
+// or nested control transfer.
 func isPureFailureExit(evs []event) bool {
-	if len(evs) == 0 {
-		return false
-	}
-	hasFailure := false
 	for _, ev := range evs {
 		switch ev.op {
-		case "check", "if", "loop", "try", "region", "with", "with_expected", "unknown":
-			return false
 		case "fail", "nonfatal", "throw":
-			hasFailure = true
+			return true
+		case "return", "skip", "break", "continue", "check", "if", "loop", "try", "region", "with", "with_expected", "unknown":
+			return false
 		}
 	}
-	return hasFailure
+	return false
 }
 
 // controlLowerer lowers structured control-flow statements into event trees.
@@ -128,7 +125,7 @@ func (cl controlLowerer) lowerIf(u *unit, n *node, at Span, sub func(*node) []ev
 
 func (cl controlLowerer) emitConditionalGuardCheck(u *unit, cond *node, thenBody, elseBody []event, add func(event)) {
 	b := cl.b
-	if !u.test || b.inExpectedFailure || cond == nil {
+	if !u.test || b.inExpectedFailure || b.inTryDepth > 0 || cond == nil {
 		return
 	}
 	if len(elseBody) == 0 && isPureFailureExit(thenBody) {
@@ -230,12 +227,25 @@ func (cl controlLowerer) lowerDo(n *node, at Span, sub func(*node) []event) []ev
 			{at: at, op: "loop", variant: "unknown", args: []term{{}}, body: sub(field(n, "body"))},
 		}
 	}
+	hasCatch := false
+	for _, c := range children(n) {
+		if kind(c) == "catch_block" {
+			hasCatch = true
+			break
+		}
+	}
 	e := event{at: at, op: "try"}
 	for _, c := range children(n) {
 		switch kind(c) {
 		case "statements":
 			if e.body == nil {
+				if hasCatch {
+					b.inTryDepth++
+				}
 				e.body = sub(c)
+				if hasCatch {
+					b.inTryDepth--
+				}
 			}
 		case "catch_block":
 			param, scope := b.inspectCatch(c)
@@ -260,6 +270,13 @@ func (cl controlLowerer) lowerDo(n *node, at Span, sub func(*node) []event) []ev
 
 func (cl controlLowerer) lowerBegin(n *node, at Span, sub func(*node) []event) []event {
 	b := cl.b
+	hasRescue := false
+	for _, c := range children(n) {
+		if kind(c) == "rescue" {
+			hasRescue = true
+			break
+		}
+	}
 	e := event{at: at, op: "try"}
 	var extra []event
 	for _, c := range children(n) {
@@ -280,7 +297,13 @@ func (cl controlLowerer) lowerBegin(n *node, at Span, sub func(*node) []event) [
 			extra = append(extra, event{op: "unknown", at: b.span(c), name: "unsupported control: try_else"})
 			extra = append(extra, sub(c)...)
 		default:
+			if hasRescue {
+				b.inTryDepth++
+			}
 			e.body = append(e.body, sub(c)...)
+			if hasRescue {
+				b.inTryDepth--
+			}
 		}
 	}
 	return append([]event{e}, extra...)
@@ -331,7 +354,20 @@ func (cl controlLowerer) lowerTry(n *node, at Span, sub func(*node) []event) []e
 			}
 		}
 	}
+	hasCatch := false
+	for _, c := range children(n) {
+		switch kind(c) {
+		case "except_clause", "catch_clause", "catch_block":
+			hasCatch = true
+		}
+	}
+	if hasCatch {
+		b.inTryDepth++
+	}
 	e.body = sub(tryBody)
+	if hasCatch {
+		b.inTryDepth--
+	}
 	var tryElse []event
 	for _, c := range children(n) {
 		switch kind(c) {

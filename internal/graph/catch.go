@@ -256,11 +256,7 @@ func rubyCatchClause(b *builder, c *node) (string, catchScope) {
 		return param, catchNarrow
 	}
 	for _, item := range children(excs) {
-		raw := cleanCatchType(b.text(item))
-		if raw == "::Exception" {
-			return param, catchAll
-		}
-		if raw == "Exception" && (b.rubyClasses == nil || b.rubyClasses.byName["Exception"] == nil) {
+		if cleanCatchType(b.text(item)) == "::Exception" {
 			return param, catchAll
 		}
 	}

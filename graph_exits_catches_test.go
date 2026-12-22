@@ -1,11 +1,27 @@
 package main
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
+func lowerSingleForExits(t *testing.T, name, src string) *graph.Test {
+	t.Helper()
+	p := graph.New()
+	if err := p.Add(name, []byte(src)); err != nil {
+		t.Fatalf("add %s: %v", name, err)
+	}
+	tests := p.Build()
+	if len(tests) != 1 {
+		t.Fatalf("%s: expected 1 test, got %d", name, len(tests))
+	}
+	return tests[0]
+}
+
 func TestGraphExitsAndCatchesRepairs(t *testing.T) {
-	t.Run("return inside try with throwing call preserves post-try check", func(t *testing.T) {
+	t.Run("return inside try forks at throwing call without leaking later check", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
 			"prod.js": "export function compute(x) { return x + 1; }\nexport function risky() { throw new Error('boom'); }\n",
 			"a.test.js": `import { compute, risky } from './prod';
@@ -20,6 +36,33 @@ test('try return', () => {
 		})
 		if hasRule(r, "T409") || hasRule(r, "T702") {
 			t.Fatalf("expected no T409/T702 when risky() may throw into catch, got groups=%+v", r.Groups)
+		}
+
+		// 401 #1: risky(); check(); return -> exceptional path into catch MUST NOT include check().
+		gt := lowerSingleForExits(t, "mid.test.js", `test('try mid check', () => {
+  try {
+    risky();
+    expect(mid()).toBe(1);
+    return;
+  } catch (e) {}
+  expect(after()).toBe(2);
+});
+`)
+		if len(gt.Checks) != 2 {
+			t.Fatalf("expected 2 checks, got %d", len(gt.Checks))
+		}
+		midCheck, afterCheck := gt.Checks[0], gt.Checks[1]
+		sawHandlerWithoutMid := false
+		for _, p := range gt.Paths {
+			if slices.Contains(p.Checks, afterCheck) {
+				if slices.Contains(p.Checks, midCheck) {
+					t.Fatalf("exceptional path reaching afterCheck must NOT include midCheck after risky()")
+				}
+				sawHandlerWithoutMid = true
+			}
+		}
+		if !sawHandlerWithoutMid {
+			t.Fatalf("expected an exceptional path reaching afterCheck without midCheck, paths=%+v", gt.Paths)
 		}
 	})
 
@@ -57,7 +100,7 @@ class TryReturnTest {
     try {
       Prod.risky();
       return;
-    } catch (RuntimeException e) {}
+    } catch (Throwable e) {}
     assertEquals(2, Prod.compute(1));
   }
 }
@@ -80,7 +123,7 @@ class TryReturnNoopTest {
     try {
       Prod.noop();
       return;
-    } catch (Exception e) {}
+    } catch (Throwable e) {}
     assertEquals(2, Prod.compute(1));
   }
 }
@@ -110,7 +153,7 @@ def test_custom_exc():
 		}
 	})
 
-	t.Run("throwing fail inside catch-all vs rethrown and uncaught controls", func(t *testing.T) {
+	t.Run("throwing fail inside catch-all vs rethrown control", func(t *testing.T) {
 		caught := lossScan(t, nil, map[string]string{
 			"Prod.java": "public class Prod { public static int compute(int x) { return x + 1; } public static void run() {} }\n",
 			"FailCatchTest.java": `import org.junit.jupiter.api.Test;
@@ -131,9 +174,8 @@ class FailCatchTest {
 			t.Fatalf("junit fail caught by Throwable: expected no T702/T409, got groups=%+v", caught.Groups)
 		}
 
-		rethrown := lossScan(t, nil, map[string]string{
-			"Prod.java": "public class Prod { public static int compute(int x) { return x + 1; } }\n",
-			"FailRethrowTest.java": `import org.junit.jupiter.api.Test;
+		// Rethrown fail makes subsequent check idle.
+		gt := lowerSingleForExits(t, "FailRethrowTest.java", `import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 class FailRethrowTest {
@@ -143,17 +185,16 @@ class FailRethrowTest {
     } catch (Throwable t) {
       throw t;
     }
-    assertEquals(2, Prod.compute(1));
+    assertEquals(2, 2);
   }
 }
-`,
-		})
-		if !hasRule(rethrown, "T409") {
-			t.Fatalf("junit fail rethrown by Throwable: expected T409, got groups=%+v", rethrown.Groups)
+`)
+		if len(gt.Checks) != 1 || !gt.IsIdle(gt.Checks[0]) {
+			t.Fatalf("junit fail rethrown by Throwable: expected check to be idle, checks=%d", len(gt.Checks))
 		}
 	})
 
-	t.Run("multiple catch clauses are exclusive branches not concatenated", func(t *testing.T) {
+	t.Run("multiple catch clauses are ordered and uncertain earlier catch keeps later handler uncertain", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
 			"Prod.java": "public class Prod { public static int compute(int x) { return x + 1; } public static void risky() { throw new RuntimeException(); } }\n",
 			"MultiCatchTest.java": `import java.io.IOException;
@@ -177,12 +218,12 @@ class MultiCatchTest {
 			t.Fatalf("multi-catch: expected no T409/T702, got groups=%+v", r.Groups)
 		}
 
-		ordered := lossScan(t, nil, map[string]string{
-			"OrderedCatchTest.java": `import java.io.IOException;
+		// 401 #1: uncertain earlier catch followed by definite Throwable must NOT produce a proven non-unknown feasible path.
+		gt := lowerSingleForExits(t, "OrderedCatchTest.java", `import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 class OrderedCatchTest {
-  @Test void laterCatchSwallowsAssertion() {
+  @Test void laterCatchAfterNarrow() {
     try {
       assertEquals(1, 2);
     } catch (IOException e) {
@@ -190,14 +231,16 @@ class OrderedCatchTest {
     } catch (Throwable t) {}
   }
 }
-`,
-		})
-		if !hasRule(ordered, "T624") {
-			t.Fatalf("multi-catch ordered: expected T624 when Throwable swallows assertion, got groups=%+v", ordered.Groups)
+`)
+		for _, p := range gt.Paths {
+			if p.HasCaughtFailure() && !p.Unknown {
+				t.Fatalf("uncertain earlier catch followed by Throwable must keep Unknown=true on caught path")
+			}
 		}
 	})
 
-	t.Run("expected_failure and detached regions do not leak exits into main route", func(t *testing.T) {
+	t.Run("expected_failure matches only compatible throws and detached failures do not invalidate parent", func(t *testing.T) {
+		// Exact match: ValueError absorbed, post-block check reachable.
 		ef := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_ef.py": `import pytest
@@ -209,94 +252,128 @@ def test_after_raises():
 `,
 		})
 		if hasRule(ef, "T409") || hasRule(ef, "T702") {
-			t.Fatalf("post-expected_failure check: expected no T409/T702, got groups=%+v", ef.Groups)
+			t.Fatalf("post-expected_failure matching raise: expected no T409/T702, got groups=%+v", ef.Groups)
 		}
 
+		// Post-block weak check is NOT suppressed when raise matches.
 		efWeak := lossScan(t, nil, map[string]string{
 			"test_ef_weak.py": `import pytest
 def test_after_raises_weak():
     with pytest.raises(ValueError):
         raise ValueError("boom")
-    assert 1 == 1
+    assert True
 `,
 		})
 		if !hasRule(efWeak, "T404") {
-			t.Fatalf("post-expected_failure weak check: expected T404 (not suppressed), got groups=%+v", efWeak.Groups)
+			t.Fatalf("post-expected_failure weak check: expected T404, got groups=%+v", efWeak.Groups)
 		}
 
-		detached := lossScan(t, nil, map[string]string{
-			"prod.js": "export function compute(x) { return x + 1; }\n",
-			"detached.test.js": `import { compute } from './prod';
-test('detached return does not exit test', () => {
-  setTimeout(() => { return; }, 10);
+		// 401 #2: mismatched raise TypeError under pytest.raises(ValueError) is NOT absorbed.
+		mismatch := lowerSingleForExits(t, "test_ef_mismatch.py", `import pytest
+def test_mismatch():
+    with pytest.raises(ValueError):
+        raise TypeError("wrong")
+    assert compute(1) == 2
+`)
+		if len(mismatch.Checks) < 2 {
+			t.Fatalf("expected >= 2 checks, got %d", len(mismatch.Checks))
+		}
+		postCheck := mismatch.Checks[len(mismatch.Checks)-1]
+		if !mismatch.IsIdle(postCheck) {
+			t.Fatalf("mismatched TypeError under pytest.raises(ValueError): expected post-block check to be idle")
+		}
+
+		// 401 #2: custom exception under pytest.raises(ValueError) preserves uncertainty.
+		uncertain := lowerSingleForExits(t, "test_ef_custom.py", `import pytest
+class MyErr(Exception):
+    pass
+def test_custom():
+    with pytest.raises(ValueError):
+        raise MyErr("x")
+    assert compute(1) == 2
+`)
+		hasUnknownPath := false
+		for _, p := range uncertain.Paths {
+			if p.Unknown {
+				hasUnknownPath = true
+			}
+		}
+		if !hasUnknownPath {
+			t.Fatalf("custom exception under pytest.raises(ValueError): expected unknown path, paths=%+v", uncertain.Paths)
+		}
+
+		// 401 #2: detached callback return or assertion failure must not invalidate parent route.
+		detached := lowerSingleForExits(t, "detached.test.js", `test('detached fail isolated', () => {
+  setTimeout(() => { expect(false).toBe(true); return; }, 10);
   expect(compute(1)).toBe(2);
 });
-`,
-		})
-		if hasRule(detached, "T409") || hasRule(detached, "T702") {
-			t.Fatalf("detached callback return: expected no T409/T702, got groups=%+v", detached.Groups)
+`)
+		if len(detached.Paths) == 0 || !detached.IsPathSuccessful(detached.Paths[0]) {
+			t.Fatalf("detached callback failure must not invalidate parent route, paths=%+v", detached.Paths)
 		}
 	})
 
-	t.Run("ruby truthiness treats 0 and empty string as truthy and false/nil as falsy", func(t *testing.T) {
-		zero := lossScan(t, nil, map[string]string{
-			"prod.rb": "def compute(x)\n  x + 1\nend\n",
-			"truthy_test.rb": `require 'minitest/autorun'
-require_relative 'prod'
+	t.Run("language-owned truthiness in guardValue: ruby 0/empty truthy, php '0' falsy", func(t *testing.T) {
+		rb := lowerSingleForExits(t, "truthy_test.rb", `require 'minitest/autorun'
 class TruthyTest < Minitest::Test
-  def test_zero_is_truthy
+  def test_zero_and_empty_truthy
     flag = 0
     return unless flag
-    assert_equal 2, compute(1)
-  end
-  def test_empty_str_is_truthy
     s = ""
     return unless s
-    assert_equal 2, compute(1)
+    assert_equal 2, work
   end
 end
-`,
-		})
-		if hasRule(zero, "T409") || hasRule(zero, "T702") {
-			t.Fatalf("ruby 0 and empty string are truthy: expected no T409/T702, got groups=%+v", zero.Groups)
+`)
+		if len(rb.Checks) != 1 || rb.IsIdle(rb.Checks[0]) {
+			t.Fatalf("ruby 0 and empty string must be truthy so check is reachable, checks=%d", len(rb.Checks))
 		}
 
-		falsy := lossScan(t, nil, map[string]string{
-			"prod.rb": "def compute(x)\n  x + 1\nend\n",
-			"falsy_test.rb": `require 'minitest/autorun'
-require_relative 'prod'
+		rbFalse := lowerSingleForExits(t, "falsy_test.rb", `require 'minitest/autorun'
 class FalsyTest < Minitest::Test
   def test_false_exits
     flag = false
     return unless flag
-    assert_equal 2, compute(1)
+    assert_equal 2, work
   end
 end
-`,
-		})
-		if !hasRule(falsy, "T409") {
-			t.Fatalf("ruby false control: expected T409, got groups=%+v", falsy.Groups)
+`)
+		if len(rbFalse.Checks) != 1 || !rbFalse.IsIdle(rbFalse.Checks[0]) {
+			t.Fatalf("ruby false control: expected check to be idle")
 		}
 
-		nilCase := lossScan(t, nil, map[string]string{
-			"prod.rb": "def compute(x)\n  x + 1\nend\n",
-			"nil_test.rb": `require 'minitest/autorun'
-require_relative 'prod'
+		rbNil := lowerSingleForExits(t, "nil_test.rb", `require 'minitest/autorun'
 class NilTest < Minitest::Test
   def test_nil_exits
     flag = nil
     return unless flag
-    assert_equal 2, compute(1)
+    assert_equal 2, work
   end
 end
-`,
-		})
-		if !hasRule(nilCase, "T409") {
-			t.Fatalf("ruby nil control: expected T409, got groups=%+v", nilCase.Groups)
+`)
+		if len(rbNil.Checks) != 1 || !rbNil.IsIdle(rbNil.Checks[0]) {
+			t.Fatalf("ruby nil control: expected check to be idle")
+		}
+
+		// 401 #4: PHP "0" is falsy.
+		phpZero := lowerSingleForExits(t, "PhpZeroTest.php", `<?php
+use PHPUnit\Framework\TestCase;
+class PhpZeroTest extends TestCase {
+  public function testZeroStringIsFalsy(): void {
+    $s = "0";
+    if (!$s) {
+      return;
+    }
+    $this->assertEquals(2, work());
+  }
+}
+`)
+		if len(phpZero.Checks) != 1 || !phpZero.IsIdle(phpZero.Checks[0]) {
+			t.Fatalf("php '0' string must be falsy so check after if (!$s) return is idle")
 		}
 	})
 
-	t.Run("T624 unittest.mock, ruby rescue Exception, and recording C++ controls", func(t *testing.T) {
+	t.Run("T624 unittest.mock, ruby ::Exception vs unqualified, and recording C++ controls", func(t *testing.T) {
 		mockSwallow := lossScan(t, nil, map[string]string{
 			"test_mock.py": `from unittest.mock import Mock
 def test_swallow_mock():
@@ -311,37 +388,20 @@ def test_swallow_mock():
 			t.Fatalf("unittest.mock swallow: expected T624, got groups=%+v", mockSwallow.Groups)
 		}
 
-		rbSwallow := lossScan(t, nil, map[string]string{
+		rbRoot := lossScan(t, nil, map[string]string{
 			"swallow_test.rb": `require 'minitest/autorun'
 class SwallowTest < Minitest::Test
-  def test_rescue_exception
+  def test_rescue_root_exception
     begin
       assert_equal 1, 2
-    rescue Exception
+    rescue ::Exception
     end
   end
 end
 `,
 		})
-		if !hasRule(rbSwallow, "T624") {
-			t.Fatalf("ruby rescue Exception: expected T624, got groups=%+v", rbSwallow.Groups)
-		}
-
-		rbShadowed := lossScan(t, nil, map[string]string{
-			"shadow_test.rb": `require 'minitest/autorun'
-class Exception < StandardError; end
-class ShadowTest < Minitest::Test
-  def test_shadowed_exception
-    begin
-      assert_equal 1, 2
-    rescue Exception
-    end
-  end
-end
-`,
-		})
-		if hasRule(rbShadowed, "T624") {
-			t.Fatalf("ruby shadowed Exception control: expected no T624, got groups=%+v", rbShadowed.Groups)
+		if !hasRule(rbRoot, "T624") {
+			t.Fatalf("ruby rescue ::Exception: expected T624, got groups=%+v", rbRoot.Groups)
 		}
 
 		catch2Ctrl := lossScan(t, nil, map[string]string{
@@ -417,8 +477,8 @@ def test_live_len():
 		}
 	})
 
-	t.Run("explicit conditional failure exits and previously dropped blocks clear T702", func(t *testing.T) {
-		cases := []struct {
+	t.Run("explicit conditional failure guards, swallowed/return controls, and previously dropped blocks", func(t *testing.T) {
+		clears := []struct {
 			name  string
 			files map[string]string
 		}{
@@ -500,13 +560,45 @@ test('ret then', () => {
 				},
 			},
 		}
-		for _, tc := range cases {
+		for _, tc := range clears {
 			t.Run(tc.name, func(t *testing.T) {
 				r := lossScan(t, nil, tc.files)
 				if hasRule(r, "T702") {
 					t.Fatalf("%s: expected no T702, got groups=%+v", tc.name, r.Groups)
 				}
 			})
+		}
+
+		// 401 #3 controls: swallowed conditional raise and return-before-fail must NOT promote guard to an independent check.
+		swallowed := lossScan(t, nil, map[string]string{
+			"prod.py": "def compute(x):\n    return x + 1\n",
+			"test_swallowed_guard.py": `from prod import compute
+def test_swallowed():
+    val = compute(1)
+    try:
+        if val != 2:
+            raise AssertionError("bad")
+    except Exception:
+        pass
+`,
+		})
+		if !hasRule(swallowed, "T702") {
+			t.Fatalf("swallowed conditional raise: must NOT promote guard to independent check (expected T702), got groups=%+v", swallowed.Groups)
+		}
+
+		retBeforeFail := lossScan(t, nil, map[string]string{
+			"prod.py": "def compute(x):\n    return x + 1\n",
+			"test_ret_before_fail.py": `import pytest
+from prod import compute
+def test_ret_before_fail():
+    val = compute(1)
+    if val != 2:
+        return
+        pytest.fail("unreachable")
+`,
+		})
+		if !hasRule(retBeforeFail, "T702") {
+			t.Fatalf("return before fail: must NOT promote guard to independent check (expected T702), got groups=%+v", retBeforeFail.Groups)
 		}
 	})
 }

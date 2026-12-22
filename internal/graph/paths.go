@@ -13,6 +13,7 @@ type instruction struct {
 	at                      Span
 	op                      string
 	expr                    string
+	expectedType            string
 	guard                   *Value
 	check                   *Check
 	operation               *Operation
@@ -56,10 +57,11 @@ func (r route) fork() route {
 }
 
 type walker struct {
-	lang    string
-	work    int
-	slots   int
-	limited bool
+	lang           string
+	work           int
+	slots          int
+	limited        bool
+	forkCallThrows bool
 	// assumed holds the calls that carry a call unknown.
 	assumed map[*Operation]bool
 }
@@ -91,6 +93,12 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				r.Operations = append(r.Operations, i.operation)
 				if w.assumed[i.operation] {
 					r.Assumptions = append(r.Assumptions, i.operation)
+				}
+				if w.forkCallThrows && hasMayThrowOp([]*Operation{i.operation}) {
+					if thrown, ok := w.fork(r); ok {
+						thrown.exit = "call_throw"
+						next = append(next, thrown)
+					}
 				}
 				next = append(next, r)
 				continue
@@ -163,16 +171,18 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
+				prevFailed := r.failed
 				beforeExits := len(r.Exits)
 				for _, branch := range w.execute(i.body, []route{r}, catch) {
+					branch.failed = prevFailed
 					if branch.exit != "" {
 						branch.exit = ""
 						branch.thrownKind = throwUnknown
 						branch.thrown = nil
 						branch.thrownCheck = nil
-						if len(branch.Exits) > beforeExits {
-							branch.Exits = branch.Exits[:beforeExits]
-						}
+					}
+					if len(branch.Exits) > beforeExits {
+						branch.Exits = branch.Exits[:beforeExits]
 					}
 					next = append(next, branch)
 				}
@@ -184,12 +194,18 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				beforeExits := len(r.Exits)
 				for _, branch := range w.execute(i.body, []route{r}, catch) {
 					if branch.exit == "throw" {
-						branch.exit = ""
-						branch.thrownKind = throwUnknown
-						branch.thrown = nil
-						branch.thrownCheck = nil
-						if len(branch.Exits) > beforeExits {
-							branch.Exits = branch.Exits[:beforeExits]
+						switch matchExpectedFailure(i.expectedType, branch.thrown, branch.thrownKind) {
+						case clauseDefinite:
+							branch.exit = ""
+							branch.thrownKind = throwUnknown
+							branch.thrown = nil
+							branch.thrownCheck = nil
+							if len(branch.Exits) > beforeExits {
+								branch.Exits = branch.Exits[:beforeExits]
+							}
+						case clauseUncertain:
+							branch.Unknown = true
+							branch.Construct = true
 						}
 					}
 					next = append(next, branch)

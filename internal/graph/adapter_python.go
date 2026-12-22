@@ -201,6 +201,8 @@ func pythonAdapter() *adapter {
 					case fw.Skip:
 						u.skipped = true
 						return []event{{op: "skip", at: at}}, true
+					case fw.Failure:
+						return []event{failureEvent(at, entry)}, true
 					case fw.None:
 						return nil, true
 					}

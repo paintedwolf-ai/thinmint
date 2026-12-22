@@ -77,6 +77,7 @@ type builder struct {
 	count             int
 	inKnownSetupHook  bool
 	inExpectedFailure bool
+	inTryDepth        int
 	usedLocals        map[string]bool
 	goSync            *settlement.GoSyncTracker
 	webPromises       *settlement.WebPromiseTracker

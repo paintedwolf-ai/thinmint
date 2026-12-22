@@ -471,9 +471,15 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 	// Exactly one expected_failure manager (plus zero or more scoped_state).
 	status := rootFailureFalse
 	var aliasName string
+	var expectedType string
 	for _, info := range infos {
 		if info.effect == fw.ExpectedFailure {
 			status = (pythonExpectedFailure{b}).pythonExpectedFailureStatus(info.mgr)
+			if args := children(field(info.mgr, "arguments")); len(args) > 0 && kind(args[0]) != "keyword_argument" {
+				if builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(args[0]); ok {
+					expectedType = builtin
+				}
+			}
 			if info.alias != nil && kind(info.alias) == "identifier" {
 				aliasName = b.text(info.alias)
 			}
@@ -508,7 +514,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 			break
 		}
 	}
-	return append(asBindings, event{op: "with_expected", at: at, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, body: bodyEvents})
+	return append(asBindings, event{op: "with_expected", at: at, name: expectedType, expr: firstExpectedExpr, variant: failureVariant, names: aliasNames, body: bodyEvents})
 }
 
 // A passing Python chain requires each adjacent comparison to succeed.

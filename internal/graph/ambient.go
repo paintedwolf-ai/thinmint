@@ -76,6 +76,9 @@ func (t *Test) markTruncatingLoops() {
 			if t.IsIdle(c) || c.Kind == "inert" {
 				continue
 			}
+			if onPath, known := t.OnModeledPath(c); known && !onPath {
+				continue
+			}
 			if c.Kind == "length" && len(c.Operands) > 0 && SameView(c.Operands[0], dyn) {
 				constrained = true
 				break
