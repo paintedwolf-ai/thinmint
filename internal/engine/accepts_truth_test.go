@@ -891,4 +891,50 @@ rules:
 			t.Fatalf("table scope flows_to matches = %v, want F_POS=1 F_REV=0 F_CROSS=0", gotTbl)
 		}
 	})
+
+	t.Run("isolated_result_eager_prior_ancestor_vs_deferred_capture", func(t *testing.T) {
+		evalIsolated := func(t *testing.T, path, src, opName string) query.Truth {
+			t.Helper()
+			idx := &graph.Index{}
+			if err := idx.Add(path, []byte(src)); err != nil {
+				t.Fatal(err)
+			}
+			tests := idx.Lowerer(nil)(path)
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 test, got %d", len(tests))
+			}
+			gt := tests[0]
+			a := newArena()
+			a.wrap(gt)
+			var target *graph.Value
+			for _, op := range gt.Operations {
+				if op.Name == opName && len(op.Results) > 0 {
+					target = op.Results[0]
+					break
+				}
+			}
+			if target == nil {
+				t.Fatalf("operation %q not found in %+v", opName, gt.Operations)
+			}
+			return a.isolatedResult(&observation{test: gt, result: target})
+		}
+
+		// Eager prior check on a proven dataflow ancestor of v (pr -> await pr):
+		// isolatedResult stays True (independent of v).
+		if got := evalIsolated(t, "eager.test.ts",
+			"import { expect, test } from 'vitest';\ntest('t', async () => {\n  const pr = schema.parse(Promise.resolve('a'));\n  expect(pr).toBeInstanceOf(Promise);\n  const r = await pr;\n  expect(r).toContain('a');\n});\n",
+			"await",
+		); got != query.True {
+			t.Fatalf("eager prior ancestor check isolatedResult = %s, want True", got)
+		}
+
+		// Deferred closure defined before v and invoked later in a check:
+		// must NOT be bypassed by source order — isolatedResult stays Unknown.
+		if got := evalIsolated(t, "test_deferred.py",
+			"def test_t():\n    fn = lambda: r\n    r = compute('a')\n    assert 'a' in r\n    assert fn() == 'a!'\n",
+			"compute",
+		); got != query.Unknown {
+			t.Fatalf("deferred closure check isolatedResult = %s, want Unknown", got)
+		}
+	})
 }
