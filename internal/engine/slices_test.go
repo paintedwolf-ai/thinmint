@@ -104,7 +104,7 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 	})
 
 	t.Run("non-membership equality does not unwrap shared borrow", func(t *testing.T) {
-		gt := lower(t, "#[test] fn f() { let x = 1; assert_eq!(x, &1); }")
+		gt := lower(t, "#[test] fn f() { let x = 1; assert_eq!(&x, &1); }")
 		if len(gt.Checks) != 1 {
 			t.Fatalf("expected 1 check, got %d", len(gt.Checks))
 		}
@@ -112,11 +112,11 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 		cn := a.wrap(gt.Checks[0])
 		subj := cn.Fields["subject"].(*node).Data.(*graph.Value)
 		exp := cn.Fields["expected"].(*node).Data.(*graph.Value)
-		if exp.Raw != "&1" {
-			t.Fatalf("non-membership check unwrapped borrow: got %q", exp.Raw)
+		if subj.Raw != "&x" || exp.Raw != "&1" {
+			t.Fatalf("non-membership check unwrapped borrow: got %q and %q", subj.Raw, exp.Raw)
 		}
 		if got := a.fact("same_value", []any{a.wrap(subj), a.wrap(exp)}); got != query.Unknown {
-			t.Fatalf("same_value(1, &1) on assert_eq = %v, want Unknown", got)
+			t.Fatalf("same_value(&x, &1) on assert_eq = %v, want Unknown", got)
 		}
 	})
 
@@ -171,20 +171,55 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 		}
 	})
 
-	for name, src := range map[string]string{
-		"mutable borrow": "#[test] fn f() { let mut source = [2, 3]; for key in &mut source { assert!(source.contains(key)); } }",
-		"double borrow":  "#[test] fn f() { let source = [2, 3]; for key in &&source { assert!(source.contains(key)); } }",
-		"iter method":    "#[test] fn f() { let source = [2, 3]; for key in source.iter() { assert!(source.contains(key)); } }",
-	} {
-		t.Run("unsupported loop shape "+name+" does not bind source", func(t *testing.T) {
-			gt := lower(t, src)
-			if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
-				t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+	t.Run("unsupported loop shape mutable borrow does not bind original source", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let mut source = [2, 3]; let other = [2, 3]; for key in &mut source { assert!(other.contains(key)); } }")
+		if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
+			t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+		}
+		l := gt.Loops[0]
+		var sourceVal *graph.Value
+		for _, v := range gt.Values {
+			if v != nil && v.Kind == "collection" {
+				sourceVal = v
+				break
 			}
-			l, c := gt.Loops[0], gt.Checks[0]
-			if slices.Contains(l.Element.Deps, c.Operands[0]) {
-				t.Fatalf("unsupported loop shape %s unexpectedly bound element dep to source", name)
+		}
+		if sourceVal == nil {
+			t.Fatal("expected lowered source collection value")
+		}
+		if slices.Contains(l.Element.Deps, sourceVal) {
+			t.Fatalf("mutable borrow loop unexpectedly bound element dep to original source %+v", sourceVal)
+		}
+	})
+
+	t.Run("unsupported loop shape iter method does not bind source", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let source = [2, 3]; for key in source.iter() { assert!(source.contains(key)); } }")
+		if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
+			t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+		}
+		l, c := gt.Loops[0], gt.Checks[0]
+		if slices.Contains(l.Element.Deps, c.Operands[0]) {
+			t.Fatalf("iter() loop unexpectedly bound element dep to source")
+		}
+	})
+
+	t.Run("graph-only boundary double shared borrow projects only one layer", func(t *testing.T) {
+		// Rust's &&[i32; 2] does not implement IntoIterator; verify the one-layer
+		// SharedReferenceTarget contract directly on a lowered double borrow.
+		gt := lower(t, "#[test] fn f() { let xs = [2, 3]; let rr = &&xs; assert_eq!((*rr).len(), 2); }")
+		var doubleBorrow *graph.Value
+		for _, v := range gt.Values {
+			if v != nil && v.Raw == "&&xs" {
+				doubleBorrow = v
+				break
 			}
-		})
-	}
+		}
+		if doubleBorrow == nil {
+			t.Fatal("expected lowered &&xs value")
+		}
+		proj := graph.SharedReferenceTarget(doubleBorrow)
+		if proj == nil || proj.Raw != "&xs" {
+			t.Fatalf("SharedReferenceTarget(&&xs) = %+v, want one-layer &xs", proj)
+		}
+	})
 }

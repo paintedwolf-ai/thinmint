@@ -52,9 +52,9 @@ func (s source) shape(n *node) ShapeKind {
 	return unknownShape
 }
 
-// SharedReferenceTarget projects a single-level proven shared borrow (&x) to
-// its referent while leaving mutable borrows, non-references, and deeper
-// indirection unchanged.
+// SharedReferenceTarget projects one layer of proven shared borrow (&x) to its
+// referent (for example, &&x projects to &x) while leaving mutable borrows and
+// non-references unchanged.
 func SharedReferenceTarget(v *Value) *Value {
 	if v != nil && v.ShapeKind == sharedReference && len(v.Args) == 1 {
 		return v.Args[0]

@@ -779,6 +779,22 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 	"collection_literals": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Checks) >= 1
+		if len(tests) != 1 || len(tests[0].Checks) == 0 {
+			return false
+		}
+		for _, v := range tests[0].Values {
+			if v != nil && v.Kind == "collection" {
+				return false
+			}
+		}
+		if hasExactUnknownCall(tests, "fetch") {
+			return true
+		}
+		for _, v := range tests[0].Values {
+			if v != nil && v.Kind == "call" && v.Name == "fetch" {
+				return true
+			}
+		}
+		return false
 	},
 }
