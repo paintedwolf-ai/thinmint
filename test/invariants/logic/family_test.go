@@ -42,7 +42,16 @@ rules:
 func TestCatalogOrder(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, logic.Family, "catalog-compile-is-order-independent"))
-	c := snibtest.Fixture(t, invariants.Layout, "", cleanLogicTree)
-	defer c.Close()
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
+		c := snibtest.Fixture(t, invariants.Layout, "", cleanLogicTree)
+		defer c.Close()
+		if want == snibtest.Violates {
+			invariants.Catalog(c).Digest = "order-dependent"
+		}
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, want, 1)
+		if want == snibtest.Violates {
+			snibtest.ExpectSite(t, res.Violations, "rules/r.yaml", 3, "catalog:reversed")
+		}
+	}
 }

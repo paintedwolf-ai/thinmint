@@ -3,6 +3,7 @@ package readonly
 
 import (
 	"go/ast"
+	"go/types"
 	"strconv"
 	"strings"
 
@@ -113,6 +114,43 @@ func isModelPackage(p string) bool {
 	return false
 }
 
+// forwardsParameters requires the checked verb and argument slice to be
+// forwarded in order. A same-named local is a different object.
+func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bool {
+	if len(call.Args) != 2 || !call.Ellipsis.IsValid() {
+		return false
+	}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || call.Pos() < fn.Pos() || call.End() > fn.End() {
+			continue
+		}
+		// Object identity survives assignment. Require the call to be the
+		// first operation so neither parameter can change or escape first.
+		first, ok := fn.Body.List[0].(*ast.AssignStmt)
+		if !ok || len(first.Rhs) != 1 || ast.Unparen(first.Rhs[0]).Pos() != call.Pos() {
+			return false
+		}
+		for _, target := range first.Lhs {
+			if _, ok := target.(*ast.Ident); !ok {
+				return false
+			}
+		}
+		sig, ok := info.TypeOf(fn.Name).(*types.Signature)
+		if !ok || sig.Params().Len() != len(call.Args) {
+			return false
+		}
+		for i, arg := range call.Args {
+			id, ok := ast.Unparen(arg).(*ast.Ident)
+			if !ok || info.ObjectOf(id) != sig.Params().At(i) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // Family is the read-only invariant table.
 var Family = invariants.Family{
 	Name: "read-only",
@@ -120,12 +158,19 @@ var Family = invariants.Family{
 		{
 			Name:  "processes-go-through-the-git-door",
 			Claim: "Only the Git entry point starts processes and callers use read-only commands, so analysis cannot run arbitrary programs.",
+			// Keep these keys distinct from the bare site used to report
+			// function values and nonconstant arguments inside the helpers.
+			Exempt: []invariants.Exemption{
+				{Key: "internal/engine/repository.go:gitCommand:process", Reason: "permanent: gitCommand starts Git with a restricted environment and fixed executable."},
+				{Key: "internal/engine/repository.go:git:forward", Reason: "permanent: git forwards both parameters to gitCommand after its callers have supplied a read-only verb."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "gitCommand"),
 				invariants.Func("internal/engine", "git"),
 			},
 			Check: func(r *invariants.Run) {
 				enginePkg := r.Go().Pkg("internal/engine")
+				door := r.FuncDecl("internal/engine", "gitCommand")
 				targets := append(
 					append([]invariants.Identity(nil), processExecTargets...),
 					invariants.Identity{Pkg: enginePkg, Name: "git"},
@@ -134,91 +179,59 @@ var Family = invariants.Family{
 
 				pkgs := r.TypedPackages(".")
 				visited := map[string]bool{}
-				foundGitCommand := false
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
 						visited[f.Rel] = true
-						if f.Rel == "internal/engine/repository.go" {
-							for _, decl := range pkg.Syntax()[i].Decls {
-								if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "gitCommand" {
-									foundGitCommand = true
-								}
-							}
-						}
-						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
-							pkgPath := ref.Object.Pkg
-							name := ref.Object.Name
-							site := f.Site(ref.Pos)
-
-							// 1. os/exec.Command*, syscall.Exec/ForkExec/StartProcess, and os.StartProcess only inside internal/engine/repository.go:gitCommand,
-							// and gitCommand must invoke the literal "git" executable directly.
-							if pkgPath != enginePkg {
-								if site != "internal/engine/repository.go:gitCommand" {
-									if !r.Exempt(site) {
-										r.ReportAt(ref.Pos, site+":process", "process execution %s.%s outside the Git door", pkgPath, name)
-									}
+						r.CallsTo(f, pkg.Syntax()[i], snib.ReportUse("call process and Git functions directly"), func(call *ast.CallExpr, id invariants.Identity) {
+							site := f.Site(call.Pos())
+							if id.Pkg != enginePkg {
+								r.ReportAt(call.Pos(), site+":process", "process execution %s outside the Git door", id)
+								// The permission covers starting a process. The executable
+								// inside gitCommand is subject to a separate check.
+								if call.Pos() < door.Pos() || call.End() > door.End() {
 									return
 								}
-								if ref.Use != snib.RefCall {
-									r.ReportAt(ref.Pos, site, "gitCommand must call os/exec.Command directly, not reference %s.%s as a value", pkgPath, name)
+								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
+									r.ReportAt(call.Pos(), site, "gitCommand must use os/exec.Command, not %s", id)
 									return
 								}
-								if pkgPath != "os/exec" || (name != "Command" && name != "CommandContext") {
-									r.ReportAt(ref.Pos, site, "gitCommand must use os/exec.Command, not %s.%s", pkgPath, name)
-									return
+								index := 0
+								if id.Name == "CommandContext" {
+									index = 1
 								}
-								call := ref.Node.(*ast.CallExpr)
-								binIdx := 0
-								if name == "CommandContext" {
-									binIdx = 1
-								}
-								if len(call.Args) <= binIdx {
-									r.ReportAt(ref.Pos, site, "gitCommand invokes %s.%s without executable", pkgPath, name)
-								} else if exe, status := r.StringValue(f, call.Args[binIdx], snib.AcceptUse("the rule reports a dynamic executable below")); status != snib.StringConstant || exe != "git" {
-									r.ReportAt(ref.Pos, site, "gitCommand executable must be literal \"git\", got %q", exe)
+								arg := r.Argument(call, index)
+								if exe, status := r.StringValue(f, arg, snib.ReportUse("use a constant Git executable")); status == snib.StringConstant && exe != "git" {
+									r.ReportAt(arg.Pos(), site, "gitCommand must execute git, got %q", exe)
 								}
 								return
 							}
 
-							// 2. Every use of git(...) or gitCommand(...) must pass a literal read-only subcommand
-							// and must not pass config/filter/textconv escape flags.
-							if site == "internal/engine/repository.go:git" {
-								return
-							}
-							if ref.Use != snib.RefCall {
-								if !r.Exempt(site) {
-									r.ReportAt(ref.Pos, site, "%s referenced as a value without a constant read-only Git verb", name)
+							// git forwards the subcommand checked at its callers.
+							if r.Exempt(site + ":forward") {
+								if id.Name != "gitCommand" || !forwardsParameters(pkg.Info, pkg.Syntax()[i], call) {
+									r.ReportAt(call.Pos(), site, "forward the checked verb and arguments directly to gitCommand")
 								}
 								return
 							}
-							call := ref.Node.(*ast.CallExpr)
-							if len(call.Args) == 0 {
-								r.ReportAt(ref.Pos, site, "%s called with no subcommand", name)
-								return
-							}
-							subcmd, status := r.StringValue(f, call.Args[0], snib.AcceptUse("the rule reports a dynamic verb below"))
+							arg := r.Argument(call, 0)
+							subcmd, status := r.StringValue(f, arg, snib.ReportUse("use a constant read-only Git verb"))
 							if status != snib.StringConstant {
-								r.ReportAt(ref.Pos, site, "%s subcommand must be a constant read-only Git verb", name)
 								return
 							}
-							if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
-								r.ReportAt(ref.Pos, site+":"+subcmd, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
+							if !allowedReadOnlyGitSubcommands[subcmd] {
+								r.ReportAt(arg.Pos(), site+":"+subcmd, "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
 							}
 							for _, arg := range call.Args[1:] {
-								if flag, status := r.StringValue(f, arg, snib.AcceptUse("only literal option names are checked")); status == snib.StringConstant {
-									if forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=") {
-										r.ReportAt(arg.Pos(), site, "%s passes forbidden Git flag %q", name, flag)
-									}
+								flag, status := r.StringValue(f, arg, snib.AcceptUse("Git operands include paths and object IDs selected at runtime"))
+								if status == snib.StringConstant && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
+									r.ReportAt(arg.Pos(), site+":"+flag, "%s passes forbidden Git flag %q", id.Name, flag)
 								}
 							}
 						}, targets...)
 					}
-				}
-				if !foundGitCommand {
-					r.Report("internal/engine/repository.go:gitCommand not found")
 				}
 				// Also inspect build-tagged production files excluded from the current host's build tags.
 				for _, f := range r.GoFiles(invariants.Production, ".") {
@@ -230,8 +243,8 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if p == "os/exec" && !r.Exempt(f.Rel+":os/exec") {
-							r.ReportAt(spec.Pos(), f.Rel+":"+p, "build-tagged production file imports %s outside the Git door", p)
+						if p == "os/exec" {
+							r.ReportAt(spec.Pos(), f.Rel+":os/exec", "build-tagged production file imports %s outside the Git door", p)
 						}
 					}
 				}
@@ -248,7 +261,7 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
+						if isNetworkPackage(p) {
 							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports network package %s", p)
 						}
 					}
@@ -268,9 +281,7 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							if !r.Exempt(site + ":" + ref.Object.Name) {
-								r.ReportAt(ref.Pos, site+":"+ref.Object.Name, "filesystem write %s in production code", ref.Object)
-							}
+							r.ReportAt(ref.Pos, site+":"+ref.Object.Name, "filesystem write %s in production code", ref.Object)
 						}, forbiddenWriteTargets...)
 					}
 				}
@@ -279,6 +290,13 @@ var Family = invariants.Family{
 		{
 			Name:  "no-policy-from-scanned-tree",
 			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
+			Exempt: []invariants.Exemption{
+				{Key: "internal/query/load.go:LoadModules", Reason: "permanent: The explicit module loader delegates document decoding to docload."},
+				{Key: "internal/query/pack.go:Load", Reason: "permanent: Explicit rules paths may name a single module."},
+				{Key: "internal/query/pack.go:loadPack", Reason: "permanent: Explicit pack directories require their manifest."},
+				{Key: "internal/query/pack.go:packModule", Reason: "permanent: The pack loader reads the modules named in its manifest."},
+				{Key: "internal/graph/frameworks/frameworks.go:Load", Reason: "permanent: The explicit framework file loader delegates document decoding to docload."},
+			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/query", "LoadModules"),
@@ -302,18 +320,7 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							// Explicit CLI policy doors delegate YAML/JSON reading to docload.
-							switch site {
-							case "internal/graph/frameworks/frameworks.go:Load",
-								"internal/query/load.go:LoadModules",
-								"internal/query/pack.go:Load",
-								"internal/query/pack.go:loadPack",
-								"internal/query/pack.go:packModule":
-								return
-							}
-							if !r.Exempt(site) {
-								r.ReportAt(ref.Pos, site, "external policy loader %s referenced inside analysis packages", ref.Object)
-							}
+							r.ReportAt(ref.Pos, site, "external policy loader %s referenced inside analysis packages", ref.Object)
 						}, targets...)
 					}
 				}
@@ -330,7 +337,7 @@ var Family = invariants.Family{
 						if err != nil {
 							continue
 						}
-						if isModelPackage(p) && !r.Exempt(f.Rel+":"+p) {
+						if isModelPackage(p) {
 							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports model client package %s", p)
 						}
 					}

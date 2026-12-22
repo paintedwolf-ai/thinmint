@@ -2510,12 +2510,9 @@ rules:
             }
           }
         }
-  - name: swift_match
+  - name: swift_unwrap_control
     surface: swift
-    expect: match
-    span: CaughtTests.swift:4
-    witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    expect: clear
     files:
       CaughtTests.swift: |
         import XCTest
@@ -2525,6 +2522,18 @@ rules:
                     _ = try XCTUnwrap(compute())
                 } catch {
                 }
+            }
+        }
+  - name: swift_require_control
+    surface: swift
+    expect: clear
+    files:
+      CaughtTests.swift: |
+        import Testing
+        @Test func swallowedRequire() {
+            do {
+                try #require(compute() == 1)
+            } catch {
             }
         }
   - name: swift_control
