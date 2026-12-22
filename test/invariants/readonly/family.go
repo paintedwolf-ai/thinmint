@@ -29,22 +29,51 @@ var forbiddenModelImportPrefixes = []string{
 	"github.com/aws/aws-sdk-go",
 }
 
-var forbiddenWriteFuncs = map[string]bool{
-	"WriteFile":  true,
-	"Create":     true,
-	"CreateTemp": true,
-	"OpenFile":   true,
-	"Remove":     true,
-	"RemoveAll":  true,
-	"Rename":     true,
-	"Mkdir":      true,
-	"MkdirAll":   true,
-	"MkdirTemp":  true,
-	"Symlink":    true,
-	"Link":       true,
-	"Chmod":      true,
-	"Chown":      true,
-	"Truncate":   true,
+var processExecTargets = []invariants.Identity{
+	{Pkg: "os/exec", Name: "Command"},
+	{Pkg: "os/exec", Name: "CommandContext"},
+	{Pkg: "syscall", Name: "Exec"},
+	{Pkg: "syscall", Name: "ForkExec"},
+	{Pkg: "syscall", Name: "StartProcess"},
+	{Pkg: "os", Name: "StartProcess"},
+}
+
+// forbiddenWriteTargets lists the write functions and methods of os (and
+// io/ioutil) with these names as of Go 1.26; review when the Go version moves.
+var forbiddenWriteTargets = []invariants.Identity{
+	{Pkg: "os", Name: "WriteFile"},
+	{Pkg: "os", Name: "Create"},
+	{Pkg: "os", Name: "CreateTemp"},
+	{Pkg: "os", Name: "OpenFile"},
+	{Pkg: "os", Name: "Remove"},
+	{Pkg: "os", Name: "RemoveAll"},
+	{Pkg: "os", Name: "Rename"},
+	{Pkg: "os", Name: "Mkdir"},
+	{Pkg: "os", Name: "MkdirAll"},
+	{Pkg: "os", Name: "MkdirTemp"},
+	{Pkg: "os", Name: "Symlink"},
+	{Pkg: "os", Name: "Link"},
+	{Pkg: "os", Name: "Chmod"},
+	{Pkg: "os", Name: "Chown"},
+	{Pkg: "os", Name: "Truncate"},
+	{Pkg: "os", Recv: "File", Name: "Chmod"},
+	{Pkg: "os", Recv: "File", Name: "Chown"},
+	{Pkg: "os", Recv: "File", Name: "Truncate"},
+	{Pkg: "os", Recv: "Root", Name: "WriteFile"},
+	{Pkg: "os", Recv: "Root", Name: "Create"},
+	{Pkg: "os", Recv: "Root", Name: "OpenFile"},
+	{Pkg: "os", Recv: "Root", Name: "Remove"},
+	{Pkg: "os", Recv: "Root", Name: "RemoveAll"},
+	{Pkg: "os", Recv: "Root", Name: "Rename"},
+	{Pkg: "os", Recv: "Root", Name: "Mkdir"},
+	{Pkg: "os", Recv: "Root", Name: "MkdirAll"},
+	{Pkg: "os", Recv: "Root", Name: "Symlink"},
+	{Pkg: "os", Recv: "Root", Name: "Link"},
+	{Pkg: "os", Recv: "Root", Name: "Chmod"},
+	{Pkg: "os", Recv: "Root", Name: "Chown"},
+	{Pkg: "io/ioutil", Name: "WriteFile"},
+	{Pkg: "io/ioutil", Name: "TempFile"},
+	{Pkg: "io/ioutil", Name: "TempDir"},
 }
 
 var allowedReadOnlyGitSubcommands = map[string]bool{
@@ -86,54 +115,56 @@ var Family = invariants.Family{
 				invariants.Func("internal/engine", "git"),
 			},
 			Check: func(r *invariants.Run) {
+				enginePkg := r.Go().Pkg("internal/engine")
+				targets := append(
+					append([]invariants.Identity(nil), processExecTargets...),
+					invariants.Identity{Pkg: enginePkg, Name: "git"},
+					invariants.Identity{Pkg: enginePkg, Name: "gitCommand"},
+				)
+
 				pkgs := r.TypedPackages(".")
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
-						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
-							call, ok := n.(*ast.CallExpr)
-							if !ok {
-								return true
-							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
-								return true
-							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
-							site := f.Site(call.Pos())
+						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
+							pkgPath := ref.Object.Pkg
+							name := ref.Object.Name
+							site := f.Site(ref.Pos)
 
-							// 1. os/exec.Command* and syscall.Exec/ForkExec only inside internal/engine/repository.go:gitCommand.
-							if (pkgPath == "os/exec" && (name == "Command" || name == "CommandContext")) ||
-								(pkgPath == "syscall" && (name == "Exec" || name == "ForkExec" || name == "StartProcess")) ||
-								(pkgPath == "os" && name == "StartProcess") {
+							// 1. os/exec.Command*, syscall.Exec/ForkExec/StartProcess, and os.StartProcess only inside internal/engine/repository.go:gitCommand.
+							if pkgPath != enginePkg {
 								if site != "internal/engine/repository.go:gitCommand" && !r.Exempt(site) {
-									r.ReportAt(call.Pos(), "process execution %s.%s outside the Git door", pkgPath, name)
+									r.ReportAt(ref.Pos, "process execution %s.%s outside the Git door", pkgPath, name)
 								}
+								return
 							}
 
-							// 2. Every call to git(...) or gitCommand(...) must pass a literal read-only subcommand.
-							if pkgPath == r.Go().Pkg("internal/engine") && (name == "git" || name == "gitCommand") {
-								if site == "internal/engine/repository.go:git" {
-									return true
-								}
-								if len(call.Args) == 0 {
-									r.ReportAt(call.Pos(), "%s called with no subcommand", name)
-									return true
-								}
-								subcmd, ok := r.Go().ConstString(f, call.Args[0])
-								if !ok {
-									r.ReportAt(call.Pos(), "%s subcommand must be a constant read-only Git verb", name)
-									return true
-								}
-								if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
-									r.ReportAt(call.Pos(), "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
-								}
+							// 2. Every use of git(...) or gitCommand(...) must pass a literal read-only subcommand.
+							if site == "internal/engine/repository.go:git" {
+								return
 							}
-							return true
-						})
+							if ref.Use != invariants.RefCall {
+								if !r.Exempt(site) {
+									r.ReportAt(ref.Pos, "%s referenced as a value without a constant read-only Git verb", name)
+								}
+								return
+							}
+							call := ref.Node.(*ast.CallExpr)
+							if len(call.Args) == 0 {
+								r.ReportAt(ref.Pos, "%s called with no subcommand", name)
+								return
+							}
+							subcmd, ok := r.ConstString(f, call.Args[0])
+							if !ok {
+								r.ReportAt(ref.Pos, "%s subcommand must be a constant read-only Git verb", name)
+								return
+							}
+							if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
+								r.ReportAt(ref.Pos, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
+							}
+						}, targets...)
 					}
 				}
 			},
@@ -144,14 +175,17 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages(".")
 				for _, pkg := range pkgs {
-					for _, f := range pkg.Files {
+					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
-						for _, imp := range pkg.Types.Imports() {
-							p := imp.Path()
-							if isNetworkPackage(p) && f.Imports(p) && !r.Exempt(f.Rel+":"+p) {
-								r.Report("%s: imports network package %s", f.Rel, p)
+						for _, spec := range pkg.Syntax()[i].Imports {
+							p, err := strconv.Unquote(spec.Path.Value)
+							if err != nil {
+								continue
+							}
+							if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
+								r.ReportAt(spec.Pos(), "imports network package %s", p)
 							}
 						}
 					}
@@ -168,26 +202,12 @@ var Family = invariants.Family{
 						if f.IsTest {
 							continue
 						}
-						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
-							call, ok := n.(*ast.CallExpr)
-							if !ok {
-								return true
+						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
+							site := f.Site(ref.Pos)
+							if !r.Exempt(site + ":" + ref.Object.Name) {
+								r.ReportAt(ref.Pos, "filesystem write %s in production code", ref.Object)
 							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
-								return true
-							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
-							if (pkgPath == "os" && forbiddenWriteFuncs[name]) ||
-								(pkgPath == "io/ioutil" && (name == "WriteFile" || name == "TempFile" || name == "TempDir")) {
-								site := f.Site(call.Pos())
-								if !r.Exempt(site + ":" + name) {
-									r.ReportAt(call.Pos(), "filesystem write %s.%s in production code", pkgPath, name)
-								}
-							}
-							return true
-						})
+						}, forbiddenWriteTargets...)
 					}
 				}
 			},
@@ -200,36 +220,25 @@ var Family = invariants.Family{
 			},
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
-				queryPkg := r.Go().Pkg("internal/query")
-				fwPkg := r.Go().Pkg("internal/graph/frameworks")
+				targets := []invariants.Identity{
+					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/graph/frameworks"), Name: "Load"},
+				}
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
 						}
-						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
-							call, ok := n.(*ast.CallExpr)
-							if !ok {
-								return true
+						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
+							site := f.Site(ref.Pos)
+							// frameworks.Load is itself the --frameworks-file door delegating YAML/JSON reading to query.Load.
+							if site == "internal/graph/frameworks/frameworks.go:Load" {
+								return
 							}
-							callee := pkg.Callee(call)
-							if callee == nil || callee.Pkg() == nil {
-								return true
+							if !r.Exempt(site) {
+								r.ReportAt(ref.Pos, "external policy loader %s referenced inside analysis packages", ref.Object)
 							}
-							pkgPath := callee.Pkg().Path()
-							name := callee.Name()
-							if (pkgPath == queryPkg && name == "Load") || (pkgPath == fwPkg && name == "Load") {
-								site := f.Site(call.Pos())
-								// frameworks.Load is itself the --frameworks-file door delegating YAML/JSON reading to query.Load.
-								if site == "internal/graph/frameworks/frameworks.go:Load" {
-									return true
-								}
-								if !r.Exempt(site) {
-									r.ReportAt(call.Pos(), "external policy loader %s.%s called inside analysis packages", pkgPath, name)
-								}
-							}
-							return true
-						})
+						}, targets...)
 					}
 				}
 			},
