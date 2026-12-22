@@ -36,6 +36,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			s.gap(o.Node, "this argument goes to the subject as well")
 		}
 	}
+	if row.Sets != "" && row.Sets != "original" && !slices.ContainsFunc(row.Operands, func(o frameworks.Operand) bool { return o.Role == frameworks.AsResult }) {
+		s.gap(in.node, "the value that is set is not known")
+	}
 	if len(row.Subject) > 0 {
 		in.eitherSide(&s)
 	}
@@ -48,6 +51,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
+	s.Gives = c.gives(row)
 	switch {
 	case c.expects > 0 && row.Effect != "check":
 		c.Steps[c.expects-1].limit(s)
@@ -222,6 +226,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 	switch {
 	case o.Default.Form != "":
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
+	case o.Role == frameworks.AsResult:
+		s.gap(c.node, "the value that is set is not known")
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
 	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
@@ -272,6 +278,15 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 	return out != (row.Negates != "")
 }
 
+// gives is what a resource binds or a decorator passes on. A name that is replaced
+// by a value itself gives that value, and no chain.
+func (c *chain) gives(row *frameworks.CheckRow) Chain {
+	if row.Gives == "" || c.given == nil {
+		return Chain{}
+	}
+	return *c.given
+}
+
 // follow moves the chain on from a row.
 func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	settles := row.Settles
@@ -292,11 +307,21 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		c.Settles = settles
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
 	}
+	defer func() {
+		if row.Gives != "" && row.Sets != "binding" {
+			c.given = &Chain{name: row.Gives, members: row.Members == "same"}
+		}
+	}()
 	switch {
+	case row.Returns == "given" && c.given != nil:
+		c.Chain = *c.given
 	case row.Returns == "nothing":
 		c.Chain = Chain{}
 	case row.Yields != "":
-		c.name, c.words, c.members = row.Yields, strings.Join(row.Words, " "), row.Members == "same"
+		c.name, c.words, c.members, c.given = row.Yields, strings.Join(row.Words, " "), row.Members == "same", nil
+		if row.Gives != "" {
+			c.members = false
+		}
 	case row.Returns != "" && row.Returns != "chain":
 		c.Chain = Chain{}
 	case row.Words != nil:
@@ -398,6 +423,13 @@ func (c *chain) doubt(s *Step, starts bool) {
 		if slices.Contains(s.Unknown, f) && !slices.Contains(c.doubts, f) {
 			c.doubts = append(slices.Clone(c.doubts), f)
 		}
+	}
+	r := s.Row
+	if slices.Contains([]string{"double", "scoped_state", "ambient"}, r.Effect) || r.Sets != "" || r.Clears {
+		return // what a double does says nothing of how it was called
+	}
+	if slices.Contains(s.Unknown, "options") && !slices.Contains(c.doubts, "options") {
+		c.doubts = append(slices.Clone(c.doubts), "options")
 	}
 	c.gaps = slices.Concat(c.gaps, s.Gaps)
 }
