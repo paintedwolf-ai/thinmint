@@ -170,3 +170,73 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 		}
 	}
 }
+
+func TestCallsResolvedNeedsEveryCallToBeVisible(t *testing.T) {
+	known := func() *graph.Test {
+		return &graph.Test{Lang: "py", Operations: []*graph.Operation{{Name: "compute", Production: true}}}
+	}
+	with := func(edit func(*graph.Test)) *graph.Test {
+		v := known()
+		edit(v)
+		return v
+	}
+	extent := func(e graph.Extent) *graph.Test {
+		return with(func(v *graph.Test) { v.Unknowns = []*graph.Unknown{{Extent: e}} })
+	}
+	for name, c := range map[string]struct {
+		test *graph.Test
+		want query.Truth
+	}{
+		"every call resolved":         {known(), query.True},
+		"a captured variable changes": {extent(graph.VariableExtent), query.True},
+		"an unresolved call":          {extent(graph.CallExtent), query.Unknown},
+		"an opaque construct":         {extent(graph.ConstructExtent), query.Unknown},
+		"an opaque declaration":       {extent(graph.DeclarationExtent), query.Unknown},
+		"a partly resolved callee":    {with(func(v *graph.Test) { v.Operations[0].Unknown = true }), query.Unknown},
+		"a call inside a resolved callee": {with(func(v *graph.Test) {
+			v.Operations = append(v.Operations, &graph.Operation{Name: "inner", Unknown: true})
+		}), query.Unknown},
+	} {
+		a := newArena()
+		if got := a.fact("calls_resolved", []any{a.wrap(c.test)}); got != c.want {
+			t.Errorf("%s: calls_resolved = %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+func TestCallsResolvedReadsParsedCallees(t *testing.T) {
+	const suite = `package shop
+
+import "testing"
+
+func TestRecorder(t *testing.T) {
+	r := &Recorder{}
+	r.Verify(t)
+}
+`
+	for name, c := range map[string]struct {
+		body string
+		want query.Truth
+	}{
+		"callee resolved":        {"r.got = r.want", query.True},
+		"callee partly resolved": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.Unknown},
+	} {
+		i := &graph.Index{}
+		for path, source := range map[string]string{
+			"recorder.go":      "package shop\n\nimport \"testing\"\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
+			"recorder_test.go": suite,
+		} {
+			if err := i.Add(path, []byte(source)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tests := i.Lowerer(nil)("recorder_test.go")
+		if len(tests) != 1 {
+			t.Fatalf("%s: %d declarations", name, len(tests))
+		}
+		a := newArena()
+		if got := a.fact("calls_resolved", []any{a.wrap(tests[0])}); got != c.want {
+			t.Errorf("%s: calls_resolved = %s, want %s", name, got, c.want)
+		}
+	}
+}
