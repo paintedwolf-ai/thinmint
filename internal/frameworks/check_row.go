@@ -58,9 +58,10 @@ type Chaining struct {
 	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given"`
 	Yields  string   `doc:"yields"`                     // the chain that continues here
-	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain
+	Gives   string   `doc:"gives"`                      // the chain of what a resource binds or a decorator passes on
+	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain that gives names, or yields
 	Words   []string `doc:"words"`                      // links that pass the subject on
 }
 
@@ -70,7 +71,14 @@ type Doubling struct {
 	During   string  `doc:"during" oneof:"block test until open"`
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
-	Sets     string  `doc:"sets" oneof:"value once implementation failure"`
+	Sets     string  `doc:"sets" oneof:"value once results implementation failure binding"`
+	Raises   bool    `doc:"raises"` // for sets: results, a failure among them is raised
+}
+
+// Assigned reports whether the row is about an assignment to its name, and means
+// nothing where the name is read.
+func (r *CheckRow) Assigned() bool {
+	return slices.ContainsFunc(r.Operands, func(o Operand) bool { return slices.Contains(o.At, Source{From: "assigned"}) })
 }
 
 // raises fills in the type that a failing check throws, where the row and its
@@ -178,7 +186,8 @@ func (r *CheckRow) chainFaults() []fault {
 		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
 		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
 		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_end", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
-		{r.Members != "" && r.Yields == "", "members needs yields"},
+		{r.Members != "" && r.Yields == "" && r.Gives == "", "members needs yields or gives"},
+		{r.Gives != "" && (r.Yields == "" || r.isNot("double", "scoped_state")), "gives stands beside yields, on what replaces a value for a while"},
 		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
 	}
 }
@@ -194,6 +203,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
+		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
 	}
 }

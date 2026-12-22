@@ -29,6 +29,9 @@ type Origin struct {
 // is nil if there is none that fits.
 func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
 
+// Assigned reports whether the check rows are about an assignment to the name.
+func (m Match) Assigned() bool { return slices.ContainsFunc(m.checks, (*CheckRow).Assigned) }
+
 // Lifecycle returns the lifecycle row for a call, and the fields that are not
 // known. It is nil if there is none.
 func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {

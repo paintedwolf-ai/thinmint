@@ -20,7 +20,7 @@ type Source struct {
 	Called   bool     // it is called if it is a function, and is a value if not
 }
 
-var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled"}
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned"}
 
 // DecodeDoc reads a source from a table.
 func (s *Source) DecodeDoc(n *docload.Node) error {

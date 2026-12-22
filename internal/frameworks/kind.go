@@ -93,10 +93,15 @@ func (Comparison) Values() []string {
 // ArgumentType limits an operand to arguments of one established type.
 type ArgumentType string
 
-// AnyType accepts every argument.
-const AnyType ArgumentType = "any"
+const (
+	// AnyType accepts every argument.
+	AnyType ArgumentType = "any"
+	// FailureType is a class of the failure types, or an instance of one. Only an
+	// option asks for it.
+	FailureType ArgumentType = "failure"
+)
 
 // Values lists every argument type.
 func (ArgumentType) Values() []string {
-	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "any"}
+	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "failure", "any"}
 }
