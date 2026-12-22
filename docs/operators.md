@@ -32,7 +32,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Summary`  checks []Check, effects []Effect, guards []Value, outputs []Output
-- `Test`  arguments []Value, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
+- `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, observations []Observation, operations []Operation, pairs []CheckPair, parameters []Value, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
 - `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
 

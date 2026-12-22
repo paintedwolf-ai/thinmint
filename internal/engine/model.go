@@ -303,8 +303,49 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["pairs"] = pairs
+		populateTestOperationSets(a, n, v)
 	}
 	return n
+}
+
+func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
+	var patches []*node
+	for _, op := range v.Operations {
+		if op.PatchTarget != "" {
+			patches = append(patches, a.wrap(op))
+		}
+	}
+	n.Fields["patches"] = patches
+	if v.Widest() > graph.VariableExtent {
+		incomplete(n, "patches")
+	}
+	var checkedOps []*node
+	seenOp := map[*node]bool{}
+	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
+	if checks, ok := n.Fields["checks"].([]*node); ok {
+		for _, cn := range checks {
+			sl, ok := cn.Fields["slice"].(*node)
+			if !ok || sl == nil {
+				checkedIncomplete = true
+				continue
+			}
+			if sl.Incomplete["operations"] {
+				checkedIncomplete = true
+			}
+			if ops, ok := sl.Fields["operations"].([]*node); ok {
+				for _, opn := range ops {
+					if !seenOp[opn] {
+						seenOp[opn] = true
+						checkedOps = append(checkedOps, opn)
+					}
+				}
+			}
+		}
+	}
+	n.Fields["checked_operations"] = checkedOps
+	if checkedIncomplete {
+		incomplete(n, "checked_operations")
+	}
 }
 
 // Preserve evaluation order and one entry per binding even when several

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -1386,4 +1388,123 @@ def test_case():
 			}
 		})
 	}
+}
+
+func TestT609AndT611BudgetAndUncertaintyControls(t *testing.T) {
+	const shop = `
+def price(x):
+    return x * 2
+
+def tax(x):
+    return x + 1
+`
+	t.Run("T609 positive patched subject fires", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `from unittest.mock import patch
+import shop
+
+def test_subject_patched():
+    with patch("shop.price", return_value=10):
+        assert shop.price(5) == 10
+`,
+		})
+		if !hasRule(rep, "T609") {
+			t.Fatalf("expected T609 on patched subject, got groups=%+v", rep.Groups)
+		}
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+	})
+
+	t.Run("T609 no-patch control clears without truncation", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `import shop
+
+def test_unpatched():
+    assert shop.price(5) == 10
+`,
+		})
+		if hasRule(rep, "T609") {
+			t.Fatalf("unexpected T609 without patch, got groups=%+v", rep.Groups)
+		}
+		exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T609", "test_shop.py::test_unpatched")
+		if err != nil {
+			t.Fatalf("ExplainRule T609: %v", err)
+		}
+		for _, b := range exp.Bindings {
+			if b.Truth != query.False {
+				t.Fatalf("no-patch binding truth = %s, want False", b.Truth)
+			}
+		}
+	})
+
+	t.Run("T609 unresolved target with patch preserves Unknown", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_shop.py": `from unittest.mock import patch
+
+def test_unresolved():
+    with patch("shop.price", return_value=10):
+        assert mystery(5) == 10
+`,
+		})
+		if hasRule(rep, "T609") {
+			t.Fatalf("unresolved target must not fire T609, got groups=%+v", rep.Groups)
+		}
+		exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T609", "test_shop.py::test_unresolved")
+		if err != nil {
+			t.Fatalf("ExplainRule T609: %v", err)
+		}
+		sawUnknown := false
+		for _, b := range exp.Bindings {
+			if b.Truth == query.Unknown {
+				sawUnknown = true
+			}
+		}
+		if !sawUnknown {
+			t.Fatalf("expected Unknown binding for unresolved target under patch; bindings=%+v", exp.Bindings)
+		}
+	})
+
+	t.Run("T609 and T611 stay within tuple budget on many unresolved operations", func(t *testing.T) {
+		var sb strings.Builder
+		sb.WriteString("import shop\ndef test_many():\n    unused = shop.tax(1)\n")
+		for i := range 120 {
+			fmt.Fprintf(&sb, "    v%d = ext_call(%d)\n", i, i)
+		}
+		for i := range 60 {
+			fmt.Fprintf(&sb, "    assert v%d == %d\n", i, i)
+		}
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py":      shop,
+			"test_many.py": sb.String(),
+		})
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("expected 0 truncations on 120-op 60-check test, got %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+		if hasRule(rep, "T609") {
+			t.Fatalf("unexpected T609 without patch on many-op test")
+		}
+	})
+
+	t.Run("T611 fires on disconnected pure total production call when checks are closed", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_disc.py": `import shop
+
+def test_unused():
+    unused = shop.tax(1)
+    got = shop.price(2)
+    assert got == 4
+`,
+		})
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
+		if !hasRule(rep, "T611") {
+			t.Fatalf("expected T611 on disconnected shop.tax(1), got groups=%+v", rep.Groups)
+		}
+	})
 }

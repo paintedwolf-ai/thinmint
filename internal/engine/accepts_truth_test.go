@@ -1003,4 +1003,112 @@ rules:
 			t.Fatalf("public observation path with deferred capture must withhold witness, got %+v", wit)
 		}
 	})
+
+	t.Run("checked_operations_matches_slice_union_and_preserves_incomplete_three_valued_truth", func(t *testing.T) {
+		probeYAML := `schema: thinmint.rules/v1
+rules:
+- id: CO_IN
+  title: Operation in checked_operations
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      fact: [contains, test.checked_operations, op]
+  witness: source_span
+  risk: Probe.
+  advice: None.
+- id: CO_OUT
+  title: Operation absent from checked_operations
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      not:
+        fact: [contains, test.checked_operations, op]
+  witness: source_span
+  risk: Probe.
+  advice: None.
+`
+		plan, err := query.Compile([]query.Source{{Name: "co.yaml", Data: []byte(probeYAML)}}, Registry())
+		if err != nil {
+			t.Fatalf("compile probe: %v", err)
+		}
+
+		// 1. Complete source: checked_operations equals the exact union of check slices;
+		// present op matches CO_IN (True), absent op matches CO_OUT (not False == True).
+		idxComplete := &graph.Index{}
+		if err := idxComplete.Add("prod.py", []byte("def a(x):\n    return x + 1\ndef b(x):\n    return x * 2\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := idxComplete.Add("test_co.py", []byte("from prod import a, b\ndef test_complete():\n    u = a(1)\n    v = b(2)\n    assert v == 4\n")); err != nil {
+			t.Fatal(err)
+		}
+		gtComplete := idxComplete.Lowerer(nil)("test_co.py")[0]
+		ac := newArena()
+		rootC := ac.wrap(gtComplete)
+		unionSet := map[*node]bool{}
+		for _, cn := range rootC.Fields["checks"].([]*node) {
+			for _, opn := range cn.Fields["slice"].(*node).Fields["operations"].([]*node) {
+				unionSet[opn] = true
+			}
+		}
+		gotChecked := rootC.Fields["checked_operations"].([]*node)
+		if len(gotChecked) != len(unionSet) {
+			t.Fatalf("complete checked_operations len=%d, want union len=%d", len(gotChecked), len(unionSet))
+		}
+		for _, opn := range gotChecked {
+			if !unionSet[opn] {
+				t.Fatalf("unexpected op %v in checked_operations not in check slice union", opn)
+			}
+		}
+		resC := plan.Eval("test", fields{"test": rootC}, ac.fact)
+		gotIn, gotOut := 0, 0
+		for _, m := range resC.Matches {
+			switch m.Rule.ID {
+			case "CO_IN":
+				gotIn++
+			case "CO_OUT":
+				gotOut++
+			}
+		}
+		if gotIn != 1 || gotOut != 1 {
+			t.Fatalf("complete source CO_IN=%d CO_OUT=%d, want 1 and 1", gotIn, gotOut)
+		}
+
+		// 2. Incomplete coverage (!ChecksClosed via unresolved call):
+		// known member still evaluates True (CO_IN matches), while absent member
+		// evaluates Unknown (neither CO_IN nor CO_OUT matches!).
+		idxInc := &graph.Index{}
+		if err := idxInc.Add("prod.py", []byte("def a(x):\n    return x + 1\ndef b(x):\n    return x * 2\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := idxInc.Add("test_inc.py", []byte("from prod import a, b\ndef test_incomplete():\n    u = a(1)\n    v = b(2)\n    mystery(u)\n    assert v == 4\n")); err != nil {
+			t.Fatal(err)
+		}
+		gtInc := idxInc.Lowerer(nil)("test_inc.py")[0]
+		ai := newArena()
+		rootI := ai.wrap(gtInc)
+		if !rootI.Incomplete["checked_operations"] {
+			t.Fatalf("expected checked_operations to be marked incomplete when checks are not closed")
+		}
+		resI := plan.Eval("test", fields{"test": rootI}, ai.fact)
+		incIn, incOut := 0, 0
+		for _, m := range resI.Matches {
+			switch m.Rule.ID {
+			case "CO_IN":
+				incIn++
+			case "CO_OUT":
+				incOut++
+			}
+		}
+		if incIn != 1 || incOut != 0 {
+			t.Fatalf("incomplete source CO_IN=%d CO_OUT=%d, want CO_IN=1 (known member True) and CO_OUT=0 (absent member Unknown)", incIn, incOut)
+		}
+	})
 }
