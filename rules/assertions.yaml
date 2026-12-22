@@ -475,6 +475,26 @@ rules:
         def test_distinct_vars():
             val = compute_text()
             assert val == "ok"
+  - name: py_non_equal_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute_text():
+            return "ok"
+      test_reflexive.py: |
+        from prod import compute_text
+        def test_non_equal_same_var():
+            val = compute_text()
+            assert val != val
+  - name: py_literal_control
+    surface: py
+    expect: clear
+    files:
+      test_reflexive.py: |
+        def test_literal_same_var():
+            val = "ok"
+            assert val == val
   - name: go_match
     surface: go
     expect: match
@@ -1192,6 +1212,31 @@ rules:
             a = compute()
             b = "ok"
             assert a == b
+  - name: py_non_equal_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return "ok"
+      test_alias.py: |
+        from prod import compute
+        def test_non_equal_alias():
+            a = compute()
+            b = a
+            assert a != b
+  - name: py_same_spelling_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return "ok"
+      test_alias.py: |
+        from prod import compute
+        def test_same_spelling():
+            a = compute()
+            assert a == a
   - name: go_match
     surface: go
     expect: match
@@ -1599,6 +1644,14 @@ rules:
         def test_nonempty_in():
             out = str(compute())
             assert "ready" in out
+  - name: py_negated_excludes_control
+    surface: py
+    expect: clear
+    files:
+      test_empty.py: |
+        def test_empty_not_in():
+            out = str(compute())
+            assert "" not in out
   - name: go_match
     surface: go
     expect: match
