@@ -178,7 +178,7 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 		}
 		seenKeys[b.key] = true
 		if pred, isCall := strings.CutPrefix(b.key, "call:"); isCall {
-			if _, err := plan.Describe("predicate", pred); err != nil {
+			if _, err := plan.Describe("predicates", pred); err != nil {
 				t.Errorf("narrowConstructBindings key %q references unknown predicate %q: %v", b.key, pred, err)
 			}
 		} else if b.key != "field:parameters" {
