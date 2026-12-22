@@ -21,7 +21,6 @@ type converter struct {
 	item    *item    // what every is looking at
 	looking bool     // a condition is tested, which reads and takes nothing
 	soFar   []*Draft // what the fold being read has made
-	root    string   // the kind that holds a whole file
 	top     *rule    // the case of its entry that takes an error
 }
 
@@ -168,7 +167,7 @@ func (c *converter) convert(it item) []*Draft {
 	case n.IsMissing():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
 	case n.IsError() && n.Parent() == nil && c.top != nil:
-		cases := c.kinds[c.root].Cases
+		cases := c.kinds[c.grammar.root].Cases
 		return escapeNamed(c.top.Escape)(c, it, c.top.Given, cases[len(cases)-1])
 	case n.IsError():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "error"}, Parts: map[Part][]*Draft{PartInside: c.children(it)}}}
@@ -359,7 +358,7 @@ func (c *converter) find(it item, r *rule) []item {
 	case r.Nested != nil:
 		for next := c.find(it, r.Nested); len(next) > 0; next = c.find(next[0], r.Nested) {
 			if len(out) > 0 {
-				c.passed[out[len(out)-1].node.Id()] = true
+				c.pass(out[len(out)-1].node)
 			}
 			out = append(out, next[0])
 		}
@@ -368,8 +367,8 @@ func (c *converter) find(it item, r *rule) []item {
 		for _, step := range r.In {
 			var next []item
 			for _, x := range out {
-				if x.node != nil && x.node != it.node && !c.looking {
-					x.node.passed = true
+				if x.node != it.node {
+					c.pass(x.node)
 				}
 				next = append(next, c.find(x, step)...)
 			}
@@ -532,9 +531,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 		made := c.make(it, r.Start)
 		for _, x := range c.find(it, r.Fold) {
 			c.item, c.soFar = &x, made
-			if x.node != nil {
-				c.passed[x.node.Id()] = true
-			}
+			c.pass(x.node)
 			i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(it, k.When) })
 			made = c.make(it, r.Cases[i])
 		}
@@ -714,6 +711,13 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		}
 	}
 	return strings.Join(words, " "), ""
+}
+
+// pass marks a node that a selector went through.
+func (c *converter) pass(n *node) {
+	if n != nil && !c.looking {
+		n.passed = true
+	}
 }
 
 // fold turns a, b, c into the member c of the member b of a.

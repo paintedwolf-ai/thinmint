@@ -26,6 +26,7 @@ type grammar struct {
 	tokens   map[string]bool // unnamed nodes
 	fields   map[string]bool
 
+	root       string   // the kind that holds a whole file
 	symbols    []symbol // by the parser's number, and the last is an error
 	fieldNames []string // by the parser's number, and 0 is no field
 }
@@ -67,6 +68,13 @@ func grammarOf(open func() unsafe.Pointer) func() *grammar {
 			g.fieldNames = append(g.fieldNames, l.FieldNameForId(id))
 		}
 		g.symbols = append(g.symbols, newSymbol(errorKind, true))
+		p := ts.NewParser()
+		defer p.Close()
+		if p.SetLanguage(l) == nil {
+			empty := p.Parse(nil, nil)
+			defer empty.Close()
+			g.root = empty.RootNode().Kind()
+		}
 		return g
 	})
 }

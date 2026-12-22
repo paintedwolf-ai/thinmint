@@ -34,10 +34,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
 	}
-	empty := c.parser.Parse(nil, nil)
-	c.root = empty.RootNode().Kind()
-	empty.Close()
-	for _, x := range c.kinds[c.root].Cases {
+	for _, x := range c.kinds[m.grammar.root].Cases {
 		if x.Escape != "" && slices.ContainsFunc(x.When, func(t *test) bool { return slices.Contains(t.Kind, "ERROR") }) {
 			c.top = x
 		}
