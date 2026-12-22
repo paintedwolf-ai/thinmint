@@ -72,6 +72,9 @@ func (a *teller) find(r *rule, at []string) []string {
 	for _, name := range []string{r.After, r.Before, r.Split} {
 		tokens = append(slices.Clip(tokens), a.expand([]string{name})...)
 	}
+	if r.Split != "" {
+		out = slices.Concat(out, at) // a group is read like the node it is in
+	}
 	for _, name := range tokens {
 		if text, ok := tokenText(name); ok {
 			for _, k := range at {
@@ -106,6 +109,9 @@ func (a *teller) text(kinds []string) {
 	}
 }
 
+// splits reports whether r finds groups.
+func splits(r *rule) bool { return r.Split != "" || len(r.In) > 0 && splits(r.In[len(r.In)-1]) }
+
 // read accounts for what a rule reads that makes nodes of the kinds at.
 func (a *teller) read(r *rule, at []string) {
 	a.tests(r.When, at)
@@ -123,21 +129,25 @@ func (a *teller) read(r *rule, at []string) {
 	case r.Decode != "":
 		a.text(at)
 	}
+	from := at
+	if r.Every != nil && splits(r.Every) {
+		from = a.item
+	}
 	if r.Start != nil {
 		a.read(r.Start, at)
 	}
 	for _, x := range slices.Concat(r.Cases, r.Any, r.All) {
-		a.read(x, at)
+		a.read(x, from)
 	}
 	for _, x := range r.Parts {
-		a.read(x, at)
+		a.read(x, from)
 	}
 	for _, w := range r.Set {
 		if w.From != nil {
-			a.text(a.find(w.From, at))
+			a.text(a.find(w.From, from))
 		}
 		if w.Has != nil {
-			a.find(w.Has, at)
+			a.find(w.Has, from)
 		}
 	}
 }
@@ -168,7 +178,10 @@ func unaccounted(m *mapping, types map[string]nodeType, g *gFile) []string {
 	for _, kind := range sortedKeys(m.kinds) {
 		r := m.kinds[kind]
 		a.went = map[string]bool{}
-		if r.Opaque != "" {
+		if n := len(r.Cases); r.Opaque != "" || n > 0 && r.Cases[n-1].Opaque != "" {
+			a.whole[kind] = true
+		}
+		if _, all := r.Ignores["any"]; all {
 			a.whole[kind] = true
 		}
 		a.read(r, []string{kind})
@@ -185,6 +198,9 @@ func unaccounted(m *mapping, types map[string]nodeType, g *gFile) []string {
 			if text, ok := tokenText(name); ok {
 				known.read[text] = true // it has an entry of its own
 			}
+		}
+		for _, text := range m.separators {
+			known.ignored[text] = true
 		}
 		left, ok := g.untold(kind, bodies[kind], known)
 		if !ok {

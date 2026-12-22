@@ -1,9 +1,7 @@
 grammar: java
 reserved: [var]
 # The names of the primitive types are read as the text of their node.
-keywords: [assert, break, byte, case, catch, char, class, continue, default, do, double, else, enum, exports, extends, final, finally, float, for, if, implements, import, instanceof, int,
-  interface, long, module, native, new, open, opens, package, permits, protected, provides, public, record, requires, return, sealed, short, strictfp, switch, synchronized,
-  throw, throws, to, transient, transitive, try, uses, volatile, when, while, with, yield]
+separators: [",", ";"]
 groups:
   _literal: [binary_integer_literal, character_literal, decimal_floating_point_literal, decimal_integer_literal, "false", hex_floating_point_literal, hex_integer_literal, null_literal, octal_integer_literal, string_literal, "true"]
   _expression: [_literal, array_access, array_creation_expression, assignment_expression, binary_expression, cast_expression, class_literal, field_access, identifier, instanceof_expression, lambda_expression, method_invocation, method_reference, object_creation_expression, parenthesized_expression, switch_expression, template_expression, ternary_expression, this, unary_expression, update_expression]
@@ -70,7 +68,7 @@ kinds:
   module_declaration: {opaque: it changes which packages can be seen and no value}
   module_body: {transparent: true}
   requires_module_directive: {opaque: part of a module declaration}
-  requires_modifier: {transparent: none}
+  requires_modifier: {transparent: none, ignores: {any: how the project is built}}
   exports_module_directive: {opaque: part of a module declaration}
   opens_module_directive: {opaque: part of a module declaration}
   uses_module_directive: {opaque: part of a module declaration}
@@ -97,7 +95,7 @@ kinds:
     ignores: {permits: it limits who may extend the interface}
   record_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: class, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: class, equal_members: true, private: {has: {use: private}}, static: {has: {use: static}}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -116,7 +114,7 @@ kinds:
     set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, static: {has: {use: static}}}
     parts: {annotations: {use: annotations}, members: {in: [{field: body}, {child: [_member]}]}}
   # The declarations above look inside these.
-  modifiers: {transparent: true}
+  modifiers: {transparent: true, ignores: {"'default'": the body shows it, "'native'": the missing body shows it, "'non-sealed'": the compiler alone checks it, "'sealed'": the compiler alone checks it, "'protected'": a test that compiles uses only what it may see, "'public'": a test that compiles uses only what it may see, "'strictfp'": every computation is strict, "'synchronized'": only threads that run at once differ, "'volatile'": only threads that run at once differ, "'transient'": only for serialization}}
   superclass: {transparent: true}
   super_interfaces: {transparent: true}
   extends_interfaces: {transparent: true}
@@ -412,6 +410,7 @@ kinds:
   unary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos, "~": bit_not}}}, parts: {operands: {field: operand}}}
   ternary_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {is: arm, parts: {body: {field: alternative}}}]}}}
   instanceof_expression:
+    ignores: {"'final'": the compiler alone checks it}
     cases:
     - {when: [{has: {field: pattern}}], is: conversion, set: {form: test}, parts: {value: {field: left}, pattern: {field: pattern}}}
     - {when: [{has: {field: name}}], is: conversion, set: {form: test}, parts: {value: {field: left}, pattern: {is: pattern, set: {form: type, name: {from: {field: name}}}, parts: {type: {field: right}}}}}

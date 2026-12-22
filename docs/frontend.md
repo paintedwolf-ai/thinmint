@@ -287,7 +287,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -391,7 +391,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   that an extension adds to. A class without a name has `form: object`, and its
   base is the `call` that makes it. A `parameter` with `member` is also a field
   of the class. The members of an `unscoped` class are also visible around it,
-  as those of `enum E {A}` in C++ are.
+  as those of `enum E {A}` in C++ are. Two instances of a class with
+  `equal_members` are equal if their members are, as those of a Java record or a
+  Kotlin `data class`. An equality that the class declares wins. An instance of
+  a `copied` class is copied by assignment, by passing and by returning it, as a
+  C# struct is. The copy shares what its members refer to.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
   keeps the exported name. `import a.b.C` is `whole` with the full path. A
   static import has the type as its path, and without names it means every
@@ -497,7 +501,7 @@ entry for every named node kind the grammar can produce:
 ```yaml
 grammar: java
 reserved: []
-keywords: [new, synchronized]
+separators: [",", ";"]
 groups: {_type: [type_identifier, generic_type]}
 shared: {}
 kinds:
@@ -625,21 +629,24 @@ A test compares it with the list of fields and children that the grammar
 publishes, and fails for one that no rule reads. A grammar upgrade that adds a kind
 fails and names it.
 
-A token with no name can stand for a whole statement in some grammars. An unnamed
-token that is a word therefore needs an entry too, unless a selector, condition or
-value table names it. `keywords` lists the words that only introduce a construct.
-A word in none of these places fails.
+A token can be all that tells two nodes apart: `static` in a Java import, `constexpr`
+in a C++ `if`, or a word that is a whole statement. A second test asks the
+grammar's own rules whether two nodes of one kind can be equal in everything that the
+mapping reads and still differ in a token. It fails and names the token, which the
+entry must then read or list in `ignores` with a reason. A `:` that only comes with a
+type is no such token, because the type shows it. `separators` lists the signs between
+things, which never matter in the language. It cannot hold a word.
 
 Conversion never fails. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
-once: a selector took it, a `set` read it, the mapping lists it
-under `ignores` with a reason, also for children of a node that a selector went
-through, or it is trivia or a token with no meaning of its
-own. A condition does not
-count as reading. A parse error becomes a `loss` in the place it was found, or in
-`unread`, whatever else is said about the source around it. An attribute whose text
-has an error is left out. A child that is none of these goes to `inside` of an
-`opaque` node in `unread`, with the reason `unread <kind>`.
+once: a selector took it, a `set` read it, the mapping lists it under `ignores`
+with a reason, also for children of a node that a selector went through, or it
+is trivia or a token that tells nothing. `any` in the `ignores` of a
+`transparent: none` stands for all of the node. A condition does not count as
+reading. A parse error becomes a `loss` in the place it was found, or in
+`unread`, whatever else is said about the source around it. An attribute whose
+text has an error is left out. A child that is none of these goes to `inside` of
+an `opaque` node in `unread`, with the reason `unread <kind>`.
 
 ## Opaque and loss
 
