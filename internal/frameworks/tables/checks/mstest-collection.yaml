@@ -1,0 +1,36 @@
+# MSTest's CollectionAssert, https://github.com/microsoft/testfx 3.11.1 and 4.5.3. The expected
+# collection stands first, but the collection before its element, and the smaller collection
+# before the larger.
+framework: mstest
+surfaces: [cs]
+bind: [{import: Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert}]
+failure: throw
+throws: Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException
+derives:
+  Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException: Microsoft.VisualStudio.TestTools.UnitTesting.UnitTestAssertException
+  Microsoft.VisualStudio.TestTools.UnitTesting.UnitTestAssertException: System.Exception
+names:
+  AreEqual:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any], names: [expected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  AreNotEqual:
+  - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: not_equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: not_equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any], names: [notExpected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  AreEquivalent:
+  - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: equal, compares: [ignores_order, elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any], names: [expected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  AreNotEquivalent:
+  - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: not_equal, compares: [ignores_order, elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: not_equal, compares: [ignores_order, elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {types: [any, any, any], names: [notExpected, actual, comparer, message]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}, {message: {rest: 3}}]}
+  Contains: {takes: {names: [collection, element, message]}, effect: check, kind: contains, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  DoesNotContain: {takes: {names: [collection, element, message]}, effect: check, kind: excludes, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  IsSubsetOf: {takes: {names: [subset, superset, message]}, effect: check, kind: subset, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  IsNotSubsetOf: {takes: {names: [subset, superset, message]}, effect: check, kind: subset, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], negates: next}
+  AllItemsAreNotNull: {takes: {names: [collection, message]}, effect: check, kind: present, each: true, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  # A null element passes too.
+  AllItemsAreInstancesOfType: {takes: {names: [collection, expectedType, message]}, effect: check, kind: type, accepts_type: subtype, each: true, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  AllItemsAreUnique: {takes: {names: [collection, message]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}

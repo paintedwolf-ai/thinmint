@@ -1,0 +1,23 @@
+# NUnit's StringAssert, https://github.com/nunit/nunit 3.14.0 and 5.0.0
+# (nunit.framework.legacy). The expected text stands first, and is found by the rules of the
+# culture.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.StringAssert}, {import: NUnit.Framework.Legacy.StringAssert}]
+failure: throw
+throws: NUnit.Framework.AssertionException
+derives:
+  NUnit.Framework.AssertionException: NUnit.Framework.ResultStateException
+  NUnit.Framework.MultipleAssertException: NUnit.Framework.ResultStateException
+  NUnit.Framework.ResultStateException: System.Exception
+names:
+  Contains: {effect: check, kind: contains, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  DoesNotContain: {effect: check, kind: excludes, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  StartsWith: {effect: check, kind: prefix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  EndsWith: {effect: check, kind: suffix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  DoesNotStartWith: {effect: check, kind: prefix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  DoesNotEndWith: {effect: check, kind: suffix, compares: [culture], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  IsMatch: {effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  DoesNotMatch: {effect: check, kind: pattern, syntax: regex, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  AreEqualIgnoringCase: {effect: check, kind: equal, compares: [culture, ignores_case], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  AreNotEqualIgnoringCase: {effect: check, kind: not_equal, compares: [culture, ignores_case], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
