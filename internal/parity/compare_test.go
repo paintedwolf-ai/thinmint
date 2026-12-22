@@ -817,3 +817,214 @@ func TestSampleEveryNAndChanged(t *testing.T) {
 		t.Fatalf("SampleChangedEveryN(2) = %+v, want IDs c1, c3, c4", gotChg)
 	}
 }
+
+func TestCompareEvidenceRecommendationWitnessValidationAndGroupChange(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*engine.Report)
+		check  func(*testing.T, ChangedEntry)
+	}{
+		{
+			name:   "evidence",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].Evidence = "updated evidence" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.Evidence != "updated evidence" {
+					t.Fatalf("Evidence = %q", c.After.Evidence)
+				}
+			},
+		},
+		{
+			name:   "recommendation",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].Recommendation = "assert exact output" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.Recommendation != "assert exact output" {
+					t.Fatalf("Recommendation = %q", c.After.Recommendation)
+				}
+			},
+		},
+		{
+			name:   "recommended_check",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].RecommendedCheck = "assert got == want" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.RecommendedCheck != "assert got == want" {
+					t.Fatalf("RecommendedCheck = %q", c.After.RecommendedCheck)
+				}
+			},
+		},
+		{
+			name:   "advice_variant",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].AdviceVariant = "strict" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.AdviceVariant != "strict" {
+					t.Fatalf("AdviceVariant = %q", c.After.AdviceVariant)
+				}
+			},
+		},
+		{
+			name:   "witness_validated",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].Witness.Validated = true },
+			check: func(t *testing.T, c ChangedEntry) {
+				if !c.After.WitnessValidated || c.Before.WitnessValidated {
+					t.Fatalf("WitnessValidated before=%v after=%v", c.Before.WitnessValidated, c.After.WitnessValidated)
+				}
+			},
+		},
+		{
+			name:   "witness_validated_value",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].Witness.ValidatedValue = `""` },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.WitnessValidatedValue != `""` {
+					t.Fatalf("WitnessValidatedValue = %q", c.After.WitnessValidatedValue)
+				}
+			},
+		},
+		{
+			name:   "witness_cause",
+			mutate: func(r *engine.Report) { r.Groups[0].Findings[0].Witness.Cause = "constant_true" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.WitnessCause != "constant_true" {
+					t.Fatalf("WitnessCause = %q", c.After.WitnessCause)
+				}
+			},
+		},
+		{
+			name:   "group_change",
+			mutate: func(r *engine.Report) { r.Groups[0].Change = "new" },
+			check: func(t *testing.T, c ChangedEntry) {
+				if c.After.GroupChange != "new" {
+					t.Fatalf("GroupChange = %q", c.After.GroupChange)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := makeReport(10, "id-1")
+			after := makeReport(10, "id-1")
+			tc.mutate(after)
+			diff, err := Compare(before, after)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff.CompleteParity() || diff.Empty() || diff.Status() != "diff" {
+				t.Fatalf("%s change must report diff, got status=%s %+v", tc.name, diff.Status(), diff)
+			}
+			if len(diff.Changed) != 1 {
+				t.Fatalf("len(Changed) = %d, want 1", len(diff.Changed))
+			}
+			tc.check(t, diff.Changed[0])
+		})
+	}
+}
+
+func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
+	counterCases := []struct {
+		name   string
+		mutate func(*engine.Report)
+		check  func(*testing.T, Diff)
+	}{
+		{
+			name:   "checks_delta",
+			mutate: func(r *engine.Report) { r.Run.Checks = 3 },
+			check:  func(t *testing.T, d Diff) { if d.ChecksDelta != 3 { t.Fatalf("ChecksDelta=%d", d.ChecksDelta) } },
+		},
+		{
+			name:   "skipped_delta",
+			mutate: func(r *engine.Report) { r.Run.Skipped = 2 },
+			check:  func(t *testing.T, d Diff) { if d.SkippedDelta != 2 { t.Fatalf("SkippedDelta=%d", d.SkippedDelta) } },
+		},
+		{
+			name:   "unrecognized_delta",
+			mutate: func(r *engine.Report) { r.Run.Unrecognized = 1 },
+			check:  func(t *testing.T, d Diff) { if d.UnrecognizedDelta != 1 { t.Fatalf("UnrecognizedDelta=%d", d.UnrecognizedDelta) } },
+		},
+		{
+			name:   "unknown_relations_delta",
+			mutate: func(r *engine.Report) { r.Run.Unknown = 4 },
+			check:  func(t *testing.T, d Diff) { if d.UnknownDelta != 4 { t.Fatalf("UnknownDelta=%d", d.UnknownDelta) } },
+		},
+		{
+			name:   "acknowledged_delta",
+			mutate: func(r *engine.Report) { r.Run.Acknowledged = 1 },
+			check:  func(t *testing.T, d Diff) { if d.AcknowledgedDelta != 1 { t.Fatalf("AcknowledgedDelta=%d", d.AcknowledgedDelta) } },
+		},
+		{
+			name:   "acknowledged_cannot_fail_delta",
+			mutate: func(r *engine.Report) { r.Run.AcknowledgedCertain = 1 },
+			check:  func(t *testing.T, d Diff) { if d.AcknowledgedCertainDelta != 1 { t.Fatalf("AcknowledgedCertainDelta=%d", d.AcknowledgedCertainDelta) } },
+		},
+		{
+			name:   "stale_acknowledgements_delta",
+			mutate: func(r *engine.Report) { r.Run.StaleAcknowledgements = 2 },
+			check:  func(t *testing.T, d Diff) { if d.StaleAcknowledgementsDelta != 2 { t.Fatalf("StaleAcknowledgementsDelta=%d", d.StaleAcknowledgementsDelta) } },
+		},
+	}
+
+	for _, tc := range counterCases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := makeReport(10, "id-1")
+			after := makeReport(10, "id-1")
+			tc.mutate(after)
+			diff, err := Compare(before, after)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff.CompleteParity() || diff.Empty() || diff.Status() != "diff" {
+				t.Fatalf("%s must report diff, got %+v", tc.name, diff)
+			}
+			tc.check(t, diff)
+		})
+	}
+
+	// Gate delta: diff-mode report where group change flips from "" to "new" changes GatedFindings.
+	t.Run("gate_delta", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.Base = "HEAD~1"
+		after := makeReport(10, "id-1")
+		after.Run.Base = "HEAD~1"
+		after.Groups[0].Change = "new"
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff.GatedBefore != 0 || diff.GatedAfter != 1 || diff.GatedDelta != 1 {
+			t.Fatalf("gate counts = (%d, %d, %d), want (0, 1, 1)", diff.GatedBefore, diff.GatedAfter, diff.GatedDelta)
+		}
+		if diff.CompleteParity() || diff.Empty() {
+			t.Fatalf("gate delta must not report parity: %+v", diff)
+		}
+	})
+
+	// --limit truncation (OmittedGroups > 0) must mark Incomplete even when identical on both sides.
+	t.Run("limit_truncation_never_claims_parity", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		before.Run.OmittedGroups = 2
+		after := makeReport(10, "id-1")
+		after.Run.OmittedGroups = 2
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !diff.Incomplete || diff.CompleteParity() || diff.PartialParity() || diff.Status() != "incomplete" {
+			t.Fatalf("--limit truncated reports must be incomplete, got status=%s %+v", diff.Status(), diff)
+		}
+		joined := strings.Join(diff.IncompleteReasons, "; ")
+		if !strings.Contains(joined, "--limit") {
+			t.Fatalf("expected --limit in IncompleteReasons, got %v", diff.IncompleteReasons)
+		}
+		raw, err := json.Marshal(diff)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var flat map[string]any
+		if err := json.Unmarshal(raw, &flat); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"files_before", "checks_before", "omitted_groups_before", "gated_before"} {
+			if _, ok := flat[key]; !ok {
+				t.Fatalf("expected flat JSON key %q in marshaled Diff: %s", key, string(raw))
+			}
+		}
+	})
+}

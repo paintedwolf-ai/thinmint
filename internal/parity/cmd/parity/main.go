@@ -148,9 +148,15 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 		fmt.Fprintf(w, "  limitation: %s\n", lim)
 	}
 
-	if d.FilesDelta != 0 || d.TestsDelta != 0 || d.UnresolvedDelta != 0 || d.TruncatedDelta != 0 {
-		fmt.Fprintf(w, "deltas: files=%+d tests=%+d unresolved=%+d truncated=%+d\n",
-			d.FilesDelta, d.TestsDelta, d.UnresolvedDelta, d.TruncatedDelta)
+	if d.FilesDelta != 0 || d.TestsDelta != 0 || d.ChecksDelta != 0 ||
+		d.SkippedDelta != 0 || d.UnrecognizedDelta != 0 || d.UnresolvedDelta != 0 ||
+		d.UnknownDelta != 0 || d.TruncatedDelta != 0 || d.OmittedGroupsDelta != 0 ||
+		d.GatedDelta != 0 || d.AcknowledgedDelta != 0 || d.AcknowledgedCertainDelta != 0 ||
+		d.StaleAcknowledgementsDelta != 0 {
+		fmt.Fprintf(w, "deltas: files=%+d tests=%+d checks=%+d skipped=%+d unrecognized=%+d unresolved=%+d unknown=%+d truncated=%+d omitted_groups=%+d gated=%+d acknowledged=%+d stale_acknowledgements=%+d\n",
+			d.FilesDelta, d.TestsDelta, d.ChecksDelta, d.SkippedDelta, d.UnrecognizedDelta,
+			d.UnresolvedDelta, d.UnknownDelta, d.TruncatedDelta, d.OmittedGroupsDelta,
+			d.GatedDelta, d.AcknowledgedDelta, d.StaleAcknowledgementsDelta)
 	}
 
 	added := parity.SampleEveryN(d.Added, sample)
