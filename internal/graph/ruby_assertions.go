@@ -181,15 +181,20 @@ func (b *builder) rubyLowerRSpecExpect(outer, expectCall *node, neg bool, toArgs
 			})
 			return true
 		}
-		bt := bindChainSubject(b, actualNode, add)
+		bt := bindChainSubject(&b.count, b.span(actualNode), b.term(actualNode, 0), add)
+		rl := rubyAssertionLowerer{b}
 		for _, m := range conjuncts {
-			rubyLowerRSpecSingleMatcher(b, t, outer, actualNode, &bt, false, m, add)
+			rl.lowerRSpecSingleMatcher(t, outer, actualNode, &bt, false, m, add)
 		}
 		return true
 	}
 
-	rubyLowerRSpecSingleMatcher(b, t, outer, actualNode, nil, neg, matcherNode, add)
+	(rubyAssertionLowerer{b}).lowerRSpecSingleMatcher(t, outer, actualNode, nil, neg, matcherNode, add)
 	return true
+}
+
+type rubyAssertionLowerer struct {
+	b *builder
 }
 
 func rubySplitCompoundMatcher(s source, n *node) (conjuncts []*node, hasOr bool) {
@@ -216,7 +221,8 @@ func rubySplitCompoundMatcher(s source, n *node) (conjuncts []*node, hasOr bool)
 	return []*node{n}, false
 }
 
-func rubyLowerRSpecSingleMatcher(b *builder, t *fw.Table, outer, actualNode *node, boundActual *term, neg bool, matcherNode *node, add func(event)) {
+func (rl rubyAssertionLowerer) lowerRSpecSingleMatcher(t *fw.Table, outer, actualNode *node, boundActual *term, neg bool, matcherNode *node, add func(event)) {
+	b := rl.b
 	actualTerm := func() term {
 		if boundActual != nil {
 			return *boundActual
@@ -313,7 +319,10 @@ func rubyLowerRSpecSingleMatcher(b *builder, t *fw.Table, outer, actualNode *nod
 		}
 		checkArgs = withArgs
 	}
-	check := applyWithActual(b.source, entry, boundActual, append([]*node{actualNode}, checkArgs...))
+	check := b.apply(entry, append([]*node{actualNode}, checkArgs...))
+	if boundActual != nil {
+		rebindCheckActual(&check, *boundActual)
+	}
 	rubyNormalizeEmptyCheck(&check, entry)
 	if neg {
 		rubyNegateCheck(&check)

@@ -159,7 +159,7 @@ func (b *builder) csharpEmitEntry(u *unit, n *node, entry fw.Entry, args, typeAr
 				args = []*node{args[0], typeArgs[0]}
 			}
 		}
-		if csharpEmitDeltaEqual(b, n, entry, args, add) {
+		if (csharpAssertionLowerer{b}).emitDeltaEqual(n, entry, args, add) {
 			return true
 		}
 		check := b.apply(entry, args)
@@ -224,7 +224,12 @@ func (b *builder) csharpFluentChain(outer *node) (*node, []*node, bool) {
 	return nil, nil, false
 }
 
-func csharpEmitDeltaEqual(b *builder, n *node, entry fw.Entry, args []*node, add func(event)) bool {
+type csharpAssertionLowerer struct {
+	b *builder
+}
+
+func (cl csharpAssertionLowerer) emitDeltaEqual(n *node, entry fw.Entry, args []*node, add func(event)) bool {
+	b := cl.b
 	if entry.Kind != "equal" || len(args) != 3 || !csharpIsNumericLiteral(args[2]) {
 		return false
 	}
@@ -250,17 +255,18 @@ func csharpIsNumericLiteral(n *node) bool {
 }
 
 func (b *builder) csharpLowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
-	return csharpLowerFluentHelper(b, actual, steps, outer, add)
+	return (csharpAssertionLowerer{b}).lowerFluent(actual, steps, outer, add)
 }
 
-func csharpLowerFluentHelper(b *builder, actual *node, steps []*node, outer *node, add func(event)) bool {
+func (cl csharpAssertionLowerer) lowerFluent(actual *node, steps []*node, outer *node, add func(event)) bool {
+	b := cl.b
 	t, _, ok := b.fw.Role(b.lang, "fluentassertions")
 	if !ok {
 		return false
 	}
 	var boundActual *term
 	if len(steps) > 1 {
-		bt := bindChainSubject(b, actual, add)
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
 		boundActual = &bt
 	}
 	actualTerm := func() term {
@@ -294,7 +300,10 @@ func csharpLowerFluentHelper(b *builder, actual *node, steps []*node, outer *nod
 			if entry.Kind == "type" && len(typeArgs) == 1 && len(stepArgs) == 0 {
 				callArgs = []*node{actual, typeArgs[0]}
 			}
-			check := applyWithActual(b.source, entry, boundActual, callArgs)
+			check := b.apply(entry, callArgs)
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)

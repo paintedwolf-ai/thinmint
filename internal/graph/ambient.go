@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 func isLiteralAmbientArg(v *Value) bool {
 	if v == nil || v.Unknown || v.Origin != nil {
@@ -16,45 +13,23 @@ func isLiteralAmbientArg(v *Value) bool {
 	return false
 }
 
-// classifyAmbient resolves whether v is an ambient environment read based on
-// language identity, explicit module imports, lexical shadowing, and
-// overload/argument contracts.
-// It returns (ambient, pure, total) separately:
-// - ambient: reads ambient process/environment state
-// - pure: does not mutate state (may still raise/throw)
-// - total: guaranteed not to raise/throw under missing keys or argument types
-func classifyAmbient(f *frame, v *Value) (ambient, pure, total bool) {
-	if v == nil || f == nil || f.u == nil {
-		return false, false, false
+// ambientTarget resolves whether v names an ambient environment read based on
+// language identity, explicit module imports, and lexical shadowing.
+func ambientTarget(lang string, v *Value, shadowed func(string) bool, mod module, hasMod bool) (canonical string, ok bool) {
+	if v == nil {
+		return "", false
 	}
-	shadowed := func(name string) bool {
-		if slices.Contains(f.u.params, name) {
-			return true
-		}
-		if bound := f.vars[name]; bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown) {
-			return true
-		}
-		return false
-	}
-	fileMod := func() (module, bool) {
-		if f.p == nil {
-			return module{}, false
-		}
-		m, ok := f.p.files[f.u.Path]
-		return m, ok
-	}
-	switch f.u.lang {
+	switch lang {
 	case "py":
-		m, ok := fileMod()
-		if !ok || m.pyImports == nil {
-			return false, false, false
+		if !hasMod || mod.pyImports == nil {
+			return "", false
 		}
 		pyResolve := func(name string) string {
 			base, suffix, _ := strings.Cut(name, ".")
 			if shadowed(base) {
 				return ""
 			}
-			target := m.pyImports[base]
+			target := mod.pyImports[base]
 			if target == "" {
 				return ""
 			}
@@ -64,113 +39,112 @@ func classifyAmbient(f *frame, v *Value) (ambient, pure, total bool) {
 			return target
 		}
 		if v.Kind == "call" {
-			resolved := pyResolve(v.Name)
-			switch resolved {
-			case "os.getenv", "os.environ.get":
-				if len(v.Args) == 1 || len(v.Args) == 2 {
-					// Key must be a proven text literal and any default must be a pure literal
-					// before claiming totality (non-string keys can raise TypeError).
-					keyOK := v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
-					defOK := len(v.Args) == 1 || isLiteralAmbientArg(v.Args[1])
-					return true, true, keyOK && defOK
-				}
+			if r := pyResolve(v.Name); r == "os.getenv" || r == "os.environ.get" {
+				return r, len(v.Args) == 1 || len(v.Args) == 2
 			}
-			return false, false, false
+			return "", false
 		}
 		if v.Kind == "member" && len(v.Args) == 1 && v.Args[0] != nil {
 			if pyResolve(v.Args[0].Raw) == "sys" && v.Name == "platform" {
-				return true, true, true
+				return "sys.platform", true
 			}
 			if pyResolve(v.Args[0].Raw) == "os" && v.Name == "environ" {
-				return true, true, true
+				return "os.environ", true
 			}
 		}
 		if v.Kind == "expression" && v.Name == "index" && len(v.Args) >= 1 && v.Args[0] != nil {
 			base := v.Args[0]
 			if base.Kind == "member" && base.Name == "environ" && len(base.Args) == 1 && base.Args[0] != nil && pyResolve(base.Args[0].Raw) == "os" {
-				// Python os.environ[key] raises KeyError when key is absent (pure, not total).
-				return true, true, false
+				return "os.environ[]", true
 			}
 		}
 	case "rb":
 		if v.Kind == "call" && v.Name == "ENV.fetch" && !shadowed("ENV") {
-			hasBlock := len(v.Args) >= 2 && v.Args[len(v.Args)-1] != nil && v.Args[len(v.Args)-1].Kind == "closure"
-			if hasBlock {
-				// Block fallback may both mutate state and raise.
-				return true, false, false
-			}
-			if len(v.Args) == 2 {
-				keyOK := v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
-				defOK := isLiteralAmbientArg(v.Args[1])
-				return true, true, keyOK && defOK
-			}
-			// 1-arg ENV.fetch(k) does not mutate state (pure) but raises KeyError (not total).
-			return true, true, false
+			return "ENV.fetch", true
 		}
 		if v.Kind == "expression" && v.Name == "index" && len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Raw == "ENV" && !shadowed("ENV") {
-			keyOK := len(v.Args) >= 2 && v.Args[1] != nil && v.Args[1].Kind == "text" && !v.Args[1].Unknown
-			return true, true, keyOK
+			return "ENV[]", true
 		}
 	case "js", "ts", "tsx":
 		if v.Kind == "member" && len(v.Args) == 1 && v.Args[0] != nil {
-			if v.Args[0].Raw == "process" && v.Name == "env" && !shadowed("process") {
-				return true, true, true
-			}
-			if v.Args[0].Ambient {
-				return true, true, true
+			if (v.Args[0].Raw == "process" && v.Name == "env" && !shadowed("process")) || v.Args[0].Ambient {
+				return "process.env", true
 			}
 		}
 		if v.Kind == "expression" && v.Name == "index" && len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Ambient {
-			return true, true, true
+			return "process.env", true
 		}
 	case "go":
-		if v.Kind == "call" && len(v.Args) == 1 {
-			base, method, hasDot := strings.Cut(v.Name, ".")
-			if hasDot && !shadowed(base) && (method == "Getenv" || method == "LookupEnv") {
-				if m, ok := fileMod(); ok && m.imports[base] == "os" {
-					return true, true, true
-				}
+		if v.Kind == "call" && len(v.Args) == 1 && hasMod {
+			if base, method, hasDot := strings.Cut(v.Name, "."); hasDot && !shadowed(base) && (method == "Getenv" || method == "LookupEnv") && mod.imports[base] == "os" {
+				return "os." + method, true
 			}
 		}
 	case "rs":
 		if v.Kind == "call" && len(v.Args) == 1 && (v.Name == "std::env::var" || v.Name == "::std::env::var") {
-			return true, true, true
+			return "std::env::var", true
 		}
 	case "java", "kt":
 		if v.Kind == "call" && !shadowed("System") && (len(v.Args) == 0 || len(v.Args) == 1) && (v.Name == "System.getenv" || v.Name == "java.lang.System.getenv") {
-			if m, ok := fileMod(); ok && m.typeImports != nil {
-				if imported, exists := m.typeImports["System"]; exists && imported != "java.lang.System" {
-					return false, false, false
+			if hasMod && mod.typeImports != nil {
+				if imported, exists := mod.typeImports["System"]; exists && imported != "java.lang.System" {
+					return "", false
 				}
 			}
-			return true, true, len(v.Args) == 0 || (v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown)
+			return "System.getenv", true
 		}
 	case "cs":
 		if v.Kind == "call" && (len(v.Args) == 1 || len(v.Args) == 2) {
-			keyOK := v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
 			if (v.Name == "System.Environment.GetEnvironmentVariable" || v.Name == "global::System.Environment.GetEnvironmentVariable") && !shadowed("System") {
-				return true, true, keyOK
+				return "System.Environment.GetEnvironmentVariable", true
 			}
-			if v.Name == "Environment.GetEnvironmentVariable" && !shadowed("Environment") {
-				if m, ok := fileMod(); ok && m.typeImports != nil {
-					if alias, exists := m.typeImports["Environment"]; exists {
-						if strings.TrimPrefix(alias, "global::") == "System.Environment" {
-							return true, true, keyOK
-						}
-						return false, false, false
-					}
-					if m.typeImports["using:System"] == "System" {
-						return true, true, keyOK
-					}
+			if v.Name == "Environment.GetEnvironmentVariable" && !shadowed("Environment") && hasMod && mod.typeImports != nil {
+				if alias, exists := mod.typeImports["Environment"]; exists {
+					return "System.Environment.GetEnvironmentVariable", strings.TrimPrefix(alias, "global::") == "System.Environment"
+				}
+				if mod.typeImports["using:System"] == "System" {
+					return "System.Environment.GetEnvironmentVariable", true
 				}
 			}
 		}
 	case "cpp", "php":
 		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 && (v.Name == "getenv" || v.Name == "std::getenv" || v.Name == "::getenv" || v.Name == `\getenv`) {
-			return true, true, true
+			return "getenv", true
 		}
 	}
-	return false, false, false
+	return "", false
+}
+
+// ambientSemantics classifies purity and totality for a resolved ambient read
+// from its canonical operation identity and argument contract.
+func ambientSemantics(canonical string, v *Value) (pure, total bool) {
+	switch canonical {
+	case "os.getenv", "os.environ.get":
+		keyOK := len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
+		defOK := len(v.Args) == 1 || isLiteralAmbientArg(v.Args[1])
+		return true, keyOK && defOK
+	case "os.environ[]":
+		return true, false
+	case "ENV.fetch":
+		if len(v.Args) >= 2 && v.Args[len(v.Args)-1] != nil && v.Args[len(v.Args)-1].Kind == "closure" {
+			return false, false
+		}
+		if len(v.Args) == 2 {
+			keyOK := v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
+			return true, keyOK && isLiteralAmbientArg(v.Args[1])
+		}
+		return true, false
+	case "ENV[]":
+		keyOK := len(v.Args) >= 2 && v.Args[1] != nil && v.Args[1].Kind == "text" && !v.Args[1].Unknown
+		return true, keyOK
+	case "System.getenv":
+		return true, len(v.Args) == 0 || (v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown)
+	case "System.Environment.GetEnvironmentVariable":
+		keyOK := len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
+		return true, keyOK
+	default:
+		return true, true
+	}
 }
 
 func pythonHasStrictTrue(s source, decExpr *node) bool {

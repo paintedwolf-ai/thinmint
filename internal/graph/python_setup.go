@@ -131,12 +131,12 @@ func (b *builder) pythonHook(fn *node) SetupHook {
 	}
 }
 
-func pythonEnclosingClassInfo(b *builder, start, end int) *pyClassInfo {
-	if b.pyClasses == nil {
+func (idx *pyClassIndex) enclosing(start int) *pyClassInfo {
+	if idx == nil {
 		return nil
 	}
 	var best *pyClassInfo
-	for _, info := range b.pyClasses.byID {
+	for _, info := range idx.byID {
 		if info == nil || info.node == nil {
 			continue
 		}
@@ -150,12 +150,12 @@ func pythonEnclosingClassInfo(b *builder, start, end int) *pyClassInfo {
 	return best
 }
 
-func pythonClassMayInheritTestCase(b *builder, info *pyClassInfo) bool {
+func (info *pyClassInfo) mayInheritTestCase(textOf func(*node) string) bool {
 	if info == nil {
 		return false
 	}
 	for _, base := range info.bases {
-		if b.isPythonPlainRoot(base) {
+		if kind(base) == "identifier" && textOf(base) == "object" {
 			continue
 		}
 		return true

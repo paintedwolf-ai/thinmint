@@ -177,7 +177,7 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 	actual := rootArgs[0]
 	var boundActual *term
 	if len(steps) > 1 {
-		bt := bindChainSubject(b, actual, add)
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
 		boundActual = &bt
 	}
 	actualTerm := func() term {
@@ -228,7 +228,7 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 		if name == "and" && len(stepArgs) >= 1 {
 			actual = stepArgs[0]
 			if len(steps)-idx-1 > 1 {
-				bt := bindChainSubject(b, actual, add)
+				bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
 				boundActual = &bt
 			} else {
 				boundActual = nil
@@ -254,7 +254,10 @@ func (pl phpAssertionLowerer) phpLowerPestExpect(outer *node, add func(event)) b
 			continue
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
-			check := applyWithActual(b.source, entry, boundActual, append([]*node{actual}, stepArgs...))
+			check := b.apply(entry, append([]*node{actual}, stepArgs...))
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			if neg {
 				phpNegateCheck(&check)
 				neg = false

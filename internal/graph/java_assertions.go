@@ -67,7 +67,7 @@ func (b *builder) javaLowerCall(u *unit, n *node, add func(event)) bool {
 
 	switch entry.Effect {
 	case fw.Check, fw.Interaction:
-		if javaEmitMessageOrDeltaCheck(b, n, bind, entry, args, add) {
+		if (javaAssertionLowerer{b}).emitMessageOrDelta(n, bind, entry, args, add) {
 			return true
 		}
 		check := b.apply(entry, args)
@@ -99,7 +99,12 @@ func (b *builder) javaShadowed(n *node, obj, method string) bool {
 	return b.shadow[obj]
 }
 
-func javaEmitMessageOrDeltaCheck(b *builder, n *node, bind fw.Binding, entry fw.Entry, args []*node, add func(event)) bool {
+type javaAssertionLowerer struct {
+	b *builder
+}
+
+func (jl javaAssertionLowerer) emitMessageOrDelta(n *node, bind fw.Binding, entry fw.Entry, args []*node, add func(event)) bool {
+	b := jl.b
 	if bind.MessageFirst {
 		need := javaRequiredArgs(entry)
 		if need == 1 && len(args) == 2 {
@@ -242,13 +247,14 @@ func (b *builder) javaLowerFluent(t *fw.Table, role string, chain []*node, outer
 }
 
 func (b *builder) javaLowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
-	return javaLowerFluentStepsHelper(b, t, actual, steps, outer, add)
+	return (javaAssertionLowerer{b}).lowerFluentSteps(t, actual, steps, outer, add)
 }
 
-func javaLowerFluentStepsHelper(b *builder, t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+func (jl javaAssertionLowerer) lowerFluentSteps(t *fw.Table, actual *node, steps []*node, outer *node, add func(event)) bool {
+	b := jl.b
 	var boundActual *term
 	if len(steps) > 1 {
-		bt := bindChainSubject(b, actual, add)
+		bt := bindChainSubject(&b.count, b.span(actual), b.term(actual, 0), add)
 		boundActual = &bt
 	}
 	actualTerm := func() term {
@@ -277,7 +283,10 @@ func javaLowerFluentStepsHelper(b *builder, t *fw.Table, actual *node, steps []*
 			continue
 		}
 		if entry.Effect == fw.Check || entry.Effect == fw.Interaction {
-			check := applyWithActual(b.source, entry, boundActual, append([]*node{actual}, stepArgs...))
+			check := b.apply(entry, append([]*node{actual}, stepArgs...))
+			if boundActual != nil {
+				rebindCheckActual(&check, *boundActual)
+			}
 			check.at = b.span(step)
 			check.expr = b.text(outer)
 			add(check)

@@ -8,77 +8,27 @@ import (
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-func bindChainSubject(b *builder, actual *node, add func(event)) term {
-	b.count++
-	tmp := "__tm_chain_" + strconv.Itoa(b.count)
-	at := b.span(actual)
-	add(event{op: "bind", declare: true, at: at, names: []string{tmp}, args: []term{b.term(actual, 0)}})
+func bindChainSubject(count *int, at Span, val term, add func(event)) term {
+	*count++
+	tmp := "__tm_chain_" + strconv.Itoa(*count)
+	add(event{op: "bind", declare: true, at: at, names: []string{tmp}, args: []term{val}})
 	return term{kind: "id", raw: tmp, at: at}
 }
 
-// extractInterpolations returns parsed AST expressions embedded inside an
-// interpolated string/template literal. Plain string literals and escaped
-// interpolation sequences contain no interpolation AST nodes and return nil.
-func extractInterpolations(n *node) []*node {
-	if n == nil || n.NamedChildCount() == 0 {
-		return nil
+func rebindCheckActual(c *event, actual term) {
+	if c != nil && c.op == "check" && len(c.args) > 0 {
+		c.args[0] = actual
 	}
-	var out []*node
-	var walk func(cur *node, inEncapsed bool)
-	walk = func(cur *node, inEncapsed bool) {
-		for _, c := range children(cur) {
-			k := kind(c)
-			switch k {
-			case "template_substitution", "interpolation", "interpolated_expression":
-				if expr := field(c, "expression"); expr != nil {
-					out = append(out, expr)
-				} else if c.NamedChildCount() > 0 {
-					out = append(out, children(c)...)
-				} else {
-					out = append(out, c)
-				}
-			case "interpolated_identifier":
-				out = append(out, c)
-			case "string", "string_literal", "concatenated_string", "encapsed_string", "heredoc", "heredoc_body", "template_string", "line_string_literal", "multi_line_string_literal", "interpolated_string_expression":
-				walk(c, inEncapsed || k == "encapsed_string" || k == "heredoc" || k == "heredoc_body")
-			case "string_content", "string_start", "string_end", "string_fragment", "string_text", "escape_sequence", "line_str_text", "multi_line_str_text", "heredoc_start", "heredoc_end", "interpolated_string_text", "interpolation_start", "interpolation_end":
-			default:
-				if inEncapsed {
-					out = append(out, c)
-				}
-			}
-		}
-	}
-	k := kind(n)
-	walk(n, k == "encapsed_string" || k == "heredoc")
-	return out
 }
 
 // apply lowers a bound check over call arguments. Operands are ordered
 // actual, then expected, whatever positions the framework uses.
 func (s source) apply(e fw.Entry, args []*node) (out event) {
-	return applyWithActual(s, e, nil, args)
-}
-
-func applyWithActual(s source, e fw.Entry, actualTerm *term, args []*node) (out event) {
 	defer func() {
 		if out.op == "check" && e.FailureMode == fw.FailureThrow {
 			out.throws = true
 		}
 	}()
-	termOf := func(n *node) term {
-		if actualTerm != nil && len(args) > 0 && n == args[0] {
-			return *actualTerm
-		}
-		return s.term(n, 0)
-	}
-	termsOf := func(ns []*node) []term {
-		out := make([]term, 0, len(ns))
-		for _, n := range ns {
-			out = append(out, termOf(n))
-		}
-		return out
-	}
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
 		return x
@@ -140,7 +90,7 @@ func applyWithActual(s source, e fw.Entry, actualTerm *term, args []*node) (out 
 		case "equal", "not_equal", "identity", "nonidentity", "contains", "excludes":
 			x.name = "condition"
 			x.fatal = e.Fatal
-			x.args = termsOf(args)
+			x.args = s.terms(args, 0)
 			return x
 		}
 	}
@@ -148,18 +98,18 @@ func applyWithActual(s source, e fw.Entry, actualTerm *term, args []*node) (out 
 	x.fatal = e.Fatal
 	switch {
 	case e.Rest:
-		x.args = termsOf(args)
+		x.args = s.terms(args, 0)
 	case actual != nil:
-		x.args = []term{termOf(actual)}
+		x.args = []term{s.term(actual, 0)}
 		if expected != nil {
-			want := termOf(expected)
+			want := s.term(expected, 0)
 			if e.Literal == "unknown" && (len(args) != need || !isLiteralTerm(want)) {
 				want = term{at: s.span(actual)}
 			}
 			x.args = append(x.args, want)
 			if tolerance != nil && (e.Kind == "allclose" || e.Kind == "equal") {
 				x.name = "allclose"
-				x.args = append(x.args, termOf(tolerance))
+				x.args = append(x.args, s.term(tolerance, 0))
 			}
 		} else if e.Literal != "" {
 			switch e.Literal {
@@ -236,8 +186,8 @@ func (b *builder) named(u *unit, name string) (fw.Entry, bool) {
 	}
 	if b.lang == "py" && b.pyClasses != nil {
 		if method, ok := strings.CutPrefix(u.testMethod(name), "self."); ok {
-			if info := pythonEnclosingClassInfo(b, u.Start, u.End); info != nil {
-				if info.methods[method] || !pythonClassMayInheritTestCase(b, info) {
+			if info := b.pyClasses.enclosing(u.Start); info != nil {
+				if info.methods[method] || !info.mayInheritTestCase(b.text) {
 					return fw.Entry{}, false
 				}
 			}
