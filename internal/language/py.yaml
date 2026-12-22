@@ -35,7 +35,7 @@ rules:
   construct.by: {by: call, constructor: __init__}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.eq: value
-  value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: float, builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
+  value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate]
   call.order: left

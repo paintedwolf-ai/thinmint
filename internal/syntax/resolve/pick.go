@@ -90,7 +90,7 @@ func agree(ids []Identity, reason string) Identity {
 }
 
 func (id Identity) same(other Identity) bool {
-	return id.Outcome != Unknown && id.Outcome == other.Outcome && id.Decl == other.Decl && id.FullName() == other.FullName()
+	return id.Outcome != Unknown && id.Outcome == other.Outcome && id.Decl == other.Decl && (id.Outcome == Definite || id.FullName() == other.FullName())
 }
 
 // fitting lists the functions that a call at a name could reach by the number

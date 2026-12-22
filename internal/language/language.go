@@ -179,6 +179,7 @@ type ImportPath struct {
 	By         Choice              `doc:"by,required" oneof:"relative package declared directory root include module"`
 	Suffixes   []string            `doc:"suffixes"`   // tried in order after the path
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
+	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
 }
 
